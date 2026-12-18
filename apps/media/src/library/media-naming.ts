@@ -245,6 +245,9 @@ const titleAndYear = (text: string): TitleYear => {
 };
 
 const extraOf = (directories: ReadonlyArray<string>, stem: string): ExtraKind | undefined => {
+  if (/(?:^|[ ._-])sample$/i.test(stem) || directories.some((part) => /^samples?$/i.test(part)))
+    return "sample";
+
   for (const directory of directories) {
     const kind = EXTRA_FOLDERS.get(directory.toLowerCase());
 
@@ -255,7 +258,7 @@ const extraOf = (directories: ReadonlyArray<string>, stem: string): ExtraKind | 
 
   if (suffix !== undefined && EXTRA_SUFFIXES.has(suffix)) return EXTRA_SUFFIXES.get(suffix);
 
-  return /(?:^|[ ._-])sample$/i.test(stem) ? "sample" : undefined;
+  return undefined;
 };
 
 const range = (first: number, last: number): ReadonlyArray<number> =>
@@ -315,6 +318,21 @@ const seasonOfFolder = (folder: string): number | undefined => {
   const match = SEASON_FOLDER.exec(folder);
 
   return match?.[1] === undefined ? undefined : Number(match[1]);
+};
+
+/** The folder owning a video, outside any bonus subfolders, and its season if present. */
+export const videoLocation = (path: string) => {
+  const parts = path.split("/");
+  const stem = stemOf(parts.pop() ?? "");
+  const bonus = parts.findIndex((part) => EXTRA_FOLDERS.has(part.toLowerCase()));
+
+  if (bonus >= 0) parts.splice(bonus);
+  const season = seasonOfFolder(parts.at(-1) ?? "");
+  const folder = parts.join("/");
+
+  if (season !== undefined) parts.pop();
+
+  return { folder, parent: parts.join("/"), season, stem };
 };
 
 const episodeTitleOf = (after: string): string | undefined => {

@@ -1,4 +1,4 @@
-import { Effect, Layer, type Redacted } from "effect";
+import { Effect, Layer, Option, type Redacted } from "effect";
 
 import * as ArtworkKeys from "../artwork/artwork-keys.ts";
 import * as BackupRoutes from "../backups/backup-routes.ts";
@@ -32,6 +32,8 @@ import * as RadioDirectoryRoutes from "../music/radio-directory/routes.ts";
 import * as MusicArt from "../music/music-art.ts";
 import * as MusicRoutes from "../music/music-routes.ts";
 import * as MusicScanJob from "../music/music-scan-job.ts";
+import * as RadioRoutes from "../music/radio/routes.ts";
+import * as RadioUpstream from "../music/radio/upstream.ts";
 import * as TrackSources from "../music/track-sources.ts";
 import * as MusicTranscoder from "../music/transcoder.ts";
 import * as CoreImportJob from "../migration/core-import-job.ts";
@@ -91,6 +93,9 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     AppEvents.layer,
     DeviceEvents.layer,
     MusicRoutes.layer,
+    RadioRoutes.layer.pipe(
+      Layer.provide(RadioUpstream.layer([config.mediaBaseUrl, ...Option.toArray(config.guestUrl)])),
+    ),
     McpRoute.layer({ coreUrl }),
     OAuthRoutes.layer,
   );

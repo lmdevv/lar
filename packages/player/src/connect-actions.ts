@@ -64,14 +64,17 @@ export const remoteActions = ({
   const playing = device.playback?.playing === true;
 
   const control = (change: { readonly playing: boolean } | { readonly positionMs: number }) =>
-    controller.capture(platform.core.connect.targets.control({ deviceId, ...change }));
+    controller.runQueueCommand(() =>
+      platform.core.connect.targets.control({ deviceId, ...change }),
+    );
+
+  const jump = (itemId: string) =>
+    controller.runQueueCommand(() => platform.music.queue.jump({ itemId: asItemId(itemId) }));
 
   const jumpTo = async (at: number | null): Promise<void> => {
     const entry = at === null ? undefined : entries[at];
 
-    if (entry !== undefined) {
-      await controller.capture(platform.music.queue.jump({ itemId: asItemId(entry.itemId) }));
-    }
+    if (entry !== undefined) await jump(entry.itemId);
   };
 
   const positionMs = (): number => {
@@ -96,9 +99,7 @@ export const remoteActions = ({
       await (at === index ? control({ positionMs: 0 }) : jumpTo(at));
     },
     seek: (target) => control({ positionMs: Math.max(0, Math.round(target)) }),
-    jump: async (itemId) => {
-      await controller.capture(platform.music.queue.jump({ itemId: asItemId(itemId) }));
-    },
+    jump,
   };
 };
 
@@ -127,6 +128,7 @@ export const moveHere = async (
   connect: ConnectView,
   track: CurrentSong,
 ): Promise<boolean> => {
+  if (controller.getSnapshot().radio !== null) return false;
   const self = connect.deviceId;
   const { remote } = connect;
 
@@ -145,6 +147,8 @@ export const moveHere = async (
   // This tab applies the load the move makes of this browser's device, not another tab of it.
   await connect.lead();
 
+  if (controller.getSnapshot().radio !== null) return false;
+
   return succeeded(
     platform.core.connect.targets.move({ from: asDeviceId(remote.id), to: asDeviceId(self) }),
   );
@@ -162,6 +166,7 @@ export const moveTo = async (
   target: string,
   track: CurrentSong,
 ): Promise<boolean> => {
+  if (controller.getSnapshot().radio !== null) return false;
   const self = connect.deviceId;
   const { remote } = connect;
   const { move, load } = platform.core.connect.targets;
@@ -199,11 +204,12 @@ export const playOn = async (
   deviceId: string,
   item: MusicItem,
 ): Promise<boolean> => {
+  if (controller.getSnapshot().radio !== null) return false;
   const { load, control } = platform.core.connect.targets;
   const loaded = await succeeded(load({ deviceId: asDeviceId(deviceId), item }));
   const { remote } = connect;
 
-  if (!loaded) return false;
+  if (!loaded || controller.getSnapshot().radio !== null) return false;
 
   if (connect.here) {
     connect.player.supersede();

@@ -87,7 +87,7 @@ export const filesPage = (
       async (file) => {
         await forgetTrickplay(ctx, file);
 
-        if (!scope.gone && !file.missing) {
+        if (!scope.gone && !file.missing && !file.extra) {
           await adjustPresent(ctx.db, file.titleId, file.episodeId, -1);
         }
 

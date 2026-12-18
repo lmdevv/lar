@@ -291,26 +291,31 @@ export const useConnect = (
   const here = playingHere !== null;
   const pausedHere = playingHere !== null && !playingHere.playing;
 
+  const live = local.radio !== null;
+
+  const holding =
+    here || (live && local.radio.status !== "paused" && local.radio.status !== "error");
+
   usePlaybackSleep(
     platform.music.sleep,
     controller,
     player,
-    leading && here,
+    live ? leading || !speaks : leading && here,
     local.volume,
     nativeSleep,
   );
 
-  const heldBefore = useRef(here);
+  const heldBefore = useRef(holding);
 
   // A tab that starts playing speaks for the device. The tab it took the lead from lets go of its
   // song, so that tab takes the lead back only once it plays again.
   useEffect(() => {
-    const started = here && !heldBefore.current;
+    const started = holding && !heldBefore.current;
 
-    heldBefore.current = here;
+    heldBefore.current = holding;
 
     if (started && !leading) void election.current?.take();
-  }, [here, leading]);
+  }, [holding, leading]);
 
   const targets = usePlatformQuery(
     platform.core.connect.targets.list,
@@ -333,7 +338,7 @@ export const useConnect = (
   }, [reports, online]);
 
   const [followed, setFollowed] = useState<string | null>(null);
-  const remote = here ? null : activeDevice(devices, followed);
+  const remote = here || live ? null : activeDevice(devices, followed);
   const remoteId = remote?.id ?? null;
 
   if (remoteId !== followed) setFollowed(remoteId);

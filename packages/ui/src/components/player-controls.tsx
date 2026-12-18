@@ -696,6 +696,7 @@ export function PlayerControls({
   onVolumeChange,
   onVolumeCommit,
   onVolumeOpenChange,
+  nextLabel = "Next episode",
   onNext,
   onRoom,
   onFullscreen,
@@ -728,6 +729,7 @@ export function PlayerControls({
   readonly onVolumeCommit?: ((volume: number) => void) | undefined;
   /** Whether something holds the volume slider open, so the controls can stay up meanwhile. */
   readonly onVolumeOpenChange?: ((open: boolean) => void) | undefined;
+  readonly nextLabel?: string;
   readonly onNext?: (() => void) | undefined;
   readonly onRoom?: (() => void) | undefined;
   readonly onFullscreen?: (() => void) | undefined;
@@ -817,7 +819,7 @@ export function PlayerControls({
         <p className="truncate text-center font-sans text-lead/body font-semibold">{title}</p>
         <div className="flex items-center justify-end gap-6">
           {onNext === undefined ? null : (
-            <PlayerButton aria-label="Next episode" onClick={onNext}>
+            <PlayerButton aria-label={nextLabel} onClick={onNext}>
               <SkipNextGlyph />
             </PlayerButton>
           )}

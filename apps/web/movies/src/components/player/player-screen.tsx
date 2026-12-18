@@ -1,7 +1,9 @@
+import { playlistSearch } from "@/lib/catalog";
 import { localOnly } from "@lar-media/contracts/cast";
 import { DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
+import type { Following } from "@lar-media/sdk/react/video-playlist";
 import { sessionSkip } from "@lar-media/contracts/session-next";
 import {
   SLEEP_FADE_MS,
@@ -175,6 +177,8 @@ const creditsSeconds = (duration: number): number => Math.min(30, duration * 0.1
 
 /** What the player was asked to play. */
 export interface PlayerScreenProps {
+  /** Undefined outside playlists. Null at the end or when the list becomes unavailable. */
+  readonly playlistNext?: Following | null;
   readonly titleId: TitleId;
   readonly episodeId: EpisodeId | undefined;
   /** The version to play; the one the server picks for this browser when undefined. */
@@ -238,6 +242,7 @@ function SyncingAhead({
 
 /** The player screen. */
 export function PlayerScreen({
+  playlistNext,
   titleId,
   episodeId,
   version,
@@ -312,7 +317,12 @@ export function PlayerScreen({
 
   const watching = useMemo(() => ({ titleId, episodeId: episodeId ?? null }), [titleId, episodeId]);
   const playerNow = useRef<FollowerPlayer | null>(null);
-  const together = useSessionPlayer(watching, playerNow);
+
+  // An extra also uses the version search parameter, but has no item on a group clock.
+  const participates =
+    guest === undefined && (version === undefined || versions.some((file) => file.id === version));
+
+  const together = useSessionPlayer(watching, playerNow, participates);
   const inSession = together.session !== null;
   const inSessionNow = useLatest(inSession);
   const sessionStart = together.startAt;
@@ -332,12 +342,14 @@ export function PlayerScreen({
     preferences: { audioLanguage, subtitleLanguage },
   });
 
-  // Household playback takes the person's saved quality, so it waits for the settings to
-  // answer once; settings that fail to load fall back to this browser's choice, and a later reload
-  // of them never stops playback.
+  // Wait once for saved quality and for an explicit file's session eligibility. A later
+  // refresh of either query must not restart playback.
   const [settled, setSettled] = useState(false);
 
-  if (!settled && (guest !== undefined || settings.status !== "loading")) setSettled(true);
+  const ready =
+    settings.status !== "loading" && (version === undefined || versionList.status !== "loading");
+
+  if (!settled && (guest !== undefined || ready)) setSettled(true);
 
   const handle = usePlayback(
     video,
@@ -363,7 +375,7 @@ export function PlayerScreen({
   const started = snapshot?.started ?? null;
   const coreStart = snapshot?.coreStart ?? null;
   const episode = coreStart?.episode ?? null;
-  const titleName = detail?.name ?? "";
+  const titleName = coreStart?.file.extraTitle ?? detail?.name ?? "";
   const artworkKey = episode?.still ?? detail?.artwork.poster ?? null;
   const pip = usePictureInPicture(video);
 
@@ -414,7 +426,7 @@ export function PlayerScreen({
 
   const next = usePlatformQuery(
     platform.movies.titles.nextEpisode,
-    ...(episode === null || guest !== undefined
+    ...(episode === null || guest !== undefined || (playlistNext !== undefined && !inSession)
       ? (["skip"] as const)
       : ([{ episodeId: episode.id }] as const)),
   );
@@ -680,14 +692,17 @@ export function PlayerScreen({
 
   const versionOptions = useMemo(
     (): ReadonlyArray<TrackOption> =>
-      versionFacts.length < 2 || inSession || casting !== null
+      coreStart?.file.extraTitle !== undefined ||
+      versionFacts.length < 2 ||
+      inSession ||
+      casting !== null
         ? []
         : versionFacts.map(({ version: candidate, facts }) => ({
             id: candidate.id,
             label: Versions.label(facts),
             detail: Versions.detail(facts),
           })),
-    [versionFacts, inSession, casting],
+    [coreStart?.file.extraTitle, versionFacts, inSession, casting],
   );
 
   const versionId = coreStart?.file.id ?? "";
@@ -902,9 +917,16 @@ export function PlayerScreen({
     }
   }, [video, sleepFade, casting]);
 
+  const upcoming =
+    coreStart?.file.extraTitle !== undefined
+      ? null
+      : inSession || playlistNext === undefined
+        ? nextEpisode
+        : playlistNext;
+
   const showNext =
     inCredits &&
-    nextEpisode !== null &&
+    upcoming !== null &&
     !creditsDismissed &&
     !inSession &&
     !asking &&
@@ -932,8 +954,18 @@ export function PlayerScreen({
   );
 
   const playNext = useCallback(() => {
-    if (nextEpisode !== null) playEpisode(nextEpisode.id);
-  }, [nextEpisode, playEpisode]);
+    if (upcoming === null) return;
+
+    if ("itemId" in upcoming) {
+      const target = upcoming.video;
+      void navigate({
+        to: "/watch/$titleId",
+        params: { titleId: target.titleId },
+        search: playlistSearch(upcoming.itemId, target.episodeId),
+        replace: true,
+      });
+    } else playEpisode(upcoming.id);
+  }, [upcoming, playEpisode, navigate]);
 
   const nextSkip = sessionSkip({
     mayControl: together.mayControl,
@@ -945,7 +977,8 @@ export function PlayerScreen({
   const sessionNextAction =
     nextSkip === null ? null : { queued: sessionPlayQueued, episode: playNext }[nextSkip];
 
-  const nextAction = inSession ? sessionNextAction : nextEpisode === null ? null : playNext;
+  const nextLabel = playlistNext === undefined || inSession ? "Next episode" : "Next in playlist";
+  const nextAction = inSession ? sessionNextAction : upcoming === null ? null : playNext;
 
   const seasonEpisodes = useSeasonEpisodes(
     coreStart?.titleId ?? titleId,
@@ -1222,7 +1255,7 @@ export function PlayerScreen({
   ]);
 
   const canStart =
-    guest === undefined &&
+    participates &&
     isPlaying &&
     started !== null &&
     together.mode === "solo" &&
@@ -1267,6 +1300,7 @@ export function PlayerScreen({
       versions: versionOptions,
       versionId,
       selectVersion,
+      nextLabel,
       nextEpisode: nextAction,
       episodes: episodeOptions,
       episodeId: episode?.id ?? "",
@@ -1297,6 +1331,7 @@ export function PlayerScreen({
       versionId,
       selectVersion,
       nextAction,
+      nextLabel,
       episodeOptions,
       episode?.id,
       selectEpisode,
@@ -1373,7 +1408,10 @@ export function PlayerScreen({
           value: subtitleId,
           onValueChange: selectSubtitle,
           headingAction:
-            guest === undefined && coreStart !== null && casting === null ? (
+            guest === undefined &&
+            coreStart !== null &&
+            coreStart.file.extraTitle === undefined &&
+            casting === null ? (
               <button
                 type="button"
                 aria-label="Find subtitles"
@@ -1840,6 +1878,7 @@ export function PlayerScreen({
           onVolumeChange={followVolume}
           onVolumeCommit={commitVolume}
           onVolumeOpenChange={setVolumeOpen}
+          nextLabel={nextLabel}
           onNext={nextAction ?? undefined}
           onFullscreen={toggleFullscreen}
           topRowRef={setControlsTop}
@@ -1958,8 +1997,8 @@ export function PlayerScreen({
         <SubtitleDelayNotice text={subtitleDelay.notice} />
         {showNext ? (
           <AutoplayNext
-            next={nextEpisode}
-            still={artworkUrl(nextEpisode.still, "card")}
+            next={"itemId" in upcoming ? upcoming.video : upcoming}
+            still={"itemId" in upcoming ? undefined : artworkUrl(upcoming.still, "card")}
             actions={{
               kind: "advance",
               countdownMs: autoplay ? (countdown ?? AUTOPLAY_COUNTDOWN.totalMs) : null,

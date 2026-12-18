@@ -60,7 +60,9 @@ export const placeFile = async (
 ): Promise<PlacedItem | null> => {
   const file = await db.get(fileId);
 
-  return file === null ? null : placeTitle(db, file.titleId, libraryOf);
+  return file === null || file.extra?.hidden === true
+    ? null
+    : placeTitle(db, file.titleId, libraryOf);
 };
 
 /**
@@ -72,7 +74,9 @@ export const fileSource: SourceLoader<"file"> = async (db, fileId, libraryOf) =>
   const file = await db.get(fileId);
 
   const found =
-    file === null || file.missing ? null : await placedTitle(db, file.titleId, libraryOf);
+    file === null || file.missing || file.extra !== undefined
+      ? null
+      : await placedTitle(db, file.titleId, libraryOf);
 
   if (file === null || found === null) return null;
 

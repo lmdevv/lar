@@ -1889,6 +1889,14 @@ const core_permissions_grants_list = query({
         id: Schema.String.pipe(Schema.brand("Id<libraries>")),
       }),
       Schema.Struct({
+        type: Schema.Literal("radioStation"),
+        id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+      }),
+      Schema.Struct({
+        type: Schema.Literal("videoPlaylist"),
+        id: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+      }),
+      Schema.Struct({
         type: Schema.Literal("playlist"),
         id: Schema.String.pipe(Schema.brand("Id<playlists>")),
       }),
@@ -1948,6 +1956,14 @@ const core_permissions_grants_remove = mutation({
         id: Schema.String.pipe(Schema.brand("Id<libraries>")),
       }),
       Schema.Struct({
+        type: Schema.Literal("radioStation"),
+        id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+      }),
+      Schema.Struct({
+        type: Schema.Literal("videoPlaylist"),
+        id: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+      }),
+      Schema.Struct({
         type: Schema.Literal("playlist"),
         id: Schema.String.pipe(Schema.brand("Id<playlists>")),
       }),
@@ -1975,6 +1991,14 @@ const core_permissions_grants_set = mutation({
       Schema.Struct({
         type: Schema.Literal("library"),
         id: Schema.String.pipe(Schema.brand("Id<libraries>")),
+      }),
+      Schema.Struct({
+        type: Schema.Literal("radioStation"),
+        id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+      }),
+      Schema.Struct({
+        type: Schema.Literal("videoPlaylist"),
+        id: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
       }),
       Schema.Struct({
         type: Schema.Literal("playlist"),
@@ -3187,6 +3211,80 @@ const movies_collections_remove = mutation({
   }),
 });
 
+const movies_extras_edit = mutation({
+  name: "movies.extras.edit",
+  path: "movies/extras:edit",
+  args: Schema.Struct({
+    titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+    fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+    title: Schema.optionalKey(Schema.String),
+    kind: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("trailer"),
+        Schema.Literal("featurette"),
+        Schema.Literal("behind-the-scenes"),
+        Schema.Literal("deleted-scene"),
+        Schema.Literal("interview"),
+        Schema.Literal("scene"),
+        Schema.Literal("short"),
+        Schema.Literal("extra"),
+      ]),
+    ),
+    order: Schema.optionalKey(Schema.Finite),
+    hidden: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Null,
+});
+
+const movies_extras_list = query({
+  name: "movies.extras.list",
+  path: "movies/extras:list",
+  args: Schema.Struct({
+    titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+    seasonNumber: Schema.optionalKey(Schema.Finite),
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+        seasonNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        title: Schema.String,
+        kind: Schema.Union([
+          Schema.Literal("trailer"),
+          Schema.Literal("featurette"),
+          Schema.Literal("behind-the-scenes"),
+          Schema.Literal("deleted-scene"),
+          Schema.Literal("interview"),
+          Schema.Literal("scene"),
+          Schema.Literal("short"),
+          Schema.Literal("extra"),
+        ]),
+        order: Schema.Finite,
+        hidden: Schema.Boolean,
+        canEdit: Schema.Boolean,
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
 const movies_files_list = query({
   name: "movies.files.list",
   path: "movies/files:list",
@@ -3998,6 +4096,7 @@ const movies_play_start = mutation({
       id: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
       episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+      extraTitle: Schema.optionalKey(Schema.String),
       versionName: Schema.Union([Schema.String, Schema.Null]),
       sizeBytes: Schema.Finite,
       probe: Schema.Struct({
@@ -4457,6 +4556,232 @@ const movies_playback_seasons = query({
   }),
 });
 
+const movies_playlists_add = mutation({
+  name: "movies.playlists.add",
+  path: "movies/playlists:add",
+  args: Schema.Struct({
+    playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+    titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+    seasonNumber: Schema.optionalKey(Schema.Finite),
+    episodeId: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<episodes>"))),
+  }),
+  result: Schema.Struct({ added: Schema.Finite }),
+});
+
+const movies_playlists_create = mutation({
+  name: "movies.playlists.create",
+  path: "movies/playlists:create",
+  args: Schema.Struct({ name: Schema.String, description: Schema.optionalKey(Schema.String) }),
+  result: Schema.Struct({ playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")) }),
+});
+
+const movies_playlists_following = query({
+  name: "movies.playlists.following",
+  path: "movies/playlists:following",
+  args: Schema.Struct({
+    itemId: Schema.String.pipe(Schema.brand("Id<videoPlaylistItems>")),
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        itemId: Schema.String.pipe(Schema.brand("Id<videoPlaylistItems>")),
+        video: Schema.Struct({
+          titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+          episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+          name: Schema.String,
+          available: Schema.Boolean,
+        }),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const movies_playlists_items = query({
+  name: "movies.playlists.items",
+  path: "movies/playlists:items",
+  args: Schema.Struct({
+    playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        itemId: Schema.String.pipe(Schema.brand("Id<videoPlaylistItems>")),
+        video: Schema.Union([
+          Schema.Struct({
+            titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+            episodeId: Schema.Union([
+              Schema.String.pipe(Schema.brand("Id<episodes>")),
+              Schema.Null,
+            ]),
+            name: Schema.String,
+            available: Schema.Boolean,
+          }),
+          Schema.Null,
+        ]),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const movies_playlists_list = query({
+  name: "movies.playlists.list",
+  path: "movies/playlists:list",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+        name: Schema.String,
+        description: Schema.Union([Schema.String, Schema.Null]),
+        access: Schema.Union([
+          Schema.Union([Schema.Literal("viewer"), Schema.Literal("collaborator")]),
+          Schema.Literal("owner"),
+        ]),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const movies_playlists_moveItem = mutation({
+  name: "movies.playlists.moveItem",
+  path: "movies/playlists:moveItem",
+  args: Schema.Struct({
+    playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+    itemId: Schema.String.pipe(Schema.brand("Id<videoPlaylistItems>")),
+    afterItemId: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<videoPlaylistItems>"))),
+  }),
+  result: Schema.Null,
+});
+
+const movies_playlists_remove = mutation({
+  name: "movies.playlists.remove",
+  path: "movies/playlists:remove",
+  args: Schema.Struct({ playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")) }),
+  result: Schema.Null,
+});
+
+const movies_playlists_removeItem = mutation({
+  name: "movies.playlists.removeItem",
+  path: "movies/playlists:removeItem",
+  args: Schema.Struct({
+    playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+    itemId: Schema.String.pipe(Schema.brand("Id<videoPlaylistItems>")),
+  }),
+  result: Schema.Null,
+});
+
+const movies_playlists_share = mutation({
+  name: "movies.playlists.share",
+  path: "movies/playlists:share",
+  args: Schema.Struct({
+    playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+    userId: Schema.String.pipe(Schema.brand("Id<users>")),
+    role: Schema.Union([Schema.Literal("viewer"), Schema.Literal("collaborator")]),
+  }),
+  result: Schema.Null,
+});
+
+const movies_playlists_sharing = query({
+  name: "movies.playlists.sharing",
+  path: "movies/playlists:sharing",
+  args: Schema.Struct({ playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")) }),
+  result: Schema.Struct({
+    household: Schema.Boolean,
+    people: Schema.Array(
+      Schema.Struct({
+        userId: Schema.String.pipe(Schema.brand("Id<users>")),
+        role: Schema.Union([Schema.Literal("viewer"), Schema.Literal("collaborator")]),
+      }),
+    ),
+  }),
+});
+
+const movies_playlists_unshare = mutation({
+  name: "movies.playlists.unshare",
+  path: "movies/playlists:unshare",
+  args: Schema.Struct({
+    playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+    userId: Schema.String.pipe(Schema.brand("Id<users>")),
+  }),
+  result: Schema.Null,
+});
+
+const movies_playlists_update = mutation({
+  name: "movies.playlists.update",
+  path: "movies/playlists:update",
+  args: Schema.Struct({
+    playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+    name: Schema.optionalKey(Schema.String),
+    description: Schema.optionalKey(Schema.String),
+  }),
+  result: Schema.Null,
+});
+
+const movies_playlists_visibility = mutation({
+  name: "movies.playlists.visibility",
+  path: "movies/playlists:visibility",
+  args: Schema.Struct({
+    playlistId: Schema.String.pipe(Schema.brand("Id<videoPlaylists>")),
+    household: Schema.Boolean,
+  }),
+  result: Schema.Null,
+});
+
 const movies_titles_episode = query({
   name: "movies.titles.episode",
   path: "movies/titles:episode",
@@ -4709,6 +5034,7 @@ const movies_titles_get = query({
         id: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
         titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
         episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+        extraTitle: Schema.optionalKey(Schema.String),
         versionName: Schema.Union([Schema.String, Schema.Null]),
         sizeBytes: Schema.Finite,
         probe: Schema.Struct({
@@ -7225,6 +7551,167 @@ const music_queue_shuffle = mutation({
   result: Schema.Null,
 });
 
+const music_radio_create = mutation({
+  name: "music.radio.create",
+  path: "music/radio:create",
+  args: Schema.Struct({
+    name: Schema.String,
+    url: Schema.String,
+    stationuuid: Schema.optionalKey(Schema.String),
+    favicon: Schema.optionalKey(Schema.String),
+    artwork: Schema.optionalKey(Schema.String),
+    shared: Schema.optionalKey(Schema.Boolean),
+    preview: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+});
+
+const music_radio_favorite = mutation({
+  name: "music.radio.favorite",
+  path: "music/radio:favorite",
+  args: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    favorite: Schema.Boolean,
+  }),
+  result: Schema.Null,
+});
+
+const music_radio_get = query({
+  name: "music.radio.get",
+  path: "music/radio:get",
+  args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+  result: Schema.Struct({
+    id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    ownerId: Schema.String.pipe(Schema.brand("Id<users>")),
+    name: Schema.String,
+    stationuuid: Schema.Union([Schema.String, Schema.Null]),
+    artUrl: Schema.Union([Schema.String, Schema.Null]),
+    shared: Schema.Boolean,
+    canEdit: Schema.Boolean,
+    favorite: Schema.Boolean,
+    lastPlayedAt: Schema.Union([Schema.Finite, Schema.Null]),
+  }),
+});
+
+const music_radio_list = query({
+  name: "music.radio.list",
+  path: "music/radio:list",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+        ownerId: Schema.String.pipe(Schema.brand("Id<users>")),
+        name: Schema.String,
+        stationuuid: Schema.Union([Schema.String, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        shared: Schema.Boolean,
+        canEdit: Schema.Boolean,
+        favorite: Schema.Boolean,
+        lastPlayedAt: Schema.Union([Schema.Finite, Schema.Null]),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const music_radio_play = mutation({
+  name: "music.radio.play",
+  path: "music/radio:play",
+  args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+  result: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    ticket: Schema.String,
+    expiresAt: Schema.Finite,
+    streamPath: Schema.String,
+    metadataPath: Schema.String,
+  }),
+});
+
+const music_radio_recent = query({
+  name: "music.radio.recent",
+  path: "music/radio:recent",
+  args: Schema.Struct({}),
+  result: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+      ownerId: Schema.String.pipe(Schema.brand("Id<users>")),
+      name: Schema.String,
+      stationuuid: Schema.Union([Schema.String, Schema.Null]),
+      artUrl: Schema.Union([Schema.String, Schema.Null]),
+      shared: Schema.Boolean,
+      canEdit: Schema.Boolean,
+      favorite: Schema.Boolean,
+      lastPlayedAt: Schema.Union([Schema.Finite, Schema.Null]),
+    }),
+  ),
+});
+
+const music_radio_remove = mutation({
+  name: "music.radio.remove",
+  path: "music/radio:remove",
+  args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+  result: Schema.Null,
+});
+
+const music_radio_share = mutation({
+  name: "music.radio.share",
+  path: "music/radio:share",
+  args: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    access: Schema.Union([
+      Schema.Literal("private"),
+      Schema.Literal("view"),
+      Schema.Literal("edit"),
+    ]),
+  }),
+  result: Schema.Null,
+});
+
+const music_radio_test = mutation({
+  name: "music.radio.test",
+  path: "music/radio:test",
+  args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+  result: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    ticket: Schema.String,
+    expiresAt: Schema.Finite,
+    testPath: Schema.String,
+  }),
+});
+
+const music_radio_update = mutation({
+  name: "music.radio.update",
+  path: "music/radio:update",
+  args: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    name: Schema.optionalKey(Schema.String),
+    url: Schema.optionalKey(Schema.String),
+    stationuuid: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    favicon: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    artwork: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+  }),
+  result: Schema.Null,
+});
+
 const music_sleep_cancel = mutation({
   name: "music.sleep.cancel",
   path: "music/sleep:cancel",
@@ -7701,6 +8188,12 @@ export const effectMethods = (method: EffectBuilder) => ({
       /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
       remove: method.mutation(movies_collections_remove),
     },
+    extras: {
+      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
+      edit: method.mutation(movies_extras_edit),
+      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
+      list: method.query(movies_extras_list),
+    },
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: method.query(movies_files_list),
@@ -7758,7 +8251,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       report: method.mutation(movies_play_report),
       /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
-      /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
+      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
       start: method.mutation(movies_play_start),
     },
     playback: {
@@ -7768,6 +8261,34 @@ export const effectMethods = (method: EffectBuilder) => ({
       get: method.query(movies_playback_get),
       /** `movies.playback.seasons` (query, movies:play): Page the seasons of a show you may play. */
       seasons: method.query(movies_playback_seasons),
+    },
+    playlists: {
+      /** `movies.playlists.add` (mutation, movies:edit): Append a movie or a whole show in episode order, optionally selecting one season or episode. */
+      add: method.mutation(movies_playlists_add),
+      /** `movies.playlists.create` (mutation, movies:edit): Create a private video playlist. */
+      create: method.mutation(movies_playlists_create),
+      /** `movies.playlists.following` (query, movies:read): Find playable videos after an entry, in playlist order. */
+      following: method.query(movies_playlists_following),
+      /** `movies.playlists.items` (query, movies:read): List playlist entries in order, with inaccessible titles hidden. */
+      items: method.query(movies_playlists_items),
+      /** `movies.playlists.list` (query, movies:read): List your video playlists and those shared with you or the household. */
+      list: method.query(movies_playlists_list),
+      /** `movies.playlists.moveItem` (mutation, movies:edit): Move an entry after another entry or to the top when afterItemId is omitted. */
+      moveItem: method.mutation(movies_playlists_moveItem),
+      /** `movies.playlists.remove` (mutation, movies:edit): Delete your playlist and its entries without deleting videos. */
+      remove: method.mutation(movies_playlists_remove),
+      /** `movies.playlists.removeItem` (mutation, movies:edit): Remove one playlist entry. */
+      removeItem: method.mutation(movies_playlists_removeItem),
+      /** `movies.playlists.share` (mutation, movies:edit, API keys refused): Give a viewer or collaborator access to your playlist. */
+      share: method.mutation(movies_playlists_share),
+      /** `movies.playlists.sharing` (query, movies:edit): Show your playlist's household and individual grants. */
+      sharing: method.query(movies_playlists_sharing),
+      /** `movies.playlists.unshare` (mutation, movies:edit, API keys refused): Revoke a person's playlist access or leave a playlist shared with you. */
+      unshare: method.mutation(movies_playlists_unshare),
+      /** `movies.playlists.update` (mutation, movies:edit): Rename a playlist or change its description, using empty text to clear it. */
+      update: method.mutation(movies_playlists_update),
+      /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
+      visibility: method.mutation(movies_playlists_visibility),
     },
     titles: {
       /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
@@ -7922,6 +8443,28 @@ export const effectMethods = (method: EffectBuilder) => ({
       repeat: method.mutation(music_queue_repeat),
       /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: method.mutation(music_queue_shuffle),
+    },
+    radio: {
+      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
+      create: method.mutation(music_radio_create),
+      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
+      favorite: method.mutation(music_radio_favorite),
+      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
+      get: method.query(music_radio_get),
+      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
+      list: method.query(music_radio_list),
+      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
+      play: method.mutation(music_radio_play),
+      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
+      recent: method.query(music_radio_recent),
+      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
+      remove: method.mutation(music_radio_remove),
+      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
+      share: method.mutation(music_radio_share),
+      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
+      test: method.mutation(music_radio_test),
+      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
+      update: method.mutation(music_radio_update),
     },
     sleep: {
       /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
@@ -8269,6 +8812,12 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
       remove: method.mutation(movies_collections_remove),
     },
+    extras: {
+      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
+      edit: method.mutation(movies_extras_edit),
+      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
+      list: method.query(movies_extras_list),
+    },
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: method.query(movies_files_list),
@@ -8326,7 +8875,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       report: method.mutation(movies_play_report),
       /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
-      /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
+      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
       start: method.mutation(movies_play_start),
     },
     playback: {
@@ -8336,6 +8885,34 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       get: method.query(movies_playback_get),
       /** `movies.playback.seasons` (query, movies:play): Page the seasons of a show you may play. */
       seasons: method.query(movies_playback_seasons),
+    },
+    playlists: {
+      /** `movies.playlists.add` (mutation, movies:edit): Append a movie or a whole show in episode order, optionally selecting one season or episode. */
+      add: method.mutation(movies_playlists_add),
+      /** `movies.playlists.create` (mutation, movies:edit): Create a private video playlist. */
+      create: method.mutation(movies_playlists_create),
+      /** `movies.playlists.following` (query, movies:read): Find playable videos after an entry, in playlist order. */
+      following: method.query(movies_playlists_following),
+      /** `movies.playlists.items` (query, movies:read): List playlist entries in order, with inaccessible titles hidden. */
+      items: method.query(movies_playlists_items),
+      /** `movies.playlists.list` (query, movies:read): List your video playlists and those shared with you or the household. */
+      list: method.query(movies_playlists_list),
+      /** `movies.playlists.moveItem` (mutation, movies:edit): Move an entry after another entry or to the top when afterItemId is omitted. */
+      moveItem: method.mutation(movies_playlists_moveItem),
+      /** `movies.playlists.remove` (mutation, movies:edit): Delete your playlist and its entries without deleting videos. */
+      remove: method.mutation(movies_playlists_remove),
+      /** `movies.playlists.removeItem` (mutation, movies:edit): Remove one playlist entry. */
+      removeItem: method.mutation(movies_playlists_removeItem),
+      /** `movies.playlists.share` (mutation, movies:edit, API keys refused): Give a viewer or collaborator access to your playlist. */
+      share: method.mutation(movies_playlists_share),
+      /** `movies.playlists.sharing` (query, movies:edit): Show your playlist's household and individual grants. */
+      sharing: method.query(movies_playlists_sharing),
+      /** `movies.playlists.unshare` (mutation, movies:edit, API keys refused): Revoke a person's playlist access or leave a playlist shared with you. */
+      unshare: method.mutation(movies_playlists_unshare),
+      /** `movies.playlists.update` (mutation, movies:edit): Rename a playlist or change its description, using empty text to clear it. */
+      update: method.mutation(movies_playlists_update),
+      /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
+      visibility: method.mutation(movies_playlists_visibility),
     },
     titles: {
       /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
@@ -8490,6 +9067,28 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       repeat: method.mutation(music_queue_repeat),
       /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: method.mutation(music_queue_shuffle),
+    },
+    radio: {
+      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
+      create: method.mutation(music_radio_create),
+      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
+      favorite: method.mutation(music_radio_favorite),
+      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
+      get: method.query(music_radio_get),
+      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
+      list: method.query(music_radio_list),
+      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
+      play: method.mutation(music_radio_play),
+      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
+      recent: method.query(music_radio_recent),
+      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
+      remove: method.mutation(music_radio_remove),
+      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
+      share: method.mutation(music_radio_share),
+      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
+      test: method.mutation(music_radio_test),
+      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
+      update: method.mutation(music_radio_update),
     },
     sleep: {
       /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */

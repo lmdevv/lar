@@ -10,6 +10,7 @@ CLI. Everything shown is limited to the libraries and ratings the person may see
 - `browse-grid` lists the `Movies` and `Shows` pages with their genre, year, score, and sort filters.
 - `browse-title` opens a title's page: rating, runtime, codecs, `Play`, `Add to My List`, and cast.
 - `browse-episodes` lists a show's seasons and episodes on its page.
+- `browse-extras` plays local bonus videos and lets editors change their labels, order and visibility.
 - `browse-genre` lists a genre's movies and shows at `/genre/<name>`, and filters a grid by a genre
   chip.
 - `browse-collection` lists a collection's titles at `/collection/<id>`.
@@ -46,6 +47,12 @@ Preconditions:
 - **Episodes.** Run `$S browser open /shows`, then `$S browser click --role link --name Caminandes --in main`.
   The region `Episodes` has `Season 1 3 episodes`, `0 of 3 watched`, and one link per episode,
   starting `1 Llama Drama`. The page's `Play S1:E1` link starts the first.
+- **Local extras.** With a trailer next to a film, an interview under a show's `Interviews` folder
+  and a featurette under `Season 01/Featurettes`, scan both libraries. Open the movie and show on
+  Web and iOS. Check the trailer under Extras and the featurette under Season 1 extras. Change
+  seasons and check that the featurette remains available with its season label. Stop halfway
+  and compare Continue Watching and the parent's progress. Edit and hide a clip, scan again, then
+  restore it. A viewer sees only visible clips and has no Edit action.
 - **Genre.** On `/movies`, `$S browser click --role button --name Animation --in main` leaves the
   heading `Movies` with `6 titles` and the chip pressed. On Sintel's page,
   `$S browser click --role link --name Animation --in main` opens `/genre/Animation`: the heading

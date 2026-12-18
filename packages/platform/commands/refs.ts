@@ -35,6 +35,7 @@ import type { Refs as core_server_updates } from "./core/server/updates";
 import type { Refs as core_settings } from "./core/settings";
 import type { Refs as core_together } from "./core/together";
 import type { Refs as movies_collections } from "./movies/collections";
+import type { Refs as movies_extras } from "./movies/extras";
 import type { Refs as movies_files } from "./movies/files";
 import type { Refs as movies_history } from "./movies/history";
 import type { Refs as movies_imports } from "./movies/imports";
@@ -43,6 +44,7 @@ import type { Refs as movies_myList } from "./movies/myList";
 import type { Refs as movies_people } from "./movies/people";
 import type { Refs as movies_play } from "./movies/play";
 import type { Refs as movies_playback } from "./movies/playback";
+import type { Refs as movies_playlists } from "./movies/playlists";
 import type { Refs as movies_titles } from "./movies/titles";
 import type { Refs as music_albums } from "./music/albums";
 import type { Refs as music_artists } from "./music/artists";
@@ -55,6 +57,7 @@ import type { Refs as music_play } from "./music/play";
 import type { Refs as music_playback } from "./music/playback";
 import type { Refs as music_playlists } from "./music/playlists";
 import type { Refs as music_queue } from "./music/queue";
+import type { Refs as music_radio } from "./music/radio";
 import type { Refs as music_sleep } from "./music/sleep";
 import type { Refs as music_tracks } from "./music/tracks";
 
@@ -242,6 +245,8 @@ export const commandRefs = {
   "movies.collections.ofTitle": api.movies.collections
     .ofTitle satisfies movies_collections["ofTitle"],
   "movies.collections.remove": api.movies.collections.remove satisfies movies_collections["remove"],
+  "movies.extras.edit": api.movies.extras.edit satisfies movies_extras["edit"],
+  "movies.extras.list": api.movies.extras.list satisfies movies_extras["list"],
   "movies.files.list": api.movies.files.list satisfies movies_files["list"],
   "movies.files.subtitles": api.movies.files.subtitles satisfies movies_files["subtitles"],
   "movies.files.summary": api.movies.files.summary satisfies movies_files["summary"],
@@ -272,6 +277,22 @@ export const commandRefs = {
   "movies.playback.episodes": api.movies.playback.episodes satisfies movies_playback["episodes"],
   "movies.playback.get": api.movies.playback.get satisfies movies_playback["get"],
   "movies.playback.seasons": api.movies.playback.seasons satisfies movies_playback["seasons"],
+  "movies.playlists.add": api.movies.playlists.add satisfies movies_playlists["add"],
+  "movies.playlists.create": api.movies.playlists.create satisfies movies_playlists["create"],
+  "movies.playlists.following": api.movies.playlists
+    .following satisfies movies_playlists["following"],
+  "movies.playlists.items": api.movies.playlists.items satisfies movies_playlists["items"],
+  "movies.playlists.list": api.movies.playlists.list satisfies movies_playlists["list"],
+  "movies.playlists.moveItem": api.movies.playlists.moveItem satisfies movies_playlists["moveItem"],
+  "movies.playlists.remove": api.movies.playlists.remove satisfies movies_playlists["remove"],
+  "movies.playlists.removeItem": api.movies.playlists
+    .removeItem satisfies movies_playlists["removeItem"],
+  "movies.playlists.share": api.movies.playlists.share satisfies movies_playlists["share"],
+  "movies.playlists.sharing": api.movies.playlists.sharing satisfies movies_playlists["sharing"],
+  "movies.playlists.unshare": api.movies.playlists.unshare satisfies movies_playlists["unshare"],
+  "movies.playlists.update": api.movies.playlists.update satisfies movies_playlists["update"],
+  "movies.playlists.visibility": api.movies.playlists
+    .visibility satisfies movies_playlists["visibility"],
   "movies.titles.episode": api.movies.titles.episode satisfies movies_titles["episode"],
   "movies.titles.episodes": api.movies.titles.episodes satisfies movies_titles["episodes"],
   "movies.titles.genres": api.movies.titles.genres satisfies movies_titles["genres"],
@@ -339,6 +360,16 @@ export const commandRefs = {
   "music.queue.remove": api.music.queue.remove satisfies music_queue["remove"],
   "music.queue.repeat": api.music.queue.repeat satisfies music_queue["repeat"],
   "music.queue.shuffle": api.music.queue.shuffle satisfies music_queue["shuffle"],
+  "music.radio.create": api.music.radio.create satisfies music_radio["create"],
+  "music.radio.favorite": api.music.radio.favorite satisfies music_radio["favorite"],
+  "music.radio.get": api.music.radio.get satisfies music_radio["get"],
+  "music.radio.list": api.music.radio.list satisfies music_radio["list"],
+  "music.radio.play": api.music.radio.play satisfies music_radio["play"],
+  "music.radio.recent": api.music.radio.recent satisfies music_radio["recent"],
+  "music.radio.remove": api.music.radio.remove satisfies music_radio["remove"],
+  "music.radio.share": api.music.radio.share satisfies music_radio["share"],
+  "music.radio.test": api.music.radio.test satisfies music_radio["test"],
+  "music.radio.update": api.music.radio.update satisfies music_radio["update"],
   "music.sleep.cancel": api.music.sleep.cancel satisfies music_sleep["cancel"],
   "music.sleep.finish": api.music.sleep.finish satisfies music_sleep["finish"],
   "music.sleep.get": api.music.sleep.get satisfies music_sleep["get"],

@@ -127,7 +127,7 @@ export const useSessionPlayer = (
   page: WatchTarget,
   player: { readonly current: FollowerPlayer | null },
   /**
-   * `follows`: whether the player may follow a session at all; a download plays on its own.
+   * `follows`: whether this playback can start or follow a session.
    * `carriedRef`: the screen's stall hold. Playback that starts while it holds the session starts
    * playing, since the hold plays the session on only once the player plays.
    */
@@ -218,6 +218,7 @@ export const useSessionPlayer = (
   }, [link]);
 
   const start = useCallback((): void => {
+    if (!follows) return;
     setStarting(true);
     setStopped(null);
 
@@ -233,7 +234,7 @@ export const useSessionPlayer = (
       })
       .catch(alertFailure)
       .finally(() => setStarting(false));
-  }, [platform, page, seekAndPlay, player, moviesUrl]);
+  }, [follows, platform, page, seekAndPlay, player, moviesUrl]);
 
   const leave = useCallback((): void => {
     setLeft(latestJoined.current?.sessionId ?? null);

@@ -468,10 +468,19 @@ export const versionNameOf = (name: MediaName): string | null => {
   return parts.length === 0 ? null : parts.join(" · ");
 };
 
-/**
- * The catalog item of a scanned file, or none for an extra (a trailer or featurette), which
- * belongs to no title.
- */
+/** Probe and sidecars shared by primary videos and extras. */
+export const toCatalogFile = (folder: LibraryFolder, file: ScannedFile): ScannedItem["file"] => ({
+  path: absolutePath(folder, file.relativePath),
+  sizeBytes: Bytes.make(file.sizeBytes),
+  mtimeMs: EpochMillis.make(Math.trunc(file.modifiedAtMs)),
+  probe: toCatalogProbe(file.probe),
+  externalSubtitles: file.subtitles.map(toExternalSubtitle),
+  versionName: versionNameOf(file.name),
+  sidecarDigest: file.sidecarDigest,
+  probeRevision: file.probeRevision,
+});
+
+/** Main videos supply title metadata. Extras attach once all titles are known. */
 export const toScannedItem = Effect.fnUntraced(function* (
   folder: LibraryFolder,
   file: ScannedFile,
@@ -480,16 +489,7 @@ export const toScannedItem = Effect.fnUntraced(function* (
   if (file.title === undefined) return Option.none<ScannedItem>();
 
   const item: ScannedItem = {
-    file: {
-      path: absolutePath(folder, file.relativePath),
-      sizeBytes: Bytes.make(file.sizeBytes),
-      mtimeMs: EpochMillis.make(Math.trunc(file.modifiedAtMs)),
-      probe: toCatalogProbe(file.probe),
-      externalSubtitles: file.subtitles.map(toExternalSubtitle),
-      versionName: versionNameOf(file.name),
-      sidecarDigest: file.sidecarDigest,
-      probeRevision: file.probeRevision,
-    },
+    file: toCatalogFile(folder, file),
     title: yield* toScannedTitle(folder, file.title, seal),
     episode:
       file.episode === undefined ? null : yield* toScannedEpisode(folder, file.episode, seal),

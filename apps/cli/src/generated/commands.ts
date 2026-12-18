@@ -630,6 +630,16 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["movies.extras.edit"], {
+    path: ["movies", "extras", "edit"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.extras.list"], {
+    path: ["movies", "extras", "list"],
+    secrets: [],
+    paginated: true,
+  }),
   cliCommand(coreCommands["movies.files.list"], {
     path: ["movies", "files", "list"],
     secrets: [],
@@ -759,6 +769,71 @@ export const generatedCommands = [
     path: ["movies", "playback", "seasons"],
     secrets: [],
     paginated: true,
+  }),
+  cliCommand(coreCommands["movies.playlists.add"], {
+    path: ["movies", "playlists", "add"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.create"], {
+    path: ["movies", "playlists", "create"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.following"], {
+    path: ["movies", "playlists", "following"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["movies.playlists.items"], {
+    path: ["movies", "playlists", "items"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["movies.playlists.list"], {
+    path: ["movies", "playlists", "list"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["movies.playlists.moveItem"], {
+    path: ["movies", "playlists", "move-item"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.remove"], {
+    path: ["movies", "playlists", "remove"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.removeItem"], {
+    path: ["movies", "playlists", "remove-item"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.share"], {
+    path: ["movies", "playlists", "share"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.sharing"], {
+    path: ["movies", "playlists", "sharing"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.unshare"], {
+    path: ["movies", "playlists", "unshare"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.update"], {
+    path: ["movies", "playlists", "update"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.visibility"], {
+    path: ["movies", "playlists", "visibility"],
+    secrets: [],
+    paginated: false,
   }),
   cliCommand(coreCommands["movies.titles.episode"], {
     path: ["movies", "titles", "episode"],
@@ -1077,6 +1152,56 @@ export const generatedCommands = [
   }),
   cliCommand(coreCommands["music.queue.shuffle"], {
     path: ["music", "queue", "shuffle"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.create"], {
+    path: ["music", "radio", "create"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.favorite"], {
+    path: ["music", "radio", "favorite"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.get"], {
+    path: ["music", "radio", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.list"], {
+    path: ["music", "radio", "list"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["music.radio.play"], {
+    path: ["music", "radio", "play"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.recent"], {
+    path: ["music", "radio", "recent"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.remove"], {
+    path: ["music", "radio", "remove"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.share"], {
+    path: ["music", "radio", "share"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.test"], {
+    path: ["music", "radio", "test"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.update"], {
+    path: ["music", "radio", "update"],
     secrets: [],
     paginated: false,
   }),

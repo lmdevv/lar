@@ -10,6 +10,7 @@ import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppCollectionsRouteImport } from './routes/_app/collections'
 import { Route as AppMoviesRouteImport } from './routes/_app/movies'
 import { Route as AppMyListRouteImport } from './routes/_app/my-list'
+import { Route as AppPlaylistsRouteImport } from './routes/_app/playlists'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppShowsRouteImport } from './routes/_app/shows'
@@ -62,6 +63,11 @@ const AppMoviesRoute = AppMoviesRouteImport.update({
 const AppMyListRoute = AppMyListRouteImport.update({
   id: '/my-list',
   path: '/my-list',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPlaylistsRoute = AppPlaylistsRouteImport.update({
+  id: '/playlists',
+  path: '/playlists',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSearchRoute = AppSearchRouteImport.update({
@@ -170,6 +176,7 @@ export interface FileRoutesByFullPath {
   '/collections': typeof AppCollectionsRoute
   '/movies': typeof AppMoviesRoute
   '/my-list': typeof AppMyListRoute
+  '/playlists': typeof AppPlaylistsRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/shows': typeof AppShowsRoute
@@ -195,6 +202,7 @@ export interface FileRoutesByTo {
   '/collections': typeof AppCollectionsRoute
   '/movies': typeof AppMoviesRoute
   '/my-list': typeof AppMyListRoute
+  '/playlists': typeof AppPlaylistsRoute
   '/search': typeof AppSearchRoute
   '/shows': typeof AppShowsRoute
   '/dev/autoplay': typeof DevAutoplayRoute
@@ -223,6 +231,7 @@ export interface FileRoutesById {
   '/_app/collections': typeof AppCollectionsRoute
   '/_app/movies': typeof AppMoviesRoute
   '/_app/my-list': typeof AppMyListRoute
+  '/_app/playlists': typeof AppPlaylistsRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/shows': typeof AppShowsRoute
@@ -253,6 +262,7 @@ export interface FileRouteTypes {
     | '/collections'
     | '/movies'
     | '/my-list'
+    | '/playlists'
     | '/search'
     | '/settings'
     | '/shows'
@@ -278,6 +288,7 @@ export interface FileRouteTypes {
     | '/collections'
     | '/movies'
     | '/my-list'
+    | '/playlists'
     | '/search'
     | '/shows'
     | '/dev/autoplay'
@@ -305,6 +316,7 @@ export interface FileRouteTypes {
     | '/_app/collections'
     | '/_app/movies'
     | '/_app/my-list'
+    | '/_app/playlists'
     | '/_app/search'
     | '/_app/settings'
     | '/_app/shows'
@@ -387,6 +399,13 @@ declare module '@tanstack/react-router' {
       path: '/my-list'
       fullPath: '/my-list'
       preLoaderRoute: typeof AppMyListRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/playlists': {
+      id: '/_app/playlists'
+      path: '/playlists'
+      fullPath: '/playlists'
+      preLoaderRoute: typeof AppPlaylistsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/search': {
@@ -563,6 +582,7 @@ interface AppRouteChildren {
   AppCollectionsRoute: typeof AppCollectionsRoute
   AppMoviesRoute: typeof AppMoviesRoute
   AppMyListRoute: typeof AppMyListRoute
+  AppPlaylistsRoute: typeof AppPlaylistsRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppShowsRoute: typeof AppShowsRoute
@@ -578,6 +598,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCollectionsRoute: AppCollectionsRoute,
   AppMoviesRoute: AppMoviesRoute,
   AppMyListRoute: AppMyListRoute,
+  AppPlaylistsRoute: AppPlaylistsRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppShowsRoute: AppShowsRoute,

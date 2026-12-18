@@ -3,7 +3,7 @@ import { Button } from "@lar-media/ui/components/button";
 import { CalmState } from "@lar-media/ui/components/calm-state";
 import { preloadFirstPage, useAllPages } from "@lar-media/ui/lib/pages";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 
 import { PosterGridSkeleton } from "@/components/browse/skeletons";
 import { TitlePosterCard } from "@/components/browse/title-cards";
@@ -29,6 +29,11 @@ function MyListPage() {
     <div className="mx-auto box-content max-w-content px-4 md:px-page-gutter">
       <GridHeader
         title="My List"
+        controls={
+          <Button variant="subtle" render={<Link to="/playlists" />}>
+            Playlists
+          </Button>
+        }
         count={complete ? plural(list.rows.length, "title", "titles") : undefined}
       />
       {list.status === "loading" ? (

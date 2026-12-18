@@ -356,6 +356,12 @@ export class ConnectPlayer {
 
     const { revision, ask } = request;
 
+    if (this.#controller.getSnapshot().radio !== null) {
+      this.supersede();
+
+      return;
+    }
+
     // The group session this device follows controls it, not Connect (ADR 0017, D35): a request
     // settles at once and applies nothing, and the load it asks for never starts.
     if (this.#controller.followsSession) {

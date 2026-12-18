@@ -37,7 +37,8 @@ export interface PlayerCommands {
   readonly versions: ReadonlyArray<TrackOption>;
   readonly versionId: string;
   readonly selectVersion: (id: string) => void;
-  /** Plays the next episode now; null for movies and the last episode. */
+  readonly nextLabel?: string;
+  /** Plays the next episode or playlist item, when available. */
   readonly nextEpisode: (() => void) | null;
   /** The playing season's episodes that can play; empty for movies. */
   readonly episodes: ReadonlyArray<TrackOption>;

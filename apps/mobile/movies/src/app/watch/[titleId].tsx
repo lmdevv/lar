@@ -46,7 +46,7 @@ export default function Watch() {
 
   return (
     <PlayerScreen
-      key={[titleId, episodeId, fileId, start, at, download].join("|")}
+      key={[params.playlistItem, titleId, episodeId, fileId, start, at, download].join("|")}
       params={params}
       sleepTimer={sleepTimer}
       stillWatching={stillWatching}

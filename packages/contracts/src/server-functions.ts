@@ -48,6 +48,7 @@ import {
   ScannedCollection,
   ScannedCredit,
   ScannedEpisode,
+  ScannedExtra,
   ScannedItem,
   ScannedPersonDetails,
   ScannedTitle,
@@ -598,6 +599,12 @@ export const serverFunctions = {
     args: Schema.Struct({ lease: Lease, items: Schema.Array(ScannedItem) }),
     result: LeaseAnswer(Schema.Struct({ files: Schema.Array(UpsertedFile), done: Schema.Int })),
   }),
+  moviesExtras: serverMutation({
+    name: "movies.scanner.extras",
+    path: "movies/scanner:extras",
+    args: Schema.Struct({ lease: Lease, items: Schema.Array(ScannedExtra) }),
+    result: LeaseAnswer(Schema.Struct({ done: Schema.Int })),
+  }),
   moviesMissing: serverMutation({
     name: "movies.scanner.missing",
     path: "movies/scanner:missing",
@@ -820,6 +827,25 @@ export const serverFunctions = {
     path: "movies/files:resolveFile",
     args: Schema.Struct({ fileId: Schema.String }),
     result: Schema.NullOr(ResolvedFile),
+  }),
+  /** A radio ticket's live authority. Only the server learns the upstream URL. */
+  radioAccess: serverQuery({
+    name: "music.radio.access",
+    path: "music/radio:access",
+    args: Schema.Struct({
+      stationId: Schema.String,
+      userId: Schema.String,
+      sessionId: Schema.String,
+    }),
+    result: Schema.Union([
+      Schema.Struct({
+        state: Schema.Literal("live"),
+        url: Schema.String,
+        endsAt: Schema.Finite,
+        checkedAt: Schema.Finite,
+      }),
+      Schema.Struct({ state: Schema.Literal("ended") }),
+    ]),
   }),
   sessionStatus: serverQuery({
     name: "core.tickets.sessionStatus",

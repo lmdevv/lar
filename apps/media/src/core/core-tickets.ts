@@ -9,7 +9,6 @@ import {
   artworkTicketId,
   loadTicketKeyRing,
   TICKET_PARAM,
-  ticketResourceKinds,
   toBase64Url,
 } from "@lar-media/contracts/ticket";
 import type {
@@ -39,6 +38,7 @@ import {
 } from "effect";
 
 import * as ArtworkGate from "../artwork/artwork-gate.ts";
+import * as RadioGate from "../music/radio/gate.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
 import type { PlaybackGrant, TokenPurpose } from "../playback/playback-grants.ts";
 import * as SessionReports from "../playback/session-reports.ts";
@@ -116,10 +116,6 @@ const claimedPlaybackOf = (ticket: string): PlaybackSessionId => {
 
 const RESOURCE_ID = /^[\w-]{1,128}$/u;
 
-// SAFETY: a type predicate, checked against the list of resource kinds it narrows to.
-const isResourceKind = (kind: string): kind is TicketResource["kind"] =>
-  ticketResourceKinds.some((known) => known === kind);
-
 /**
  * The resource a ticket's text names, for the route that serves it: every byte route serves the
  * file its ticket names, then checks it against its path. An unreadable ticket gets a resource
@@ -128,7 +124,9 @@ const isResourceKind = (kind: string): kind is TicketResource["kind"] =>
 const resourceOf = (ticket: string): TicketResource => {
   const [, , , , , , kind = "", id = ""] = ticket.split(".");
 
-  return isResourceKind(kind) && RESOURCE_ID.test(id) ? { kind, id } : { kind: "file", id: "-" };
+  return (kind === "file" || kind === "track") && RESOURCE_ID.test(id)
+    ? { kind, id }
+    : { kind: "file", id: "-" };
 };
 
 const invalid = (reason: PlaybackTokenInvalid["reason"], message: string): PlaybackTokenInvalid =>
@@ -195,6 +193,7 @@ const sessionForLog = (claims: TicketClaims | undefined, playback: PlaybackSessi
 /** The adapter's services, built once. */
 interface Built {
   readonly tokens: PlaybackToken.Interface;
+  readonly radio: RadioGate.Interface;
   readonly reports: SessionReports.Interface;
   readonly ring: TicketKeyRing;
   readonly readSession: (principal: SessionPrincipal) => Promise<SessionState>;
@@ -547,7 +546,49 @@ const make = Effect.fn("CoreTickets.make")(function* (options: Options) {
     }
   }).pipe(Effect.repeat(Schedule.spaced(SWEEP_EVERY)), Effect.forkScoped);
 
-  return { tokens, reports, ring, readSession } satisfies Built;
+  const radio = RadioGate.Service.of({
+    admit: Effect.fnUntraced(function* (token, stationId, kind, continuing) {
+      const ticket = Redacted.value(token);
+      const now = yield* Clock.currentTimeMillis;
+      const route = { purposes: ["play"], resource: { kind, id: stationId } } as const;
+
+      const result = yield* Effect.promise(() =>
+        continuing === undefined
+          ? ring.admit({ ticket, route, readSession }, now)
+          : continuing
+              .continue(ticket)
+              .then((answer) => (answer.ok ? { ok: true as const, value: continuing } : answer)),
+      );
+
+      if (!result.ok) return yield* Effect.fail(result.error.reason);
+
+      const { claims } = result.value;
+
+      if (
+        claims.kind !== "personal" ||
+        claims.resource.kind !== kind ||
+        claims.resource.id !== stationId
+      ) {
+        return yield* Effect.fail("wrong_resource" as const);
+      }
+
+      const status = yield* statusOf(claims.principal);
+
+      if (Option.isNone(status)) return yield* Effect.fail("session_unavailable" as const);
+
+      if (status.value.state === "ended" || status.value.guest) {
+        return yield* Effect.fail("session_ended" as const);
+      }
+
+      return {
+        principal: claims.principal,
+        sessionEnded: Stream.runDrain(endOf(claims.principal)),
+        admission: result.value,
+      };
+    }),
+  });
+
+  return { tokens, reports, ring, readSession, radio } satisfies Built;
 });
 
 /**
@@ -557,7 +598,7 @@ const make = Effect.fn("CoreTickets.make")(function* (options: Options) {
 export const layer = (
   options: Options,
 ): Layer.Layer<
-  PlaybackToken.Service | SessionReports.Service | ArtworkGate.Service,
+  PlaybackToken.Service | SessionReports.Service | ArtworkGate.Service | RadioGate.Service,
   TicketKeysUnusable,
   CoreSession.Service | StreamOwners.Service
 > =>
@@ -588,6 +629,7 @@ export const layer = (
       return Context.make(PlaybackToken.Service, built.tokens).pipe(
         Context.add(SessionReports.Service, built.reports),
         Context.add(ArtworkGate.Service, gate),
+        Context.add(RadioGate.Service, built.radio),
       );
     }),
   );

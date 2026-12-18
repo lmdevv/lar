@@ -26,6 +26,7 @@ type Table =
   | "seasons"
   | "episodes"
   | "people"
+  | "videoPlaylists"
   | "collections"
   | "mediaFiles"
   | "users"
@@ -213,6 +214,8 @@ const widestIds = { tmdb: wide(BOUNDS.id), imdb: wide(BOUNDS.id), tvdb: wide(BOU
 type MoviesTable = keyof typeof TABLE_BYTES;
 
 const MOVIES_TABLES = [
+  "videoPlaylists",
+  "videoPlaylistItems",
   "titles",
   "titleGenres",
   "seasons",
@@ -421,6 +424,13 @@ const floor = (text: number): Floor => {
       utcOffsetMinutes: -1_080,
       name: wide(BOUNDS.viewingName),
       episode: { seasonNumber: 1_000, episodeNumber: 1_000_000, name: wide(BOUNDS.viewingName) },
+    },
+    videoPlaylists: { name: wide(120), description: wide(500), itemCount: 2000 },
+    videoPlaylistItems: {
+      playlistId: idOf("videoPlaylists", "k57playlistidforaboundtestxxxxxx"),
+      titleId: ids.titleId,
+      episodeId: ids.episodeId,
+      position: 1999,
     },
     myList: { userId: ids.userId, titleId: ids.titleId, addedAt: 1e12 },
     collectionItems: {
