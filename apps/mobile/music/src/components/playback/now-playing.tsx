@@ -51,6 +51,7 @@ import { AirPlayButton } from "@/player/audio-route";
 import type { NowPlaying, RemoteDevice } from "@/player";
 
 import { LyricsPanel } from "./lyrics";
+import { SleepTimerButton } from "./sleep-timer";
 import { NOW_PLAYING_PRESENTATION } from "./now-playing-presentation";
 import { ModePills, QueueList } from "./queue";
 import type { PanelPlace } from "./reorder-list";
@@ -385,6 +386,7 @@ function ActionRow({
     <View className="flex-row items-center gap-2 pt-4">
       <View className="min-w-hit-target shrink-0 flex-row items-center">
         {inJam ? null : <AirPlayButton />}
+        <SleepTimerButton />
       </View>
       <View className="min-w-0 flex-1 items-center">
         <DeviceButton remote={remote} />

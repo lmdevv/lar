@@ -24,6 +24,7 @@
     "./session-playback": "./src/session-playback.ts",
     "./session-react": "./src/session-react.tsx",
     "./track-shelf": "./src/track-shelf.ts",
+    "./sleep": "./src/sleep.ts",
     "./source-resolver": "./src/source-resolver.ts",
     "./stream-offset": "./src/stream-offset.ts",
     "./stream-quality": "./src/stream-quality.ts",

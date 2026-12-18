@@ -10,6 +10,8 @@ import { ConnectPlayer, systemConnectClock } from "./connect-player";
 import type { ConnectCommands, ConnectOutput } from "./connect-player";
 import { type DeviceReports, NO_DEVICE_REPORTS, tellDevice } from "./device-reports";
 import type { ControllerSnapshot, PlaybackController } from "./playback-controller";
+import { usePlaybackSleep } from "./sleep";
+import type { NativeSleep } from "./sleep";
 import { speakForDevice } from "./tab-lead";
 import type { TabLead, TabLocks } from "./tab-lead";
 
@@ -110,6 +112,7 @@ export const browserLocks = (): TabLocks | undefined =>
 
 /** What decides whether this client speaks for its device, which differs on a phone. */
 export interface ConnectHost {
+  readonly nativeSleep?: NativeSleep;
   /**
    * The Web Locks that elect one tab of a browser to speak for the browser's device (ADR 0020), or
    * undefined where one app is one device, as on a phone, which speaks for its device at once.
@@ -213,7 +216,7 @@ export const useConnect = (
   platform: Sdk,
   controller: PlaybackController,
   local: ControllerSnapshot,
-  { locks, onCore, output, diagnostics: given = NO_DEVICE_REPORTS }: ConnectHost,
+  { locks, onCore, output, nativeSleep, diagnostics: given = NO_DEVICE_REPORTS }: ConnectHost,
 ): ConnectView => {
   const [diagnostics] = useState(given);
   const me = usePlatformQuery(platform.core.auth.sessions.current);
@@ -287,6 +290,15 @@ export const useConnect = (
   const playingHere = local.engineStatus === "idle" ? null : controller.playingHere();
   const here = playingHere !== null;
   const pausedHere = playingHere !== null && !playingHere.playing;
+
+  usePlaybackSleep(
+    platform.music.sleep,
+    controller,
+    player,
+    leading && here,
+    local.volume,
+    nativeSleep,
+  );
 
   const heldBefore = useRef(here);
 

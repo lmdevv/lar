@@ -613,6 +613,51 @@ Turn shuffle on or off.
 - Arguments: `{ on: boolean }`
 - Result: `null`
 
+## `music.sleep.cancel`
+
+Cancel your Music sleep timer, including a fade in progress.
+
+- CLI: `lar music sleep cancel`
+- Kind: mutation
+- Does: adds
+- Scope: music:play
+- Arguments: `{ id?: Id<"musicSleepTimers"> }`
+- Result: `null`
+
+## `music.sleep.finish`
+
+Report a song or album boundary from the device playing your Music timer.
+
+- CLI: `lar music sleep finish`
+- Kind: mutation
+- Does: adds
+- Scope: music:play
+- API keys: refused
+- Arguments: `{ id: Id<"musicSleepTimers">; itemKey: string }`
+- Result: `boolean`
+
+## `music.sleep.get`
+
+Show your Music sleep timer, including when a timed fade starts in Unix milliseconds.
+
+- CLI: `lar music sleep get`
+- Kind: query
+- Does: reads
+- Scope: music:play
+- Arguments: none
+- Result: `{ id: Id<"musicSleepTimers">; target: { mode: "timed"; endsAt: number } | { mode: "song"; itemKey: string } | { mode: "album"; albumId: Id<"albums"> } } | null`
+
+## `music.sleep.set`
+
+Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album.
+
+- CLI: `lar music sleep set`
+- Kind: mutation
+- Does: adds
+- Scope: music:play
+- Arguments: `{ mode: "timed" | "song" | "album"; minutes?: number }`
+- Result: `{ id: Id<"musicSleepTimers">; target: { mode: "timed"; endsAt: number } | { mode: "song"; itemKey: string } | { mode: "album"; albumId: Id<"albums"> } }`
+
 ## `music.tracks.get`
 
 Show a song you may see: its title, artist, and album.

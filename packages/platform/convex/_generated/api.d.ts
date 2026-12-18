@@ -186,6 +186,8 @@ import type * as music_purge from "../music/purge.js";
 import type * as music_queue from "../music/queue.js";
 import type * as music_reads from "../music/reads.js";
 import type * as music_scanner from "../music/scanner.js";
+import type * as music_sleep from "../music/sleep.js";
+import type * as music_sleepTimers from "../music/sleepTimers.js";
 import type * as music_tables from "../music/tables.js";
 import type * as music_totals from "../music/totals.js";
 import type * as music_tracks from "../music/tracks.js";
@@ -377,6 +379,8 @@ declare const fullApi: ApiFromModules<{
   "music/queue": typeof music_queue;
   "music/reads": typeof music_reads;
   "music/scanner": typeof music_scanner;
+  "music/sleep": typeof music_sleep;
+  "music/sleepTimers": typeof music_sleepTimers;
   "music/tables": typeof music_tables;
   "music/totals": typeof music_totals;
   "music/tracks": typeof music_tracks;

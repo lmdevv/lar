@@ -319,6 +319,11 @@ export interface MusicStore {
   /** Writes how a start ended in a person's listening log; nothing changes or deletes it after. */
   readonly insertListen: (fields: WithoutSystemFields<Doc<"listens">>) => Promise<Id<"listens">>;
 
+  readonly insertTimer: (
+    fields: WithoutSystemFields<Doc<"musicSleepTimers">>,
+  ) => Promise<Id<"musicSleepTimers">>;
+  readonly deleteTimer: (id: Id<"musicSleepTimers">) => Promise<void>;
+
   readonly insertQueue: (
     fields: WithoutSystemFields<Doc<"playQueues">>,
   ) => Promise<Id<"playQueues">>;
@@ -671,6 +676,8 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     deleteListening: (table, id) => remove(table, id),
     insertListen: (fields) => insert("listens", fitListen(fields)),
 
+    insertTimer: (fields) => insert("musicSleepTimers", fields),
+    deleteTimer: (id) => remove("musicSleepTimers", id),
     insertQueue: (fields) => insert("playQueues", fields),
     setQueue: async (queue, fields) => {
       const revision = queue.revision + 1;

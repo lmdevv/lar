@@ -1,0 +1,108 @@
+import { SLEEP_MAX_HOURS, SLEEP_PRESET_MINUTES } from "@lar-media/contracts/sleep-timer";
+import { useSleepTimer } from "@lar-media/player/sleep";
+import { MoonIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { toastFailure } from "@/lib/action";
+import { cn } from "@/lib/utils";
+
+const maximum = SLEEP_MAX_HOURS * 60 + 59;
+
+/** The listener's timer, also available when another device plays the queue. */
+export function SleepTimerButton() {
+  const timer = useSleepTimer();
+  const [open, setOpen] = useState(false);
+
+  const choose = (action: Promise<unknown>) => {
+    setOpen(false);
+    action.catch(toastFailure);
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label="Sleep timer"
+        title={timer.label ?? "Sleep timer"}
+        aria-pressed={timer.label !== null}
+        className={cn(
+          "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:text-accent",
+          timer.label !== null && "text-accent",
+        )}
+      >
+        <MoonIcon className="size-5" fill={timer.label === null ? "none" : "currentColor"} />
+      </PopoverTrigger>
+      <PopoverContent
+        aria-label="Sleep timer"
+        className="max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] gap-3 overflow-auto p-4"
+      >
+        <div className="flex items-center justify-between">
+          <span className="font-sans text-md/base font-semibold">Sleep timer</span>
+          <span className="text-sm/xs tabular-nums text-accent">{timer.label ?? "Off"}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {SLEEP_PRESET_MINUTES.map((minutes) => (
+            <Button
+              key={minutes}
+              size="sm"
+              variant="secondary"
+              onClick={() => choose(timer.set(minutes))}
+            >
+              {minutes} minutes
+            </Button>
+          ))}
+        </div>
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            choose(timer.set(Number(new FormData(event.currentTarget).get("minutes"))));
+          }}
+        >
+          <input
+            aria-label="Custom minutes"
+            placeholder="Custom minutes"
+            className="h-9 min-w-0 grow rounded-lg border border-border px-3 text-base/sm focus-visible:outline-accent"
+            type="number"
+            name="minutes"
+            min={1}
+            max={maximum}
+            required
+          />
+          <Button type="submit" size="sm">
+            Set
+          </Button>
+        </form>
+        <div className="flex flex-col border-t border-border pt-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="justify-start"
+            onClick={() => choose(timer.set("song"))}
+          >
+            End of song
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="justify-start"
+            onClick={() => choose(timer.set("album"))}
+          >
+            End of album
+          </Button>
+          {timer.label === null ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="justify-start text-danger"
+              onClick={() => choose(timer.cancel())}
+            >
+              Cancel timer
+            </Button>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

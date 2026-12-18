@@ -628,3 +628,55 @@ test("a Jam started from a long queue holds all of it, page after page, and a me
     await Promise.all([host.close(), aiko.close()]);
   }
 });
+
+test("a guest's sleep timer leaves quietly and a host's pauses the Jam", async ({
+  browser,
+  baseURL,
+}) => {
+  if (stack === null) return;
+  const hostPerson = await createPerson(stack, "sleep-host", "member");
+  const guestPerson = await createPerson(stack, "sleep-guest", "member");
+  await queueAlbum(stack, hostPerson, 6);
+  const host = await pageFor(browser, baseURL, hostPerson);
+  const guest = await pageFor(browser, baseURL, guestPerson);
+  const guestSdk = await signInClient(stack, guestPerson);
+  const hostSdk = await signInClient(stack, hostPerson);
+
+  const join = async () => {
+    await guest.page.goto(link);
+    await expect(guest.page.getByRole("status", { name: "Jam" })).toBeVisible();
+    await expect.poll(async () => (await audioAt(guest.page)).seconds).toBeGreaterThan(0);
+  };
+
+  let link = "";
+
+  try {
+    await host.page.goto("/music/");
+    link = await startJamFromPlayer(host.page);
+    await host.page
+      .getByRole("region", { name: "Player" })
+      .getByRole("button", { name: "Play", exact: true })
+      .click();
+    await join();
+    await guestSdk.music.sleep.set({ mode: "song" });
+    await expect
+      .poll(() => guestSdk.core.together.get({ domain: "music" }), { timeout: 10000 })
+      .toBeNull();
+    await expect.poll(async () => (await audioAt(guest.page)).seconds).toBe(0);
+    await expect.poll(async () => (await audioAt(host.page)).seconds).toBeGreaterThan(0);
+    await join();
+    await hostSdk.music.sleep.set({ mode: "song" });
+    await expect.poll(() => hostSdk.music.sleep.get({}), { timeout: 10000 }).toBeNull();
+    await expect.poll(async () => (await audioAt(host.page)).seconds).toBe(0);
+    await expect.poll(async () => (await audioAt(guest.page)).seconds).toBe(0);
+    expect(await guestSdk.core.together.get({ domain: "music" })).toMatchObject({
+      state: "joined",
+      clock: { status: "paused" },
+    });
+  } finally {
+    await guestSdk.dispose();
+    await hostSdk.dispose();
+    await guest.close();
+    await host.close();
+  }
+});

@@ -7,6 +7,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internalMutation } from "../../_generated/server";
 import type { DatabaseReader, MutationCtx } from "../../_generated/server";
+import { leaveSleepingGuests } from "../../music/sleepTimers";
 import { incrementCounter } from "../lib/counters";
 import { fail } from "../lib/errors";
 import { requirePlayable } from "../permissions/items";
@@ -434,7 +435,10 @@ const moveOnAtEnd = async (
   now: number,
 ): Promise<Clock> => {
   const { clock } = session;
+
   const next = await firstQueued(ctx.db, session._id);
+
+  if (session.item.domain === "music") await leaveSleepingGuests(ctx, session, next?.item);
 
   if (next === null) {
     const stopped = movedClock(clock, now, { status: "paused", positionAtAnchorMs: 0 });

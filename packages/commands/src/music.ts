@@ -218,6 +218,14 @@ const lyricSet = v.object({
 /** Where the lyrics a song shows came from: its own files and tags, or LRCLIB. */
 const lyricsSource = v.union(v.literal("file"), v.literal("lrclib"));
 
+const sleepTarget = v.union(
+  v.object({ mode: v.literal("timed"), endsAt: v.number() }),
+  v.object({ mode: v.literal("song"), itemKey: v.string() }),
+  v.object({ mode: v.literal("album"), albumId: v.id("albums") }),
+);
+
+const sleepTimer = v.object({ id: v.id("musicSleepTimers"), target: sleepTarget });
+
 /** The songs a command takes, in order: at most 2,000. */
 const trackIds = v.array(v.id("tracks"));
 
@@ -539,6 +547,38 @@ export const music = [
         ...listenFacts,
       }),
     ),
+  }),
+  query("music.sleep.get", {
+    summary: "Show your Music sleep timer, including when a timed fade starts in Unix milliseconds",
+    scope: "music:play",
+    args: {},
+    result: nullable(sleepTimer),
+  }),
+  mutation("music.sleep.set", {
+    summary:
+      "Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album",
+    does: "adds",
+    scope: "music:play",
+    args: {
+      mode: v.union(v.literal("timed"), v.literal("song"), v.literal("album")),
+      minutes: v.optional(v.number()),
+    },
+    result: sleepTimer,
+  }),
+  mutation("music.sleep.cancel", {
+    summary: "Cancel your Music sleep timer, including a fade in progress",
+    does: "adds",
+    scope: "music:play",
+    args: { id: v.optional(v.id("musicSleepTimers")) },
+    result: v.null(),
+  }),
+  mutation("music.sleep.finish", {
+    summary: "Report a song or album boundary from the device playing your Music timer",
+    does: "adds",
+    scope: "music:play",
+    refusesKeys: true,
+    args: { id: v.id("musicSleepTimers"), itemKey: v.string() },
+    result: v.boolean(),
   }),
   query("music.queue.get", {
     summary:

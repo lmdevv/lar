@@ -77,7 +77,9 @@ interface EngineRecord {
   readonly seeks: Array<number>;
   /** Every stream the engine started, by a load or by moving on to its preload, in order. */
   readonly played: Array<string>;
+  volume: number;
   plays: number;
+  pauses: number;
   /** Times the output was primed inside a tap. */
   unlocks: number;
   /** Loads still to come that the server refuses, as an expired ticket. */
@@ -201,13 +203,16 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
       turn(true);
     },
     pause: () => {
+      record.pauses += 1;
       turn(false);
     },
     seek: (target) => {
       record.seeks.push(target);
       emit({ type: "time", positionMs: target });
     },
-    setVolume: () => {},
+    setVolume: (volume) => {
+      record.volume = volume;
+    },
     unlock: () => {
       record.unlocks += 1;
     },
@@ -429,7 +434,9 @@ export const setup = (
     preloads: [],
     seeks: [],
     played: [],
+    volume: 1,
     plays: 0,
+    pauses: 0,
     unlocks: 0,
     refuse: 0,
     broken: new Set((options.broken ?? []).map(copyUrl)),

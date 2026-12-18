@@ -8356,6 +8356,90 @@ export const coreCommands = {
     result: Schema.Null,
     method: (platform) => platform.music.queue.shuffle,
   }),
+  "music.sleep.cancel": coreCommand({
+    name: "music.sleep.cancel",
+    kind: "mutation",
+    does: "adds",
+    scope: "music:play",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "Cancel your Music sleep timer, including a fade in progress",
+    args: Schema.Struct({
+      id: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<musicSleepTimers>"))),
+    }),
+    result: Schema.Null,
+    method: (platform) => platform.music.sleep.cancel,
+  }),
+  "music.sleep.finish": coreCommand({
+    name: "music.sleep.finish",
+    kind: "mutation",
+    does: "adds",
+    scope: "music:play",
+    refusesKeys: true,
+    tool: "anywhere",
+    summary: "Report a song or album boundary from the device playing your Music timer",
+    args: Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<musicSleepTimers>")),
+      itemKey: Schema.String,
+    }),
+    result: Schema.Boolean,
+    method: (platform) => platform.music.sleep.finish,
+  }),
+  "music.sleep.get": coreCommand({
+    name: "music.sleep.get",
+    kind: "query",
+    does: "reads",
+    scope: "music:play",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "Show your Music sleep timer, including when a timed fade starts in Unix milliseconds",
+    args: Schema.Struct({}),
+    result: Schema.Union([
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<musicSleepTimers>")),
+        target: Schema.Union([
+          Schema.Struct({ mode: Schema.Literal("timed"), endsAt: Schema.Finite }),
+          Schema.Struct({ mode: Schema.Literal("song"), itemKey: Schema.String }),
+          Schema.Struct({
+            mode: Schema.Literal("album"),
+            albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+          }),
+        ]),
+      }),
+      Schema.Null,
+    ]),
+    method: (platform) => platform.music.sleep.get,
+  }),
+  "music.sleep.set": coreCommand({
+    name: "music.sleep.set",
+    kind: "mutation",
+    does: "adds",
+    scope: "music:play",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album",
+    args: Schema.Struct({
+      mode: Schema.Union([
+        Schema.Literal("timed"),
+        Schema.Literal("song"),
+        Schema.Literal("album"),
+      ]),
+      minutes: Schema.optionalKey(Schema.Finite),
+    }),
+    result: Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<musicSleepTimers>")),
+      target: Schema.Union([
+        Schema.Struct({ mode: Schema.Literal("timed"), endsAt: Schema.Finite }),
+        Schema.Struct({ mode: Schema.Literal("song"), itemKey: Schema.String }),
+        Schema.Struct({
+          mode: Schema.Literal("album"),
+          albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        }),
+      ]),
+    }),
+    method: (platform) => platform.music.sleep.set,
+  }),
   "music.tracks.get": coreCommand({
     name: "music.tracks.get",
     kind: "query",

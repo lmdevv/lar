@@ -4503,6 +4503,34 @@ export type Lar = { media: Media } & {
       /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: Call<{ on: boolean }, null>;
     };
+    sleep: {
+      /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
+      cancel: Call<{ id?: Id<"musicSleepTimers"> }, null>;
+      /** `music.sleep.finish` (mutation, music:play, API keys refused): Report a song or album boundary from the device playing your Music timer. */
+      finish: Call<{ id: Id<"musicSleepTimers">; itemKey: string }, boolean>;
+      /** `music.sleep.get` (query, music:play): Show your Music sleep timer, including when a timed fade starts in Unix milliseconds. */
+      get: Call<
+        {},
+        {
+          id: Id<"musicSleepTimers">;
+          target:
+            | { mode: "timed"; endsAt: number }
+            | { mode: "song"; itemKey: string }
+            | { mode: "album"; albumId: Id<"albums"> };
+        } | null
+      >;
+      /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
+      set: Call<
+        { mode: "timed" | "song" | "album"; minutes?: number },
+        {
+          id: Id<"musicSleepTimers">;
+          target:
+            | { mode: "timed"; endsAt: number }
+            | { mode: "song"; itemKey: string }
+            | { mode: "album"; albumId: Id<"albums"> };
+        }
+      >;
+    };
     tracks: {
       /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */
       get: Call<

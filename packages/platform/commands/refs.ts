@@ -55,6 +55,7 @@ import type { Refs as music_play } from "./music/play";
 import type { Refs as music_playback } from "./music/playback";
 import type { Refs as music_playlists } from "./music/playlists";
 import type { Refs as music_queue } from "./music/queue";
+import type { Refs as music_sleep } from "./music/sleep";
 import type { Refs as music_tracks } from "./music/tracks";
 
 /**
@@ -334,6 +335,10 @@ export const commandRefs = {
   "music.queue.remove": api.music.queue.remove satisfies music_queue["remove"],
   "music.queue.repeat": api.music.queue.repeat satisfies music_queue["repeat"],
   "music.queue.shuffle": api.music.queue.shuffle satisfies music_queue["shuffle"],
+  "music.sleep.cancel": api.music.sleep.cancel satisfies music_sleep["cancel"],
+  "music.sleep.finish": api.music.sleep.finish satisfies music_sleep["finish"],
+  "music.sleep.get": api.music.sleep.get satisfies music_sleep["get"],
+  "music.sleep.set": api.music.sleep.set satisfies music_sleep["set"],
   "music.tracks.get": api.music.tracks.get satisfies music_tracks["get"],
   "music.tracks.list": api.music.tracks.list satisfies music_tracks["list"],
 } as const;

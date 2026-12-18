@@ -1060,6 +1060,26 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["music.sleep.cancel"], {
+    path: ["music", "sleep", "cancel"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.sleep.finish"], {
+    path: ["music", "sleep", "finish"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.sleep.get"], {
+    path: ["music", "sleep", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.sleep.set"], {
+    path: ["music", "sleep", "set"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["music.tracks.get"], {
     path: ["music", "tracks", "get"],
     secrets: [],

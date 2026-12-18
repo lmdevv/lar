@@ -7143,6 +7143,65 @@ const music_queue_shuffle = mutation({
   result: Schema.Null,
 });
 
+const music_sleep_cancel = mutation({
+  name: "music.sleep.cancel",
+  path: "music/sleep:cancel",
+  args: Schema.Struct({
+    id: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<musicSleepTimers>"))),
+  }),
+  result: Schema.Null,
+});
+
+const music_sleep_finish = mutation({
+  name: "music.sleep.finish",
+  path: "music/sleep:finish",
+  args: Schema.Struct({
+    id: Schema.String.pipe(Schema.brand("Id<musicSleepTimers>")),
+    itemKey: Schema.String,
+  }),
+  result: Schema.Boolean,
+});
+
+const music_sleep_get = query({
+  name: "music.sleep.get",
+  path: "music/sleep:get",
+  args: Schema.Struct({}),
+  result: Schema.Union([
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<musicSleepTimers>")),
+      target: Schema.Union([
+        Schema.Struct({ mode: Schema.Literal("timed"), endsAt: Schema.Finite }),
+        Schema.Struct({ mode: Schema.Literal("song"), itemKey: Schema.String }),
+        Schema.Struct({
+          mode: Schema.Literal("album"),
+          albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        }),
+      ]),
+    }),
+    Schema.Null,
+  ]),
+});
+
+const music_sleep_set = mutation({
+  name: "music.sleep.set",
+  path: "music/sleep:set",
+  args: Schema.Struct({
+    mode: Schema.Union([Schema.Literal("timed"), Schema.Literal("song"), Schema.Literal("album")]),
+    minutes: Schema.optionalKey(Schema.Finite),
+  }),
+  result: Schema.Struct({
+    id: Schema.String.pipe(Schema.brand("Id<musicSleepTimers>")),
+    target: Schema.Union([
+      Schema.Struct({ mode: Schema.Literal("timed"), endsAt: Schema.Finite }),
+      Schema.Struct({ mode: Schema.Literal("song"), itemKey: Schema.String }),
+      Schema.Struct({
+        mode: Schema.Literal("album"),
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+      }),
+    ]),
+  }),
+});
+
 const music_tracks_get = query({
   name: "music.tracks.get",
   path: "music/tracks:get",
@@ -7774,6 +7833,16 @@ export const effectMethods = (method: EffectBuilder) => ({
       /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: method.mutation(music_queue_shuffle),
     },
+    sleep: {
+      /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
+      cancel: method.mutation(music_sleep_cancel),
+      /** `music.sleep.finish` (mutation, music:play, API keys refused): Report a song or album boundary from the device playing your Music timer. */
+      finish: method.mutation(music_sleep_finish),
+      /** `music.sleep.get` (query, music:play): Show your Music sleep timer, including when a timed fade starts in Unix milliseconds. */
+      get: method.query(music_sleep_get),
+      /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
+      set: method.mutation(music_sleep_set),
+    },
     tracks: {
       /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */
       get: method.query(music_tracks_get),
@@ -8323,6 +8392,16 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       repeat: method.mutation(music_queue_repeat),
       /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: method.mutation(music_queue_shuffle),
+    },
+    sleep: {
+      /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
+      cancel: method.mutation(music_sleep_cancel),
+      /** `music.sleep.finish` (mutation, music:play, API keys refused): Report a song or album boundary from the device playing your Music timer. */
+      finish: method.mutation(music_sleep_finish),
+      /** `music.sleep.get` (query, music:play): Show your Music sleep timer, including when a timed fade starts in Unix milliseconds. */
+      get: method.query(music_sleep_get),
+      /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
+      set: method.mutation(music_sleep_set),
     },
     tracks: {
       /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */

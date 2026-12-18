@@ -187,3 +187,77 @@ test("a signed-out browser that opens /music goes to / to sign in", async ({ pag
   await expect(page).toHaveURL(/\/$/u);
   await expect(page.getByLabel("Username")).toBeVisible();
 });
+
+test("cancelling a sleep fade restores volume, and end of song holds the next song", async ({
+  page,
+}) => {
+  if (stack === null) return;
+  await watchMedia(page);
+  const person = await createPerson(stack, "sleeper", "member");
+  await signIn(page, person);
+  await page.goto("/music/albums");
+  await page.getByRole("link", { name: album }).first().click();
+  await page
+    .getByRole("main")
+    .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
+    .dblclick();
+  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0);
+  const trigger = page.getByRole("button", { name: "Sleep timer" });
+
+  const volume = () =>
+    page.evaluate(
+      () => [...(window.musicTestMedia ?? [])].find((element) => !element.paused)?.volume ?? 0,
+    );
+
+  const chosen = await volume();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.getByText("End of song", { exact: true }).click();
+  await expect.poll(volume).toBeLessThan(chosen);
+  await trigger.click();
+  await page.getByText("Cancel timer", { exact: true }).click();
+  await expect.poll(volume).toBe(chosen);
+  await trigger.click();
+  await page.getByText("End of song", { exact: true }).click();
+  await expect(trigger).toHaveAttribute("aria-pressed", "true");
+  await expect(trigger).toHaveAttribute("aria-pressed", "false", { timeout: 10000 });
+  await expect.poll(() => audioSeconds(page)).toBe(0);
+  await expect(page.getByRole("region", { name: "Player" }).getByText(FIRST_SONG)).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect.poll(volume).toBe(chosen);
+});
+
+test("end of album plays through the next song and stops before repeat", async ({ page }) => {
+  if (stack === null) return;
+  const person = await createPerson(stack, "album-sleep", "member");
+  await watchMedia(page);
+  const platform = await signInClient(stack, person);
+
+  try {
+    await platform.music.queue.repeat({ mode: "all" });
+  } finally {
+    await platform.dispose();
+  }
+
+  await signIn(page, person);
+  await page.goto("/music/albums");
+  await page.getByRole("link", { name: album }).first().click();
+  await page
+    .getByRole("main")
+    .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
+    .dblclick();
+  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0);
+  const trigger = page.getByRole("button", { name: "Sleep timer" });
+  await trigger.click();
+  await page.getByText("End of album", { exact: true }).click();
+  await expect(trigger).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region", { name: "Player" }).getByText(SECOND_SONG)).toBeVisible({
+    timeout: 10000,
+  });
+  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0.5);
+  await expect(trigger).toHaveAttribute("aria-pressed", "false", { timeout: 10000 });
+  await expect.poll(() => audioSeconds(page)).toBe(0);
+});

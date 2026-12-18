@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { ExitCode } from "../cli-errors";
 import { answerOf, connectMcp, toolNames } from "../testing/mcp-client";
-import { buildCli, makeTempDir, removeDir, runCli } from "../testing/process";
+import { buildCli, makeTempDir, removeDir, runCli, runSdkScript } from "../testing/process";
 import { findCoreStack } from "../testing/stack-env";
 
 const core = findCoreStack();
@@ -68,6 +68,47 @@ describe.skipIf(core === undefined)("lar mcp against the core", () => {
   afterAll(async () => {
     await Promise.all(homes.map(removeDir));
     await proxy?.close();
+  });
+
+  it("sets one listener's sleep timer by CLI, reads it by SDK and cancels it over MCP", async () => {
+    const armed = await runCli(
+      ["music", "sleep", "set", "--mode", "timed", "--minutes", "15"],
+      adminHome,
+    );
+
+    expect(armed.code, armed.stderr).toBe(ExitCode.ok);
+
+    const read = () =>
+      runSdkScript(
+        `
+      import { withLar } from "@lmdevv/lar/sdk";
+      await withLar(async lar => console.log(JSON.stringify(await lar.music.sleep.get({}))));
+    `,
+        adminHome,
+      );
+
+    const timer = Schema.decodeSync(
+      Schema.fromJsonString(
+        Schema.Struct({
+          id: Schema.String,
+          target: Schema.Struct({ mode: Schema.Literal("timed"), endsAt: Schema.Finite }),
+        }),
+      ),
+    )(armed.stdout);
+
+    expect(timer.target.endsAt).toBeGreaterThan(Date.now());
+    expect((await read()).trim()).toBe(JSON.stringify(timer));
+    const client = await connectMcp(adminHome);
+
+    try {
+      expect(
+        answerOf(await client.callTool({ name: "music_sleep_cancel", arguments: {} })),
+      ).toEqual({ json: null, isError: false });
+    } finally {
+      await client.close();
+    }
+
+    expect((await read()).trim()).toBe("null");
   });
 
   it("reads, adds, and deletes a playlist as the saved login, the server's state following", async () => {

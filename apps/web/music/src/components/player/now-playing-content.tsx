@@ -23,6 +23,7 @@ import { PlayPauseButton, Progress, RepeatButton, ShuffleButton, SkipButton } fr
 import { LyricsPane } from "./lyrics-view";
 import { nowPlayingBackground } from "./now-playing-background";
 import { UpcomingQueue, useClearQueue, useUpNext } from "./queue";
+import { SleepTimerButton } from "./sleep-timer";
 
 const glassButton =
   "flex shrink-0 items-center justify-center rounded-full bg-text/10 text-text outline-none hover:bg-text/16 focus-visible:ring-2 focus-visible:ring-ring/50";
@@ -155,6 +156,7 @@ function ViewToggles({
 
   return (
     <div className="flex shrink-0 items-center justify-center gap-2">
+      <SleepTimerButton />
       <ViewButton
         label={button.label}
         shortcut={HOTKEYS["lyrics.toggle"].defaultHotkey}
