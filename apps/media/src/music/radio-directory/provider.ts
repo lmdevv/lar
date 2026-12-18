@@ -13,6 +13,7 @@ import {
   Fiber,
   Layer,
   Option,
+  Random,
   Ref,
   Schema,
   Scope,
@@ -44,6 +45,10 @@ export class Service extends Context.Service<Service, RadioDirectoryProvider>()(
 
 const DAY = Duration.toMillis(Duration.days(1));
 
+const HOUR = Duration.toMillis(Duration.hours(1));
+
+const MIN_CACHE = Duration.toMillis(Duration.minutes(10));
+
 const catalogPath = "/json/stations/search?hidebroken=true&limit=100000";
 
 const headers = {
@@ -59,6 +64,7 @@ const unavailable = () =>
 export const make = Effect.fn("RadioBrowser.make")(function* (
   discover: Effect.Effect<ReadonlyArray<string>>,
   dataDir: string,
+  jitter: Effect.Effect<number> = Random.next,
 ) {
   const client = HttpClient.withScope(yield* HttpClient.HttpClient);
   const disk = snapshotStore(dataDir);
@@ -109,14 +115,21 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
     Effect.mapError(unavailable),
   );
 
+  // Spread full catalog downloads across 03:00–04:00 UTC, even on hosts with no listeners.
+  const offset = 3 * HOUR + Math.floor((yield* jitter) * HOUR);
+  const nextNight = (time: number) => (Math.floor((time - offset) / DAY) + 1) * DAY + offset;
+
   const load = Effect.gen(function* () {
     const previous = (yield* Ref.get(latest)) ?? Option.getOrUndefined(yield* disk.read);
     const now = yield* Clock.currentTimeMillis;
 
-    if (previous !== undefined) yield* Ref.set(latest, previous);
+    if (previous !== undefined) {
+      yield* Ref.set(latest, previous);
+      const checked = previous.checkedAt;
 
-    if (previous !== undefined && previous.checkedAt <= now && previous.checkedAt + DAY > now) {
-      return { stations: previous.stations, ttl: previous.checkedAt + DAY - now };
+      if (checked <= now && now < checked + DAY && now < nextNight(checked + MIN_CACHE)) {
+        return { stations: previous.stations, ttl: 0 };
+      }
     }
 
     const hosts = yield* mirrors;
@@ -141,12 +154,19 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
     yield* disk.write(result.value);
     yield* Ref.set(latest, result.value);
 
-    return { stations: result.value.stations, ttl: DAY };
+    return { stations: result.value.stations, ttl: 0 };
   });
 
+  // The snapshot owns freshness. Share in-flight work and only cache the retry delay.
   const sync = yield* Effect.cachedWithTTL(load, (exit) =>
     Exit.isSuccess(exit) ? exit.value.ttl : 30_000,
   );
+
+  yield* Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    yield* Effect.sleep(nextNight(now) - now);
+    yield* Effect.ignore(sync);
+  }).pipe(Effect.forever, Effect.forkScoped);
 
   const catalog = Effect.gen(function* () {
     const refreshFiber = yield* Effect.forkIn(sync, scope);

@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { Internal, NotFound } from "@lar-media/contracts/errors";
-import { Effect, Fiber, FileSystem, Path } from "effect";
+import { Effect, Fiber, FileSystem, Path, Queue } from "effect";
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
@@ -53,12 +53,16 @@ const body = JSON.stringify([
 ]);
 
 const setup = Effect.fnUntraced(function* (answer: () => Response | Effect.Effect<Response>) {
+  yield* TestClock.setTime(0);
   const fs = yield* FileSystem.FileSystem;
   const dataDir = yield* fs.makeTempDirectoryScoped({ prefix: "radio-directory-" });
   const requests: Array<HttpClientRequest.HttpClientRequest> = [];
 
+  const sent = yield* Queue.unbounded<void>();
+
   const client = HttpClient.make((request) => {
     requests.push(request);
+    Queue.offerUnsafe(sent, undefined);
 
     const result = answer();
 
@@ -70,12 +74,20 @@ const setup = Effect.fnUntraced(function* (answer: () => Response | Effect.Effec
   const open = make(
     Effect.succeed(["127.0.0.1", "evil.test", "de1.api.radio-browser.info"]),
     dataDir,
+    Effect.succeed(0),
   ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
-  return { open, requests, dataDir };
+  const resolveOnce = (id: string) =>
+    Effect.scoped(Effect.flatMap(open, (directory) => directory.resolve(id)));
+
+  return { open, resolveOnce, requests, dataDir, sent };
 });
 
 const valid = () => new Response(body);
+
+const withEtag = () => new Response(body, { headers: { etag: '"night"' } });
+
+const offline = () => new Response(null, { status: 503 });
 
 const connect = (addresses: ReadonlyArray<string>, error: Error | null = null) => {
   const records = addresses.map((address) => ({ address, family: isIP(address) }));
@@ -156,11 +168,88 @@ describe("Radio Browser", () => {
         }),
     );
 
+    test.effect(
+      "warms the directory nightly without a listener and survives an offline restart",
+      () =>
+        Effect.gen(function* () {
+          let answer = withEtag;
+          const { open, requests, sent } = yield* setup(() => answer());
+
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const directory = yield* open;
+              yield* TestClock.adjust("2 hours");
+              assert.isEmpty(requests);
+              yield* TestClock.adjust("1 hour");
+              yield* Queue.take(sent);
+              assert.strictEqual(requests.length, 1);
+              assert.strictEqual((yield* directory.resolve(jazz.stationuuid)).name, "Radio Jazz");
+
+              answer = () => new Response(null, { status: 304 });
+              yield* TestClock.adjust("24 hours");
+              yield* Queue.take(sent);
+              assert.strictEqual(requests.length, 2);
+              assert.strictEqual(requests[1]?.headers["if-none-match"], '"night"');
+              yield* directory.search({});
+            }),
+          );
+
+          answer = offline;
+          yield* TestClock.adjust("25 hours");
+          assert.strictEqual(requests.length, 2);
+          const restarted = yield* open;
+          assert.strictEqual((yield* restarted.resolve(jazz.stationuuid)).name, "Radio Jazz");
+          assert.strictEqual(requests.length, 4);
+        }),
+    );
+
+    test.effect("retries a failed cold night and refreshes changed data without a search", () =>
+      Effect.gen(function* () {
+        let answer = offline;
+        const { open, requests, sent } = yield* setup(() => answer());
+        const directory = yield* open;
+        yield* TestClock.adjust("3 hours");
+        yield* Queue.takeN(sent, 2);
+        assert.strictEqual(requests.length, 2);
+        assert.instanceOf(yield* directory.search({}).pipe(Effect.flip), Internal);
+
+        answer = valid;
+        yield* TestClock.adjust("24 hours");
+        yield* Queue.take(sent);
+        assert.strictEqual(requests.length, 3);
+        assert.strictEqual((yield* directory.resolve(jazz.stationuuid)).name, "Radio Jazz");
+
+        answer = () => new Response(JSON.stringify([{ ...jazz, name: "New Jazz" }]));
+        yield* TestClock.adjust("24 hours");
+        yield* Queue.take(sent);
+        assert.strictEqual(requests.length, 4);
+        assert.strictEqual((yield* directory.resolve(jazz.stationuuid)).name, "New Jazz");
+        assert.strictEqual(requests.length, 4);
+      }),
+    );
+
+    test.effect("skips the nightly download after a recent search and coalesces the next one", () =>
+      Effect.gen(function* () {
+        const { open, requests } = yield* setup(valid);
+        const directory = yield* open;
+
+        yield* TestClock.adjust("175 minutes");
+        yield* directory.search({});
+        yield* TestClock.adjust("5 minutes");
+        yield* directory.search({});
+        assert.strictEqual(requests.length, 1);
+
+        yield* TestClock.adjust("24 hours");
+        yield* directory.search({});
+        assert.strictEqual(requests.length, 2);
+      }),
+    );
+
     test.effect("shares concurrent reads and renews an expired disk snapshot on ETag 304", () =>
       Effect.gen(function* () {
         let fresh = true;
 
-        const { open, requests } = yield* setup(() =>
+        const { open, resolveOnce, requests } = yield* setup(() =>
           fresh
             ? new Response(body, { headers: { etag: '"one"' } })
             : new Response(null, { status: 304 }),
@@ -175,12 +264,12 @@ describe("Radio Browser", () => {
 
         fresh = false;
         yield* TestClock.adjust("10 minutes");
-        assert.deepStrictEqual(yield* (yield* open).resolve(jazz.stationuuid), station);
+        assert.deepStrictEqual(yield* resolveOnce(jazz.stationuuid), station);
         assert.strictEqual(requests.length, 1);
-        yield* TestClock.adjust("24 hours");
+        yield* TestClock.setTime(3 * 60 * 60 * 1000);
         assert.deepStrictEqual(yield* directory.resolve(jazz.stationuuid), station);
         assert.strictEqual(requests[1]?.headers["if-none-match"], '"one"');
-        assert.deepStrictEqual(yield* (yield* open).resolve(jazz.stationuuid), station);
+        assert.deepStrictEqual(yield* resolveOnce(jazz.stationuuid), station);
         assert.strictEqual(requests.length, 2);
       }),
     );
@@ -197,7 +286,7 @@ describe("Radio Browser", () => {
         const { open, requests } = yield* setup(() => answers.shift() ?? new Response(null));
         const directory = yield* open;
         yield* directory.search({});
-        yield* TestClock.adjust("25 hours");
+        yield* TestClock.adjust("3 hours");
         yield* directory.search({});
 
         assert.deepStrictEqual(
@@ -221,11 +310,11 @@ describe("Radio Browser", () => {
         const path = yield* Path.Path;
         let down = false;
 
-        const { open, dataDir, requests } = yield* setup(() =>
+        const { open, resolveOnce, dataDir, requests } = yield* setup(() =>
           down ? new Response(null, { status: 503 }) : valid(),
         );
 
-        const station = yield* (yield* open).resolve(jazz.stationuuid);
+        const station = yield* resolveOnce(jazz.stationuuid);
 
         down = true;
         yield* TestClock.adjust("25 hours");
@@ -247,9 +336,11 @@ describe("Radio Browser", () => {
         Effect.gen(function* () {
           let answer = valid;
           const { open, requests } = yield* setup(() => answer());
-          yield* (yield* open).search({ query: "Jazz" });
+          yield* Effect.scoped(
+            Effect.flatMap(open, (session) => session.search({ query: "Jazz" })),
+          );
           yield* TestClock.adjust("25 hours");
-          answer = () => new Response(null, { status: 503 });
+          answer = offline;
           const restarted = yield* open;
           assert.deepStrictEqual(yield* restarted.facets({ facet: "codec", tag: "folk" }), [
             { value: "AAC", count: 1 },
@@ -268,19 +359,20 @@ describe("Radio Browser", () => {
       Effect.gen(function* () {
         let slow = false;
 
-        const { open, requests } = yield* setup(() =>
+        const { open, resolveOnce, requests, sent } = yield* setup(() =>
           slow
             ? Effect.succeed(new Response(JSON.stringify([jazz]))).pipe(Effect.delay("4 seconds"))
             : valid(),
         );
 
-        const directory = yield* open;
-        const station = yield* directory.resolve(folk.stationuuid);
+        const station = yield* resolveOnce(folk.stationuuid);
 
         slow = true;
         yield* TestClock.adjust("25 hours");
 
+        const directory = yield* open;
         const pending = yield* directory.resolve(folk.stationuuid).pipe(Effect.forkScoped);
+        yield* Queue.takeN(sent, 2);
 
         yield* TestClock.adjust("1 second");
         assert.deepStrictEqual(yield* Fiber.join(pending), station);
