@@ -27,6 +27,9 @@ public final class RemoteCommandsModule: Module {
   /// The player on the lock screen, as the app last named it. Main thread only.
   private var shown: Shown?
 
+  private var sleepTimer: Timer?
+  private var sleepVolume: Float?
+
   private let stamps = Stamps()
 
   private lazy var next = TrackCommand(MPRemoteCommandCenter.shared().nextTrackCommand) { [weak self] in
@@ -79,6 +82,13 @@ public final class RemoteCommandsModule: Module {
 
     Function("stamp") { () -> Int in
       self.stamps.next()
+    }
+
+    // The audio session can keep playing while JavaScript timers are suspended.
+    Function("sleep") { (pauseAtMs: Double?, fadeMs: Double, volume: Double) in
+      DispatchQueue.main.async {
+        self.armSleep(pauseAtMs, fadeMs, Float(volume))
+      }
     }
 
     Function("follow") { (player: SharedRef<AVPlayer>, id: String) in
@@ -147,6 +157,7 @@ public final class RemoteCommandsModule: Module {
     }
 
     OnDestroy {
+      DispatchQueue.main.async { self.cancelSleep() }
       self.next.detach()
       self.previous.detach()
       self.seek.detach()
@@ -155,6 +166,39 @@ public final class RemoteCommandsModule: Module {
       self.toggle.detach()
       self.unplugged.detach()
     }
+  }
+
+  private func cancelSleep() {
+    sleepTimer?.invalidate()
+    sleepTimer = nil
+    if let volume = sleepVolume {
+      shown?.player?.ref.volume = volume
+      sleepVolume = nil
+    }
+  }
+
+  private func armSleep(_ pauseAtMs: Double?, _ fadeMs: Double, _ volume: Float) {
+    cancelSleep()
+    guard let pauseAtMs else { return }
+    let deadline = Date(timeIntervalSince1970: pauseAtMs / 1000)
+    let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
+      guard let self, self.sleepTimer === timer else {
+        timer.invalidate()
+        return
+      }
+      let left = deadline.timeIntervalSinceNow * 1000
+      let player = self.shown?.player?.ref
+      if left <= 0 {
+        player?.pause()
+        self.cancelSleep()
+      } else {
+        self.sleepVolume = volume
+        player?.volume = volume * Float(min(1, left / fadeMs))
+      }
+    }
+    sleepTimer = timer
+    timer.fireDate = max(Date(), deadline.addingTimeInterval(-fadeMs / 1000))
+    RunLoop.main.add(timer, forMode: .common)
   }
 
   private func send(_ event: String, _ body: [String: Any?] = [:]) {

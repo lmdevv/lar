@@ -5,6 +5,7 @@ declare global {
     musicTestMedia?: Set<HTMLMediaElement>;
     /** When a media element the page played last paused, in milliseconds since the epoch. */
     musicTestPausedAt?: number;
+    musicTestPauseCount?: number;
   }
 }
 
@@ -31,6 +32,7 @@ export const watchMedia = async (page: Page): Promise<void> => {
         if (!window.musicTestMedia.has(this)) {
           this.addEventListener("pause", () => {
             window.musicTestPausedAt = Date.now();
+            window.musicTestPauseCount = (window.musicTestPauseCount ?? 0) + 1;
           });
         }
         window.musicTestMedia.add(this);

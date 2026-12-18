@@ -85,7 +85,15 @@ const STREAM_REFUSED_MESSAGE = "The media server refused this song's stream";
 export interface Track extends PlayableTrack, NowPlayingTrack {
   /** The codec the scanner recorded, such as `FLAC`. */
   readonly codec: string;
+  readonly albumId?: string;
   readonly lossless: boolean;
+}
+
+interface SleepEnd {
+  readonly target:
+    | { readonly mode: "song"; readonly itemKey: string }
+    | { readonly mode: "album"; readonly albumId: string };
+  readonly finish: (itemKey: string) => Promise<boolean>;
 }
 
 /** One entry of the queue: its own id, which commands address it by, and its song. */
@@ -656,6 +664,8 @@ export class PlaybackController {
   #receiver: Receiver | null = null;
   /** The volume of this device's own engine, which a receiver's volume never replaces. */
   #localVolume: number;
+  #sleepGain = 1;
+  #sleepEnd: SleepEnd | null = null;
   #unwatchVolume: () => void = () => {};
   #healthFiber: Fiber.Fiber<void, unknown> | null = null;
   #stop: (() => void) | null = null;
@@ -851,7 +861,7 @@ export class PlaybackController {
 
       // A receiver keeps its own volume; this device's applies once it plays itself again.
       if (this.#receiver === null) {
-        this.#engine.setVolume(settings.volume);
+        this.#engine.setVolume(settings.volume * this.#sleepGain);
         this.#update({ volume: settings.volume });
       }
     }
@@ -1424,6 +1434,59 @@ export class PlaybackController {
     if (this.#snapshot.current === fromItemId) this.#update({ current: toItemId });
   }
 
+  /** A temporary gain on the chosen volume, never persisted as a setting. */
+  setSleepGain(gain: number): void {
+    if (gain === this.#sleepGain) return;
+    this.#sleepGain = gain;
+    this.#engine.setVolume(this.#snapshot.volume * gain);
+  }
+
+  /** Stop gapless playback from crossing a sleeping listener's boundary. */
+  setSleepEnd(end: SleepEnd | null): void {
+    this.#sleepEnd = end;
+    this.#dropStalePreload();
+  }
+
+  /** Time left in the final song, or null while another song from the album follows. */
+  sleepRemaining(): number | null {
+    const end = this.#sleepEnd;
+    const entry = this.#loaded?.entry;
+
+    if (end === null || entry === undefined || this.#loading) return null;
+    const { target } = end;
+
+    if (
+      target.mode === "song"
+        ? target.itemKey !== entry.itemId
+        : target.albumId !== entry.track.albumId
+    ) {
+      this.#sleepEnd = null;
+      void end
+        .finish(entry.itemId)
+        .catch((error) => this.#update({ error: this.#env.describe(error) }));
+
+      return null;
+    }
+
+    return this.#holdsEnd() ? Math.max(0, entry.track.durationMs - this.positionMs()) : null;
+  }
+
+  #holdsEnd(): boolean {
+    const target = this.#sleepEnd?.target;
+    const entry = this.#loaded?.entry;
+
+    if (target === undefined || entry === undefined) return false;
+
+    if (target.mode === "song") return target.itemKey === entry.itemId;
+
+    if (entry.track.albumId !== target.albumId) return false;
+    const queue = this.#queue;
+    const index = queue?.entries.findIndex((row) => row.itemId === entry.itemId) ?? -1;
+    const next = index < 0 ? undefined : queue?.entries[index + 1];
+
+    return next?.track.albumId !== target.albumId || next.autoplay || queue?.repeat === "one";
+  }
+
   /**
    * Sets the volume here at once and saves it on this device, or sets the Cast receiver's while
    * the queue plays through one, which this device does not keep.
@@ -1431,7 +1494,7 @@ export class PlaybackController {
   setVolume(volume: number): void {
     const value = Math.min(1, Math.max(0, volume));
 
-    this.#engine.setVolume(value);
+    this.#engine.setVolume(value * this.#sleepGain);
     this.#update({ volume: value });
 
     if (this.#receiver !== null) return;
@@ -1468,7 +1531,7 @@ export class PlaybackController {
       receiver === null
         ? () => {}
         : receiver.engine.watchVolume((volume) => {
-            this.#update({ volume });
+            if (this.#sleepGain === 1) this.#update({ volume });
           });
     this.#generation += 1;
     this.#loading = false;
@@ -2297,7 +2360,7 @@ export class PlaybackController {
     if (receiver !== null && kind === "cast") {
       this.#update({ volume: receiver.engine.volume() });
     } else {
-      this.#engine.setVolume(this.#localVolume);
+      this.#engine.setVolume(this.#localVolume * this.#sleepGain);
       this.#update({ volume: this.#localVolume });
     }
 
@@ -2797,7 +2860,7 @@ export class PlaybackController {
     const queue = this.#queue;
     const loaded = this.#loaded;
 
-    if (queue === null || loaded === null) return null;
+    if (queue === null || loaded === null || this.#holdsEnd()) return null;
 
     const at = queue.entries.findIndex((entry) => entry.itemId === loaded.entry.itemId);
 
@@ -2883,7 +2946,10 @@ export class PlaybackController {
     // Read before the event moves the player on, so moving on reaches the entry it moved from.
     const playedEntry = this.#aheadOf ?? this.#loaded?.entry.itemId ?? null;
 
+    const sleeping = event.type === "ended" && this.#holdsEnd();
     this.#handleEngineEvent(event);
+
+    if (sleeping) return;
 
     if (playedEntry !== null && this.#followers.size > 0) {
       const heard = FOLLOWER_EVENTS[event.type];
@@ -3031,11 +3097,32 @@ export class PlaybackController {
     }
   }
 
+  #stopAtEnd(): void {
+    this.#wantPlaying = false;
+    this.#update({ engineStatus: "paused" });
+    this.#engine.seek(0);
+    this.#setPosition(0);
+    this.#resumeAt = null;
+    this.#env.resume.save(null);
+    this.#showNowPlaying();
+  }
+
   #onEnded(): void {
     const loaded = this.#loaded;
 
     if (this.#adopting) this.#adoptionEnd ??= this.#env.now();
     else this.#endListen("finished");
+
+    const end = this.#sleepEnd;
+
+    if (end !== null && loaded !== null && this.#holdsEnd()) {
+      this.#stopAtEnd();
+      void end
+        .finish(loaded.entry.itemId)
+        .catch((error) => this.#update({ error: this.#env.describe(error) }));
+
+      return;
+    }
 
     // A session's song waits at its end until the session moves on, on its clock.
     if (this.#session !== null) {
@@ -3055,13 +3142,7 @@ export class PlaybackController {
     const following = this.#followingEntry();
 
     if (following === null) {
-      this.#wantPlaying = false;
-      this.#update({ engineStatus: "paused" });
-      this.#engine.seek(0);
-      this.#setPosition(0);
-      this.#resumeAt = null;
-      this.#env.resume.save(null);
-      this.#showNowPlaying();
+      this.#stopAtEnd();
 
       return;
     }

@@ -345,3 +345,58 @@ test("Sam's list holds only his own devices, and Mateo cannot control Aiko's", a
     await samsLaptop.context.close();
   }
 });
+
+test("a custom sleep timer follows a move, fades once, and stays paused until resume", async ({
+  browser,
+  baseURL,
+}) => {
+  if (stack === null) return;
+  const person = await createPerson(stack, "sleep-move", "member");
+  const source = await openBrowser(browser, baseURL, person);
+  const target = await openBrowser(browser, baseURL, person);
+  const platform = await signInClient(stack, person);
+
+  try {
+    await playFirstSong(source.page);
+    const timer = source.page.getByRole("button", { name: "Sleep timer" });
+    await timer.click();
+    await source.page.getByLabel("Custom minutes").fill("1");
+    await source.page.getByRole("button", { name: "Set", exact: true }).click();
+    await expect(timer).toHaveAttribute("aria-pressed", "true");
+    const armed = await platform.music.sleep.get({});
+
+    if (armed?.target.mode !== "timed") throw new Error("Missing timed sleep");
+    await target.page.goto("/music/");
+    await target.page.getByRole("button", { name: "Play on another device" }).click();
+    await target.page.getByRole("menuitemradio", { name: /This browser/u }).click();
+    await expect.poll(() => audioSeconds(target.page)).toBeGreaterThan(0);
+    await expect.poll(() => audioSeconds(source.page)).toBe(0);
+
+    const volume = () =>
+      target.page.evaluate(
+        () => [...(window.musicTestMedia ?? [])].find((element) => !element.paused)?.volume ?? 0,
+      );
+
+    const pauses = () => target.page.evaluate(() => window.musicTestPauseCount ?? 0);
+    const before = await pauses();
+    const level = await volume();
+    expect(level).toBeGreaterThan(0);
+    await target.page.waitForTimeout(Math.max(0, armed.target.endsAt + 5000 - Date.now()));
+    const middle = await volume();
+    expect(middle / level).toBeGreaterThan(0.35);
+    expect(middle / level).toBeLessThan(0.65);
+    await expect.poll(() => audioSeconds(target.page), { timeout: 10000 }).toBe(0);
+    const elapsed = (await pausedAt(target.page)) - armed.target.endsAt;
+    expect(elapsed).toBeGreaterThanOrEqual(9900);
+    expect(elapsed).toBeLessThan(11500);
+    expect(await platform.music.sleep.get({})).toBeNull();
+    await playerOf(target.page).getByRole("button", { name: "Play", exact: true }).click();
+    await expect.poll(volume).toBe(level);
+    expect(await pauses()).toBe(before + 1);
+    expect(await audioSeconds(source.page)).toBe(0);
+  } finally {
+    await platform.dispose();
+    await source.context.close();
+    await target.context.close();
+  }
+});

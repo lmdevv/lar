@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { EndedListen, QueueEntry, SessionMode } from "./playback-controller";
+import { musicGain } from "./sleep";
 import type { RepeatMode } from "./queue-order";
 import {
   BASE,
@@ -66,6 +67,40 @@ const outage = async (
 };
 
 describe("PlaybackController", () => {
+  it("holds a preloaded song and restores the volume chosen during a fade", async () => {
+    const run = setup({ playCurrent: "1" });
+    const finishes: string[] = [];
+
+    try {
+      await run.controller.playTracks(["a", "b"], 0);
+      run.controller.sync(queueOf([one, two], "1"));
+      await settle();
+      run.listen(196_000);
+      await settle();
+      expect(run.record.preloads.at(-1)?.url).toContain("/stream/b?");
+      run.controller.setSleepEnd({
+        target: { mode: "song", itemKey: "1" },
+        finish: async (item) => {
+          finishes.push(item);
+
+          return true;
+        },
+      });
+      expect(run.record.preloads.at(-1)).toBeNull();
+      run.controller.setSleepGain(musicGain(5000, Date.now()));
+      run.controller.setVolume(0.6);
+      expect(run.record.volume).toBeCloseTo(0.3);
+      expect(run.controller.getSnapshot().volume).toBe(0.6);
+      run.controller.setSleepGain(1);
+      expect(run.record.volume).toBe(0.6);
+      run.engine().finish();
+      expect(finishes).toEqual(["1"]);
+      expect(run.controller.playingHere()).toMatchObject({ itemId: "1", playing: false });
+    } finally {
+      run.stop();
+    }
+  });
+
   it("reports a tap's pause at once, while the bar and the next tap follow the engine's events", async () => {
     const { controller, engine } = setup({ playCurrent: "1", heldPlayState: true });
 

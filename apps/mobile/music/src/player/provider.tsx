@@ -43,6 +43,7 @@ import {
 import type { JoinedSession, MusicSession, SessionData } from "@lar-media/player/session-react";
 import { makePlaybackReporter } from "@lar-media/player/playback-reports";
 import type { PlaybackReporter } from "@lar-media/player/playback-reports";
+import type { NativeSleep } from "@lar-media/player/sleep";
 import { ticketSources } from "@lar-media/player/source-resolver";
 import { settingOfQuality } from "@lar-media/player/stream-quality";
 import type { StreamQuality, StreamQualitySetting } from "@lar-media/player/stream-quality";
@@ -413,6 +414,7 @@ const logTimeline = (mark: TimelineMark): void => {
 };
 
 interface Phone {
+  readonly nativeSleep: NativeSleep;
   readonly controller: PlaybackController;
   /** What the player reports of each start of a song it streams, sent to its media service. */
   readonly reports: PlaybackReporter;
@@ -491,7 +493,9 @@ const createPhone = ({
   listensKey,
 }: PhoneProps): Phone => {
   const remoteCommands = requireNativeModule<
-    EventEmitter<RemoteCommandEvents> & Pick<RemoteCommands, "stamp"> & LockScreenPlayers
+    EventEmitter<RemoteCommandEvents> &
+      Pick<RemoteCommands, "stamp"> &
+      LockScreenPlayers & { sleep: NativeSleep }
   >("RemoteCommands");
 
   const engine = new NativeEngine(
@@ -692,7 +696,17 @@ const createPhone = ({
     },
   );
 
-  return { controller, reports, deviceReports, jamTrail, local, mode, unanswered, handing };
+  return {
+    nativeSleep: (at, fade, volume) => remoteCommands.sleep(at, fade, volume),
+    controller,
+    reports,
+    deviceReports,
+    jamTrail,
+    local,
+    mode,
+    unanswered,
+    handing,
+  };
 };
 
 /** What the actions read at the moment they run. */
@@ -1565,6 +1579,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     locks: undefined,
     onCore: mode === "server",
     output,
+    nativeSleep: phone.nativeSleep,
     diagnostics: phone.deviceReports,
   });
 

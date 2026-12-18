@@ -24,6 +24,15 @@ export const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.
  * every install's first scan after it rewrote them (ADR 0012, "a shape change to stored rows").
  */
 export const musicTables = {
+  musicSleepTimers: defineTable({
+    userId: v.id("users"),
+    target: v.union(
+      v.object({ mode: v.literal("timed"), endsAt: v.number() }),
+      v.object({ mode: v.literal("song"), itemKey: v.string() }),
+      v.object({ mode: v.literal("album"), albumId: v.id("albums") }),
+    ),
+  }).index("by_user", ["userId"]),
+
   artists: defineTable({
     libraryId: v.id("libraries"),
     /** The name as a scan first spelled it. */

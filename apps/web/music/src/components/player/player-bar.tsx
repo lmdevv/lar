@@ -25,6 +25,7 @@ import {
 import { perform, playingElsewhere } from "./player-actions";
 import { barTools } from "./bar-tools";
 import { DeviceList } from "./devices";
+import { SleepTimerButton } from "./sleep-timer";
 
 /** Volume stays with the playing device because Connect keeps no remote volume (ADR 0018). */
 export function PlayerBar() {
@@ -177,6 +178,7 @@ export function PlayerBar() {
               </Tooltip>
             </>
           )}
+          {track === null ? null : <SleepTimerButton />}
           {track === null ? null : <DevicePickerButton />}
           {track !== null && tools === "tools" && remote === null ? (
             <div className="hidden lg:flex">
