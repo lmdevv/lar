@@ -34,7 +34,10 @@ import type { AttachedStream, Observe, StreamAttacher, StreamFailure } from "./s
 import { describeFailure } from "./stream-attachment";
 import { startArgs, startPlay } from "./play-session";
 import type { CoreStart, PlayCommands, StartedPlay } from "./play-session";
+import { preferredAudioStreamIndex, preferredSubtitleTrack } from "./preferred-tracks";
+import type { PreferredSubtitle, TrackPreferences } from "./preferred-tracks";
 import { runSdk } from "./sdk-calls";
+import { NORMAL_SPEED, clampPlaybackSpeed } from "./speed";
 import { SubtitleRetimer, clampSubtitleDelay } from "./subtitle-timing";
 import type { RetimedElement } from "./subtitle-timing";
 import { SwitchablePlayer } from "./switchable-player";
@@ -65,6 +68,8 @@ export interface PlaybackRequest {
   readonly quality: QualityChoice;
   /** Whether playback follows a group session now, which its progress reports say. */
   readonly session: () => boolean;
+  /** Preferred audio and subtitle languages from synced settings; omitted keeps defaults. */
+  readonly preferences?: TrackPreferences | undefined;
 }
 
 export interface PlaybackServices {
@@ -128,6 +133,8 @@ export interface PlaybackSnapshot {
    * while a change negotiates, and never takes a choice the service refused.
    */
   readonly loadedQuality: QualityChoice | null;
+  /** The playback speed multiplier (`0.5–2`); `1` while handed off or in a group session. */
+  readonly playbackRate: number;
   /** The browser refused to start playback until the viewer interacts with the page. */
   readonly needsGesture: boolean;
 }
@@ -243,6 +250,7 @@ export class PlaybackController {
   #switching: VersionSwitch | null = null;
   #burnIn: string | null = null;
   #loadedBurnIn: string | null = null;
+  #initialSubtitleApplied = false;
   #choicesVersion = 0;
   #negotiation = 0;
   /**
@@ -267,6 +275,7 @@ export class PlaybackController {
     subtitleDelayMs: 0,
     quality: "auto",
     loadedQuality: null,
+    playbackRate: NORMAL_SPEED,
     needsGesture: false,
   };
   readonly #listeners = new Set<() => void>();
@@ -487,7 +496,19 @@ export class PlaybackController {
     const play = created.success;
 
     this.#adopt(play);
-    this.#update({ coreStart: play.start, started: play.started });
+
+    const preferredAudio =
+      this.#snapshot.audioStreamIndex ??
+      preferredAudioStreamIndex(
+        this.#request.preferences?.audioLanguage ?? null,
+        play.started.file.probe.audio,
+      );
+
+    this.#update(
+      preferredAudio === null
+        ? { coreStart: play.start, started: play.started }
+        : { coreStart: play.start, started: play.started, audioStreamIndex: preferredAudio },
+    );
 
     return StartChoice.$match(this.#request.start, {
       Beginning: () => this.#negotiate(play, 0, { replacing: "first" }),
@@ -601,9 +622,21 @@ export class PlaybackController {
 
     this.#diagnostics?.recorder.reached("negotiated");
     this.#pickCarriedSubtitle(negotiated.success);
+    const initialSubtitle = this.#pickInitialSubtitle(negotiated.success);
     this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.7 }) });
     this.#startReporting(play);
     await this.#load(playback, autoplay, chosen);
+
+    if (
+      initialSubtitle?.kind === "bitmap" &&
+      this.#stillPlaying(ticket, playback) &&
+      this.#snapshot.subtitleId === null
+    ) {
+      this.selectSubtitle(initialSubtitle.id);
+
+      return;
+    }
+
     this.#catchUpOnChoices(version, ticket);
   }
 
@@ -691,6 +724,7 @@ export class PlaybackController {
     this.#loadedBurnIn = chosen.burnIn;
     this.#update({ loadedQuality: chosen.quality });
     this.player.setSeeker(stream.mode === "direct" ? ELEMENT_SEEKER : this.#hlsSeeker());
+    this.#applyPlaybackRate();
 
     if (this.#wants(play)) await this.#play();
 
@@ -777,7 +811,10 @@ export class PlaybackController {
     if (attached === null) return;
     await attached.reloadPlaylist(next.stream.url, seconds);
 
-    if (this.#disposed || this.#playback !== next || !this.player.wantsToPlay()) return;
+    if (this.#disposed || this.#playback !== next) return;
+    this.#applyPlaybackRate();
+
+    if (!this.player.wantsToPlay()) return;
     await this.#play();
   }
 
@@ -796,7 +833,10 @@ export class PlaybackController {
     // Late callbacks of the released stream belong to an old generation and do nothing.
     this.#generation += 1;
     this.#detach();
-    this.#update({});
+
+    if (this.#element.playbackRate !== NORMAL_SPEED) this.player.setPlaybackRate(NORMAL_SPEED);
+
+    this.#update({ playbackRate: NORMAL_SPEED });
   }
 
   /**
@@ -817,6 +857,16 @@ export class PlaybackController {
   /** Whether the start is still handed off, and `ticket` the newest negotiation, after an await. */
   #stillHandedOff(ticket: number): boolean {
     return !this.#disposed && this.#handedOff && ticket === this.#negotiation;
+  }
+
+  /** Whether `playback` is still the active local stream for `ticket` after an await. */
+  #stillPlaying(ticket: number, playback: Playback.Playback): boolean {
+    return (
+      !this.#disposed &&
+      !this.#handedOff &&
+      ticket === this.#negotiation &&
+      this.#playback === playback
+    );
   }
 
   /**
@@ -1119,6 +1169,20 @@ export class PlaybackController {
     this.#update({ subtitleId: track?.id ?? null });
   }
 
+  #pickInitialSubtitle(stream: NegotiateResponse): PreferredSubtitle | null {
+    if (this.#initialSubtitleApplied) return null;
+    this.#initialSubtitleApplied = true;
+
+    const preferred = preferredSubtitleTrack(
+      this.#request.preferences?.subtitleLanguage ?? null,
+      stream.subtitles,
+    );
+
+    if (preferred?.kind === "text") this.#update({ subtitleId: preferred.id });
+
+    return preferred;
+  }
+
   /**
    * Plays version `fileId` from where playback is, in a new start: the media server streams one
    * file per start. Track choices name the old file's streams, so the audio and text subtitle
@@ -1172,6 +1236,7 @@ export class PlaybackController {
     this.#fileId = fileId;
     this.#burnIn = null;
     this.#loadedBurnIn = null;
+    this.#initialSubtitleApplied = true;
     this.#choicesVersion += 1;
     this.#recoveries = 0;
     this.#update({
@@ -1362,6 +1427,8 @@ export class PlaybackController {
     const burnIn = this.#bitmapTrack(id);
     const previous = this.#snapshot.subtitleId;
 
+    this.#initialSubtitleApplied = true;
+
     if (id !== null && burnIn === null && id !== this.#delay?.trackId) this.#delay = null;
     this.#update({ subtitleId: id });
 
@@ -1397,6 +1464,29 @@ export class PlaybackController {
     if (quality === this.#snapshot.quality) return;
 
     this.#changeChoices(() => this.#update({ quality }), this.#snapshot.subtitleId);
+  }
+
+  /**
+   * Plays at `rate` times normal speed, clamped to `[0.5, 2]`. While handed off to another device
+   * or following a group session, playback stays at normal speed (`1`).
+   */
+  setPlaybackRate(rate: number): void {
+    if (this.#disposed) return;
+
+    const next =
+      this.#handedOff || this.#request.session() ? NORMAL_SPEED : clampPlaybackSpeed(rate);
+
+    if (this.#element.playbackRate !== next) this.player.setPlaybackRate(next);
+
+    if (next !== this.#snapshot.playbackRate) this.#update({ playbackRate: next });
+  }
+
+  #applyPlaybackRate(): void {
+    if (this.#handedOff || this.#request.session()) return;
+
+    const rate = this.#snapshot.playbackRate;
+
+    if (this.#element.playbackRate !== rate) this.player.setPlaybackRate(rate);
   }
 
   #changeChoices(apply: () => void, subtitleBefore: string | null): void {
@@ -1448,6 +1538,7 @@ export class PlaybackController {
 
   readonly #onFirstFrame = (): void => {
     this.#diagnostics?.recorder.reached("firstFrame");
+    this.#applyPlaybackRate();
 
     if (isPlaying(this.#snapshot.phase)) return;
 

@@ -15,6 +15,7 @@ import type { TimeRangesLike } from "./media-element-player";
 import type { CoreStart } from "./play-session";
 import { PlaybackController, PlaybackPhase, StartChoice } from "./playback-controller";
 import type { PlaybackElement } from "./playback-controller";
+import type { TrackPreferences } from "./preferred-tracks";
 import type { QualityChoice } from "./quality";
 import type { AttachedStream, StreamAttacher, StreamFailure } from "./stream-attachment";
 
@@ -63,7 +64,7 @@ interface RecordingAttacher extends StreamAttacher {
 }
 
 /** Plays each stream in the element by recording its URL, as a stream that attaches and stays. */
-const recordingAttacher = (): RecordingAttacher => {
+const recordingAttacher = (element?: TestElement): RecordingAttacher => {
   const urls: Array<string> = [];
   const failures: Array<(failure: StreamFailure) => void> = [];
 
@@ -77,9 +78,16 @@ const recordingAttacher = (): RecordingAttacher => {
       urls.push(stream.url);
       failures.push(onFailure);
 
+      // Browsers reset playbackRate to 1 when attaching a new media source.
+      if (element !== undefined) element.playbackRate = 1;
+
       return Promise.resolve<AttachedStream>({
         engine: attacher.engine,
-        reloadPlaylist: () => Promise.resolve(),
+        reloadPlaylist: () => {
+          if (element !== undefined) element.playbackRate = 1;
+
+          return Promise.resolve();
+        },
         waitingOnService: () => attacher.waiting,
         detach: () => undefined,
       });
@@ -141,6 +149,8 @@ const decodeStream = Schema.decodeUnknownSync(NegotiateResponse);
 
 const NegotiateBody = Schema.Struct({
   startSeconds: Schema.Finite,
+  audioStreamIndex: Schema.optional(Schema.Int),
+  burnInSubtitle: Schema.optional(Schema.String),
   quality: Schema.optional(
     Schema.Struct({
       maxHeight: Schema.optional(Schema.Int),
@@ -306,16 +316,21 @@ const playing = (
   base: string,
   quality: QualityChoice,
   engine: AttachedStream["engine"] = "hls.js",
+  options: {
+    readonly start?: CoreStart;
+    readonly session?: () => boolean;
+    readonly preferences?: TrackPreferences;
+  } = {},
 ) => {
   const element = new TestElement();
-  const streams = recordingAttacher();
+  const streams = recordingAttacher(element);
 
   streams.engine = engine;
 
   const controller = new PlaybackController(
     {
       play: {
-        start: () => Promise.resolve(coreStart),
+        start: () => Promise.resolve(options.start ?? coreStart),
         report: () => Promise.resolve({ applied: true, watched: false }),
       },
       mediaBaseUrl: base,
@@ -330,7 +345,8 @@ const playing = (
       fileId: null,
       start: StartChoice.Beginning(),
       quality,
-      session: () => false,
+      session: options.session ?? (() => false),
+      preferences: options.preferences,
     },
   );
 
@@ -618,6 +634,189 @@ describe("PlaybackController when a quality change is refused", () => {
     expect(PlaybackPhase.$is("Playing")(controller.getSnapshot().phase)).toBe(true);
     expect(controller.getSnapshot().quality).toBe("1080p");
     expect(controller.getSnapshot().stream?.generation).toBe(2);
+    controller.dispose();
+  });
+});
+
+const streamWithSubtitles = (base: string, name: string, audioStreamIndex: number) =>
+  decodeStream({
+    mode: "transcode-qsv",
+    url: playlistOf(base, name),
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds: 0,
+    durationSeconds: 1500,
+    video: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "sdr" },
+    audio: { streamIndex: audioStreamIndex, codec: "aac", channels: 2 },
+    transcode: { stages: [], changes: [] },
+    subtitles: [
+      {
+        id: "e5",
+        source: "embedded",
+        codec: "subrip",
+        kind: "text",
+        language: "eng",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: `${base}/sub/e5.vtt`,
+      },
+      {
+        id: "e6",
+        source: "embedded",
+        codec: "subrip",
+        kind: "text",
+        language: "spa",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: `${base}/sub/e6.vtt`,
+      },
+    ],
+    expiresAt: 4_102_444_800_000,
+  });
+
+describe("PlaybackController preferred tracks and playback speed", () => {
+  it("applies preferred audioLanguage and subtitleLanguage without overriding user choices", async () => {
+    const startWithTracks: CoreStart = {
+      ...coreStart,
+      file: {
+        ...coreStart.file,
+        probe: {
+          ...coreStart.file.probe,
+          audio: [
+            {
+              index: 1,
+              codec: "aac",
+              profile: null,
+              channels: 2,
+              channelLayout: "stereo",
+              language: "eng",
+              title: null,
+              default: true,
+              bitRate: null,
+            },
+            {
+              index: 2,
+              codec: "aac",
+              profile: null,
+              channels: 2,
+              channelLayout: "stereo",
+              language: "spa",
+              title: null,
+              default: false,
+              bitRate: null,
+            },
+          ],
+        },
+      },
+    };
+
+    const service = await mediaService((base) => [
+      { stream: streamWithSubtitles(base, "init-1", 2) },
+      { stream: streamWithSubtitles(base, "audio-1", 1) },
+      { stream: streamWithSubtitles(base, "quality-1", 1) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p", "hls.js", {
+      start: startWithTracks,
+      preferences: { audioLanguage: "es", subtitleLanguage: "es" },
+    });
+
+    await settles(() => urls.length === 1);
+    expect(service.negotiations[0]?.audioStreamIndex).toBe(2);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(2);
+    expect(controller.getSnapshot().subtitleId).toBe("e6");
+
+    controller.selectSubtitle(null);
+    controller.selectAudio(1);
+    await settles(() => urls.length === 2);
+
+    expect(service.negotiations[1]?.audioStreamIndex).toBe(1);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(1);
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+
+    controller.selectQuality("720p");
+    await settles(() => urls.length === 3);
+
+    expect(service.negotiations[2]?.audioStreamIndex).toBe(1);
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+    controller.dispose();
+  });
+
+  it("clamps playback speed and preserves it across stream re-attachments and playlist reloads", async () => {
+    const service = await mediaService(
+      (base) => [{ stream: hls(base, "1080-1", 1080) }, { stream: hls(base, "720-1", 720) }],
+      "a new generation",
+    );
+
+    const { controller, element, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    expect(controller.getSnapshot().playbackRate).toBe(1);
+    expect(element.playbackRate).toBe(1);
+
+    controller.setPlaybackRate(5);
+    expect(controller.getSnapshot().playbackRate).toBe(2);
+    expect(element.playbackRate).toBe(2);
+
+    controller.setPlaybackRate(0.1);
+    expect(controller.getSnapshot().playbackRate).toBe(0.5);
+    expect(element.playbackRate).toBe(0.5);
+
+    controller.setPlaybackRate(1.5);
+    expect(controller.getSnapshot().playbackRate).toBe(1.5);
+    expect(element.playbackRate).toBe(1.5);
+
+    // Renegotiating attaches a new stream; the browser resets element.playbackRate to 1 on attach.
+    controller.selectQuality("720p");
+    await settles(() => urls.length === 2);
+    expect(controller.getSnapshot().playbackRate).toBe(1.5);
+    expect(element.playbackRate).toBe(1.5);
+
+    // Seeking into a new generation reloads the playlist, which also resets element.playbackRate.
+    controller.player.seek(90_000);
+    await settles(() => controller.getSnapshot().stream?.generation === 2);
+    expect(controller.getSnapshot().playbackRate).toBe(1.5);
+    expect(element.playbackRate).toBe(1.5);
+
+    controller.dispose();
+  });
+
+  it("resets playback speed to 1 and disables changes during Chromecast hand-off and Watch Together", async () => {
+    const service = await mediaService((base) => [{ stream: hls(base, "1080-1", 1080) }]);
+    let inSession = false;
+
+    const { controller, element, urls } = playing(service.base, "1080p", "hls.js", {
+      session: () => inSession,
+    });
+
+    await settles(() => urls.length === 1);
+
+    controller.setPlaybackRate(1.75);
+    expect(controller.getSnapshot().playbackRate).toBe(1.75);
+    expect(element.playbackRate).toBe(1.75);
+
+    // Entering a Watch Together session resets speed and ignores non-1 rates.
+    inSession = true;
+    controller.setPlaybackRate(1.5);
+    expect(controller.getSnapshot().playbackRate).toBe(1);
+    expect(element.playbackRate).toBe(1);
+
+    // Leaving Watch Together allows speed changes again; handing off to Chromecast resets to 1.
+    inSession = false;
+    controller.setPlaybackRate(1.25);
+    expect(controller.getSnapshot().playbackRate).toBe(1.25);
+    expect(element.playbackRate).toBe(1.25);
+
+    controller.handOff();
+    expect(controller.getSnapshot().playbackRate).toBe(1);
+    expect(element.playbackRate).toBe(1);
+
+    controller.setPlaybackRate(2);
+    expect(controller.getSnapshot().playbackRate).toBe(1);
+    expect(element.playbackRate).toBe(1);
+
     controller.dispose();
   });
 });

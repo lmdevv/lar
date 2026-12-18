@@ -80,6 +80,8 @@
 @theme {
   --color-media-secondary: rgb(109 109 110 / 70%);
   --color-glass: rgb(44 44 46 / 62%);
+  --color-subtitle-yellow: #fde047;
+  --color-subtitle-box: rgb(0 0 0 / 75%);
   --text-micro: 11px;
   --text-wordmark: 28px;
   --text-lead: 17px;
@@ -258,6 +260,35 @@
     text-shadow:
       0 0 4px var(--color-scrim),
       0 1px 2px var(--color-scrim);
+  }
+  video[data-subtitle-size="small"]::cue {
+    font-size: clamp(0.875rem, 2.2vh, 1.5rem);
+  }
+  video[data-subtitle-size="medium"]::cue {
+    font-size: clamp(1.125rem, 3vh, 2rem);
+  }
+  video[data-subtitle-size="large"]::cue {
+    font-size: clamp(1.5rem, 4vh, 2.75rem);
+  }
+  video[data-subtitle-color="white"]::cue {
+    color: var(--color-dark-text);
+  }
+  video[data-subtitle-color="yellow"]::cue {
+    color: var(--color-subtitle-yellow);
+  }
+  video[data-subtitle-backdrop="none"]::cue {
+    background-color: transparent;
+    text-shadow: none;
+  }
+  video[data-subtitle-backdrop="shadow"]::cue {
+    background-color: transparent;
+    text-shadow:
+      0 0 4px var(--color-scrim),
+      0 1px 2px var(--color-scrim);
+  }
+  video[data-subtitle-backdrop="box"]::cue {
+    background-color: var(--color-subtitle-box);
+    text-shadow: none;
   }
   :focus-visible {
     outline: 2px solid var(--focus-ring, var(--color-text));

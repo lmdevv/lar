@@ -186,6 +186,18 @@ export const playbackCommands = (player: PlayerCommands | null): CommandContribu
       leading: { kind: "icon", icon: GaugeIcon },
       page: trackPage("quality", "Quality", player.quality, player.qualityId, player.selectQuality),
     },
+    ...(player.speed.length === 0
+      ? []
+      : [
+          {
+            kind: "submenu" as const,
+            id: "player:speed",
+            title: "Speed",
+            keywords: ["rate", "playback", "faster", "slower", "0.5", "1.5", "2x"],
+            leading: { kind: "icon" as const, icon: GaugeIcon },
+            page: trackPage("speed", "Speed", player.speed, player.speedId, player.selectSpeed),
+          },
+        ]),
     ...(player.versions.length === 0
       ? []
       : [

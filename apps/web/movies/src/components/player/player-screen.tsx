@@ -30,6 +30,7 @@ import { Effect, Fiber, Stream } from "effect";
 import {
   ArrowLeftIcon,
   CastIcon,
+  GaugeIcon,
   InfoIcon,
   ListVideoIcon,
   MoonIcon,
@@ -63,6 +64,14 @@ import {
 } from "@/playback/quality";
 import type { QualityChoice } from "@/playback/quality";
 import { chapterAt, useScrubbing } from "@/playback/scrubbing";
+import {
+  NORMAL_SPEED,
+  SPEED_OPTIONS,
+  formatSpeed,
+  parsePlaybackSpeed,
+  speedButtonLabel,
+} from "@/playback/speed";
+import { DEFAULT_SUBTITLE_STYLE, subtitleStyleAttributes } from "@/playback/subtitle-style";
 import { useMediaSession } from "@/playback/use-media-session";
 import { usePictureInPicture } from "@/playback/use-picture-in-picture";
 import { NO_PROGRESS } from "@/playback/media-progress";
@@ -97,6 +106,7 @@ import {
   TryingAnotherWay,
 } from "./player-states";
 import { CustomSleepTimerDialog, SleepTimerMenu, sleepTimerButtonLabel } from "./sleep-timer-menu";
+import { SpeedMenu } from "./speed-menu";
 import { StillWatchingDialog } from "./still-watching-dialog";
 import { StreamInfo } from "./stream-info";
 import { useControlsVisible, useFullscreen, usePlayerLayout } from "./use-player-frame";
@@ -260,8 +270,13 @@ export function PlayerScreen({
   const deviceQuality =
     settings.status === "success" ? (settings.data.device?.streamQuality ?? null) : null;
 
-  // The person's Autoplay setting; on while it loads, or when it fails to.
-  const autoplay = settings.status === "success" ? settings.data.user.autoplay : true;
+  const userSettings = settings.status === "success" ? settings.data.user : null;
+
+  // The person's synced playback settings; defaults stand while they load or when they fail to.
+  const autoplay = userSettings?.autoplay ?? true;
+  const audioLanguage = userSettings?.audioLanguage ?? null;
+  const subtitleLanguage = userSettings?.subtitleLanguage ?? null;
+  const subtitleStyle = userSettings?.subtitleStyle ?? DEFAULT_SUBTITLE_STYLE;
 
   const watching = useMemo(() => ({ titleId, episodeId: episodeId ?? null }), [titleId, episodeId]);
   const playerNow = useRef<FollowerPlayer | null>(null);
@@ -282,6 +297,7 @@ export function PlayerScreen({
       : startChoice(start),
     quality: deviceQuality === null ? loadQualityChoice() : qualityOfSetting(deviceQuality),
     session: () => inSessionNow.current,
+    preferences: { audioLanguage, subtitleLanguage },
   });
 
   // Household playback takes the person's saved quality, so it waits for the settings to
@@ -580,6 +596,7 @@ export function PlayerScreen({
 
   const toggleSubtitles = useCallback(() => {
     if (subtitleId !== OFF) {
+      lastSubtitle.current = subtitleId;
       selectSubtitle(OFF);
 
       return;
@@ -609,6 +626,18 @@ export function PlayerScreen({
 
       if (choice === undefined) return;
       controller?.selectQuality(choice);
+    },
+    [controller],
+  );
+
+  const playbackRate = snapshot?.playbackRate ?? NORMAL_SPEED;
+  const canChangeSpeed = isPlaying && !inSession && casting === null;
+
+  const selectSpeed = useCallback(
+    (id: string) => {
+      const speed = parsePlaybackSpeed(id);
+
+      if (speed !== undefined) controller?.setPlaybackRate(speed);
     },
     [controller],
   );
@@ -769,7 +798,11 @@ export function PlayerScreen({
     let reported: { readonly seconds: number | null } | null = null;
 
     const report = (): void => {
-      const leftMs = duration > 0 ? Math.max(0, duration - playbackPosition.get()) * 1000 : null;
+      const leftMs =
+        duration > 0
+          ? (Math.max(0, duration - playbackPosition.get()) * 1000) / playbackRate
+          : null;
+
       const seconds = leftMs === null ? null : Math.ceil(leftMs / 1000);
       const nearFade = leftMs !== null && leftMs <= SLEEP_FADE_MS + 1000;
 
@@ -782,12 +815,25 @@ export function PlayerScreen({
     report();
 
     return playbackPosition.subscribe(report);
-  }, [reportToSleepTimer, isPlaying, sleepKey, duration, playbackPosition, playingForSleep]);
+  }, [
+    reportToSleepTimer,
+    isPlaying,
+    sleepKey,
+    duration,
+    playbackPosition,
+    playingForSleep,
+    playbackRate,
+  ]);
 
   // A group session plays for everyone, so a timer on one device has no place in it.
   useEffect(() => {
     if (inSession) cancelSleepTimer();
   }, [inSession, cancelSleepTimer]);
+
+  // Watch Together follows a shared clock and Chromecast plays at normal speed, so reset speed.
+  useEffect(() => {
+    if (inSession || casting !== null) controller?.setPlaybackRate(NORMAL_SPEED);
+  }, [inSession, casting, controller]);
 
   const sleepPauses = sleepPausesPlayback(sleepTimer.timer);
   const sleepFade = sleepTimer.volume;
@@ -1145,6 +1191,9 @@ export function PlayerScreen({
       quality: qualityMenu,
       qualityId,
       selectQuality,
+      speed: canChangeSpeed ? SPEED_OPTIONS : [],
+      speedId: String(playbackRate),
+      selectSpeed,
       versions: versionOptions,
       versionId,
       selectVersion,
@@ -1171,6 +1220,9 @@ export function PlayerScreen({
       qualityMenu,
       qualityId,
       selectQuality,
+      canChangeSpeed,
+      playbackRate,
+      selectSpeed,
       versionOptions,
       versionId,
       selectVersion,
@@ -1303,6 +1355,15 @@ export function PlayerScreen({
       onChoose={sleepTimer.set}
       onCustom={() => setCustomSleepOpen(true)}
       onCancel={sleepTimerRuns(sleepTimer.timer) ? cancelSleepTimer : null}
+    />
+  );
+
+  const speedMenu = (trigger: React.ReactElement) => (
+    <SpeedMenu
+      trigger={trigger}
+      container={overlayContainer}
+      rate={playbackRate}
+      onSelect={(speed) => controller?.setPlaybackRate(speed)}
     />
   );
 
@@ -1461,6 +1522,7 @@ export function PlayerScreen({
     <video
       ref={setVideo}
       data-testid="player-video"
+      {...subtitleStyleAttributes(subtitleStyle)}
       crossOrigin="anonymous"
       playsInline
       x-webkit-airplay={guest === undefined ? "allow" : "deny"}
@@ -1580,6 +1642,23 @@ export function PlayerScreen({
               <TracksGlyph />
             </PlayerButton>,
           )}
+          speed={
+            canChangeSpeed
+              ? speedMenu(
+                  <PlayerButton
+                    aria-label={speedButtonLabel(playbackRate)}
+                    active={playbackRate !== NORMAL_SPEED}
+                  >
+                    <GaugeIcon strokeWidth={1.75} aria-hidden />
+                    {playbackRate === NORMAL_SPEED ? null : (
+                      <span className="relative font-sans text-label/label font-semibold tabular-nums">
+                        {formatSpeed(playbackRate)}
+                      </span>
+                    )}
+                  </PlayerButton>,
+                )
+              : undefined
+          }
           episodes={episodePicker(
             <PlayerButton aria-label="Episodes">
               <EpisodesGlyph />
@@ -1644,6 +1723,15 @@ export function PlayerScreen({
                   />,
                 )}
             {episodePicker(<TrackPill icon="episodes" label="Episodes" />)}
+            {canChangeSpeed
+              ? speedMenu(
+                  <TrackPill
+                    icon="speed"
+                    label={formatSpeed(playbackRate)}
+                    aria-label={speedButtonLabel(playbackRate)}
+                  />,
+                )
+              : null}
             {scrubbing.chapters.length === 0
               ? null
               : chapterMenu(

@@ -613,6 +613,7 @@ function VolumeControl({
  *   and the skip buttons' targets.
  * @param duration - Length in seconds.
  * @param tracks - The audio and subtitles control, usually a {@link TrackPopover} trigger.
+ * @param speed - The playback speed control, omitted while speed is fixed.
  * @param chapterList - The chapters control, usually a `ChapterPopover` trigger.
  * @param scrub - Thumbnails, chapter marks, and a forced preview for the scrubber
  *   ({@link Scrubber}).
@@ -634,6 +635,7 @@ export function PlayerControls({
   muted = false,
   volume = null,
   tracks,
+  speed,
   chapterList,
   episodes,
   scrub,
@@ -659,6 +661,7 @@ export function PlayerControls({
   readonly muted?: boolean;
   readonly volume?: number | null;
   readonly tracks?: ReactNode;
+  readonly speed?: ReactNode;
   readonly chapterList?: ReactNode;
   readonly episodes?: ReactNode;
   readonly scrub?: Pick<
@@ -745,6 +748,7 @@ export function PlayerControls({
           )}
           {episodes}
           {chapterList}
+          {speed}
           {tracks}
           {onRoom === undefined ? null : (
             <PlayerButton
