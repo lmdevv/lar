@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Milliseconds } from "@lar-media/contracts/units";
-import { expect, test } from "@playwright/test";
-import type { Browser, Page } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
+import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 
 import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
 import type { LibraryId, TitleId } from "../stack/libraries";
@@ -21,6 +21,7 @@ import {
 import type { Client } from "../stack/people";
 import {
   HAVE_CURRENT_DATA,
+  chooseSpeed,
   encodeClip,
   episodeNfo,
   expectPlayingPast,
@@ -120,10 +121,14 @@ const expectInStep = async (watching: ReadonlyArray<Page>, timeout = 20_000): Pr
     .toBeGreaterThanOrEqual(3);
 };
 
-const member = async (browser: Browser, label: string): Promise<Page> => {
+const member = async (
+  browser: Browser,
+  label: string,
+  device?: BrowserContextOptions,
+): Promise<Page> => {
   if (stack === null) throw new Error(NO_STACK);
 
-  const page = await signedInPage(browser, await createPerson(stack, label));
+  const page = await signedInPage(browser, await createPerson(stack, label), device);
 
   pages.push(page);
 
@@ -290,17 +295,29 @@ test("a host and two members watch together in step, and only the host moves the
 
   pages.push(hostPage);
 
-  const [aiko, mateo] = await Promise.all([member(browser, "aiko"), member(browser, "mateo")]);
+  const [aiko, mateo] = await Promise.all([
+    member(browser, "aiko", devices["iPhone 13 landscape"]),
+    member(browser, "mateo"),
+  ]);
 
   await hostPage.goto(moviesPath(`/watch/${titleId(MOVIE)}?start=0`));
   await expectPlayingPast(hostPage, 1);
 
+  await chooseSpeed(hostPage, 1.5);
+
   const link = await startSession(hostPage);
+
+  await expect(hostPage.getByTestId("player-video")).toHaveJSProperty("playbackRate", 1);
 
   await Promise.all([aiko.goto(link), mateo.goto(link)]);
   await Promise.all([expectPlayingPast(aiko, 3), expectPlayingPast(mateo, 3)]);
   await expectInStep([hostPage, aiko, mateo]);
 
+  await Promise.all(
+    [hostPage, aiko, mateo].map((viewer) =>
+      expect(viewer.getByRole("button", { name: /^Playback speed/u })).toHaveCount(0),
+    ),
+  );
   await expect(hostPage.getByRole("region", { name: "Watching together" })).toContainText("aiko");
 
   // A member without control is refused and stays on the clock.

@@ -631,7 +631,11 @@ export function PlayerScreen({
   );
 
   const playbackRate = snapshot?.playbackRate ?? NORMAL_SPEED;
-  const canChangeSpeed = isPlaying && !inSession && casting === null;
+
+  const speedLocked =
+    inSession || casting !== null || airplay?.active === true || remotePlayback?.active === true;
+
+  const canChangeSpeed = isPlaying && !speedLocked;
 
   const selectSpeed = useCallback(
     (id: string) => {
@@ -830,10 +834,9 @@ export function PlayerScreen({
     if (inSession) cancelSleepTimer();
   }, [inSession, cancelSleepTimer]);
 
-  // Watch Together follows a shared clock and Chromecast plays at normal speed, so reset speed.
   useEffect(() => {
-    if (inSession || casting !== null) controller?.setPlaybackRate(NORMAL_SPEED);
-  }, [inSession, casting, controller]);
+    if (speedLocked) controller?.setPlaybackRate(NORMAL_SPEED);
+  }, [speedLocked, controller]);
 
   const sleepPauses = sleepPausesPlayback(sleepTimer.timer);
   const sleepFade = sleepTimer.volume;

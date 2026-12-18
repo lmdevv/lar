@@ -870,6 +870,27 @@ describe("PlaybackController preferred tracks and playback speed", () => {
     controller.dispose();
   });
 
+  it("starts the next playback at normal speed", async () => {
+    const service = await mediaService((base) => [
+      { stream: hls(base, "first", 1080) },
+      { stream: hls(base, "next", 1080) },
+    ]);
+
+    const first = playing(service.base, "auto");
+
+    await settles(() => first.urls.length === 1);
+    first.controller.setPlaybackRate(1.5);
+    expect(first.element.playbackRate).toBe(1.5);
+    first.controller.dispose();
+
+    const next = playing(service.base, "auto");
+
+    await settles(() => next.urls.length === 1);
+    expect(next.controller.getSnapshot().playbackRate).toBe(1);
+    expect(next.element.playbackRate).toBe(1);
+    next.controller.dispose();
+  });
+
   it("resets playback speed to 1 and disables changes during Chromecast hand-off and Watch Together", async () => {
     const service = await mediaService((base) => [{ stream: hls(base, "1080-1", 1080) }]);
     let inSession = false;
@@ -880,9 +901,9 @@ describe("PlaybackController preferred tracks and playback speed", () => {
 
     await settles(() => urls.length === 1);
 
-    controller.setPlaybackRate(1.75);
-    expect(controller.getSnapshot().playbackRate).toBe(1.75);
-    expect(element.playbackRate).toBe(1.75);
+    controller.setPlaybackRate(2);
+    expect(controller.getSnapshot().playbackRate).toBe(2);
+    expect(element.playbackRate).toBe(2);
 
     // Entering a Watch Together session resets speed and ignores non-1 rates.
     inSession = true;

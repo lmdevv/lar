@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { isReceiverCredential } from "@lar-media/contracts/cast";
 import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@lar-media/contracts/media-playback";
 import { EpochMillis } from "@lar-media/contracts/units";
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 import { Option, Schema } from "effect";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 
@@ -24,6 +24,7 @@ import {
   reachableStack,
   signIn,
   signInClient,
+  signedInPage,
 } from "../stack/people";
 import type { Client } from "../stack/people";
 import {
@@ -37,6 +38,7 @@ import {
 import type { FakeReceiver } from "./cast-fake";
 import {
   capture,
+  chooseSpeed,
   clickScrubber,
   encodeClip,
   expectPlayingPast,
@@ -342,12 +344,48 @@ const savedSeconds = async (name: string): Promise<number> => {
   return (detail.progress?.positionMs ?? 0) / 1000;
 };
 
+test("phone speed resets and disappears while the browser casts", async ({ browser }) => {
+  const phone = await signedInPage(browser, owner.person, devices["Pixel 7 landscape"]);
+
+  try {
+    await phone.goto(moviesPath(`/watch/${titleId(DIRECT)}?start=0`));
+    await expectPlayingPast(phone, 0.5);
+    const video = phone.getByTestId("player-video");
+    const speed = phone.getByRole("button", { name: /^Playback speed/u });
+
+    await speed.tap();
+    await phone.getByRole("menuitemradio", { name: "1.5×", exact: true }).tap();
+    await expect(video).toHaveJSProperty("playbackRate", 1.5);
+
+    // The browser owns the device picker and reports its result on the video.
+    const setRemote = (connected: boolean) =>
+      video.evaluate((element, active) => {
+        if (!(element instanceof HTMLVideoElement)) throw new Error("Expected the player video");
+        Object.defineProperty(element.remote, "state", {
+          configurable: true,
+          value: active ? "connected" : "disconnected",
+        });
+        element.remote.dispatchEvent(new Event(active ? "connect" : "disconnect"));
+      }, connected);
+
+    await setRemote(true);
+    await expect(phone.getByRole("button", { name: "Cast" })).toBeVisible();
+    await expect(speed).toHaveCount(0);
+    await expect(video).toHaveJSProperty("playbackRate", 1);
+    await setRemote(false);
+    await expect(speed).toHaveAccessibleName("Playback speed");
+  } finally {
+    await phone.context().close();
+  }
+});
+
 test("a Chromecast on the network gets a cast button, and casting loads the start's stream there with a receiver credential", async () => {
   await page.goto(moviesPath(`/watch/${titleId(DIRECT)}?start=0`));
   await expectPlayingPast(page, 2);
   await revealControls(page);
   await expect(page.getByRole("button", { name: "Cast" })).toBeHidden();
 
+  await chooseSpeed(page, 1.5);
   await page.getByTestId("player").press("c");
   await castFake(page, "devicesAppear");
   await revealControls(page);
@@ -390,6 +428,8 @@ test("a Chromecast on the network gets a cast button, and casting loads the star
     .poll(async () => (await receiver(page)).fetches.map(({ status }) => status))
     .toEqual([206]);
   expect(local.paused).toBe(true);
+  await expect(page.getByRole("button", { name: /^Playback speed/u })).toHaveCount(0);
+  await expect(page.getByTestId("player-video")).toHaveJSProperty("playbackRate", 1);
   await expect(page.getByRole("dialog", { name: "Play on" })).toBeHidden();
   // The TV shows the subtitles; the paused page shows none.
   expect(

@@ -341,6 +341,14 @@ export const revealControls = async (page: Page): Promise<void> => {
   await page.mouse.move(box.x + box.width / 2 + 10, box.y + box.height / 2 + 10);
 };
 
+/** Selects a speed from the desktop menu and waits for the video to adopt it. */
+export const chooseSpeed = async (page: Page, rate: number): Promise<void> => {
+  await revealControls(page);
+  await page.getByRole("button", { name: /^Playback speed/u }).click();
+  await page.getByRole("menuitemradio", { name: `${String(rate)}×`, exact: true }).click();
+  await expect(page.getByTestId("player-video")).toHaveJSProperty("playbackRate", rate);
+};
+
 /** The player's "Leave playback?" confirmation. */
 export const leaveDialog = (page: Page): Locator =>
   page.getByRole("dialog", { name: "Leave playback?" });

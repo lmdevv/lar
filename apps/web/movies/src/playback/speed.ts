@@ -1,7 +1,7 @@
 import type { TrackOption } from "@lar-media/ui/components/track-popover";
 
 /** Supported playback speed multipliers (`0.5×–2×`), matching Movies iOS. */
-export const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+export const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
 /** One supported playback speed multiplier. */
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];

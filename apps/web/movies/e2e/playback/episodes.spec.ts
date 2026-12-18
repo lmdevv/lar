@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { devices, expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { drawStill } from "../stack/fixture-library";
 import { NO_STACK, moviesPath, reachableStack, signedInPage } from "../stack/people";
@@ -465,6 +465,81 @@ test("touch: a tap opens the volume slider before muting, and the picker plays a
   await expect(handset).toHaveURL(new RegExp(`episodeId=${first}`, "u"));
   await phone.close();
 });
+
+for (const layout of ["desktop", "phone"] as const) {
+  test(`${layout} playback speed survives a seek and resets for the next episode`, async ({
+    browser,
+  }) => {
+    const [first, second] = episodes;
+
+    if (first === undefined || second === undefined) throw new Error("The show has no episodes");
+
+    const phone = layout === "phone";
+
+    const viewer = await signedInPage(
+      browser,
+      owner.person,
+      phone ? devices["iPhone 13 landscape"] : undefined,
+    );
+
+    const activate = (button: Locator) => (phone ? button.tap() : button.click());
+    const video = viewer.getByTestId("player-video");
+    const speed = viewer.getByRole("button", { name: /^Playback speed/u });
+
+    try {
+      await viewer.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${first}&start=0`));
+      await expectPlayingPast(viewer, 0.5);
+
+      if (!phone) {
+        await revealControls(viewer);
+        await speed.press("Enter");
+        await expect(viewer.getByRole("menuitemradio", { name: "1×", exact: true })).toBeChecked();
+        await viewer.keyboard.press("Escape");
+        await expect(speed).toBeFocused();
+        await expect(leaveDialog(viewer)).toBeHidden();
+      }
+
+      await activate(speed);
+      await expect(viewer.getByRole("menuitemradio")).toHaveText([
+        "0.5×",
+        "0.75×",
+        "1×",
+        "1.25×",
+        "1.5×",
+        "2×",
+      ]);
+      await capture(viewer, `speed-${layout}`);
+      await activate(viewer.getByRole("menuitemradio", { name: "1.5×", exact: true }));
+      await expect(speed).not.toBeFocused();
+      await expect(video).toHaveJSProperty("playbackRate", 1.5);
+
+      const start = await videoState(viewer);
+
+      await expectPlayingPast(viewer, start.currentTime + 2);
+
+      const end = await videoState(viewer);
+      const elapsed = (end.at - start.at) / 1000;
+      const rate = (end.currentTime - start.currentTime) / elapsed;
+
+      expect(rate).toBeGreaterThan(1.4);
+      expect(rate).toBeLessThan(1.6);
+
+      if (phone) await viewer.getByRole("button", { name: "Forward 10 seconds" }).tap();
+      else await viewer.keyboard.press("l");
+      await expectPlayingPast(viewer, end.currentTime + 9, 5_000);
+      await expect(video).toHaveJSProperty("playbackRate", 1.5);
+
+      await activate(viewer.getByRole("button", { name: "Episodes", exact: true }));
+      await activate(viewer.getByRole("button", { name: new RegExp(EPISODES[1], "u") }));
+      await expect(viewer).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
+      await expectPlayingPast(viewer, 0.5);
+      await expect(video).toHaveJSProperty("playbackRate", 1);
+      await expect(speed).toHaveAccessibleName("Playback speed");
+    } finally {
+      await viewer.context().close();
+    }
+  });
+}
 
 /** Lists HEVC in Media Source Extensions, as a browser does that names a decoder it cannot use. */
 const listHevc = (): void => {

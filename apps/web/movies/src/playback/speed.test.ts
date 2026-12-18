@@ -12,14 +12,13 @@ import {
 
 describe("playback speed helpers", () => {
   it("exposes the supported 0.5x-2x speeds and options", () => {
-    expect(PLAYBACK_SPEEDS).toStrictEqual([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
+    expect(PLAYBACK_SPEEDS).toStrictEqual([0.5, 0.75, 1, 1.25, 1.5, 2]);
     expect(SPEED_OPTIONS).toStrictEqual([
       { id: "0.5", label: "0.5×" },
       { id: "0.75", label: "0.75×" },
       { id: "1", label: "1×" },
       { id: "1.25", label: "1.25×" },
       { id: "1.5", label: "1.5×" },
-      { id: "1.75", label: "1.75×" },
       { id: "2", label: "2×" },
     ]);
   });
@@ -37,7 +36,8 @@ describe("playback speed helpers", () => {
   it("parses supported speed strings and rejects unknown values", () => {
     expect(parsePlaybackSpeed("0.5")).toBe(0.5);
     expect(parsePlaybackSpeed("1")).toBe(1);
-    expect(parsePlaybackSpeed("1.75")).toBe(1.75);
+    expect(parsePlaybackSpeed("1.5")).toBe(1.5);
+    expect(parsePlaybackSpeed("1.75")).toBeUndefined();
     expect(parsePlaybackSpeed("3")).toBeUndefined();
     expect(parsePlaybackSpeed("fast")).toBeUndefined();
   });
