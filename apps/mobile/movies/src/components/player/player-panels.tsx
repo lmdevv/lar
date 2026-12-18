@@ -1,5 +1,5 @@
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
-import { MediaLabels } from "@lar-media/sdk/effect";
+import { MediaLabels, Playback } from "@lar-media/sdk/effect";
 import { Check, ChevronRight, Minus, Play, Plus, RotateCcw } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { FlatList, Pressable, ScrollView, View } from "react-native";
@@ -16,6 +16,8 @@ import type { QualityChoice } from "@/lib/player/quality";
 import type { ChapterRow } from "@/lib/player/scrubbing";
 import { SUBTITLE_DELAY, formatSubtitleDelay } from "@/lib/player/subtitle-delay";
 import { audioTrackLabels, subtitleTrackLabels } from "@/lib/player/tracks";
+
+import { usePreferences, useUpdatePreferences } from "@/session/preferences";
 
 import { SidePanel } from "./side-panel";
 
@@ -97,7 +99,7 @@ function SubtitleTiming({
   readonly onDelay: (delayMs: number) => void;
 }) {
   return (
-    <View className="h-14 flex-row items-center gap-2">
+    <View className="h-14 flex-row items-center gap-1">
       <Text tone="onMedia" className="flex-1">
         Timing
       </Text>
@@ -140,6 +142,7 @@ export function AudioSubtitlesPanel({
   subtitleDelayMs,
   onAudio,
   onSubtitle,
+  onAppearance,
   onDelay,
   onClose,
 }: {
@@ -149,6 +152,7 @@ export function AudioSubtitlesPanel({
   readonly subtitleId: string | null;
   readonly subtitleDelayMs: number;
   readonly onAudio: (streamIndex: number) => void;
+  readonly onAppearance: (() => void) | null;
   readonly onSubtitle: (id: string | null) => void;
   readonly onDelay: (delayMs: number) => void;
   readonly onClose: () => void;
@@ -158,8 +162,6 @@ export function AudioSubtitlesPanel({
 
   const playingAudio =
     audioStreamIndex ?? audio.find((track) => track.default)?.index ?? audio[0]?.index;
-
-  const shownText = subtitles.find((track) => track.id === subtitleId)?.kind === "text";
 
   return (
     <SidePanel title="Audio & Subtitles" widthClassName="w-140" onClose={onClose}>
@@ -186,9 +188,51 @@ export function AudioSubtitlesPanel({
               onPress={() => onSubtitle(track.id)}
             />
           ))}
-          {shownText ? <SubtitleTiming delayMs={subtitleDelayMs} onDelay={onDelay} /> : null}
+          {onAppearance !== null ? (
+            <>
+              <DetailRow label="Appearance" detail={null} onPress={onAppearance} />
+              <SubtitleTiming delayMs={subtitleDelayMs} onDelay={onDelay} />
+            </>
+          ) : subtitleId !== null ? (
+            <Text variant="secondary" tone="darkMuted">
+              Appearance is fixed for subtitles drawn into the video.
+            </Text>
+          ) : null}
         </ScrollView>
       </View>
+    </SidePanel>
+  );
+}
+
+/** Changes the active cue while the player keeps showing the same track. */
+export function SubtitleAppearancePanel({ onClose }: { readonly onClose: () => void }) {
+  const { subtitleStyle } = usePreferences();
+  const update = useUpdatePreferences();
+
+  return (
+    <SidePanel preview title="Appearance" widthClassName="w-80" onClose={onClose}>
+      <ScrollView contentContainerClassName="gap-4">
+        {Playback.SUBTITLE_APPEARANCE.map(({ field, label, options }) => (
+          <View key={field} className="gap-2">
+            <ColumnHeading>{label}</ColumnHeading>
+            <View className="flex-row gap-1">
+              {options.map((option) => (
+                <Pressable
+                  key={option}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: subtitleStyle[field] === option }}
+                  onPress={() => update({ subtitleStyle: { ...subtitleStyle, [field]: option } })}
+                  className={`min-h-11 flex-1 items-center justify-center rounded-control active:opacity-60 ${subtitleStyle[field] === option ? "bg-accent" : "bg-dark-hairline"}`}
+                >
+                  <Text variant="label" tone="onMedia">
+                    {option.charAt(0).toUpperCase() + option.slice(1)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
     </SidePanel>
   );
 }

@@ -20,6 +20,12 @@ const MobileData = Schema.Literals(["askFirst", "allowStreaming", "wifiOnly"]);
 /** A mobile data choice. */
 export type MobileData = typeof MobileData.Type;
 
+const SubtitleStyle = Schema.Struct({
+  size: Schema.Literals(["small", "medium", "large"]),
+  color: Schema.Literals(["white", "yellow"]),
+  backdrop: Schema.Literals(["none", "shadow", "box"]),
+});
+
 const LanguageCode = Schema.String.check(Schema.isPattern(/^[a-z]{2}$/u));
 
 /** The playback preferences. The person's settings on the server hold the `SyncedPreferences`. */
@@ -30,6 +36,8 @@ export interface PlaybackPreferences {
   readonly audioLanguage: string | null;
   /** The subtitle language to show when a file has it; null leaves subtitles off. */
   readonly subtitleLanguage: string | null;
+  /** Appearance of plain text subtitles on every device. */
+  readonly subtitleStyle: CoreSettings["user"]["subtitleStyle"];
   /** Prefers subtitles for the deaf and hard of hearing (SDH) in the subtitle language. */
   readonly subtitlesSdh: boolean;
   /** Prefers audio description tracks in the audio language. */
@@ -44,6 +52,7 @@ export const DEFAULT_PREFERENCES: PlaybackPreferences = {
   mobileData: "askFirst",
   audioLanguage: null,
   subtitleLanguage: null,
+  subtitleStyle: { size: "medium", color: "white", backdrop: "shadow" },
   subtitlesSdh: false,
   audioDescription: false,
   autoplayNext: true,
@@ -58,6 +67,7 @@ const StoredPreferences = Schema.fromJsonString(
     mobileData: orElse(MobileData, DEFAULT_PREFERENCES.mobileData),
     audioLanguage: orElse(Schema.NullOr(LanguageCode), DEFAULT_PREFERENCES.audioLanguage),
     subtitleLanguage: orElse(Schema.NullOr(LanguageCode), DEFAULT_PREFERENCES.subtitleLanguage),
+    subtitleStyle: orElse(SubtitleStyle, DEFAULT_PREFERENCES.subtitleStyle),
     subtitlesSdh: orElse(Schema.Boolean, DEFAULT_PREFERENCES.subtitlesSdh),
     audioDescription: orElse(Schema.Boolean, DEFAULT_PREFERENCES.audioDescription),
     autoplayNext: orElse(Schema.Boolean, DEFAULT_PREFERENCES.autoplayNext),
@@ -82,7 +92,7 @@ export const serializePreferences = (preferences: PlaybackPreferences): string =
 /** The preferences the person's settings on the server hold, which follow them to every device. */
 export type SyncedPreferences = Pick<
   PlaybackPreferences,
-  "quality" | "audioLanguage" | "subtitleLanguage" | "autoplayNext"
+  "quality" | "audioLanguage" | "subtitleLanguage" | "subtitleStyle" | "autoplayNext"
 >;
 
 const dropInvalid = <S extends Schema.Top>(schema: S) =>
@@ -93,6 +103,7 @@ const StoredSynced = Schema.fromJsonString(
     quality: dropInvalid(StreamingQuality),
     audioLanguage: dropInvalid(Schema.NullOr(LanguageCode)),
     subtitleLanguage: dropInvalid(Schema.NullOr(LanguageCode)),
+    subtitleStyle: dropInvalid(SubtitleStyle),
     autoplayNext: dropInvalid(Schema.Boolean),
   }),
 );
@@ -121,6 +132,8 @@ export const pickSynced = (change: Partial<PlaybackPreferences>): Partial<Synced
   if (change.audioLanguage !== undefined) synced.audioLanguage = change.audioLanguage;
 
   if (change.subtitleLanguage !== undefined) synced.subtitleLanguage = change.subtitleLanguage;
+
+  if (change.subtitleStyle !== undefined) synced.subtitleStyle = change.subtitleStyle;
 
   if (change.autoplayNext !== undefined) synced.autoplayNext = change.autoplayNext;
 
@@ -167,6 +180,7 @@ export const syncedOf = (settings: CoreSettings): Partial<SyncedPreferences> => 
   const synced: Partial<Mutable<SyncedPreferences>> = {
     audioLanguage: settings.user.audioLanguage,
     subtitleLanguage: settings.user.subtitleLanguage,
+    subtitleStyle: settings.user.subtitleStyle,
     autoplayNext: settings.user.autoplay,
   };
 
@@ -188,6 +202,8 @@ export const settingsChangeOf = (
   if (synced.audioLanguage !== undefined) change.audioLanguage = synced.audioLanguage;
 
   if (synced.subtitleLanguage !== undefined) change.subtitleLanguage = synced.subtitleLanguage;
+
+  if (synced.subtitleStyle !== undefined) change.subtitleStyle = synced.subtitleStyle;
 
   if (synced.autoplayNext !== undefined) change.autoplay = synced.autoplayNext;
 

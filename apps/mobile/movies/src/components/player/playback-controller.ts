@@ -954,12 +954,12 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   }
 
   /**
-   * Shows subtitle track `id`, or none. A picture subtitle needs a stream with it burned in, and
-   * leaving one goes back to a stream without it: both renegotiate. Text tracks switch in place.
+   * Shows subtitle track `id`, or none. Entering or leaving a picture or styled subtitle
+   * renegotiates at the current position. Plain text tracks switch in place.
    */
   selectSubtitle(id: string | null): void {
     const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === id);
-    const burnIn = track?.kind === "bitmap" ? track.id : null;
+    const burnIn = track !== undefined && Playback.needsSubtitleBurnIn(track) ? track.id : null;
     const before = { subtitleId: this.#snapshot.subtitleId, burnIn: this.#burnIn };
 
     if (id !== null && burnIn === null && id !== this.#delay?.trackId) this.#delay = null;

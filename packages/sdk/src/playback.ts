@@ -5,6 +5,7 @@ import {
   MEDIA_ROUTES,
   NegotiateRequest,
   type PlaybackQuality,
+  type SubtitleTrack,
   NegotiateResponse,
   SeekRequest,
   SeekResponse,
@@ -28,9 +29,20 @@ import {
 import type { PlaybackCallError } from "./media-http";
 import { baseUrl, encodeJson, mediaUrl, requestPlayback } from "./media-http";
 
+/** Players request server rendering for images and for authored styles WebVTT would lose. */
+export const needsSubtitleBurnIn = (track: Pick<SubtitleTrack, "kind" | "codec">): boolean =>
+  track.kind === "bitmap" || track.codec === "ass" || track.codec === "ssa";
+
+/** The options each player offers for a person's text subtitles. */
+export const SUBTITLE_APPEARANCE = [
+  { field: "size", label: "Size", options: ["small", "medium", "large"] },
+  { field: "color", label: "Color", options: ["white", "yellow"] },
+  { field: "backdrop", label: "Backdrop", options: ["none", "shadow", "box"] },
+] as const;
+
 /**
- * What a viewer chose about the stream besides its position and audio: a quality cap, a picture
- * subtitle (PGS, VobSub) to burn into the video, by its subtitle track ID, and on Auto, what the
+ * What a viewer chose about the stream besides its position and audio: a quality cap, a subtitle
+ * track to burn into the video, by its subtitle track ID, and on Auto, what the
  * request reports of the stream it replaces. Choosing one the stream does not have yet means
  * negotiating again.
  */

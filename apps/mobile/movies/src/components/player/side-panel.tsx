@@ -12,17 +12,29 @@ export interface SidePanelProps {
   readonly title: string;
   /** Width classes, such as `w-100` for a 400pt panel. */
   readonly widthClassName: string;
+  /** Leave the picture at full brightness for a live preview. */
+  readonly preview?: boolean;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }
 
 /** A sheet on the right of the player. */
-export function SidePanel({ title, widthClassName, onClose, children }: SidePanelProps) {
+export function SidePanel({
+  title,
+  widthClassName,
+  preview = false,
+  onClose,
+  children,
+}: SidePanelProps) {
   const insets = useSafeAreaInsets();
 
   return (
     <View className="absolute inset-0">
-      <Animated.View entering={FadeIn} exiting={FadeOut} className="absolute inset-0 bg-scrim">
+      <Animated.View
+        entering={FadeIn}
+        exiting={FadeOut}
+        className={`absolute inset-0 ${preview ? "" : "bg-scrim"}`}
+      >
         <Pressable
           className="flex-1"
           onPress={onClose}

@@ -67,6 +67,20 @@ const srt = (
 
 const FRENCH = [{ text: "Dix secondes.", start: 10, end: 12 }] as const;
 
+const STYLED = `[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Title,Arial,54,&H00FFFF00,&H000000FF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,3,0,7,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:55.00,Title,,0,0,0,,{\\pos(80,120)}Tide Clock
+`;
+
 const VOBSUB = join(
   import.meta.dirname,
   "..",
@@ -116,6 +130,7 @@ test.beforeAll(async ({ browser }) => {
     }),
     writeText(join(folder(FILM), `${FILM} (2022).en.srt`), srt(ENGLISH)),
     writeText(join(folder(FILM), `${FILM} (2022).fr.srt`), srt(FRENCH)),
+    writeText(join(folder(FILM), `${FILM} (2022).es.ass`), STYLED),
     encodeClip(join(folder(PICTURES), `${PICTURES} (2022).mkv`), {
       seconds: 20,
       video: "h264",
@@ -499,7 +514,29 @@ test("a picture subtitle is drawn into the video, so its delay is off with the r
   await expect(control).toContainText("Burned into the video");
   await expect(control.getByRole("button", { name: "Earlier" })).toBeDisabled();
   await expect(control.getByRole("textbox")).toBeDisabled();
+  await expect(control).toContainText("Appearance");
+  await expect.poll(() => streams.at(-1)?.burnedInSubtitle).toBeDefined();
   await capture(page, "subtitle-delay-burned-in");
+  await closeTracks(page);
+  await page.getByTestId("player").press("k");
+  await expectSwitchedPlayingPast(page, 1);
+  expect(await showing(page)).toBeNull();
+  await capture(page, "subtitle-picture");
+});
+
+test("authored subtitles use their own style without an extra WebVTT overlay", async () => {
+  await openPaused(page, FILM);
+  await chooseSubtitle(page, "Spanish");
+  const panel = await tracksPanel(page);
+
+  await expect(delayControl(panel)).toContainText("Burned into the video");
+  await expect(panel.getByRole("button", { name: "Appearance" })).toHaveCount(0);
+  await expect.poll(() => streams.at(-1)?.burnedInSubtitle).toMatch(/^x/u);
+  await closeTracks(page);
+  await page.getByTestId("player").press("k");
+  await expectSwitchedPlayingPast(page, 2);
+  expect(await showing(page)).toBeNull();
+  await capture(page, "subtitle-authored");
 });
 
 test("subtitles rise above the controls, and a line keeps its place until it ends", async () => {
@@ -567,5 +604,82 @@ test("on a phone the delay sits under the subtitles too, without keycaps", async
   await expect(later).toHaveText("");
   await expect.poll(() => showing(handset)).toMatchObject({ starts: englishStarts(100) });
   await capture(handset, "subtitle-delay-phone");
+  await panel.getByRole("button", { name: "Appearance" }).tap();
+  await panel.getByRole("radio", { name: "Small" }).tap();
+  await expect(handset.getByTestId("player-video")).toHaveAttribute("data-subtitle-size", "small");
+  const none = panel.getByRole("radio", { name: "None" });
+  await expect(none).toBeInViewport({ ratio: 1 });
+  await none.tap();
+  await expect(handset.getByTestId("player-video")).toHaveAttribute(
+    "data-subtitle-backdrop",
+    "none",
+  );
+  await capture(handset, "subtitle-appearance-phone");
+  await panel.getByRole("radio", { name: "Shadow" }).tap();
+  await panel.getByRole("radio", { name: "Medium" }).tap();
+  await expect
+    .poll(async () => (await owner.platform.core.settings.get()).user.subtitleStyle.size)
+    .toBe("medium");
   await phone.close();
+});
+
+test("Appearance updates the active cue and syncs the whole style without a new stream", async () => {
+  await openPaused(page, FILM);
+  await chooseSubtitle(page, "English");
+  await seekElement(page, LONG_LINE.start + 0.5);
+  await expect.poll(() => showing(page)).toMatchObject({ active: [LONG_LINE.text] });
+  const before = streams.length;
+  const panel = await tracksPanel(page);
+  const video = page.getByTestId("player-video");
+  const [medium] = await cueBoxes(page);
+
+  await capture(page, "subtitle-appearance-before");
+  await panel.getByRole("button", { name: "Appearance" }).click();
+  await panel.getByRole("radio", { name: "Large" }).click();
+  await panel.getByRole("radio", { name: "Yellow" }).click();
+  await panel.getByRole("radio", { name: "Box" }).click();
+  const style = { size: "large", color: "yellow", backdrop: "box" } as const;
+
+  await expect
+    .poll(async () => (await owner.platform.core.settings.get()).user.subtitleStyle)
+    .toEqual(style);
+  await expect(video).toHaveAttribute("data-subtitle-color", "yellow");
+  await expect(video).toHaveAttribute("data-subtitle-backdrop", "box");
+  const [large] = await cueBoxes(page);
+
+  if (medium === undefined || large === undefined) throw new Error("Missing active cue");
+  expect(large.bottom - large.top).toBeGreaterThan(medium.bottom - medium.top);
+  await capture(page, "subtitle-appearance");
+  await closeTracks(page);
+  await expect(page.getByRole("button", { name: TRACKS })).not.toBeFocused();
+
+  const opener = page.getByRole("button", { name: TRACKS });
+
+  await opener.press("Enter");
+  await panel.getByRole("button", { name: "Appearance" }).press("Enter");
+  await expect(panel.getByRole("button", { name: "Back to tracks" })).toBeFocused();
+  const hint = page.getByRole("tooltip").filter({ hasText: "Subtitles" });
+  await expect(hint).toBeHidden();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowLeft");
+  await expect
+    .poll(async () => (await owner.platform.core.settings.get()).user.subtitleStyle)
+    .toEqual({ ...style, size: "medium" });
+  await page.keyboard.press("k");
+  await expectPlayingPast(page, LONG_LINE.start + 1);
+  await closeTracks(page);
+  await expect(opener).toBeFocused();
+
+  await owner.platform.core.settings.set({
+    subtitleStyle: { size: "medium", color: "white", backdrop: "shadow" },
+  });
+  await expect(video).toHaveAttribute("data-subtitle-color", "white");
+  expect((await showing(page))?.active).toEqual([LONG_LINE.text]);
+  expect(streams).toHaveLength(before);
+
+  await opener.press("Enter");
+  await expect(panel.getByRole("radiogroup", { name: "Subtitles" })).toBeVisible();
+  await expect(hint).toBeHidden();
+  await closeTracks(page);
+  await expect(opener).toBeFocused();
 });
