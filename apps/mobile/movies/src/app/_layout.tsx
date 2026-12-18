@@ -138,6 +138,7 @@ function RootStack({ phase }: { readonly phase: SessionPhase["kind"] | "offline"
         <Stack.Screen name="title/[titleId]/episode/[episodeId]" options={sheet} />
         <Stack.Screen name="you" />
         <Stack.Screen name="my-list" />
+        <Stack.Screen name="playlists" />
         <Stack.Screen name="account" />
         <Stack.Screen name="change-password" />
         <Stack.Screen name="connected-server" options={sheet} />

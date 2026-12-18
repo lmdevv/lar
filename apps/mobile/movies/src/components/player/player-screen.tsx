@@ -1,5 +1,6 @@
 import { SubtitleSearch } from "@/components/subtitle-search";
 import { Playback } from "@lar-media/sdk/effect";
+import { useFirstRows } from "@lar-media/mobile-core/pages";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import * as Brightness from "expo-brightness";
 import { useKeepAwake } from "expo-keep-awake";
@@ -376,13 +377,6 @@ function PlayerSession({
   const started = snapshot.playback?.started ?? null;
   const episode = started?.episode ?? null;
 
-  const nextEpisode = usePlatformQuery(
-    platform.movies.titles.nextEpisode,
-    ...(episode === null
-      ? (["skip"] as const)
-      : ([{ episodeId: asEpisodeId(episode.id) }] as const)),
-  );
-
   const { engine, snapshot: downloads } = useDownloads();
 
   const currentDownload =
@@ -572,8 +566,32 @@ function PlayerSession({
     if (subtitleId !== null) controller.selectSubtitle(subtitleId);
   }, [playing, controller, snapshot.playback, startPreferences, startTracks]);
 
+  const itemId =
+    inSession || started?.file.extraTitle !== undefined ? undefined : params.playlistItem;
+
+  const following = useFirstRows(
+    platform.movies.playlists.following,
+    itemId === undefined ? "skip" : (paginationOpts) => ({ itemId, paginationOpts }),
+    1,
+    5,
+  );
+
+  const nextEpisode = usePlatformQuery(
+    platform.movies.titles.nextEpisode,
+    ...(episode === null || itemId !== undefined
+      ? (["skip"] as const)
+      : ([{ episodeId: asEpisodeId(episode.id) }] as const)),
+  );
+
   const serverNext = nextEpisode.status === "success" ? nextEpisode.data : null;
-  const next = localSeason === null ? serverNext : localSeason.next;
+  const episodeNext = localSeason === null ? serverNext : localSeason.next;
+
+  const next =
+    itemId === undefined
+      ? episodeNext
+      : following.status === "ready"
+        ? (following.rows[0] ?? null)
+        : null;
 
   const follow = useSessionFollow(together, {
     player: allowed && playing && inSession ? (controller?.port ?? null) : null,
@@ -696,13 +714,29 @@ function PlayerSession({
     [inSession, sessionPlayNow, titleId, download, downloads],
   );
 
-  const playNext = next === null ? null : () => playEpisode(next.id);
+  const advance = useCallback(() => {
+    if (next === null) return;
+
+    if ("itemId" in next) {
+      router.setParams({
+        titleId: next.video.titleId,
+        episodeId: next.video.episodeId ?? undefined,
+        playlistItem: next.itemId,
+        start: "beginning",
+        fileId: undefined,
+        at: undefined,
+        download: undefined,
+      });
+    } else playEpisode(next.id);
+  }, [next, playEpisode]);
+
+  const playNext = next === null ? null : advance;
 
   const nextSkip = sessionSkip({
     mayControl: together.mayControl,
     mayAdd: together.mayAdd,
     queued: follow.queue.length > 0,
-    nextPlayable: next?.available === true,
+    nextPlayable: episodeNext?.available === true,
   });
 
   const sessionNextAction =
@@ -726,9 +760,9 @@ function PlayerSession({
     ) {
       endedCountdown.current = countdownStart;
 
-      if (countdownEnded()) playEpisode(next.id);
+      if (countdownEnded()) advance();
     }
-  }, [showNext, next, countdownStart, countdownMs, playEpisode, countdownEnded]);
+  }, [showNext, countdownStart, countdownMs, advance, countdownEnded]);
 
   const tileAt = useCallback(
     (seconds: number): ScrubTile | null =>
@@ -955,6 +989,7 @@ function PlayerSession({
               onAudioSubtitles={() => {
                 if (snapshot.playback !== null) setPanel("audio");
               }}
+              nextLabel={itemId === undefined ? "Next Episode" : "Next in Playlist"}
               onNext={nextAction}
               onBrightness={setBrightness}
               onVolume={setVolume}
@@ -977,12 +1012,14 @@ function PlayerSession({
         <NextEpisodeCard
           show={name}
           playing={detailLine}
-          next={next}
-          stillUrl={stillOf(next)}
+          next={"itemId" in next ? next.video : next}
+          stillUrl={"itemId" in next ? undefined : stillOf(next)}
           countdownMs={countdownMs}
-          {...(autoplay ? {} : { headline: "Next Episode" })}
+          {...(autoplay
+            ? {}
+            : { headline: "itemId" in next ? "Up Next in Playlist" : "Next Episode" })}
           onWatchCredits={() => setCreditsDismissed(true)}
-          onPlayNext={() => playEpisode(next.id)}
+          onPlayNext={advance}
         />
       ) : null}
 

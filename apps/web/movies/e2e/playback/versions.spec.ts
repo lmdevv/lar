@@ -658,6 +658,81 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
   }
 });
 
+test("a video playlist plays the movie after the episode and stops there", async () => {
+  if (stack === null) return;
+
+  test.setTimeout(100_000);
+  await page.goto(moviesPath("/my-list"));
+  await page.getByText("Playlists", { exact: true }).click();
+
+  const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+
+  await button("New playlist").focus();
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Name", { exact: true }).fill("Weekend");
+  await page.getByLabel("Description").fill("Watch together");
+  await button("Create").click();
+  await button("Edit playlist").click();
+  await page.getByLabel("Name", { exact: true }).fill("Double bill");
+  await button("Save").click();
+  await expect(page.getByRole("heading", { name: "Double bill" })).toBeVisible();
+  const guest = await createPerson(stack, "guest", "member");
+  await button("Share").click();
+  await button("Share with household").click();
+  await button("Stop household sharing").click();
+  const viewer = button(`viewer for ${guest.username}`);
+  const editor = button(`collaborator for ${guest.username}`);
+  await viewer.click();
+  await expect(viewer).toHaveAttribute("aria-pressed", "true");
+  await editor.click();
+  await expect(viewer).toHaveAttribute("aria-pressed", "false");
+  await expect(editor).toHaveAttribute("aria-pressed", "true");
+  await editor.click();
+  await expect(editor).toHaveAttribute("aria-pressed", "false");
+  await button("Add videos").click();
+  const search = page.getByLabel("Find a movie or show");
+  await search.fill(MOVIE);
+  await button(/^Add Tidewater/u).click();
+  await expect(page.getByRole("link", { name: MOVIE })).toBeVisible();
+  await search.fill(SHOW);
+  await button(/^Browse Ebb Tide/u).click();
+  await button("Season 1").click();
+  await button("Add 1. Neap").click();
+  await button("Move entry 2 up").click();
+  const entries = page.getByRole("list").getByRole("link");
+  await expect(entries.first()).toContainText("Neap");
+  await button("Add videos").click();
+  await capture(page, "playlist-order");
+  await entries.first().click();
+  await expectPlayingPast(page, 0.5);
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await videoState(page)).paused).toBe(true);
+  await page.keyboard.press("Space");
+  await expectPlayingPast(page, 1);
+  await page.locator("video").evaluate((video) => {
+    if (video instanceof HTMLVideoElement) video.currentTime = video.duration - 1;
+  });
+  await expect(page.getByRole("region", { name: "Up next in playlist" })).toContainText(MOVIE);
+  await capture(page, "playlist-next");
+  await expect(page).toHaveURL(new RegExp(`/watch/${movieId}\\?`, "u"), { timeout: 25_000 });
+  await expectPlayingPast(page, 1);
+  await revealControls(page);
+  await capture(page, "playlist-movie");
+  await page.locator("video").evaluate((video) => {
+    if (video instanceof HTMLVideoElement) video.currentTime = video.duration - 1;
+  });
+  await expect.poll(async () => (await videoState(page)).paused).toBe(true);
+  await expect(page.locator('[data-slot="next-episode"]')).toHaveCount(0);
+  await page.goto(moviesPath("/playlists"));
+  await button(/Double bill/u).click();
+  await button("Remove entry 1").click();
+  await expect(button("Remove entry 2")).toHaveCount(0);
+  await button("Edit playlist").click();
+  await button("Delete playlist").click();
+  await button("Confirm deletion").click();
+  await expect(button(/Double bill/u)).toHaveCount(0);
+});
+
 test("local extras follow the parent grant, survive scans and leave progress alone", async () => {
   if (stack === null) return;
   test.setTimeout(120_000);
@@ -847,8 +922,8 @@ test("only movie versions can start or follow Watch Together, even with a paused
   const start = page.getByRole("button", { name: "Watch together" });
   const panel = page.getByRole("region", { name: "Watching together" });
 
-  const playExtra = async () => {
-    await page.goto(watch(extra.fileId));
+  const playExtra = async (url = watch(extra.fileId)) => {
+    await page.goto(url);
     await expectPlayingPast(page, 1);
     await revealControls(page);
     await expect(page.getByText(extra.title, { exact: true }).first()).toBeVisible();
@@ -856,7 +931,34 @@ test("only movie versions can start or follow Watch Together, even with a paused
     await expect(panel).toHaveCount(0);
   };
 
-  await playExtra();
+  // A link can retain the parent movie's playlist item when it names an extra.
+  const { playlists } = owner.platform.movies;
+  const playlist = await playlists.create({ name: "Movie and episode" });
+
+  try {
+    await playlists.add({ ...playlist, titleId: movieId });
+    await playlists.add({ ...playlist, titleId: showId, seasonNumber: 1 });
+
+    const { page: rows } = await playlists.items({
+      ...playlist,
+      paginationOpts: { numItems: 2, cursor: null },
+    });
+
+    const [movie, episode] = rows;
+
+    if (!movie || !episode?.video) throw new Error("Missing playlist entries");
+
+    await playExtra(`${watch(extra.fileId)}&playlistItem=${movie.itemId}`);
+    await page.getByTestId("player-video").evaluate((video) => {
+      if (video instanceof HTMLVideoElement) video.currentTime = video.duration - 1;
+    });
+    await expect.poll(async () => (await videoState(page)).paused).toBe(true);
+    await expect(page.getByRole("region", { name: "Up next in playlist" })).toHaveCount(0);
+    await capture(page, "extra-outside-playlist");
+  } finally {
+    await playlists.remove(playlist);
+  }
+
   await page.goto(watch(fileOf("Standard")));
   await expectPlayingPast(page, 1);
   await revealControls(page);

@@ -6,6 +6,7 @@ import type { EpisodeId, MediaFileId, TitleId } from "./catalog";
 /** What to play: a movie, or a show's episode, in a chosen version, and from where. */
 export interface WatchTarget {
   readonly titleId: TitleId;
+  readonly playlistItem?: string;
   /** The episode of a show; omit for a movie, or to let the player choose a show's next one. */
   readonly episodeId?: EpisodeId | undefined;
   /** A version from `titles.versions`; omit to let the server choose. */
@@ -19,12 +20,13 @@ export interface WatchTarget {
 }
 
 /**
- * The player's href for `target`. Present parameters appear in the order `episodeId`, `fileId`,
+ * The player's href for `target`. Present parameters appear in the order `playlistItem`, `episodeId`, `fileId`,
  * `start`, `at` (whole milliseconds), `download`, each URI-encoded, so `new URLSearchParams(query)`
  * reads back the same values.
  */
 export const watchHref = ({
   titleId,
+  playlistItem,
   episodeId,
   fileId,
   start,
@@ -33,6 +35,7 @@ export const watchHref = ({
 }: WatchTarget): string => {
   const query = (
     [
+      ["playlistItem", playlistItem],
       ["episodeId", episodeId],
       ["fileId", fileId],
       ["start", start],
@@ -53,6 +56,7 @@ export const watchHref = ({
 const RouteId = Schema.String.check(Schema.isNonEmpty());
 
 const WatchParams = Schema.Struct({
+  playlistItem: Schema.optionalKey(RouteId.pipe(Schema.brand("Id<videoPlaylistItems>"))),
   titleId: RouteId.pipe(Schema.brand("Id<titles>")),
   episodeId: Schema.optionalKey(RouteId.pipe(Schema.brand("Id<episodes>"))),
   fileId: Schema.optionalKey(RouteId.pipe(Schema.brand("Id<mediaFiles>"))),
@@ -69,7 +73,7 @@ const decodeWatchParams = Schema.decodeUnknownOption(WatchParams);
 /** A route's params as Expo Router reads them: a repeated key gives an array. */
 type RouteParams = Readonly<Record<string, string | string[] | undefined>>;
 
-const KEYS = ["titleId", "episodeId", "fileId", "start", "at", "download"] as const;
+const KEYS = ["playlistItem", "titleId", "episodeId", "fileId", "start", "at", "download"] as const;
 
 /**
  * The player's params from Expo Router's `useLocalSearchParams()`, or none when the title is
@@ -89,7 +93,14 @@ export const parseWatchParams = (params: RouteParams): Option.Option<WatchParams
 
 /** Expo Router merges params. Clear every override that belongs to the episode being left. */
 export const episodeParams = (episodeId: EpisodeId, download: string | undefined) =>
-  ({ episodeId, fileId: undefined, start: "resume", at: undefined, download }) as const;
+  ({
+    playlistItem: undefined,
+    episodeId,
+    fileId: undefined,
+    start: "resume",
+    at: undefined,
+    download,
+  }) as const;
 
 /** The Downloads list (C19). */
 export const DOWNLOADS_HREF = "/downloads";

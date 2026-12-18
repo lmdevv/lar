@@ -106,6 +106,10 @@ const placements: Placements = {
     domain: library.kind,
     placement: { in: "library", library: library._id },
   }),
+  videoPlaylist: () => ({
+    domain: "movies",
+    placement: { in: "unplaced", libraryList: "allows", facts: "container" },
+  }),
   /**
    * A playlist holds tracks of any library. A kid's allowed-libraries list and explicit filter
    * leave the playlist itself visible and decide each of its tracks on its own.

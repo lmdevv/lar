@@ -6,6 +6,7 @@ import {
   Bookmark,
   ChevronDown,
   History,
+  ListVideo,
   QrCode,
   Server,
   Settings2,
@@ -79,6 +80,7 @@ export default function You() {
             : {})}
           onPress={() => router.push("/my-list")}
         />
+        <ListRow icon={ListVideo} title="Playlists" onPress={() => router.push("/playlists")} />
         <ListRow icon={History} title="Watch History" onPress={() => router.push("/history")} />
         <View className="h-4" />
         <ListRow icon={UserRound} title="Account" onPress={() => router.push("/account")} />

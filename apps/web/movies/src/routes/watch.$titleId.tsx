@@ -1,3 +1,7 @@
+import { usePlatform } from "@lar-media/sdk/react";
+import type { Following } from "@lar-media/sdk/react/video-playlist";
+import { useFirstRows } from "@lar-media/ui/lib/pages";
+import type { PlayerScreenProps } from "@/components/player/player-screen";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Schema } from "effect";
 import { useCallback } from "react";
@@ -12,6 +16,9 @@ const EpisodeId = Schema.NonEmptyString.pipe(Schema.brand("Id<episodes>"));
 const MediaFileId = Schema.NonEmptyString.pipe(Schema.brand("Id<mediaFiles>"));
 
 const WatchSearch = Schema.Struct({
+  playlistItem: Schema.optionalKey(
+    Schema.NonEmptyString.pipe(Schema.brand("Id<videoPlaylistItems>")),
+  ),
   episodeId: Schema.optionalKey(EpisodeId),
   version: Schema.optionalKey(MediaFileId),
   start: Schema.optionalKey(Schema.Literals(["0", "resume"])),
@@ -45,15 +52,40 @@ function WatchPage() {
 
   const stillWatching = useStillWatching(toTitle);
 
-  return (
-    <PlayerScreen
-      key={`${titleId}:${search.episodeId ?? ""}`}
-      titleId={titleId}
-      episodeId={search.episodeId}
-      version={search.version}
-      start={search.start}
-      sleepTimer={sleepTimer}
-      stillWatching={stillWatching}
+  const props = {
+    titleId,
+    episodeId: search.episodeId,
+    version: search.version,
+    start: search.start,
+    sleepTimer,
+    stillWatching,
+  };
+
+  return search.playlistItem === undefined ? (
+    <PlayerScreen key={`${titleId}:${search.episodeId ?? ""}`} {...props} />
+  ) : (
+    <PlaylistPlayer
+      key={`${titleId}:${search.episodeId ?? ""}:${search.playlistItem}`}
+      itemId={search.playlistItem}
+      {...props}
     />
   );
+}
+
+function PlaylistPlayer({
+  itemId,
+  ...props
+}: PlayerScreenProps & { readonly itemId: Following["itemId"] }) {
+  const { movies } = usePlatform();
+
+  const following = useFirstRows(
+    movies.playlists.following,
+    (paginationOpts) => ({ itemId, paginationOpts }),
+    1,
+    5,
+  );
+
+  const next = following.status === "ready" ? following.rows[0] : undefined;
+
+  return <PlayerScreen {...props} playlistNext={next ?? null} />;
 }

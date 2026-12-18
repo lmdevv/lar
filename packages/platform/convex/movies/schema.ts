@@ -32,6 +32,18 @@ import {
  * total is its core item count, and its episode and file totals are counters in `totals.ts`.
  */
 export const moviesTables = {
+  videoPlaylists: defineTable({
+    name: v.string(),
+    description: nullable(v.string()),
+    itemCount: v.number(),
+  }),
+  videoPlaylistItems: defineTable({
+    playlistId: v.id("videoPlaylists"),
+    position: v.number(),
+    titleId: v.id("titles"),
+    episodeId: nullable(v.id("episodes")),
+  }).index("by_playlist_position", ["playlistId", "position"]),
+
   titles: defineTable({
     libraryId: v.id("libraries"),
     kind: titleKind,

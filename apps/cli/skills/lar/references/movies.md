@@ -385,6 +385,155 @@ Page the seasons of a show you may play.
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
 - Result: `{ page: Array<{ id: Id<"seasons">; seasonNumber: number; name: string; poster: string | null; episodeCount: number; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
+## `movies.playlists.add`
+
+Append a movie or a whole show in episode order, optionally selecting one season or episode.
+
+- CLI: `lar movies playlists add`
+- Kind: mutation
+- Does: adds
+- Scope: movies:edit
+- Arguments: `{ playlistId: Id<"videoPlaylists">; titleId: Id<"titles">; seasonNumber?: number; episodeId?: Id<"episodes"> }`
+- Result: `{ added: number }`
+
+## `movies.playlists.create`
+
+Create a private video playlist.
+
+- CLI: `lar movies playlists create`
+- Kind: mutation
+- Does: adds
+- Scope: movies:edit
+- Arguments: `{ name: string; description?: string }`
+- Result: `{ playlistId: Id<"videoPlaylists"> }`
+
+## `movies.playlists.following`
+
+Find playable videos after an entry, in playlist order.
+
+- CLI: `lar movies playlists following`
+- Kind: query
+- Does: reads
+- Scope: movies:read
+- Arguments: `{ itemId: Id<"videoPlaylistItems">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ itemId: Id<"videoPlaylistItems">; video: { titleId: Id<"titles">; episodeId: Id<"episodes"> | null; name: string; available: boolean } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `movies.playlists.items`
+
+List playlist entries in order, with inaccessible titles hidden.
+
+- CLI: `lar movies playlists items`
+- Kind: query
+- Does: reads
+- Scope: movies:read
+- Arguments: `{ playlistId: Id<"videoPlaylists">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ itemId: Id<"videoPlaylistItems">; video: { titleId: Id<"titles">; episodeId: Id<"episodes"> | null; name: string; available: boolean } | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `movies.playlists.list`
+
+List your video playlists and those shared with you or the household.
+
+- CLI: `lar movies playlists list`
+- Kind: query
+- Does: reads
+- Scope: movies:read
+- Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ playlistId: Id<"videoPlaylists">; name: string; description: string | null; access: "viewer" | "collaborator" | "owner" }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `movies.playlists.moveItem`
+
+Move an entry after another entry or to the top when afterItemId is omitted.
+
+- CLI: `lar movies playlists move-item`
+- Kind: mutation
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ playlistId: Id<"videoPlaylists">; itemId: Id<"videoPlaylistItems">; afterItemId?: Id<"videoPlaylistItems"> }`
+- Result: `null`
+
+## `movies.playlists.remove`
+
+Delete your playlist and its entries without deleting videos.
+
+- CLI: `lar movies playlists remove`
+- Kind: mutation
+- Does: deletes
+- Scope: movies:edit
+- Arguments: `{ playlistId: Id<"videoPlaylists"> }`
+- Result: `null`
+
+## `movies.playlists.removeItem`
+
+Remove one playlist entry.
+
+- CLI: `lar movies playlists remove-item`
+- Kind: mutation
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ playlistId: Id<"videoPlaylists">; itemId: Id<"videoPlaylistItems"> }`
+- Result: `null`
+
+## `movies.playlists.share`
+
+Give a viewer or collaborator access to your playlist.
+
+- CLI: `lar movies playlists share`
+- Kind: mutation
+- Does: edits
+- Scope: movies:edit
+- API keys: refused
+- Arguments: `{ playlistId: Id<"videoPlaylists">; userId: Id<"users">; role: "viewer" | "collaborator" }`
+- Result: `null`
+
+## `movies.playlists.sharing`
+
+Show your playlist's household and individual grants.
+
+- CLI: `lar movies playlists sharing`
+- Kind: query
+- Does: reads
+- Scope: movies:edit
+- Arguments: `{ playlistId: Id<"videoPlaylists"> }`
+- Result: `{ household: boolean; people: Array<{ userId: Id<"users">; role: "viewer" | "collaborator" }> }`
+
+## `movies.playlists.unshare`
+
+Revoke a person's playlist access or leave a playlist shared with you.
+
+- CLI: `lar movies playlists unshare`
+- Kind: mutation
+- Does: edits
+- Scope: movies:edit
+- API keys: refused
+- Arguments: `{ playlistId: Id<"videoPlaylists">; userId: Id<"users"> }`
+- Result: `null`
+
+## `movies.playlists.update`
+
+Rename a playlist or change its description, using empty text to clear it.
+
+- CLI: `lar movies playlists update`
+- Kind: mutation
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ playlistId: Id<"videoPlaylists">; name?: string; description?: string }`
+- Result: `null`
+
+## `movies.playlists.visibility`
+
+Enable or disable household viewing without changing individual shares.
+
+- CLI: `lar movies playlists visibility`
+- Kind: mutation
+- Does: edits
+- Scope: movies:edit
+- API keys: refused
+- Arguments: `{ playlistId: Id<"videoPlaylists">; household: boolean }`
+- Result: `null`
+
 ## `movies.titles.episode`
 
 Show an episode you can play with its show and your progress, as a group session names it.

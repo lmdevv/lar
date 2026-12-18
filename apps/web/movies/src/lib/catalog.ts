@@ -1,3 +1,4 @@
+import type { Following } from "@lar-media/sdk/react/video-playlist";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { Brand } from "effect";
@@ -111,3 +112,10 @@ export const asCollectionId = Brand.nominal<CollectionId>();
  * Collections row, and their routes' loaders, so all of them follow one subscription.
  */
 export const collectionsPage = (paginationOpts: PageOpts) => ({ paginationOpts });
+
+/** Start this occurrence from the beginning, clearing any episode or version from the previous item. */
+export const playlistSearch = (playlistItem: Following["itemId"], episodeId: EpisodeId | null) => {
+  const search = { playlistItem, start: "0" } as const;
+
+  return episodeId === null ? search : { ...search, episodeId };
+};

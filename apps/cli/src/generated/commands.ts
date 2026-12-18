@@ -770,6 +770,71 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["movies.playlists.add"], {
+    path: ["movies", "playlists", "add"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.create"], {
+    path: ["movies", "playlists", "create"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.following"], {
+    path: ["movies", "playlists", "following"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["movies.playlists.items"], {
+    path: ["movies", "playlists", "items"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["movies.playlists.list"], {
+    path: ["movies", "playlists", "list"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["movies.playlists.moveItem"], {
+    path: ["movies", "playlists", "move-item"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.remove"], {
+    path: ["movies", "playlists", "remove"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.removeItem"], {
+    path: ["movies", "playlists", "remove-item"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.share"], {
+    path: ["movies", "playlists", "share"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.sharing"], {
+    path: ["movies", "playlists", "sharing"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.unshare"], {
+    path: ["movies", "playlists", "unshare"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.update"], {
+    path: ["movies", "playlists", "update"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.playlists.visibility"], {
+    path: ["movies", "playlists", "visibility"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["movies.titles.episode"], {
     path: ["movies", "titles", "episode"],
     secrets: [],

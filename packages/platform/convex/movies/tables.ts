@@ -3,6 +3,8 @@
  * Kept free of imports so both Convex and the oxlint plugin read the same list.
  */
 export const MOVIES_TABLE_NAMES = [
+  "videoPlaylists",
+  "videoPlaylistItems",
   "titles",
   "titleGenres",
   "seasons",

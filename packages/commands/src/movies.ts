@@ -626,6 +626,28 @@ const playbackItem = v.union(
   v.object({ type: v.literal("file"), id: v.id("mediaFiles") }),
 );
 
+const playlistId = v.id("videoPlaylists");
+
+const itemId = v.id("videoPlaylistItems");
+
+const playlistRole = v.union(v.literal("viewer"), v.literal("collaborator"));
+
+const playlist = v.object({
+  playlistId,
+  name: v.string(),
+  description: nullable(v.string()),
+  access: v.union(playlistRole, v.literal("owner")),
+});
+
+const video = v.object({
+  titleId: v.id("titles"),
+  episodeId: nullable(v.id("episodes")),
+  name: v.string(),
+  available: v.boolean(),
+});
+
+const playlistEntry = v.object({ itemId, video: nullable(video) });
+
 /**
  * The movies commands (D62). Everything a person keeps (progress,
  * history, their list) is theirs alone (D36); nothing is keyed by a profile.
@@ -848,6 +870,105 @@ export const movies = [
     scope: "movies:read",
     args: { titleId: v.id("titles") },
     result: nullable(collection),
+  }),
+  query("movies.playlists.list", {
+    summary: "List your video playlists and those shared with you or the household",
+    scope: "movies:read",
+    args: { paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(playlist),
+  }),
+  query("movies.playlists.items", {
+    summary: "List playlist entries in order, with inaccessible titles hidden",
+    scope: "movies:read",
+    args: { playlistId, paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(playlistEntry),
+  }),
+  query("movies.playlists.following", {
+    summary: "Find playable videos after an entry, in playlist order",
+    scope: "movies:read",
+    args: { itemId, paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(v.object({ itemId, video })),
+  }),
+  mutation("movies.playlists.create", {
+    summary: "Create a private video playlist",
+    does: "adds",
+    scope: "movies:edit",
+    args: { name: v.string(), description: v.optional(v.string()) },
+    result: v.object({ playlistId }),
+  }),
+  mutation("movies.playlists.update", {
+    summary: "Rename a playlist or change its description, using empty text to clear it",
+    does: "edits",
+    scope: "movies:edit",
+    args: { playlistId, name: v.optional(v.string()), description: v.optional(v.string()) },
+    result: v.null(),
+  }),
+  mutation("movies.playlists.remove", {
+    summary: "Delete your playlist and its entries without deleting videos",
+    does: "deletes",
+    scope: "movies:edit",
+    args: { playlistId },
+    result: v.null(),
+  }),
+  mutation("movies.playlists.add", {
+    summary:
+      "Append a movie or a whole show in episode order, optionally selecting one season or episode",
+    does: "adds",
+    scope: "movies:edit",
+    args: {
+      playlistId,
+      titleId: v.id("titles"),
+      seasonNumber: v.optional(v.number()),
+      episodeId: v.optional(v.id("episodes")),
+    },
+    result: v.object({ added: v.number() }),
+  }),
+  mutation("movies.playlists.removeItem", {
+    summary: "Remove one playlist entry",
+    does: "edits",
+    scope: "movies:edit",
+    args: { playlistId, itemId },
+    result: v.null(),
+  }),
+  mutation("movies.playlists.moveItem", {
+    summary: "Move an entry after another entry or to the top when afterItemId is omitted",
+    does: "edits",
+    scope: "movies:edit",
+    args: { playlistId, itemId, afterItemId: v.optional(itemId) },
+    result: v.null(),
+  }),
+  query("movies.playlists.sharing", {
+    summary: "Show your playlist's household and individual grants",
+    scope: "movies:edit",
+    args: { playlistId },
+    result: v.object({
+      household: v.boolean(),
+      people: v.array(v.object({ userId: v.id("users"), role: playlistRole })),
+    }),
+  }),
+  mutation("movies.playlists.share", {
+    summary: "Give a viewer or collaborator access to your playlist",
+    does: "edits",
+    scope: "movies:edit",
+    refusesKeys: true,
+    args: { playlistId, userId: v.id("users"), role: playlistRole },
+    result: v.null(),
+  }),
+  mutation("movies.playlists.unshare", {
+    summary: "Revoke a person's playlist access or leave a playlist shared with you",
+    does: "edits",
+    scope: "movies:edit",
+    refusesKeys: true,
+    args: { playlistId, userId: v.id("users") },
+    result: v.null(),
+  }),
+  mutation("movies.playlists.visibility", {
+    summary: "Enable or disable household viewing without changing individual shares",
+    does: "edits",
+    scope: "movies:edit",
+    refusesKeys: true,
+    args: { playlistId, household: v.boolean() },
+    result: v.null(),
   }),
   query("movies.myList.list", {
     summary: "List your list, most recently added first",
