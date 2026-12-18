@@ -353,7 +353,7 @@ const runImport = Effect.fn("CoreImports.run")(function* (
   yield* report({ done: total, total, message: PHASE_MESSAGES.done });
 
   return doneMessage(imported);
-});
+}, Effect.scoped);
 
 /** The Jellyfin and Plex import kinds' handlers, opening sealed credentials with `sealKey`. */
 export const handlers = (

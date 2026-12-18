@@ -285,37 +285,43 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
   const url = yield* validateSourceUrl("jellyfin", target.url, target.blockedOrigins);
   const manifest = manifestFor(url);
 
-  const anonymous = yield* makeSourceHttp({
-    source: "jellyfin",
-    manifest,
-    baseUrl: target.url,
-    blockedOrigins: target.blockedOrigins,
-    headers: { authorization: authorization(Option.none()) },
-    camelCaseKeys: true,
-  });
+  const { info, token } = yield* Effect.scoped(
+    Effect.gen(function* () {
+      const anonymous = yield* makeSourceHttp({
+        source: "jellyfin",
+        manifest,
+        baseUrl: target.url,
+        blockedOrigins: target.blockedOrigins,
+        headers: { authorization: authorization(Option.none()) },
+        camelCaseKeys: true,
+      });
 
-  const info = yield* anonymous.get("publicInfo", "/System/Info/Public", {}, PublicInfo);
+      const publicInfo = yield* anonymous.get("publicInfo", "/System/Info/Public", {}, PublicInfo);
 
-  if (!isVersionAtLeast(info.version, MINIMUM_VERSION)) {
-    return yield* new SourceVersionUnsupported({
-      source: "jellyfin",
-      version: info.version,
-      minimum: MINIMUM_VERSION,
-    });
-  }
+      if (!isVersionAtLeast(publicInfo.version, MINIMUM_VERSION)) {
+        return yield* new SourceVersionUnsupported({
+          source: "jellyfin",
+          version: publicInfo.version,
+          minimum: MINIMUM_VERSION,
+        });
+      }
 
-  const token =
-    target.credentials.kind === "token"
-      ? Redacted.value(target.credentials.token)
-      : (yield* anonymous.post(
-          "signIn",
-          SIGN_IN_PATH,
-          {
-            Username: target.credentials.username,
-            Pw: Redacted.value(target.credentials.password),
-          },
-          AuthenticationResult,
-        )).accessToken;
+      const accessToken =
+        target.credentials.kind === "token"
+          ? Redacted.value(target.credentials.token)
+          : (yield* anonymous.post(
+              "signIn",
+              SIGN_IN_PATH,
+              {
+                Username: target.credentials.username,
+                Pw: Redacted.value(target.credentials.password),
+              },
+              AuthenticationResult,
+            )).accessToken;
+
+      return { info: publicInfo, token: accessToken };
+    }),
+  );
 
   if (token.trim() === "") return yield* new SourceAuthFailed({ source: "jellyfin" });
 

@@ -7,11 +7,8 @@
  * so source requests run with client tracing disabled; each operation records its own span with
  * the request path only.
  */
-import { Agent as HttpAgent } from "node:http";
-import { Agent as HttpsAgent } from "node:https";
-
 import { NodeHttpClient } from "@effect/platform-node";
-import { Duration, Effect, Match, Predicate, Schedule, Schema } from "effect";
+import { Duration, Effect, Match, Predicate, Schedule, Schema, Stream } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
@@ -122,11 +119,12 @@ export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOp
       ? undefined
       : createGuardedLookup(options.source, parsedBase, blockedOrigins, resolveHost);
 
-  const httpAgent = new HttpAgent({ keepAlive: false, lookup });
-  const httpsAgent = new HttpsAgent({ keepAlive: false, lookup });
+  const agents = yield* NodeHttpClient.makeAgent(
+    lookup === undefined ? { keepAlive: false } : { keepAlive: false, lookup },
+  );
 
   const base = yield* NodeHttpClient.makeNodeHttp.pipe(
-    Effect.provideService(NodeHttpClient.HttpAgent, { http: httpAgent, https: httpsAgent }),
+    Effect.provideService(NodeHttpClient.HttpAgent, agents),
   );
 
   const client = guardSourceRequests(options.manifest, base, blockedOrigins);
@@ -166,13 +164,20 @@ export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOp
         }),
         Effect.flatMap(
           (response): Effect.Effect<HttpClientResponse.HttpClientResponse, SourceError> => {
-            if (response.status === 401) return Effect.fail(new SourceAuthFailed({ source }));
+            if (response.status >= 200 && response.status < 300) {
+              return Effect.succeed(response);
+            }
 
-            if (response.status === 403) return Effect.fail(new SourceNotAdmin({ source }));
+            const failure: SourceError = Match.value(response.status).pipe(
+              Match.when(401, () => new SourceAuthFailed({ source })),
+              Match.when(403, () => new SourceNotAdmin({ source })),
+              Match.orElse(() => unexpected(operation, response.status, "unexpected status")),
+            );
 
-            return response.status >= 200 && response.status < 300
-              ? Effect.succeed(response)
-              : Effect.fail(unexpected(operation, response.status, "unexpected status"));
+            return Effect.scoped(Stream.toPull(response.stream)).pipe(
+              Effect.ignore,
+              Effect.andThen(Effect.fail(failure)),
+            );
           },
         ),
       );

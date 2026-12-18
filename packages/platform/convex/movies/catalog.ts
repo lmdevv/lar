@@ -398,6 +398,15 @@ const upsertTitle = async (
   return { row: created, moved: { ...nothingMoved, titles: 1 } };
 };
 
+const keepExternalIds = (
+  scanned: ExternalIds | undefined,
+  existing: ExternalIds | undefined,
+): ExternalIds => ({
+  tmdb: scanned?.tmdb ?? existing?.tmdb ?? null,
+  imdb: scanned?.imdb ?? existing?.imdb ?? null,
+  tvdb: scanned?.tvdb ?? existing?.tvdb ?? null,
+});
+
 /** Finds or creates a show's season and episode, and updates their names and artwork. */
 export const upsertEpisode = async (
   db: Db,
@@ -423,14 +432,14 @@ export const upsertEpisode = async (
       name: seasonName,
       poster: scanned.seasonPoster,
       episodeCount: 0,
-      externalIds: scanned.seasonExternalIds ?? NO_EXTERNAL_IDS,
+      externalIds: keepExternalIds(scanned.seasonExternalIds, undefined),
     }));
 
   if (season !== null) {
     const seasonFields = {
       name: scanned.seasonName ?? season.name,
       poster: scanned.seasonPoster ?? season.poster,
-      externalIds: scanned.seasonExternalIds ?? season.externalIds,
+      externalIds: keepExternalIds(scanned.seasonExternalIds, season.externalIds),
     };
 
     if (changesAny(season, seasonFields)) await patchSeason(db, season, seasonFields);
@@ -453,7 +462,7 @@ export const upsertEpisode = async (
     runtimeMs: scanned.runtimeMs ?? existing?.runtimeMs ?? null,
     still: scanned.still ?? existing?.still ?? null,
     rating: scanned.rating ?? existing?.rating ?? null,
-    externalIds: scanned.externalIds ?? existing?.externalIds ?? NO_EXTERNAL_IDS,
+    externalIds: keepExternalIds(scanned.externalIds, existing?.externalIds),
   };
 
   if (existing !== null) {

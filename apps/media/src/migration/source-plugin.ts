@@ -5,7 +5,7 @@ import type { MigrationCredentials } from "@lar-media/contracts/models/migration
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 import type { SourceFailureReason } from "@lar-media/contracts/models/migration";
-import { Context, Effect, Match, Schema } from "effect";
+import { Context, Effect, Match, Schema, type Scope } from "effect";
 import { HttpClient, type HttpClientError } from "effect/http";
 
 const SourcePermissions = Schema.Struct({
@@ -232,7 +232,7 @@ export interface SourceTarget {
 export interface MigrationSourcePlugin {
   readonly source: MigrationSource;
   /** Checks the server, signs in, and reads its users and libraries. */
-  readonly open: (target: SourceTarget) => Effect.Effect<SourceSession, SourceError>;
+  readonly open: (target: SourceTarget) => Effect.Effect<SourceSession, SourceError, Scope.Scope>;
 }
 
 /** A resolved IP address and family for a migration-source host. */
@@ -493,6 +493,56 @@ const isBlockedConvexTarget = (
   return false;
 };
 
+const isBlockedConvexTargetResolved = async (
+  target: URL,
+  resolvedIps: ReadonlyArray<string>,
+  extraBlockedOrigins: ReadonlyArray<string>,
+  resolveHost: HostLookup,
+): Promise<boolean> => {
+  if (isBlockedConvexTarget(target, resolvedIps, extraBlockedOrigins)) return true;
+
+  const port = effectivePort(target);
+  const unwrappedTarget = unwrapHostname(target.hostname);
+  const host = canonicalHost(target.hostname);
+  const targetAddressSet = new Set(resolvedIps.map(canonicalHost));
+
+  if (isIpAddress(unwrappedTarget)) targetAddressSet.add(host);
+
+  const targetIsLoopback =
+    isLoopbackHost(host) || [...targetAddressSet].some((address) => isLoopbackHost(address));
+
+  const convexHostnames = configuredConvexUrls(extraBlockedOrigins).flatMap((convex) => {
+    if (port !== effectivePort(convex)) return [];
+    const convexHostname = unwrapHostname(convex.hostname);
+
+    return isIpAddress(convexHostname) || isLoopbackHost(convexHostname) ? [] : [convexHostname];
+  });
+
+  if (convexHostnames.length === 0) return false;
+
+  const resolvedLists = await Promise.all(
+    convexHostnames.map(async (convexHostname): Promise<ReadonlyArray<string>> => {
+      try {
+        const records = await resolveHost(convexHostname);
+
+        return records.map((record) => canonicalHost(record.address));
+      } catch {
+        return [];
+      }
+    }),
+  );
+
+  for (const convexIps of resolvedLists) {
+    if (convexIps.length === 0) continue;
+
+    if (targetIsLoopback && convexIps.some(isLoopbackHost)) return true;
+
+    if (convexIps.some((ip) => targetAddressSet.has(ip))) return true;
+  }
+
+  return false;
+};
+
 const isBlockedTargetSync = (target: URL, extraBlockedOrigins: ReadonlyArray<string>): boolean => {
   if (target.protocol !== "http:" && target.protocol !== "https:") return true;
 
@@ -525,7 +575,7 @@ const resolveForConnect = async (
     isBlockedMetadataHostname(unwrapped) ||
     (isIpAddress(unwrapped) &&
       (isBlockedMetadataIp(unwrapped) ||
-        isBlockedConvexTarget(targetUrl, [unwrapped], blockedOrigins)))
+        (await isBlockedConvexTargetResolved(targetUrl, [unwrapped], blockedOrigins, resolveHost))))
   ) {
     throw new SourceRequestDenied({ plugin: source, method: "CONNECT", host: hostLabel });
   }
@@ -538,7 +588,7 @@ const resolveForConnect = async (
 
   if (
     addresses.some((ip) => isBlockedMetadataIp(ip)) ||
-    isBlockedConvexTarget(targetUrl, addresses, blockedOrigins)
+    (await isBlockedConvexTargetResolved(targetUrl, addresses, blockedOrigins, resolveHost))
   ) {
     throw new SourceRequestDenied({ plugin: source, method: "CONNECT", host: hostLabel });
   }
@@ -632,10 +682,21 @@ export const validateSourceUrl = (
     }
 
     const hostname = unwrapHostname(parsed.hostname);
+    const resolveHost = yield* SourceHostLookup;
 
-    if (!isIpAddress(hostname)) {
-      const resolveHost = yield* SourceHostLookup;
+    if (isIpAddress(hostname)) {
+      const blockedConvex = yield* Effect.promise(() =>
+        isBlockedConvexTargetResolved(parsed, [hostname], blockedOrigins, resolveHost),
+      );
 
+      if (blockedConvex) {
+        return yield* new SourceRequestDenied({
+          plugin: source,
+          method: "CONNECT",
+          host: hostLabel,
+        });
+      }
+    } else {
       const resolved = yield* Effect.tryPromise({
         try: () => resolveHost(hostname),
         catch: () =>
@@ -656,10 +717,11 @@ export const validateSourceUrl = (
 
       const addresses = resolved.map((record) => record.address);
 
-      if (
-        addresses.some((ip) => isBlockedMetadataIp(ip)) ||
-        isBlockedConvexTarget(parsed, addresses, blockedOrigins)
-      ) {
+      const blockedConvex = yield* Effect.promise(() =>
+        isBlockedConvexTargetResolved(parsed, addresses, blockedOrigins, resolveHost),
+      );
+
+      if (addresses.some((ip) => isBlockedMetadataIp(ip)) || blockedConvex) {
         return yield* new SourceRequestDenied({
           plugin: source,
           method: "CONNECT",
@@ -685,25 +747,53 @@ export const guardSourceRequests = (
   const methods: ReadonlySet<string> = new Set(manifest.permissions.methods);
   const postPaths = new Set(manifest.permissions.postPaths);
 
-  return HttpClient.mapRequestEffect(client, (request) => {
-    const url = URL.parse(request.url);
+  return HttpClient.mapRequestEffect(client, (request) =>
+    Effect.gen(function* () {
+      const url = URL.parse(request.url);
 
-    if (url === null) {
-      return Effect.fail(
-        new SourceRequestDenied({ plugin: manifest.id, method: request.method, host: request.url }),
-      );
-    }
+      if (url === null) {
+        return yield* new SourceRequestDenied({
+          plugin: manifest.id,
+          method: request.method,
+          host: request.url,
+        });
+      }
 
-    const host = url.host.toLowerCase();
+      const host = url.host.toLowerCase();
 
-    const allowed =
-      !isBlockedTargetSync(url, blockedOrigins) &&
-      hosts.has(host) &&
-      methods.has(request.method) &&
-      (request.method !== "POST" || postPaths.has(url.pathname));
+      const allowed =
+        !isBlockedTargetSync(url, blockedOrigins) &&
+        hosts.has(host) &&
+        methods.has(request.method) &&
+        (request.method !== "POST" || postPaths.has(url.pathname));
 
-    return allowed
-      ? Effect.succeed(request)
-      : Effect.fail(new SourceRequestDenied({ plugin: manifest.id, method: request.method, host }));
-  });
+      if (!allowed) {
+        return yield* new SourceRequestDenied({
+          plugin: manifest.id,
+          method: request.method,
+          host,
+        });
+      }
+
+      const hostname = unwrapHostname(url.hostname);
+
+      if (isIpAddress(hostname)) {
+        const resolveHost = yield* SourceHostLookup;
+
+        const blockedConvex = yield* Effect.promise(() =>
+          isBlockedConvexTargetResolved(url, [hostname], blockedOrigins, resolveHost),
+        );
+
+        if (blockedConvex) {
+          return yield* new SourceRequestDenied({
+            plugin: manifest.id,
+            method: request.method,
+            host,
+          });
+        }
+      }
+
+      return request;
+    }),
+  );
 };
