@@ -1,8 +1,11 @@
+import { join } from "node:path";
+
 import { Internal } from "@lar-media/contracts/errors";
 import { DirectoryStation } from "@lar-media/contracts/models/radio-directory";
 import { Effect, Option, Schema, Stream } from "effect";
 import type { HttpClientResponse } from "effect/http";
 
+import * as Files from "../music-files.ts";
 import { stationOf } from "./catalog.ts";
 import { stationUrl } from "./network.ts";
 
@@ -126,8 +129,29 @@ const Snapshot = Schema.Struct({
 export interface Snapshot extends Schema.Schema.Type<typeof Snapshot> {}
 
 /** Parse cached bytes independently of the upstream representation. */
-export const parseSnapshot = (text: string): Option.Option<Snapshot> =>
-  Schema.decodeOption(Schema.fromJsonString(Snapshot))(text);
+const parseSnapshot = Schema.decodeOption(Schema.fromJsonString(Snapshot));
+
+/** Keep the last usable directory outside the artwork and metadata caches, even during startup pruning. */
+export const snapshotStore = (dataDir: string) => {
+  const folder = join(dataDir, "music");
+  const file = join(folder, "radio-directory-v1.json");
+
+  const read = Files.readWholeFile(file).pipe(
+    Effect.map((bytes) => parseSnapshot(new TextDecoder().decode(bytes))),
+    Effect.orElseSucceed(() => Option.none<Snapshot>()),
+  );
+
+  const write = (snapshot: Snapshot) =>
+    Files.makeDirectory(folder).pipe(
+      Effect.andThen(() =>
+        Files.writeFileAtomic(file, new TextEncoder().encode(JSON.stringify(snapshot)), "refresh"),
+      ),
+      Effect.tapError(() => Effect.logWarning("RadioDirectory.snapshot_write_failed")),
+      Effect.ignore,
+    );
+
+  return { read, write };
+};
 
 /** Discard malformed validators before constructing request headers. */
 export const etagOf = (response: HttpClientResponse.HttpClientResponse): string | null =>

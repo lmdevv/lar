@@ -4,13 +4,12 @@ import { gzipSync } from "node:zlib";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { Internal, NotFound } from "@lar-media/contracts/errors";
-import { Context, Effect, Fiber, FileSystem, Layer } from "effect";
+import { Effect, Fiber, FileSystem, Path } from "effect";
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
-import * as DiskCache from "../../disk-cache.ts";
+import * as CachePruner from "../../cache-pruner.ts";
 import { RELEASE } from "../../release.ts";
-import { testConfigLayer } from "../../testing/test-config.ts";
 import { guardedLookup } from "./network.ts";
 import { make } from "./provider.ts";
 
@@ -68,16 +67,12 @@ const setup = Effect.fnUntraced(function* (answer: () => Response | Effect.Effec
     );
   });
 
-  const disk = yield* Layer.build(
-    DiskCache.layer.pipe(Layer.provide(testConfigLayer({ DATA_DIR: dataDir }))),
-  );
+  const open = make(
+    Effect.succeed(["127.0.0.1", "evil.test", "de1.api.radio-browser.info"]),
+    dataDir,
+  ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
-  const open = make(Effect.succeed(["127.0.0.1", "evil.test", "de1.api.radio-browser.info"])).pipe(
-    Effect.provideService(HttpClient.HttpClient, client),
-    Effect.provideService(DiskCache.Service, Context.get(disk, DiskCache.Service)),
-  );
-
-  return { open, requests };
+  return { open, requests, dataDir };
 });
 
 const valid = () => new Response(body);
@@ -217,6 +212,32 @@ describe("Radio Browser", () => {
             ["de1.api.radio-browser.info", undefined],
           ],
         );
+      }),
+    );
+
+    test.effect("keeps the directory through cache eviction and an offline restart", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        let down = false;
+
+        const { open, dataDir, requests } = yield* setup(() =>
+          down ? new Response(null, { status: 503 }) : valid(),
+        );
+
+        const station = yield* (yield* open).resolve(jazz.stationuuid);
+
+        down = true;
+        yield* TestClock.adjust("25 hours");
+        const artwork = path.join(dataDir, "artwork");
+        yield* fs.makeDirectory(artwork);
+        yield* fs.writeFileString(path.join(artwork, "poster.jpg"), "poster");
+        const pruner = yield* CachePruner.make(CachePruner.cacheDirectories(dataDir, path), 0);
+
+        assert.isAbove((yield* pruner.prune).removedFiles, 0);
+        const restarted = yield* open;
+        assert.deepStrictEqual(yield* restarted.search({ genre: "jazz" }), [station]);
+        assert.strictEqual(requests.length, 3);
       }),
     );
 

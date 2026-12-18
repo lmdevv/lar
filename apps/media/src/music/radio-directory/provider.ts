@@ -19,11 +19,11 @@ import {
 } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import * as DiskCache from "../../disk-cache.ts";
+import * as MediaConfig from "../../media-config.ts";
 import { RELEASE } from "../../release.ts";
 import * as Catalog from "./catalog.ts";
 import { clientLayer, servers } from "./network.ts";
-import { etagOf, parseSnapshot, readStations, type Snapshot } from "./snapshot.ts";
+import { etagOf, readStations, type Snapshot, snapshotStore } from "./snapshot.ts";
 
 /** Directory lookups are read-only. Report clicks only when playback starts. */
 export interface RadioDirectoryProvider {
@@ -44,10 +44,6 @@ export class Service extends Context.Service<Service, RadioDirectoryProvider>()(
 
 const DAY = Duration.toMillis(Duration.days(1));
 
-const KEY = "stations-v1";
-
-const NAMESPACE = "radio-browser";
-
 const catalogPath = "/json/stations/search?hidebroken=true&limit=100000";
 
 const headers = {
@@ -62,9 +58,10 @@ const unavailable = () =>
 /** One shared snapshot for every directory operation, including searches during an outage. */
 export const make = Effect.fn("RadioBrowser.make")(function* (
   discover: Effect.Effect<ReadonlyArray<string>>,
+  dataDir: string,
 ) {
   const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-  const disk = yield* DiskCache.Service;
+  const disk = snapshotStore(dataDir);
   const scope = yield* Scope.Scope;
   const latest = yield* Ref.make<Snapshot | undefined>(undefined);
 
@@ -113,12 +110,7 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
   );
 
   const load = Effect.gen(function* () {
-    const previous =
-      (yield* Ref.get(latest)) ??
-      Option.getOrUndefined(
-        Option.flatMap(yield* disk.read(NAMESPACE, KEY, Duration.infinity), parseSnapshot),
-      );
-
+    const previous = (yield* Ref.get(latest)) ?? Option.getOrUndefined(yield* disk.read);
     const now = yield* Clock.currentTimeMillis;
 
     if (previous !== undefined) yield* Ref.set(latest, previous);
@@ -146,8 +138,8 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
       return { stations: previous.stations, ttl: 60_000 };
     }
 
+    yield* disk.write(result.value);
     yield* Ref.set(latest, result.value);
-    yield* disk.write(NAMESPACE, KEY, JSON.stringify(result.value));
 
     return { stations: result.value.stations, ttl: DAY };
   });
@@ -196,8 +188,8 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
   });
 });
 
-/** Radio Browser over HTTPS with guarded DNS and the install's disk cache. */
-export const layer: Layer.Layer<Service, never, DiskCache.Service> = Layer.effect(
+/** Radio Browser over HTTPS with guarded DNS and a persistent local snapshot. */
+export const layer: Layer.Layer<Service, never, MediaConfig.Service> = Layer.effect(
   Service,
-  make(servers),
+  Effect.flatMap(MediaConfig.Service, (config) => make(servers, config.dataDir)),
 ).pipe(Layer.provide(clientLayer));
