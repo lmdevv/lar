@@ -79,7 +79,7 @@ export const mediaCommands = {
   },
   "radioDirectory.preview": {
     summary:
-      "Create a private ten-minute station for music.radio.play without adding it to your library",
+      "Create a private ten-minute station for music.radio.play (requires music.radio.create)",
     group: "radioDirectory",
     does: "adds",
     scope: "music:edit",
@@ -89,7 +89,8 @@ export const mediaCommands = {
     route: { method: "POST", path: "/api/radio/directory/preview" },
   },
   "radioDirectory.save": {
-    summary: "Save a Radio Browser station privately or share it with the household",
+    summary:
+      "Save a Radio Browser station privately or share it with the household (requires music.radio.create)",
     group: "radioDirectory",
     does: "adds",
     scope: "music:edit",

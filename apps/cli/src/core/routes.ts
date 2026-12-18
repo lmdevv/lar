@@ -1,4 +1,4 @@
-import { listedMediaCommands } from "@lar-media/contracts/media-commands";
+import { availableMediaCommands } from "@lar-media/tools/commands";
 import { Data, Option } from "effect";
 
 import { generatedCommands } from "../generated/commands";
@@ -9,12 +9,11 @@ import { catalogEntry, mediaCommand, pad, shortcutSynopsis } from "./command";
 import { hostCommands } from "./host";
 import { moviesCommands } from "./stream";
 
-const mediaListed: ReadonlyArray<ListedCommand> = listedMediaCommands.map(mediaCommand);
+const mediaListed: ReadonlyArray<ListedCommand> = availableMediaCommands.map(mediaCommand);
 
 /**
- * The one command list: every core command the generator wrote, then every media command
- * `@lar-media/contracts` declares. `lar call` runs any of them by name, and `lar commands` lists
- * them all.
+ * `lar commands` lists the generated core commands and the media commands this build supports.
+ * `lar call` runs them by name.
  */
 const listedCommands: ReadonlyArray<ListedCommand> = [...generatedCommands, ...mediaListed];
 

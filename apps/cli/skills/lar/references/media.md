@@ -133,7 +133,7 @@ Count stations by country, language, genre, tag, codec, or bitrate in kbps.
 
 ## `media.radioDirectory.preview`
 
-Create a private ten-minute station for music.radio.play without adding it to your library.
+Create a private ten-minute station for music.radio.play (requires music.radio.create).
 
 - CLI: `lar call media.radioDirectory.preview`
 - Kind: action
@@ -157,7 +157,7 @@ Look up a working Radio Browser station by its UUID.
 
 ## `media.radioDirectory.save`
 
-Save a Radio Browser station privately or share it with the household.
+Save a Radio Browser station privately or share it with the household (requires music.radio.create).
 
 - CLI: `lar call media.radioDirectory.save`
 - Kind: action

@@ -84,10 +84,10 @@ describe("the tool table", () => {
       "media_radioDirectory_resolve",
       "media_radioDirectory_search",
     ]);
-    expect(directoryTools("household", ["music:edit"])).toEqual([
-      "media_radioDirectory_preview",
-      "media_radioDirectory_save",
-    ]);
+    const canCreate = commands.some((command) => command.name === "music.radio.create");
+    expect(directoryTools("household", ["music:edit"])).toEqual(
+      canCreate ? ["media_radioDirectory_preview", "media_radioDirectory_save"] : [],
+    );
     expect(directoryTools("guest", ["music:read", "music:edit"])).toEqual([]);
   });
 

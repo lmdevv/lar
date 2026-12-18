@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { Effect, Exit, Option, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { stationOf } from "../music/radio-directory/catalog.ts";
+import { snapshotStore } from "../music/radio-directory/snapshot.ts";
 import { makeWorkDir, removeDir } from "../testing/core-host.ts";
 import { core, issueServiceKey, personIn, startCoreServer } from "../testing/core-stack.ts";
 import type { CoreServer, Person } from "../testing/core-stack.ts";
@@ -76,6 +78,52 @@ describe.skipIf(core === undefined)("the server's own routes on the core's sign-
     expect(missing.status).toBe(401);
     expect(refused.status).toBe(401);
     expect(decodeFailure(await refused.json()).code).toBe("unauthenticated");
+  });
+
+  it("offers preview and save only alongside the core's radio commands", async () => {
+    const stationuuid = crypto.randomUUID();
+
+    const station = stationOf({
+      stationuuid,
+      lastcheckok: 1,
+      name: "Jazz Radio",
+      url: "https://radio.example/live",
+    });
+
+    if (station === null) throw new Error("Expected a valid directory station");
+
+    await run(
+      snapshotStore(join(workDir, "server", "data")).write({
+        host: "de1.api.radio-browser.info",
+        etag: null,
+        checkedAt: Date.now(),
+        stations: [station],
+      }),
+    );
+
+    const token = await bearerOf(member);
+
+    const directory = (action: string) =>
+      post(`/api/radio/directory/${action}`, { stationuuid }, token);
+
+    const resolved = await directory("resolve");
+    expect(resolved.status).toBe(200);
+    expect(await resolved.json()).toMatchObject({ stationuuid, name: station.name });
+
+    const preview = await directory("preview");
+    const saved = await directory("save");
+
+    if (!Object.hasOwn(member.platform.music, "radio")) {
+      expect([preview.status, saved.status]).toEqual([404, 404]);
+
+      return;
+    }
+
+    expect([preview.status, saved.status]).toEqual([200, 200]);
+
+    const created = Schema.decodeUnknownSync(Schema.Struct({ stationId: Schema.String }));
+
+    expect(created(await preview.json()).stationId).not.toBe(created(await saved.json()).stationId);
   });
 
   it("lets only owners and admins browse the server's folders", async () => {

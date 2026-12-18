@@ -28,7 +28,7 @@ const station = { ...entry, streamUrl: "https://radio.example/live" };
 
 const create = "music/radio:create";
 
-const start = Effect.fnUntraced(function* (scopes: ReadonlyArray<string>) {
+const start = Effect.fnUntraced(function* (scopes: ReadonlyArray<string>, canCreate: boolean) {
   const core = yield* FakeConvex.make;
   yield* core.reply(
     "core/auth/sessions:current",
@@ -36,7 +36,10 @@ const start = Effect.fnUntraced(function* (scopes: ReadonlyArray<string>) {
       value: { userId: "listener", sessionId: "session", role: "member", scopes, device: null },
     }),
   );
-  yield* core.reply(create, FakeConvex.Reply.Success({ value: { stationId: "saved" } }));
+
+  if (canCreate) {
+    yield* core.reply(create, FakeConvex.Reply.Success({ value: { stationId: "saved" } }));
+  }
 
   const directory = Layer.succeed(
     Directory.Service,
@@ -52,7 +55,7 @@ const start = Effect.fnUntraced(function* (scopes: ReadonlyArray<string>) {
     }),
   );
 
-  const routes = Routes.layer(core.url).pipe(
+  const routes = Routes.layer(core.url, canCreate).pipe(
     Layer.provide([CoreCallers.layer(core.url), directory]),
   );
 
@@ -69,7 +72,10 @@ const start = Effect.fnUntraced(function* (scopes: ReadonlyArray<string>) {
         }),
       );
 
-      const body: unknown = await response.json();
+      const body: unknown =
+        response.headers.get("content-type")?.includes("application/json") === true
+          ? await response.json()
+          : null;
 
       return { status: response.status, body };
     });
@@ -80,7 +86,7 @@ const start = Effect.fnUntraced(function* (scopes: ReadonlyArray<string>) {
 describe("radio directory commands", () => {
   it.effect("returns public metadata and counts without stream addresses", () =>
     Effect.gen(function* () {
-      const { post } = yield* start(["music:read"]);
+      const { post } = yield* start(["music:read"], false);
       assert.deepStrictEqual(yield* post("search", { query: "Jazz" }), {
         status: 200,
         body: [entry],
@@ -99,11 +105,21 @@ describe("radio directory commands", () => {
     }),
   );
 
+  it.effect("registers only reads when the core has no station creation command", () =>
+    Effect.gen(function* () {
+      const { core, post } = yield* start(["music:read", "music:edit"], false);
+      assert.strictEqual((yield* post("resolve", { stationuuid })).status, 200);
+      assert.strictEqual((yield* post("preview", { stationuuid })).status, 404);
+      assert.strictEqual((yield* post("save", { stationuuid })).status, 404);
+      assert.deepStrictEqual(yield* core.requestsTo(create), []);
+    }),
+  );
+
   it.effect(
     "creates previews and saves with the caller's credentials and the directory's address",
     () =>
       Effect.gen(function* () {
-        const { core, post } = yield* start(["music:edit"]);
+        const { core, post } = yield* start(["music:edit"], true);
         const created = { status: 200, body: { stationId: "saved" } };
         assert.deepStrictEqual(yield* post("preview", { stationuuid, shared: true }), created);
         assert.deepStrictEqual(
@@ -137,12 +153,12 @@ describe("radio directory commands", () => {
 
   it.effect("enforces music scopes and never creates a station from an invalid identifier", () =>
     Effect.gen(function* () {
-      const reader = yield* start(["music:read"]);
+      const reader = yield* start(["music:read"], true);
       assert.strictEqual((yield* reader.post("save", { stationuuid })).status, 403);
       assert.strictEqual((yield* reader.post("preview", { stationuuid })).status, 403);
       assert.strictEqual((yield* reader.post("search", {}, "")).status, 401);
       assert.deepStrictEqual(yield* reader.core.requestsTo(create), []);
-      const editor = yield* start(["movies:read", "music:edit"]);
+      const editor = yield* start(["movies:read", "music:edit"], true);
       assert.strictEqual((yield* editor.post("search", {})).status, 403);
       assert.strictEqual(
         (yield* editor.post("save", { stationuuid: "http://localhost" })).status,
