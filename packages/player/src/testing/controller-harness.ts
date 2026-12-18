@@ -404,6 +404,7 @@ export const settle = (): Promise<void> =>
 
 export const setup = (
   options: {
+    readonly radio?: ControllerEnvironment["radio"];
     readonly gapless?: boolean;
     readonly mse?: boolean;
     readonly ticketMs?: number;
@@ -623,6 +624,7 @@ export const setup = (
   };
 
   const env: ControllerEnvironment = {
+    radio: options.radio,
     canPlay: () => true,
     now: () => clock.now,
     monotonicNow: () => clock.monotonic,

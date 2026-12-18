@@ -844,16 +844,18 @@ const createActions = (
     previous: () => transport().previous(),
     seek: (positionMs) => transport().seek(positionMs),
     jump: (itemId) => transport().jump(itemId),
-    setShuffle: async (on) => {
-      if (mode.current === "local") changeLocal((queue) => shuffleLocal(queue, on, Math.random));
-      else await run(() => platform.music.queue.shuffle({ on }));
-    },
-    cycleRepeat: async () => {
-      const next = nextRepeat(repeat());
+    setShuffle: (on) =>
+      controller.runQueueCommand(async () => {
+        if (mode.current === "local") changeLocal((queue) => shuffleLocal(queue, on, Math.random));
+        else await platform.music.queue.shuffle({ on });
+      }),
+    cycleRepeat: () =>
+      controller.runQueueCommand(async () => {
+        const next = nextRepeat(repeat());
 
-      if (mode.current === "local") changeLocal((queue) => repeatLocal(queue, next));
-      else await run(() => platform.music.queue.repeat({ mode: next }));
-    },
+        if (mode.current === "local") changeLocal((queue) => repeatLocal(queue, next));
+        else await platform.music.queue.repeat({ mode: next });
+      }),
     setAutoplay: async (on) => {
       if (mode.current === "server") await run(() => platform.music.queue.autoplay({ on }));
     },
@@ -1498,8 +1500,9 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
   useEffect(() => sessionPlayback.start(), [sessionPlayback]);
 
   useEffect(() => {
-    if (!online && canSwitchToOfflineQueue(controller)) goLocal.current();
-  }, [controller, online]);
+    if (!online && snapshot.radio === null && canSwitchToOfflineQueue(controller))
+      goLocal.current();
+  }, [controller, online, snapshot.radio]);
 
   useSettings(platform, controller);
 

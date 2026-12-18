@@ -4,7 +4,7 @@ import type { FollowerPlayerEvent } from "@lar-media/contracts/follower-policy";
 import type { MusicStreamProfile } from "@lar-media/contracts/music-playback";
 import { PlayerDiagnostics } from "@lar-media/sdk/effect";
 import { measureClockOffset } from "@lar-media/sdk/promise";
-import { Effect, Exit, Fiber, Result } from "effect";
+import { Effect, Exit, Fiber, Result, Schema } from "effect";
 
 import type {
   EngineErrorReason,
@@ -32,6 +32,7 @@ import {
 } from "./playback-reports";
 import { followingIndex, nextIndex, previousIndex } from "./queue-order";
 import type { RepeatMode } from "./queue-order";
+import type { NativeSleep } from "./sleep";
 import { SourceUnreachable } from "./source-resolver";
 import type {
   PlayableTrack,
@@ -128,9 +129,54 @@ export interface QueueState<T extends Track = Track> {
 /** What the engine is doing, as the UI sees it. */
 export type EngineStatus = "idle" | "loading" | "playing" | "paused" | "buffering" | "error";
 
+const StationId = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/)).pipe(
+  Schema.brand("Id<radioStations>"),
+);
+
+const isStationId = Schema.is(StationId);
+
+const RADIO_CONTROLS = {
+  playPause: true,
+  timedSleep: true,
+  progress: false,
+  seek: false,
+  previous: false,
+  next: false,
+  shuffle: false,
+  repeat: false,
+  endSleep: false,
+  gapless: false,
+  crossfade: false,
+  connect: false,
+  jam: false,
+} as const;
+
+/** This device's station. Paused and failed stations can be reopened at the live edge. */
+export interface RadioState {
+  readonly stationId: typeof StationId.Type;
+  readonly status: Exclude<EngineStatus, "idle">;
+  readonly durationMs: null;
+  readonly controls: typeof RADIO_CONTROLS;
+}
+
+/**
+ * One connection to Lar's radio proxy. Play reports failures as "error" and interruptions as
+ * "paused". Close cancels pending work and releases the stream, even during startup.
+ */
+export interface RadioStream {
+  /** Optional background timer for this stream. Report "paused" once its deadline lands. */
+  readonly nativeSleep?: NativeSleep;
+  readonly play: (volume: number, report: (status: RadioState["status"]) => void) => void;
+  readonly setVolume: (volume: number) => void;
+  readonly close: () => void;
+}
+
 /** Local player state the core does not hold. Replaced, never mutated. */
 export interface ControllerSnapshot {
+  /** While tuned, the song engine is idle and the queue stays subscribed in the background. */
+  readonly radio: RadioState | null;
   readonly engineStatus: EngineStatus;
+  /** Queue and song errors are hidden while the station reports its own status. */
   readonly error: string | null;
   readonly mediaOnline: boolean;
   /** Whether the current song should play when the media server answers again. */
@@ -360,6 +406,8 @@ export interface PlayerSettings {
 
 /** What the controller needs from its host besides the core and the engine. */
 export interface ControllerEnvironment {
+  /** Creates a fresh local stream for each tune and resume, addressed only by station id. */
+  readonly radio?: ((stationId: RadioState["stationId"]) => RadioStream) | undefined;
   /** Answers `audio.canPlayType(mimeType) !== ""`. */
   readonly canPlay: (mimeType: string) => boolean;
   /** Milliseconds since the Unix epoch. */
@@ -664,6 +712,9 @@ export class PlaybackController {
   #receiver: Receiver | null = null;
   /** The volume of this device's own engine, which a receiver's volume never replaces. */
   #localVolume: number;
+  #connection: { readonly stream: RadioStream } | null = null;
+  #suspended: (Pick<LoadedEntry, "entry" | "listen"> & { readonly stoppedAt: number }) | null =
+    null;
   #sleepGain = 1;
   #sleepPause: number | null = null;
   #sleepEnd: SleepEnd | null = null;
@@ -701,6 +752,7 @@ export class PlaybackController {
     this.#engine.setVolume(env.settings.volume);
 
     this.#snapshot = {
+      radio: null,
       engineStatus: "idle",
       error: null,
       mediaOnline: true,
@@ -803,6 +855,8 @@ export class PlaybackController {
     });
 
     const stop = (): void => {
+      this.#closeRadio();
+      this.#update({ radio: null });
       this.#saveResume();
       this.#unsubscribeEngine?.();
       this.#unsubscribeEngine = null;
@@ -847,6 +901,12 @@ export class PlaybackController {
       if (confirmed) this.#pendingJump = null;
     }
 
+    if (this.#snapshot.radio !== null) {
+      this.#notify();
+
+      return;
+    }
+
     if (this.#pendingJump === null) this.#follow(queue.current);
     else this.#loadPending();
 
@@ -862,7 +922,7 @@ export class PlaybackController {
 
       // A receiver keeps its own volume; this device's applies once it plays itself again.
       if (this.#receiver === null) {
-        this.#engine.setVolume(settings.volume * this.#sleepGain);
+        this.#applyVolume(settings.volume);
         this.#update({ volume: settings.volume });
       }
     }
@@ -888,13 +948,14 @@ export class PlaybackController {
    */
   followSession(session: SessionMode | null, adopt = false): void {
     if (session === null && this.#session === null) return;
+    this.#closeRadio();
 
     this.#listenerActed();
     this.#handOffs += 1;
 
     if (this.#session === null) {
       this.#saveResume();
-      this.#ownPlace = this.#env.resume.load();
+      this.#ownPlace = this.#snapshot.radio === null ? this.#env.resume.load() : this.#resumeAt;
     }
 
     this.#session = session;
@@ -915,7 +976,13 @@ export class PlaybackController {
     this.#unload("stopped");
     this.#queue = null;
     this.#choose(false);
-    this.#update({ current: null, engineStatus: "idle", error: null, autoplayBlocked: false });
+    this.#update({
+      radio: null,
+      current: null,
+      engineStatus: "idle",
+      error: null,
+      autoplayBlocked: false,
+    });
 
     if (session === null) {
       // The listener's own song shows again where it stopped, paused, once their queue arrives.
@@ -996,6 +1063,7 @@ export class PlaybackController {
     index?: number,
     shuffle?: boolean,
   ): Promise<void> {
+    if (this.#snapshot.radio !== null) return;
     this.#listenerActed();
     await this.#replaceQueue(trackIds, index, shuffle, () => null);
   }
@@ -1014,6 +1082,8 @@ export class PlaybackController {
     trackIds: ReadonlyArray<string>,
     startAt: () => StartAt | null,
   ): Promise<string | null> {
+    if (this.#snapshot.radio !== null) return Promise.resolve(null);
+
     return this.#replaceQueue(trackIds, 0, undefined, startAt);
   }
 
@@ -1057,6 +1127,8 @@ export class PlaybackController {
 
       return current;
     } catch (error) {
+      if (this.#handOffs !== releases) return null;
+
       if (this.#early === early) this.#early = null;
       this.#update({ error: this.#env.describe(error) });
 
@@ -1070,7 +1142,106 @@ export class PlaybackController {
    * Safari lets audio start later only once it was started inside a gesture.
    */
   primeOutput(): void {
-    this.#unlockOutput();
+    if (this.#snapshot.radio === null) this.#unlockOutput();
+  }
+
+  /**
+   * Tune locally, suspending the queue once across station changes. A Jam or Cast receiver
+   * keeps its player. Returns false without disturbing playback when tuning is unavailable.
+   */
+  tuneRadio(stationId: string): boolean {
+    const { radio } = this.#env;
+
+    if (
+      this.#stop === null ||
+      radio === undefined ||
+      this.#receiver !== null ||
+      this.followsSession ||
+      !isStationId(stationId)
+    ) {
+      return false;
+    }
+
+    this.#listenerActed();
+
+    if (this.#snapshot.radio === null) {
+      this.#releaseSong("continues");
+      this.#stopHealthProbe();
+
+      if (this.#sleepEnd !== null) this.setSleepGain(1);
+      this.#sleepEnd = null;
+      this.#stamp(0, false);
+      this.#update({ current: null, mediaOnline: true, resumeAfterOutage: false });
+    } else {
+      this.#env.nowPlaying.commanded();
+      this.#closeRadio();
+    }
+
+    this.#playRadio(stationId, radio);
+
+    return true;
+  }
+
+  #playRadio(
+    stationId: RadioState["stationId"],
+    open: NonNullable<ControllerEnvironment["radio"]>,
+  ): void {
+    const stream = open(stationId);
+
+    const state: RadioState = {
+      stationId,
+      durationMs: null,
+      status: "loading",
+      controls: RADIO_CONTROLS,
+    };
+
+    const connection = { stream };
+
+    this.#connection = connection;
+    this.#update({ radio: state, error: null, autoplayBlocked: false, engineStatus: "idle" });
+
+    if (this.#connection !== connection) return;
+    stream.play(this.#snapshot.volume * this.#sleepGain, (status) => {
+      if (this.#connection !== connection) return;
+
+      if (status === "paused" || status === "error") this.#closeRadio();
+      this.#update({ radio: { ...state, status } });
+    });
+  }
+
+  /** Close the station and show the latest synced queue, paused at this device's place. */
+  returnToQueue(): void {
+    if (this.#snapshot.radio === null) return;
+    this.#listenerActed();
+    this.#env.nowPlaying.commanded();
+    this.#closeRadio();
+    const current = this.#pendingJump?.itemId ?? this.#queue?.current ?? null;
+
+    this.#update({ radio: null, current, engineStatus: current === null ? "idle" : "paused" });
+    this.#follow(current);
+  }
+
+  /** The active stream's native timer, when it can fade while JavaScript is suspended. */
+  get radioSleep(): NativeSleep | undefined {
+    return this.#connection?.stream.nativeSleep;
+  }
+
+  /** Check at invocation time so a retained shuffle or repeat action cannot write while live. */
+  async runQueueCommand<A>(change: () => Promise<A>): Promise<void> {
+    if (this.#snapshot.radio === null && !this.followsSession) await this.capture(change());
+  }
+
+  #closeRadio(): void {
+    const connection = this.#connection;
+
+    this.#connection = null;
+    connection?.stream.close();
+  }
+
+  #pauseRadio(radio: RadioState): void {
+    if (this.#connection === null) return;
+    this.#closeRadio();
+    this.#update({ radio: { ...radio, status: "paused" } });
   }
 
   /**
@@ -1105,6 +1276,18 @@ export class PlaybackController {
    * and plays anything else, a song with nothing loaded for it included.
    */
   async #playOrPause(ask: "play" | "pause" | "toggle"): Promise<void> {
+    const { radio } = this.#snapshot;
+
+    if (radio !== null) {
+      if (this.#connection === null) {
+        if (ask !== "pause" && this.#env.radio !== undefined) {
+          this.#playRadio(radio.stationId, this.#env.radio);
+        }
+      } else if (ask !== "play") this.#pauseRadio(radio);
+
+      return;
+    }
+
     const entry = this.#currentEntry();
 
     if (entry === null) {
@@ -1167,6 +1350,7 @@ export class PlaybackController {
 
   /** Plays the next entry, wrapping when repeat is all; at the end of the queue it does nothing. */
   async next(): Promise<void> {
+    if (this.#snapshot.radio !== null) return;
     this.#listenerActed();
     const queue = this.#queue;
     const at = this.#currentIndex();
@@ -1183,6 +1367,7 @@ export class PlaybackController {
 
   /** Starts the song again once it played a little, else plays the entry before. */
   async previous(): Promise<void> {
+    if (this.#snapshot.radio !== null) return;
     this.#listenerActed();
     const queue = this.#queue;
     const at = this.#currentIndex();
@@ -1205,6 +1390,7 @@ export class PlaybackController {
 
   /** Plays the queue entry `itemId`. */
   async jump(itemId: string): Promise<void> {
+    if (this.#snapshot.radio !== null) return;
     this.#listenerActed();
     this.#env.nowPlaying.commanded();
     this.#unlockOutput();
@@ -1215,6 +1401,7 @@ export class PlaybackController {
 
   /** Seeks the engine at once. */
   seek(positionMs: number): void {
+    if (this.#snapshot.radio !== null) return;
     this.#listenerActed();
     this.#seek(positionMs);
   }
@@ -1300,6 +1487,8 @@ export class PlaybackController {
    * first song still on its way here starts as asked.
    */
   steer(playing: boolean, positionMs: number): boolean {
+    if (this.#snapshot.radio !== null) return false;
+
     if (this.playingHere()?.playing !== playing) this.#env.nowPlaying.commanded();
 
     return this.#steer(playing, positionMs);
@@ -1378,6 +1567,7 @@ export class PlaybackController {
    * is. Answers false, changing nothing, when the current entry holds another song or none.
    */
   playCurrentAt(trackId: string, positionMs: number, playing: boolean): boolean {
+    if (this.#snapshot.radio !== null) return false;
     const entry = this.#entryOf(this.#queue?.current ?? null);
 
     if (entry === null || entry.track.id !== trackId) return false;
@@ -1403,6 +1593,12 @@ export class PlaybackController {
   release(): void {
     if (this.#session !== null) return;
 
+    if (this.#snapshot.radio !== null) return this.#pauseRadio(this.#snapshot.radio);
+
+    this.#releaseSong("stopped");
+  }
+
+  #releaseSong(end: "stopped" | "continues"): void {
     this.#env.nowPlaying.commanded();
     this.#handOffs += 1;
     this.#choose(false);
@@ -1413,7 +1609,15 @@ export class PlaybackController {
     if (here === null) return;
 
     this.#saveResume();
-    this.#unload("stopped");
+
+    if (end === "continues" && this.#loaded !== null) {
+      const { entry, listen } = this.#loaded;
+
+      this.#suspended = { entry, listen, stoppedAt: this.#env.now() };
+      this.#closeWait();
+    }
+
+    this.#unload(end);
     this.#resumeAt = { itemId: here.itemId, positionMs: here.positionMs };
     this.#stamp(here.positionMs, false);
     this.#update({ engineStatus: "idle", error: null, autoplayBlocked: false });
@@ -1437,6 +1641,8 @@ export class PlaybackController {
 
   /** Pause the current load at its deadline even if Connect can no longer reach this device. */
   pauseForSleep(): void {
+    if (this.#snapshot.radio !== null) return this.#pauseRadio(this.#snapshot.radio);
+
     const here = this.reportedHere();
 
     if (here === null || (!here.playing && !this.#wantPlaying)) return;
@@ -1448,12 +1654,17 @@ export class PlaybackController {
   setSleepGain(gain: number): void {
     if (gain === this.#sleepGain) return;
     this.#sleepGain = gain;
-    this.#engine.setVolume(this.#snapshot.volume * gain);
+    this.#applyVolume(this.#snapshot.volume);
+  }
+
+  #applyVolume(volume: number): void {
+    this.#engine.setVolume(volume * this.#sleepGain);
+    this.#connection?.stream.setVolume(volume * this.#sleepGain);
   }
 
   /** Stop gapless playback from crossing a sleeping listener's boundary. */
   setSleepEnd(end: SleepEnd | null): void {
-    this.#sleepEnd = end;
+    this.#sleepEnd = this.#snapshot.radio === null ? end : null;
     this.#dropStalePreload();
   }
 
@@ -1504,7 +1715,7 @@ export class PlaybackController {
   setVolume(volume: number): void {
     const value = Math.min(1, Math.max(0, volume));
 
-    this.#engine.setVolume(value * this.#sleepGain);
+    this.#applyVolume(value);
     this.#update({ volume: value });
 
     if (this.#receiver !== null) return;
@@ -1530,7 +1741,7 @@ export class PlaybackController {
    * it held, changes nothing.
    */
   castTo(receiver: Receiver | null): void {
-    if (receiver === this.#receiver) return;
+    if (this.#snapshot.radio !== null || receiver === this.#receiver) return;
 
     const loaded = this.#loaded;
     const positionMs = Math.round(this.#livePositionMs());
@@ -1938,15 +2149,21 @@ export class PlaybackController {
    * on it. `music.play.start` does not need the queue, so the song can play as soon as both answer.
    */
   #startEarly(trackId: string, pausedFor: EarlyStart["pausedFor"]): EarlyStart {
+    const handOffs = this.#handOffs;
+
     const started = this.#commands.track(trackId).then(
-      async (track) => ({
-        track,
-        source: await this.#sources.resolve(
+      async (track) => {
+        if (handOffs !== this.#handOffs) return null;
+
+        return {
           track,
-          this.#profileFor(track, this.#wantedEngine()),
-          this.#reach(),
-        ),
-      }),
+          source: await this.#sources.resolve(
+            track,
+            this.#profileFor(track, this.#wantedEngine()),
+            this.#reach(),
+          ),
+        };
+      },
       () => null,
     );
 
@@ -2196,7 +2413,7 @@ export class PlaybackController {
    * same song, as when its source failed and it loads again where it was; else a new start.
    */
   #ongoing(entry: QueueEntry): Listen | undefined {
-    const loaded = this.#loaded;
+    const loaded = this.#loaded ?? this.#suspended;
 
     return loaded?.entry.itemId === entry.itemId && loaded.entry.track.id === entry.track.id
       ? loaded.listen
@@ -2234,7 +2451,10 @@ export class PlaybackController {
     const current = this.#snapshot;
     const next = { ...current, ...patch };
 
+    if (next.radio !== null) next.error = null;
+
     const unchanged =
+      next.radio === current.radio &&
       next.engineStatus === current.engineStatus &&
       next.error === current.error &&
       next.mediaOnline === current.mediaOnline &&
@@ -2458,6 +2678,7 @@ export class PlaybackController {
     renewal?: RenewalTrigger,
   ): Promise<void> {
     if (listen === undefined) this.#endListen("skipped");
+    this.#suspended = null;
     // The playback a load of the same start goes on from: what it reports when no ticket comes.
     const before = listen === undefined ? null : this.#reportTarget();
 
@@ -2748,11 +2969,7 @@ export class PlaybackController {
     };
   }
 
-  /**
-   * Ends the loaded start as `end` in the listening log, once, and sends it. A start that never
-   * played has nothing to record.
-   */
-  #endListen(end: ListenEnd): void {
+  #closeWait(): void {
     const renewing = this.#renewal;
 
     // A start that ends while its fresh ticket is on its way stops waiting for it.
@@ -2770,7 +2987,18 @@ export class PlaybackController {
     }
 
     this.#endWait("closed");
-    const loaded = this.#loaded;
+  }
+
+  /**
+   * Ends the loaded start as `end` in the listening log, once, and sends it. A start that never
+   * played has nothing to record.
+   */
+  #endListen(end: ListenEnd): void {
+    this.#closeWait();
+    const loaded = this.#loaded ?? this.#suspended;
+    const stoppedAt = this.#suspended?.stoppedAt;
+
+    this.#suspended = null;
 
     const finishedAt = this.#adoptionEnd;
 
@@ -2783,11 +3011,14 @@ export class PlaybackController {
             loaded.entry,
             loaded.listen,
             finishedAt === null ? end : "finished",
-            finishedAt ?? this.#env.now(),
+            finishedAt ?? stoppedAt ?? this.#env.now(),
           );
 
     if (loaded === null || ended === null) return;
-    this.#loaded = { ...loaded, listen: { ...loaded.listen, ended: true } };
+
+    if (this.#loaded !== null) {
+      this.#loaded = { ...this.#loaded, listen: { ...loaded.listen, ended: true } };
+    }
 
     this.#unsent = [...this.#unsent, ended].slice(-UNSENT_KEPT);
     this.sendListens();
@@ -2796,10 +3027,17 @@ export class PlaybackController {
   /** Keeps the ended starts not sent yet, and the playing one as if it stopped now. */
   #keepListens(): void {
     if (this.#left !== "taken") return;
-    const loaded = this.#loaded;
+    const loaded = this.#loaded ?? this.#suspended;
 
     const open =
-      loaded === null ? null : endedListen(loaded.entry, loaded.listen, "stopped", this.#env.now());
+      loaded === null
+        ? null
+        : endedListen(
+            loaded.entry,
+            loaded.listen,
+            "stopped",
+            this.#suspended?.stoppedAt ?? this.#env.now(),
+          );
 
     this.#keptHeardMs = open?.heardMs ?? 0;
     this.#env.listens.keep(open === null ? this.#unsent : [...this.#unsent, open]);
@@ -2956,7 +3194,7 @@ export class PlaybackController {
   #onEngineEvent = (event: EngineEvent): void => {
     // The outgoing source still sounds while the next one's ticket is out, and its position, its
     // failure, and its end describe a song the player has moved on from.
-    if (this.#engineGeneration !== this.#generation) return;
+    if (this.#snapshot.radio !== null || this.#engineGeneration !== this.#generation) return;
 
     // Read before the event moves the player on, so moving on reaches the entry it moved from.
     const playedEntry = this.#aheadOf ?? this.#loaded?.entry.itemId ?? null;

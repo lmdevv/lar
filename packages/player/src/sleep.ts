@@ -38,20 +38,24 @@ export function usePlaybackSleep(
 ) {
   const result = usePlatformQuery(sleep.get, {});
   const timer = result.status === "success" && active ? result.data : null;
+  const live = controller.getSnapshot().radio !== null;
+  const schedule = live ? controller.radioSleep : nativeSleep;
   const slept = useRef<Timer["id"] | null>(null);
 
   useEffect(() => {
     if (timer === null || timer.id === slept.current) return undefined;
     const { id, target } = timer;
 
-    if (target.mode === "timed" && nativeSleep !== undefined) {
-      nativeSleep(
+    if (live && target.mode !== "timed") return undefined;
+
+    if (target.mode === "timed" && schedule !== undefined) {
+      schedule(
         Date.now() + target.endsAt + SLEEP_FADE_MS - player.serverNow(),
         SLEEP_FADE_MS,
         volume,
       );
 
-      return () => nativeSleep(null, SLEEP_FADE_MS, volume);
+      return () => schedule(null, SLEEP_FADE_MS, volume);
     }
 
     if (target.mode !== "timed") {
@@ -72,7 +76,7 @@ export function usePlaybackSleep(
       controller.setSleepGain(left === null ? 1 : musicGain(left, now));
 
       if (target.mode === "timed" && left !== null && left <= 0) {
-        if (player.started) {
+        if (player.started || live) {
           slept.current = id;
           controller.pauseForSleep();
 
@@ -98,7 +102,7 @@ export function usePlaybackSleep(
       controller.setSleepGain(1);
       controller.setSleepEnd(null);
     };
-  }, [timer, controller, player, sleep, nativeSleep, volume]);
+  }, [timer, controller, player, sleep, schedule, volume, live]);
 }
 
 const labelOf = ({ target }: Timer, now: number): string => {
