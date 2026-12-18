@@ -55,6 +55,8 @@ export const DOCUMENT_BYTES = {
  * ids, numbers, booleans, and literals, so they need no fitter to stay within theirs.
  */
 export const TABLE_BYTES = {
+  videoPlaylists: 4 * 1024,
+  videoPlaylistItems: DOCUMENT_BYTES.small,
   titles: DOCUMENT_BYTES.titles,
   titleGenres: DOCUMENT_BYTES.small,
   seasons: DOCUMENT_BYTES.seasons,

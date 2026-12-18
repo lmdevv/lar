@@ -23,6 +23,10 @@ export const resourceTypes = {
       household: ["view", "edit"],
     },
   },
+  videoPlaylist: {
+    table: "videoPlaylists",
+    shares: { user: ["view", "edit"], group: [], household: ["view"] },
+  },
   playlist: {
     table: "playlists",
     shares: { user: ["view", "edit"], group: [], household: ["view"] },
@@ -33,10 +37,14 @@ export const resourceTypes = {
 export type ResourceType = keyof typeof resourceTypes;
 
 /** `ResourceType` as a Convex validator. */
-export const resourceType = v.union(v.literal("library"), v.literal("playlist"));
+export const resourceType = v.union(
+  v.literal("library"),
+  v.literal("videoPlaylist"),
+  v.literal("playlist"),
+);
 
 /** The id of a row of any resource type. */
-export const resourceId = v.union(v.id("libraries"), v.id("playlists"));
+export const resourceId = v.union(v.id("libraries"), v.id("videoPlaylists"), v.id("playlists"));
 
 /** Every kind of domain item a device can keep for offline play, the table that holds it, and what its download serves. */
 export const downloadKinds = {

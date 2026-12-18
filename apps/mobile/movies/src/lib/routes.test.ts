@@ -58,6 +58,16 @@ describe("watchHref", () => {
     );
   });
 
+  it("keeps the playlist occurrence on a movie or episode link", () => {
+    for (const episode of [undefined, episodeId("e2")]) {
+      const href = watchHref({ titleId: titleId("t1"), playlistItem: "entry", episodeId: episode });
+      const parsed = Option.getOrThrow(parseWatchParams(routeParams(href)));
+
+      expect(parsed.playlistItem).toBe("entry");
+      expect(parsed.episodeId).toBe(episode);
+    }
+  });
+
   it("reads back through URLSearchParams whatever the IDs contain", () => {
     // Dot segments are not IDs; URL parsing would resolve them away.
     const id = fc.string({ minLength: 1 }).filter((value) => value !== "." && value !== "..");
@@ -138,6 +148,7 @@ describe("parseWatchParams", () => {
 
 describe("episodeParams", () => {
   const playing = {
+    playlistItem: "entry",
     titleId: "t1",
     episodeId: "e2",
     fileId: "f2",
