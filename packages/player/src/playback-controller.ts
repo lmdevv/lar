@@ -1240,7 +1240,12 @@ export class PlaybackController {
     const connection = this.#connection;
 
     this.#connection = null;
-    connection?.stream.close();
+
+    try {
+      connection?.stream.close();
+    } catch {
+      // A failed device close must still let the controller restore the queue or shut down.
+    }
   }
 
   #pauseRadio(radio: RadioState): void {
@@ -3002,6 +3007,7 @@ export class PlaybackController {
     this.#closeWait();
     const loaded = this.#loaded ?? this.#suspended;
     const stoppedAt = this.#suspended?.stoppedAt;
+    const reason = stoppedAt === undefined ? end : "stopped";
 
     this.#suspended = null;
 
@@ -3015,7 +3021,7 @@ export class PlaybackController {
         : endedListen(
             loaded.entry,
             loaded.listen,
-            finishedAt === null ? end : "finished",
+            finishedAt === null ? reason : "finished",
             finishedAt ?? stoppedAt ?? this.#env.now(),
           );
 

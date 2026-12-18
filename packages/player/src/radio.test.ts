@@ -78,6 +78,7 @@ describe("live radio", () => {
       expect(controller.getSnapshot().radio?.status).toBe("playing");
 
       run.engine().finish();
+      expect(record.played).toHaveLength(1);
       run.listen(50_000);
       run.engine().emit({ type: "advanced", key: "b" });
       expect(controller.positionMs()).toBe(0);
@@ -106,6 +107,58 @@ describe("live radio", () => {
     } finally {
       run.stop();
     }
+  });
+
+  it("records a suspended song as stopped at tune time if another song plays next", async () => {
+    const run = radioPlayer();
+    const { controller } = run;
+
+    try {
+      controller.sync(queue);
+      await controller.togglePlay();
+      run.listen(60_000);
+      const tunedAt = run.clock.now;
+
+      controller.tuneRadio("news");
+      run.pass(30_000);
+      controller.returnToQueue();
+      controller.sync({ ...queue, current: "2", revision: 2 });
+      expect(run.listened).toEqual([]);
+      await controller.togglePlay();
+      run.listen(5_000);
+      controller.release();
+      await settle();
+      expect(run.listened).toMatchObject([
+        { trackId: "a", end: "stopped", heardMs: 60_000, endedAt: tunedAt },
+        { trackId: "b", end: "stopped", heardMs: 5_000 },
+      ]);
+    } finally {
+      run.stop();
+    }
+  });
+
+  it("finishes teardown even if the stream fails to close", async () => {
+    const run = setup({
+      radio: () => ({
+        play: (_, report) => report("playing"),
+        setVolume: () => {},
+        close: () => {
+          throw new Error("Cannot close station");
+        },
+      }),
+    });
+
+    const { controller } = run;
+
+    controller.sync(queue);
+    await controller.togglePlay();
+    run.listen(5_000);
+    controller.tuneRadio("news");
+    run.stop();
+    expect(controller.getSnapshot().radio).toBeNull();
+    expect(controller.tuneRadio("jazz")).toBe(false);
+    expect(run.systemControls.handlers).toBeNull();
+    expect(run.saved.at(-1)).toEqual({ itemId: "1", positionMs: 5_000 });
   });
 
   it.each(["open", "play"])("restores the same listen if radio %s throws", async (failure) => {
