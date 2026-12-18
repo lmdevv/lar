@@ -152,7 +152,12 @@ const playable = async (
 export const access = serverQuery({
   args: { stationId: v.string(), userId: v.string(), sessionId: v.string() },
   returns: v.union(
-    v.object({ state: v.literal("live"), url: v.string(), endsAt: v.number() }),
+    v.object({
+      state: v.literal("live"),
+      url: v.string(),
+      endsAt: v.number(),
+      checkedAt: v.number(),
+    }),
     v.object({ state: v.literal("ended") }),
   ),
   handler: async ({ db }, args) => {
@@ -161,7 +166,8 @@ export const access = serverQuery({
     const stationId = db.normalizeId("radioStations", args.stationId);
 
     if (sessionId === null || stationId === null) return ended;
-    const live = await liveSession(db, sessionId, Date.now());
+    const checkedAt = Date.now();
+    const live = await liveSession(db, sessionId, checkedAt);
 
     if (live === null || live.session.userId !== args.userId || live.session.kind === "guest")
       return ended;
@@ -182,7 +188,7 @@ export const access = serverQuery({
       timer?.target.mode === "timed" ? timer.target.endsAt + SLEEP_FADE_MS : Infinity,
     );
 
-    return { state: "live" as const, url: station.url, endsAt };
+    return { state: "live" as const, url: station.url, endsAt, checkedAt };
   },
 });
 

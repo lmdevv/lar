@@ -118,7 +118,7 @@ const setup = async (path = "/live") => {
 
   const url = `http://station.test:${String(address.port)}${path}`;
   const endsAt = EpochMillis.make(Date.now() + hour);
-  const live = { state: "live", endsAt, url } as const;
+  const live = { state: "live", endsAt, url, checkedAt: Date.now() } as const;
   const access = await run(SubscriptionRef.make<Access>(live));
 
   const session = await run(
@@ -352,6 +352,35 @@ describe("signed radio routes", () => {
     await run(SubscriptionRef.set(access, prior));
     expect(await start()).toBe(200);
     expect((await get(link())).status).toBe(410);
+  });
+
+  it("allows an early cancellation but stops when Convex clears an expired timer first", async () => {
+    const { get, link, access } = await setup("/list.m3u8");
+    const prior = await run(SubscriptionRef.get(access));
+
+    if (prior.state !== "live") throw new Error("Expected live station");
+    const deadline = Date.now() + 60_000;
+    const timed = { ...prior, endsAt: EpochMillis.make(deadline) };
+    await run(SubscriptionRef.set(access, timed));
+    const text = await (await get(link())).text();
+    const child = text.split("\n").find((line) => line.startsWith("/media/radio/"));
+
+    if (child === undefined) throw new Error("Missing segment");
+
+    await run(SubscriptionRef.set(access, { ...prior, checkedAt: deadline - 1 }));
+    expect((await get(child)).status).toBe(200);
+
+    const second = deadline + 60_000;
+    await run(
+      SubscriptionRef.set(access, {
+        ...prior,
+        checkedAt: deadline,
+        endsAt: EpochMillis.make(second),
+      }),
+    );
+    expect((await get(child)).status).toBe(200);
+    await run(SubscriptionRef.set(access, { ...prior, checkedAt: second }));
+    await expect.poll(async () => (await get(child)).status).toBe(410);
   });
 
   it("observes a sleep deadline between HLS requests even when the timer is cleared", async () => {

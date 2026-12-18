@@ -29,23 +29,37 @@ export const watch = Effect.fn("Radio.watch")(function* (
   if (Option.isNone(first)) return yield* new RadioError({ reason: "unavailable" });
   const access = first.value;
 
-  if (access.state === "ended" || access.endsAt <= (yield* Clock.currentTimeMillis)) {
+  if (
+    access.state === "ended" ||
+    access.endsAt <= Math.max(access.checkedAt, yield* Clock.currentTimeMillis)
+  ) {
     return yield* new RadioError({ reason: "gone" });
   }
 
-  const ended = (next: Access) => next.state === "ended" || next.url !== access.url;
+  // Timer cleanup extends access to the session deadline. Only a cancellation
+  // observed before the previous deadline may keep this listener playing.
+  let deadline = access.endsAt;
 
   const revoked = yield* Stream.make(access).pipe(
     Stream.concat(changes),
-    Stream.takeUntil(ended),
-    Stream.switchMap((next) =>
-      next.state === "ended" || next.url !== access.url
-        ? Stream.make(undefined)
-        : Stream.fromEffect(
-            Clock.currentTimeMillis.pipe(
-              Effect.flatMap((now) => Effect.sleep(Math.max(0, next.endsAt - now))),
-            ),
-          ),
+    Stream.mapEffect((next) =>
+      Clock.currentTimeMillis.pipe(
+        Effect.map((now) => {
+          if (next.state === "ended" || next.url !== access.url) return 0;
+
+          const checkedAt = Math.max(now, next.checkedAt);
+
+          if (deadline <= checkedAt) return 0;
+
+          deadline = next.endsAt;
+
+          return Math.max(0, deadline - checkedAt);
+        }),
+      ),
+    ),
+    Stream.takeUntil((remaining) => remaining === 0),
+    Stream.switchMap((remaining) =>
+      remaining === 0 ? Stream.make(undefined) : Stream.fromEffect(Effect.sleep(remaining)),
     ),
     Stream.runHead,
     Effect.raceFirst(grant.sessionEnded),

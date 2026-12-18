@@ -831,7 +831,12 @@ export const serverFunctions = {
       sessionId: Schema.String,
     }),
     result: Schema.Union([
-      Schema.Struct({ state: Schema.Literal("live"), url: Schema.String, endsAt: Schema.Finite }),
+      Schema.Struct({
+        state: Schema.Literal("live"),
+        url: Schema.String,
+        endsAt: Schema.Finite,
+        checkedAt: Schema.Finite,
+      }),
       Schema.Struct({ state: Schema.Literal("ended") }),
     ]),
   }),
