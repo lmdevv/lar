@@ -11,7 +11,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import type { Member } from "../devices";
 import { movie, seedLibrary, share, unshare } from "../probe";
 import { patchByHand, runFunction } from "../admin";
-import { failureOf, refusal, unique } from "../sign-in";
+import { failureOf, refusal, signIn, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import { finishJob } from "./catalog";
 import { episodeFile, movieFile, scannedTitle } from "./scanned";
@@ -879,7 +879,13 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
     if (stack === undefined) return;
     const { collections, titles } = api.movies;
     const owner = shelf.owner.signedIn.client;
-    const editor = shelf.mateo.signedIn.client;
+
+    const { key } = await shelf.mateo.signedIn.client.action(api.core.auth.apiKeys.create, {
+      name: "Collection editor",
+      scopes: ["movies:edit"],
+    });
+
+    const { client: editor } = await signIn(stack, "apiKey", { key });
     const kid = shelf.kid.signedIn.client;
     const bunny = titleIn(shelf, "Big Buck Bunny");
     const sintel = titleIn(shelf, "Sintel");
@@ -889,11 +895,6 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
     await patchByHand(stack, "titles", [sintel], {
       artwork: { poster: "a1.secret", backdrop: "a1.hidden", logo: null },
     });
-    expect(
-      await refusal(
-        editor.mutation(collections.create, { ...args, titleIds: [bunny, show], dryRun: true }),
-      ),
-    ).toBe("forbidden");
     expect(await refusal(kid.mutation(collections.create, args))).toBe("not_found");
     expect(
       await refusal(owner.mutation(collections.create, { ...args, titleIds: [bunny, bunny] })),
@@ -910,10 +911,22 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
 
     if (collectionId === null) throw new Error("Missing collection");
     const target = { collectionId };
+    expect(await refusal(editor.query(collections.get, target))).toBe("forbidden");
+    expect(
+      await refusal(
+        editor.mutation(collections.create, { ...args, titleIds: [bunny, show], dryRun: true }),
+      ),
+    ).toBe("forbidden");
     const get = () => owner.query(collections.get, target);
     const { revision, artwork } = await get();
 
     if (revision === null) throw new Error("Owner cannot edit");
+    await editor.mutation(collections.edit, {
+      collectionId,
+      revision,
+      name: "Preview",
+      dryRun: true,
+    });
     expect(artwork.poster).toContain("/artwork/a1.secret?");
     const restricted = await kid.query(collections.get, target);
     expect(restricted.titles.map((title) => title.id)).toEqual([bunny]);
@@ -962,12 +975,12 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
       await refusal(editor.mutation(collections.edit, { ...current, titleIds: [sintel] })),
     ).toBe("forbidden");
     expect(await refusal(editor.mutation(collections.remove, current))).toBe("forbidden");
-    await owner.mutation(collections.edit, { ...current, titleIds: [show, bunny] });
+    await owner.mutation(collections.edit, { ...current, titleIds: [bunny] });
     const updated = await get();
     expect(updated.artwork).toEqual({ poster: null, backdrop: null });
 
     if (updated.revision === null) throw new Error("Missing revision");
-    await owner.mutation(collections.remove, { collectionId, revision: updated.revision });
+    await editor.mutation(collections.remove, { collectionId, revision: updated.revision });
     expect(await refusal(get())).toBe("not_found");
 
     const intact = await Promise.all(

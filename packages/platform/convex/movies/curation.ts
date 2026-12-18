@@ -6,10 +6,9 @@ import { inOrder } from "../core/lib/inOrder";
 import { sha256Hex } from "../core/lib/sha256";
 import { reachOf } from "../core/permissions/grants";
 import type { Reach } from "../core/permissions/grants";
-import { can, itemOf } from "../core/permissions/policy";
+import { can } from "../core/permissions/policy";
 import type { Principal } from "../core/permissions/policy";
-import { budgetedViewer } from "./access";
-import { titleFacts } from "./items";
+import { budgetedViewer, titleItems } from "./access";
 import { TITLE_GET, callBudget, settleRead } from "./reads";
 import type { ReadBudget } from "./reads";
 import { insertCollection, insertCollectionItem, patchCollection } from "./write";
@@ -52,9 +51,8 @@ export const collectionViewer = (
 ) => {
   let editable = true;
 
-  const seen = budgetedViewer(db, caller, reach, budget, (gate, title) => {
-    if (!can(caller, "edit", itemOf(gate.library, gate.level, titleFacts(title))).allowed)
-      editable = false;
+  const seen = budgetedViewer(db, caller, reach, budget, (item) => {
+    if (!can(caller, "edit", item).allowed) editable = false;
   });
 
   return { seen, editable: () => editable };
@@ -64,10 +62,12 @@ type Intent =
   | { readonly kind: "create"; readonly args: Parameters<Handlers["create"]>[1] }
   | { readonly kind: "edit" | "delete"; readonly args: Parameters<Handlers["edit"]>[1] };
 
+const unavailable = () => fail("not_found", "Collection or title unavailable");
+
 const checkMembers = async (db: DatabaseReader, caller: Principal, ids: readonly TitleId[]) => {
   const reach = await reachOf(db, caller);
   const budget = callBudget(reach);
-  const viewer = collectionViewer(db, caller, reach, budget);
+  const itemFor = titleItems(db, reach, budget);
 
   const titles = await inOrder([...new Set(ids)], async (id) => {
     if (!budget.take(TITLE_GET))
@@ -76,15 +76,21 @@ const checkMembers = async (db: DatabaseReader, caller: Principal, ids: readonly
     const title = await db.get(id);
     settleRead(budget, TITLE_GET, [title]);
 
-    if (title === null || (await viewer.seen(title)) !== "seen")
-      return fail("not_found", "Collection or title unavailable");
+    if (title === null) return unavailable();
+    const item = await itemFor(title);
 
-    return title;
+    if (item === "hidden" || item === "spent") return unavailable();
+
+    const decision = can(caller, "edit", item);
+
+    if (!decision.allowed && decision.refusal === "hidden") return unavailable();
+
+    return decision.allowed ? title : null;
   });
 
-  if (!viewer.editable()) return fail("forbidden", "Editing requires edit access to every title");
-
-  return titles;
+  return titles.map(
+    (title) => title ?? fail("forbidden", "Editing requires edit access to every title"),
+  );
 };
 
 /** Validates the entire change before any write, including when previewing or deleting a set. */
@@ -106,7 +112,7 @@ export const curate = async (db: DatabaseWriter, caller: Principal, intent: Inte
     intent.kind !== "create" &&
     (doc === null || current.length === 0 || current.length > TITLE_LIMIT)
   ) {
-    return fail("not_found", "Collection or title unavailable");
+    return unavailable();
   }
 
   const titleIds = [...(args.titleIds ?? current)];
