@@ -17,6 +17,7 @@ import {
   CaptionsIcon,
   CastIcon,
   GalleryVerticalEndIcon,
+  GaugeIcon,
   ListVideoIcon,
   LockIcon,
   Maximize2Icon,
@@ -151,14 +152,14 @@ function SideSlider({
   );
 }
 
-/** A frosted pill under the scrubber: the subtitle or audio track playing, the chapter, or Episodes. */
+/** A frosted pill under the scrubber: the subtitle or audio track playing, the speed, the chapter, or Episodes. */
 export function TrackPill({
   icon,
   label,
   className,
   ...props
 }: ComponentProps<"button"> & {
-  readonly icon: "subtitles" | "audio" | "chapters" | "episodes";
+  readonly icon: "subtitles" | "audio" | "chapters" | "episodes" | "speed";
   readonly label: string;
 }) {
   return (
@@ -174,6 +175,7 @@ export function TrackPill({
       {icon === "audio" ? <Volume1Icon strokeWidth={1.75} aria-hidden /> : null}
       {icon === "chapters" ? <ListVideoIcon strokeWidth={1.75} aria-hidden /> : null}
       {icon === "episodes" ? <GalleryVerticalEndIcon strokeWidth={1.75} aria-hidden /> : null}
+      {icon === "speed" ? <GaugeIcon strokeWidth={1.75} aria-hidden /> : null}
       {label}
     </button>
   );

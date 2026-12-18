@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { answeringTabs, browserListens, lockedTabs } from "./browser-storage";
 import type { ListenLocks, OpenTabs } from "./browser-storage";
@@ -176,6 +176,114 @@ describe("browserListens", () => {
     expect(await browserListens(storage, null, "ana").takeLeft()).toStrictEqual([]);
     expect(storage.length).toBe(0);
   });
+
+  it("releases a held Web Lock when close() is called", async () => {
+    const storage = new MemoryStorage();
+    const locks = new BrowserLocks();
+    const first = browserListens(storage, locks.tab("first"), "ana");
+
+    expect(await first.takeLeft()).toStrictEqual([]);
+    first.keep([listenTo("a")]);
+    first.close?.();
+    await settle();
+
+    expect(await browserListens(storage, locks.tab("second"), "ana").takeLeft()).toStrictEqual([
+      listenTo("a"),
+    ]);
+  });
+
+  it("does not let a disposed locked store claim saved listens during an immediate remount race", async () => {
+    const storage = new MemoryStorage();
+
+    // A prior closed tab left an unsent listen in storage.
+    storage.setItem("music.listens.v1:ana:prior", JSON.stringify([listenTo("pending")]));
+
+    // Hold grants are deferred so close() lands before the lock callback executes.
+    const pendingGrants: Array<() => void> = [];
+    const activeLocks = new Set<string>();
+
+    const deferredLocks: ListenLocks = {
+      request: async (name, options, callback) => {
+        if (options.ifAvailable === true) {
+          if (activeLocks.has(name)) {
+            await callback(null);
+
+            return;
+          }
+
+          await new Promise<void>((resolve) => {
+            pendingGrants.push(resolve);
+          });
+          activeLocks.add(name);
+
+          try {
+            await callback({ name });
+          } finally {
+            activeLocks.delete(name);
+          }
+
+          return;
+        }
+
+        await new Promise<void>((resolve) => {
+          pendingGrants.push(resolve);
+        });
+        activeLocks.add(name);
+
+        try {
+          await callback({ name });
+        } finally {
+          activeLocks.delete(name);
+        }
+      },
+    };
+
+    const drainGrants = async (): Promise<void> => {
+      const next = pendingGrants.shift();
+
+      if (next === undefined) return;
+      next();
+      await settle();
+
+      return drainGrants();
+    };
+
+    const disposed = browserListens(storage, lockedTabs(deferredLocks), "ana");
+    const disposedTake = disposed.takeLeft();
+
+    // Dispose immediately before its initial hold grant lands (e.g. React StrictMode remount).
+    disposed.close?.();
+
+    const replacement = browserListens(storage, lockedTabs(deferredLocks), "ana");
+    const replacementTake = replacement.takeLeft();
+
+    await drainGrants();
+
+    expect(await disposedTake).toStrictEqual([]);
+    expect(await replacementTake).toStrictEqual([listenTo("pending")]);
+
+    // Also cover close() arriving after hold() succeeded while takeClosed's lock request is in flight.
+    replacement.keep([listenTo("after-hold")]);
+    replacement.close?.();
+    await settle();
+
+    const secondDisposed = browserListens(storage, lockedTabs(deferredLocks), "ana");
+    const secondDisposedTake = secondDisposed.takeLeft();
+
+    // Grant only secondDisposed's hold so it enters takeClosed, then close it before takeClosed grants.
+    pendingGrants.shift()?.();
+    await settle();
+    secondDisposed.close?.();
+
+    const thirdReplacement = browserListens(storage, lockedTabs(deferredLocks), "ana");
+    const thirdReplacementTake = thirdReplacement.takeLeft();
+
+    await drainGrants();
+
+    expect(await secondDisposedTake).toStrictEqual([]);
+    expect(await thirdReplacementTake).toStrictEqual([listenTo("after-hold")]);
+    thirdReplacement.close?.();
+  });
 });
 
 describe("browserListens without Web Locks, as on plain http", () => {
@@ -213,5 +321,82 @@ describe("browserListens without Web Locks, as on plain http", () => {
       listenTo("a"),
     ]);
     expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([]);
+  });
+
+  it("closes the BroadcastChannel and detaches its message listener on close()", async () => {
+    const channel = new BroadcastChannel("music.listens.v1.close-test");
+
+    channels.push(channel);
+
+    const addSpy = vi.spyOn(channel, "addEventListener");
+    const removeSpy = vi.spyOn(channel, "removeEventListener");
+    const closeSpy = vi.spyOn(channel, "close");
+
+    const tabs = answeringTabs(channel);
+
+    const messageAdds = addSpy.mock.calls.filter(([type]) => type === "message");
+
+    expect(messageAdds).toHaveLength(1);
+    expect(await tabs.hold("slot-1")).toBe(true);
+
+    tabs.close();
+    tabs.close();
+
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    const messageRemovals = removeSpy.mock.calls.filter(([type]) => type === "message");
+    const post: (message: { readonly kind: "asking" }) => void = channel.postMessage.bind(channel);
+
+    expect(messageRemovals).toHaveLength(1);
+    expect(messageRemovals[0]?.[1]).toBe(messageAdds[0]?.[1]);
+    expect(() => post({ kind: "asking" })).toThrow();
+    expect(await tabs.hold("slot-2")).toBe(false);
+  });
+
+  it("closes the underlying tabs when browserListens.close() runs or storage is unavailable", async () => {
+    const storage = new MemoryStorage();
+    const first = openTab();
+    const firstStore = browserListens(storage, first.tabs, "ana");
+
+    expect(await firstStore.takeLeft()).toStrictEqual([]);
+    firstStore.keep([listenTo("a")]);
+    firstStore.close?.();
+
+    expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([
+      listenTo("a"),
+    ]);
+
+    let closed = false;
+
+    const tracked: OpenTabs = {
+      hold: () => Promise.resolve(true),
+      takeClosed: () => Promise.resolve(),
+      close: () => {
+        closed = true;
+      },
+    };
+
+    browserListens(null, tracked, "ana");
+    expect(closed).toBe(true);
+  });
+
+  it("aborts in-flight roll call on close() so a remounted store claims saved listens", async () => {
+    const storage = new MemoryStorage();
+
+    storage.setItem("music.listens.v1:ana:prior", JSON.stringify([listenTo("pending")]));
+
+    const disposed = browserListens(storage, openTab().tabs, "ana");
+    const disposedTake = disposed.takeLeft();
+
+    await settle();
+    disposed.close?.();
+
+    // Closing aborts the roll call immediately rather than waiting 1s or claiming storage.
+    expect(await disposedTake).toStrictEqual([]);
+
+    const replacement = browserListens(storage, openTab().tabs, "ana");
+
+    expect(await replacement.takeLeft()).toStrictEqual([listenTo("pending")]);
+    replacement.close?.();
   });
 });

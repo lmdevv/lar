@@ -2196,6 +2196,30 @@ describe("PlaybackController listening log", () => {
     expect(run.listened).toHaveLength(120);
     expect(device.kept).toStrictEqual([]);
   });
+
+  it("handles a rejected listen takeover without an unhandled rejection", async () => {
+    let unhandledCount = 0;
+
+    const onRejection = (): void => {
+      unhandledCount += 1;
+    };
+
+    process.on("unhandledRejection", onRejection);
+
+    try {
+      const failing = new DeviceListens();
+
+      failing.answering = Promise.reject(new Error("locks unavailable"));
+
+      const run = setup({ listens: failing });
+      await settle();
+
+      expect(unhandledCount).toBe(0);
+      expect(run.listened).toStrictEqual([]);
+    } finally {
+      process.off("unhandledRejection", onRejection);
+    }
+  });
 });
 
 describe("PlaybackController listening log through an outage", () => {

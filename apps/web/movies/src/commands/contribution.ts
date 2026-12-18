@@ -29,6 +29,10 @@ export interface PlayerCommands {
   readonly quality: ReadonlyArray<TrackOption>;
   readonly qualityId: string;
   readonly selectQuality: (id: string) => void;
+  /** Playback speed choices; empty while speed cannot change (Watch Together or Chromecast). */
+  readonly speed: ReadonlyArray<TrackOption>;
+  readonly speedId: string;
+  readonly selectSpeed: (id: string) => void;
   /** Versions (files) to switch between; empty unless there are several and switching is allowed. */
   readonly versions: ReadonlyArray<TrackOption>;
   readonly versionId: string;

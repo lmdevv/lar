@@ -41,11 +41,13 @@ export const openBrowserStore = async (shared: SharedStore | null): Promise<Brow
   const listeners = new Set<() => void>();
   const read = () => readDevice(sessions).catch(() => null);
   let current = await read();
+  let latest = 0;
 
   const refresh = async () => {
+    const request = ++latest;
     const next = await read();
 
-    if (sameDevice(current, next)) return;
+    if (request !== latest || sameDevice(current, next)) return;
     current = next;
 
     for (const listener of listeners) listener();

@@ -34,7 +34,14 @@ import type { AttachedStream, Observe, StreamAttacher, StreamFailure } from "./s
 import { describeFailure } from "./stream-attachment";
 import { startArgs, startPlay } from "./play-session";
 import type { CoreStart, PlayCommands, StartedPlay } from "./play-session";
+import {
+  matchingLanguageTracks,
+  preferredAudioStreamIndex,
+  preferredSubtitleTrack,
+} from "./preferred-tracks";
+import type { PreferredSubtitle, TrackPreferences } from "./preferred-tracks";
 import { runSdk } from "./sdk-calls";
+import { NORMAL_SPEED, clampPlaybackSpeed } from "./speed";
 import { SubtitleRetimer, clampSubtitleDelay } from "./subtitle-timing";
 import type { RetimedElement } from "./subtitle-timing";
 import { SwitchablePlayer } from "./switchable-player";
@@ -65,6 +72,8 @@ export interface PlaybackRequest {
   readonly quality: QualityChoice;
   /** Whether playback follows a group session now, which its progress reports say. */
   readonly session: () => boolean;
+  /** Preferred audio and subtitle languages from synced settings; omitted keeps defaults. */
+  readonly preferences?: TrackPreferences | undefined;
 }
 
 export interface PlaybackServices {
@@ -128,6 +137,8 @@ export interface PlaybackSnapshot {
    * while a change negotiates, and never takes a choice the service refused.
    */
   readonly loadedQuality: QualityChoice | null;
+  /** The playback speed multiplier (`0.5–2`); `1` while handed off or in a group session. */
+  readonly playbackRate: number;
   /** The browser refused to start playback until the viewer interacts with the page. */
   readonly needsGesture: boolean;
 }
@@ -187,6 +198,22 @@ interface PlayIntent {
   readonly intents: number;
 }
 
+interface RenegotiateTarget {
+  readonly positionMs?: number;
+  readonly play?: PlayIntent;
+}
+
+interface ResolvedRenegotiateTarget {
+  readonly positionMs: number;
+  readonly play: PlayIntent | undefined;
+}
+
+interface StartupTarget {
+  readonly positionMs: number;
+  readonly play: PlayIntent;
+  readonly seeks: number;
+}
+
 interface VersionSwitch {
   readonly positionMs: number;
   readonly play: PlayIntent;
@@ -243,6 +270,8 @@ export class PlaybackController {
   #switching: VersionSwitch | null = null;
   #burnIn: string | null = null;
   #loadedBurnIn: string | null = null;
+  #initialSubtitleApplied = false;
+  #subtitleSelectionRevision = 0;
   #choicesVersion = 0;
   #negotiation = 0;
   /**
@@ -256,6 +285,11 @@ export class PlaybackController {
    */
   #heldFailure: StreamFailure | null = null;
   #loading: { readonly atMs: number; readonly play: PlayIntent } | null = null;
+  /**
+   * The requested startup position and play intent kept across startup renegotiations until
+   * playback renders its first frame, plays, or explicitly seeks past startup.
+   */
+  #startupTarget: StartupTarget | null = null;
   #snapshot: PlaybackSnapshot = {
     phase: PlaybackPhase.Starting(),
     coreStart: null,
@@ -267,6 +301,7 @@ export class PlaybackController {
     subtitleDelayMs: 0,
     quality: "auto",
     loadedQuality: null,
+    playbackRate: NORMAL_SPEED,
     needsGesture: false,
   };
   readonly #listeners = new Set<() => void>();
@@ -393,6 +428,7 @@ export class PlaybackController {
   #stop(stop: PlaybackStop): void {
     this.#negotiation += 1;
     this.#switching = null;
+    this.#startupTarget = null;
     this.#detach();
     this.#update({ phase: PlaybackPhase.Stopped({ stop }) });
   }
@@ -487,7 +523,17 @@ export class PlaybackController {
     const play = created.success;
 
     this.#adopt(play);
-    this.#update({ coreStart: play.start, started: play.started });
+
+    const preferredAudio = preferredAudioStreamIndex(
+      this.#request.preferences?.audioLanguage ?? null,
+      play.started.file.probe.audio,
+    );
+
+    this.#update({
+      coreStart: play.start,
+      started: play.started,
+      audioStreamIndex: preferredAudio,
+    });
 
     return StartChoice.$match(this.#request.start, {
       Beginning: () => this.#negotiate(play, 0, { replacing: "first" }),
@@ -552,7 +598,11 @@ export class PlaybackController {
 
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
+    const subtitleSelectionRevision = this.#subtitleSelectionRevision;
+    const seeks = this.player.seekCount();
     const chosen = this.#chosen();
+
+    this.#startupTarget = { positionMs, play: autoplay, seeks };
 
     const negotiating = { ticket, sinceMs: performance.now() };
 
@@ -601,13 +651,81 @@ export class PlaybackController {
 
     this.#diagnostics?.recorder.reached("negotiated");
     this.#pickCarriedSubtitle(negotiated.success);
+
+    const initialSubtitle =
+      subtitleSelectionRevision === this.#subtitleSelectionRevision
+        ? this.#pickInitialSubtitle(negotiated.success)
+        : null;
+
     this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.7 }) });
     this.#startReporting(play);
     await this.#load(playback, autoplay, chosen);
-    this.#catchUpOnChoices(version, ticket);
+
+    const initialPositionMs = seeks === this.player.seekCount() ? positionMs : this.positionMs();
+
+    const initialTarget: RenegotiateTarget = {
+      positionMs: initialPositionMs,
+      play: autoplay,
+    };
+
+    if (
+      initialSubtitle?.kind === "bitmap" &&
+      subtitleSelectionRevision === this.#subtitleSelectionRevision &&
+      this.#stillPlaying(ticket, playback) &&
+      this.#snapshot.subtitleId === null
+    ) {
+      if (!isPlaying(this.#snapshot.phase)) {
+        this.#startupTarget = {
+          positionMs: initialPositionMs,
+          play: autoplay,
+          seeks: this.player.seekCount(),
+        };
+      }
+
+      this.#applySubtitle(initialSubtitle.id, initialTarget);
+
+      return;
+    }
+
+    if (
+      version !== this.#choicesVersion &&
+      this.#stillPlaying(ticket, playback) &&
+      !isPlaying(this.#snapshot.phase)
+    ) {
+      this.#startupTarget = {
+        positionMs: initialPositionMs,
+        play: autoplay,
+        seeks: this.player.seekCount(),
+      };
+    }
+
+    this.#catchUpOnChoices(version, ticket, initialTarget);
   }
 
-  #catchUpOnChoices(version: number, ticket: number): void {
+  #activeStartupTarget(): StartupTarget | null {
+    const target = this.#startupTarget;
+
+    if (target === null) return null;
+
+    if (isPlaying(this.#snapshot.phase) || target.seeks !== this.player.seekCount()) {
+      this.#startupTarget = null;
+
+      return null;
+    }
+
+    return target;
+  }
+
+  #renegotiateTarget(target: RenegotiateTarget = {}): ResolvedRenegotiateTarget {
+    const startup = this.#activeStartupTarget();
+
+    return {
+      positionMs: target.positionMs ?? startup?.positionMs ?? this.positionMs(),
+      play: target.play ?? startup?.play,
+    };
+  }
+
+  #catchUpOnChoices(version: number, ticket: number, target: RenegotiateTarget = {}): void {
     const playback = this.#playback;
 
     if (
@@ -619,7 +737,14 @@ export class PlaybackController {
       return;
     }
 
-    void this.#renegotiate(playback, this.positionMs(), this.#snapshot.audioStreamIndex);
+    const resolved = this.#renegotiateTarget(target);
+
+    void this.#renegotiate(
+      playback,
+      resolved.positionMs,
+      this.#snapshot.audioStreamIndex,
+      resolved.play !== undefined ? { play: resolved.play } : {},
+    );
   }
 
   /** The playback position, or where the stream being attached starts. */
@@ -691,6 +816,7 @@ export class PlaybackController {
     this.#loadedBurnIn = chosen.burnIn;
     this.#update({ loadedQuality: chosen.quality });
     this.player.setSeeker(stream.mode === "direct" ? ELEMENT_SEEKER : this.#hlsSeeker());
+    this.#applyPlaybackRate();
 
     if (this.#wants(play)) await this.#play();
 
@@ -777,7 +903,10 @@ export class PlaybackController {
     if (attached === null) return;
     await attached.reloadPlaylist(next.stream.url, seconds);
 
-    if (this.#disposed || this.#playback !== next || !this.player.wantsToPlay()) return;
+    if (this.#disposed || this.#playback !== next) return;
+    this.#applyPlaybackRate();
+
+    if (!this.player.wantsToPlay()) return;
     await this.#play();
   }
 
@@ -793,10 +922,14 @@ export class PlaybackController {
     this.#elsewhere = null;
     this.#negotiation += 1;
     this.#switching = null;
+    this.#startupTarget = null;
     // Late callbacks of the released stream belong to an old generation and do nothing.
     this.#generation += 1;
     this.#detach();
-    this.#update({});
+
+    if (this.#element.playbackRate !== NORMAL_SPEED) this.player.setPlaybackRate(NORMAL_SPEED);
+
+    this.#update({ playbackRate: NORMAL_SPEED });
   }
 
   /**
@@ -817,6 +950,16 @@ export class PlaybackController {
   /** Whether the start is still handed off, and `ticket` the newest negotiation, after an await. */
   #stillHandedOff(ticket: number): boolean {
     return !this.#disposed && this.#handedOff && ticket === this.#negotiation;
+  }
+
+  /** Whether `playback` is still the active local stream for `ticket` after an await. */
+  #stillPlaying(ticket: number, playback: Playback.Playback): boolean {
+    return (
+      !this.#disposed &&
+      !this.#handedOff &&
+      ticket === this.#negotiation &&
+      this.#playback === playback
+    );
   }
 
   /**
@@ -858,6 +1001,7 @@ export class PlaybackController {
     if (!this.#handedOff || this.#disposed) return;
     this.#handedOff = false;
     this.#elsewhere = null;
+    this.#startupTarget = null;
     this.#recoveries = 0;
 
     const current = this.#current;
@@ -1042,6 +1186,7 @@ export class PlaybackController {
     // The last report reads the element's position, which detaching resets to 0.
     const reported = this.#closeReporting();
 
+    this.#startupTarget = null;
     this.#detach();
     this.#playback = null;
 
@@ -1098,7 +1243,7 @@ export class PlaybackController {
 
     if (language === null) return null;
 
-    return started.file.probe.audio.find((track) => track.language === language)?.index ?? null;
+    return preferredAudioStreamIndex(language, started.file.probe.audio);
   }
 
   #pickCarriedSubtitle(stream: NegotiateResponse): void {
@@ -1107,16 +1252,33 @@ export class PlaybackController {
     if (carried === null) return;
     this.#carried = null;
 
-    const track = stream.subtitles.find(
-      (candidate) =>
-        candidate.kind === "text" &&
-        candidate.url !== undefined &&
-        carried.subtitle !== null &&
-        candidate.language === carried.subtitle,
+    const subtitleLanguage = carried.subtitle;
+
+    const textTracks = stream.subtitles.filter(
+      (candidate) => candidate.kind === "text" && candidate.url !== undefined,
     );
+
+    const track =
+      subtitleLanguage === null
+        ? undefined
+        : matchingLanguageTracks(textTracks, subtitleLanguage)[0];
 
     if (this.#delay !== null && this.#delay.fileId !== this.#fileId) this.#delay = null;
     this.#update({ subtitleId: track?.id ?? null });
+  }
+
+  #pickInitialSubtitle(stream: NegotiateResponse): PreferredSubtitle | null {
+    if (this.#initialSubtitleApplied) return null;
+    this.#initialSubtitleApplied = true;
+
+    const preferred = preferredSubtitleTrack(
+      this.#request.preferences?.subtitleLanguage ?? null,
+      stream.subtitles,
+    );
+
+    if (preferred?.kind === "text") this.#update({ subtitleId: preferred.id });
+
+    return preferred;
   }
 
   /**
@@ -1145,6 +1307,7 @@ export class PlaybackController {
 
     if (PlaybackPhase.$is("Choosing")(phase) || PlaybackPhase.$is("Starting")(phase)) {
       this.#fileId = fileId;
+      this.#update({ audioStreamIndex: null });
       void this.start();
 
       return true;
@@ -1169,9 +1332,11 @@ export class PlaybackController {
           ?.language ?? null,
     };
     this.#switching = { positionMs, play, from: pending?.from ?? current.start.file.id };
+    this.#startupTarget = null;
     this.#fileId = fileId;
     this.#burnIn = null;
     this.#loadedBurnIn = null;
+    this.#initialSubtitleApplied = true;
     this.#choicesVersion += 1;
     this.#recoveries = 0;
     this.#update({
@@ -1315,8 +1480,15 @@ export class PlaybackController {
 
     if (playback === null || streamIndex === this.#snapshot.audioStreamIndex) return;
 
+    const resolved = this.#renegotiateTarget();
+
     this.#update({ audioStreamIndex: streamIndex });
-    void this.#renegotiate(playback, this.positionMs(), streamIndex);
+    void this.#renegotiate(
+      playback,
+      resolved.positionMs,
+      streamIndex,
+      resolved.play !== undefined ? { play: resolved.play } : {},
+    );
   }
 
   /**
@@ -1359,17 +1531,28 @@ export class PlaybackController {
    * at the current position. Text tracks switch in place.
    */
   selectSubtitle(id: string | null): void {
+    this.#subtitleSelectionRevision += 1;
+    this.#applySubtitle(id);
+  }
+
+  #applySubtitle(id: string | null, target: RenegotiateTarget = {}): void {
     const burnIn = this.#bitmapTrack(id);
     const previous = this.#snapshot.subtitleId;
+
+    this.#initialSubtitleApplied = true;
 
     if (id !== null && burnIn === null && id !== this.#delay?.trackId) this.#delay = null;
     this.#update({ subtitleId: id });
 
     if (burnIn === this.#burnIn) return;
 
-    this.#changeChoices(() => {
-      this.#burnIn = burnIn;
-    }, previous);
+    this.#changeChoices(
+      () => {
+        this.#burnIn = burnIn;
+      },
+      previous,
+      target,
+    );
   }
 
   /**
@@ -1399,7 +1582,34 @@ export class PlaybackController {
     this.#changeChoices(() => this.#update({ quality }), this.#snapshot.subtitleId);
   }
 
-  #changeChoices(apply: () => void, subtitleBefore: string | null): void {
+  /**
+   * Plays at `rate` times normal speed, clamped to `[0.5, 2]`. While handed off to another device
+   * or following a group session, playback stays at normal speed (`1`).
+   */
+  setPlaybackRate(rate: number): void {
+    if (this.#disposed) return;
+
+    const next =
+      this.#handedOff || this.#request.session() ? NORMAL_SPEED : clampPlaybackSpeed(rate);
+
+    if (this.#element.playbackRate !== next) this.player.setPlaybackRate(next);
+
+    if (next !== this.#snapshot.playbackRate) this.#update({ playbackRate: next });
+  }
+
+  #applyPlaybackRate(): void {
+    if (this.#handedOff || this.#request.session()) return;
+
+    const rate = this.#snapshot.playbackRate;
+
+    if (this.#element.playbackRate !== rate) this.player.setPlaybackRate(rate);
+  }
+
+  #changeChoices(
+    apply: () => void,
+    subtitleBefore: string | null,
+    target: RenegotiateTarget = {},
+  ): void {
     apply();
     this.#choicesVersion += 1;
 
@@ -1407,9 +1617,15 @@ export class PlaybackController {
 
     if (playback === null) return;
 
-    void this.#renegotiate(playback, this.positionMs(), this.#snapshot.audioStreamIndex, {
-      revert: () => this.#revertToLoaded(subtitleBefore),
-    });
+    const resolved = this.#renegotiateTarget(target);
+    const revert = (): void => this.#revertToLoaded(subtitleBefore);
+
+    void this.#renegotiate(
+      playback,
+      resolved.positionMs,
+      this.#snapshot.audioStreamIndex,
+      resolved.play === undefined ? { revert } : { play: resolved.play, revert },
+    );
   }
 
   #revertToLoaded(subtitleBefore: string | null): void {
@@ -1448,6 +1664,8 @@ export class PlaybackController {
 
   readonly #onFirstFrame = (): void => {
     this.#diagnostics?.recorder.reached("firstFrame");
+    this.#applyPlaybackRate();
+    this.#startupTarget = null;
 
     if (isPlaying(this.#snapshot.phase)) return;
 
@@ -1543,6 +1761,7 @@ export class PlaybackController {
     if (current !== null) Playback.stopNow(current);
 
     this.#disposed = true;
+    this.#startupTarget = null;
     clearInterval(this.#stallTimer);
     this.#element.removeEventListener("playing", this.#onPlaying);
     this.#element.removeEventListener("loadeddata", this.#onFirstFrame);

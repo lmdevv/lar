@@ -15,6 +15,7 @@ import type { TimeRangesLike } from "./media-element-player";
 import type { CoreStart } from "./play-session";
 import { PlaybackController, PlaybackPhase, StartChoice } from "./playback-controller";
 import type { PlaybackElement } from "./playback-controller";
+import type { TrackPreferences } from "./preferred-tracks";
 import type { QualityChoice } from "./quality";
 import type { AttachedStream, StreamAttacher, StreamFailure } from "./stream-attachment";
 
@@ -63,7 +64,7 @@ interface RecordingAttacher extends StreamAttacher {
 }
 
 /** Plays each stream in the element by recording its URL, as a stream that attaches and stays. */
-const recordingAttacher = (): RecordingAttacher => {
+const recordingAttacher = (element?: TestElement): RecordingAttacher => {
   const urls: Array<string> = [];
   const failures: Array<(failure: StreamFailure) => void> = [];
 
@@ -77,9 +78,16 @@ const recordingAttacher = (): RecordingAttacher => {
       urls.push(stream.url);
       failures.push(onFailure);
 
+      // Browsers reset playbackRate to 1 when attaching a new media source.
+      if (element !== undefined) element.playbackRate = 1;
+
       return Promise.resolve<AttachedStream>({
         engine: attacher.engine,
-        reloadPlaylist: () => Promise.resolve(),
+        reloadPlaylist: () => {
+          if (element !== undefined) element.playbackRate = 1;
+
+          return Promise.resolve();
+        },
         waitingOnService: () => attacher.waiting,
         detach: () => undefined,
       });
@@ -141,6 +149,8 @@ const decodeStream = Schema.decodeUnknownSync(NegotiateResponse);
 
 const NegotiateBody = Schema.Struct({
   startSeconds: Schema.Finite,
+  audioStreamIndex: Schema.optional(Schema.Int),
+  burnInSubtitle: Schema.optional(Schema.String),
   quality: Schema.optional(
     Schema.Struct({
       maxHeight: Schema.optional(Schema.Int),
@@ -187,7 +197,7 @@ const hls = (base: string, name: string, height: number, startSeconds = 0) =>
 type Answer = (
   | { readonly stream: NegotiateResponse }
   | { readonly refused: TranscodeCapacityReached }
-) & { readonly delayMs?: number };
+) & { readonly delayMs?: number; readonly gate?: Promise<void> };
 
 const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
 
@@ -251,6 +261,8 @@ const mediaService = async (
           await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
         }
 
+        if (answer.gate !== undefined) await answer.gate;
+
         if ("refused" in answer) {
           return reply(response, 503, JSON.stringify(encodeRefusal(answer.refused)));
         }
@@ -306,16 +318,21 @@ const playing = (
   base: string,
   quality: QualityChoice,
   engine: AttachedStream["engine"] = "hls.js",
+  options: {
+    readonly start?: CoreStart;
+    readonly session?: () => boolean;
+    readonly preferences?: TrackPreferences;
+  } = {},
 ) => {
   const element = new TestElement();
-  const streams = recordingAttacher();
+  const streams = recordingAttacher(element);
 
   streams.engine = engine;
 
   const controller = new PlaybackController(
     {
       play: {
-        start: () => Promise.resolve(coreStart),
+        start: () => Promise.resolve(options.start ?? coreStart),
         report: () => Promise.resolve({ applied: true, watched: false }),
       },
       mediaBaseUrl: base,
@@ -330,7 +347,8 @@ const playing = (
       fileId: null,
       start: StartChoice.Beginning(),
       quality,
-      session: () => false,
+      session: options.session ?? (() => false),
+      preferences: options.preferences,
     },
   );
 
@@ -618,6 +636,805 @@ describe("PlaybackController when a quality change is refused", () => {
     expect(PlaybackPhase.$is("Playing")(controller.getSnapshot().phase)).toBe(true);
     expect(controller.getSnapshot().quality).toBe("1080p");
     expect(controller.getSnapshot().stream?.generation).toBe(2);
+    controller.dispose();
+  });
+});
+
+const streamWithSubtitles = (base: string, name: string, audioStreamIndex: number) =>
+  decodeStream({
+    mode: "transcode-qsv",
+    url: playlistOf(base, name),
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds: 0,
+    durationSeconds: 1500,
+    video: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "sdr" },
+    audio: { streamIndex: audioStreamIndex, codec: "aac", channels: 2 },
+    transcode: { stages: [], changes: [] },
+    subtitles: [
+      {
+        id: "e5",
+        source: "embedded",
+        codec: "subrip",
+        kind: "text",
+        language: "eng",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: `${base}/sub/e5.vtt`,
+      },
+      {
+        id: "e6",
+        source: "embedded",
+        codec: "subrip",
+        kind: "text",
+        language: "spa",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: `${base}/sub/e6.vtt`,
+      },
+    ],
+    expiresAt: 4_102_444_800_000,
+  });
+
+const audioTrack = (index: number, language: string, isDefault = false) => ({
+  index,
+  codec: "aac",
+  profile: null,
+  channels: 2,
+  channelLayout: "stereo",
+  language,
+  title: null,
+  default: isDefault,
+  bitRate: null,
+});
+
+const startForVersion = (
+  id: CoreStart["file"]["id"],
+  audio: CoreStart["file"]["probe"]["audio"],
+  resumePositionMs = 0,
+): CoreStart => ({
+  ...coreStart,
+  resumePositionMs,
+  file: {
+    ...coreStart.file,
+    id,
+    probe: {
+      ...coreStart.file.probe,
+      audio,
+    },
+  },
+});
+
+const textSubtitleStream = (
+  base: string,
+  name: string,
+  audioStreamIndex: number,
+  subtitles: ReadonlyArray<{ readonly id: string; readonly language: string }>,
+) =>
+  decodeStream({
+    mode: "transcode-qsv",
+    url: playlistOf(base, name),
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds: 0,
+    durationSeconds: 1500,
+    video: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "sdr" },
+    audio: { streamIndex: audioStreamIndex, codec: "aac", channels: 2 },
+    transcode: { stages: [], changes: [] },
+    subtitles: subtitles.map((subtitle) => ({
+      id: subtitle.id,
+      source: "embedded" as const,
+      codec: "subrip",
+      kind: "text" as const,
+      language: subtitle.language,
+      forced: false,
+      default: false,
+      hearingImpaired: false,
+      url: `${base}/sub/${subtitle.id}.vtt`,
+    })),
+    expiresAt: 4_102_444_800_000,
+  });
+
+const bitmapSubtitleStream = (base: string, name: string, startSeconds = 0, audioStreamIndex = 1) =>
+  decodeStream({
+    mode: "transcode-qsv",
+    url: playlistOf(base, name),
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds,
+    durationSeconds: 1500,
+    video: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "sdr" },
+    audio: { streamIndex: audioStreamIndex, codec: "aac", channels: 2 },
+    transcode: { stages: [], changes: [] },
+    subtitles: [
+      {
+        id: "b7",
+        source: "embedded",
+        codec: "hdmv_pgs_subtitle",
+        kind: "bitmap",
+        language: "eng",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+      },
+    ],
+    expiresAt: 4_102_444_800_000,
+  });
+
+describe("PlaybackController preferred tracks and playback speed", () => {
+  it("applies preferred audioLanguage and subtitleLanguage without overriding user choices", async () => {
+    const startWithTracks: CoreStart = {
+      ...coreStart,
+      file: {
+        ...coreStart.file,
+        probe: {
+          ...coreStart.file.probe,
+          audio: [
+            {
+              index: 1,
+              codec: "aac",
+              profile: null,
+              channels: 2,
+              channelLayout: "stereo",
+              language: "eng",
+              title: null,
+              default: true,
+              bitRate: null,
+            },
+            {
+              index: 2,
+              codec: "aac",
+              profile: null,
+              channels: 2,
+              channelLayout: "stereo",
+              language: "spa",
+              title: null,
+              default: false,
+              bitRate: null,
+            },
+          ],
+        },
+      },
+    };
+
+    const service = await mediaService((base) => [
+      { stream: streamWithSubtitles(base, "init-1", 2) },
+      { stream: streamWithSubtitles(base, "audio-1", 1) },
+      { stream: streamWithSubtitles(base, "quality-1", 1) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p", "hls.js", {
+      start: startWithTracks,
+      preferences: { audioLanguage: "es", subtitleLanguage: "es" },
+    });
+
+    await settles(() => urls.length === 1);
+    expect(service.negotiations[0]?.audioStreamIndex).toBe(2);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(2);
+    expect(controller.getSnapshot().subtitleId).toBe("e6");
+
+    controller.selectSubtitle(null);
+    controller.selectAudio(1);
+    await settles(() => urls.length === 2);
+
+    expect(service.negotiations[1]?.audioStreamIndex).toBe(1);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(1);
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+
+    controller.selectQuality("720p");
+    await settles(() => urls.length === 3);
+
+    expect(service.negotiations[2]?.audioStreamIndex).toBe(1);
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+    controller.dispose();
+  });
+
+  it("clamps playback speed and preserves it across stream re-attachments and playlist reloads", async () => {
+    const service = await mediaService(
+      (base) => [{ stream: hls(base, "1080-1", 1080) }, { stream: hls(base, "720-1", 720) }],
+      "a new generation",
+    );
+
+    const { controller, element, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    expect(controller.getSnapshot().playbackRate).toBe(1);
+    expect(element.playbackRate).toBe(1);
+
+    controller.setPlaybackRate(5);
+    expect(controller.getSnapshot().playbackRate).toBe(2);
+    expect(element.playbackRate).toBe(2);
+
+    controller.setPlaybackRate(0.1);
+    expect(controller.getSnapshot().playbackRate).toBe(0.5);
+    expect(element.playbackRate).toBe(0.5);
+
+    controller.setPlaybackRate(1.5);
+    expect(controller.getSnapshot().playbackRate).toBe(1.5);
+    expect(element.playbackRate).toBe(1.5);
+
+    // Renegotiating attaches a new stream; the browser resets element.playbackRate to 1 on attach.
+    controller.selectQuality("720p");
+    await settles(() => urls.length === 2);
+    expect(controller.getSnapshot().playbackRate).toBe(1.5);
+    expect(element.playbackRate).toBe(1.5);
+
+    // Seeking into a new generation reloads the playlist, which also resets element.playbackRate.
+    controller.player.seek(90_000);
+    await settles(() => controller.getSnapshot().stream?.generation === 2);
+    expect(controller.getSnapshot().playbackRate).toBe(1.5);
+    expect(element.playbackRate).toBe(1.5);
+
+    controller.dispose();
+  });
+
+  it("resets playback speed to 1 and disables changes during Chromecast hand-off and Watch Together", async () => {
+    const service = await mediaService((base) => [{ stream: hls(base, "1080-1", 1080) }]);
+    let inSession = false;
+
+    const { controller, element, urls } = playing(service.base, "1080p", "hls.js", {
+      session: () => inSession,
+    });
+
+    await settles(() => urls.length === 1);
+
+    controller.setPlaybackRate(1.75);
+    expect(controller.getSnapshot().playbackRate).toBe(1.75);
+    expect(element.playbackRate).toBe(1.75);
+
+    // Entering a Watch Together session resets speed and ignores non-1 rates.
+    inSession = true;
+    controller.setPlaybackRate(1.5);
+    expect(controller.getSnapshot().playbackRate).toBe(1);
+    expect(element.playbackRate).toBe(1);
+
+    // Leaving Watch Together allows speed changes again; handing off to Chromecast resets to 1.
+    inSession = false;
+    controller.setPlaybackRate(1.25);
+    expect(controller.getSnapshot().playbackRate).toBe(1.25);
+    expect(element.playbackRate).toBe(1.25);
+
+    controller.handOff();
+    expect(controller.getSnapshot().playbackRate).toBe(1);
+    expect(element.playbackRate).toBe(1);
+
+    controller.setPlaybackRate(2);
+    expect(controller.getSnapshot().playbackRate).toBe(1);
+    expect(element.playbackRate).toBe(1);
+
+    controller.dispose();
+  });
+
+  it("re-resolves audioStreamIndex when switching versions at the resume prompt", async () => {
+    const fileAId = Brand.nominal<CoreStart["file"]["id"]>()("fileA");
+    const fileBId = Brand.nominal<CoreStart["file"]["id"]>()("fileB");
+    const fileCId = Brand.nominal<CoreStart["file"]["id"]>()("fileC");
+
+    const startsByFile = new Map<CoreStart["file"]["id"], CoreStart>([
+      [
+        fileAId,
+        startForVersion(fileAId, [audioTrack(1, "eng", true), audioTrack(5, "spa")], 120_000),
+      ],
+      [
+        fileBId,
+        startForVersion(fileBId, [audioTrack(1, "eng", true), audioTrack(2, "es-MX")], 120_000),
+      ],
+      [fileCId, startForVersion(fileCId, [audioTrack(1, "eng", true)], 120_000)],
+    ]);
+
+    const service = await mediaService((base) => [
+      { stream: streamWithSubtitles(base, "ver-c", 1) },
+      { stream: streamWithSubtitles(base, "ver-b", 1) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher(element);
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: (args) => {
+            const picked =
+              (args.fileId !== undefined ? startsByFile.get(args.fileId) : undefined) ??
+              startsByFile.get(fileAId);
+
+            if (picked === undefined) return Promise.reject(new Error("missing test file"));
+
+            return Promise.resolve(picked);
+          },
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: fileAId,
+        start: StartChoice.Ask(),
+        quality: "1080p",
+        session: () => false,
+        preferences: { audioLanguage: "es", subtitleLanguage: null },
+      },
+    );
+
+    await controller.start();
+    expect(PlaybackPhase.$is("Choosing")(controller.getSnapshot().phase)).toBe(true);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(5);
+
+    // Switch at the resume prompt to version B where Spanish is at stream index 2 (not 5).
+    expect(controller.selectVersion(fileBId)).toBe(true);
+    await settles(
+      () =>
+        PlaybackPhase.$is("Choosing")(controller.getSnapshot().phase) &&
+        controller.getSnapshot().coreStart?.file.id === fileBId,
+    );
+    expect(controller.getSnapshot().audioStreamIndex).toBe(2);
+
+    // Switch at the resume prompt to version C which has no Spanish track at all.
+    expect(controller.selectVersion(fileCId)).toBe(true);
+    await settles(
+      () =>
+        PlaybackPhase.$is("Choosing")(controller.getSnapshot().phase) &&
+        controller.getSnapshot().coreStart?.file.id === fileCId,
+    );
+    expect(controller.getSnapshot().audioStreamIndex).toBeNull();
+
+    // Choosing resume negotiates version C without carrying stale index 5 from version A.
+    controller.choose("resume");
+    await settles(() => streams.urls.length === 1);
+    expect(service.negotiations[0]?.audioStreamIndex).toBeUndefined();
+
+    // Switch mid-playback back to version B: carried English (`eng`) matches `eng` and `en` alike.
+    expect(controller.selectVersion(fileBId)).toBe(true);
+    await settles(() => streams.urls.length === 2);
+    expect(service.negotiations[1]?.audioStreamIndex).toBe(1);
+
+    controller.dispose();
+  });
+
+  it("canonicalizes language tags when carrying audio and text subtitles across version switches", async () => {
+    const fileAId = Brand.nominal<CoreStart["file"]["id"]>()("verA");
+    const fileBId = Brand.nominal<CoreStart["file"]["id"]>()("verB");
+
+    const startA = startForVersion(fileAId, [audioTrack(1, "en", true), audioTrack(2, "fr")]);
+    const startB = startForVersion(fileBId, [audioTrack(3, "eng", true), audioTrack(4, "fra")]);
+
+    const service = await mediaService((base) => [
+      { stream: textSubtitleStream(base, "carry-a", 2, [{ id: "sub-en", language: "en" }]) },
+      { stream: textSubtitleStream(base, "carry-b", 4, [{ id: "sub-eng", language: "eng" }]) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher(element);
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: (args) => Promise.resolve(args.fileId === fileBId ? startB : startA),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: fileAId,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+        preferences: { audioLanguage: "fr", subtitleLanguage: "en" },
+      },
+    );
+
+    await controller.start();
+    await settles(() => streams.urls.length === 1);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(2);
+    expect(controller.getSnapshot().subtitleId).toBe("sub-en");
+
+    expect(controller.selectVersion(fileBId)).toBe(true);
+    await settles(() => streams.urls.length === 2);
+
+    expect(service.negotiations[1]?.audioStreamIndex).toBe(4);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(4);
+    expect(controller.getSnapshot().subtitleId).toBe("sub-eng");
+
+    controller.dispose();
+  });
+
+  it("does not apply delayed bitmap subtitle preference after explicit Off during startup", async () => {
+    const service = await mediaService((base) => [
+      { stream: bitmapSubtitleStream(base, "bmp-1") },
+      { stream: bitmapSubtitleStream(base, "bmp-2") },
+    ]);
+
+    const element = new TestElement();
+    const attachGate = Promise.withResolvers<void>();
+    const urls: Array<string> = [];
+
+    const gatedAttacher: StreamAttacher = {
+      preload: () => undefined,
+      attach: async (stream) => {
+        urls.push(stream.url);
+        await attachGate.promise;
+
+        return {
+          engine: "hls.js",
+          reloadPlaylist: () => Promise.resolve(),
+          waitingOnService: () => false,
+          detach: () => undefined,
+        };
+      },
+    };
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      gatedAttacher,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+        preferences: { audioLanguage: null, subtitleLanguage: "en" },
+      },
+    );
+
+    const started = controller.start();
+
+    // Wait until initial negotiation finishes and attachment is in flight, before bitmap burn-in runs.
+    await settles(() => urls.length === 1);
+
+    // User explicitly selects Off while startup attachment is still in flight.
+    controller.selectSubtitle(null);
+    attachGate.resolve();
+    await started;
+    await shortly();
+
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+    expect(service.negotiations).toHaveLength(1);
+    expect(service.negotiations[0]?.burnInSubtitle).toBeUndefined();
+
+    controller.dispose();
+  });
+
+  it("preserves start position and paused intent during initial bitmap subtitle burn-in", async () => {
+    const service = await mediaService((base) => [
+      { stream: bitmapSubtitleStream(base, "wt-init", 120) },
+      { stream: bitmapSubtitleStream(base, "wt-burnin", 120) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher(element);
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.At({ positionMs: () => 120_000, play: () => false }),
+        quality: "1080p",
+        session: () => true,
+        preferences: { audioLanguage: null, subtitleLanguage: "en" },
+      },
+    );
+
+    await controller.start();
+    await settles(() => streams.urls.length === 2);
+    await shortly();
+
+    expect(service.negotiations).toHaveLength(2);
+    expect(service.negotiations[0]?.startSeconds).toBe(120);
+    expect(service.negotiations[0]?.burnInSubtitle).toBeUndefined();
+    expect(service.negotiations[1]?.startSeconds).toBe(120);
+    expect(service.negotiations[1]?.burnInSubtitle).toBe("b7");
+    expect(controller.getSnapshot().subtitleId).toBe("b7");
+    expect(element.paused).toBe(true);
+    expect(PlaybackPhase.$is("Preparing")(controller.getSnapshot().phase)).toBe(true);
+
+    controller.dispose();
+  });
+
+  it("preserves start position and paused intent when turning subtitles Off while initial burn-in is in flight", async () => {
+    const burnInGate = Promise.withResolvers<void>();
+
+    const service = await mediaService((base) => [
+      { stream: bitmapSubtitleStream(base, "wt-init", 120) },
+      { stream: bitmapSubtitleStream(base, "wt-burnin", 120), gate: burnInGate.promise },
+      { stream: bitmapSubtitleStream(base, "wt-off", 120) },
+      { stream: bitmapSubtitleStream(base, "wt-later", 240) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher(element);
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.At({ positionMs: () => 120_000, play: () => false }),
+        quality: "1080p",
+        session: () => true,
+        preferences: { audioLanguage: null, subtitleLanguage: "en" },
+      },
+    );
+
+    await controller.start();
+    await settles(() => service.negotiations.length === 2);
+    expect(service.negotiations[1]?.burnInSubtitle).toBe("b7");
+
+    // Turn subtitles Off while the initial burn-in negotiation is still in flight.
+    controller.selectSubtitle(null);
+    await settles(() => streams.urls.length === 2);
+
+    // Let the superseded burn-in negotiation finish afterwards and confirm it is ignored.
+    burnInGate.resolve();
+    await shortly();
+
+    expect(service.negotiations).toHaveLength(3);
+    expect(service.negotiations.map((negotiation) => negotiation.startSeconds)).toStrictEqual([
+      120, 120, 120,
+    ]);
+    expect(service.negotiations.map((negotiation) => negotiation.burnInSubtitle)).toStrictEqual([
+      undefined,
+      "b7",
+      undefined,
+    ]);
+    expect(streams.urls).toStrictEqual([
+      playlistOf(service.base, "wt-init"),
+      playlistOf(service.base, "wt-off"),
+    ]);
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+    expect(element.paused).toBe(true);
+    expect(PlaybackPhase.$is("Preparing")(controller.getSnapshot().phase)).toBe(true);
+
+    // Once playback renders its first frame past startup, the startup target clears.
+    element.currentTime = 240;
+    element.dispatchEvent(new Event("loadeddata"));
+    controller.selectSubtitle("b7");
+    await settles(() => streams.urls.length === 3);
+
+    expect(service.negotiations[3]?.startSeconds).toBe(240);
+    expect(service.negotiations[3]?.burnInSubtitle).toBe("b7");
+    expect(element.paused).toBe(true);
+
+    controller.dispose();
+  });
+
+  it("keeps startup position and paused intent when an automatic initial seeking event fires before loadeddata", async () => {
+    const burnInGate = Promise.withResolvers<void>();
+
+    const service = await mediaService((base) => [
+      { stream: bitmapSubtitleStream(base, "wt-init", 120) },
+      { stream: bitmapSubtitleStream(base, "wt-burnin", 120), gate: burnInGate.promise },
+      { stream: bitmapSubtitleStream(base, "wt-off", 120) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher(element);
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.At({ positionMs: () => 120_000, play: () => false }),
+        quality: "1080p",
+        session: () => true,
+        preferences: { audioLanguage: null, subtitleLanguage: "en" },
+      },
+    );
+
+    await controller.start();
+    await settles(() => service.negotiations.length === 2);
+    expect(service.negotiations[1]?.burnInSubtitle).toBe("b7");
+
+    // Browser fires an automatic initial seeking event for the start offset before loadeddata.
+    element.dispatchEvent(new Event("seeking"));
+
+    // Turning subtitles Off before loadeddata keeps the paused startup target at 120s.
+    controller.selectSubtitle(null);
+    await settles(() => streams.urls.length === 2);
+
+    burnInGate.resolve();
+    await shortly();
+
+    expect(service.negotiations).toHaveLength(3);
+    expect(service.negotiations.map((negotiation) => negotiation.startSeconds)).toStrictEqual([
+      120, 120, 120,
+    ]);
+    expect(service.negotiations.map((negotiation) => negotiation.burnInSubtitle)).toStrictEqual([
+      undefined,
+      "b7",
+      undefined,
+    ]);
+    expect(streams.urls).toStrictEqual([
+      playlistOf(service.base, "wt-init"),
+      playlistOf(service.base, "wt-off"),
+    ]);
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+    expect(element.paused).toBe(true);
+    expect(PlaybackPhase.$is("Preparing")(controller.getSnapshot().phase)).toBe(true);
+
+    controller.dispose();
+  });
+
+  it("clears startup target on loadeddata even when an in-flight burn-in negotiation is later refused", async () => {
+    const burnInGate = Promise.withResolvers<void>();
+
+    const service = await mediaService((base) => [
+      { stream: bitmapSubtitleStream(base, "wt-init", 120, 1) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), gate: burnInGate.promise },
+      { stream: bitmapSubtitleStream(base, "wt-audio-2", 240, 2) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher(element);
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.At({ positionMs: () => 120_000, play: () => false }),
+        quality: "1080p",
+        session: () => true,
+        preferences: { audioLanguage: null, subtitleLanguage: "en" },
+      },
+    );
+
+    await controller.start();
+    await settles(() => service.negotiations.length === 2);
+    expect(service.negotiations[1]?.burnInSubtitle).toBe("b7");
+
+    // Stream 1 renders its first frame while burn-in negotiation is still in flight.
+    element.currentTime = 120;
+    element.dispatchEvent(new Event("loadeddata"));
+    expect(PlaybackPhase.$is("Playing")(controller.getSnapshot().phase)).toBe(true);
+
+    // Burn-in is refused; stream 1 remains active and playback advances to 240s.
+    burnInGate.resolve();
+    await settles(() => controller.getSnapshot().subtitleId === null);
+
+    element.currentTime = 240;
+    controller.selectAudio(2);
+    await settles(() => streams.urls.length === 2);
+
+    expect(service.negotiations).toHaveLength(3);
+    expect(service.negotiations[2]?.startSeconds).toBe(240);
+    expect(service.negotiations[2]?.audioStreamIndex).toBe(2);
+    expect(service.negotiations[2]?.burnInSubtitle).toBeUndefined();
+    expect(controller.getSnapshot().audioStreamIndex).toBe(2);
+    expect(element.paused).toBe(true);
+
+    controller.dispose();
+  });
+
+  it("prefers exact language tags over base-language fallbacks when carrying tracks across versions", async () => {
+    const fileAId = Brand.nominal<CoreStart["file"]["id"]>()("zhVerA");
+    const fileBId = Brand.nominal<CoreStart["file"]["id"]>()("zhVerB");
+
+    const startA = startForVersion(fileAId, [audioTrack(1, "zh-CN", true), audioTrack(2, "zh-HK")]);
+    const startB = startForVersion(fileBId, [audioTrack(3, "zh-CN", true), audioTrack(4, "zh-HK")]);
+
+    const service = await mediaService((base) => [
+      {
+        stream: textSubtitleStream(base, "zh-a", 2, [
+          { id: "sub-hans-a", language: "zh-Hans" },
+          { id: "sub-hant-a", language: "zh-Hant" },
+        ]),
+      },
+      {
+        stream: textSubtitleStream(base, "zh-b", 4, [
+          { id: "sub-hans-b", language: "zh-Hans" },
+          { id: "sub-hant-b", language: "zh-Hant" },
+        ]),
+      },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher(element);
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: (args) => Promise.resolve(args.fileId === fileBId ? startB : startA),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: fileAId,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+        preferences: { audioLanguage: "zh-HK", subtitleLanguage: "zh-Hant" },
+      },
+    );
+
+    await controller.start();
+    await settles(() => streams.urls.length === 1);
+    expect(service.negotiations[0]?.audioStreamIndex).toBe(2);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(2);
+    expect(controller.getSnapshot().subtitleId).toBe("sub-hant-a");
+
+    expect(controller.selectVersion(fileBId)).toBe(true);
+    await settles(() => streams.urls.length === 2);
+
+    expect(service.negotiations[1]?.audioStreamIndex).toBe(4);
+    expect(controller.getSnapshot().audioStreamIndex).toBe(4);
+    expect(controller.getSnapshot().subtitleId).toBe("sub-hant-b");
+
     controller.dispose();
   });
 });

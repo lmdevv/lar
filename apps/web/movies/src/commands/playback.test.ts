@@ -40,6 +40,11 @@ const recordingPlayer = (overrides: Partial<PlayerCommands> = {}) => {
     selectQuality: (id) => {
       chosen.push(`quality:${id}`);
     },
+    speed: [],
+    speedId: "1",
+    selectSpeed: (id) => {
+      chosen.push(`speed:${id}`);
+    },
     versions: [],
     versionId: "",
     selectVersion: noop,
@@ -198,5 +203,31 @@ describe("playbackCommands", () => {
       false,
       true,
     ]);
+  });
+
+  it("offers Speed when playback speed can change and omits it when empty", () => {
+    const { player: disabled } = recordingPlayer({ speed: [] });
+
+    expect(items(disabled).map((item) => item.title)).not.toContain("Speed");
+
+    const { player, chosen } = recordingPlayer({
+      speed: [
+        { id: "1", label: "1×" },
+        { id: "1.5", label: "1.5×" },
+      ],
+      speedId: "1",
+    });
+
+    const list = options(submenu(player, "player:speed"));
+
+    expect(list.map((option) => [option.title, option.checked])).toEqual([
+      ["1×", true],
+      ["1.5×", false],
+    ]);
+
+    const faster = list.at(-1);
+
+    if (faster?.kind === "action") void faster.perform();
+    expect(chosen).toEqual(["speed:1.5"]);
   });
 });
