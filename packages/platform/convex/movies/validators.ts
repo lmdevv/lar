@@ -213,6 +213,15 @@ export const trickplayState = v.union(
   v.object({ status: v.literal("failed"), sizeBytes: v.number(), mtimeMs: v.number() }),
 );
 
+/** A track in the server data folder, linked to one edition. */
+export const savedSubtitle = v.object({
+  id: v.string(),
+  providerId: v.number(),
+  language: v.string(),
+  title: v.string(),
+  hearingImpaired: v.boolean(),
+});
+
 /** A subtitle file beside a media file. */
 export const externalSubtitle = v.object({
   fileName: v.string(),

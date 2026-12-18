@@ -12,6 +12,7 @@ import {
   MatchStatus,
   Probe,
   Ratings,
+  SavedSubtitle,
   ShowStatus,
   TitleKind,
   Trailer,
@@ -165,6 +166,7 @@ export interface IndexedFile extends Schema.Schema.Type<typeof IndexedFile> {}
 
 /** Everything the media service needs to serve a file named in a playback token. */
 export const ResolvedFile = Schema.Struct({
+  downloads: Schema.optionalKey(Schema.Array(SavedSubtitle)),
   fileId: MediaFileId,
   libraryId: LibraryId,
   path: Schema.String,

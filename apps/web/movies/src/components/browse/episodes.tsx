@@ -6,7 +6,9 @@ import { EpisodeRow } from "@lar-media/ui/components/media-card";
 import { retryOf, useAllPages } from "@lar-media/ui/lib/pages";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon } from "lucide-react";
+import { Dialog, DialogBody, DialogContent } from "@lar-media/ui/components/dialog";
+import { EpisodeSubtitles } from "../subtitle-search";
+import { CaptionsIcon, ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -139,6 +141,7 @@ const openingSeasonOf = (show: TitleDetail): number =>
 export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
   const platform = usePlatform();
   const opening = openingSeasonOf(show);
+  const [selected, setSelected] = useState<SeasonEpisode | null>(null);
   const [openedOn] = useState(opening);
   const [seasonNumber, setSeasonNumber] = useState(openedOn);
   const [named, setNamed] = useState(false);
@@ -160,31 +163,62 @@ export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
   const nextId = show.nextEpisode?.id;
 
   return (
-    <Episodes
-      seasons={show.seasons}
-      seasonNumber={seasonNumber}
-      onSeason={setSeasonNumber}
-      rows={episodes.status === "loading" ? null : list}
-      retry={retryOf(episodes)}
-      summary={ofSeason && list.length > 0 ? `${watched} of ${list.length} watched` : undefined}
-    >
-      {(episode) => (
-        <EpisodeMenu show={show} episode={episode}>
-          <EpisodeItem
-            episode={episode}
-            progress={episode.progress}
-            next={episode.id === nextId}
-            render={
-              <Link
-                to="/watch/$titleId"
-                params={{ titleId: show.id }}
-                search={{ episodeId: episode.id }}
-              />
-            }
-          />
-        </EpisodeMenu>
-      )}
-    </Episodes>
+    <>
+      <Episodes
+        seasons={show.seasons}
+        seasonNumber={seasonNumber}
+        onSeason={setSeasonNumber}
+        rows={episodes.status === "loading" ? null : list}
+        retry={retryOf(episodes)}
+        summary={ofSeason && list.length > 0 ? `${watched} of ${list.length} watched` : undefined}
+      >
+        {(episode) => (
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <EpisodeMenu show={show} episode={episode}>
+                <EpisodeItem
+                  episode={episode}
+                  progress={episode.progress}
+                  next={episode.id === nextId}
+                  render={
+                    <Link
+                      to="/watch/$titleId"
+                      params={{ titleId: show.id }}
+                      search={{ episodeId: episode.id }}
+                    />
+                  }
+                />
+              </EpisodeMenu>
+            </div>
+            {episode.available ? (
+              <Button
+                variant="icon"
+                size="icon"
+                className="size-11"
+                aria-label={`Find subtitles for ${episode.name}`}
+                onClick={() => setSelected(episode)}
+              >
+                <CaptionsIcon aria-hidden />
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </Episodes>
+      <Dialog
+        open={selected !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+      >
+        <DialogContent title={`OpenSubtitles · ${selected?.name ?? ""}`}>
+          <DialogBody>
+            {selected === null ? null : (
+              <EpisodeSubtitles titleId={show.id} episodeId={selected.id} />
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

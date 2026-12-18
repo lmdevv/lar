@@ -4,6 +4,11 @@
  * Queries return a state instead of throwing; commands return Promises that reject with the SDK's
  * tagged errors.
  */
+import { Struct } from "effect";
+import { MediaFileId } from "@lar-media/contracts/ids";
+import type { MediaCommandResult } from "@lar-media/contracts/media-commands";
+import type { SubtitleChange } from "./playback";
+import type { MediaServer } from "./media-server";
 import type { ReactNode } from "react";
 import {
   createContext,
@@ -15,7 +20,7 @@ import {
 } from "react";
 
 import type { AuthStatus } from "./auth";
-import type { Params, PromiseQuery } from "./platform/command";
+import type { Id, Params, PromiseQuery } from "./platform/command";
 import { createPlatform } from "./platform/promise";
 import type { PlatformSdk } from "./platform/promise";
 import * as QueryWatch from "./query-watch";
@@ -214,3 +219,87 @@ export const usePlatformStatus = (): AuthStatus => {
 
   return useSyncExternalStore(status.subscribe, status.read, status.read);
 };
+
+/** Subtitle controls for one mounted edition. A search only runs on an explicit request. */
+export function useSubtitleSearch(
+  media: MediaServer,
+  fileId: Id<"mediaFiles">,
+  onChange?: (change: SubtitleChange) => void,
+) {
+  const platform = usePlatform();
+  const list = usePlatformQuery(platform.movies.files.subtitles, { fileId });
+  const [language, setLanguage] = useState("");
+
+  const [results, setResults] = useState<{
+    filter: string;
+    matches: MediaCommandResult<"subtitles.search">;
+  } | null>(null);
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const saved = list.status === "success" ? list.data.tracks : [];
+  const target = { fileId: MediaFileId.make(fileId) };
+
+  const run = async (operation: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+
+    try {
+      await operation();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update subtitles.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const search = () =>
+    run(async () => {
+      const filter = language.trim().toLowerCase();
+      setResults(null);
+
+      const matches = await media.run(
+        "subtitles.search",
+        filter === "" ? target : { ...target, language: filter },
+      );
+
+      setResults({ filter, matches });
+    });
+
+  const download = (providerId: number) =>
+    run(async () => {
+      const filter = results?.filter ?? "";
+      const params = { ...target, providerId };
+
+      const track = await media.run(
+        "subtitles.download",
+        filter === "" ? params : { ...params, language: filter },
+      );
+
+      onChange?.({ fileId, track });
+    });
+
+  const remove = (id: string) =>
+    run(async () => {
+      await media.run("subtitles.remove", { ...target, id });
+      onChange?.({ fileId, remove: id });
+    });
+
+  return {
+    language,
+    setLanguage,
+    busy,
+    search,
+    download,
+    remove,
+    error: list.status === "error" ? "Could not read subtitles." : error,
+    canEdit: list.status === "success" && list.data.canEdit,
+    empty: results?.matches.length === 0,
+    rows: [
+      ...saved,
+      ...(results?.matches ?? [])
+        .filter((match) => !saved.some((track) => track.providerId === match.providerId))
+        .map((match) => Struct.assign(match, { id: null })),
+    ],
+  };
+}

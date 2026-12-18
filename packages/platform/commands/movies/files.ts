@@ -81,6 +81,21 @@ const listResult = v.object({
   ),
 });
 
+const subtitlesArgs = v.object({ fileId: v.id("mediaFiles") });
+
+const subtitlesResult = v.object({
+  canEdit: v.boolean(),
+  tracks: v.array(
+    v.object({
+      id: v.string(),
+      providerId: v.number(),
+      language: v.string(),
+      title: v.string(),
+      hearingImpaired: v.boolean(),
+    }),
+  ),
+});
+
 const summaryArgs = v.object({ libraryId: v.id("libraries") });
 
 const summaryResult = v.object({
@@ -98,6 +113,13 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof listResult> | Promise<Infer<typeof listResult>>;
 
+  /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+  readonly subtitles: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Infer<typeof subtitlesArgs>,
+    caller: Caller,
+  ) => Infer<typeof subtitlesResult> | Promise<Infer<typeof subtitlesResult>>;
+
   /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
   readonly summary: (
     ctx: Omit<QueryCtx, "auth">,
@@ -114,6 +136,12 @@ export interface Refs {
     Infer<typeof listArgs>,
     Infer<typeof listResult>
   >;
+  readonly subtitles: FunctionReference<
+    "query",
+    "public",
+    Infer<typeof subtitlesArgs>,
+    Infer<typeof subtitlesResult>
+  >;
   readonly summary: FunctionReference<
     "query",
     "public",
@@ -128,6 +156,12 @@ export const register = (handlers: Handlers) => ({
     args: listArgs,
     returns: listResult,
     handler: async (ctx, args) => handlers.list(ctx, args, await requireCaller(ctx, "movies:edit")),
+  }),
+  subtitles: query({
+    args: subtitlesArgs,
+    returns: subtitlesResult,
+    handler: async (ctx, args) =>
+      handlers.subtitles(ctx, args, await requireCaller(ctx, "movies:read")),
   }),
   summary: query({
     args: summaryArgs,

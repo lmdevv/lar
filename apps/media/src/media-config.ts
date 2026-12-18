@@ -111,6 +111,8 @@ export interface Interface {
    * which makes the TMDB plugin report itself unavailable.
    */
   readonly tmdbApiKey: Option.Option<Redacted.Redacted>;
+  /** Shared server key for explicit subtitle lookups. */
+  readonly openSubtitlesKey: Option.Option<Redacted.Redacted>;
   /** OMDb API key for IMDb, Rotten Tomatoes, and Metacritic scores. Without it titles keep TMDB's. */
   readonly omdbApiKey: Option.Option<Redacted.Redacted>;
   /** OTLP/HTTP collector base URL. Telemetry export is off without it. */
@@ -247,6 +249,12 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
 
     const convexAdminKey = yield* Config.option(Config.Redacted("CONVEX_SELF_HOSTED_ADMIN_KEY"));
     const convexBackendDir = yield* Config.option(Config.NonEmptyString("CONVEX_BACKEND_DIR"));
+
+    const subtitles = yield* Config.Literals(["on", "off"], "OPENSUBTITLES").pipe(
+      Config.withDefault("on"),
+    );
+
+    const subtitleKey = yield* Config.option(Config.Redacted("OPENSUBTITLES_API_KEY"));
     const tmdb = yield* Config.Literals(["on", "off"], "TMDB").pipe(Config.withDefault("on"));
     const tmdbApiKey = yield* Config.option(Config.Redacted("TMDB_API_KEY"));
     const omdbApiKey = yield* Config.option(Config.Redacted("OMDB_API_KEY"));
@@ -375,6 +383,10 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       backupRetention: Duration.days(backupRetentionDays),
       convexAdminKey,
       convexBackendDir: Option.map(convexBackendDir, absolute),
+      openSubtitlesKey:
+        subtitles === "off"
+          ? Option.none()
+          : Option.filter(subtitleKey, (key) => Redacted.value(key).trim() !== ""),
       tmdbApiKey:
         tmdb === "off" ? Option.none() : Option.orElseSome(tmdbApiKey, () => BUILT_IN_TMDB_API_KEY),
       omdbApiKey,

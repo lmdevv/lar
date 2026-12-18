@@ -212,8 +212,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #kept: Playback.Playback | null = null;
   #startAtMs = 0;
   #playback: Playback.Playback | null = null;
-  /** The stream last stopped, so it is not stopped twice. */
-  #stopped: Playback.Playback | null = null;
+  /** The player generation last stopped, so its stream is not stopped twice. */
+  #stoppedGeneration = 0;
   /** The negotiation in flight, by its number; null when none is. */
   /**
    * The negotiation in flight: its number, and when it began on the stall watchdog's clock; null
@@ -398,8 +398,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #stopStream(): void {
     const playback = this.#playback;
 
-    if (playback === null || playback === this.#stopped) return;
-    this.#stopped = playback;
+    if (playback === null || this.#generation === this.#stoppedGeneration) return;
+    this.#stoppedGeneration = this.#generation;
     Playback.stopNow(playback);
   }
 
@@ -636,6 +636,13 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     if (held !== null) this.#onPlayerError(held.message);
   }
 
+  /** Subtitle edits change playback while a seek is pending, without replacing the player. */
+  #currentPlayback(generation: number, ticket: number): Playback.Playback | null {
+    return this.#disposed || generation !== this.#generation || ticket !== this.#negotiation
+      ? null
+      : this.#playback;
+  }
+
   #hlsSeeker(): StreamSeeker {
     return {
       reaches: (positionMs) => {
@@ -658,17 +665,12 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
         this.#moveStallWatch(positionMs);
         const ticket = this.#negotiation;
+        const generation = this.#generation;
 
         const moved = await runSdk(Playback.seekStream(playback, Milliseconds.make(positionMs)));
+        const current = this.#currentPlayback(generation, ticket);
 
-        if (
-          signal.aborted ||
-          this.#isDisposed() ||
-          playback !== this.#playback ||
-          ticket !== this.#negotiation
-        ) {
-          return;
-        }
+        if (signal.aborted || current === null) return;
 
         if (moved === null) {
           return this.#follow(
@@ -686,7 +688,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
           );
         }
 
-        this.#moveTo(playback, moved.success, positionMs);
+        this.#moveTo(current, moved.success, positionMs);
       },
     };
   }
@@ -783,16 +785,18 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   async #reloadPlaylist(playback: Playback.Playback, positionMs: number): Promise<void> {
     const ticket = this.#negotiation;
+    const generation = this.#generation;
 
     const moved = await runSdk(Playback.seekStream(playback, Milliseconds.make(positionMs)));
+    const current = this.#currentPlayback(generation, ticket);
 
-    if (this.#isDisposed() || playback !== this.#playback || ticket !== this.#negotiation) return;
+    if (current === null) return;
 
     if (moved !== null && Result.isSuccess(moved)) {
       // A reload after an error needs a fresh player even in the same generation.
       const next = Option.getOrNull(moved.success);
 
-      this.#load(next === null ? playback : Playback.inGeneration(playback, next), positionMs);
+      this.#load(next === null ? current : Playback.inGeneration(current, next), positionMs);
 
       return;
     }
@@ -953,12 +957,30 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     });
   }
 
+  /** Ignore a late response after switching editions. */
+  updateSubtitle(change: Playback.SubtitleChange): void {
+    const playback = this.#playback;
+
+    if (playback === null || String(playback.started.file.id) !== change.fileId) return;
+    this.#playback = {
+      ...playback,
+      stream: Playback.updatedSubtitles(playback.started, playback.stream, change),
+    };
+    this.#update({ playback: this.#playback });
+
+    if ("track" in change) this.selectSubtitle(change.track.id);
+    else if (this.#snapshot.subtitleId === change.remove) this.selectSubtitle(null);
+  }
+
   /**
    * Shows subtitle track `id`, or none. Entering or leaving a picture or styled subtitle
    * renegotiates at the current position. Plain text tracks switch in place.
    */
   selectSubtitle(id: string | null): void {
-    const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === id);
+    const track = this.#snapshot.playback?.stream.subtitles.find(
+      (candidate) => candidate.id === id,
+    );
+
     const burnIn = track !== undefined && Playback.needsSubtitleBurnIn(track) ? track.id : null;
     const before = { subtitleId: this.#snapshot.subtitleId, burnIn: this.#burnIn };
 

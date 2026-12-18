@@ -21,7 +21,7 @@ import {
   TrackId,
   UserId,
 } from "./ids";
-import { Artwork, ExternalIds, TitleKind } from "./models/catalog";
+import { Artwork, ExternalIds, SavedSubtitle, TitleKind } from "./models/catalog";
 import { BackupArchive, BackupTrigger, MigrationSource } from "./models/jobs";
 import {
   KnownTrack,
@@ -788,6 +788,32 @@ export const serverFunctions = {
     result: Schema.Array(
       Schema.Struct({ fileId: Schema.String, version: Schema.NullOr(Schema.String) }),
     ),
+  }),
+  subtitleTarget: serverQuery({
+    name: "movies.files.subtitleTarget",
+    path: "movies/files:subtitleTarget",
+    args: Schema.Struct({ sessionId: Schema.String, fileId: MediaFileId, edit: Schema.Boolean }),
+    result: Schema.Struct({
+      titleId: TitleId,
+      episodeId: Schema.NullOr(EpisodeId),
+      name: Schema.String,
+      year: Schema.NullOr(Schema.Int),
+      season: Schema.NullOr(Schema.Int),
+      episode: Schema.NullOr(Schema.Int),
+      tracks: Schema.Array(SavedSubtitle),
+    }),
+  }),
+  changeSubtitle: serverMutation({
+    name: "movies.files.changeSubtitle",
+    path: "movies/files:changeSubtitle",
+    args: Schema.Struct({
+      sessionId: Schema.String,
+      fileId: MediaFileId,
+      titleId: TitleId,
+      episodeId: Schema.NullOr(EpisodeId),
+      change: Schema.Union([SavedSubtitle, Schema.Struct({ remove: SavedSubtitle.fields.id })]),
+    }),
+    result: Schema.NullOr(SavedSubtitle),
   }),
   resolveFile: serverQuery({
     name: "movies.files.resolve",

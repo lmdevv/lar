@@ -300,6 +300,23 @@ interface Media {
       posterUrl: string | null;
     }>
   >;
+  run(
+    name: "subtitles.download",
+    args: { fileId: string; language?: string; providerId: number },
+  ): Promise<{
+    providerId: number;
+    language: string;
+    title: string;
+    hearingImpaired: boolean;
+    id: string;
+  }>;
+  run(name: "subtitles.remove", args: { fileId: string; id: string }): Promise<{ ok: true }>;
+  run(
+    name: "subtitles.search",
+    args: { fileId: string; language?: string },
+  ): Promise<
+    Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>
+  >;
 }
 
 export type Lar = { media: Media } & {
@@ -2076,6 +2093,20 @@ export type Lar = { media: Media } & {
           isDone: boolean;
           splitCursor?: string | null;
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+      subtitles: Call<
+        { fileId: Id<"mediaFiles"> },
+        {
+          canEdit: boolean;
+          tracks: Array<{
+            id: string;
+            providerId: number;
+            language: string;
+            title: string;
+            hearingImpaired: boolean;
+          }>;
         }
       >;
       /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */

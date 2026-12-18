@@ -38,6 +38,7 @@ import * as ImportRoutes from "../migration/import-routes.ts";
 import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
+import * as SubtitleRoutes from "../subtitles/subtitle-routes.ts";
 import { RELEASE } from "../release.ts";
 import * as CoreBackups from "./core-backups.ts";
 import * as CoreCallLog from "./core-call-log.ts";
@@ -76,6 +77,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
       coreUrl,
       atGuestDoor: (host) => doorOf(host, config).kind === "guest",
     }),
+    SubtitleRoutes.layer,
     MetadataRoutes.layer,
     ImportRoutes.layer,
     BackupRoutes.layer,

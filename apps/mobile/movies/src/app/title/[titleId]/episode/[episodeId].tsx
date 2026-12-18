@@ -1,3 +1,4 @@
+import { SubtitleSearch } from "@/components/subtitle-search";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { useLocalSearchParams } from "expo-router";
 import { Check, Clapperboard, EyeOff, RotateCcw } from "lucide-react-native";
@@ -58,6 +59,7 @@ function EpisodeActions({ episode }: { readonly episode: SeasonEpisode }) {
           exit={exit}
         />
       ) : null}
+      {versions.status === "success" ? <SubtitleSearch versions={versions.data} /> : null}
       {versions.status === "success" && versions.data.length > 1 ? (
         <ListRow
           icon={Clapperboard}

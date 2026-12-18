@@ -635,6 +635,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["movies.files.subtitles"], {
+    path: ["movies", "files", "subtitles"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["movies.files.summary"], {
     path: ["movies", "files", "summary"],
     secrets: [],

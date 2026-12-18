@@ -129,7 +129,9 @@ const burningOf = (file: FileResolver.CheckedMediaFile, trackId: string): Burnin
     };
   }
 
-  const sidecar = file.subtitles.find((candidate) => sidecarTrackId(candidate.path) === trackId);
+  const sidecar = file.subtitles.find(
+    (candidate) => (candidate.downloadId ?? sidecarTrackId(candidate.path)) === trackId,
+  );
 
   if (sidecar === undefined) return refused;
   const style = textStyle(sidecar.format);

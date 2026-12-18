@@ -1532,6 +1532,17 @@ export class PlaybackController {
     return true;
   }
 
+  /** Ignore a late response after switching editions. */
+  updateSubtitle(change: Playback.SubtitleChange): void {
+    const { started, stream } = this.#snapshot;
+
+    if (started === null || stream === null || String(started.file.id) !== change.fileId) return;
+    this.#update({ stream: Playback.updatedSubtitles(started, stream, change) });
+
+    if ("track" in change) this.selectSubtitle(change.track.id);
+    else if (this.#snapshot.subtitleId === change.remove) this.selectSubtitle(null);
+  }
+
   /**
    * Shows the subtitle track `id`, or none. Entering or leaving a picture or styled subtitle
    * renegotiates at the current position. Plain text tracks switch in place.

@@ -63,7 +63,10 @@ const make = Effect.gen(function* () {
     timeToLive: (exit) => (Exit.isSuccess(exit) ? CACHE_TTL : Duration.zero),
   });
 
-  return FileResolver.Service.of({ resolve: (fileId) => Cache.get(cache, fileId) });
+  return FileResolver.Service.of({
+    invalidate: (fileId) => Cache.invalidate(cache, fileId),
+    resolve: (fileId) => Cache.get(cache, fileId),
+  });
 });
 
 /** Resolves the files tickets name through the core's `movies/files:resolveFile`. */

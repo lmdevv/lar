@@ -25,6 +25,12 @@ describe("media commands", () => {
     }
   });
 
+  it("lets viewers search for subtitles and reserves writes for editors", () => {
+    assert.strictEqual(mediaCommands["subtitles.search"].scope, "read");
+    assert.strictEqual(mediaCommands["subtitles.download"].scope, "manage");
+    assert.strictEqual(mediaCommands["subtitles.remove"].scope, "manage");
+  });
+
   it("keeps the media-service scope and anonymous calls out of media commands", () => {
     for (const [name, command] of entries) {
       assert.notStrictEqual(command.scope, "media-service", name);

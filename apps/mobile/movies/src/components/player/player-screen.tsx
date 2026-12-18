@@ -1,3 +1,4 @@
+import { SubtitleSearch } from "@/components/subtitle-search";
 import { Playback } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import * as Brightness from "expo-brightness";
@@ -1054,6 +1055,18 @@ function PlayerSession({
         <AudioSubtitlesPanel
           audio={started.file.probe.audio}
           audioStreamIndex={snapshot.audioStreamIndex}
+          search={
+            download === null && !offlineMode ? (
+              <SubtitleSearch
+                fileId={asMediaFileId(started.file.id)}
+                onChange={(change) => {
+                  controller?.updateSubtitle(change);
+
+                  if ("track" in change) setPanel(null);
+                }}
+              />
+            ) : null
+          }
           subtitles={snapshot.playback.stream.subtitles}
           subtitleId={snapshot.subtitleId}
           subtitleDelayMs={snapshot.subtitleDelayMs}

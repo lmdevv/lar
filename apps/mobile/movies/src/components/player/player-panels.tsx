@@ -139,6 +139,7 @@ export function AudioSubtitlesPanel({
   audioStreamIndex,
   subtitles,
   subtitleId,
+  search,
   subtitleDelayMs,
   onAudio,
   onSubtitle,
@@ -150,6 +151,7 @@ export function AudioSubtitlesPanel({
   readonly audioStreamIndex: number | null;
   readonly subtitles: NegotiateResponse["subtitles"];
   readonly subtitleId: string | null;
+  readonly search: ReactNode;
   readonly subtitleDelayMs: number;
   readonly onAudio: (streamIndex: number) => void;
   readonly onAppearance: (() => void) | null;
@@ -188,6 +190,7 @@ export function AudioSubtitlesPanel({
               onPress={() => onSubtitle(track.id)}
             />
           ))}
+          {search}
           {onAppearance !== null ? (
             <>
               <DetailRow label="Appearance" detail={null} onPress={onAppearance} />

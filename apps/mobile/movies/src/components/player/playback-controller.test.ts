@@ -260,7 +260,7 @@ afterEach(async () => {
 
 /**
  * A media service over HTTP that answers the n-th negotiation with `answers(base)[n]`, moves a
- * stream within its generation on a seek, and records the negotiations and stops it was sent.
+ * stream to its current playlist on a seek, and records the negotiations and stops it was sent.
  */
 const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) => {
   const negotiations: Array<typeof NegotiateBody.Type> = [];
@@ -324,7 +324,7 @@ const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) =>
 
   script = answers(base);
 
-  return { base, negotiations, stops };
+  return { base, negotiations, stops, streams };
 };
 
 /** Waits until `check` holds, for at most two seconds. */
@@ -385,6 +385,77 @@ const failTwice = async (videos: ReadonlyArray<TestVideo>, from: number): Promis
   await eventually(() => videos.length > from + 1);
   videos[from + 1]?.fireStatus("error", "Cannot Decode");
 };
+
+describe("PlayerController's downloaded subtitles", () => {
+  const track = {
+    id: "d" + "a".repeat(32),
+    providerId: 1042,
+    title: "Shoreline.srt",
+    language: "en",
+    hearingImpaired: false,
+  };
+
+  const other = { ...track, providerId: 1043, id: "d" + "b".repeat(32) };
+
+  it("keeps subtitle changes through a new HLS generation and a playlist reload", async () => {
+    const service = await mediaService((base) => [{ stream: copy(base, "movie") }]);
+    const { controller, videos } = playing(service.base);
+    const tracks = () => controller.getSnapshot().playback?.stream.subtitles.map((item) => item.id);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.updateSubtitle({ fileId, track });
+      const url = `${service.base}/media/hls/${idOf("movie")}/2/index.m3u8`;
+
+      service.streams.set(idOf("movie"), { ...copy(service.base, "movie"), generation: 2, url });
+      controller.seek(600_000);
+      controller.updateSubtitle({ fileId, track: other });
+      await eventually(() => videos.length === 2);
+      expect(videos[1]?.uri).toBe(url);
+      expect(tracks()).toEqual([track.id, other.id]);
+      expect(controller.getSnapshot().subtitleId).toBe(other.id);
+
+      videos[1]?.fireStatus("error", "Cannot Decode");
+      controller.updateSubtitle({ fileId, remove: other.id });
+      await eventually(() => videos.length === 3);
+      expect(tracks()).toEqual([track.id]);
+      expect(controller.getSnapshot().subtitleId).toBeNull();
+      expect(service.negotiations).toHaveLength(1);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("selects only this edition's download and leaves the video and other selections alone", async () => {
+    const service = await mediaService((base) => [{ stream: copy(base, "movie") }]);
+    const { controller, videos } = playing(service.base);
+    const tracks = () => controller.getSnapshot().playback?.stream.subtitles;
+    const selected = () => controller.getSnapshot().subtitleId;
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.updateSubtitle({ fileId, track });
+      expect(selected()).toBe(track.id);
+      expect(tracks()?.[0]?.url).toBe(
+        `${service.base}/media/subtitles/${fileId}/${track.id}.vtt?ticket=${coreStart.ticket}`,
+      );
+      controller.updateSubtitle({ fileId: "another-edition", track: other });
+      expect(selected()).toBe(track.id);
+      expect(tracks()).toHaveLength(1);
+      controller.updateSubtitle({ fileId, track: other });
+      controller.updateSubtitle({ fileId, remove: track.id });
+      expect(selected()).toBe(other.id);
+      expect(tracks()?.map((item) => item.id)).toEqual([other.id]);
+      controller.updateSubtitle({ fileId, remove: other.id });
+      expect(selected()).toBeNull();
+      expect(tracks()).toEqual([]);
+      expect(videos).toHaveLength(1);
+      expect(service.negotiations).toHaveLength(1);
+    } finally {
+      controller.dispose();
+    }
+  });
+});
 
 describe("PlayerController's screen", () => {
   it("declares HDR10 and HLG on a screen AVFoundation says shows HDR, and none on an SDR one", async () => {

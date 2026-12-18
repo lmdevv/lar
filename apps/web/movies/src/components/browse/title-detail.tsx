@@ -31,6 +31,7 @@ import { useVersionChoice } from "@/playback/use-version-choice";
 import { useGuestLinkDialog } from "@lar-media/ui/lib/use-guest-links";
 import { TitleGuestLinkDialog, TitleGuestLinks } from "../guests/guest-links";
 
+import { SubtitleButton } from "../subtitle-search";
 import { MemberEpisodes } from "./episodes";
 import { playTarget, useMyListToggle, watchSearch } from "./play-target";
 import type { MyListToggle, PlayTarget } from "./play-target";
@@ -121,6 +122,9 @@ export function TitleDetailView({
         badges={file === undefined ? [] : fileBadges(file)}
         actions={
           <TitleActions {...choices}>
+            {versionChoice.chosen === null ? null : (
+              <SubtitleButton fileId={versionChoice.chosen.id} />
+            )}
             <VersionSelect versions={versions} choice={versionChoice} />
           </TitleActions>
         }

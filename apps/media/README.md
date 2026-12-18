@@ -64,7 +64,7 @@ that names its host comes in at the guest door: the URLs answered to it start wi
 sign-in route signs only guests in there (`src/http/doors.ts`).
 Optional with defaults: `LIBRARY_ROOTS` (comma list of approved mounts; none approves nothing, so
 every scan is refused), `PORT` (4300), `HOST` (all interfaces), `BACKUP_DIR` (`/data/backups`;
-`/data/core/backups` in the image), `TMDB` (`on` or `off`: metadata and artwork from TMDB), `TMDB_API_KEY` (v3 key or v4 read token
+`/data/core/backups` in the image), `OPENSUBTITLES` (set to `off` to disable), `OPENSUBTITLES_API_KEY` (server application key required for searches and downloads), `TMDB` (`on` or `off`: metadata and artwork from TMDB), `TMDB_API_KEY` (v3 key or v4 read token
 used instead of the built-in key, which works with no setup), `OMDB_API_KEY`
 (IMDb, Rotten Tomatoes, and Metacritic scores; without it titles keep TMDB's), `WEB_DIST_DIR`,
 `MAX_CONCURRENT_TRANSCODES` (3), `MAX_CONCURRENT_REMUXES` (10: HLS streams that copy the video),

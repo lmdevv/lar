@@ -1,14 +1,15 @@
 import type { PaginationOptions, PaginationResult } from "convex/server";
-import { v } from "convex/values";
+import { getDocumentSize, v } from "convex/values";
 
 import { register } from "../../commands/movies/files";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
+import { callerOfSession } from "../core/auth/caller";
 import type { Caller } from "../core/auth/caller";
 import { foldersOf, isInside } from "../core/folders";
 import { fail } from "../core/lib/errors";
 import { pageRows } from "../core/lib/paginate";
-import { serverQuery } from "../core/lib/serverFacing";
+import { serverMutation, serverQuery } from "../core/lib/serverFacing";
 import { reachOf, requireItems } from "../core/permissions/grants";
 import type { ItemGate } from "../core/permissions/grants";
 import { registerWithArtworkTickets } from "./artwork";
@@ -18,7 +19,9 @@ import { presentVersion } from "./present";
 import { EPISODE_GET, TITLE_GET, callBudget, plus, readsOf, settleRead, times } from "./reads";
 import type { ReadBudget, Reads } from "./reads";
 import { problemsOf } from "./totals";
-import { externalSubtitle, probe } from "./validators";
+import { requireTitle, mayActOnTitle } from "./access";
+import { patchMediaFile } from "./write";
+import { externalSubtitle, probe, savedSubtitle } from "./validators";
 
 /**
  * What the server needs to stream a file: its path, its library's folders now, what ffprobe saw
@@ -36,6 +39,7 @@ export const resolveFile = serverQuery({
       path: v.string(),
       roots: v.array(v.string()),
       probe,
+      downloads: v.array(savedSubtitle),
       externalSubtitles: v.array(externalSubtitle),
     }),
   ),
@@ -62,8 +66,104 @@ export const resolveFile = serverQuery({
       path: file.path,
       roots: [...roots],
       probe: file.probe,
+      downloads: file.downloadedSubtitles ?? [],
       externalSubtitles: file.externalSubtitles,
     };
+  },
+});
+
+const subtitleFile = async (
+  db: DatabaseReader,
+  caller: Caller,
+  fileId: Id<"mediaFiles">,
+  edit: boolean,
+) => {
+  const file = await db.get(fileId);
+
+  if (file === null || file.missing) return fail("not_found", "No such file");
+  const { title } = await requireTitle(db, caller, edit ? "edit" : "view", file.titleId);
+  const episode = file.episodeId === null ? null : await db.get(file.episodeId);
+
+  if (
+    file.libraryId !== title.libraryId ||
+    (title.kind === "show" ? episode?.titleId !== title._id : file.episodeId !== null) ||
+    !(await foldersOf(db, file.libraryId)).some((root) => isInside(file.path, root))
+  )
+    return fail("not_found", "No such file");
+
+  return { file, title, episode, tracks: file.downloadedSubtitles ?? [] };
+};
+
+const subtitleArgs = { sessionId: v.id("authSessions"), fileId: v.id("mediaFiles") };
+
+/** The server gets search terms from the accessible parent, never from a client path. */
+export const subtitleTarget = serverQuery({
+  args: { ...subtitleArgs, edit: v.boolean() },
+  returns: v.object({
+    titleId: v.id("titles"),
+    episodeId: v.union(v.id("episodes"), v.null()),
+    name: v.string(),
+    year: v.union(v.number(), v.null()),
+    season: v.union(v.number(), v.null()),
+    episode: v.union(v.number(), v.null()),
+    tracks: v.array(savedSubtitle),
+  }),
+  handler: async ({ db }, { sessionId, fileId, edit }) => {
+    const caller = await callerOfSession(db, sessionId, edit ? "movies:edit" : "movies:read");
+    const { file, title, episode, tracks } = await subtitleFile(db, caller, fileId, edit);
+
+    return {
+      titleId: title._id,
+      episodeId: file.episodeId,
+      name: title.overrides?.name ?? title.name,
+      year: title.overrides?.year ?? title.year,
+      season: episode?.seasonNumber ?? null,
+      episode: episode?.episodeNumber ?? null,
+      tracks,
+    };
+  },
+});
+
+/** Recheck the live editor and both parents after the provider request, in the write transaction. */
+export const changeSubtitle = serverMutation({
+  args: {
+    ...subtitleArgs,
+    titleId: v.id("titles"),
+    episodeId: v.union(v.id("episodes"), v.null()),
+    change: v.union(savedSubtitle, v.object({ remove: v.string() })),
+  },
+  returns: v.union(savedSubtitle, v.null()),
+  handler: async ({ db }, { sessionId, fileId, titleId, episodeId, change }) => {
+    const caller = await callerOfSession(db, sessionId, "movies:edit");
+    const { file, tracks } = await subtitleFile(db, caller, fileId, true);
+
+    if (file.titleId !== titleId || file.episodeId !== episodeId)
+      return fail("conflict", "The file moved. Search again.");
+
+    if ("remove" in change) {
+      const kept = tracks.filter((track) => track.id !== change.remove);
+
+      if (kept.length !== tracks.length)
+        await patchMediaFile(db, file, { downloadedSubtitles: kept });
+
+      return null;
+    }
+
+    const existing = tracks.find((track) => track.providerId === change.providerId);
+
+    if (existing !== undefined) return existing;
+
+    if (tracks.length >= 16)
+      return fail("conflict", "Remove a downloaded track before adding another.");
+    const downloadedSubtitles = [...tracks, change];
+
+    // Adding a track must never evict a sidecar, chapter or probe stream to fit the document.
+    if (getDocumentSize({ ...file, downloadedSubtitles }) > DOCUMENT_BYTES.mediaFiles)
+      return fail("conflict", "This file has no room for another subtitle.");
+
+    await patchMediaFile(db, file, { downloadedSubtitles });
+
+    return change;
   },
 });
 
@@ -598,7 +698,12 @@ const seesEveryTitle = (caller: Caller): boolean => caller.restrictions === null
  * title, so an editor whose restrictions hide some gets none, and no missing date: counting only
  * what they see would read every missing file and unmatched title, which no call's reads bound.
  */
-export const { list, summary } = registerWithArtworkTickets(register, {
+export const { list, summary, subtitles } = registerWithArtworkTickets(register, {
+  subtitles: async ({ db }, { fileId }, caller) => {
+    const { file, tracks } = await subtitleFile(db, caller, fileId, false);
+
+    return { tracks, canEdit: await mayActOnTitle(db, caller, "edit", file.titleId) };
+  },
   list: async (ctx, args, caller) => listFiles(ctx.db, caller, args),
   summary: async (ctx, { libraryId }, caller) => {
     const gate = await editableLibrary(ctx.db, caller, libraryId);

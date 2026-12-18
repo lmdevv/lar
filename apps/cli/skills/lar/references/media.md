@@ -118,3 +118,36 @@ Search the metadata provider for matches for a title.
 - Scope: movies:edit
 - Arguments: `{ titleId: string; query: string; year?: number }`
 - Result: `Array<{ provider: "tmdb"; providerId: string; kind: "movie" | "show"; name: string; year: number | null; overview: string | null; posterUrl: string | null }>`
+
+## `media.subtitles.download`
+
+Download an OpenSubtitles match for this edition and return its track.
+
+- CLI: `lar call media.subtitles.download`
+- Kind: action
+- Does: adds
+- Scope: movies:edit
+- Arguments: `{ fileId: string; language?: string; providerId: number }`
+- Result: `{ providerId: number; language: string; title: string; hearingImpaired: boolean; id: string }`
+
+## `media.subtitles.remove`
+
+Delete one downloaded subtitle from this edition.
+
+- CLI: `lar call media.subtitles.remove`
+- Kind: action
+- Does: deletes
+- Scope: movies:edit
+- Arguments: `{ fileId: string; id: string }`
+- Result: `{ ok: true }`
+
+## `media.subtitles.search`
+
+Find OpenSubtitles tracks for a movie or episode file, optionally by language code.
+
+- CLI: `lar call media.subtitles.search`
+- Kind: action
+- Does: reads
+- Scope: movies:read
+- Arguments: `{ fileId: string; language?: string }`
+- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>`

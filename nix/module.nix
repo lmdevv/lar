@@ -565,6 +565,9 @@ let
         printf 'LAR_SERVICE_API_KEY=%s\n' "$(cat "$service_key_file")"
         printf 'LAR_TICKET_KEYS=%s\n' "$media_ticket_keys"
         printf 'CONVEX_SELF_HOSTED_ADMIN_KEY=%s\n' "$admin_key"
+        ${lib.optionalString (cfg.openSubtitles.apiKeyFile != null) ''
+          printf 'OPENSUBTITLES_API_KEY=%s\n' "$(cat ${lib.escapeShellArg cfg.openSubtitles.apiKeyFile})"
+        ''}
         ${lib.optionalString (cfg.tmdbApiKeyFile != null) ''
           printf 'TMDB_API_KEY=%s\n' "$(cat ${lib.escapeShellArg cfg.tmdbApiKeyFile})"
         ''}
@@ -904,6 +907,18 @@ in
       '';
     };
 
+    openSubtitles.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Allow explicit OpenSubtitles requests when a key is configured.";
+    };
+
+    openSubtitles.apiKeyFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "Root-readable file outside the Nix store holding the OpenSubtitles API key.";
+    };
+
     tmdb.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -1241,6 +1256,7 @@ in
         STREAM_BUFFER_AHEAD_SECONDS = toString cfg.streamBufferAheadSeconds;
         MIN_FREE_TRANSCODE_MB = toString cfg.minFreeTranscodeMb;
         LIBRARY_RECONCILE_MINUTES = toString cfg.libraryReconcileMinutes;
+        OPENSUBTITLES = if cfg.openSubtitles.enable then "on" else "off";
         TMDB = if cfg.tmdb.enable then "on" else "off";
         LAR_UPDATE_CHECK = if cfg.updateCheck.enable then "true" else "false";
         LAR_INSTALL = "nixos";

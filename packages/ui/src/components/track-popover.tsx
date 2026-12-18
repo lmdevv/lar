@@ -69,6 +69,7 @@ function keepCheckedInView(list: HTMLElement | null): (() => void) | undefined {
 
 function TrackColumn({
   label,
+  headingAction,
   options,
   value,
   onValueChange,
@@ -78,6 +79,7 @@ function TrackColumn({
   readonly options: ReadonlyArray<TrackOption>;
   readonly value: string;
   readonly onValueChange: (id: string) => void;
+  readonly headingAction: ReactElement | undefined;
   readonly footer: ReactElement | undefined;
 }) {
   const labelId = useId();
@@ -107,12 +109,17 @@ function TrackColumn({
 
   return (
     <div className="flex min-w-50 flex-1 flex-col gap-0.5 pt-5">
-      <span
-        id={labelId}
-        className="shrink-0 px-5 pb-1.5 font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
-      >
-        {label}
-      </span>
+      <div className="relative flex shrink-0 items-center pb-1.5">
+        <span
+          id={labelId}
+          className="flex-1 px-5 font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
+        >
+          {label}
+        </span>
+        {headingAction === undefined ? null : (
+          <div className="absolute right-2">{headingAction}</div>
+        )}
+      </div>
       <RadioGroup
         ref={attachList}
         aria-labelledby={labelId}
@@ -165,6 +172,8 @@ export type TrackChoice = {
   readonly options: ReadonlyArray<TrackOption>;
   readonly value: string;
   readonly onValueChange: (id: string) => void;
+  /** An action beside the heading, such as finding more subtitle tracks. */
+  readonly headingAction?: ReactElement | undefined;
   /** What sits under the options, outside their scrolling, such as the subtitle delay. */
   readonly footer?: ReactElement | undefined;
 };
@@ -201,6 +210,7 @@ export function TrackPanel({
           {index > 0 ? <div aria-hidden className="w-px shrink-0 bg-hairline" /> : null}
           <TrackColumn
             label={choice.label}
+            headingAction={choice.headingAction}
             options={choice.options}
             value={choice.value}
             onValueChange={choice.onValueChange}
