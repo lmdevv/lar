@@ -179,7 +179,11 @@ describe("playbackCommands", () => {
     expect(steps).toEqual([-1, 1, 0]);
   });
 
-  it("drops Stream info where its panel cannot show", () => {
+  it("drops Stream info where its panel cannot show and carries its hotkey when shown", () => {
+    const { player: shown } = recordingPlayer();
+
+    expect(items(shown).find((item) => item.id === "player:stream-info")?.hotkey).toBe("I");
+
     const { player } = recordingPlayer({ showStreamInfo: null });
 
     expect(items(player).map((item) => item.title)).not.toContain("Stream info");

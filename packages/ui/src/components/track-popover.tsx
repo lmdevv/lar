@@ -4,8 +4,11 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { cn } from "@lar-media/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
-import { Fragment, useCallback, useId, useLayoutEffect, useRef } from "react";
+import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
+
+import { KeyHint } from "./key-hint";
+import type { KeyHintSpec } from "./key-hint";
 
 /** One choice in a column, such as an audio track or a version of the film. */
 export type TrackOption = {
@@ -215,10 +218,12 @@ export function TrackPanel({
  *
  * @param trigger - The button that opens it, such as a `PlayerButton` with the captions glyph.
  * @param container - Where it renders; pass the full-screen element so it stays visible there.
+ * @param hint - Optional shortcut tooltip shown on the trigger while the popover is closed.
  */
 export function TrackPopover({
   trigger,
   container,
+  hint,
   label,
   choices,
 }: TrackSelection & {
@@ -227,12 +232,21 @@ export function TrackPopover({
   readonly trigger: ReactElement;
   /** Where the popover renders, such as the player while it is full screen; the body otherwise. */
   readonly container?: HTMLElement | null | undefined;
+  readonly hint?: KeyHintSpec | undefined;
 }) {
+  const [open, setOpen] = useState(false);
   const focusReturn = useKeyboardFocusReturn();
+  const popoverTrigger = <Popover.Trigger render={trigger} />;
 
   return (
-    <Popover.Root>
-      <Popover.Trigger render={trigger} />
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      {hint === undefined ? (
+        popoverTrigger
+      ) : (
+        <KeyHint {...hint} container={container} disabled={open}>
+          {popoverTrigger}
+        </KeyHint>
+      )}
       <Popover.Portal container={container}>
         <Popover.Positioner
           side="top"

@@ -53,6 +53,12 @@ export const HOTKEYS = defineAppHotkeys({
     meta: { name: "Subtitles earlier", group: PLAYER },
   },
   "player.subtitles-later": { hotkey: "H", meta: { name: "Subtitles later", group: PLAYER } },
+  "player.sleep-timer": { hotkey: "S", meta: { name: "Sleep timer", group: PLAYER } },
+  "player.picture-in-picture": {
+    hotkey: "P",
+    meta: { name: "Picture in picture", group: PLAYER },
+  },
+  "player.stream-info": { hotkey: "I", meta: { name: "Stream info", group: PLAYER } },
   "player.exit": { hotkey: "Escape", meta: { name: "Leave playback", group: PLAYER } },
 });
 

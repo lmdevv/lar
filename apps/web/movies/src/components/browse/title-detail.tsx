@@ -2,6 +2,7 @@ import type { MediaFile, MediaFileId, MediaVersion, TitleDetail } from "@/lib/ca
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
 import { PlayGlyph } from "@lar-media/ui/components/icons";
 import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
@@ -31,7 +32,6 @@ import { useGuestLinkDialog } from "@lar-media/ui/lib/use-guest-links";
 import { TitleGuestLinkDialog, TitleGuestLinks } from "../guests/guest-links";
 
 import { MemberEpisodes } from "./episodes";
-import { KeyHint } from "./key-hint";
 import { playTarget, useMyListToggle, watchSearch } from "./play-target";
 import type { MyListToggle, PlayTarget } from "./play-target";
 import { CollectionRow, MoreLikeThis, TrailerButton, VersionSelect } from "./title-extras";

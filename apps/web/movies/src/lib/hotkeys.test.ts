@@ -14,6 +14,12 @@ describe("HOTKEYS", () => {
     expect(labels("command-menu.toggle", "mac")).toEqual(["⌘", "K"]);
     expect(labels("command-menu.toggle", "linux")).toEqual(["Ctrl", "K"]);
   });
+
+  it("maps the player's sleep timer, picture in picture, and stream info keys", () => {
+    expect(labels("player.sleep-timer")).toEqual(["S"]);
+    expect(labels("player.picture-in-picture")).toEqual(["P"]);
+    expect(labels("player.stream-info")).toEqual(["I"]);
+  });
 });
 
 const SCREEN_NAMES = ["browsing", "title page", "player", "command menu"] as const;

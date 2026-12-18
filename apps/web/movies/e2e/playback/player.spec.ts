@@ -1385,6 +1385,129 @@ test("the volume slider closes when the pointer leaves right after mute swaps it
   expect((await videoState(page)).muted).toBe(false);
 });
 
+test("s, p, and i toggle sleep timer, picture in picture, and stream info, and hotkeyed buttons show tooltips", async () => {
+  await playFromStart(MOVIES.direct, "direct");
+
+  const player = page.getByTestId("player");
+  const sleepMenu = page.getByRole("menu", { name: "Sleep timer" });
+  const info = page.getByRole("region", { name: "Stream info" });
+  const openHint = page.locator('[data-slot="key-hint"][data-open]');
+  const anyHint = page.locator('[data-slot="key-hint"]');
+
+  await player.press("s");
+  await expect(sleepMenu).toBeVisible();
+  await page.keyboard.press("s");
+  await expect(sleepMenu).toBeHidden();
+
+  await player.press("s");
+  await expect(sleepMenu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sleepMenu).toBeHidden();
+  await expect(leaveDialog(page)).toBeHidden();
+
+  await player.press("i");
+  await expect(info).toBeVisible();
+  await player.press("i");
+  await expect(info).toBeHidden();
+
+  await player.press("p");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.pictureInPictureElement ===
+          document.querySelector('[data-testid="player-video"]'),
+      ),
+    )
+    .toBe(true);
+  await player.press("p");
+  await expect
+    .poll(() => page.evaluate(() => document.pictureInPictureElement === null))
+    .toBe(true);
+
+  await revealControls(page);
+
+  const checks: ReadonlyArray<{
+    readonly button: string;
+    readonly label: string;
+    readonly keys: ReadonlyArray<string>;
+    readonly aria: string;
+  }> = [
+    { button: "Back to details", label: "Back to details", keys: ["Esc"], aria: "Escape" },
+    { button: "Sleep timer", label: "Sleep timer", keys: ["S"], aria: "S" },
+    { button: "Picture in picture", label: "Picture in picture", keys: ["P"], aria: "P" },
+    { button: "Stream info", label: "Stream info", keys: ["I"], aria: "I" },
+    { button: "Pause", label: "Pause", keys: ["Space", "K"], aria: "Space K" },
+    { button: "Back 10 seconds", label: "Back 10 seconds", keys: ["J"], aria: "J" },
+    { button: "Forward 10 seconds", label: "Forward 10 seconds", keys: ["L"], aria: "L" },
+    { button: "Mute", label: "Mute", keys: ["M"], aria: "M" },
+    { button: TRACKS, label: "Subtitles", keys: ["C"], aria: "C" },
+    { button: "Full screen", label: "Full screen", keys: ["F"], aria: "F" },
+  ];
+
+  const checkHints = async (index: number): Promise<void> => {
+    const check = checks[index];
+
+    if (check === undefined) return;
+
+    const button = page.getByRole("button", { name: check.button, exact: true });
+
+    await expect(button).toHaveAttribute("aria-keyshortcuts", check.aria);
+    await button.hover();
+    await expect(openHint).toContainText(check.label);
+    await expect(openHint.locator("kbd > kbd")).toHaveText(check.keys);
+
+    if (check.button === "Mute") {
+      const [sliderBox, hintBox] = await Promise.all([
+        page.getByRole("slider", { name: "Volume" }).boundingBox(),
+        openHint.boundingBox(),
+      ]);
+
+      expect(sliderBox).not.toBeNull();
+      expect(hintBox).not.toBeNull();
+
+      if (sliderBox !== null && hintBox !== null) {
+        const overlaps =
+          hintBox.x < sliderBox.x + sliderBox.width &&
+          hintBox.x + hintBox.width > sliderBox.x &&
+          hintBox.y < sliderBox.y + sliderBox.height &&
+          hintBox.y + hintBox.height > sliderBox.y;
+
+        expect(overlaps).toBe(false);
+      }
+    }
+
+    await checkHints(index + 1);
+  };
+
+  await checkHints(0);
+
+  await page.mouse.move(0, 0);
+  await expect(anyHint).toHaveCount(0);
+
+  await player.press("f");
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid")))
+    .toBe("player");
+  await revealControls(page);
+  await page.getByRole("button", { name: "Full screen", exact: true }).hover();
+  await expect(openHint).toContainText("Full screen");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.fullscreenElement?.contains(
+            document.querySelector('[data-slot="key-hint"][data-open]'),
+          ) ?? false,
+      ),
+    )
+    .toBe(true);
+  await player.press("f");
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+
+  await leaveWithEscape(page);
+});
+
 test("a file gone from disk says so instead of playing", async () => {
   await rm(join(workspace, "Films", `${MOVIES.missing} (2021)`, `${MOVIES.missing} (2021).mp4`));
   await page.goto(moviesPath(`/watch/${titleId(MOVIES.missing)}?start=0`));

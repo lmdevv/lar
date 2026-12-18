@@ -4,13 +4,13 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { GuestRead } from "@lar-media/ui/components/guest-share";
 import { PlayGlyph } from "@lar-media/ui/components/icons";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
 import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { retryOf, useAllPages } from "@lar-media/ui/lib/pages";
 import { LogOutIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { EpisodeItem, Episodes } from "@/components/browse/episodes";
-import { KeyHint } from "@/components/browse/key-hint";
 import { TrailerButton, VersionSelect } from "@/components/browse/title-extras";
 import { TitleView } from "@/components/browse/title-view";
 import { PlayerScreen } from "@/components/player/player-screen";

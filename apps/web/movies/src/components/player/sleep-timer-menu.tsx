@@ -22,6 +22,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@lar-media/ui/components/dropdown-menu";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
+import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { FieldError, TextField } from "@lar-media/ui/components/text-field";
 import { keepsShortcutsProps } from "@lar-media/ui/lib/focus-policy";
 import { useState } from "react";
@@ -54,6 +56,9 @@ const presetLabel = (minutes: number): string => {
 export function SleepTimerMenu({
   trigger,
   container,
+  open,
+  onOpenChange,
+  hint,
   timeLeft,
   itemKey,
   onChoose,
@@ -62,15 +67,32 @@ export function SleepTimerMenu({
 }: {
   readonly trigger: ReactElement;
   readonly container?: HTMLElement | null | undefined;
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
+  readonly hint?: KeyHintSpec | undefined;
   readonly timeLeft: string | null;
   readonly itemKey: string | null;
   readonly onChoose: (choice: SleepChoice) => void;
   readonly onCustom: () => void;
   readonly onCancel: (() => void) | null;
 }) {
+  const menuTrigger = <DropdownMenuTrigger render={trigger} />;
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={trigger} />
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      {hint === undefined ? (
+        menuTrigger
+      ) : (
+        <KeyHint
+          {...hint}
+          side={hint.side ?? "bottom"}
+          container={container}
+          disabled={open}
+          className={hint.className ?? "dark"}
+        >
+          {menuTrigger}
+        </KeyHint>
+      )}
       <DropdownMenuContent
         {...keepsShortcutsProps}
         container={container}
