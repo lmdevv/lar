@@ -195,9 +195,13 @@ describe("lar mcp", () => {
       expect(key).not.toContain(hidden);
     }
 
-    expect(key.every((name) => !name.startsWith("movies_") && !name.startsWith("media_"))).toBe(
-      true,
-    );
+    expect(key.filter((name) => /^(movies|media)_/u.test(name)).toSorted()).toEqual([
+      "media_radioDirectory_facets",
+      "media_radioDirectory_preview",
+      "media_radioDirectory_resolve",
+      "media_radioDirectory_save",
+      "media_radioDirectory_search",
+    ]);
     expect(signIns).toBe(1);
   });
 

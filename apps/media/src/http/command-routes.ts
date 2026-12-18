@@ -19,6 +19,7 @@ import { retryAfter } from "./rate-limit.ts";
 export type CommandHandler<Name extends MediaCommandName> = (
   args: MediaCommandArgs<Name>,
   caller: CoreCallers.Caller,
+  bearer: Redacted.Redacted,
 ) => Effect.Effect<MediaCommandResult<Name>, CallError>;
 
 const failureOf = Match.type<CallError>().pipe(
@@ -118,11 +119,12 @@ export const commandRoute = Effect.fnUntraced(function* <Name extends MediaComma
 
   const route = Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const caller = yield* auth.authorize(yield* bearerOf(request), command.scope);
+    const bearer = yield* bearerOf(request);
+    const caller = yield* auth.authorize(bearer, command.scope);
 
     const args = yield* decodeArgs(request);
 
-    const result = yield* handler(args, caller);
+    const result = yield* handler(args, caller, bearer);
     const encoded = yield* encodeResult(result).pipe(Effect.orDie);
 
     return HttpServerResponse.jsonUnsafe(encoded, { headers: { "cache-control": "no-store" } });

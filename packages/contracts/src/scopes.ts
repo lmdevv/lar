@@ -49,7 +49,10 @@ export type ApiKeyScope = typeof ApiKeyScope.Type;
  * Who may call a command: anyone (`public`), any signed-in session (`authenticated`), or sessions
  * holding one scope.
  */
-export const CommandAccess = Schema.Union([Scope, Schema.Literals(["public", "authenticated"])]);
+export const CommandAccess = Schema.Union([
+  Scope,
+  Schema.Literals(["public", "authenticated", "music:read", "music:edit"]),
+]);
 
 /** Who may call a command. */
 export type CommandAccess = typeof CommandAccess.Type;
@@ -63,6 +66,8 @@ export type CommandAccess = typeof CommandAccess.Type;
 export const CORE_SCOPE = {
   public: "public",
   authenticated: "signed-in",
+  "music:read": "music:read",
+  "music:edit": "music:edit",
   read: "movies:read",
   play: "movies:play",
   manage: "movies:edit",

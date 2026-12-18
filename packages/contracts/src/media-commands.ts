@@ -32,6 +32,7 @@ import {
   ImportStartResult,
   MigrationConnectArgs,
 } from "./models/migration";
+import { DirectoryEntry, DirectoryFacets, DirectorySearch } from "./models/radio-directory";
 import { CORE_SCOPE, type CommandAccess } from "./scopes";
 import { EpochMillis } from "./units";
 
@@ -40,8 +41,63 @@ const subtitleSearch = {
   language: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-z]{2,3}(-[a-z]{2})?$/u))),
 };
 
+const directoryId = Schema.Struct({ stationuuid: DirectoryEntry.fields.stationuuid });
+
+const stationCreated = Schema.Struct({ stationId: Schema.NonEmptyString });
+
 /** Every media command by name. */
 export const mediaCommands = {
+  "radioDirectory.search": {
+    summary: "Find working internet radio stations by name and filters",
+    group: "radioDirectory",
+    does: "reads",
+    scope: "music:read",
+    tool: "household",
+    args: DirectorySearch,
+    result: Schema.Array(DirectoryEntry),
+    route: { method: "POST", path: "/api/radio/directory/search" },
+  },
+  "radioDirectory.facets": {
+    summary: "Count stations by country, language, genre, tag, codec, or bitrate in kbps",
+    group: "radioDirectory",
+    does: "reads",
+    scope: "music:read",
+    tool: "household",
+    args: DirectoryFacets,
+    result: Schema.Array(Schema.Struct({ value: Schema.String, count: Schema.Int })),
+    route: { method: "POST", path: "/api/radio/directory/facets" },
+  },
+  "radioDirectory.resolve": {
+    summary: "Look up a working Radio Browser station by its UUID",
+    group: "radioDirectory",
+    does: "reads",
+    scope: "music:read",
+    tool: "household",
+    args: directoryId,
+    result: DirectoryEntry,
+    route: { method: "POST", path: "/api/radio/directory/resolve" },
+  },
+  "radioDirectory.preview": {
+    summary:
+      "Create a private ten-minute station for music.radio.play without adding it to your library",
+    group: "radioDirectory",
+    does: "adds",
+    scope: "music:edit",
+    tool: "household",
+    args: directoryId,
+    result: stationCreated,
+    route: { method: "POST", path: "/api/radio/directory/preview" },
+  },
+  "radioDirectory.save": {
+    summary: "Save a Radio Browser station privately or share it with the household",
+    group: "radioDirectory",
+    does: "adds",
+    scope: "music:edit",
+    tool: "household",
+    args: Schema.Struct({ ...directoryId.fields, shared: Schema.optionalKey(Schema.Boolean) }),
+    result: stationCreated,
+    route: { method: "POST", path: "/api/radio/directory/save" },
+  },
   "libraries.folders": {
     summary: "List the media host's folders inside its approved library roots",
     group: "libraries",
