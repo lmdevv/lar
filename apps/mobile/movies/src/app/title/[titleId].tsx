@@ -1,3 +1,4 @@
+import { SubtitleSearch } from "@/components/subtitle-search";
 import { allOfSeason, seasonPageArgs } from "@lar-media/contracts/opening-season";
 import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 import { useAllPages } from "@lar-media/mobile-core/pages";
@@ -225,6 +226,7 @@ function TitleDetailView({
               <View className={`gap-6 regular:gap-8 ${READABLE_COLUMN}`}>
                 {phone ? show ? <AboutRow title={detail} /> : null : <AboutRow title={detail} />}
                 <CastAndCrew title={detail} />
+                {detail.kind === "movie" ? <SubtitleSearch versions={detail.versions} /> : null}
                 <AvailableVersions title={detail} />
               </View>
               <MoreLikeThis titleId={titleId} />

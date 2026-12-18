@@ -4,6 +4,7 @@ import {
 } from "@lar-media/contracts/media-playback";
 import { Context, Effect, FileSystem, Option, Path, Schema, Struct } from "effect";
 
+import type { SavedSubtitle } from "@lar-media/contracts/models/catalog";
 import type { MediaFileId } from "@lar-media/contracts/ids";
 import { SidecarFormat } from "../library/sidecar-subtitles.ts";
 import * as MediaConfig from "../media-config.ts";
@@ -11,6 +12,7 @@ import type { MediaProbe } from "../media/media-probe.ts";
 
 const ResolvedSidecar = Schema.Struct({
   path: Schema.String,
+  downloadId: Schema.optionalKey(Schema.String),
   format: SidecarFormat,
   language: Schema.optional(Schema.String),
   title: Schema.optional(Schema.String),
@@ -29,6 +31,7 @@ export interface ResolvedMediaFile {
   readonly sizeBytes: number;
   readonly modifiedAtMs: number;
   readonly probe: MediaProbe;
+  readonly downloads?: ReadonlyArray<typeof SavedSubtitle.Type>;
   readonly subtitles: ReadonlyArray<ResolvedSidecar>;
 }
 
@@ -47,6 +50,7 @@ export interface CheckedMediaFile extends Omit<ResolvedMediaFile, "subtitles"> {
 
 /** Resolves stored file IDs. */
 export interface Interface {
+  readonly invalidate?: (fileId: MediaFileId) => Effect.Effect<void>;
   readonly resolve: (
     fileId: MediaFileId,
   ) => Effect.Effect<ResolvedMediaFile, MediaFileNotFound | FileResolverUnavailable>;
@@ -138,6 +142,26 @@ export const resolveInsideRoots = Effect.fn("FileResolver.resolveInsideRoots")(f
   const subtitles = checked.flatMap(({ subtitle, inside }): ReadonlyArray<CheckedSidecar> =>
     Option.isSome(inside) ? [Struct.assign(subtitle, { readPath: inside.value })] : [],
   );
+
+  if (options.sidecars && file.downloads !== undefined) {
+    const config = yield* MediaConfig.Service;
+    const path = yield* Path.Path;
+
+    for (const track of file.downloads) {
+      const readPath = path.join(config.dataDir, "downloaded-subtitles", track.id + ".vtt");
+      subtitles.push({
+        downloadId: track.id,
+        path: readPath,
+        readPath,
+        language: track.language,
+        title: track.title,
+        hearingImpaired: track.hearingImpaired,
+        forced: false,
+        default: false,
+        format: "vtt",
+      });
+    }
+  }
 
   return { ...file, path: real.value, subtitles } satisfies CheckedMediaFile;
 });

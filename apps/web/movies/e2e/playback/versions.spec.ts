@@ -1,11 +1,14 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { MediaFileId as FileId } from "@lar-media/contracts/ids";
+import { subtitleProvider, expectCue } from "./subtitle-provider";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { devices, expect, test } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
 
-import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
+import { createLibrary, removeLibrary, titlesByName, waitForScan } from "../stack/libraries";
 import type { LibraryId, TitleId } from "../stack/libraries";
 import { buildMediaService, startMediaService } from "../stack/media-service";
 import type { MediaService } from "../stack/media-service";
@@ -96,6 +99,8 @@ let workspace = "";
 
 let media: MediaService | undefined;
 
+let provider: Awaited<ReturnType<typeof subtitleProvider>>;
+
 let owner: Client;
 
 let context: BrowserContext;
@@ -159,7 +164,11 @@ test.beforeAll(async ({ browser }) => {
   ]);
 
   buildMediaService();
-  media = await startMediaService(offline(stack), [workspace]);
+  provider = await subtitleProvider();
+  media = await startMediaService(offline(stack), [workspace], {
+    ...provider.env,
+    DATA_DIR: join(workspace, "data"),
+  });
   owner = await signInClient(stack, await createPerson(stack, "admin"));
 
   const { platform } = owner;
@@ -195,6 +204,7 @@ test.afterAll(async () => {
   await Promise.all(libraries.map((libraryId) => removeLibrary(owner.platform, libraryId)));
   await owner.platform.dispose();
   await media?.stop();
+  provider.close();
   await rm(workspace, { recursive: true, force: true });
 });
 
@@ -212,7 +222,7 @@ const fileOf = (edition: string): MediaFileId => {
   return id;
 };
 
-const firstEpisode = async (): Promise<string> => {
+const firstEpisode = async () => {
   const {
     page: [episode],
   } = await owner.platform.movies.titles.episodes({
@@ -434,7 +444,202 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
       .poll(async () => (await phoneMenu.boundingBox())?.y ?? -1)
       .toBeGreaterThanOrEqual(0);
     await expectAboveTrigger(handset, phoneMenu, pill);
+    await phoneMenu.getByRole("button", { name: "Find subtitles" }).tap();
+    await expect(phoneMenu.getByRole("button", { name: "Search", exact: true })).toBeVisible();
+    await capture(handset, "subtitle-player-phone");
+    await phoneMenu.getByRole("button", { name: "Back to tracks" }).tap();
+    await expect(phoneMenu.getByRole("radiogroup", { name: "Subtitles" })).toBeVisible();
   } finally {
     await phone.close();
+  }
+});
+
+test("OpenSubtitles searches on demand, plays one edition and enforces live grants", async ({
+  browser,
+}) => {
+  if (stack === null) return;
+  test.setTimeout(120_000);
+  const directory = join(workspace, "Films", `${MOVIE} (2021)`);
+
+  const originals = async () =>
+    Promise.all(
+      (await readdir(directory)).toSorted().map(async (name) => [
+        name,
+        createHash("sha256")
+          .update(await readFile(join(directory, name)))
+          .digest("hex"),
+      ]),
+    );
+
+  const before = await originals();
+  const edition = fileOf("Remastered");
+  const fileId = FileId.make(edition);
+  const [libraryId] = libraries;
+
+  if (libraryId === undefined) throw new Error("No film library");
+  const viewer = await signInClient(stack, await createPerson(stack, "viewer", "member"));
+
+  const grant = {
+    resource: { type: "library", id: libraryId },
+    principal: {
+      kind: "user",
+      userId: (await viewer.platform.core.auth.sessions.current()).userId,
+    },
+  } as const;
+
+  const list = () => owner.platform.movies.files.subtitles({ fileId: edition });
+  const search = { fileId };
+  const match = { fileId, providerId: 1042 };
+  await page.goto(moviesPath(`/title/${movieId}`));
+  const version = page.getByRole("button", { name: "Version" });
+  await version.click();
+  await page.getByRole("menuitemradio", { name: /^Remastered/u }).click();
+  await page.getByRole("button", { name: "Find subtitles" }).click();
+  await expect(page.getByRole("dialog", { name: "OpenSubtitles" })).toBeVisible();
+  expect(provider.requests).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.goto(moviesPath(`/watch/${movieId}?version=${edition}&start=0`));
+  await expectPlayingPast(page, 0.5);
+  expect(provider.requests).toEqual([]);
+  await expect(viewer.media.run("subtitles.search", search)).rejects.toHaveProperty(
+    "_tag",
+    "NotFound",
+  );
+  expect(provider.requests).toEqual([]);
+  await owner.platform.core.permissions.grants.set({ ...grant, level: "view" });
+  const other = await signedInPage(browser, viewer.person);
+
+  try {
+    await other.goto(moviesPath(`/watch/${movieId}?version=${edition}&start=0`));
+    await expectPlayingPast(other, 0.5);
+    await revealControls(page);
+    const trigger = page.getByRole("button", { name: TRACKS });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const find = page.getByRole("button", { name: "Find subtitles" });
+    const back = page.getByRole("button", { name: "Back to tracks" });
+    await find.focus();
+    await page.keyboard.press("Enter");
+    await expect(back).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(find).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(back).toBeFocused();
+    expect(provider.requests).toEqual([]);
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
+    await capture(page, "subtitle-results");
+    await page.getByRole("button", { name: "Download", exact: true }).click();
+    await expectCue(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: TRACKS })).toHaveCount(0);
+    await expectCue(page);
+    await capture(page, "subtitle-playing");
+    expect(provider.requests).toEqual([
+      "query=Tidewater&type=movie&year=2021",
+      "query=Tidewater&type=movie&year=2021",
+      "download 1042",
+      "cue without key",
+    ]);
+    expect(
+      await other
+        .getByTestId("player-video")
+        .evaluate(
+          (video) =>
+            video instanceof HTMLVideoElement &&
+            Array.from(video.textTracks).every((track) => track.mode !== "showing"),
+        ),
+    ).toBe(true);
+    const saved = await owner.media.run("subtitles.download", match);
+    expect(provider.requests).toHaveLength(4);
+    expect((await list()).tracks).toEqual([saved]);
+    expect(
+      (await owner.platform.movies.files.subtitles({ fileId: fileOf("Standard") })).tracks,
+    ).toEqual([]);
+    await owner.platform.core.libraries.scan({ libraryId });
+    await waitForScan(owner.platform, libraryId);
+    expect((await list()).tracks).toEqual([saved]);
+    await expect(viewer.media.run("subtitles.download", match)).rejects.toHaveProperty(
+      "_tag",
+      "Forbidden",
+    );
+    await expect(
+      viewer.media.run("subtitles.remove", { fileId, id: saved.id }),
+    ).rejects.toHaveProperty("_tag", "Forbidden");
+    await expect(
+      viewer.media.run("subtitles.search", { fileId, language: "zz" }),
+    ).rejects.toHaveProperty("_tag", "RateLimited");
+    await other.reload();
+    await expectPlayingPast(other, 0.5);
+    await revealControls(other);
+    await other.getByRole("button", { name: TRACKS }).click();
+    const group = other.getByRole("radiogroup", { name: "Subtitles" });
+    await group.getByRole("radio").last().click();
+    await expectCue(other);
+    await capture(other, "subtitle-viewer");
+    await other.goto(moviesPath(`/title/${movieId}`));
+    await other.getByRole("button", { name: "Find subtitles" }).click();
+    await other.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(other.getByText(/Shoreline.srt/u)).toBeVisible();
+    await expect(other.getByRole("button", { name: /^(Remove|Download)$/u })).toHaveCount(0);
+    await owner.platform.core.permissions.grants.remove(grant);
+    await expect(viewer.media.run("subtitles.search", search)).rejects.toHaveProperty(
+      "_tag",
+      "NotFound",
+    );
+    await page.goto(moviesPath(`/title/${showId}`));
+    const episodeButton = page.getByRole("button", { name: "Find subtitles for Neap" });
+    await episodeButton.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
+    expect(provider.requests.at(-1)).toContain("type=episode&season_number=1&episode_number=1");
+    await capture(page, "subtitle-episode");
+    await page.keyboard.press("Escape");
+    await expect(episodeButton).toBeFocused();
+
+    const phone = await signedInPage(browser, owner.person, { ...devices["iPhone 13"] });
+
+    try {
+      await phone.goto(moviesPath(`/title/${showId}`));
+      await phone.getByRole("button", { name: "Find subtitles for Neap" }).tap();
+      await phone.getByRole("button", { name: "Search", exact: true }).tap();
+      await expect(phone.getByText(/Shoreline.srt/u)).toBeVisible();
+      await expect(phone).toHaveURL(new RegExp(`/title/${showId}`, "u"));
+      await capture(phone, "subtitle-phone");
+    } finally {
+      await phone.context().close();
+    }
+
+    await owner.platform.core.permissions.grants.set({ ...grant, level: "edit" });
+
+    const [episode] = await owner.platform.movies.titles.versions({
+      titleId: showId,
+      episodeId: await firstEpisode(),
+    });
+
+    if (episode === undefined) throw new Error("No episode edition");
+    const otherFile = { fileId: FileId.make(episode.id) };
+    await expect(viewer.media.run("subtitles.search", otherFile)).rejects.toHaveProperty(
+      "_tag",
+      "NotFound",
+    );
+
+    // An editor can remove a track on another edition while the provider is still responding.
+    provider.beforeCue(async () => {
+      await owner.media.run("subtitles.remove", { fileId, id: saved.id });
+      await owner.platform.core.permissions.grants.remove(grant);
+    });
+    const standard = fileOf("Standard");
+    await expect(
+      viewer.media.run("subtitles.download", { ...match, fileId: FileId.make(standard) }),
+    ).rejects.toHaveProperty("_tag", "NotFound");
+    expect((await list()).tracks).toEqual([]);
+    expect((await owner.platform.movies.files.subtitles({ fileId: standard })).tracks).toEqual([]);
+    expect(await readdir(join(workspace, "data", "downloaded-subtitles"))).toEqual([]);
+    expect(await originals()).toEqual(before);
+  } finally {
+    await other.context().close();
+    await viewer.platform.dispose();
   }
 });

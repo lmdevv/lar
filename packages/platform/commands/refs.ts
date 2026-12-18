@@ -240,6 +240,7 @@ export const commandRefs = {
   "movies.collections.ofTitle": api.movies.collections
     .ofTitle satisfies movies_collections["ofTitle"],
   "movies.files.list": api.movies.files.list satisfies movies_files["list"],
+  "movies.files.subtitles": api.movies.files.subtitles satisfies movies_files["subtitles"],
   "movies.files.summary": api.movies.files.summary satisfies movies_files["summary"],
   "movies.history.continueWatching": api.movies.history
     .continueWatching satisfies movies_history["continueWatching"],

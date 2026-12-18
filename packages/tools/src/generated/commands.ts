@@ -3929,6 +3929,30 @@ export const coreCommands = {
     }),
     method: (platform) => platform.movies.files.list,
   }),
+  "movies.files.subtitles": coreCommand({
+    name: "movies.files.subtitles",
+    kind: "query",
+    does: "reads",
+    scope: "movies:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "List the downloaded subtitles for a movie or episode file and whether you may edit them",
+    args: Schema.Struct({ fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")) }),
+    result: Schema.Struct({
+      canEdit: Schema.Boolean,
+      tracks: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          providerId: Schema.Finite,
+          language: Schema.String,
+          title: Schema.String,
+          hearingImpaired: Schema.Boolean,
+        }),
+      ),
+    }),
+    method: (platform) => platform.movies.files.subtitles,
+  }),
   "movies.files.summary": coreCommand({
     name: "movies.files.summary",
     kind: "query",

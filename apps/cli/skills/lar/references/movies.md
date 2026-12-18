@@ -48,6 +48,17 @@ List a library's files by path with their quality, size, match, and whether they
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
 - Result: `{ page: Array<{ id: Id<"mediaFiles">; path: string; version: { id: Id<"mediaFiles">; versionName: string | null; width: number | null; height: number | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; videoCodec: string | null; videoProfile: string | null; videoLevel: number | null; videoBitDepth: number | null; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean; videoColour?: { transfer?: string }; audioCodec: string | null; audioChannels: number | null; audioTracks: number; container: string; sizeBytes: number; durationMs: number; lastPlayed: boolean }; missing: boolean; missingSince: number | null; title: { id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; poster: string | null; matchStatus: "matched" | "unmatched" | "manual" }; episode: { id: Id<"episodes">; seasonNumber: number; episodeNumber: number } | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
+## `movies.files.subtitles`
+
+List the downloaded subtitles for a movie or episode file and whether you may edit them.
+
+- CLI: `lar movies files subtitles`
+- Kind: query
+- Does: reads
+- Scope: movies:read
+- Arguments: `{ fileId: Id<"mediaFiles"> }`
+- Result: `{ canEdit: boolean; tracks: Array<{ id: string; providerId: number; language: string; title: string; hearingImpaired: boolean }> }`
+
 ## `movies.files.summary`
 
 Count a library's missing files, since when the oldest is missing, and its unmatched titles.

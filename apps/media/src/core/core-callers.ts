@@ -13,6 +13,7 @@ import { Context, Effect, Layer, Redacted, Schema } from "effect";
 
 /** The core's answer to `core.auth.sessions.current`, as far as the server reads it. */
 const CurrentSession = Schema.Struct({
+  sessionId: Schema.String,
   userId: Schema.String,
   role: Schema.Literals(["owner", "admin", "member", "guest"]),
   scopes: Schema.Array(Schema.String),
@@ -25,6 +26,7 @@ const CURRENT = "core/auth/sessions:current";
 
 /** A signed-in person calling one of the server's routes. */
 export interface Caller {
+  readonly sessionId?: string;
   readonly userId: UserId;
   readonly role: typeof CurrentSession.Type.role;
   /** What the session may do, as the core cuts it to the role on each call. */
@@ -109,6 +111,7 @@ export const layer = (coreUrl: string): Layer.Layer<Service> =>
         );
 
         const caller: Caller = {
+          sessionId: current.sessionId,
           userId: UserId.make(current.userId),
           role: current.role,
           scopes: current.scopes,

@@ -3217,6 +3217,24 @@ const movies_files_list = query({
   }),
 });
 
+const movies_files_subtitles = query({
+  name: "movies.files.subtitles",
+  path: "movies/files:subtitles",
+  args: Schema.Struct({ fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")) }),
+  result: Schema.Struct({
+    canEdit: Schema.Boolean,
+    tracks: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        providerId: Schema.Finite,
+        language: Schema.String,
+        title: Schema.String,
+        hearingImpaired: Schema.Boolean,
+      }),
+    ),
+  }),
+});
+
 const movies_files_summary = query({
   name: "movies.files.summary",
   path: "movies/files:summary",
@@ -7616,6 +7634,8 @@ export const effectMethods = (method: EffectBuilder) => ({
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: method.query(movies_files_list),
+      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+      subtitles: method.query(movies_files_subtitles),
       /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
       summary: method.query(movies_files_summary),
     },
@@ -8176,6 +8196,8 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: method.query(movies_files_list),
+      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+      subtitles: method.query(movies_files_subtitles),
       /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
       summary: method.query(movies_files_summary),
     },

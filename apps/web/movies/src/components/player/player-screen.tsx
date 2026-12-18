@@ -33,6 +33,8 @@ import { Effect, Fiber, Stream } from "effect";
 import {
   ArrowLeftIcon,
   CastIcon,
+  ChevronLeftIcon,
+  SearchIcon,
   GaugeIcon,
   InfoIcon,
   ListVideoIcon,
@@ -115,7 +117,8 @@ import { StreamInfo } from "./stream-info";
 import { useControlsVisible, useFullscreen, usePlayerLayout } from "./use-player-frame";
 import type { PlayerLayout } from "./use-player-frame";
 import { useSeasonEpisodes } from "./use-season-episodes";
-import { useSubtitleAppearance } from "./subtitle-appearance";
+import { SubtitleSearch } from "../subtitle-search";
+import { useSubtitleAppearance, useTrackDetail } from "./subtitle-appearance";
 import { useSubtitleDelay } from "./use-subtitle-delay";
 import { useSubtitlePlacement } from "./use-subtitle-placement";
 import type { SleepTimerControl } from "./use-sleep-timer";
@@ -772,6 +775,8 @@ export function PlayerScreen({
     keycaps: layout === "desktop",
   });
 
+  const subtitleSearch = useTrackDetail();
+
   const appearance = useSubtitleAppearance({
     saved: userSettings?.subtitleStyle ?? DEFAULT_SUBTITLE_STYLE,
     enabled: userSettings !== null && subtitleDelay.timing.adjustable,
@@ -1313,8 +1318,35 @@ export function PlayerScreen({
       container={overlayContainer}
       hint={hint}
       label={TRACKS_LABEL}
-      detail={appearance.panel}
-      onClose={appearance.close}
+      detail={
+        subtitleSearch.open && coreStart !== null ? (
+          <div className="flex max-h-(--available-height) w-96 max-w-(--available-width) flex-col gap-3 overflow-y-auto rounded-control border border-hairline bg-surface-raised p-4 text-text">
+            <button
+              type="button"
+              aria-label="Back to tracks"
+              className="flex cursor-pointer items-center gap-2 text-body/label font-semibold"
+              {...subtitleSearch.navigation}
+            >
+              <ChevronLeftIcon className="size-4" aria-hidden /> OpenSubtitles
+            </button>
+            <SubtitleSearch
+              key={coreStart.file.id}
+              fileId={coreStart.file.id}
+              onChange={(change) => {
+                controller?.updateSubtitle(change);
+
+                if ("track" in change) subtitleSearch.close();
+              }}
+            />
+          </div>
+        ) : (
+          appearance.panel
+        )
+      }
+      onClose={() => {
+        subtitleSearch.close();
+        appearance.close();
+      }}
       choices={[
         ...(versionOptions.length === 0
           ? []
@@ -1340,6 +1372,17 @@ export function PlayerScreen({
           options: subtitleOptions,
           value: subtitleId,
           onValueChange: selectSubtitle,
+          headingAction:
+            guest === undefined && coreStart !== null && casting === null ? (
+              <button
+                type="button"
+                aria-label="Find subtitles"
+                {...subtitleSearch.navigation}
+                className="flex min-h-10 cursor-pointer items-center gap-1 px-3 text-label/label text-text-muted hover:text-text"
+              >
+                <SearchIcon className="size-4" aria-hidden /> Find
+              </button>
+            ) : undefined,
           footer: (
             <>
               {appearance.trigger}

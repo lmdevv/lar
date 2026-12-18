@@ -984,6 +984,24 @@ export const movies = [
     },
     result: canceled,
   }),
+  query("movies.files.subtitles", {
+    summary:
+      "List the downloaded subtitles for a movie or episode file and whether you may edit them",
+    scope: "movies:read",
+    args: { fileId: v.id("mediaFiles") },
+    result: v.object({
+      canEdit: v.boolean(),
+      tracks: v.array(
+        v.object({
+          id: v.string(),
+          providerId: v.number(),
+          language: v.string(),
+          title: v.string(),
+          hearingImpaired: v.boolean(),
+        }),
+      ),
+    }),
+  }),
   query("movies.files.list", {
     summary:
       "List a library's files by path with their quality, size, match, and whether they are missing",

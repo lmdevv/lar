@@ -953,12 +953,31 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     });
   }
 
+  /** Ignore a late response after switching editions. */
+  updateSubtitle(change: Playback.SubtitleChange): void {
+    const { playback } = this.#snapshot;
+
+    if (playback === null || String(playback.started.file.id) !== change.fileId) return;
+    this.#update({
+      playback: {
+        ...playback,
+        stream: Playback.updatedSubtitles(playback.started, playback.stream, change),
+      },
+    });
+
+    if ("track" in change) this.selectSubtitle(change.track.id);
+    else if (this.#snapshot.subtitleId === change.remove) this.selectSubtitle(null);
+  }
+
   /**
    * Shows subtitle track `id`, or none. Entering or leaving a picture or styled subtitle
    * renegotiates at the current position. Plain text tracks switch in place.
    */
   selectSubtitle(id: string | null): void {
-    const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === id);
+    const track = this.#snapshot.playback?.stream.subtitles.find(
+      (candidate) => candidate.id === id,
+    );
+
     const burnIn = track !== undefined && Playback.needsSubtitleBurnIn(track) ? track.id : null;
     const before = { subtitleId: this.#snapshot.subtitleId, burnIn: this.#burnIn };
 

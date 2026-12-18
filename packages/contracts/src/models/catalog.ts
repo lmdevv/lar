@@ -361,6 +361,20 @@ export const ExternalSubtitle = Schema.Struct({
 /** A sidecar subtitle file. */
 export interface ExternalSubtitle extends Schema.Schema.Type<typeof ExternalSubtitle> {}
 
+/** A file offered by OpenSubtitles, identified independently of its display name. */
+export const SubtitleMatch = Schema.Struct({
+  providerId: Schema.Int.check(Schema.isGreaterThan(0)),
+  language: Schema.String,
+  title: Schema.String,
+  hearingImpaired: Schema.Boolean,
+});
+
+/** Lar owns the storage name and never opens a path supplied by the provider. */
+export const SavedSubtitle = Schema.Struct({
+  ...SubtitleMatch.fields,
+  id: Schema.String.check(Schema.isPattern(/^d[a-f0-9]{32}$/u)),
+});
+
 /** A playable file as viewers see it. Paths stay private to the media service and admins. */
 export const MediaFile = Schema.Struct({
   id: MediaFileId,

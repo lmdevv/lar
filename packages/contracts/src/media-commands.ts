@@ -16,8 +16,14 @@ import {
   PlaybackDiagnostics,
   RetainedLog,
 } from "./diagnostics";
-import { BackupId, PlaybackSessionId, TitleId } from "./ids";
-import { LibraryRoot, MetadataCandidate, ServerFolders } from "./models/catalog";
+import { BackupId, MediaFileId, PlaybackSessionId, TitleId } from "./ids";
+import {
+  LibraryRoot,
+  MetadataCandidate,
+  SavedSubtitle,
+  ServerFolders,
+  SubtitleMatch,
+} from "./models/catalog";
 import { Ok } from "./models/common";
 import {
   ImportConnectResult,
@@ -28,6 +34,11 @@ import {
 } from "./models/migration";
 import { CORE_SCOPE, type CommandAccess } from "./scopes";
 import { EpochMillis } from "./units";
+
+const subtitleSearch = {
+  fileId: MediaFileId,
+  language: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-z]{2,3}(-[a-z]{2})?$/u))),
+};
 
 /** Every media command by name. */
 export const mediaCommands = {
@@ -42,6 +53,38 @@ export const mediaCommands = {
     }),
     result: ServerFolders,
     route: { method: "POST", path: "/api/libraries/folders" },
+  },
+  "subtitles.search": {
+    summary: "Find OpenSubtitles tracks for a movie or episode file, optionally by language code",
+    group: "subtitles",
+    does: "reads",
+    scope: "read",
+    args: Schema.Struct({
+      ...subtitleSearch,
+    }),
+    result: Schema.Array(SubtitleMatch),
+    route: { method: "POST", path: "/api/subtitles/search" },
+  },
+  "subtitles.download": {
+    summary: "Download an OpenSubtitles match for this edition and return its track",
+    group: "subtitles",
+    does: "adds",
+    scope: "manage",
+    args: Schema.Struct({
+      ...subtitleSearch,
+      providerId: SubtitleMatch.fields.providerId,
+    }),
+    result: SavedSubtitle,
+    route: { method: "POST", path: "/api/subtitles/download" },
+  },
+  "subtitles.remove": {
+    summary: "Delete one downloaded subtitle from this edition",
+    group: "subtitles",
+    does: "deletes",
+    scope: "manage",
+    args: Schema.Struct({ fileId: MediaFileId, id: SavedSubtitle.fields.id }),
+    result: Ok,
+    route: { method: "POST", path: "/api/subtitles/remove" },
   },
   "metadata.searchCandidates": {
     summary: "Search the metadata provider for matches for a title",

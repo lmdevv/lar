@@ -3,7 +3,13 @@ import type { Schema } from "effect";
 import type { CommandAccess } from "./scopes";
 
 /** Where a media command appears in CLI help. */
-export type CommandGroup = "libraries" | "metadata" | "backups" | "migration" | "diagnostics";
+export type CommandGroup =
+  | "libraries"
+  | "metadata"
+  | "subtitles"
+  | "backups"
+  | "migration"
+  | "diagnostics";
 
 /** A Convex function path such as `titles:list`: the module under `convex/`, a colon, and the export. */
 export type FunctionPath = `${string}:${string}`;

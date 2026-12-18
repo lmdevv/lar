@@ -31,6 +31,11 @@ const guestUrl = (env: Readonly<Record<string, string>>) =>
     Effect.map(Exit.map((config) => Option.map(config.guestUrl, (url): string => url))),
   );
 
+const openSubtitlesKey = (env: Readonly<Record<string, string>>) =>
+  decode(env).pipe(
+    Effect.map(Exit.map((config) => Option.map(config.openSubtitlesKey, Redacted.value))),
+  );
+
 const tmdbKey = (env: Readonly<Record<string, string>>) =>
   decode(env).pipe(Effect.map(Exit.map((config) => Option.map(config.tmdbApiKey, Redacted.value))));
 
@@ -144,6 +149,24 @@ describe("media configuration", () => {
       );
       assert.deepStrictEqual(
         Exit.map(unset, (config) => config.mediaTicketKeys),
+        Exit.succeed(Option.none()),
+      );
+    }),
+  );
+
+  it.effect("uses only an explicitly configured OpenSubtitles key and honors the off switch", () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* openSubtitlesKey({}), Exit.succeed(Option.none()));
+      assert.deepStrictEqual(
+        yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "" }),
+        Exit.succeed(Option.none()),
+      );
+      assert.deepStrictEqual(
+        yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "fixture" }),
+        Exit.succeed(Option.some("fixture")),
+      );
+      assert.deepStrictEqual(
+        yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "fixture", OPENSUBTITLES: "off" }),
         Exit.succeed(Option.none()),
       );
     }),

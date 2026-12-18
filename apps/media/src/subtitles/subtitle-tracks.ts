@@ -30,7 +30,7 @@ export const subtitleTracks = (file: ResolvedMediaFile): ReadonlyArray<SubtitleT
     hearingImpaired: subtitle.hearingImpaired,
   })),
   ...file.subtitles.map((subtitle): SubtitleTrack => ({
-    id: sidecarTrackId(subtitle.path),
+    id: subtitle.downloadId ?? sidecarTrackId(subtitle.path),
     source: "sidecar",
     codec: subtitle.format,
     kind: "text",
@@ -137,7 +137,9 @@ const make = Effect.gen(function* () {
 
     const sidecar =
       track.source === "sidecar"
-        ? file.subtitles.find((candidate) => sidecarTrackId(candidate.path) === trackId)
+        ? file.subtitles.find(
+            (candidate) => (candidate.downloadId ?? sidecarTrackId(candidate.path)) === trackId,
+          )
         : undefined;
 
     const failed = (detail: string) => new SubtitleConversionFailed({ trackId, detail });

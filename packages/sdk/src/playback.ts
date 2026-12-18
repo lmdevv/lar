@@ -1,3 +1,5 @@
+import type { MediaCommandResult } from "@lar-media/contracts/media-commands";
+import { TICKET_PARAM } from "@lar-media/contracts/ticket";
 import { CAST_ROUTES, ReceiverRequest, ReceiverResponse } from "@lar-media/contracts/cast";
 import {
   type ClientCapabilities,
@@ -324,3 +326,37 @@ export const autoplayCountdown = (totalMs: number, stepMs: number): Stream.Strea
     Stream.map(([, index]) => Milliseconds.make(Math.max(0, totalMs - index * stepMs))),
   );
 };
+
+/** The requesting player can adopt a stored text track without restarting the stream. */
+export type SubtitleChange = { readonly fileId: string } & (
+  | { readonly track: MediaCommandResult<"subtitles.download"> }
+  | { readonly remove: string }
+);
+
+/** Reuse this edition's playback ticket for a downloaded WebVTT track. */
+export function updatedSubtitles(
+  start: StartedPlayback,
+  stream: NegotiateResponse,
+  change: SubtitleChange,
+): NegotiateResponse {
+  const id = "remove" in change ? change.remove : change.track.id;
+  const subtitles = stream.subtitles.filter((track) => track.id !== id);
+
+  if ("track" in change) {
+    const { language, title, hearingImpaired } = change.track;
+    subtitles.push({
+      id,
+      language,
+      title,
+      hearingImpaired,
+      source: "sidecar",
+      codec: "vtt",
+      kind: "text",
+      forced: false,
+      default: false,
+      url: `${baseUrl(start.mediaBaseUrl)}/media/subtitles/${start.file.id}/${id}.vtt?${TICKET_PARAM}=${encodeURIComponent(start.token)}`,
+    });
+  }
+
+  return Struct.assign(stream, { subtitles });
+}
