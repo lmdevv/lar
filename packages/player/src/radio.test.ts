@@ -108,6 +108,55 @@ describe("live radio", () => {
     }
   });
 
+  it.each(["open", "play"])("restores the same listen if radio %s throws", async (failure) => {
+    let closes = 0;
+
+    const run = setup({
+      radio: () => {
+        if (failure === "open") throw new Error("Cannot open station");
+
+        return {
+          play: () => {
+            throw new Error("Cannot play station");
+          },
+          setVolume: () => {},
+          close: () => {
+            closes++;
+          },
+        };
+      },
+    });
+
+    const { controller } = run;
+
+    try {
+      controller.sync(queue);
+      await controller.togglePlay();
+      run.listen(60_000);
+      await settle();
+      const sent = [...run.sent];
+
+      expect(controller.tuneRadio("news")).toBe(true);
+      expect(controller.getSnapshot().radio).toMatchObject({ stationId: "news", status: "error" });
+      controller.returnToQueue();
+      expect(controller.getSnapshot()).toMatchObject({
+        radio: null,
+        current: "1",
+        engineStatus: "paused",
+      });
+      expect(controller.positionMs()).toBe(60_000);
+      expect(closes).toBe(failure === "open" ? 0 : 1);
+      expect(run.sent).toEqual(sent);
+      await controller.togglePlay();
+      run.listen(60_000);
+      await settle();
+      expect(run.history.map((start) => start.trackId)).toEqual(["a"]);
+      expect(run.listened).toEqual([]);
+    } finally {
+      run.stop();
+    }
+  });
+
   it("ignores late callbacks even if the device reuses its player", () => {
     const reports: Array<(status: RadioState["status"]) => void> = [];
 

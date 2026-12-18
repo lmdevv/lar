@@ -1186,27 +1186,32 @@ export class PlaybackController {
     stationId: RadioState["stationId"],
     open: NonNullable<ControllerEnvironment["radio"]>,
   ): void {
-    const stream = open(stationId);
+    const connection = Result.getOrNull(Result.try(() => ({ stream: open(stationId) })));
 
     const state: RadioState = {
       stationId,
       durationMs: null,
-      status: "loading",
+      status: connection === null ? "error" : "loading",
       controls: RADIO_CONTROLS,
     };
-
-    const connection = { stream };
 
     this.#connection = connection;
     this.#update({ radio: state, error: null, autoplayBlocked: false, engineStatus: "idle" });
 
-    if (this.#connection !== connection) return;
-    stream.play(this.#snapshot.volume * this.#sleepGain, (status) => {
+    if (connection === null || this.#connection !== connection) return;
+
+    const report = (status: RadioState["status"]) => {
       if (this.#connection !== connection) return;
 
       if (status === "paused" || status === "error") this.#closeRadio();
       this.#update({ radio: { ...state, status } });
-    });
+    };
+
+    try {
+      connection.stream.play(this.#snapshot.volume * this.#sleepGain, report);
+    } catch {
+      report("error");
+    }
   }
 
   /** Close the station and show the latest synced queue, paused at this device's place. */
