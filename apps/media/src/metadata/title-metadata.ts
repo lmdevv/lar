@@ -115,6 +115,12 @@ export const EpisodeMetadata = Schema.Struct({
   still: Schema.optional(ImageRef),
   seasonPoster: Schema.optional(ImageRef),
   sources: Schema.Array(MetadataSource),
+  /**
+   * True when the season lookup at the provider failed transiently and these fields are a local
+   * fallback; the catalog inserts a new season/episode from them or preserves existing stored
+   * season/episode metadata and credits.
+   */
+  preserveExistingMetadata: Schema.optional(Schema.Boolean),
 });
 
 /** Merged episode metadata. */

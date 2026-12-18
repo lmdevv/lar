@@ -407,6 +407,54 @@ const keepExternalIds = (
   tvdb: scanned?.tvdb ?? existing?.tvdb ?? null,
 });
 
+/**
+ * What `upsertEpisode` patches onto an existing season, or `null` when the season stays untouched
+ * (including degraded season-outage fallbacks that preserve stored metadata).
+ */
+export const seasonPatchFor = (
+  season: Doc<"seasons">,
+  scanned: Infer<typeof scannedEpisode>,
+): Pick<Doc<"seasons">, "name" | "poster" | "externalIds"> | null => {
+  if (scanned.preserveExistingMetadata === true) return null;
+
+  const fields = {
+    name: scanned.seasonName ?? season.name,
+    poster: scanned.seasonPoster ?? season.poster,
+    externalIds: keepExternalIds(scanned.seasonExternalIds, season.externalIds),
+  };
+
+  return changesAny(season, fields) ? fields : null;
+};
+
+/** The metadata fields an episode upsert computes for a new or existing episode row. */
+export const episodeFieldsFor = (
+  scanned: Infer<typeof scannedEpisode>,
+  existing: Doc<"episodes"> | null,
+) => ({
+  name: scanned.name ?? existing?.name ?? `Episode ${scanned.episodeNumber}`,
+  overview: scanned.overview ?? existing?.overview ?? null,
+  airDate: scanned.airDate ?? existing?.airDate ?? null,
+  runtimeMs: scanned.runtimeMs ?? existing?.runtimeMs ?? null,
+  still: scanned.still ?? existing?.still ?? null,
+  rating: scanned.rating ?? existing?.rating ?? null,
+  externalIds: keepExternalIds(scanned.externalIds, existing?.externalIds),
+});
+
+/**
+ * What `upsertEpisode` patches onto an existing episode, or `null` when the episode stays
+ * untouched (including degraded season-outage fallbacks that preserve stored metadata).
+ */
+export const episodePatchFor = (
+  existing: Doc<"episodes">,
+  scanned: Infer<typeof scannedEpisode>,
+): ReturnType<typeof episodeFieldsFor> | null => {
+  if (scanned.preserveExistingMetadata === true) return null;
+
+  const fields = episodeFieldsFor(scanned, existing);
+
+  return changesAny(existing, fields) ? fields : null;
+};
+
 /** Finds or creates a show's season and episode, and updates their names and artwork. */
 export const upsertEpisode = async (
   db: Db,
@@ -436,13 +484,9 @@ export const upsertEpisode = async (
     }));
 
   if (season !== null) {
-    const seasonFields = {
-      name: scanned.seasonName ?? season.name,
-      poster: scanned.seasonPoster ?? season.poster,
-      externalIds: keepExternalIds(scanned.seasonExternalIds, season.externalIds),
-    };
+    const seasonFields = seasonPatchFor(season, scanned);
 
-    if (changesAny(season, seasonFields)) await patchSeason(db, season, seasonFields);
+    if (seasonFields !== null) await patchSeason(db, season, seasonFields);
   }
 
   const existing = await db
@@ -455,23 +499,14 @@ export const upsertEpisode = async (
     )
     .unique();
 
-  const fields = {
-    name: scanned.name ?? existing?.name ?? `Episode ${scanned.episodeNumber}`,
-    overview: scanned.overview ?? existing?.overview ?? null,
-    airDate: scanned.airDate ?? existing?.airDate ?? null,
-    runtimeMs: scanned.runtimeMs ?? existing?.runtimeMs ?? null,
-    still: scanned.still ?? existing?.still ?? null,
-    rating: scanned.rating ?? existing?.rating ?? null,
-    externalIds: keepExternalIds(scanned.externalIds, existing?.externalIds),
-  };
-
   if (existing !== null) {
-    const stored = changesAny(existing, fields)
-      ? await patchEpisode(db, existing, fields)
-      : existing;
+    const patch = episodePatchFor(existing, scanned);
+    const stored = patch === null ? existing : await patchEpisode(db, existing, patch);
 
     return { row: stored, moved: nothingMoved };
   }
+
+  const fields = episodeFieldsFor(scanned, null);
 
   const row = fitEpisode({
     titleId,

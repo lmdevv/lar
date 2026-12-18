@@ -1302,6 +1302,345 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
     );
 
     it.effect(
+      "reconciles a show across different folders when one folder hits a transient failure and another succeeds",
+      () =>
+        Effect.gen(function* () {
+          const { library, copy } = yield* FixtureWorkspace.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const target = yield* copy;
+          const showRoot = path.join(target.root, "cross-folder-reconcile");
+          const folderA = path.join(showRoot, "Archive", "Fixture Show (2021)", "Season 01");
+          const folderB = path.join(showRoot, "Fixture Show (2021)", "Season 02");
+
+          yield* fs.makeDirectory(folderA, { recursive: true });
+          yield* fs.makeDirectory(folderB, { recursive: true });
+
+          yield* copyBytes(
+            path.join(target.movies, library.messyMovie),
+            path.join(folderA, "Fixture Show - S01E01.mkv"),
+          );
+          yield* copyBytes(
+            path.join(target.movies, library.messyMovie),
+            path.join(showRoot, "Fixture Show (2021) - S01E02.mkv"),
+          );
+          yield* copyBytes(
+            path.join(target.movies, library.messyMovie),
+            path.join(folderB, "Fixture Show - S02E01.mkv"),
+          );
+
+          let searchCalls = 0;
+
+          const plugin = MetadataPlugin.Service.of({
+            manifest: {
+              id: "tmdb",
+              name: "TMDB",
+              version: "1.0.0",
+              role: "metadata",
+              permissions: { hosts: ["api.themoviedb.org"], paths: [] },
+            },
+            availability: Effect.succeed({ _tag: "Available" }),
+            search: () => {
+              searchCalls += 1;
+
+              return searchCalls === 1
+                ? Effect.fail(
+                    new MetadataPlugin.MetadataRequestFailed({
+                      provider: "tmdb",
+                      operation: "searchTv",
+                      status: 503,
+                      detail: "unexpected status",
+                    }),
+                  )
+                : Effect.succeed([
+                    {
+                      kind: "show",
+                      providerId: "99999",
+                      title: "Fixture Show",
+                      year: 2021,
+                    },
+                  ]);
+            },
+            findByExternalId: () => Effect.undefined,
+            titleDetails: (_kind, providerId) =>
+              Effect.succeed({
+                provider: "tmdb",
+                kind: "show",
+                providerId,
+                ids: { tmdb: providerId, imdb: "tt9999999", tvdb: undefined },
+                title: "Fixture Show",
+                year: 2021,
+                genres: [],
+                studios: [],
+                countries: [],
+                tags: [],
+                recommendations: [],
+                credits: [],
+                images: {},
+              }),
+            seasonDetails: (_showId, season) =>
+              Effect.succeed({
+                provider: "tmdb",
+                season,
+                ids: { tmdb: String(2000 + season), imdb: undefined, tvdb: undefined },
+                images: {},
+                episodes:
+                  season === 1
+                    ? [
+                        {
+                          season: 1,
+                          episode: 1,
+                          ids: { tmdb: "1001", imdb: undefined, tvdb: undefined },
+                          title: "Pilot",
+                          credits: [],
+                          images: {},
+                        },
+                        {
+                          season: 1,
+                          episode: 2,
+                          ids: { tmdb: "1002", imdb: undefined, tvdb: undefined },
+                          title: "Second",
+                          credits: [],
+                          images: {},
+                        },
+                      ]
+                    : [
+                        {
+                          season: 2,
+                          episode: 1,
+                          ids: { tmdb: "2001", imdb: undefined, tvdb: undefined },
+                          title: "Premiere",
+                          credits: [],
+                          images: {},
+                        },
+                      ],
+              }),
+            episodeDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "episodeDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+            collectionDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "collectionDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+            personDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "personDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+          });
+
+          const config = testConfigLayer({ LIBRARY_ROOTS: target.root });
+          const memory = yield* Layer.build(MemoryLibrary.layer);
+          const store = Context.get(memory, MemoryLibrary.Service);
+          const sink = Context.get(memory, LibrarySink.Service);
+
+          const built = yield* Layer.build(
+            LibraryScanner.layer.pipe(
+              Layer.provide(Layer.succeed(LibrarySink.Service, sink)),
+              Layer.provide(MetadataResolver.layer),
+              Layer.provide(Layer.succeed(MetadataPlugin.Service, plugin)),
+              Layer.provide(
+                Layer.succeed(
+                  Omdb.Service,
+                  Omdb.Service.of({ available: false, ratings: () => Effect.succeed({}) }),
+                ),
+              ),
+              Layer.provide(MediaTools.layer),
+              Layer.provide(config),
+            ),
+          );
+
+          const scanner = Context.get(built, LibraryScanner.Service);
+          const libraryId = LibraryId.make("cross-folder-reconcile");
+
+          const summary = yield* scanner.scan({
+            libraryId,
+            root: showRoot,
+            mode: "incremental",
+          });
+
+          assert.strictEqual(summary.processed, 3);
+          assert.strictEqual(summary.failed, 0);
+          assert.isAtLeast(searchCalls, 2);
+
+          const files = yield* store.files(libraryId);
+
+          assert.strictEqual(files.length, 3);
+
+          const matchKeys = files.map((file) => {
+            assert.isDefined(file.record.title);
+
+            return matchKeyOf(file.record.title);
+          });
+
+          assert.deepStrictEqual(matchKeys, [
+            "show:tmdb:99999",
+            "show:tmdb:99999",
+            "show:tmdb:99999",
+          ]);
+
+          const episodeIds = files
+            .map((file) => file.record.episode?.ids.tmdb)
+            .toSorted((left, right) => Number(left) - Number(right));
+
+          assert.deepStrictEqual(episodeIds, ["1001", "1002", "2001"]);
+        }),
+    );
+
+    it.effect(
+      "indexes brand-new episodes with local fallback metadata when season details fail with 503",
+      () =>
+        Effect.gen(function* () {
+          const { library, copy } = yield* FixtureWorkspace.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const target = yield* copy;
+          const showRoot = path.join(target.root, "brand-new-season-outage");
+          const seasonDir = path.join(showRoot, "Fixture Show (2021)", "Season 01");
+
+          yield* fs.makeDirectory(seasonDir, { recursive: true });
+          yield* copyBytes(
+            path.join(target.movies, library.messyMovie),
+            path.join(seasonDir, "Fixture Show - S01E01 - Pilot.mkv"),
+          );
+
+          const plugin = MetadataPlugin.Service.of({
+            manifest: {
+              id: "tmdb",
+              name: "TMDB",
+              version: "1.0.0",
+              role: "metadata",
+              permissions: { hosts: ["api.themoviedb.org"], paths: [] },
+            },
+            availability: Effect.succeed({ _tag: "Available" }),
+            search: () =>
+              Effect.succeed([
+                {
+                  kind: "show",
+                  providerId: "99999",
+                  title: "Fixture Show",
+                  year: 2021,
+                },
+              ]),
+            findByExternalId: () => Effect.undefined,
+            titleDetails: (_kind, providerId) =>
+              Effect.succeed({
+                provider: "tmdb",
+                kind: "show",
+                providerId,
+                ids: { tmdb: providerId, imdb: "tt9999999", tvdb: undefined },
+                title: "Fixture Show",
+                year: 2021,
+                genres: ["Drama"],
+                studios: [],
+                countries: [],
+                tags: [],
+                recommendations: [],
+                credits: [],
+                images: {},
+              }),
+            seasonDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "seasonDetails",
+                  status: 503,
+                  detail: "unexpected status",
+                }),
+              ),
+            episodeDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "episodeDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+            collectionDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "collectionDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+            personDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "personDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+          });
+
+          const config = testConfigLayer({ LIBRARY_ROOTS: target.root });
+          const memory = yield* Layer.build(MemoryLibrary.layer);
+          const store = Context.get(memory, MemoryLibrary.Service);
+          const sink = Context.get(memory, LibrarySink.Service);
+
+          const built = yield* Layer.build(
+            LibraryScanner.layer.pipe(
+              Layer.provide(Layer.succeed(LibrarySink.Service, sink)),
+              Layer.provide(MetadataResolver.layer),
+              Layer.provide(Layer.succeed(MetadataPlugin.Service, plugin)),
+              Layer.provide(
+                Layer.succeed(
+                  Omdb.Service,
+                  Omdb.Service.of({ available: false, ratings: () => Effect.succeed({}) }),
+                ),
+              ),
+              Layer.provide(MediaTools.layer),
+              Layer.provide(config),
+            ),
+          );
+
+          const scanner = Context.get(built, LibraryScanner.Service);
+          const libraryId = LibraryId.make("brand-new-season-outage");
+
+          const summary = yield* scanner.scan({
+            libraryId,
+            root: showRoot,
+            mode: "incremental",
+          });
+
+          assert.deepStrictEqual([summary.processed, summary.failed], [1, 0]);
+
+          const files = yield* store.files(libraryId);
+
+          assert.strictEqual(files.length, 1);
+
+          const indexed = files[0];
+
+          assert.isDefined(indexed);
+          assert.isDefined(indexed.record.title);
+          assert.strictEqual(matchKeyOf(indexed.record.title), "show:tmdb:99999");
+          assert.strictEqual(indexed.record.episode?.season, 1);
+          assert.deepStrictEqual(indexed.record.episode?.episodes, [1]);
+          assert.strictEqual(indexed.record.episode?.title, "Pilot");
+          assert.isTrue(indexed.record.episode?.preserveExistingMetadata);
+        }),
+    );
+
+    it.effect(
       "preserves stored episode/season IDs and credits for returning and multi-root files during a season 503 failure",
       () =>
         Effect.gen(function* () {
@@ -1315,12 +1654,19 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
           const seasonDirB = path.join(rootB, "Fixture Show (2021)", "Season 01");
           const episodePathA = path.join(seasonDirA, "Fixture Show - S01E01 - Pilot.mkv");
           const anchorMovieA = path.join(rootA, "Anchor Film (2020).mkv");
+
+          const episodeCopyPathB = path.join(
+            seasonDirB,
+            "Fixture Show - S01E01 - Alternate Title.mkv",
+          );
+
           const episodePathB = path.join(seasonDirB, "Fixture Show - S01E02 - Second.mkv");
 
           yield* fs.makeDirectory(seasonDirA, { recursive: true });
           yield* fs.makeDirectory(seasonDirB, { recursive: true });
           yield* copyBytes(path.join(target.movies, library.messyMovie), episodePathA);
           yield* copyBytes(path.join(target.movies, library.messyMovie), anchorMovieA);
+          yield* copyBytes(path.join(target.movies, library.messyMovie), episodeCopyPathB);
           yield* copyBytes(path.join(target.movies, library.messyMovie), episodePathB);
 
           let seasonOutage = false;
@@ -1500,7 +1846,7 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
 
           assert.deepStrictEqual(
             [returningDuringOutage.processed, returningDuringOutage.failed],
-            [0, 1],
+            [1, 0],
           );
 
           const otherRootDuringOutage = yield* outageScanner.scan({
@@ -1511,15 +1857,20 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
 
           assert.deepStrictEqual(
             [otherRootDuringOutage.processed, otherRootDuringOutage.failed],
-            [0, 1],
+            [2, 0],
           );
 
-          // Stored episode/season IDs and credits on S01E01 remain intact and root B did not
-          // emit a degraded season fallback row.
+          // Stored episode/season metadata, IDs, and credits on S01E01 remain intact for both the
+          // returning file and root B's copy, while root B's brand-new S01E02 is still indexed
+          // with local fallback metadata and preserves Season 1's IDs.
           const filesDuringOutage = yield* store.files(libraryId);
 
           const episodeA = filesDuringOutage.find((file) =>
             file.record.relativePath.endsWith("S01E01 - Pilot.mkv"),
+          );
+
+          const episodeCopyB = filesDuringOutage.find((file) =>
+            file.record.relativePath.endsWith("S01E01 - Alternate Title.mkv"),
           );
 
           const episodeB = filesDuringOutage.find((file) =>
@@ -1527,50 +1878,49 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
           );
 
           assert.isDefined(episodeA);
+          assert.isFalse(episodeA.missing);
+          assert.strictEqual(episodeA.record.episode?.title, "Pilot");
+          assert.strictEqual(episodeA.record.episode?.plot, "Provider episode plot.");
           assert.strictEqual(episodeA.record.episode?.ids.tmdb, "1001");
           assert.strictEqual(episodeA.record.episode?.seasonIds.tmdb, "2001");
           assert.deepStrictEqual(
             episodeA.record.episode?.credits.map((credit) => credit.name),
             ["Gus Guest"],
           );
-          assert.isUndefined(episodeB);
 
-          // Once the outage clears, both the returning file and the second root scan cleanly.
+          assert.isDefined(episodeCopyB);
+          assert.isFalse(episodeCopyB.missing);
+          assert.strictEqual(episodeCopyB.record.episode?.title, "Pilot");
+          assert.strictEqual(episodeCopyB.record.episode?.plot, "Provider episode plot.");
+          assert.strictEqual(episodeCopyB.record.episode?.ids.tmdb, "1001");
+          assert.strictEqual(episodeCopyB.record.episode?.seasonIds.tmdb, "2001");
+          assert.deepStrictEqual(
+            episodeCopyB.record.episode?.credits.map((credit) => credit.name),
+            ["Gus Guest"],
+          );
+
+          assert.isDefined(episodeB);
+          assert.isFalse(episodeB.missing);
+          assert.strictEqual(episodeB.record.episode?.title, "Second");
+          assert.strictEqual(episodeB.record.episode?.seasonIds.tmdb, "2001");
+
+          // Once the outage clears, a full scan populates S01E02's provider metadata cleanly.
           seasonOutage = false;
-
-          const recoveredA = yield* outageScanner.scan({
-            libraryId,
-            root: rootA,
-            mode: "incremental",
-          });
 
           const recoveredB = yield* outageScanner.scan({
             libraryId,
             root: rootB,
-            mode: "incremental",
+            mode: "full",
           });
 
-          assert.deepStrictEqual([recoveredA.processed, recoveredA.failed], [1, 0]);
-          assert.deepStrictEqual([recoveredB.processed, recoveredB.failed], [1, 0]);
+          assert.deepStrictEqual([recoveredB.processed, recoveredB.failed], [2, 0]);
 
           const filesAfterRecovery = yield* store.files(libraryId);
-
-          const restoredA = filesAfterRecovery.find((file) =>
-            file.record.relativePath.endsWith("S01E01 - Pilot.mkv"),
-          );
 
           const addedB = filesAfterRecovery.find((file) =>
             file.record.relativePath.endsWith("S01E02 - Second.mkv"),
           );
 
-          assert.isDefined(restoredA);
-          assert.isFalse(restoredA.missing);
-          assert.strictEqual(restoredA.record.episode?.ids.tmdb, "1001");
-          assert.strictEqual(restoredA.record.episode?.seasonIds.tmdb, "2001");
-          assert.deepStrictEqual(
-            restoredA.record.episode?.credits.map((credit) => credit.name),
-            ["Gus Guest"],
-          );
           assert.isDefined(addedB);
           assert.strictEqual(addedB.record.episode?.ids.tmdb, "1002");
           assert.strictEqual(addedB.record.episode?.seasonIds.tmdb, "2001");

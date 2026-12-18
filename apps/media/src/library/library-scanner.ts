@@ -13,6 +13,7 @@ import {
   type PlatformError,
   Schema,
   Stream,
+  Struct,
 } from "effect";
 
 import type { LibraryId } from "@lar-media/contracts/ids";
@@ -328,6 +329,17 @@ const showKeyId = ([showFolder, showTitle, showYear, tvdb, tmdb, imdb]: ShowCach
     tmdb ?? null,
     imdb ?? null,
   ]);
+
+const idsCompatible = ([, , , tvdb, tmdb, imdb]: ShowCacheKey, resolved: ResolvedShow): boolean =>
+  (tvdb === undefined ||
+    resolved.metadata.ids.tvdb === undefined ||
+    resolved.metadata.ids.tvdb === tvdb) &&
+  (tmdb === undefined ||
+    resolved.metadata.ids.tmdb === undefined ||
+    resolved.metadata.ids.tmdb === tmdb) &&
+  (imdb === undefined ||
+    resolved.metadata.ids.imdb === undefined ||
+    resolved.metadata.ids.imdb === imdb);
 
 type DescribeOutcome =
   | {
@@ -715,7 +727,48 @@ export const make = Effect.gen(function* () {
       });
 
       const resolvedShows = new Map<string, ResolvedShow>();
+      const resolvedShowsByIdentity = new Map<string, ResolvedShow>();
       const deferredEpisodes: Array<DeferredEpisode> = [];
+
+      const rememberResolvedShow = (key: ShowCacheKey, resolved: ResolvedShow): void => {
+        resolvedShows.set(showKeyId(key), resolved);
+
+        const [, showTitle, showYear] = key;
+
+        const identities = [
+          titleIdentityKey("show", showTitle, showYear),
+          ...(resolved.outcome.status === "matched"
+            ? [titleIdentityKey("show", resolved.metadata.title, resolved.metadata.year)]
+            : []),
+        ];
+
+        for (const identity of identities) {
+          const existing = resolvedShowsByIdentity.get(identity);
+
+          if (
+            existing === undefined ||
+            (existing.outcome.status !== "matched" && resolved.outcome.status === "matched")
+          ) {
+            resolvedShowsByIdentity.set(identity, resolved);
+          }
+        }
+      };
+
+      const resolveShowForDeferred = (entry: DeferredEpisode): ResolvedShow => {
+        const exact = resolvedShows.get(showKeyId(entry.showKey));
+
+        if (exact !== undefined) return exact;
+
+        const byIdentity = resolvedShowsByIdentity.get(
+          titleIdentityKey("show", entry.name.showTitle, entry.name.showYear),
+        );
+
+        if (byIdentity !== undefined && idsCompatible(entry.showKey, byIdentity)) {
+          return byIdentity;
+        }
+
+        return entry.fallbackShow;
+      };
 
       const showCache = yield* Cache.makeWith(
         (key: ShowCacheKey) =>
@@ -738,7 +791,7 @@ export const make = Effect.gen(function* () {
             });
 
             if (resolved.outcome.status !== "failed") {
-              resolvedShows.set(showKeyId(key), resolved);
+              rememberResolvedShow(key, resolved);
             }
 
             return resolved;
@@ -837,7 +890,17 @@ export const make = Effect.gen(function* () {
           });
 
           if (resolvedEpisode.outcome.status === "failed") {
-            return { status: "preserveExisting" };
+            if (previous.has(relativePath)) {
+              return { status: "preserveExisting" };
+            }
+
+            return {
+              status: "ready",
+              title: show.metadata,
+              episode: Struct.assign(resolvedEpisode.metadata, {
+                preserveExistingMetadata: true,
+              }),
+            };
           }
 
           return { status: "ready", title: show.metadata, episode: resolvedEpisode.metadata };
@@ -1085,7 +1148,7 @@ export const make = Effect.gen(function* () {
       if (deferredEpisodes.length > 0) {
         const resolveDeferredEpisode = (entry: DeferredEpisode) =>
           Effect.gen(function* () {
-            const show = resolvedShows.get(showKeyId(entry.showKey)) ?? entry.fallbackShow;
+            const show = resolveShowForDeferred(entry);
 
             const described = yield* describeEpisodeWithShow(
               entry.file.relativePath,

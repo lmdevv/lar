@@ -125,6 +125,28 @@ const convexHostLookup = async (hostname: string) => {
   return [];
 };
 
+const throwingConvexLookup = async (hostname: string) => {
+  if (hostname === "unresolvable-convex.invalid") {
+    throw Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" });
+  }
+
+  if (hostname === "target-alias.internal") {
+    return [{ address: "10.0.0.5", family: 4 }] as const;
+  }
+
+  return [];
+};
+
+const emptyConvexLookup = async (hostname: string) => {
+  if (hostname === "unresolvable-convex.invalid") return [];
+
+  if (hostname === "target-alias.internal") {
+    return [{ address: "10.0.0.5", family: 4 }] as const;
+  }
+
+  return [];
+};
+
 const refusedKey = (server: RecordedServer) =>
   refusal("jellyfin", server.url, token(FIXTURE_API_KEY));
 
@@ -650,6 +672,63 @@ layer(Layer.empty, { excludeTestServices: true })("Migration target URL validati
 
       assert.instanceOf(emptyError, SourceUnreachable);
     }),
+  );
+
+  it.effect(
+    "fails closed with SourceRequestDenied on the same port when a configured Convex hostname lookup fails or returns empty",
+    () =>
+      Effect.gen(function* () {
+        const previousConvexUrl = process.env["CONVEX_URL"];
+        const previousSiteUrl = process.env["CONVEX_SITE_URL"];
+
+        try {
+          process.env["CONVEX_URL"] = "http://unresolvable-convex.invalid:3210";
+          delete process.env["CONVEX_SITE_URL"];
+
+          for (const lookup of [throwingConvexLookup, emptyConvexLookup] as const) {
+            const deniedLiteralIp = yield* openSource("jellyfin", {
+              url: "http://10.0.0.5:3210",
+              credentials: token(FIXTURE_API_KEY),
+            }).pipe(Effect.provideService(SourceHostLookup, lookup), Effect.flip);
+
+            assert.instanceOf(deniedLiteralIp, SourceRequestDenied);
+
+            const deniedMappedIp = yield* validateSourceUrl(
+              "plex",
+              "http://[::ffff:10.0.0.5]:3210",
+            ).pipe(Effect.provideService(SourceHostLookup, lookup), Effect.flip);
+
+            assert.instanceOf(deniedMappedIp, SourceRequestDenied);
+
+            const deniedAlias = yield* openSource("jellyfin", {
+              url: "http://target-alias.internal:3210",
+              credentials: token(FIXTURE_API_KEY),
+            }).pipe(Effect.provideService(SourceHostLookup, lookup), Effect.flip);
+
+            assert.instanceOf(deniedAlias, SourceRequestDenied);
+
+            const allowedLiteralIp = yield* validateSourceUrl(
+              "jellyfin",
+              "http://10.0.0.5:8096",
+            ).pipe(Effect.provideService(SourceHostLookup, lookup));
+
+            assert.strictEqual(allowedLiteralIp.host, "10.0.0.5:8096");
+
+            const allowedAlias = yield* validateSourceUrl(
+              "plex",
+              "http://target-alias.internal:32400",
+            ).pipe(Effect.provideService(SourceHostLookup, lookup));
+
+            assert.strictEqual(allowedAlias.host, "target-alias.internal:32400");
+          }
+        } finally {
+          if (previousConvexUrl === undefined) delete process.env["CONVEX_URL"];
+          else process.env["CONVEX_URL"] = previousConvexUrl;
+
+          if (previousSiteUrl === undefined) delete process.env["CONVEX_SITE_URL"];
+          else process.env["CONVEX_SITE_URL"] = previousSiteUrl;
+        }
+      }),
   );
 
   it.effect("rejects a metadata IP returned at connect-time DNS lookup (DNS rebinding)", () =>

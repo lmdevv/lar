@@ -521,19 +521,19 @@ const isBlockedConvexTargetResolved = async (
   if (convexHostnames.length === 0) return false;
 
   const resolvedLists = await Promise.all(
-    convexHostnames.map(async (convexHostname): Promise<ReadonlyArray<string>> => {
+    convexHostnames.map(async (convexHostname): Promise<ReadonlyArray<string> | null> => {
       try {
         const records = await resolveHost(convexHostname);
 
-        return records.map((record) => canonicalHost(record.address));
+        return records.length === 0 ? null : records.map((record) => canonicalHost(record.address));
       } catch {
-        return [];
+        return null;
       }
     }),
   );
 
   for (const convexIps of resolvedLists) {
-    if (convexIps.length === 0) continue;
+    if (convexIps === null) return true;
 
     if (targetIsLoopback && convexIps.some(isLoopbackHost)) return true;
 
