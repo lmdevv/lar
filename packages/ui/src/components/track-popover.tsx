@@ -109,10 +109,10 @@ function TrackColumn({
 
   return (
     <div className="flex min-w-50 flex-1 flex-col gap-0.5 pt-5">
-      <div className="relative flex shrink-0 items-center px-5 pb-1.5">
+      <div className="relative flex shrink-0 items-center pb-1.5">
         <span
           id={labelId}
-          className="font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
+          className="flex-1 px-5 font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
         >
           {label}
         </span>
