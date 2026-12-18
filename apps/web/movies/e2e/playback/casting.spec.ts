@@ -85,6 +85,13 @@ const SRT = `1
 The pier lights come on one by one.
 `;
 
+const ASS = `[Script Info]
+ScriptType: v4.00+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:02:00.00,Default,,0,0,0,,{\\pos(80,120)}Salt Road
+`;
+
 /**
  * Preloaded into the media server (`node --import`), it moves that process's wall clock by the
  * milliseconds written in `E2E_CLOCK_FILE`, read again every 50 ms: Effect's clock reads
@@ -280,6 +287,8 @@ test.beforeAll(async ({ browser }) => {
         { codec: "aac", language: "fra" },
       ],
     }),
+    writeText(join(folder(REMUX), `${REMUX} (2022).en.srt`), SRT),
+    writeText(join(folder(REMUX), `${REMUX} (2022).es.ass`), ASS),
     encodeClip(join(folder(HEVC), `${HEVC} (2022).mkv`), {
       seconds: 30,
       video: "hevc",
@@ -864,10 +873,10 @@ test("audio changes in quick succession leave the TV on the stream the media ser
   await revealControls(page);
   await page.getByRole("button", { name: TRACKS }).click();
 
-  const panel = page.getByRole("dialog", { name: TRACKS });
+  const audio = page.getByRole("radiogroup", { name: "Audio" });
 
-  await panel.getByRole("radio", { name: "French" }).click();
-  await panel.getByRole("radio", { name: "English" }).click();
+  await audio.getByRole("radio", { name: "French" }).click();
+  await audio.getByRole("radio", { name: "English" }).click();
   await page.keyboard.press("Escape");
 
   // Both changes reach the TV in order, and the stream it ends on is still served.
@@ -877,6 +886,61 @@ test("audio changes in quick succession leave the TV on the stream the media ser
   await page.unroute(`**${MEDIA_ROUTES.negotiate}`);
   await castFake(page, "refetch");
   expect((await receiver(page)).fetches.slice(-2).map(({ status }) => status)).toEqual([200, 200]);
+  await castFake(page, "disconnect");
+});
+
+test("a Chromecast shows a preselected or newly chosen authored subtitle only in the video", async () => {
+  await page.goto(moviesPath(`/watch/${titleId(REMUX)}?start=0`));
+  await expectPlayingPast(page, 1);
+  await castFake(page, "devicesAppear");
+
+  const choose = async (name: string) => {
+    await revealControls(page);
+    await page.getByRole("button", { name: TRACKS }).click();
+    const panel = page.getByRole("dialog", { name: TRACKS });
+    await panel.getByRole("radiogroup", { name: "Subtitles" }).getByRole("radio", { name }).click();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+  };
+
+  const negotiation = () =>
+    page.waitForResponse(
+      (response) => response.url().endsWith(MEDIA_ROUTES.negotiate) && response.ok(),
+      { timeout: 15_000 },
+    );
+
+  const [local] = await Promise.all([negotiation(), choose("Spanish")]);
+  const stream = negotiateAnswer(await local.json());
+  const styled = stream.subtitles.find((track) => track.codec === "ass");
+  expect(styled?.url).toBeDefined();
+  expect(stream.burnedInSubtitle).toBe(styled?.id);
+  await expectPlayingPast(page, 2);
+
+  const expectLoad = async (name: string, change: () => Promise<void>) => {
+    const before = await receiver(page);
+    const [next] = await Promise.all([negotiation(), change()]);
+    const answer = negotiateAnswer(await next.json());
+
+    expect(answer.burnedInSubtitle).toBe(name === "Spanish" ? styled?.id : undefined);
+    await expect
+      .poll(
+        async () =>
+          (await receiver(page)).fetches.slice(before.fetches.length).map((fetch) => fetch.status),
+        { timeout: 15_000 },
+      )
+      .toEqual([200, 200]);
+    const seen = await receiver(page);
+    const load = seen.loads.at(-1);
+    expect(seen.loads).toHaveLength(before.loads.length + 1);
+    expect(load?.tracks.map((track) => track.name)).toEqual(["English"]);
+    expect(load?.activeTrackIds).toEqual(name === "English" ? [load?.tracks[0]?.trackId] : []);
+    expect(seen.trackChanges).toEqual([]);
+  };
+
+  await expectLoad("Spanish", () => castToTv(page));
+  await expectLoad("English", () => choose("English"));
+  await expectLoad("Spanish", () => choose("Spanish"));
+  await expectLoad("Off", () => choose("Off"));
   await castFake(page, "disconnect");
 });
 

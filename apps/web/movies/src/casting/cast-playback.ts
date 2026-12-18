@@ -391,25 +391,25 @@ export class CastPlayback {
   }
 
   /**
-   * Follows the page's subtitle, audio, and quality choices; a picture subtitle or a quality needs
-   * a new stream, as audio does.
+   * A replacement stream carries its own subtitle choice. Editing the outgoing stream could
+   * briefly show a text track over a burned-in subtitle.
    */
   readonly #onSnapshot = (): void => {
     const { subtitleId, audioStreamIndex } = this.#controller.getSnapshot();
 
     if (this.#stopped) return;
 
-    if (subtitleId !== this.#subtitleId) {
-      this.#subtitleId = subtitleId;
-      this.#showSubtitle(subtitleId);
-    }
-
+    const subtitleChanged = subtitleId !== this.#subtitleId;
     const choices = choicesKey(this.#controller);
+
+    this.#subtitleId = subtitleId;
 
     if (audioStreamIndex !== this.#audioStreamIndex || choices !== this.#choices) {
       this.#audioStreamIndex = audioStreamIndex;
       this.#choices = choices;
       void this.#reload();
+    } else if (subtitleChanged) {
+      this.#showSubtitle(subtitleId);
     }
   };
 

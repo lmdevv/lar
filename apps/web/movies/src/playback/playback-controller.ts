@@ -1548,13 +1548,14 @@ export class PlaybackController {
     this.#initialSubtitleApplied = true;
 
     if (id !== null && burnIn === null && id !== this.#delay?.trackId) this.#delay = null;
-    this.#update({ subtitleId: id });
 
-    if (burnIn === this.#burnIn) return;
+    if (burnIn === this.#burnIn) return this.#update({ subtitleId: id });
 
     this.#changeChoices(
       () => {
+        // Cast reads the stream choices synchronously when the subtitle changes.
         this.#burnIn = burnIn;
+        this.#update({ subtitleId: id });
       },
       previous,
       target,
