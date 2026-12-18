@@ -55,6 +55,22 @@ const LANGUAGE_ALIASES: ReadonlyMap<string, string> = new Map([
   ["zho", "zh"],
 ]);
 
+const normalizedLanguageTag = (tag: string | null | undefined): string | null => {
+  if (tag === null || tag === undefined) return null;
+
+  const normalized = tag.trim().toLowerCase().replaceAll("_", "-");
+
+  if (normalized === "" || normalized === "und" || normalized.startsWith("und-")) return null;
+
+  return normalized;
+};
+
+const isExactLanguage = (tag: string | null | undefined, code: string): boolean => {
+  const target = normalizedLanguageTag(code);
+
+  return target !== null && normalizedLanguageTag(tag) === target;
+};
+
 const baseLanguageCode = (tag: string | null | undefined): string | null => {
   if (tag === null || tag === undefined) return null;
 
@@ -85,6 +101,22 @@ export const isLanguage = (tag: string | null | undefined, code: string): boolea
   return target !== null && baseLanguageCode(tag) === target;
 };
 
+/**
+ * Filters `tracks` to those matching `language`, preferring exact normalized language tags
+ * (case-insensitive, e.g. `zh-HK` over `zh-CN`, `zh-Hant` over `zh-Hans`) and falling back to
+ * canonical base-language matching (`en` and `eng`, `zh` and `zho`).
+ */
+export const matchingLanguageTracks = <T extends { readonly language?: string | null | undefined }>(
+  tracks: ReadonlyArray<T>,
+  language: string,
+): ReadonlyArray<T> => {
+  const exact = tracks.filter((track) => isExactLanguage(track.language, language));
+
+  if (exact.length > 0) return exact;
+
+  return tracks.filter((track) => isLanguage(track.language, language));
+};
+
 const DESCRIPTION = /audio description|descriptive/iu;
 
 const DESCRIPTION_ABBREVIATION = /\bAD\b/u;
@@ -100,8 +132,8 @@ const best = <A>(items: ReadonlyArray<A>, score: (item: A) => number): A | null 
 
 /**
  * Picks the preferred audio stream index for `audioLanguage` among a file's audio tracks, or null
- * to keep the stream's default. Prefers plain dialogue tracks over audio description, and default
- * tracks among ties.
+ * to keep the stream's default. Prefers exact tag matches over canonical base-language fallbacks,
+ * plain dialogue tracks over audio description, and default tracks among ties.
  */
 export const preferredAudioStreamIndex = (
   audioLanguage: string | null,
@@ -109,7 +141,7 @@ export const preferredAudioStreamIndex = (
 ): number | null => {
   if (audioLanguage === null) return null;
 
-  const choices = audio.filter((track) => isLanguage(track.language, audioLanguage));
+  const choices = matchingLanguageTracks(audio, audioLanguage);
 
   const picked = best(
     choices,
@@ -126,8 +158,9 @@ export type PreferredSubtitle = Pick<NegotiatedSubtitle, "id" | "kind">;
 
 /**
  * Picks the preferred subtitle track for `subtitleLanguage` among a stream's selectable subtitles,
- * or null when subtitles are off or no matching track exists. Ignores forced tracks, prefers non-SDH
- * over SDH, and prefers text tracks over bitmap tracks that require burn-in.
+ * or null when subtitles are off or no matching track exists. Ignores forced tracks, prefers exact
+ * tag matches over canonical base-language fallbacks, non-SDH over SDH, and text tracks over bitmap
+ * tracks that require burn-in.
  */
 export const preferredSubtitleTrack = (
   subtitleLanguage: string | null,
@@ -137,12 +170,11 @@ export const preferredSubtitleTrack = (
 ): PreferredSubtitle | null => {
   if (subtitleLanguage === null) return null;
 
-  const choices = subtitles.filter(
-    (track) =>
-      !track.forced &&
-      (track.kind === "bitmap" || track.url !== undefined) &&
-      isLanguage(track.language, subtitleLanguage),
+  const selectable = subtitles.filter(
+    (track) => !track.forced && (track.kind === "bitmap" || track.url !== undefined),
   );
+
+  const choices = matchingLanguageTracks(selectable, subtitleLanguage);
 
   const picked = best(
     choices,

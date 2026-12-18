@@ -61,6 +61,25 @@ describe("preferredAudioStreamIndex", () => {
 
     expect(preferredAudioStreamIndex("en", tracks)).toBe(1);
   });
+
+  it("prefers exact normalized language tags before canonical base-language fallback", () => {
+    const chineseTracks = [
+      { index: 1, language: "zh-CN", title: null, default: true },
+      { index: 2, language: "zh-HK", title: null, default: false },
+    ];
+
+    expect(preferredAudioStreamIndex("zh-HK", chineseTracks)).toBe(2);
+    expect(preferredAudioStreamIndex("zh_hk", chineseTracks)).toBe(2);
+    expect(preferredAudioStreamIndex("zh-CN", chineseTracks)).toBe(1);
+
+    const englishFallback = [{ index: 3, language: "eng", title: null, default: false }];
+
+    expect(preferredAudioStreamIndex("en", englishFallback)).toBe(3);
+
+    const chineseFallback = [{ index: 4, language: "zho", title: null, default: false }];
+
+    expect(preferredAudioStreamIndex("zh", chineseFallback)).toBe(4);
+  });
 });
 
 describe("preferredSubtitleTrack", () => {
@@ -79,5 +98,58 @@ describe("preferredSubtitleTrack", () => {
     const sdhOnly = subtitles.filter((track) => track.id === "e5" || track.id === "e6");
 
     expect(preferredSubtitleTrack("en", sdhOnly)).toStrictEqual({ id: "e6", kind: "text" });
+  });
+
+  it("prefers exact normalized language tags before canonical base-language fallback", () => {
+    const chineseSubtitles = [
+      {
+        id: "s-hans",
+        language: "zh-Hans",
+        forced: false,
+        hearingImpaired: false,
+        kind: "text",
+        url: "/s-hans.vtt",
+      },
+      {
+        id: "s-hant",
+        language: "zh-Hant",
+        forced: false,
+        hearingImpaired: false,
+        kind: "text",
+        url: "/s-hant.vtt",
+      },
+    ] as const;
+
+    expect(preferredSubtitleTrack("zh-Hant", chineseSubtitles)).toStrictEqual({
+      id: "s-hant",
+      kind: "text",
+    });
+    expect(preferredSubtitleTrack("zh-hant", chineseSubtitles)).toStrictEqual({
+      id: "s-hant",
+      kind: "text",
+    });
+    expect(preferredSubtitleTrack("zh-Hans", chineseSubtitles)).toStrictEqual({
+      id: "s-hans",
+      kind: "text",
+    });
+
+    // Forced exact matches are ignored so selectable base-language fallbacks still work.
+    const forcedExact = [
+      {
+        id: "s-hant-forced",
+        language: "zh-Hant",
+        forced: true,
+        hearingImpaired: false,
+        kind: "text",
+        url: "/s-hant-forced.vtt",
+      },
+      chineseSubtitles[0],
+    ] as const;
+
+    expect(preferredSubtitleTrack("zh-Hant", forcedExact)).toStrictEqual({
+      id: "s-hans",
+      kind: "text",
+    });
+    expect(preferredSubtitleTrack("en", subtitles)).toStrictEqual({ id: "e8", kind: "text" });
   });
 });

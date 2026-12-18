@@ -34,7 +34,11 @@ import type { AttachedStream, Observe, StreamAttacher, StreamFailure } from "./s
 import { describeFailure } from "./stream-attachment";
 import { startArgs, startPlay } from "./play-session";
 import type { CoreStart, PlayCommands, StartedPlay } from "./play-session";
-import { isLanguage, preferredAudioStreamIndex, preferredSubtitleTrack } from "./preferred-tracks";
+import {
+  matchingLanguageTracks,
+  preferredAudioStreamIndex,
+  preferredSubtitleTrack,
+} from "./preferred-tracks";
 import type { PreferredSubtitle, TrackPreferences } from "./preferred-tracks";
 import { runSdk } from "./sdk-calls";
 import { NORMAL_SPEED, clampPlaybackSpeed } from "./speed";
@@ -192,6 +196,11 @@ interface CarriedLanguages {
 interface PlayIntent {
   readonly play: boolean;
   readonly intents: number;
+}
+
+interface RenegotiateTarget {
+  readonly positionMs?: number;
+  readonly play?: PlayIntent;
 }
 
 interface VersionSwitch {
@@ -573,6 +582,7 @@ export class PlaybackController {
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
     const subtitleSelectionRevision = this.#subtitleSelectionRevision;
+    const seeks = this.player.seekCount();
     const chosen = this.#chosen();
 
     const negotiating = { ticket, sinceMs: performance.now() };
@@ -632,21 +642,26 @@ export class PlaybackController {
     this.#startReporting(play);
     await this.#load(playback, autoplay, chosen);
 
+    const initialTarget: RenegotiateTarget = {
+      positionMs: seeks === this.player.seekCount() ? positionMs : this.positionMs(),
+      play: autoplay,
+    };
+
     if (
       initialSubtitle?.kind === "bitmap" &&
       subtitleSelectionRevision === this.#subtitleSelectionRevision &&
       this.#stillPlaying(ticket, playback) &&
       this.#snapshot.subtitleId === null
     ) {
-      this.#applySubtitle(initialSubtitle.id);
+      this.#applySubtitle(initialSubtitle.id, initialTarget);
 
       return;
     }
 
-    this.#catchUpOnChoices(version, ticket);
+    this.#catchUpOnChoices(version, ticket, initialTarget);
   }
 
-  #catchUpOnChoices(version: number, ticket: number): void {
+  #catchUpOnChoices(version: number, ticket: number, target: RenegotiateTarget = {}): void {
     const playback = this.#playback;
 
     if (
@@ -658,7 +673,12 @@ export class PlaybackController {
       return;
     }
 
-    void this.#renegotiate(playback, this.positionMs(), this.#snapshot.audioStreamIndex);
+    void this.#renegotiate(
+      playback,
+      target.positionMs ?? this.positionMs(),
+      this.#snapshot.audioStreamIndex,
+      target.play !== undefined ? { play: target.play } : {},
+    );
   }
 
   /** The playback position, or where the stream being attached starts. */
@@ -1165,15 +1185,14 @@ export class PlaybackController {
 
     const subtitleLanguage = carried.subtitle;
 
+    const textTracks = stream.subtitles.filter(
+      (candidate) => candidate.kind === "text" && candidate.url !== undefined,
+    );
+
     const track =
       subtitleLanguage === null
         ? undefined
-        : stream.subtitles.find(
-            (candidate) =>
-              candidate.kind === "text" &&
-              candidate.url !== undefined &&
-              isLanguage(candidate.language, subtitleLanguage),
-          );
+        : matchingLanguageTracks(textTracks, subtitleLanguage)[0];
 
     if (this.#delay !== null && this.#delay.fileId !== this.#fileId) this.#delay = null;
     this.#update({ subtitleId: track?.id ?? null });
@@ -1439,7 +1458,7 @@ export class PlaybackController {
     this.#applySubtitle(id);
   }
 
-  #applySubtitle(id: string | null): void {
+  #applySubtitle(id: string | null, target: RenegotiateTarget = {}): void {
     const burnIn = this.#bitmapTrack(id);
     const previous = this.#snapshot.subtitleId;
 
@@ -1450,9 +1469,13 @@ export class PlaybackController {
 
     if (burnIn === this.#burnIn) return;
 
-    this.#changeChoices(() => {
-      this.#burnIn = burnIn;
-    }, previous);
+    this.#changeChoices(
+      () => {
+        this.#burnIn = burnIn;
+      },
+      previous,
+      target,
+    );
   }
 
   /**
@@ -1505,7 +1528,11 @@ export class PlaybackController {
     if (this.#element.playbackRate !== rate) this.player.setPlaybackRate(rate);
   }
 
-  #changeChoices(apply: () => void, subtitleBefore: string | null): void {
+  #changeChoices(
+    apply: () => void,
+    subtitleBefore: string | null,
+    target: RenegotiateTarget = {},
+  ): void {
     apply();
     this.#choicesVersion += 1;
 
@@ -1513,9 +1540,14 @@ export class PlaybackController {
 
     if (playback === null) return;
 
-    void this.#renegotiate(playback, this.positionMs(), this.#snapshot.audioStreamIndex, {
-      revert: () => this.#revertToLoaded(subtitleBefore),
-    });
+    const revert = (): void => this.#revertToLoaded(subtitleBefore);
+
+    void this.#renegotiate(
+      playback,
+      target.positionMs ?? this.positionMs(),
+      this.#snapshot.audioStreamIndex,
+      target.play === undefined ? { revert } : { play: target.play, revert },
+    );
   }
 
   #revertToLoaded(subtitleBefore: string | null): void {
