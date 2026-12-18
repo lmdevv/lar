@@ -1503,6 +1503,344 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
     );
 
     it.effect(
+      "does not merge a deferred show whose tvshow.nfo TMDB ID conflicts with a same-named resolved show",
+      () =>
+        Effect.gen(function* () {
+          const { library, copy } = yield* FixtureWorkspace.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const target = yield* copy;
+          const showRoot = path.join(target.root, "nfo-id-conflict");
+          const showDirA = path.join(showRoot, "Archive", "Fixture Show (2021)");
+          const seasonDirA = path.join(showDirA, "Season 01");
+          const seasonDirB = path.join(showRoot, "Fixture Show (2021)", "Season 01");
+
+          yield* fs.makeDirectory(seasonDirA, { recursive: true });
+          yield* fs.makeDirectory(seasonDirB, { recursive: true });
+
+          yield* fs.writeFileString(
+            path.join(showDirA, "tvshow.nfo"),
+            '<tvshow><uniqueid type="tmdb">11111</uniqueid></tvshow>\n',
+          );
+          yield* copyBytes(
+            path.join(target.movies, library.messyMovie),
+            path.join(seasonDirA, "Fixture Show - S01E01.mkv"),
+          );
+          yield* copyBytes(
+            path.join(target.movies, library.messyMovie),
+            path.join(seasonDirB, "Fixture Show - S01E01.mkv"),
+          );
+
+          const plugin = MetadataPlugin.Service.of({
+            manifest: {
+              id: "tmdb",
+              name: "TMDB",
+              version: "1.0.0",
+              role: "metadata",
+              permissions: { hosts: ["api.themoviedb.org"], paths: [] },
+            },
+            availability: Effect.succeed({ _tag: "Available" }),
+            search: () =>
+              Effect.succeed([
+                {
+                  kind: "show",
+                  providerId: "99999",
+                  title: "Fixture Show",
+                  year: 2021,
+                },
+              ]),
+            findByExternalId: () => Effect.undefined,
+            titleDetails: (_kind, providerId) =>
+              providerId === "11111"
+                ? Effect.fail(
+                    new MetadataPlugin.MetadataRequestFailed({
+                      provider: "tmdb",
+                      operation: "tvDetails",
+                      status: 503,
+                      detail: "unexpected status",
+                    }),
+                  )
+                : Effect.succeed({
+                    provider: "tmdb",
+                    kind: "show",
+                    providerId,
+                    ids: { tmdb: providerId, imdb: "tt9999999", tvdb: undefined },
+                    title: "Fixture Show",
+                    year: 2021,
+                    genres: [],
+                    studios: [],
+                    countries: [],
+                    tags: [],
+                    recommendations: [],
+                    credits: [],
+                    images: {},
+                  }),
+            seasonDetails: (_showId, season) =>
+              Effect.succeed({
+                provider: "tmdb",
+                season,
+                ids: { tmdb: "2001", imdb: undefined, tvdb: undefined },
+                images: {},
+                episodes: [
+                  {
+                    season: 1,
+                    episode: 1,
+                    ids: { tmdb: "1001", imdb: undefined, tvdb: undefined },
+                    title: "Pilot",
+                    credits: [],
+                    images: {},
+                  },
+                ],
+              }),
+            episodeDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "episodeDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+            collectionDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "collectionDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+            personDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "personDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+          });
+
+          const config = testConfigLayer({ LIBRARY_ROOTS: target.root });
+          const memory = yield* Layer.build(MemoryLibrary.layer);
+          const store = Context.get(memory, MemoryLibrary.Service);
+          const sink = Context.get(memory, LibrarySink.Service);
+
+          const built = yield* Layer.build(
+            LibraryScanner.layer.pipe(
+              Layer.provide(Layer.succeed(LibrarySink.Service, sink)),
+              Layer.provide(MetadataResolver.layer),
+              Layer.provide(Layer.succeed(MetadataPlugin.Service, plugin)),
+              Layer.provide(
+                Layer.succeed(
+                  Omdb.Service,
+                  Omdb.Service.of({ available: false, ratings: () => Effect.succeed({}) }),
+                ),
+              ),
+              Layer.provide(MediaTools.layer),
+              Layer.provide(config),
+            ),
+          );
+
+          const scanner = Context.get(built, LibraryScanner.Service);
+          const libraryId = LibraryId.make("nfo-id-conflict");
+
+          const summary = yield* scanner.scan({
+            libraryId,
+            root: showRoot,
+            mode: "incremental",
+          });
+
+          assert.deepStrictEqual([summary.processed, summary.failed], [2, 0]);
+
+          const files = yield* store.files(libraryId);
+
+          assert.strictEqual(files.length, 2);
+
+          const nfoShow = files.find((file) => file.record.relativePath.startsWith("Archive/"));
+
+          const resolvedShow = files.find(
+            (file) => !file.record.relativePath.startsWith("Archive/"),
+          );
+
+          assert.isDefined(nfoShow?.record.title);
+          assert.isDefined(resolvedShow?.record.title);
+          assert.strictEqual(nfoShow.record.title.ids.tmdb, "11111");
+          assert.strictEqual(matchKeyOf(nfoShow.record.title), "show:tmdb:11111");
+          assert.strictEqual(resolvedShow.record.title.ids.tmdb, "99999");
+          assert.strictEqual(matchKeyOf(resolvedShow.record.title), "show:tmdb:99999");
+          assert.notStrictEqual(
+            matchKeyOf(nfoShow.record.title),
+            matchKeyOf(resolvedShow.record.title),
+          );
+        }),
+    );
+
+    it.effect(
+      "does not merge distinct non-Latin shows when one lookup fails with 503 and another succeeds",
+      () =>
+        Effect.gen(function* () {
+          const { library, copy } = yield* FixtureWorkspace.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const target = yield* copy;
+          const showRoot = path.join(target.root, "non-latin-reconcile");
+          const aibouSeasonDir = path.join(showRoot, "相棒", "Season 01");
+          const aotSeasonDir = path.join(showRoot, "進撃の巨人", "Season 01");
+
+          yield* fs.makeDirectory(aibouSeasonDir, { recursive: true });
+          yield* fs.makeDirectory(aotSeasonDir, { recursive: true });
+
+          yield* copyBytes(
+            path.join(target.movies, library.messyMovie),
+            path.join(aibouSeasonDir, "相棒 - S01E01.mkv"),
+          );
+          yield* copyBytes(
+            path.join(target.movies, library.messyMovie),
+            path.join(aotSeasonDir, "進撃の巨人 - S01E01.mkv"),
+          );
+
+          const plugin = MetadataPlugin.Service.of({
+            manifest: {
+              id: "tmdb",
+              name: "TMDB",
+              version: "1.0.0",
+              role: "metadata",
+              permissions: { hosts: ["api.themoviedb.org"], paths: [] },
+            },
+            availability: Effect.succeed({ _tag: "Available" }),
+            search: (query) =>
+              query.title === "相棒"
+                ? Effect.fail(
+                    new MetadataPlugin.MetadataRequestFailed({
+                      provider: "tmdb",
+                      operation: "searchTv",
+                      status: 503,
+                      detail: "unexpected status",
+                    }),
+                  )
+                : Effect.succeed([
+                    {
+                      kind: "show",
+                      providerId: "1429",
+                      title: "進撃の巨人",
+                      year: 2013,
+                    },
+                  ]),
+            findByExternalId: () => Effect.undefined,
+            titleDetails: (_kind, providerId) =>
+              Effect.succeed({
+                provider: "tmdb",
+                kind: "show",
+                providerId,
+                ids: { tmdb: providerId, imdb: "tt2560140", tvdb: undefined },
+                title: "進撃の巨人",
+                year: 2013,
+                genres: [],
+                studios: [],
+                countries: [],
+                tags: [],
+                recommendations: [],
+                credits: [],
+                images: {},
+              }),
+            seasonDetails: (_showId, season) =>
+              Effect.succeed({
+                provider: "tmdb",
+                season,
+                ids: { tmdb: "3001", imdb: undefined, tvdb: undefined },
+                images: {},
+                episodes: [
+                  {
+                    season: 1,
+                    episode: 1,
+                    ids: { tmdb: "4001", imdb: undefined, tvdb: undefined },
+                    title: "二千年後の君へ",
+                    credits: [],
+                    images: {},
+                  },
+                ],
+              }),
+            episodeDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "episodeDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+            collectionDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "collectionDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+            personDetails: () =>
+              Effect.fail(
+                new MetadataPlugin.MetadataRequestFailed({
+                  provider: "tmdb",
+                  operation: "personDetails",
+                  status: 404,
+                  detail: "unexpected status",
+                }),
+              ),
+          });
+
+          const config = testConfigLayer({ LIBRARY_ROOTS: target.root });
+          const memory = yield* Layer.build(MemoryLibrary.layer);
+          const store = Context.get(memory, MemoryLibrary.Service);
+          const sink = Context.get(memory, LibrarySink.Service);
+
+          const built = yield* Layer.build(
+            LibraryScanner.layer.pipe(
+              Layer.provide(Layer.succeed(LibrarySink.Service, sink)),
+              Layer.provide(MetadataResolver.layer),
+              Layer.provide(Layer.succeed(MetadataPlugin.Service, plugin)),
+              Layer.provide(
+                Layer.succeed(
+                  Omdb.Service,
+                  Omdb.Service.of({ available: false, ratings: () => Effect.succeed({}) }),
+                ),
+              ),
+              Layer.provide(MediaTools.layer),
+              Layer.provide(config),
+            ),
+          );
+
+          const scanner = Context.get(built, LibraryScanner.Service);
+          const libraryId = LibraryId.make("non-latin-reconcile");
+
+          const summary = yield* scanner.scan({
+            libraryId,
+            root: showRoot,
+            mode: "incremental",
+          });
+
+          assert.deepStrictEqual([summary.processed, summary.failed], [2, 0]);
+
+          const files = yield* store.files(libraryId);
+
+          assert.strictEqual(files.length, 2);
+
+          const aibou = files.find((file) => file.record.relativePath.startsWith("相棒/"));
+          const aot = files.find((file) => file.record.relativePath.startsWith("進撃の巨人/"));
+
+          assert.isDefined(aibou?.record.title);
+          assert.isDefined(aot?.record.title);
+          assert.strictEqual(aibou.record.title.title, "相棒");
+          assert.isUndefined(aibou.record.title.ids.tmdb);
+          assert.strictEqual(aot.record.title.title, "進撃の巨人");
+          assert.strictEqual(aot.record.title.ids.tmdb, "1429");
+          assert.strictEqual(matchKeyOf(aot.record.title), "show:tmdb:1429");
+          assert.notStrictEqual(matchKeyOf(aibou.record.title), matchKeyOf(aot.record.title));
+        }),
+    );
+
+    it.effect(
       "indexes brand-new episodes with local fallback metadata when season details fail with 503",
       () =>
         Effect.gen(function* () {

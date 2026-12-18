@@ -42,7 +42,7 @@ type MovieName = Extract<MediaName, { readonly _tag: "Movie" }>;
 
 type EpisodeName = Extract<MediaName, { readonly _tag: "Episode" }>;
 
-import { type LocalMetadata, type NfoKind, parseNfo } from "./nfo.ts";
+import { type ExternalIds, type LocalMetadata, type NfoKind, parseNfo } from "./nfo.ts";
 import { ScanActivity } from "./scan-activity.ts";
 import { sidecarSubtitles } from "./sidecar-subtitles.ts";
 
@@ -207,9 +207,10 @@ const normaliseTitleIdentity = (title: string): string =>
   title
     .normalize("NFKD")
     .replaceAll(/[\u0300-\u036f]/gu, "")
+    .normalize("NFKC")
     .toLowerCase()
     .replaceAll("&", "and")
-    .replaceAll(/[^a-z0-9]+/gu, " ")
+    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .replace(/^(?:the|a|an) /u, "");
 
@@ -217,8 +218,13 @@ const titleIdentityKey = (
   kind: "movie" | "show",
   title: string,
   year: number | undefined,
-): string =>
-  `${kind}\u0000${normaliseTitleIdentity(title)}\u0000${year === undefined ? "" : String(year)}`;
+): string | null => {
+  const normalized = normaliseTitleIdentity(title);
+
+  return normalized === ""
+    ? null
+    : `${kind}\u0000${normalized}\u0000${year === undefined ? "" : String(year)}`;
+};
 
 interface WalkResult {
   readonly folders: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -330,16 +336,13 @@ const showKeyId = ([showFolder, showTitle, showYear, tvdb, tmdb, imdb]: ShowCach
     imdb ?? null,
   ]);
 
-const idsCompatible = ([, , , tvdb, tmdb, imdb]: ShowCacheKey, resolved: ResolvedShow): boolean =>
-  (tvdb === undefined ||
-    resolved.metadata.ids.tvdb === undefined ||
-    resolved.metadata.ids.tvdb === tvdb) &&
-  (tmdb === undefined ||
-    resolved.metadata.ids.tmdb === undefined ||
-    resolved.metadata.ids.tmdb === tmdb) &&
-  (imdb === undefined ||
-    resolved.metadata.ids.imdb === undefined ||
-    resolved.metadata.ids.imdb === imdb);
+const sameExternalIds = (left: ExternalIds, right: ExternalIds): boolean =>
+  left.tvdb === right.tvdb && left.tmdb === right.tmdb && left.imdb === right.imdb;
+
+const idsCompatible = (left: ExternalIds, right: ExternalIds): boolean =>
+  (left.tvdb === undefined || right.tvdb === undefined || left.tvdb === right.tvdb) &&
+  (left.tmdb === undefined || right.tmdb === undefined || left.tmdb === right.tmdb) &&
+  (left.imdb === undefined || right.imdb === undefined || left.imdb === right.imdb);
 
 type DescribeOutcome =
   | {
@@ -521,9 +524,13 @@ export const make = Effect.gen(function* () {
         const parsed = parseMediaPath(relativePath);
 
         if (MediaName.guards.Movie(parsed)) {
-          previousTitles.add(titleIdentityKey("movie", parsed.title, parsed.year));
+          const identity = titleIdentityKey("movie", parsed.title, parsed.year);
+
+          if (identity !== null) previousTitles.add(identity);
         } else if (MediaName.guards.Episode(parsed)) {
-          previousTitles.add(titleIdentityKey("show", parsed.showTitle, parsed.showYear));
+          const identity = titleIdentityKey("show", parsed.showTitle, parsed.showYear);
+
+          if (identity !== null) previousTitles.add(identity);
         }
       }
 
@@ -727,7 +734,7 @@ export const make = Effect.gen(function* () {
       });
 
       const resolvedShows = new Map<string, ResolvedShow>();
-      const resolvedShowsByIdentity = new Map<string, ResolvedShow>();
+      const resolvedShowsByIdentity = new Map<string, Array<ResolvedShow>>();
       const deferredEpisodes: Array<DeferredEpisode> = [];
 
       const rememberResolvedShow = (key: ShowCacheKey, resolved: ResolvedShow): void => {
@@ -735,39 +742,83 @@ export const make = Effect.gen(function* () {
 
         const [, showTitle, showYear] = key;
 
-        const identities = [
-          titleIdentityKey("show", showTitle, showYear),
-          ...(resolved.outcome.status === "matched"
-            ? [titleIdentityKey("show", resolved.metadata.title, resolved.metadata.year)]
-            : []),
-        ];
+        const identities = new Set(
+          [
+            titleIdentityKey("show", showTitle, showYear),
+            ...(resolved.outcome.status === "matched"
+              ? [titleIdentityKey("show", resolved.metadata.title, resolved.metadata.year)]
+              : []),
+          ].filter((identity): identity is string => identity !== null),
+        );
 
         for (const identity of identities) {
           const existing = resolvedShowsByIdentity.get(identity);
 
-          if (
-            existing === undefined ||
-            (existing.outcome.status !== "matched" && resolved.outcome.status === "matched")
-          ) {
-            resolvedShowsByIdentity.set(identity, resolved);
+          if (existing === undefined) {
+            resolvedShowsByIdentity.set(identity, [resolved]);
+            continue;
           }
+
+          if (resolved.outcome.status === "matched") {
+            const alreadyRecorded = existing.some(
+              (candidate) =>
+                candidate.outcome.status === "matched" &&
+                candidate.providerId === resolved.providerId &&
+                idsCompatible(candidate.metadata.ids, resolved.metadata.ids),
+            );
+
+            if (alreadyRecorded) continue;
+
+            const updated = existing.filter(
+              (candidate) =>
+                candidate.outcome.status === "matched" ||
+                !idsCompatible(candidate.metadata.ids, resolved.metadata.ids),
+            );
+
+            updated.push(resolved);
+            resolvedShowsByIdentity.set(identity, updated);
+            continue;
+          }
+
+          const covered = existing.some((candidate) =>
+            candidate.outcome.status === "matched"
+              ? idsCompatible(candidate.metadata.ids, resolved.metadata.ids)
+              : sameExternalIds(candidate.metadata.ids, resolved.metadata.ids),
+          );
+
+          if (!covered) existing.push(resolved);
         }
       };
 
       const resolveShowForDeferred = (entry: DeferredEpisode): ResolvedShow => {
         const exact = resolvedShows.get(showKeyId(entry.showKey));
 
-        if (exact !== undefined) return exact;
-
-        const byIdentity = resolvedShowsByIdentity.get(
-          titleIdentityKey("show", entry.name.showTitle, entry.name.showYear),
-        );
-
-        if (byIdentity !== undefined && idsCompatible(entry.showKey, byIdentity)) {
-          return byIdentity;
+        if (
+          exact !== undefined &&
+          idsCompatible(entry.fallbackShow.metadata.ids, exact.metadata.ids)
+        ) {
+          return exact;
         }
 
-        return entry.fallbackShow;
+        const identity = titleIdentityKey(
+          "show",
+          entry.fallbackShow.metadata.title,
+          entry.fallbackShow.metadata.year,
+        );
+
+        if (identity === null) return entry.fallbackShow;
+
+        const candidates = resolvedShowsByIdentity.get(identity);
+
+        if (candidates === undefined) return entry.fallbackShow;
+
+        const compatible = candidates.filter((candidate) =>
+          idsCompatible(entry.fallbackShow.metadata.ids, candidate.metadata.ids),
+        );
+
+        const [match] = compatible;
+
+        return compatible.length === 1 && match !== undefined ? match : entry.fallbackShow;
       };
 
       const showCache = yield* Cache.makeWith(
@@ -843,11 +894,13 @@ export const make = Effect.gen(function* () {
           actorImages: yield* actorImagesIn([folder]),
         });
 
+        const movieIdentity = titleIdentityKey("movie", name.title, name.year);
+
         const preserveExisting =
           resolved.outcome.status === "failed" &&
           (previous.has(relativePath) ||
             (ownFolder && previousFolders.has(folder)) ||
-            previousTitles.has(titleIdentityKey("movie", name.title, name.year)));
+            (movieIdentity !== null && previousTitles.has(movieIdentity)));
 
         return preserveExisting
           ? { status: "preserveExisting" }
@@ -927,10 +980,12 @@ export const make = Effect.gen(function* () {
 
         const show = yield* Cache.get(showCache, showKey);
 
+        const showIdentity = titleIdentityKey("show", name.showTitle, name.showYear);
+
         const existingShow =
           previous.has(relativePath) ||
           (showFolder !== undefined && previousFolders.has(showFolder)) ||
-          previousTitles.has(titleIdentityKey("show", name.showTitle, name.showYear));
+          (showIdentity !== null && previousTitles.has(showIdentity));
 
         if (show.outcome.status === "failed") {
           return existingShow
