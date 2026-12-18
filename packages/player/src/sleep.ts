@@ -7,7 +7,7 @@ import {
 import { EpochMillis } from "@lar-media/contracts/units";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ConnectPlayer } from "./connect-player";
 import type { PlaybackController } from "./playback-controller";
@@ -27,7 +27,7 @@ export const musicGain = (leftMs: number, time: number): number => {
   return sleepVolume(SleepTimer.Fading({ pausesAt }), now);
 };
 
-/** Follow the timer only on the device that owns the sound. Connect delivers the timed pause. */
+/** Follow the timer only on the device that owns the sound. Pause even when disconnected. */
 export function usePlaybackSleep(
   sleep: Sleep,
   controller: PlaybackController,
@@ -38,9 +38,10 @@ export function usePlaybackSleep(
 ) {
   const result = usePlatformQuery(sleep.get, {});
   const timer = result.status === "success" && active ? result.data : null;
+  const slept = useRef<Timer["id"] | null>(null);
 
   useEffect(() => {
-    if (timer === null) return undefined;
+    if (timer === null || timer.id === slept.current) return undefined;
     const { id, target } = timer;
 
     if (target.mode === "timed" && nativeSleep !== undefined) {
@@ -69,10 +70,24 @@ export function usePlaybackSleep(
         target.mode === "timed" ? target.endsAt + SLEEP_FADE_MS - now : controller.sleepRemaining();
 
       controller.setSleepGain(left === null ? 1 : musicGain(left, now));
+
+      if (target.mode === "timed" && left !== null && left <= 0) {
+        if (player.started) {
+          slept.current = id;
+          controller.pauseForSleep();
+
+          if (!controller.followsSession) controller.setSleepGain(1);
+        }
+
+        return;
+      }
+
       // An absolute timer needs no audio ticks before its fade. A seek can change an end timer.
       timeout = setTimeout(
         tick,
-        target.mode === "timed" ? Math.max(200, target.endsAt - now) : 200,
+        target.mode === "timed" && left !== null
+          ? Math.min(left, Math.max(200, target.endsAt - now))
+          : 200,
       );
     };
 

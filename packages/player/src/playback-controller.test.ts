@@ -67,6 +67,28 @@ const outage = async (
 };
 
 describe("PlaybackController", () => {
+  it("pauses locally once when a Connect pause follows the same sleep deadline", async () => {
+    const run = setup({ playCurrent: "1" });
+
+    try {
+      await run.controller.playTracks(["a"], 0);
+      run.controller.sync(queueOf([one], "1"));
+      await settle();
+      run.listen(60_000);
+      const before = run.record.pauses;
+      run.controller.pauseForSleep();
+      expect(run.controller.reportedHere()?.playing).toBe(false);
+      expect(run.controller.steer(false, 60_000)).toBe(true);
+      expect(run.record.pauses).toBe(before + 1);
+      run.controller.steer(true, 60_000);
+      await settle();
+      run.controller.steer(false, 60_000);
+      expect(run.record.pauses).toBe(before + 2);
+    } finally {
+      run.stop();
+    }
+  });
+
   it("holds a preloaded song and restores the volume chosen during a fade", async () => {
     const run = setup({ playCurrent: "1" });
     const finishes: string[] = [];

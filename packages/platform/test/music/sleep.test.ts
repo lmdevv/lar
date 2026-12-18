@@ -7,7 +7,7 @@ import { idle, move, playing, report, requested } from "../connect";
 import { enroll, member } from "../devices";
 import { refusal, signInAs } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
-import { catalog, guestOf, joinedView } from "../together";
+import { catalog, guestOf, joinedView, sleep as wait } from "../together";
 import { musicShelf, onAlbum, trackAt } from "./shelf";
 
 const stack = coreStackFromEnvFile();
@@ -90,6 +90,138 @@ describe.skipIf(stack === undefined)("Music sleep", () => {
     expect((await requested(web))?.ask.kind).toBe("stop");
     await fire();
     expect(await requested(phone)).toEqual(pause);
+  });
+
+  it("settles a guest at the natural Jam boundary even when the host advances first", async () => {
+    if (stack === undefined) return;
+    const library = await catalog(stack);
+    const { host, track } = library;
+    const guest = await guestOf(stack, library, "late");
+    const control = host.signedIn.client;
+    const listener = guest.signedIn.client;
+    const { link, sessionId } = await control.action(api.core.together.create, { item: track });
+    const domain = "music" as const;
+    await listener.mutation(api.core.together.join, { domain, link });
+    await enroll(guest.signedIn, "Guest player");
+    await report(guest.signedIn, {
+      output: { kind: "local" },
+      playback: { item: track, session: sessionId, playing: true, positionMs: 0 },
+      applied: 0,
+    });
+    const first = await listener.mutation(sleep.set, { mode: "song" });
+
+    if (first.target.mode !== "song") throw new Error("Expected song timer");
+    const { entryId } = await control.mutation(api.core.together.add, { item: track, at: "end" });
+
+    const { revision } = await control.mutation(api.core.together.control, {
+      domain,
+      op: { kind: "play" },
+    });
+
+    await wait(1100);
+    await control.mutation(api.core.together.ended, { domain, sessionId, entryId: null, revision });
+    expect(await listener.query(api.core.together.get, { domain })).toBeNull();
+    expect(await listener.query(sleep.get, {})).toBeNull();
+    expect(
+      await listener.mutation(sleep.finish, { id: first.id, itemKey: first.target.itemKey }),
+    ).toBe(false);
+    expect(await joinedView(host, domain)).toMatchObject({ entryId, clock: { status: "playing" } });
+  });
+
+  it("leaves a guest at a host-first album boundary and stays for another song on the album", async () => {
+    if (stack === undefined) return;
+    const host = await member(stack, "album-host");
+    const guest = await member(stack, "album-guest");
+
+    const shelf = await musicShelf(
+      stack,
+      [host, guest],
+      [onAlbum("One", "First"), onAlbum("One", "Second"), onAlbum("Two", "Third")],
+    );
+
+    const domain = "music" as const;
+
+    const song = (index: number) => ({
+      domain,
+      ref: { type: "track" as const, id: trackAt(shelf, index) },
+    });
+
+    const control = host.signedIn.client;
+    const listener = guest.signedIn.client;
+    const { link, sessionId } = await control.action(api.core.together.create, { item: song(0) });
+    await listener.mutation(api.core.together.join, { domain, link });
+    const timer = await listener.mutation(sleep.set, { mode: "album" });
+
+    const { entryId: second } = await control.mutation(api.core.together.add, {
+      item: song(1),
+      at: "end",
+    });
+
+    const { entryId: third } = await control.mutation(api.core.together.add, {
+      item: song(2),
+      at: "end",
+    });
+
+    const { revision } = await control.mutation(api.core.together.control, {
+      domain,
+      op: { kind: "play" },
+    });
+
+    await wait(1100);
+
+    const moved = await control.mutation(api.core.together.ended, {
+      domain,
+      sessionId,
+      entryId: null,
+      revision,
+    });
+
+    expect((await joinedView(guest, domain)).entryId).toBe(second);
+    expect(await listener.query(sleep.get, {})).toEqual(timer);
+    await wait(1100);
+    await control.mutation(api.core.together.ended, {
+      domain,
+      sessionId,
+      entryId: second,
+      revision: moved.revision,
+    });
+    expect(await listener.query(api.core.together.get, { domain })).toBeNull();
+    expect(await listener.query(sleep.get, {})).toBeNull();
+    expect(await joinedView(host, domain)).toMatchObject({
+      entryId: third,
+      clock: { status: "playing" },
+    });
+  }, 15000);
+
+  it("keeps a guest through a manual skip and a new membership through an old timer", async () => {
+    if (stack === undefined) return;
+    const library = await catalog(stack);
+    const { host, track } = library;
+    const guest = await guestOf(stack, library, "skip");
+    const control = host.signedIn.client;
+    const listener = guest.signedIn.client;
+    const { link, sessionId } = await control.action(api.core.together.create, { item: track });
+    const domain = "music" as const;
+    await listener.mutation(api.core.together.join, { domain, link });
+    await listener.mutation(sleep.set, { mode: "song" });
+    const { entryId } = await control.mutation(api.core.together.add, { item: track, at: "end" });
+    await control.mutation(api.core.together.control, {
+      domain,
+      op: { kind: "next", revision: (await joinedView(host, domain)).clock.revision },
+    });
+    expect((await joinedView(guest, domain)).entryId).toBe(entryId);
+    await listener.mutation(sleep.set, { mode: "song" });
+    await listener.mutation(api.core.together.leave, { domain });
+    await listener.mutation(api.core.together.join, { domain, link });
+
+    const { revision } = await control.mutation(api.core.together.control, {
+      domain,
+      op: { kind: "play" },
+    });
+
+    await wait(1100);
+    await control.mutation(api.core.together.ended, { domain, sessionId, entryId, revision });
+    expect((await joinedView(guest, domain)).sessionId).toBe(sessionId);
   });
 
   it("leaves the Jam for a guest and pauses it for the host", async () => {

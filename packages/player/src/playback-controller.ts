@@ -665,6 +665,7 @@ export class PlaybackController {
   /** The volume of this device's own engine, which a receiver's volume never replaces. */
   #localVolume: number;
   #sleepGain = 1;
+  #sleepPause: number | null = null;
   #sleepEnd: SleepEnd | null = null;
   #unwatchVolume: () => void = () => {};
   #healthFiber: Fiber.Fiber<void, unknown> | null = null;
@@ -1434,6 +1435,15 @@ export class PlaybackController {
     if (this.#snapshot.current === fromItemId) this.#update({ current: toItemId });
   }
 
+  /** Pause the current load at its deadline even if Connect can no longer reach this device. */
+  pauseForSleep(): void {
+    const here = this.reportedHere();
+
+    if (here === null || (!here.playing && !this.#wantPlaying)) return;
+    this.steer(false, here.positionMs);
+    this.#sleepPause = this.#generation;
+  }
+
   /** A temporary gain on the chosen volume, never persisted as a setting. */
   setSleepGain(gain: number): void {
     if (gain === this.#sleepGain) return;
@@ -2069,6 +2079,9 @@ export class PlaybackController {
     // lands.
     const audible = !this.#loading && this.#isAudible();
 
+    // A Connect pause can arrive after the same load has already paused at its deadline.
+    if (!playing && this.#sleepPause === this.#generation && !this.#playsNow()) return;
+
     if (playing && !audible) {
       this.#update({ autoplayBlocked: false, error: null });
       void this.#playLoaded();
@@ -2288,6 +2301,8 @@ export class PlaybackController {
   }
 
   #enginePlay(): Promise<void> {
+    this.#sleepPause = null;
+
     return this.#answered(() => this.#engine.play());
   }
 

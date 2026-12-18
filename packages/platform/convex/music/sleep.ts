@@ -17,17 +17,13 @@ import { memberIn } from "../core/together/access";
 import { pauseSession } from "../core/together/clock";
 import { dropMember } from "../core/together/members";
 import { meterFrom, NO_COST } from "./budget";
+import { timerFor } from "./sleepTimers";
 import { musicStore } from "./write";
 import type { MusicStore } from "./write";
 
 type Timer = Doc<"musicSleepTimers">;
 
 type Context = Pick<MutationCtx, "db">;
-
-const timerFor = (store: MusicStore, userId: Id<"users">) =>
-  store.unique("musicSleepTimers", (table) =>
-    table.withIndex("by_user", (q) => q.eq("userId", userId)),
-  );
 
 const jamOf = async (db: DatabaseReader, userId: Id<"users">) => {
   const member = await memberIn(db, userId, "music");
@@ -188,7 +184,8 @@ export const { set, get, cancel, finish } = register({
 
     await store.deleteTimer(id);
 
-    if (reached && jam !== null) await sleepInJam(ctx, jam);
+    if (reached && jam !== null && jam.member._creationTime <= timer._creationTime)
+      await sleepInJam(ctx, jam);
 
     return reached;
   },

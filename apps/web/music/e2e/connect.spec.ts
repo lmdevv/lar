@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page, WebSocketRoute } from "@playwright/test";
 
 import { audioSeconds, pausedAt, watchMedia } from "./audio";
 import { FIRST_SONG, startMediaService, writeMusicLibrary } from "./media-service";
@@ -398,5 +398,61 @@ test("a custom sleep timer follows a move, fades once, and stays paused until re
     await platform.dispose();
     await source.context.close();
     await target.context.close();
+  }
+});
+
+test("a sleep deadline pauses the browser while Connect is offline and stays paused on reconnect", async ({
+  browser,
+  baseURL,
+}) => {
+  if (stack === null) return;
+  const person = await createPerson(stack, "sleep-offline", "member");
+  const { page, context } = await openBrowser(browser, baseURL, person);
+  const platform = await signInClient(stack, person);
+  let offline = false;
+  let socket: WebSocketRoute | undefined;
+
+  try {
+    await page.routeWebSocket("**/sync", async (route) => {
+      if (offline) {
+        await route.close({ code: 1011 });
+
+        return;
+      }
+
+      socket = route;
+      route.connectToServer();
+    });
+    await playFirstSong(page);
+    const timer = page.getByRole("button", { name: "Sleep timer" });
+    const armed = await platform.music.sleep.set({ mode: "timed", minutes: 1 });
+
+    if (armed.target.mode !== "timed" || socket === undefined)
+      throw new Error("Missing timer or socket");
+    await expect(timer).toHaveAttribute("aria-pressed", "true");
+    const pauses = () => page.evaluate(() => window.musicTestPauseCount ?? 0);
+    const before = await pauses();
+    offline = true;
+    await socket.close({ code: 1011 });
+    const notice = page.locator('[role="status"]').filter({ hasText: "Reconnecting to Lar" });
+    await expect(notice).toBeVisible();
+    await expect.poll(() => audioSeconds(page), { timeout: 80_000 }).toBe(0);
+    expect((await pausedAt(page)) - armed.target.endsAt).toBeGreaterThanOrEqual(9900);
+    await expect.poll(() => platform.music.sleep.get({})).toBeNull();
+    offline = false;
+    await expect(notice).toBeHidden({ timeout: 30_000 });
+    await expect(timer).toHaveAttribute("aria-pressed", "false");
+    expect(await audioSeconds(page)).toBe(0);
+    expect(await pauses()).toBe(before + 1);
+    await playerOf(page).getByRole("button", { name: "Play", exact: true }).click();
+    await expect.poll(() => audioSeconds(page)).toBeGreaterThan(60);
+    expect(
+      await page.evaluate(
+        () => [...(window.musicTestMedia ?? [])].find((element) => !element.paused)?.volume,
+      ),
+    ).toBeGreaterThan(0);
+  } finally {
+    await platform.dispose();
+    await context.close();
   }
 });

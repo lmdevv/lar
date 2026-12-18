@@ -79,6 +79,7 @@ interface EngineRecord {
   readonly played: Array<string>;
   volume: number;
   plays: number;
+  pauses: number;
   /** Times the output was primed inside a tap. */
   unlocks: number;
   /** Loads still to come that the server refuses, as an expired ticket. */
@@ -202,6 +203,7 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
       turn(true);
     },
     pause: () => {
+      record.pauses += 1;
       turn(false);
     },
     seek: (target) => {
@@ -434,6 +436,7 @@ export const setup = (
     played: [],
     volume: 1,
     plays: 0,
+    pauses: 0,
     unlocks: 0,
     refuse: 0,
     broken: new Set((options.broken ?? []).map(copyUrl)),
