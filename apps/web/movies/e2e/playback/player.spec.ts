@@ -15,6 +15,7 @@ import type { Client } from "../stack/people";
 import {
   HAVE_CURRENT_DATA,
   capture,
+  chooseSpeed,
   clickScrubber,
   commandMenu,
   expectPlayingPast,
@@ -272,6 +273,8 @@ test("subtitles show from the track popover and toggle with c; another audio tra
   await page.getByTestId("player").press("c");
   await expect.poll(showingSubtitle).toEqual({ label: "English", cues: 2 });
 
+  await chooseSpeed(page, 1.5);
+
   const before = streams.length;
   const position = (await videoState(page)).currentTime;
 
@@ -280,7 +283,8 @@ test("subtitles show from the track popover and toggle with c; another audio tra
   await capture(page, "07-02-audio-and-subtitles");
   await panel.getByRole("radio", { name: "French" }).click();
   await expect.poll(() => streams.slice(before).at(-1)?.mode).toBe("remux");
-  await expectPlayingPast(page, position);
+  await expectPlayingPast(page, position + 1);
+  await expect(page.getByTestId("player-video")).toHaveJSProperty("playbackRate", 1.5);
   await expect(panel.getByRole("radio", { name: "French" })).toBeChecked();
 
   const streamId = streams.at(-1)?.streamId;
@@ -313,6 +317,7 @@ test("⌘K lists the player's audio, subtitles, and quality, and switches them a
       /^Subtitles/u,
       /^Audio/u,
       /^Quality/u,
+      /^Speed/u,
       /^Stream info/u,
       /^Full screen/u,
     ].map((name) => expect(playback.getByRole("option", { name })).toBeVisible()),
