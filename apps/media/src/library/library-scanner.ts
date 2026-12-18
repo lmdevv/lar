@@ -292,6 +292,8 @@ const WrittenFile = Data.taggedEnum<Written>();
 interface Described {
   readonly title: MetadataResolver.TitleMetadata | undefined;
   readonly episode: MetadataResolver.EpisodeMetadata | undefined;
+  /** True when a transient provider failure occurred on a title that already has indexed files. */
+  readonly preserveExisting: boolean;
 }
 
 interface Counters {
@@ -438,6 +440,17 @@ export const make = Effect.gen(function* () {
       const previous = new Map(
         (yield* sink.previousIndex(libraryFolder)).map((file) => [file.relativePath, file]),
       );
+
+      const previousFolders = new Set<string>();
+
+      for (const relativePath of previous.keys()) {
+        let folder = parentOf(relativePath);
+
+        while (folder !== "") {
+          previousFolders.add(folder);
+          folder = parentOf(folder);
+        }
+      }
 
       const counters: Counters = {
         discovered: 0,
@@ -704,7 +717,11 @@ export const make = Effect.gen(function* () {
           actorImages: yield* actorImagesIn([folder]),
         });
 
-        return { title: resolved.metadata, episode: undefined };
+        const preserveExisting =
+          resolved.outcome.status === "failed" &&
+          (previous.has(relativePath) || (ownFolder && previousFolders.has(folder)));
+
+        return { title: resolved.metadata, episode: undefined, preserveExisting };
       });
 
       const describeEpisode = Effect.fn("LibraryScanner.describeEpisode")(function* (
@@ -724,6 +741,15 @@ export const make = Effect.gen(function* () {
           name.showIds.tmdb,
           name.showIds.imdb,
         ] as const);
+
+        const preserveExisting =
+          show.outcome.status === "failed" &&
+          (previous.has(relativePath) ||
+            (showFolder !== undefined && previousFolders.has(showFolder)));
+
+        if (preserveExisting) {
+          return { title: show.metadata, episode: undefined, preserveExisting: true };
+        }
 
         const local = yield* readNfo(
           folder,
@@ -749,14 +775,19 @@ export const make = Effect.gen(function* () {
                 ),
         });
 
-        return { title: show.metadata, episode };
+        return { title: show.metadata, episode, preserveExisting: false };
       });
 
       const describe = (relativePath: string, name: MediaName): Effect.Effect<Described> =>
         MediaName.match(name, {
           Movie: (movie) => describeMovie(relativePath, movie),
           Episode: (episode) => describeEpisode(relativePath, episode),
-          Extra: () => Effect.succeed<Described>({ title: undefined, episode: undefined }),
+          Extra: () =>
+            Effect.succeed<Described>({
+              title: undefined,
+              episode: undefined,
+              preserveExisting: false,
+            }),
         });
 
       const fail = (relativePath: string, reason: string) =>
@@ -842,6 +873,15 @@ export const make = Effect.gen(function* () {
           if (Option.isNone(probe)) return Option.none<Written>();
           const name = parseMediaPath(file.relativePath);
           const described = yield* describe(file.relativePath, name);
+
+          if (described.preserveExisting) {
+            yield* fail(
+              file.relativePath,
+              "metadata provider request failed; kept existing title metadata",
+            );
+
+            return Option.none<Written>();
+          }
 
           return Option.some<Written>(
             WrittenFile.Scanned({

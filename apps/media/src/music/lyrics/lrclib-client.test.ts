@@ -168,4 +168,33 @@ describe("LrclibClient", { timeout: LAR_TEST_TIMEOUT }, () => {
         expect((two?.at ?? 0) - (one?.at ?? 0)).toBeGreaterThanOrEqual(95);
       }),
     ));
+
+  it("refuses 3xx redirects without contacting the redirect target", () =>
+    runScoped(
+      Effect.gen(function* () {
+        const target = yield* fakeLrclib(() =>
+          json(200, {
+            id: 99,
+            instrumental: false,
+            plainLyrics: "secret",
+            syncedLyrics: null,
+          }),
+        );
+
+        const { client: lrclib, lrclib: fake } = yield* client(() => ({
+          status: 302,
+          body: "",
+          headers: { location: `${target.url}/secret` },
+        }));
+
+        const { result } = yield* timed(lrclib.lookup(QUERY, Effect.void));
+
+        expect(result).toMatchObject({
+          _tag: "Failure",
+          failure: { _tag: "LrclibUnavailable", reason: "rejected", status: 302 },
+        });
+        expect(fake.requests().map((request) => request.path)).toEqual(["/api/get"]);
+        expect(target.requests()).toEqual([]);
+      }),
+    ));
 });

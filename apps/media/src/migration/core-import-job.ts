@@ -17,7 +17,7 @@ import {
 } from "@lar-media/contracts/server-functions";
 import type { Lease } from "@lar-media/contracts/server-functions";
 import type { CallError } from "@lar-media/sdk/effect";
-import { Duration, Effect, Match, type Redacted } from "effect";
+import { Duration, Effect, Match, Option, type Redacted } from "effect";
 import type { HttpClient } from "effect/http";
 
 import * as CoreJobs from "../core/core-jobs.ts";
@@ -152,9 +152,11 @@ const runImport = Effect.fn("CoreImports.run")(function* (
     credentialsBinding(state.serverId, state.plan.sourceUrl),
   ).pipe(Effect.mapError((error) => new JobFailed({ message: error.message, retry: false })));
 
-  const session = yield* openSource(state.source, { url: state.plan.sourceUrl, credentials }).pipe(
-    Effect.mapError((error) => sourceJobFailure(error, state.source)),
-  );
+  const session = yield* openSource(state.source, {
+    url: state.plan.sourceUrl,
+    credentials,
+    blockedOrigins: Option.toArray(config.convexUrl),
+  }).pipe(Effect.mapError((error) => sourceJobFailure(error, state.source)));
 
   const libraries = state.plan.libraries.length;
   let at = state.checkpoint;

@@ -58,6 +58,7 @@ class FixtureServer extends Context.Service<
     readonly baseUrl: string;
     readonly requests: Ref.Ref<ReadonlyArray<string>>;
     readonly throttleNext: Ref.Ref<boolean>;
+    readonly failNext: Ref.Ref<boolean>;
   }
 >()("test/TmdbFixtureServer") {}
 
@@ -65,6 +66,7 @@ const fixtureServer = Layer.unwrap(
   Effect.gen(function* () {
     const requests = yield* Ref.make<ReadonlyArray<string>>([]);
     const throttleNext = yield* Ref.make(false);
+    const failNext = yield* Ref.make(false);
 
     const respond = Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
@@ -98,6 +100,10 @@ const fixtureServer = Layer.unwrap(
         });
       }
 
+      if (yield* Ref.getAndSet(failNext, false)) {
+        return HttpServerResponse.text('{"status_code":11}', { status: 503 });
+      }
+
       if (url.pathname.endsWith("/stalled")) yield* Effect.sleep(Duration.seconds(30));
       const body = FIXTURES.get(url.pathname);
 
@@ -114,7 +120,9 @@ const fixtureServer = Layer.unwrap(
     const service = Layer.effect(
       FixtureServer,
       HttpServer.addressFormattedWith((address) =>
-        Effect.succeed(FixtureServer.of({ baseUrl: `${address}/3`, requests, throttleNext })),
+        Effect.succeed(
+          FixtureServer.of({ baseUrl: `${address}/3`, requests, throttleNext, failNext }),
+        ),
       ),
     );
 
@@ -571,6 +579,51 @@ describe("TMDB plugin", () => {
               ["actor", "creator", "producer"],
             );
           }),
+        );
+
+        withResolver.effect(
+          "distinguishes transient provider failures from notFound and does not cache failures",
+          () =>
+            Effect.gen(function* () {
+              const server = yield* FixtureServer;
+              const resolver = yield* MetadataResolver.Service;
+
+              const input = {
+                kind: "movie" as const,
+                title: "Remux Fixture",
+                // Year 2016 avoids the disk-cached 2015 search while still matching 2015 (±1 year).
+                year: 2016,
+                nameIds: {},
+                local: undefined,
+                artwork: {},
+                actorImages: noActorImages,
+              };
+
+              yield* Ref.set(server.failNext, true);
+              const failed = yield* resolver.title(input);
+
+              assert.strictEqual(failed.outcome.status, "failed");
+              assert.isUndefined(failed.providerId);
+
+              const recovered = yield* resolver.title(input);
+
+              assert.deepStrictEqual(recovered.outcome, {
+                status: "matched",
+                providerId: "500001",
+              });
+              assert.strictEqual(recovered.providerId, "500001");
+              assert.strictEqual(recovered.metadata.plot, "Codecs collide.");
+
+              const missing = yield* resolver.title({
+                ...input,
+                title: "Nonexistent Film",
+                year: 1999,
+                nameIds: { tmdb: "404404" },
+              });
+
+              assert.deepStrictEqual(missing.outcome, { status: "notFound" });
+              assert.isUndefined(missing.providerId);
+            }),
         );
       });
     },

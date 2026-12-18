@@ -1,3 +1,6 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
 import type { MigrationCredentials } from "@lar-media/contracts/models/migration";
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
@@ -221,6 +224,8 @@ export interface SourceTarget {
   /** Base URL without a trailing slash. */
   readonly url: string;
   readonly credentials: MigrationCredentials;
+  /** Internal origins (such as `CONVEX_URL`) this connection may not target. */
+  readonly blockedOrigins?: ReadonlyArray<string> | undefined;
 }
 
 /** A migration-source plugin. */
@@ -230,23 +235,304 @@ export interface MigrationSourcePlugin {
   readonly open: (target: SourceTarget) => Effect.Effect<SourceSession, SourceError>;
 }
 
+const DEFAULT_CONVEX_PORTS: ReadonlySet<number> = new Set([3210, 3211]);
+
+const BLOCKED_METADATA_HOSTS: ReadonlyArray<string> = ["metadata.google.internal", "metadata.goog"];
+
+const unwrapHostname = (hostname: string): string => {
+  const unbracketed =
+    hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+
+  const withoutZone = unbracketed.split("%")[0] ?? unbracketed;
+
+  return withoutZone.toLowerCase().replace(/\.+$/u, "");
+};
+
+const parseIpv4 = (host: string): readonly [number, number, number, number] | null => {
+  const parts = host.split(".");
+
+  if (parts.length !== 4) return null;
+
+  const octets: Array<number> = [];
+
+  for (const part of parts) {
+    if (!/^(?:0|[1-9]\d{0,2})$/u.test(part)) return null;
+    const value = Number(part);
+
+    if (value > 255) return null;
+    octets.push(value);
+  }
+
+  const [a, b, c, d] = octets;
+
+  return a === undefined || b === undefined || c === undefined || d === undefined
+    ? null
+    : [a, b, c, d];
+};
+
+const parseIpv6Groups = (segment: string, allowIpv4Tail: boolean): ReadonlyArray<number> | null => {
+  if (segment === "") return [];
+  const parts = segment.split(":");
+  const groups: Array<number> = [];
+
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index];
+
+    if (part === undefined || part === "") return null;
+
+    if (allowIpv4Tail && index === parts.length - 1 && part.includes(".")) {
+      const ipv4 = parseIpv4(part);
+
+      if (ipv4 === null) return null;
+      groups.push((ipv4[0] << 8) | ipv4[1], (ipv4[2] << 8) | ipv4[3]);
+      continue;
+    }
+
+    if (!/^[0-9a-f]{1,4}$/iu.test(part)) return null;
+    groups.push(Number.parseInt(part, 16));
+  }
+
+  return groups;
+};
+
+const parseIpv6 = (host: string): ReadonlyArray<number> | null => {
+  if (!host.includes(":")) return null;
+
+  const halves = host.split("::");
+
+  if (halves.length > 2) return null;
+
+  const left = parseIpv6Groups(halves[0] ?? "", halves.length === 1);
+
+  if (left === null) return null;
+
+  if (halves.length === 1) return left.length === 8 ? left : null;
+
+  const right = parseIpv6Groups(halves[1] ?? "", true);
+
+  if (right === null) return null;
+
+  const missing = 8 - left.length - right.length;
+
+  if (missing < 1) return null;
+
+  return [...left, ...Array.from({ length: missing }, () => 0), ...right];
+};
+
+const ipv4MappedOf = (
+  words: ReadonlyArray<number>,
+): readonly [number, number, number, number] | null => {
+  if (
+    words.length === 8 &&
+    words[0] === 0 &&
+    words[1] === 0 &&
+    words[2] === 0 &&
+    words[3] === 0 &&
+    words[4] === 0 &&
+    words[5] === 0xffff &&
+    words[6] !== undefined &&
+    words[7] !== undefined
+  ) {
+    return [(words[6] >> 8) & 0xff, words[6] & 0xff, (words[7] >> 8) & 0xff, words[7] & 0xff];
+  }
+
+  return null;
+};
+
+const isLinkLocalIpv4 = (octets: readonly [number, number, number, number]): boolean =>
+  octets[0] === 169 && octets[1] === 254;
+
+const isLoopbackIpv4 = (octets: readonly [number, number, number, number]): boolean =>
+  octets[0] === 127 || (octets[0] === 0 && octets[1] === 0 && octets[2] === 0 && octets[3] === 0);
+
+const isBlockedMetadataIp = (host: string): boolean => {
+  const ipv4 = parseIpv4(host);
+
+  if (ipv4 !== null) return isLinkLocalIpv4(ipv4);
+
+  const ipv6 = parseIpv6(host);
+
+  if (ipv6 === null) return false;
+
+  const mapped = ipv4MappedOf(ipv6);
+
+  if (mapped !== null) return isLinkLocalIpv4(mapped);
+
+  const [first, second, third, fourth, fifth, sixth, seventh, eighth] = ipv6;
+
+  if (first !== undefined && (first & 0xffc0) === 0xfe80) return true;
+
+  return (
+    first === 0xfd00 &&
+    second === 0x0ec2 &&
+    third === 0 &&
+    fourth === 0 &&
+    fifth === 0 &&
+    sixth === 0 &&
+    seventh === 0 &&
+    eighth === 0x0254
+  );
+};
+
+const isLoopbackHost = (host: string): boolean => {
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+
+  const ipv4 = parseIpv4(host);
+
+  if (ipv4 !== null) return isLoopbackIpv4(ipv4);
+
+  const ipv6 = parseIpv6(host);
+
+  if (ipv6 === null) return false;
+
+  const mapped = ipv4MappedOf(ipv6);
+
+  if (mapped !== null) return isLoopbackIpv4(mapped);
+
+  const leadingZero =
+    ipv6[0] === 0 &&
+    ipv6[1] === 0 &&
+    ipv6[2] === 0 &&
+    ipv6[3] === 0 &&
+    ipv6[4] === 0 &&
+    ipv6[5] === 0 &&
+    ipv6[6] === 0;
+
+  return leadingZero && (ipv6[7] === 1 || ipv6[7] === 0);
+};
+
+const isBlockedMetadataHostname = (host: string): boolean =>
+  BLOCKED_METADATA_HOSTS.some((blocked) => host === blocked || host.endsWith(`.${blocked}`));
+
+const effectivePort = (url: URL): number =>
+  url.port !== "" ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+
+const configuredConvexUrls = (extra: ReadonlyArray<string>): ReadonlyArray<URL> => {
+  const candidates = [...extra, process.env["CONVEX_URL"], process.env["CONVEX_SITE_URL"]];
+
+  return candidates.flatMap((candidate) => {
+    if (candidate === undefined || candidate.trim() === "") return [];
+    const parsed = URL.parse(candidate);
+
+    return parsed === null ? [] : [parsed];
+  });
+};
+
+const isBlockedConvexTarget = (
+  target: URL,
+  resolvedIps: ReadonlyArray<string>,
+  extraBlockedOrigins: ReadonlyArray<string>,
+): boolean => {
+  const port = effectivePort(target);
+  const host = unwrapHostname(target.hostname);
+
+  const targetIsLoopback =
+    isLoopbackHost(host) || resolvedIps.some((ip) => isLoopbackHost(unwrapHostname(ip)));
+
+  if (targetIsLoopback && DEFAULT_CONVEX_PORTS.has(port)) return true;
+
+  for (const convex of configuredConvexUrls(extraBlockedOrigins)) {
+    if (port !== effectivePort(convex)) continue;
+    const convexHost = unwrapHostname(convex.hostname);
+
+    if (host === convexHost) return true;
+
+    if (isLoopbackHost(convexHost) && targetIsLoopback) return true;
+
+    if (resolvedIps.some((ip) => unwrapHostname(ip) === convexHost)) return true;
+  }
+
+  return false;
+};
+
+const isBlockedTargetSync = (target: URL, extraBlockedOrigins: ReadonlyArray<string>): boolean => {
+  if (target.protocol !== "http:" && target.protocol !== "https:") return true;
+
+  const host = unwrapHostname(target.hostname);
+
+  if (isBlockedMetadataHostname(host)) return true;
+
+  if (isIP(host) !== 0) {
+    return isBlockedMetadataIp(host) || isBlockedConvexTarget(target, [host], extraBlockedOrigins);
+  }
+
+  return isBlockedConvexTarget(target, [], extraBlockedOrigins);
+};
+
 /**
- * Wraps `client` so a request to a host outside the manifest, or a method or POST path it does
- * not allow, fails with `SourceRequestDenied` before any bytes leave the process.
+ * Checks that `rawUrl` is an HTTP(S) target outside cloud-metadata endpoints (`169.254.0.0/16`,
+ * `fe80::/10`, `fd00:ec2::254`, `metadata.google.internal`, `metadata.goog`) and Lar's own
+ * Convex backend (`CONVEX_URL`, `CONVEX_SITE_URL`, and loopback `:3210`/`:3211`) before any
+ * outbound request is sent. Ordinary LAN addresses and loopback ports stay allowed for
+ * self-hosted migrations.
+ */
+export const validateSourceUrl = (
+  plugin: string,
+  rawUrl: string,
+  blockedOrigins: ReadonlyArray<string> = [],
+): Effect.Effect<URL, SourceRequestDenied> =>
+  Effect.gen(function* () {
+    const parsed = URL.parse(rawUrl);
+
+    if (parsed === null) {
+      return yield* new SourceRequestDenied({ plugin, method: "CONNECT", host: rawUrl });
+    }
+
+    const hostLabel = parsed.host.toLowerCase();
+
+    if (isBlockedTargetSync(parsed, blockedOrigins)) {
+      return yield* new SourceRequestDenied({ plugin, method: "CONNECT", host: hostLabel });
+    }
+
+    const hostname = unwrapHostname(parsed.hostname);
+
+    if (isIP(hostname) === 0) {
+      const resolved = yield* Effect.tryPromise({
+        try: () => lookup(hostname, { all: true }),
+        catch: () => [],
+      }).pipe(
+        Effect.map((records) => records.map((record) => record.address)),
+        Effect.orElseSucceed((): ReadonlyArray<string> => []),
+      );
+
+      if (
+        resolved.some((ip) => isBlockedMetadataIp(unwrapHostname(ip))) ||
+        isBlockedConvexTarget(parsed, resolved, blockedOrigins)
+      ) {
+        return yield* new SourceRequestDenied({ plugin, method: "CONNECT", host: hostLabel });
+      }
+    }
+
+    return parsed;
+  });
+
+/**
+ * Wraps `client` so a request to a host outside the manifest, a blocked metadata or Convex
+ * target, or a method or POST path the manifest does not allow fails with `SourceRequestDenied`
+ * before any bytes leave the process.
  */
 export const guardSourceRequests = (
   manifest: SourceManifest,
   client: HttpClient.HttpClient,
+  blockedOrigins: ReadonlyArray<string> = [],
 ): HttpClient.HttpClient.With<HttpClientError.HttpClientError | SourceRequestDenied> => {
   const hosts = new Set(manifest.permissions.hosts.map((host) => host.toLowerCase()));
   const methods: ReadonlySet<string> = new Set(manifest.permissions.methods);
   const postPaths = new Set(manifest.permissions.postPaths);
 
   return HttpClient.mapRequestEffect(client, (request) => {
-    const url = new URL(request.url);
+    const url = URL.parse(request.url);
+
+    if (url === null) {
+      return Effect.fail(
+        new SourceRequestDenied({ plugin: manifest.id, method: request.method, host: request.url }),
+      );
+    }
+
     const host = url.host.toLowerCase();
 
     const allowed =
+      !isBlockedTargetSync(url, blockedOrigins) &&
       hosts.has(host) &&
       methods.has(request.method) &&
       (request.method !== "POST" || postPaths.has(url.pathname));

@@ -342,7 +342,11 @@ const make = (sealKey: Redacted.Redacted) =>
 
       const url = args.url.replace(/\/+$/u, "");
 
-      const opened = yield* openSource(args.source, { url, credentials: args.credentials }).pipe(
+      const opened = yield* openSource(args.source, {
+        url,
+        credentials: args.credentials,
+        blockedOrigins: Option.toArray(config.convexUrl),
+      }).pipe(
         Effect.provide(context),
         Effect.map((session) => ({ session })),
         Effect.catchTag(SOURCE_ERROR_TAGS, (error) => Effect.succeed(sourceFailure(error))),

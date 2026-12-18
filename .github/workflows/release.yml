@@ -20,6 +20,45 @@ jobs:
           persist-credentials: false
       - run: scripts/check-version.sh "$GITHUB_REF_NAME"
 
+  ci:
+    name: CI passed for this commit
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for ci.yml on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          deadline=$((SECONDS + 80 * 60))
+          while true; do
+            runs="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" \
+              --json status,conclusion,url)"
+            passed="$(jq -c '[.[] | select(.status == "completed" and .conclusion == "success")][0] // empty' <<<"$runs")"
+            if [ -n "$passed" ]; then
+              echo "ci.yml passed for $GITHUB_SHA: $(jq -r .url <<<"$passed")" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            pending="$(jq -c '[.[] | select(.status != "completed")][0] // empty' <<<"$runs")"
+            if [ -z "$pending" ]; then
+              failed="$(jq -c '.[0] // empty' <<<"$runs")"
+              if [ -n "$failed" ]; then
+                conclusion="$(jq -r .conclusion <<<"$failed")"
+                url="$(jq -r .url <<<"$failed")"
+                echo "::error::ci.yml for $GITHUB_SHA ended $conclusion ($url). Rerun it, then this workflow."
+                exit 1
+              fi
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::ci.yml for $GITHUB_SHA did not finish in time${pending:+ ($(jq -r .url <<<"$pending"))}."
+              exit 1
+            fi
+            sleep 30
+          done
+
   image:
     name: the tag's image is published
     needs: version
@@ -57,9 +96,9 @@ jobs:
 
   npm:
     name: publish @lmdevv/lar to npm
-    # A published version can never be replaced, so it waits until every binary builds and runs
-    # and the image is out.
-    needs: [binaries, image]
+    # A published version can never be replaced, so it waits until every binary builds and runs,
+    # CI has passed for this commit, and the image is out.
+    needs: [binaries, ci, image]
     runs-on: ubuntu-latest
     # npm trusted publishing: the registry trusts this workflow's OIDC token, so no npm token is
     # stored, and the package gets a provenance attestation. No dependency cache and no install
@@ -138,7 +177,7 @@ jobs:
 
   release:
     name: GitHub Release
-    needs: [binaries, image]
+    needs: [binaries, ci, image]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -27,7 +27,12 @@ import type {
   SourceTarget,
   SourceUser,
 } from "./source-plugin.ts";
-import { SourceAuthFailed, SourceNotAdmin, SourceVersionUnsupported } from "./source-plugin.ts";
+import {
+  SourceAuthFailed,
+  SourceNotAdmin,
+  SourceVersionUnsupported,
+  validateSourceUrl,
+} from "./source-plugin.ts";
 import { isVersionAtLeast } from "./versions.ts";
 
 const MINIMUM_VERSION = "1.24.0";
@@ -231,11 +236,12 @@ interface Listing {
 }
 
 const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
+  const url = yield* validateSourceUrl("plex", target.url, target.blockedOrigins);
+
   if (target.credentials.kind !== "token") {
     return yield* new SourceAuthFailed({ source: "plex" });
   }
 
-  const url = new URL(target.url);
   const manifest = manifestFor(url);
   const token = Redacted.value(target.credentials.token);
 
@@ -243,6 +249,7 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
     source: "plex",
     manifest,
     baseUrl: target.url,
+    blockedOrigins: target.blockedOrigins,
     headers: {
       "x-plex-token": token,
       "x-plex-product": "Lar migration",

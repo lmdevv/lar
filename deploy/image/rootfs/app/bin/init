@@ -145,6 +145,8 @@ setting TRANSCODE_DIR /transcode
 setting WEB_DIST_DIR /app/web
 setting LIBRARY_ROOTS "${LIBRARY_ROOTS:-/media}"
 setting LAR_INSTALL docker
+# Give libuv enough worker threads so concurrent file I/O, DNS, and crypto do not stall behind four.
+setting UV_THREADPOOL_SIZE "${UV_THREADPOOL_SIZE:-64}"
 optional_settings=(
   LAR_GUEST_URL
   BACKUP_RETENTION_DAYS

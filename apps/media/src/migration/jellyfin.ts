@@ -25,7 +25,7 @@ import type {
   SourceTarget,
   SourceUser,
 } from "./source-plugin.ts";
-import { SourceAuthFailed, SourceVersionUnsupported } from "./source-plugin.ts";
+import { SourceAuthFailed, SourceVersionUnsupported, validateSourceUrl } from "./source-plugin.ts";
 import { isVersionAtLeast } from "./versions.ts";
 
 const MINIMUM_VERSION = "10.8.0";
@@ -283,13 +283,14 @@ const itemPages = (
   );
 
 const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
-  const url = new URL(target.url);
+  const url = yield* validateSourceUrl("jellyfin", target.url, target.blockedOrigins);
   const manifest = manifestFor(url);
 
   const anonymous = yield* makeSourceHttp({
     source: "jellyfin",
     manifest,
     baseUrl: target.url,
+    blockedOrigins: target.blockedOrigins,
     headers: { authorization: authorization(Option.none()) },
     camelCaseKeys: true,
   });
@@ -323,6 +324,7 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
     source: "jellyfin",
     manifest,
     baseUrl: target.url,
+    blockedOrigins: target.blockedOrigins,
     headers: { authorization: authorization(Option.some(token)) },
     camelCaseKeys: true,
   });

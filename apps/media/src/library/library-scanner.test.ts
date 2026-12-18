@@ -1,12 +1,19 @@
+import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, FileSystem, Path } from "effect";
+import { Context, Effect, FileSystem, Layer, Path } from "effect";
 
 import { LibraryId } from "@lar-media/contracts/ids";
+import * as MediaTools from "../media/media-tools.ts";
+import * as MetadataPlugin from "../metadata/metadata-plugin.ts";
+import * as Omdb from "../metadata/omdb.ts";
+import * as MetadataResolver from "../metadata/title-metadata.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { copyBytes } from "../testing/byte-copies.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import { scannerLayer, scanned } from "../testing/memory-scanner.ts";
+import { testConfigLayer } from "../testing/test-config.ts";
 import * as LibraryScanner from "./library-scanner.ts";
+import * as LibrarySink from "./library-sink.ts";
 import { ScanActivity } from "./scan-activity.ts";
 import * as MemoryLibrary from "./memory-library.ts";
 
@@ -496,6 +503,203 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
           assert.strictEqual(files.size, 4);
           assert.isTrue([...files.values()].every((file) => !file.missing));
         }),
+    );
+  });
+
+  layer(FixtureWorkspace.layer.pipe(Layer.provideMerge(NodeServices.layer)), {
+    excludeTestServices: true,
+    timeout: "60 seconds",
+  })("with transient provider errors", (it) => {
+    it.effect("preserves existing provider metadata and match on transient provider failure", () =>
+      Effect.gen(function* () {
+        const { library, copy } = yield* FixtureWorkspace.Service;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const target = yield* copy;
+        const singleDir = path.join(target.root, "transient-tmdb");
+
+        yield* fs.makeDirectory(singleDir, { recursive: true });
+        yield* copyBytes(
+          path.join(target.movies, library.messyMovie),
+          path.join(singleDir, "Fixture Film (2015).mkv"),
+        );
+
+        let outage = false;
+        let plot = "Codecs collide.";
+
+        const transientPlugin = MetadataPlugin.Service.of({
+          manifest: {
+            id: "tmdb",
+            name: "TMDB",
+            version: "1.0.0",
+            role: "metadata",
+            permissions: { hosts: ["api.themoviedb.org"], paths: [] },
+          },
+          availability: Effect.succeed({ _tag: "Available" }),
+          search: () =>
+            outage
+              ? Effect.fail(
+                  new MetadataPlugin.MetadataRequestFailed({
+                    provider: "tmdb",
+                    operation: "searchMovie",
+                    status: 503,
+                    detail: "unexpected status",
+                  }),
+                )
+              : Effect.succeed([
+                  {
+                    kind: "movie",
+                    providerId: "500001",
+                    title: "Fixture Film",
+                    year: 2015,
+                  },
+                ]),
+          findByExternalId: () => Effect.undefined,
+          titleDetails: (_kind, providerId) =>
+            outage
+              ? Effect.fail(
+                  new MetadataPlugin.MetadataRequestFailed({
+                    provider: "tmdb",
+                    operation: "movieDetails",
+                    status: 503,
+                    detail: "unexpected status",
+                  }),
+                )
+              : Effect.succeed({
+                  provider: "tmdb",
+                  kind: "movie",
+                  providerId,
+                  ids: { tmdb: providerId, imdb: "tt5000001", tvdb: undefined },
+                  title: "Fixture Film",
+                  year: 2015,
+                  plot,
+                  genres: ["Action"],
+                  studios: [],
+                  countries: [],
+                  tags: [],
+                  recommendations: [],
+                  credits: [],
+                  images: {},
+                }),
+          seasonDetails: () =>
+            Effect.fail(
+              new MetadataPlugin.MetadataRequestFailed({
+                provider: "tmdb",
+                operation: "seasonDetails",
+                status: 404,
+                detail: "unexpected status",
+              }),
+            ),
+          episodeDetails: () =>
+            Effect.fail(
+              new MetadataPlugin.MetadataRequestFailed({
+                provider: "tmdb",
+                operation: "episodeDetails",
+                status: 404,
+                detail: "unexpected status",
+              }),
+            ),
+          collectionDetails: () =>
+            Effect.fail(
+              new MetadataPlugin.MetadataRequestFailed({
+                provider: "tmdb",
+                operation: "collectionDetails",
+                status: 404,
+                detail: "unexpected status",
+              }),
+            ),
+          personDetails: () =>
+            Effect.fail(
+              new MetadataPlugin.MetadataRequestFailed({
+                provider: "tmdb",
+                operation: "personDetails",
+                status: 404,
+                detail: "unexpected status",
+              }),
+            ),
+        });
+
+        const config = testConfigLayer({ LIBRARY_ROOTS: target.root });
+        const memory = yield* Layer.build(MemoryLibrary.layer);
+        const store = Context.get(memory, MemoryLibrary.Service);
+        const sink = Context.get(memory, LibrarySink.Service);
+
+        const buildScanner = () =>
+          Layer.build(
+            LibraryScanner.layer.pipe(
+              Layer.provide(Layer.succeed(LibrarySink.Service, sink)),
+              Layer.provide(MetadataResolver.layer),
+              Layer.provide(Layer.succeed(MetadataPlugin.Service, transientPlugin)),
+              Layer.provide(
+                Layer.succeed(
+                  Omdb.Service,
+                  Omdb.Service.of({ available: false, ratings: () => Effect.succeed({}) }),
+                ),
+              ),
+              Layer.provide(MediaTools.layer),
+              Layer.provide(config),
+            ),
+          ).pipe(Effect.map((built) => Context.get(built, LibraryScanner.Service)));
+
+        const libraryId = LibraryId.make("transient-tmdb");
+
+        const initialScanner = yield* buildScanner();
+
+        const initial = yield* initialScanner.scan({
+          libraryId,
+          root: singleDir,
+          mode: "incremental",
+        });
+
+        assert.deepStrictEqual([initial.processed, initial.failed], [1, 0]);
+
+        const matched = (yield* store.files(libraryId))[0];
+
+        assert.strictEqual(matched?.record.title?.ids.tmdb, "500001");
+        assert.strictEqual(matched?.record.title?.plot, "Codecs collide.");
+        assert.deepStrictEqual(matched?.record.title?.sources, ["name", "provider"]);
+
+        // A fresh resolver simulates a later scan after the in-memory lookup cache expires;
+        // the outage scan and recovery scan share it to prove failures are never cached.
+        const laterScanner = yield* buildScanner();
+
+        outage = true;
+
+        const duringOutage = yield* laterScanner.scan({
+          libraryId,
+          root: singleDir,
+          mode: "full",
+        });
+
+        assert.deepStrictEqual(
+          [duringOutage.processed, duringOutage.failed, duringOutage.missing],
+          [0, 1, 0],
+        );
+
+        const preserved = (yield* store.files(libraryId))[0];
+
+        assert.isDefined(preserved);
+        assert.isFalse(preserved.missing);
+        assert.strictEqual(preserved.record.title?.ids.tmdb, "500001");
+        assert.strictEqual(preserved.record.title?.plot, "Codecs collide.");
+        assert.deepStrictEqual(preserved.record.title?.sources, ["name", "provider"]);
+
+        outage = false;
+        plot = "Codecs collide again.";
+
+        const recovered = yield* laterScanner.scan({
+          libraryId,
+          root: singleDir,
+          mode: "full",
+        });
+
+        assert.deepStrictEqual([recovered.processed, recovered.failed], [1, 0]);
+
+        const updated = (yield* store.files(libraryId))[0];
+
+        assert.strictEqual(updated?.record.title?.ids.tmdb, "500001");
+        assert.strictEqual(updated?.record.title?.plot, "Codecs collide again.");
+      }),
     );
   });
 });

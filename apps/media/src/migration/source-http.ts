@@ -58,6 +58,8 @@ export interface SourceHttpOptions {
   readonly manifest: SourceManifest;
   /** Base URL without a trailing slash; paths are appended to it. */
   readonly baseUrl: string;
+  /** Internal origins (such as `CONVEX_URL`) requests may not target. */
+  readonly blockedOrigins?: ReadonlyArray<string> | undefined;
   /** Headers every request carries, such as the auth header. Kept out of spans and errors. */
   readonly headers: Readonly<Record<string, string>>;
   /**
@@ -105,7 +107,7 @@ const queryString = (params: QueryParams): string => {
 /** Builds the boundary over the process's HTTP client. */
 export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOptions) {
   const base = yield* HttpClient.HttpClient;
-  const client = guardSourceRequests(options.manifest, base);
+  const client = guardSourceRequests(options.manifest, base, options.blockedOrigins);
   const { source } = options;
 
   const unexpected = (operation: string, status: number | null, detail: string) =>

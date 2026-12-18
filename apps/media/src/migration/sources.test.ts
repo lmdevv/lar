@@ -4,7 +4,7 @@ import { Effect, Redacted, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import type { SourceError, SourceSession } from "./source-plugin.ts";
-import { failureReasonOf } from "./source-plugin.ts";
+import { failureReasonOf, SourceRequestDenied, validateSourceUrl } from "./source-plugin.ts";
 import { openSource } from "./sources.ts";
 import {
   FIXTURE_API_KEY,
@@ -414,6 +414,113 @@ layer(FetchHttpClient.layer, { excludeTestServices: true })(
           refusal("plex", server.url, token(FIXTURE_PLEX_TOKEN)).pipe(
             Effect.map((found) => assert.strictEqual(found, "version_unsupported")),
           ),
+      ),
+    );
+  },
+);
+
+layer(FetchHttpClient.layer, { excludeTestServices: true })(
+  "Migration target URL validation",
+  (it) => {
+    it.effect("rejects cloud metadata addresses and hostnames before issuing requests", () =>
+      Effect.gen(function* () {
+        const blocked = [
+          "http://169.254.169.254/latest/meta-data",
+          "http://169.254.0.1:8096",
+          "http://[::ffff:169.254.169.254]",
+          "http://[fe80::1]:8096",
+          "http://[febf::1]",
+          "http://[fd00:ec2::254]/latest/meta-data",
+          "http://metadata.google.internal/computeMetadata/v1",
+          "http://metadata.google.internal.",
+          "http://metadata.goog",
+          "http://sub.metadata.goog",
+        ];
+
+        for (const url of blocked) {
+          for (const source of ["jellyfin", "plex"] as const) {
+            const error = yield* openSource(source, {
+              url,
+              credentials: token("secret"),
+            }).pipe(Effect.flip);
+
+            assert.instanceOf(error, SourceRequestDenied, `${source} ${url}`);
+          }
+        }
+      }),
+    );
+
+    it.effect("rejects Lar's own Convex origins while allowing ordinary local and LAN hosts", () =>
+      withServer(startJellyfinFixture, (server) =>
+        Effect.gen(function* () {
+          for (const url of [
+            "http://127.0.0.1:3210",
+            "http://localhost:3210",
+            "http://[::1]:3211",
+            "http://[::ffff:127.0.0.1]:3210",
+          ]) {
+            const error = yield* openSource("jellyfin", {
+              url,
+              credentials: token(FIXTURE_API_KEY),
+            }).pipe(Effect.flip);
+
+            assert.instanceOf(error, SourceRequestDenied, url);
+          }
+
+          const blockedByOption = yield* openSource("jellyfin", {
+            url: server.url,
+            credentials: token(FIXTURE_API_KEY),
+            blockedOrigins: [server.url],
+          }).pipe(Effect.flip);
+
+          assert.instanceOf(blockedByOption, SourceRequestDenied);
+          assert.deepStrictEqual(server.requests, []);
+
+          const previousConvexUrl = process.env["CONVEX_URL"];
+          const previousSiteUrl = process.env["CONVEX_SITE_URL"];
+
+          try {
+            process.env["CONVEX_URL"] = server.url;
+            delete process.env["CONVEX_SITE_URL"];
+
+            const blockedByEnv = yield* openSource("plex", {
+              url: server.url,
+              credentials: token(FIXTURE_PLEX_TOKEN),
+            }).pipe(Effect.flip);
+
+            assert.instanceOf(blockedByEnv, SourceRequestDenied);
+            assert.deepStrictEqual(server.requests, []);
+
+            delete process.env["CONVEX_URL"];
+            process.env["CONVEX_SITE_URL"] = server.url;
+
+            const blockedBySiteEnv = yield* openSource("jellyfin", {
+              url: server.url.replace("127.0.0.1", "localhost"),
+              credentials: token(FIXTURE_API_KEY),
+            }).pipe(Effect.flip);
+
+            assert.instanceOf(blockedBySiteEnv, SourceRequestDenied);
+            assert.deepStrictEqual(server.requests, []);
+          } finally {
+            if (previousConvexUrl === undefined) delete process.env["CONVEX_URL"];
+            else process.env["CONVEX_URL"] = previousConvexUrl;
+
+            if (previousSiteUrl === undefined) delete process.env["CONVEX_SITE_URL"];
+            else process.env["CONVEX_SITE_URL"] = previousSiteUrl;
+          }
+
+          const lan = yield* validateSourceUrl("jellyfin", "http://192.168.1.50:8096");
+
+          assert.strictEqual(lan.host, "192.168.1.50:8096");
+
+          const session = yield* openSource("jellyfin", {
+            url: server.url,
+            credentials: token(FIXTURE_API_KEY),
+          });
+
+          assert.strictEqual(session.server.version, jellyfinRecording.version);
+          assert.isAbove(server.requests.length, 0);
+        }),
       ),
     );
   },
