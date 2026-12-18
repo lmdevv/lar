@@ -1,7 +1,9 @@
+import { playlistSearch } from "@/lib/catalog";
 import { localOnly } from "@lar-media/contracts/cast";
 import { DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
+import type { Following } from "@lar-media/sdk/react/video-playlist";
 import { sessionSkip } from "@lar-media/contracts/session-next";
 import {
   SLEEP_FADE_MS,
@@ -175,6 +177,8 @@ const creditsSeconds = (duration: number): number => Math.min(30, duration * 0.1
 
 /** What the player was asked to play. */
 export interface PlayerScreenProps {
+  /** Undefined outside playlists. Null at the end or when the list becomes unavailable. */
+  readonly playlistNext?: Following | null;
   readonly titleId: TitleId;
   readonly episodeId: EpisodeId | undefined;
   /** The version to play; the one the server picks for this browser when undefined. */
@@ -238,6 +242,7 @@ function SyncingAhead({
 
 /** The player screen. */
 export function PlayerScreen({
+  playlistNext,
   titleId,
   episodeId,
   version,
@@ -414,7 +419,7 @@ export function PlayerScreen({
 
   const next = usePlatformQuery(
     platform.movies.titles.nextEpisode,
-    ...(episode === null || guest !== undefined
+    ...(episode === null || guest !== undefined || (playlistNext !== undefined && !inSession)
       ? (["skip"] as const)
       : ([{ episodeId: episode.id }] as const)),
   );
@@ -902,9 +907,11 @@ export function PlayerScreen({
     }
   }, [video, sleepFade, casting]);
 
+  const upcoming = inSession || playlistNext === undefined ? nextEpisode : playlistNext;
+
   const showNext =
     inCredits &&
-    nextEpisode !== null &&
+    upcoming !== null &&
     !creditsDismissed &&
     !inSession &&
     !asking &&
@@ -932,8 +939,18 @@ export function PlayerScreen({
   );
 
   const playNext = useCallback(() => {
-    if (nextEpisode !== null) playEpisode(nextEpisode.id);
-  }, [nextEpisode, playEpisode]);
+    if (upcoming === null) return;
+
+    if ("itemId" in upcoming) {
+      const target = upcoming.video;
+      void navigate({
+        to: "/watch/$titleId",
+        params: { titleId: target.titleId },
+        search: playlistSearch(upcoming.itemId, target.episodeId),
+        replace: true,
+      });
+    } else playEpisode(upcoming.id);
+  }, [upcoming, playEpisode, navigate]);
 
   const nextSkip = sessionSkip({
     mayControl: together.mayControl,
@@ -945,7 +962,8 @@ export function PlayerScreen({
   const sessionNextAction =
     nextSkip === null ? null : { queued: sessionPlayQueued, episode: playNext }[nextSkip];
 
-  const nextAction = inSession ? sessionNextAction : nextEpisode === null ? null : playNext;
+  const nextLabel = playlistNext === undefined || inSession ? "Next episode" : "Next in playlist";
+  const nextAction = inSession ? sessionNextAction : upcoming === null ? null : playNext;
 
   const seasonEpisodes = useSeasonEpisodes(
     coreStart?.titleId ?? titleId,
@@ -1267,6 +1285,7 @@ export function PlayerScreen({
       versions: versionOptions,
       versionId,
       selectVersion,
+      nextLabel,
       nextEpisode: nextAction,
       episodes: episodeOptions,
       episodeId: episode?.id ?? "",
@@ -1297,6 +1316,7 @@ export function PlayerScreen({
       versionId,
       selectVersion,
       nextAction,
+      nextLabel,
       episodeOptions,
       episode?.id,
       selectEpisode,
@@ -1840,6 +1860,7 @@ export function PlayerScreen({
           onVolumeChange={followVolume}
           onVolumeCommit={commitVolume}
           onVolumeOpenChange={setVolumeOpen}
+          nextLabel={nextLabel}
           onNext={nextAction ?? undefined}
           onFullscreen={toggleFullscreen}
           topRowRef={setControlsTop}
@@ -1958,8 +1979,8 @@ export function PlayerScreen({
         <SubtitleDelayNotice text={subtitleDelay.notice} />
         {showNext ? (
           <AutoplayNext
-            next={nextEpisode}
-            still={artworkUrl(nextEpisode.still, "card")}
+            next={"itemId" in upcoming ? upcoming.video : upcoming}
+            still={"itemId" in upcoming ? undefined : artworkUrl(upcoming.still, "card")}
             actions={{
               kind: "advance",
               countdownMs: autoplay ? (countdown ?? AUTOPLAY_COUNTDOWN.totalMs) : null,

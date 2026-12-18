@@ -289,6 +289,7 @@ type IdReaders = {
 /** Reads a raw id as a row of each resource type's table, or null when it names none. */
 const idReaders: IdReaders = {
   library: (db, raw) => db.normalizeId("libraries", raw),
+  videoPlaylist: (db, raw) => db.normalizeId("videoPlaylists", raw),
   playlist: (db, raw) => db.normalizeId("playlists", raw),
 };
 

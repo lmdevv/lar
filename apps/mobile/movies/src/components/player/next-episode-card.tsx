@@ -14,7 +14,7 @@ export interface NextEpisodeCardProps {
   readonly show: string;
   /** The episode playing, such as `S2, E3 · Who Is Alive?`. */
   readonly playing: string | null;
-  readonly next: PlayerEpisode;
+  readonly next: PlayerEpisode | { readonly name: string };
   readonly stillUrl: string | undefined;
   readonly countdownMs: number;
   readonly onWatchCredits: () => void;
@@ -65,20 +65,23 @@ export function NextEpisodeCard({
       </View>
       <View className="absolute right-6 bottom-6 w-95 gap-4 rounded-card bg-dark-surface-raised/94 p-4">
         <View className="flex-row items-center gap-4">
-          <View className="h-19 w-32 overflow-hidden rounded-control bg-dark-surface">
-            {stillUrl === undefined ? null : (
-              <Image source={{ uri: stillUrl }} contentFit="cover" className="absolute inset-0" />
-            )}
-          </View>
+          {"seasonNumber" in next ? (
+            <View className="h-19 w-32 overflow-hidden rounded-control bg-dark-surface">
+              {stillUrl === undefined ? null : (
+                <Image source={{ uri: stillUrl }} contentFit="cover" className="absolute inset-0" />
+              )}
+            </View>
+          ) : null}
           <View className="flex-1 gap-1">
             <Text variant="metaStrong" tone="darkMuted" accessibilityLiveRegion="polite">
-              {headline ?? `Next Episode in ${String(seconds)}s`}
+              {headline ??
+                `${"seasonNumber" in next ? "Next Episode" : "Up Next"} in ${String(seconds)}s`}
             </Text>
             <Text variant="heading" tone="onMedia" numberOfLines={1}>
               {next.name}
             </Text>
             <Text variant="meta" tone="darkMuted">
-              {nextEpisodeFacts(next)}
+              {"seasonNumber" in next ? nextEpisodeFacts(next) : "Playlist"}
             </Text>
           </View>
         </View>

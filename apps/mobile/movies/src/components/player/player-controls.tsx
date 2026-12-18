@@ -70,6 +70,7 @@ export interface PlayerControlsProps {
   readonly onSpeed: () => void;
   readonly onAudioSubtitles: () => void;
   /** Plays the next episode; `null` hides the button, as for a movie or a show's last episode. */
+  readonly nextLabel?: string;
   readonly onNext: (() => void) | null;
   readonly onBrightness: (value: number) => void;
   readonly onVolume: (value: number) => void;
@@ -388,7 +389,11 @@ export function PlayerControls(props: PlayerControlsProps) {
             <BarAction label={props.rateLabel} onPress={props.onSpeed} />
             <BarAction icon={Captions} label="Audio & Subtitles" onPress={props.onAudioSubtitles} />
             {props.onNext === null ? null : (
-              <BarAction icon={SkipForward} label="Next Episode" onPress={props.onNext} />
+              <BarAction
+                icon={SkipForward}
+                label={props.nextLabel ?? "Next Episode"}
+                onPress={props.onNext}
+              />
             )}
           </View>
           <View className="flex-1 flex-row justify-end" pointerEvents="box-none">

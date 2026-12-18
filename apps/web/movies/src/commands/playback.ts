@@ -124,7 +124,7 @@ export const playbackCommands = (player: PlayerCommands | null): CommandContribu
           {
             kind: "action" as const,
             id: "player:next",
-            title: "Next episode",
+            title: player.nextLabel ?? "Next episode",
             leading: { kind: "icon" as const, icon: SkipForwardIcon },
             perform: player.nextEpisode,
           },

@@ -134,6 +134,7 @@ import type * as movies_play from "../movies/play.js";
 import type * as movies_playState from "../movies/playState.js";
 import type * as movies_playable from "../movies/playable.js";
 import type * as movies_playback from "../movies/playback.js";
+import type * as movies_playlists from "../movies/playlists.js";
 import type * as movies_present from "../movies/present.js";
 import type * as movies_probe from "../movies/probe.js";
 import type * as movies_purge from "../movies/purge.js";
@@ -328,6 +329,7 @@ declare const fullApi: ApiFromModules<{
   "movies/playState": typeof movies_playState;
   "movies/playable": typeof movies_playable;
   "movies/playback": typeof movies_playback;
+  "movies/playlists": typeof movies_playlists;
   "movies/present": typeof movies_present;
   "movies/probe": typeof movies_probe;
   "movies/purge": typeof movies_purge;
