@@ -106,7 +106,12 @@ const RowsPage = Schema.Struct({
   isDone: Schema.Boolean,
 });
 
-type CatalogKind = "movies.scan" | "movies.metadata" | "movies.person" | "movies.trickplay";
+type CatalogKind =
+  | "movies.scan"
+  | "movies.metadata"
+  | "movies.person"
+  | "movies.trickplay"
+  | "movies.segments";
 
 type MoviesKind = CatalogKind | "movies.import.jellyfin" | "movies.import.plex";
 

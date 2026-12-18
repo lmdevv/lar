@@ -110,6 +110,7 @@ describe.skipIf(stack === undefined)("movies call budgets", { timeout: 900_000 }
     expect(await totalsOf(stack, libraryId)).toEqual({ titles: 30, episodes: 60, files: 30 });
     await finishJob(stack, lease);
     await cancelQueued(stack, "movies.trickplay");
+    await cancelQueued(stack, "movies.segments");
   });
 
   it("mark 500 files missing whose thumbnail jobs are queued, partly a call, inside its limits", async () => {
@@ -141,6 +142,7 @@ describe.skipIf(stack === undefined)("movies call budgets", { timeout: 900_000 }
     expect((await knownFiles(stack, lease)).every((file) => file.missing)).toBe(true);
     await finishJob(stack, lease);
     await cancelQueued(stack, "movies.trickplay");
+    await cancelQueued(stack, "movies.segments");
   });
 
   it("write a 256-genre show's metadata and 500 episodes, partly a call, inside its limits", async () => {

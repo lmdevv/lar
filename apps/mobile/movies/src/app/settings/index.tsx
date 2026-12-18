@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { ListRow } from "@/components/ui/list-row";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
+import { Text } from "@/components/ui/text";
 import { Toggle } from "@/components/ui/toggle";
 import {
   MOBILE_DATA_OPTIONS,
@@ -16,6 +17,22 @@ import {
 import { APPEARANCE_OPTIONS } from "@/components/settings/appearance-options";
 import { usePreferences, useUpdatePreferences } from "@/session/preferences";
 
+const SKIPS = [
+  {
+    key: "skipIntros",
+    title: "Skip Intros",
+    subtitle: "On back-to-back episodes, except season premieres.",
+  },
+  {
+    key: "skipRecaps",
+    title: "Skip Recaps",
+    subtitle: "If you finished the previous episode in the last 48 hours.",
+  },
+  { key: "skipCredits", title: "Skip Credits", subtitle: undefined },
+  { key: "skipCommercials", title: "Skip Commercials", subtitle: undefined },
+] as const;
+
+/** Playback choices, appearance, and app information. */
 export default function AppSettings() {
   const preferences = usePreferences();
   const updatePreferences = useUpdatePreferences();
@@ -64,6 +81,28 @@ export default function AppSettings() {
           />
         }
       />
+      <View className="mt-4 gap-2">
+        <Text variant="bodyStrong" accessibilityRole="header">
+          Automatic Skipping
+        </Text>
+        <Text variant="meta" tone="muted">
+          These choices follow you across devices. They don’t apply when you watch Together.
+        </Text>
+        {SKIPS.map(({ key, title, subtitle }) => (
+          <ListRow
+            key={key}
+            title={title}
+            subtitle={subtitle}
+            trailing={
+              <Toggle
+                label={title}
+                value={preferences[key]}
+                onValueChange={(enabled) => updatePreferences({ [key]: enabled })}
+              />
+            }
+          />
+        ))}
+      </View>
       <View className="h-4" />
       <ListRow
         icon={Info}

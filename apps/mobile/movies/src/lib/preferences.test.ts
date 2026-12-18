@@ -1,3 +1,4 @@
+import type { SkipSettings } from "@lar-media/contracts/segments";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -7,6 +8,7 @@ import {
   DEFAULT_PREFERENCES,
   MOBILE_DATA_OPTIONS,
   QUALITY_OPTIONS,
+  SKIPS_OFF,
   audioLabel,
   optionLabel,
   parsePreferences,
@@ -41,7 +43,7 @@ const preferences: fc.Arbitrary<PlaybackPreferences> = fc.record({
   autoplayNext: fc.boolean(),
 });
 
-const somePreferences: fc.Arbitrary<Partial<PlaybackPreferences>> = fc.record(
+const somePreferences: fc.Arbitrary<Partial<PlaybackPreferences> & SkipSettings> = fc.record(
   {
     quality: fc.constantFrom(...QUALITY_OPTIONS.map((option) => option.value)),
     mobileData: fc.constantFrom(...MOBILE_DATA_OPTIONS.map((option) => option.value)),
@@ -51,6 +53,10 @@ const somePreferences: fc.Arbitrary<Partial<PlaybackPreferences>> = fc.record(
     subtitlesSdh: fc.boolean(),
     audioDescription: fc.boolean(),
     autoplayNext: fc.boolean(),
+    skipIntros: fc.boolean(),
+    skipRecaps: fc.boolean(),
+    skipCredits: fc.boolean(),
+    skipCommercials: fc.boolean(),
   },
   { requiredKeys: [] },
 );
@@ -104,6 +110,10 @@ const settings = (device: CoreSettings["device"]): CoreSettings => ({
     audioLanguage: null,
     subtitleStyle: { size: "medium", color: "white", backdrop: "shadow" },
     autoplay: false,
+    skipIntros: true,
+    skipRecaps: false,
+    skipCredits: true,
+    skipCommercials: false,
     explicitFilter: false,
     crossfade: 0,
     gapless: true,
@@ -127,7 +137,7 @@ describe("synced preferences", () => {
     expect(qualityOfStream("original")).toBe("auto");
   });
 
-  it("reads the languages, autoplay, and this device's quality from the settings", () => {
+  it("reads the person's choices even on a session without device settings", () => {
     expect(
       syncedOf(settings({ streamQuality: "standard", downloadQuality: "high", volume: 1 })),
     ).toEqual({
@@ -135,6 +145,10 @@ describe("synced preferences", () => {
       subtitleStyle: DEFAULT_PREFERENCES.subtitleStyle,
       audioLanguage: null,
       autoplayNext: false,
+      skipIntros: true,
+      skipRecaps: false,
+      skipCredits: true,
+      skipCommercials: false,
       quality: "720p",
     });
     expect(syncedOf(settings(null))).toEqual({
@@ -142,6 +156,36 @@ describe("synced preferences", () => {
       subtitleStyle: DEFAULT_PREFERENCES.subtitleStyle,
       audioLanguage: null,
       autoplayNext: false,
+      skipIntros: true,
+      skipRecaps: false,
+      skipCredits: true,
+      skipCommercials: false,
+    });
+  });
+
+  it("never inherits another person's automatic skips from the phone", () => {
+    const stored = JSON.stringify({ skipRecaps: true, skipCredits: "yes" });
+
+    expect(parsePreferences(stored)).toEqual(DEFAULT_PREFERENCES);
+    expect(SKIPS_OFF).toEqual({
+      skipIntros: false,
+      skipRecaps: false,
+      skipCredits: false,
+      skipCommercials: false,
+    });
+    expect(parseSynced(stored)).toEqual({ skipRecaps: true });
+  });
+
+  it("sends only the selected skips even without a registered device", () => {
+    expect(settingsChangeOf(pickSynced({ skipIntros: true, skipRecaps: false }), false)).toEqual({
+      skipIntros: true,
+      skipRecaps: false,
+    });
+    expect(
+      settingsChangeOf(pickSynced({ skipCredits: false, skipCommercials: true }), true),
+    ).toEqual({
+      skipCredits: false,
+      skipCommercials: true,
     });
   });
 

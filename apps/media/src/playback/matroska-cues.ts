@@ -27,6 +27,12 @@ const ID = {
   trackEntry: 0xae,
   trackNumber: 0xd7,
   trackType: 0x83,
+  chapters: 0x10_43_a7_70,
+  edition: 0x45_b9,
+  ordered: 0x45_dd,
+  chapter: 0xb6,
+  chapterSegmentUid: 0x6e_67,
+  chapterEditionUid: 0x6e_bc,
   cues: 0x1c_53_bb_6b,
   cuePoint: 0xbb,
   cueTime: 0xb3,
@@ -130,6 +136,66 @@ const uint = (bytes: Uint8Array, element: Element): number | undefined => {
 
 const childrenOf = (bytes: Uint8Array, element: Element): ReadonlyArray<Element> =>
   children(bytes, element.dataStart, element.dataStart + (element.size ?? 0));
+
+/** A complete set of children. A malformed tail could hide an ordered flag or segment link. */
+const completeChildren = (bytes: Uint8Array, element: Element) => {
+  const fields = childrenOf(bytes, element);
+  const last = fields.at(-1);
+
+  return last !== undefined &&
+    last.dataStart + (last.size ?? 0) === element.dataStart + (element.size ?? 0)
+    ? fields
+    : undefined;
+};
+
+/**
+ * Whether ffprobe's chapters belong to one flat, local edition on the file's timeline.
+ * ffprobe omits EditionFlagOrdered even when the edition changes playback order. If the head
+ * lacks a complete Chapters element we cannot verify the edition, so keep it for navigation only.
+ */
+export const hasLinearChapters = (head: Uint8Array, count: number): boolean => {
+  const ebml = readHeader(head, 0);
+
+  if (ebml?.id !== ID.ebml || ebml.size === undefined) return false;
+  const segment = readHeader(head, ebml.dataStart + ebml.size);
+
+  if (segment?.id !== ID.segment) return false;
+  const end = Math.min(head.length, segment.dataStart + (segment.size ?? head.length));
+  const tables = children(head, segment.dataStart, end).filter((item) => item.id === ID.chapters);
+  const [table] = tables;
+
+  if (table === undefined || tables.length !== 1) return false;
+  const editions = completeChildren(head, table)?.filter((item) => item.id === ID.edition);
+  const edition = editions?.[0];
+
+  if (edition === undefined || editions?.length !== 1) return false;
+  const fields = completeChildren(head, edition);
+
+  if (fields === undefined) return false;
+  let chapters = 0;
+
+  for (const field of fields) {
+    if (field.id === ID.ordered && uint(head, field) !== 0) return false;
+
+    if (field.id !== ID.chapter) continue;
+    const atom = completeChildren(head, field);
+
+    if (
+      atom === undefined ||
+      atom.some(
+        (item) =>
+          item.id === ID.chapter ||
+          item.id === ID.chapterSegmentUid ||
+          item.id === ID.chapterEditionUid,
+      )
+    )
+      return false;
+
+    chapters += 1;
+  }
+
+  return chapters === count;
+};
 
 const firstUint = (bytes: Uint8Array, parent: Element, id: number): number | undefined => {
   const child = childrenOf(bytes, parent).find((element) => element.id === id);

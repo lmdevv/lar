@@ -45,6 +45,7 @@ import type { Refs as movies_people } from "./movies/people";
 import type { Refs as movies_play } from "./movies/play";
 import type { Refs as movies_playback } from "./movies/playback";
 import type { Refs as movies_playlists } from "./movies/playlists";
+import type { Refs as movies_segments } from "./movies/segments";
 import type { Refs as movies_titles } from "./movies/titles";
 import type { Refs as music_albums } from "./music/albums";
 import type { Refs as music_artists } from "./music/artists";
@@ -293,6 +294,10 @@ export const commandRefs = {
   "movies.playlists.update": api.movies.playlists.update satisfies movies_playlists["update"],
   "movies.playlists.visibility": api.movies.playlists
     .visibility satisfies movies_playlists["visibility"],
+  "movies.segments.canEdit": api.movies.segments.canEdit satisfies movies_segments["canEdit"],
+  "movies.segments.edit": api.movies.segments.edit satisfies movies_segments["edit"],
+  "movies.segments.get": api.movies.segments.get satisfies movies_segments["get"],
+  "movies.segments.season": api.movies.segments.season satisfies movies_segments["season"],
   "movies.titles.episode": api.movies.titles.episode satisfies movies_titles["episode"],
   "movies.titles.episodes": api.movies.titles.episodes satisfies movies_titles["episodes"],
   "movies.titles.genres": api.movies.titles.genres satisfies movies_titles["genres"],

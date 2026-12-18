@@ -37,7 +37,8 @@ class TrickplayUnavailable extends Schema.TaggedError<
   }
 }
 
-const TONE_MAP = [
+/** HDR to SDR filter chain shared by thumbnails and the frames used to refine credit boundaries. */
+export const TONE_MAP = [
   "zscale=t=linear:npl=100",
   "format=gbrpf32le",
   "zscale=p=bt709",

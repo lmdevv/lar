@@ -835,6 +835,26 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["movies.segments.canEdit"], {
+    path: ["movies", "segments", "can-edit"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.segments.edit"], {
+    path: ["movies", "segments", "edit"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.segments.get"], {
+    path: ["movies", "segments", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.segments.season"], {
+    path: ["movies", "segments", "season"],
+    secrets: [],
+    paginated: true,
+  }),
   cliCommand(coreCommands["movies.titles.episode"], {
     path: ["movies", "titles", "episode"],
     secrets: [],

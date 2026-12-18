@@ -22,6 +22,7 @@ export function DialogContent({
   title,
   description,
   size = "md",
+  backdrop = true,
   container,
   className,
   children,
@@ -32,6 +33,8 @@ export function DialogContent({
   readonly title: string;
   readonly description?: string | undefined;
   readonly size?: "sm" | "md";
+  /** Set false for a nonmodal panel that leaves the underlying screen interactive. */
+  readonly backdrop?: boolean;
   readonly container?: HTMLElement | undefined;
   readonly children: ReactNode;
 }) {
@@ -39,7 +42,9 @@ export function DialogContent({
 
   return (
     <DialogPrimitive.Portal container={container}>
-      <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+      {backdrop ? (
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+      ) : null}
       <DialogPrimitive.Popup
         data-slot="dialog"
         className={cn(

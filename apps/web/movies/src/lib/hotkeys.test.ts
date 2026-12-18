@@ -16,7 +16,9 @@ describe("HOTKEYS", () => {
   });
 
   it("maps the player's sleep timer, picture in picture, and stream info keys", () => {
-    expect(labels("player.sleep-timer")).toEqual(["S"]);
+    expect(labels("player.skip-or-sleep")).toEqual(["S"]);
+    expect(labels("player.undo-skip")).toEqual(["U"]);
+    expect(labels("player.sleep-timer")).toEqual(["Shift", "S"]);
     expect(labels("player.picture-in-picture")).toEqual(["P"]);
     expect(labels("player.stream-info")).toEqual(["I"]);
   });

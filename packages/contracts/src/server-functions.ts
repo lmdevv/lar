@@ -40,6 +40,7 @@ import {
   ImportedCounts,
   LocalProgress,
   OverrideImport,
+  SegmentImport,
 } from "./models/migration-service";
 import {
   IndexedFile,
@@ -54,6 +55,7 @@ import {
   ScannedTitle,
   UpsertedFile,
 } from "./models/scan";
+import { MediaSegment } from "./models/segments";
 import { Install } from "./release";
 import { TrickplayManifest } from "./trickplay";
 import { Bytes, EpochMillis } from "./units";
@@ -129,6 +131,21 @@ export const LyricsTry = Schema.Union([
 /** What one LRCLIB try learned. */
 export type LyricsTry = typeof LyricsTry.Type;
 
+const SegmentInput = Schema.Struct({
+  fileId: MediaFileId,
+  sizeBytes: Bytes,
+  modifiedAtMs: EpochMillis,
+  durationMs: Schema.Finite,
+  episode: Schema.Boolean,
+  seed: Schema.Boolean,
+  stingerHint: Schema.optionalKey(Schema.Boolean),
+  segments: Schema.Array(MediaSegment),
+  revision: Schema.String,
+});
+
+/** One file revision and its markers for local segment analysis. */
+export type SegmentInput = typeof SegmentInput.Type;
+
 /** The job kinds the server claims. The core's `probe.*` kinds run only in its stack suite. */
 export const CoreJobKind = Schema.Literals([
   "movies.scan",
@@ -136,6 +153,7 @@ export const CoreJobKind = Schema.Literals([
   "movies.metadata",
   "movies.person",
   "movies.trickplay",
+  "movies.segments",
   "movies.import.jellyfin",
   "movies.import.plex",
   "music.lyrics",
@@ -171,6 +189,11 @@ export const CoreJobPayload = Schema.Union([
     kind: Schema.Literal("movies.person"),
     personId: PersonId,
     revision: Schema.Finite,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("movies.segments"),
+    fileId: MediaFileId,
+    revision: Schema.String,
   }),
   Schema.Struct({
     kind: Schema.Literal("movies.trickplay"),
@@ -776,6 +799,49 @@ export const serverFunctions = {
     args: Schema.Struct({ lease: Lease, personId: PersonId, details: ScannedPersonDetails }),
     result: LeaseAnswer(Schema.Null),
   }),
+  segmentInputs: serverMutation({
+    name: "movies.segments.inputs",
+    path: "movies/segmentJobs:segmentInputs",
+    args: Schema.Struct({ lease: Lease }),
+    result: LeaseAnswer(
+      Schema.NullOr(
+        Schema.Struct({
+          target: SegmentInput,
+          peers: Schema.Array(SegmentInput),
+        }),
+      ),
+    ),
+  }),
+  recordSegments: serverMutation({
+    name: "movies.segments.record",
+    path: "movies/segmentJobs:recordSegments",
+    args: Schema.Struct({
+      lease: Lease,
+      segments: Schema.Array(MediaSegment),
+      peers: Schema.Array(
+        Schema.Struct({
+          fileId: MediaFileId,
+          revision: Schema.String,
+          segments: Schema.NullOr(Schema.Array(MediaSegment)),
+        }),
+      ),
+    }),
+    result: LeaseAnswer(Schema.Literals(["saved", "stale", "retry"])),
+  }),
+  liveFingerprints: serverQuery({
+    name: "movies.segments.liveFingerprints",
+    path: "movies/segmentJobs:liveFingerprints",
+    args: Schema.Struct({
+      entries: Schema.Array(
+        Schema.Struct({
+          fileId: Schema.String,
+          sizeBytes: Schema.Finite,
+          modifiedAtMs: Schema.Finite,
+        }),
+      ),
+    }),
+    result: Schema.Array(Schema.String),
+  }),
   recordTrickplay: serverMutation({
     name: "movies.trickplay.record",
     path: "movies/trickplay:recordTrickplay",
@@ -1100,6 +1166,16 @@ export const serverFunctions = {
     args: Schema.Struct({ lease: Lease }),
     result: LeaseAnswer(Schema.Struct({ pending: Schema.Int })),
   }),
+  importSegments: serverMutation({
+    name: "movies.imports.writeSegments",
+    path: "movies/imports:writeSegments",
+    args: Schema.Struct({
+      lease: Lease,
+      at: ImportCheckpoint,
+      items: Schema.Array(SegmentImport),
+    }),
+    result: ImportWrote,
+  }),
   importWatchState: serverMutation({
     name: "movies.imports.writeWatchState",
     path: "movies/imports:writeWatchState",
@@ -1135,6 +1211,9 @@ export const serverFunctions = {
     result: ImportWrote,
   }),
 } as const;
+
+/** Keep marker requests short enough for a single Plex metadata URL. */
+export const IMPORT_SEGMENT_FILES_MAX = 32;
 
 /** The most watch items, or title edits, one import write takes. */
 export const IMPORT_ITEMS_MAX = 500;

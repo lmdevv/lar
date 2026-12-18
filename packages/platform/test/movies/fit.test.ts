@@ -2,6 +2,9 @@ import { getDocumentSize } from "convex/values";
 import type { WithoutSystemFields } from "convex/server";
 import { describe, expect, it } from "vitest";
 
+import { MAX_SEGMENTS } from "@lar-media/contracts/segments";
+
+import { withChapterSegments } from "../../convex/movies/segmentStorage";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { BOUNDS, IMPORT_BOUNDS, uniqueWithin } from "../../convex/movies/bounds";
 import {
@@ -377,6 +380,23 @@ const floor = (text: number): Floor => {
         },
       },
       sidecarDigest: wide(BOUNDS.digest),
+      segmentRevision: wide(BOUNDS.segmentRevision),
+      segmentVersion: 1e6,
+      watchedAtMs: 1e9,
+      segmentSeed: true,
+      segments: Array.from({ length: MAX_SEGMENTS }, (_, i) => ({
+        kind: "credits" as const,
+        final: false,
+        confidence: 1,
+        source: "jellyfin" as const,
+        startMs: i * 10_000,
+        endMs: i * 10_000 + 9_000,
+      })),
+      suppressedSegments: Array.from({ length: BOUNDS.suppressedSegments }, (_, i) => ({
+        kind: "commercial" as const,
+        startMs: i * 10_000,
+        endMs: i * 10_000 + 9_000,
+      })),
     },
     titleGenres: {
       titleId: ids.titleId,
@@ -395,6 +415,8 @@ const floor = (text: number): Floor => {
       positionMs: 1e12,
       durationMs: 1e12,
       watched: true,
+      finished: true,
+      completedAt: 1e12,
       updatedAt: 1e12,
       lastPlayedAt: 1e12,
       playId: wide(BOUNDS.playbackId),
@@ -610,6 +632,7 @@ describe("the movies fitters reach their targets", () => {
           },
         ],
         sidecarDigest: wide(100_000),
+        segmentRevision: wide(100_000),
       });
 
       expect(getDocumentSize(fittedFile)).toBeLessThanOrEqual(DOCUMENT_BYTES.mediaFiles);
@@ -641,6 +664,73 @@ const chaptersEndingIn = (last: string) => [
   })),
   { startMs: 40, endMs: 41, title: last },
 ];
+
+describe("chapter segments on a file", () => {
+  it("keeps the credits decision even when fitting removes the credits chapter", () => {
+    const { mediaFiles } = floor(1);
+    const durationMs = 600_000;
+    const startMs = durationMs - 40_000;
+
+    const chapters = [
+      ...Array.from({ length: 1000 }, (_, i) => ({
+        title: "Scene",
+        startMs: i * 500,
+        endMs: (i + 1) * 500,
+      })),
+      { title: "Credits", startMs, endMs: durationMs },
+    ];
+
+    const row = withChapterSegments(null, {
+      ...mediaFiles,
+      probe: { ...mediaFiles.probe, durationMs, chapters },
+    });
+
+    const fitted = fitMediaFile(row);
+
+    expect(fitted.probe.chapters.length).toBeLessThan(chapters.length);
+    expect(fitted.segments).toMatchObject([{ kind: "credits", final: true, startMs }]);
+    expect(fitted.watchedAtMs).toBe(startMs);
+    expect(withChapterSegments(fitted, row)).toEqual(row);
+  });
+
+  it("drops subtitle evidence on a sidecar edit and resets all corrections on file replacement", () => {
+    const { mediaFiles } = floor(1);
+
+    const manual = {
+      kind: "intro",
+      source: "manual",
+      confidence: 1,
+      startMs: 0,
+      endMs: 9_000,
+    } as const;
+
+    const subtitle = {
+      ...manual,
+      kind: "recap",
+      source: "subtitle",
+      startMs: 10_000,
+      endMs: 21_000,
+    } as const;
+
+    const file = { ...mediaFiles, segmentVersion: 2, segments: [manual, subtitle] };
+
+    const edited = withChapterSegments(file, { ...file, sidecarDigest: "changed" });
+
+    expect(edited.segments).toEqual([manual]);
+    expect(edited.segmentVersion).toBe(3);
+    expect(edited.suppressedSegments).toEqual(file.suppressedSegments);
+    expect(edited.segmentSeed).toBe(true);
+
+    const changed = withChapterSegments(edited, { ...edited, mtimeMs: edited.mtimeMs + 1 });
+
+    expect(changed.segmentVersion).toBe(4);
+    expect(changed.segments).toBeUndefined();
+    expect(changed.suppressedSegments).toBeUndefined();
+    expect(changed.segmentSeed).toBeUndefined();
+    expect(changed.segmentRevision).toBeUndefined();
+    expect(changed.watchedAtMs).toBeUndefined();
+  });
+});
 
 describe("a probe read again", () => {
   it("fits beside the revision that read it, which an older file does not hold yet", () => {

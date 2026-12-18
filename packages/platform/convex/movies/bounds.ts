@@ -32,6 +32,10 @@ export const BOUNDS = {
   sourceKey: 512,
   /** A digest of credits, a collection, or a file's companions, or a thumbnail version. */
   digest: 128,
+  /** A segment worker's input digest plus the thumbnail version. */
+  segmentRevision: 320,
+  /** Deleted intervals an editor may keep out of automatic results. */
+  suppressedSegments: 24,
   /** A genre a title is listed under. */
   genre: 64,
   /** The sort key a title genre row copies from its title. */
@@ -69,6 +73,8 @@ export const IMPORT_BOUNDS = {
   libraryIds: 64,
   /** Characters of each base64url field of the sealed credentials. */
   sealed: 8192,
+  /** Matched files whose markers one write checks against their scan. */
+  segmentFiles: 32,
   /** Watch items, or title edits, one write takes; its budget decides how many it writes. */
   items: 500,
   /** Collections one write takes, and the members of each. */

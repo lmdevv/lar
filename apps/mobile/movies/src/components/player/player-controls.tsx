@@ -1,3 +1,4 @@
+import type { MediaSegment } from "@lar-media/contracts/segments";
 import { Button as MenuButton, Host, Menu, RNHostView } from "@expo/ui/swift-ui";
 import { onDisappear } from "@expo/ui/swift-ui/modifiers";
 import { VideoAirPlayButton } from "expo-video";
@@ -56,6 +57,7 @@ export interface PlayerControlsProps {
   readonly transport: Transport;
   readonly positionSeconds: number;
   readonly durationSeconds: number;
+  readonly segments: readonly MediaSegment[];
   readonly rateLabel: string;
   readonly brightness: number;
   readonly volume: number;
@@ -378,6 +380,7 @@ export function PlayerControls(props: PlayerControlsProps) {
           <Scrubber
             positionSeconds={props.positionSeconds}
             durationSeconds={props.durationSeconds}
+            segments={props.segments}
             tileAt={props.tileAt}
             onScrubbing={(scrubbing) => onInteract(scrubbing)}
             onSeek={props.onSeek}
@@ -408,5 +411,36 @@ export function PlayerControls(props: PlayerControlsProps) {
         </View>
       </View>
     </View>
+  );
+}
+
+/** The skip or Undo action stays visible after the transport fades. */
+export function SegmentButton({
+  label,
+  raised,
+  onPress,
+}: {
+  readonly label: string;
+  readonly raised: boolean;
+  readonly onPress: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="absolute h-11 flex-row items-center gap-2 rounded-control bg-dark-surface-raised/94 px-4 active:opacity-70"
+      style={{
+        bottom: insets.bottom + (raised ? 100 : 24),
+        right: Math.max(24, insets.right) + (raised ? 56 : 0),
+      }}
+    >
+      <Text variant="labelStrong" tone="onMedia">
+        {label}
+      </Text>
+      <Icon icon={label === "Undo" ? RotateCcw : SkipForward} tone="onMedia" size="inline" />
+    </Pressable>
   );
 }

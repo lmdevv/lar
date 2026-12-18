@@ -1,0 +1,238 @@
+import { NodeServices } from "@effect/platform-node";
+import { assert, describe, layer } from "@effect/vitest";
+import { MediaFileId } from "@lar-media/contracts/ids";
+import { trickplayVersion } from "@lar-media/contracts/trickplay";
+import { Duration, Effect, FileSystem, Layer, Option, Path } from "effect";
+
+import { probeFile } from "../media/media-probe.ts";
+import * as MediaTools from "../media/media-tools.ts";
+import type { CheckedMediaFile } from "../playback/file-resolver.ts";
+import { ffmpegAvailable } from "../testing/fixture-library.ts";
+import { testConfigLayer } from "../testing/test-config.ts";
+import { generate } from "../trickplay/trickplay-generator.ts";
+import * as TrickplayStore from "../trickplay/trickplay-store.ts";
+import { detectVisual } from "./visual.ts";
+
+const hasFfmpeg = await ffmpegAvailable();
+
+const testLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dataDir = yield* fs.makeTempDirectoryScoped().pipe(Effect.orDie);
+
+    return Layer.mergeAll(TrickplayStore.layer, MediaTools.layer).pipe(
+      Layer.provide(testConfigLayer({ DATA_DIR: dataDir })),
+    );
+  }),
+).pipe(Layer.provideMerge(NodeServices.layer));
+
+const clip = Effect.fn(function* (id: string, scenes: readonly string[]) {
+  const tools = yield* MediaTools.Service;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const folder = yield* fs.makeTempDirectoryScoped();
+  const output = path.join(folder, `${id}.mkv`);
+
+  yield* tools.ffmpeg([
+    "-nostdin",
+    "-v",
+    "error",
+    ...scenes.flatMap((scene) => ["-f", "lavfi", "-i", scene]),
+    "-filter_complex",
+    `concat=n=${String(scenes.length)}:v=1:a=0`,
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-g",
+    "4",
+    output,
+  ]);
+
+  const info = yield* fs.stat(output);
+
+  return {
+    fileId: MediaFileId.make(id),
+    path: output,
+    sizeBytes: Number(info.size),
+    modifiedAtMs: 1_760_000_000_000,
+    probe: yield* probeFile(output),
+    subtitles: [],
+  } satisfies CheckedMediaFile;
+});
+
+const thumbnails = Effect.fn(function* (file: CheckedMediaFile) {
+  const store = yield* TrickplayStore.Service;
+  const version = trickplayVersion(file.sizeBytes, file.modifiedAtMs);
+
+  yield* store.publish(file.fileId, version, (folder) =>
+    generate(file, version, Duration.seconds(10), folder),
+  );
+
+  return Option.getOrThrow(yield* store.find(file.fileId, version, "manifest.json"));
+});
+
+const scene = (seconds: number) => `testsrc2=s=256x144:r=4:d=${String(seconds)}`;
+
+const black = (seconds: number) => `color=c=black:s=256x144:r=4:d=${String(seconds)}`;
+
+const text = (line: string, y: string) =>
+  `drawtext=text='${line}':x=(w-text_w)/2:y='${y}':fontcolor=white:fontsize=13`;
+
+const card = (seconds: number) =>
+  [black(seconds), text("PRODUCERS", "42"), text("Ada and Rowan", "72")].join(",");
+
+const roll = (seconds: number) =>
+  [
+    black(seconds),
+    ...["DIRECTED BY", "Emery Dan", "CAMERA", "Jules Wade", "EDITOR", "Nel Rowe"].map((line, i) =>
+      text(line, `mod(${String(3600 + i * 30)}-12*t,180)-16`),
+    ),
+  ].join(",");
+
+describe.skipIf(!hasFfmpeg)("visual credits", () => {
+  layer(testLayer, { excludeTestServices: true })((it) => {
+    it.effect(
+      "protects a scene between thumbnails and another after the last thumbnail",
+      () =>
+        Effect.gen(function* () {
+          const file = yield* clip("stingers", [
+            scene(131),
+            card(12),
+            scene(3),
+            roll(27),
+            scene(7),
+          ]);
+
+          yield* thumbnails(file);
+
+          const segments = yield* detectVisual(file, 180_000);
+
+          assert.deepStrictEqual(segments, [
+            {
+              kind: "credits",
+              source: "visual",
+              startMs: 131_000,
+              endMs: 142_500,
+              final: false,
+              confidence: 0.72,
+            },
+            {
+              kind: "credits",
+              source: "visual",
+              startMs: 146_000,
+              endMs: 172_500,
+              final: false,
+              confidence: 0.92,
+            },
+          ]);
+        }),
+      30_000,
+    );
+
+    it.effect(
+      "checks between the last thumbnails when the catalog suggests a scene",
+      () =>
+        Effect.gen(function* () {
+          const file = yield* clip("hidden", [scene(81), card(9), scene(10)]);
+
+          yield* thumbnails(file);
+
+          assert.deepStrictEqual(yield* detectVisual(file, 100_000), []);
+          const found = yield* detectVisual(file, 100_000, true);
+
+          assert.deepStrictEqual(found, [
+            {
+              kind: "credits",
+              startMs: 81_000,
+              endMs: 89_500,
+              source: "visual",
+              confidence: 0.72,
+              final: false,
+            },
+          ]);
+        }),
+      30_000,
+    );
+
+    it.effect(
+      "confirms a final roll with no cache, and with a damaged manifest",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const file = yield* clip("final", [scene(77), roll(23)]);
+          const segments = yield* detectVisual(file, 100_000);
+
+          assert.deepStrictEqual(segments, [
+            {
+              kind: "credits",
+              source: "visual",
+              startMs: 77_000,
+              endMs: 100_000,
+              final: true,
+              confidence: 0.92,
+            },
+          ]);
+
+          yield* fs.writeFileString(yield* thumbnails(file), "{");
+
+          assert.deepStrictEqual(yield* detectVisual(file, 100_000), segments);
+        }),
+      30_000,
+    );
+
+    it.effect(
+      "ignores darkness, bright lines and dialogue at the bottom of a dark frame",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+
+          const file = yield* clip("dark", [
+            scene(150),
+            // Window lights and subtitles over a dim picture can form rows of bright strokes.
+            [
+              scene(15),
+              "lutyuv=y=val*0.05+27",
+              text("In the house", "48"),
+              text("I saw you", "76"),
+            ].join(","),
+            [black(15), "drawgrid=w=16:h=24:t=1:c=white"].join(","),
+            [scene(20), "lutyuv=y=val*0.07+14", text("We will meet again.", "121")].join(","),
+          ]);
+
+          assert.deepStrictEqual(yield* detectVisual(file, 200_000), []);
+
+          // The cached frames suffice to rule out credits even if the video goes offline.
+          yield* thumbnails(file);
+          yield* fs.remove(file.path);
+
+          assert.deepStrictEqual(yield* detectVisual(file, 200_000), []);
+        }),
+      30_000,
+    );
+
+    it.effect(
+      "checks the source behind tone-mapped HDR thumbnails",
+      () =>
+        Effect.gen(function* () {
+          const pq = "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc";
+          const file = yield* clip("pq", [`${scene(63)},${pq}`, `${card(17)},${pq}`]);
+
+          assert.strictEqual(file.probe.video?.dynamicRange, "hdr10");
+          yield* thumbnails(file);
+
+          assert.deepStrictEqual(yield* detectVisual(file, 80_000), [
+            {
+              kind: "credits",
+              source: "visual",
+              startMs: 63_000,
+              endMs: 80_000,
+              final: true,
+              confidence: 0.72,
+            },
+          ]);
+        }),
+      30_000,
+    );
+  });
+});

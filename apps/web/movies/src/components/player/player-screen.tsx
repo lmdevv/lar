@@ -1,9 +1,11 @@
 import { playlistSearch } from "@/lib/catalog";
 import { localOnly } from "@lar-media/contracts/cast";
-import { DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
+import { creditsStartMs, DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import type { Following } from "@lar-media/sdk/react/video-playlist";
+import { visibleSegment } from "@lar-media/contracts/segments";
+import type { MediaSegment } from "@lar-media/contracts/segments";
 import { sessionSkip } from "@lar-media/contracts/session-next";
 import {
   SLEEP_FADE_MS,
@@ -112,6 +114,8 @@ import {
   SubtitleDelayNotice,
   TryingAnotherWay,
 } from "./player-states";
+import { SegmentEditor } from "./segment-editor";
+import { SegmentSkip } from "./segment-skip";
 import { CustomSleepTimerDialog, SleepTimerMenu, sleepTimerButtonLabel } from "./sleep-timer-menu";
 import { SpeedMenu } from "./speed-menu";
 import { StillWatchingDialog } from "./still-watching-dialog";
@@ -163,7 +167,7 @@ const SUBTITLES_HINT: KeyHintSpec = {
 };
 
 const SLEEP_TIMER_HINT: KeyHintSpec = {
-  hotkey: HOTKEYS["player.sleep-timer"].defaultHotkey,
+  hotkey: HOTKEYS["player.skip-or-sleep"].defaultHotkey,
   label: "Sleep timer",
   side: "bottom",
   className: "dark",
@@ -173,18 +177,21 @@ const NO_VERSIONS: ReadonlyArray<MediaVersion> = [];
 
 const STARTING = PlaybackPhase.Starting();
 
-const creditsSeconds = (duration: number): number => Math.min(30, duration * 0.1);
+const NO_SEGMENTS: ReadonlyArray<MediaSegment> = [];
 
 /** What the player was asked to play. */
 export interface PlayerScreenProps {
   /** Undefined outside playlists. Null at the end or when the list becomes unavailable. */
-  readonly playlistNext?: Following | null;
+  readonly playlistNext?: Following | "loading" | null;
   readonly titleId: TitleId;
   readonly episodeId: EpisodeId | undefined;
   /** The version to play; the one the server picks for this browser when undefined. */
   readonly version: MediaFileId | undefined;
   /** `0` starts at the beginning; `resume` resumes without asking. */
   readonly start: "0" | "resume" | undefined;
+  /** Only the next episode launched from this watch page continues a binge. */
+  readonly continuing?: boolean;
+  readonly onContinueTo?: (episode: EpisodeId | null) => void;
   readonly guest?: {
     readonly detail: PlaybackDetail;
     readonly onBack: () => void;
@@ -248,6 +255,8 @@ export function PlayerScreen({
   version,
   start,
   guest,
+  continuing,
+  onContinueTo,
   sleepTimer,
   stillWatching,
 }: PlayerScreenProps) {
@@ -259,6 +268,8 @@ export function PlayerScreen({
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [overlays, setOverlays] = useState<HTMLDivElement | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const [skipButton, setSkipButton] = useState<HTMLButtonElement | null>(null);
+  const [undoButton, setUndoButton] = useState<HTMLButtonElement | null>(null);
   const [controlsTop, setControlsTop] = useState<HTMLDivElement | null>(null);
 
   const title = usePlatformQuery(
@@ -275,6 +286,7 @@ export function PlayerScreen({
   const [sleepOpen, setSleepOpen] = useState(false);
   const [customSleepOpen, setCustomSleepOpen] = useState(false);
 
+  const [editing, setEditing] = useState(false);
   const [creditsDismissed, setCreditsDismissed] = useState(false);
 
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -376,6 +388,23 @@ export function PlayerScreen({
   const coreStart = snapshot?.coreStart ?? null;
   const episode = coreStart?.episode ?? null;
   const titleName = coreStart?.file.extraTitle ?? detail?.name ?? "";
+  const fileId = coreStart?.file.id;
+
+  const liveSegments = usePlatformQuery(
+    platform.movies.segments.get,
+    ...(guest !== undefined || fileId === undefined ? (["skip"] as const) : [{ fileId }]),
+  );
+
+  const markers =
+    liveSegments.status === "success" && liveSegments.data.fileId === fileId
+      ? liveSegments.data
+      : null;
+
+  const segments = markers?.segments ?? coreStart?.file.segments ?? NO_SEGMENTS;
+  const canEdit = markers?.canEdit === true && !inSession && isPlaying;
+
+  if (!canEdit && editing) setEditing(false);
+
   const artworkKey = episode?.still ?? detail?.artwork.poster ?? null;
   const pip = usePictureInPicture(video);
 
@@ -426,7 +455,7 @@ export function PlayerScreen({
 
   const next = usePlatformQuery(
     platform.movies.titles.nextEpisode,
-    ...(episode === null || guest !== undefined || (playlistNext !== undefined && !inSession)
+    ...(episode === null || guest !== undefined
       ? (["skip"] as const)
       : ([{ episodeId: episode.id }] as const)),
   );
@@ -436,6 +465,7 @@ export function PlayerScreen({
   const follow = useSessionFollow(together, {
     player: isPlaying ? output : null,
     durationMs: duration > 0 ? duration * 1000 : null,
+    segments,
     nextEpisode,
   });
 
@@ -830,10 +860,8 @@ export function PlayerScreen({
     return false;
   }, [frame]);
 
-  const creditsReached = useLiveValue(
-    progress.position,
-    (seconds) => duration - seconds <= creditsSeconds(duration),
-  );
+  const credits = creditsStartMs(duration * 1000, segments);
+  const creditsReached = useLiveValue(progress.position, (seconds) => seconds * 1000 >= credits);
 
   const inCredits =
     isPlaying &&
@@ -917,16 +945,21 @@ export function PlayerScreen({
     }
   }, [video, sleepFade, casting]);
 
+  const playingPlaylist = playlistNext !== undefined && !inSession;
+
   const upcoming =
     coreStart?.file.extraTitle !== undefined
       ? null
-      : inSession || playlistNext === undefined
+      : !playingPlaylist
         ? nextEpisode
-        : playlistNext;
+        : playlistNext === "loading"
+          ? null
+          : playlistNext;
 
   const showNext =
     inCredits &&
     upcoming !== null &&
+    !editing &&
     !creditsDismissed &&
     !inSession &&
     !asking &&
@@ -944,13 +977,14 @@ export function PlayerScreen({
         return;
       }
 
+      onContinueTo?.(id === nextEpisode?.id ? id : null);
       void navigate({
         to: "/watch/$titleId",
         params: { titleId },
         search: { episodeId: id, start: "resume" },
       });
     },
-    [navigate, titleId, inSession, sessionPlayNow],
+    [navigate, titleId, inSession, sessionPlayNow, nextEpisode?.id, onContinueTo],
   );
 
   const playNext = useCallback(() => {
@@ -958,6 +992,8 @@ export function PlayerScreen({
 
     if ("itemId" in upcoming) {
       const target = upcoming.video;
+
+      onContinueTo?.(target.episodeId === nextEpisode?.id ? target.episodeId : null);
       void navigate({
         to: "/watch/$titleId",
         params: { titleId: target.titleId },
@@ -965,7 +1001,7 @@ export function PlayerScreen({
         replace: true,
       });
     } else playEpisode(upcoming.id);
-  }, [upcoming, playEpisode, navigate]);
+  }, [upcoming, playEpisode, navigate, nextEpisode?.id, onContinueTo]);
 
   const nextSkip = sessionSkip({
     mayControl: together.mayControl,
@@ -977,7 +1013,7 @@ export function PlayerScreen({
   const sessionNextAction =
     nextSkip === null ? null : { queued: sessionPlayQueued, episode: playNext }[nextSkip];
 
-  const nextLabel = playlistNext === undefined || inSession ? "Next episode" : "Next in playlist";
+  const nextLabel = playingPlaylist ? "Next in playlist" : "Next episode";
   const nextAction = inSession ? sessionNextAction : upcoming === null ? null : playNext;
 
   const seasonEpisodes = useSeasonEpisodes(
@@ -1141,12 +1177,18 @@ export function PlayerScreen({
   if (sleepOpen && !sleepMenuAvailable) setSleepOpen(false);
 
   const sleepMenuOpen = sleepOpen && sleepMenuAvailable;
+
+  const toggleSleepMenu = () => {
+    if (sleepMenuAvailable) setSleepOpen((open) => !open);
+  };
+
   const pipAvailable = isPlaying && pip !== null && casting === null;
 
   const hold =
     !isPlaying ||
     media.paused ||
     infoShown ||
+    editing ||
     menu ||
     episodesShown ||
     (volumeOpen && volumeSettable) ||
@@ -1162,9 +1204,9 @@ export function PlayerScreen({
 
   useSubtitlePlacement({
     video,
-    controls: controlsTop,
+    controls: skipButton ?? undoButton ?? controlsTop,
     raised:
-      controlsVisible &&
+      (skipButton !== null || undoButton !== null || controlsVisible) &&
       casting === null &&
       pip?.active !== true &&
       airplay?.active !== true &&
@@ -1225,11 +1267,14 @@ export function PlayerScreen({
       callback: unlessYielding(() => subtitleDelay.stepWithNotice(1)),
     },
     {
-      hotkey: HOTKEYS["player.sleep-timer"],
+      hotkey: HOTKEYS["player.skip-or-sleep"],
       callback: unlessYielding(() => {
-        if (sleepMenuAvailable) setSleepOpen((open) => !open);
+        if (skipButton !== null) skipButton.click();
+        else toggleSleepMenu();
       }),
     },
+    { hotkey: HOTKEYS["player.undo-skip"], callback: unlessYielding(() => undoButton?.click()) },
+    { hotkey: HOTKEYS["player.sleep-timer"], callback: unlessYielding(toggleSleepMenu) },
     {
       hotkey: HOTKEYS["player.picture-in-picture"],
       callback: unlessYielding(() => {
@@ -1248,7 +1293,8 @@ export function PlayerScreen({
       callback: unlessYielding((event) => {
         if (takeEscape(event)) return;
 
-        if (infoShown) setInfo(false);
+        if (editing) setEditing(false);
+        else if (infoShown) setInfo(false);
         else askToLeave();
       }),
     },
@@ -1533,6 +1579,7 @@ export function PlayerScreen({
   const scrubProps = {
     describe: scrubbing.describe,
     chapters: scrubbing.chapterStarts,
+    segments: segments.filter(visibleSegment),
     preview: keyPreview,
     onPreviewStart: scrubbing.preload,
   };
@@ -1665,7 +1712,9 @@ export function PlayerScreen({
     return null;
   })();
 
-  const showChrome = isPlaying && center === null && !showNext && sessionCard === null;
+  const showChrome = isPlaying && (center === null || editing) && !showNext && sessionCard === null;
+  // Undo remains available while the skipped-to frame buffers.
+  const bufferingSolo = stalled && !inSession && together.stopped === null && !showNext;
   const portraitSession = layout === "phone-portrait" && session !== null;
   const sidePanel = layout === "desktop" && session !== null && panel;
 
@@ -1714,6 +1763,19 @@ export function PlayerScreen({
     </video>
   );
 
+  const segmentEditor = canEdit ? (
+    <SegmentEditor
+      key={markers.fileId}
+      file={markers}
+      isEpisode={episode !== null}
+      position={progress.position}
+      seekTo={seekTo}
+      container={overlayContainer}
+      open={editing}
+      onOpenChange={setEditing}
+    />
+  ) : null;
+
   const desktopControls = (
     <KeyHintProvider>
       <header
@@ -1745,6 +1807,7 @@ export function PlayerScreen({
           )}
         </div>
         <div className="flex items-center gap-6">
+          {segmentEditor}
           {showSleepTimer
             ? sleepMenu(
                 <PlayerButton
@@ -1758,7 +1821,17 @@ export function PlayerScreen({
                     </span>
                   )}
                 </PlayerButton>,
-                { open: sleepMenuOpen, onOpenChange: setSleepOpen, hint: SLEEP_TIMER_HINT },
+                {
+                  open: sleepMenuOpen,
+                  onOpenChange: setSleepOpen,
+                  hint:
+                    skipButton === null
+                      ? SLEEP_TIMER_HINT
+                      : {
+                          ...SLEEP_TIMER_HINT,
+                          hotkey: HOTKEYS["player.sleep-timer"].defaultHotkey,
+                        },
+                },
               )
             : null}
           {isPlaying && pip !== null && casting === null ? (
@@ -1950,6 +2023,7 @@ export function PlayerScreen({
         locked={locked}
         onRoom={session === null ? onRoom : undefined}
         castMenu={canCast ? castMenu : undefined}
+        segmentEditor={segmentEditor}
         sleepTimer={showSleepTimer ? { menu: sleepMenu, timeLeft: sleepTimeLeft } : undefined}
         bottomBarRef={setControlsTop}
       />
@@ -1995,6 +2069,48 @@ export function PlayerScreen({
         )}
         {center}
         <SubtitleDelayNotice text={subtitleDelay.notice} />
+        {fileId === undefined ||
+        duration <= 0 ||
+        segments.length === 0 ||
+        locked !== undefined ? null : (
+          <SegmentSkip
+            key={`${fileId}:${session?.sessionId ?? ""}`}
+            skipRef={setSkipButton}
+            undoRef={setUndoButton}
+            segments={segments}
+            position={progress.position}
+            enabled={
+              (showChrome || bufferingSolo) &&
+              !editing &&
+              !sleepPauses &&
+              together.mode !== "loading" &&
+              scrub === null &&
+              leaving === null &&
+              !asking &&
+              together.starting === undefined
+            }
+            settings={userSettings ?? {}}
+            duration={duration}
+            context={{
+              solo: together.mode === "solo",
+              continued: continuing === true,
+              episodeNumber: episode?.episodeNumber,
+              recent: coreStart?.recentPrevious === true,
+            }}
+            upNext={
+              (creditsReached && (upcoming !== null || follow.queue.length > 0)) ||
+              (playingPlaylist
+                ? playlistNext === "loading"
+                : episode !== null && guest === undefined && next.status === "loading")
+            }
+            paused={media.paused}
+            ended={media.ended}
+            seekTo={seekTo}
+            play={play}
+            layout={layout}
+            portraitSession={portraitSession}
+          />
+        )}
         {showNext ? (
           <AutoplayNext
             next={"itemId" in upcoming ? upcoming.video : upcoming}

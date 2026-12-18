@@ -1,7 +1,9 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
+import { classifyChapters } from "@lar-media/contracts/segment-chapters";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
+import { toCatalogProbe } from "../core/catalog-records.ts";
 import { kindOf } from "../playback/source-colours.ts";
 import { fromPicture, withRpus } from "../testing/dolby-vision-rpu.ts";
 import { ffprobeRunsOf, writeNotingFfprobe } from "../testing/fake-ffmpeg.ts";
@@ -280,11 +282,50 @@ describe("parseFfprobeJson", () => {
 
       const probe = yield* parseFfprobeJson(json, "/media/feature.mp4");
 
+      assert.isTrue(probe.unsafeChapters);
       assert.deepStrictEqual(probe.chapters, [
         { startSeconds: 0, endSeconds: 60, title: "Opening" },
         { startSeconds: 60, endSeconds: 130, title: "The Wall" },
         { startSeconds: 130, endSeconds: 300, title: undefined },
       ]);
+    }),
+  );
+
+  it.effect("keeps localized and case-variant names, preferring the default title", () =>
+    Effect.gen(function* () {
+      const json = JSON.stringify({
+        format: { format_name: "mp4", duration: "300" },
+        streams: [],
+        chapters: [
+          { start_time: "0", end_time: "10", tags: { "TITLE-fra": " Précédemment " } },
+          { start_time: "10", end_time: "30", tags: { "title-eng": "Intro", title: "Vorspann" } },
+          { start_time: "30", end_time: "300", tags: { TITLE: "Main" } },
+          { start_time: "300", end_time: "300" },
+        ],
+      });
+
+      const probe = yield* parseFfprobeJson(json, "/media/feature.mp4");
+
+      assert.isUndefined(probe.unsafeChapters);
+      assert.deepStrictEqual(
+        probe.chapters.map((chapter) => chapter.title),
+        ["Précédemment", "Vorspann", "Main"],
+      );
+    }),
+  );
+
+  it.effect("requires the Matroska edition to be checked before using its chapters for skips", () =>
+    Effect.gen(function* () {
+      const json = JSON.stringify({
+        format: { format_name: "matroska,webm", duration: "300" },
+        streams: [],
+        chapters: [{ start_time: "0", end_time: "60", tags: { title: "Intro" } }],
+      });
+
+      const probe = yield* parseFfprobeJson(json, "/media/feature.mkv");
+
+      assert.isTrue(probe.unsafeChapters);
+      assert.strictEqual(probe.chapters[0]?.title, "Intro");
     }),
   );
 
@@ -414,6 +455,72 @@ describe.runIf(hasFfmpeg)("probeFile", () => {
       Layer.provideMerge(NodeServices.layer),
     ),
   )((tools) => {
+    tools.effect("retains an ordered edition for navigation without making it skippable", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const media = yield* MediaTools.Service;
+        const root = yield* fs.makeTempDirectoryScoped();
+        const file = path.join(root, "episode.mkv");
+        const metadata = path.join(root, "chapters.txt");
+
+        yield* fs.writeFileString(
+          metadata,
+          [
+            ";FFMETADATA1",
+            "[CHAPTER]",
+            "TIMEBASE=1/1000",
+            "START=0",
+            "END=15000",
+            "title=オープニング",
+            "[CHAPTER]",
+            "TIMEBASE=1/1000",
+            "START=15000",
+            "END=120000",
+            "title=本編",
+            "",
+          ].join("\n"),
+        );
+        yield* media.ffmpeg([
+          ...QUIET,
+          "-f",
+          "lavfi",
+          "-i",
+          "color=black:s=16x16:r=1:d=120",
+          "-i",
+          metadata,
+          "-map",
+          "0:v",
+          "-map_chapters",
+          "1",
+          "-c:v",
+          "libx264",
+          "-write_crc32",
+          "0",
+          file,
+        ]);
+
+        const local = toCatalogProbe(yield* probeFile(file));
+
+        assert.isUndefined(local.unsafeChapters);
+        assert.deepStrictEqual(classifyChapters(local.chapters, local.durationMs), [
+          { startMs: 0, endMs: 15_000, source: "chapter", kind: "intro", confidence: 0.95 },
+        ]);
+
+        // Replace EditionFlagDefault=1 with EditionFlagOrdered=1, preserving all element sizes.
+        const bytes = Buffer.from(yield* fs.readFile(file));
+        const flag = bytes.indexOf(Buffer.from("45db8101", "hex"));
+
+        assert.isAtLeast(flag, 0);
+        bytes[flag + 1] = 0xdd;
+        yield* fs.writeFile(file, bytes);
+        const ordered = toCatalogProbe(yield* probeFile(file));
+
+        assert.deepStrictEqual(ordered.chapters, local.chapters);
+        assert.isTrue(ordered.unsafeChapters);
+      }).pipe(Effect.scoped),
+    );
+
     tools.effect(
       "reads the colour the pictures state over a container's tag that contradicts it",
       () =>

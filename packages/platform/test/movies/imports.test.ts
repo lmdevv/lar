@@ -13,9 +13,17 @@ import { member } from "../devices";
 import type { Member } from "../devices";
 import { makeTree } from "../core/libraries/files";
 import { seedLibrary, show } from "../probe";
+import { runServer } from "../service";
 import { refusal } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
-import { claimJob, finishJob, moviesLibrary, upsert, upsertAll } from "./catalog";
+import {
+  answer as leaseAnswer,
+  claimJob,
+  finishJob,
+  moviesLibrary,
+  upsert,
+  upsertAll,
+} from "./catalog";
 import type { Lease } from "./catalog";
 import {
   advance,
@@ -29,7 +37,7 @@ import {
 } from "./importing";
 import type { Checkpoint } from "./importing";
 import { movieFile, scannedTitle } from "./scanned";
-import { fileIn, shelfOf, titleIn } from "./shelf";
+import { fileIn, scanInto, shelfOf, titleIn } from "./shelf";
 import type { Shelf } from "./shelf";
 
 const stack = coreStackFromEnvFile();
@@ -252,6 +260,68 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
         runFunction(stack, internal.core.jobs.admin.cancel, { jobId }, Schema.Unknown),
       ),
     );
+  });
+
+  it("import skip markers only for the same scan", async () => {
+    if (stack === undefined) return;
+    const { owner } = shelf;
+
+    const scanned = await scanInto(stack, owner, label("Cuts"), (root) => [
+      movieFile(join(root, "Cut.mkv"), 5, 7, undefined, true),
+    ]);
+
+    await finishJob(stack, scanned.lease);
+    const [file] = scanned.files;
+
+    if (file === undefined) throw new Error("Missing scanned file");
+    const { fileId, titleId, path } = file;
+    const started = await startImport(stack, owner, { serverId: label("markers") });
+    const lease = await claimJob(stack, "movies.import.jellyfin", started.jobId);
+    const at: Checkpoint = { ...LIBRARIES, phase: "scanning" };
+
+    held(await advance(stack, lease, LIBRARIES, at));
+
+    const marker = {
+      source: "jellyfin" as const,
+      kind: "intro" as const,
+      startMs: 1_000,
+      endMs: 11_000,
+      confidence: 0.95,
+    };
+
+    const write = async (cursor: number, mtimeMs: number) =>
+      held(
+        await runServer(
+          stack,
+          api.movies.imports.writeSegments,
+          {
+            lease,
+            at: { ...at, cursor },
+            items: [
+              {
+                fileId,
+                path,
+                sizeBytes: 5,
+                mtimeMs,
+                durationMs: 60_000,
+                segments: [marker],
+              },
+            ],
+          },
+          leaseAnswer(Schema.Struct({ done: Schema.Int })),
+        ),
+      );
+
+    const read = async () =>
+      (await owner.signedIn.client.mutation(api.movies.play.start, { titleId })).file.segments;
+
+    expect(await write(0, 6)).toEqual({ done: 1 });
+    expect(await read()).toEqual([]);
+    expect(await write(0, 7)).toEqual({ done: 0 });
+    expect(await read()).toEqual([]);
+    expect(await write(1, 7)).toEqual({ done: 1 });
+    expect(await read()).toEqual([marker]);
+    await finishJob(stack, lease);
   });
 
   it("write each mapped user's progress, history, and list, keep newer progress, and resume from the checkpoint", async () => {

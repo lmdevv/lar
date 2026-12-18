@@ -10,9 +10,11 @@
  * (its watchlist lives on plex.tv), and other accounts' positions are only on plex.tv, so other
  * accounts import watched marks, play counts, and last-played dates from the play history.
  */
+import { resolveSegments } from "@lar-media/contracts/segments";
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import { Effect, Redacted, Schema } from "effect";
 
+import { marker, sameRuntime } from "./markers.ts";
 import { allPages, makeSourceHttp, type SourceHttp } from "./source-http.ts";
 import type {
   MigrationSourcePlugin,
@@ -108,6 +110,26 @@ const MetadataPage = container({
   totalSize: optional(Schema.Int),
   Metadata: optional(Schema.Array(Metadata)),
 });
+
+const MarkerPage = container({ Metadata: optional(Schema.Array(Schema.Unknown)) });
+
+const hasMarkers = Schema.is(
+  Schema.Struct({
+    ratingKey: Schema.String,
+    duration: Schema.Int.check(Schema.isGreaterThan(0)),
+    Media: Metadata.fields.Media,
+    Marker: Schema.Array(Schema.Unknown),
+  }),
+);
+
+const isMarker = Schema.is(
+  Schema.Struct({
+    type: Schema.String,
+    startTimeOffset: Schema.Int,
+    endTimeOffset: Schema.Int,
+    final: optional(Schema.Literals([true, false, 0, 1])),
+  }),
+);
 
 const History = container({
   totalSize: optional(Schema.Int),
@@ -348,6 +370,58 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
     ),
   );
 
+  const segments: SourceSession["segments"] = (targets) => {
+    const byKey = new Map(
+      targets.filter(({ itemId }) => /^\d+$/u.test(itemId)).map((match) => [match.itemId, match]),
+    );
+
+    if (byKey.size === 0) return Effect.succeed(new Map());
+
+    return http
+      .get(
+        "segments",
+        `/library/metadata/${[...byKey.keys()].join(",")}`,
+        { includeMarkers: 1 },
+        MarkerPage,
+      )
+      .pipe(
+        Effect.map(({ MediaContainer }) => {
+          const entries = (MediaContainer.Metadata ?? []).flatMap((item) => {
+            if (!hasMarkers(item)) return [];
+            const match = byKey.get(item.ratingKey);
+
+            if (match === undefined || !sameRuntime(item.duration, match.file.durationMs))
+              return [];
+
+            if (
+              item.Media?.length !== 1 ||
+              item.Media[0]?.Part?.length !== 1 ||
+              text(item.Media[0].Part[0]?.file) !== match.sourcePath
+            )
+              return [];
+
+            const found = item.Marker.flatMap((entry) =>
+              isMarker(entry)
+                ? marker(
+                    "plex",
+                    entry.type,
+                    entry.startTimeOffset,
+                    entry.endTimeOffset,
+                    match.file.durationMs,
+                    entry.final == null ? undefined : entry.final === true || entry.final === 1,
+                  )
+                : [],
+            );
+
+            return [[item.ratingKey, resolveSegments(found, match.file.durationMs)] as const];
+          });
+
+          return new Map(entries);
+        }),
+        Effect.orElseSucceed(() => new Map()),
+      );
+  };
+
   const historyStates = (user: SourceUser) =>
     allPages(PAGE_SIZE, (start) =>
       http
@@ -445,6 +519,7 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
     libraries,
     items,
     userStates,
+    segments,
     collections,
   };
 

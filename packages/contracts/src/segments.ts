@@ -1,0 +1,157 @@
+import type { MediaSegment } from "./models/segments";
+
+export type { MediaSegment };
+
+/** The viewer action a segment offers. */
+export type SegmentKind = MediaSegment["kind"];
+
+/** Where the boundaries on this file came from. */
+export type SegmentSource = MediaSegment["source"];
+
+/** The per-file limit keeps the resolved timeline within the catalog's document budget. */
+export const MAX_SEGMENTS = 12;
+
+const HIDE_BEFORE_END_MS = 2_000;
+
+/** A shorter range would never offer a skip button. */
+export const MIN_SEGMENT_MS = HIDE_BEFORE_END_MS + 1;
+
+/** Whether the viewer may act on a marker. Lower scores are editor diagnostics. */
+export const visibleSegment = (segment: MediaSegment): boolean =>
+  segment.source === "manual" || segment.confidence >= 0.55;
+
+const trusted = (segment: MediaSegment) =>
+  segment.source === "manual" || segment.confidence >= 0.85;
+
+const priority = (segment: MediaSegment) => {
+  if (segment.source === "manual") return 3;
+
+  if (!visibleSegment(segment)) return 0;
+
+  // A shorter credit block that reveals a scene vetoes a competing skip through it.
+  if (segment.kind === "credits" && !segment.final && segment.source !== "audio") return 2;
+
+  return 1;
+};
+
+const rank = (a: MediaSegment, b: MediaSegment) =>
+  priority(b) - priority(a) ||
+  b.confidence - a.confidence ||
+  a.endMs - b.endMs ||
+  b.startMs - a.startMs ||
+  a.kind.localeCompare(b.kind) ||
+  a.source.localeCompare(b.source);
+
+const conflicts = (a: MediaSegment, b: MediaSegment) =>
+  (a.startMs < b.endMs && b.startMs < a.endMs) || (a.kind === "intro" && b.kind === "intro");
+
+/**
+ * Choose whole intervals for one file revision. Never join nearby matches across a gap,
+ * which may contain a scene. Replaying a batch produces the same sorted timeline.
+ */
+export const resolveSegments = (
+  candidates: readonly MediaSegment[],
+  durationMs: number,
+): MediaSegment[] => {
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return [];
+  const selected: MediaSegment[] = [];
+
+  const checked = candidates.map((segment) =>
+    segment.kind === "credits" && segment.final && durationMs - segment.endMs > 1000
+      ? { ...segment, final: false }
+      : segment,
+  );
+
+  for (const segment of checked.toSorted(rank)) {
+    const { startMs, endMs, confidence } = segment;
+
+    if (
+      !Number.isSafeInteger(startMs) ||
+      !Number.isSafeInteger(endMs) ||
+      startMs < 0 ||
+      endMs > durationMs ||
+      endMs - startMs < MIN_SEGMENT_MS ||
+      !(confidence >= 0 && confidence <= 1) ||
+      selected.some((existing) => conflicts(existing, segment))
+    ) {
+      continue;
+    }
+
+    selected.push(segment);
+
+    if (selected.length === MAX_SEGMENTS) break;
+  }
+
+  return selected.toSorted((a, b) => a.startMs - b.startMs);
+};
+
+/**
+ * The file position that can finish playback. If a scene follows the last known
+ * credits, wait for the file to end. Absence leaves each caller's fallback in effect.
+ */
+export const watchedAtMs = (
+  segments: readonly MediaSegment[],
+  durationMs: number,
+): number | undefined => {
+  let boundary: number | undefined;
+
+  for (const segment of segments) {
+    if (segment.kind !== "credits" || !visibleSegment(segment)) continue;
+
+    if (!segment.final) boundary = durationMs;
+    else if (trusted(segment)) boundary = segment.startMs;
+  }
+
+  return boundary;
+};
+
+/** The skip action at this playhead, before the final two seconds of its range. */
+export const activeSegment = (
+  segments: readonly MediaSegment[],
+  positionMs: number,
+): MediaSegment | undefined =>
+  segments.find(
+    (segment) =>
+      visibleSegment(segment) &&
+      positionMs >= segment.startMs &&
+      positionMs < segment.endMs - HIDE_BEFORE_END_MS,
+  );
+
+const labels = {
+  credits: "Skip credits",
+  intro: "Skip intro",
+  recap: "Skip recap",
+  preview: "Skip preview",
+  commercial: "Skip commercial",
+};
+
+/** Text for the player's skip button, including a safe landing before a scene. */
+export const segmentLabel = (segment: MediaSegment): string =>
+  segment.kind === "credits" && !segment.final && segment.source !== "audio"
+    ? "Skip to scene"
+    : labels[segment.kind];
+
+/** Personal playback preferences. Each automatic action requires an explicit opt-in. */
+export interface SkipSettings {
+  readonly skipIntros?: boolean;
+  readonly skipRecaps?: boolean;
+  readonly skipCredits?: boolean;
+  readonly skipCommercials?: boolean;
+}
+
+/** Decide a solo skip on entry. Previews always require a deliberate action. */
+export const shouldAutoSkip = (
+  segment: MediaSegment,
+  settings: SkipSettings,
+  context: { readonly binge: boolean; readonly recent: boolean },
+): boolean => {
+  if (!trusted(segment)) return false;
+
+  if (segment.kind === "intro") return settings.skipIntros === true && context.binge;
+
+  if (segment.kind === "recap") return settings.skipRecaps === true && context.recent;
+
+  if (segment.kind === "credits") return settings.skipCredits === true;
+
+  return segment.kind === "commercial" && settings.skipCommercials === true;
+};

@@ -183,7 +183,7 @@ export function TrackPill({
 
 type ScrubDetails = Pick<
   ComponentProps<typeof Scrubber>,
-  "describe" | "chapters" | "preview" | "onPreviewStart"
+  "describe" | "chapters" | "segments" | "preview" | "onPreviewStart"
 >;
 
 /** The time played, the scrubber, and the time left: what follows the position. */
@@ -289,6 +289,7 @@ export function PhoneControls({
   onRoom,
   castMenu,
   sleepTimer,
+  segmentEditor,
   bottomBarRef,
 }: {
   readonly title: string;
@@ -299,6 +300,7 @@ export function PhoneControls({
   readonly brightness: number;
   readonly volume: number | null;
   readonly tracks: ReactNode;
+  readonly segmentEditor?: ReactNode;
   readonly onClose: () => void;
   readonly onPlayPause: () => void;
   readonly onSkip: (seconds: number) => void;
@@ -346,6 +348,7 @@ export function PhoneControls({
               <UsersIcon strokeWidth={1.75} aria-hidden />
             </GlassButton>
           )}
+          {segmentEditor}
           {sleepTimer?.menu(
             <GlassButton
               aria-label={sleepTimerButtonLabel(sleepTimer.timeLeft)}

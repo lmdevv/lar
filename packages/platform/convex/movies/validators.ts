@@ -167,6 +167,41 @@ const chapter = v.object({
   title: nullable(v.string()),
 });
 
+const segmentFields = {
+  startMs: v.number(),
+  endMs: v.number(),
+  confidence: v.number(),
+  source: v.union(
+    v.literal("chapter"),
+    v.literal("audio"),
+    v.literal("subtitle"),
+    v.literal("visual"),
+    v.literal("plex"),
+    v.literal("jellyfin"),
+    v.literal("manual"),
+  ),
+};
+
+const ordinaryKind = v.union(
+  v.literal("intro"),
+  v.literal("recap"),
+  v.literal("preview"),
+  v.literal("commercial"),
+);
+
+/** Only credits carry the decision about scenes that follow them. */
+export const mediaSegment = v.union(
+  v.object({ ...segmentFields, kind: ordinaryKind }),
+  v.object({ ...segmentFields, kind: v.literal("credits"), final: v.boolean() }),
+);
+
+/** A deleted interval that automatic results for this file must respect. */
+export const suppressedSegment = v.object({
+  startMs: v.number(),
+  endMs: v.number(),
+  kind: v.union(ordinaryKind, v.literal("credits")),
+});
+
 /** What ffprobe found in a file, as the scanner reads it. */
 export const probe = v.object({
   container: v.string(),
@@ -178,6 +213,7 @@ export const probe = v.object({
   audio: v.array(audioStream),
   subtitles: v.array(subtitleStream),
   chapters: v.array(chapter),
+  unsafeChapters: v.optional(v.boolean()),
 });
 
 /** Where a file's scrub thumbnails are and how they are laid out. */

@@ -5,6 +5,8 @@
  *
  * The thresholds and cadences here are tuning defaults, not guarantees.
  */
+import { watchedAtMs } from "./segments";
+import type { MediaSegment } from "./segments";
 import { EpochMillis } from "./units";
 
 /**
@@ -80,8 +82,12 @@ export const isNewerRevision = (
   applied: Pick<SessionClock, "revision"> | undefined,
 ): boolean => applied === undefined || incoming.revision > applied.revision;
 
-/** Where an item `durationMs` long starts its credits: its last tenth, at most 30 seconds. */
-export const creditsStartMs = (durationMs: number): number =>
+/** Start the countdown at final credits or, without markers, in the last tenth up to 30 seconds. */
+export const creditsStartMs = (
+  durationMs: number,
+  segments: readonly MediaSegment[] = [],
+): number =>
+  watchedAtMs(segments, durationMs) ??
   durationMs - Math.min(CREDITS_MAX_MS, durationMs * CREDITS_SHARE);
 
 /**
@@ -94,10 +100,11 @@ export const countdownLeftMs = (
   clock: SessionClock,
   serverNow: EpochMillis,
   durationMs: number,
+  segments?: readonly MediaSegment[],
 ): number | null => {
   if (!(durationMs > 0)) return null;
 
-  const credits = creditsStartMs(durationMs);
+  const credits = creditsStartMs(durationMs, segments);
   const position = positionAt(clock, serverNow);
 
   if (position < credits) return null;

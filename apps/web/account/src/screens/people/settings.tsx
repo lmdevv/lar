@@ -30,6 +30,10 @@ const LABELS = {
   audioLanguage: "Audio language",
   subtitleStyle: "Subtitle style",
   autoplay: "Autoplay",
+  skipIntros: "Skip intros",
+  skipRecaps: "Skip recaps",
+  skipCredits: "Skip credits",
+  skipCommercials: "Skip commercials",
   explicitFilter: "Hide explicit music",
   crossfade: "Crossfade",
   gapless: "Gapless playback",
@@ -473,11 +477,13 @@ const volumeChoices = (current: number): ReadonlyArray<Choice<string>> =>
 
 function SwitchRow({
   label,
+  hint,
   checked,
   disabled,
   onChange,
 }: {
   readonly label: string;
+  readonly hint?: string | undefined;
   readonly checked: boolean;
   readonly disabled: boolean;
   readonly onChange: (checked: boolean) => void;
@@ -486,10 +492,23 @@ function SwitchRow({
 
   return (
     <div className="flex min-h-11 items-center justify-between gap-4">
-      <label htmlFor={id} className="font-sans text-body/body text-text">
-        {label}
-      </label>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <div>
+        <label htmlFor={id} className="font-sans text-body/body text-text">
+          {label}
+        </label>
+        {hint === undefined ? null : (
+          <p id={`${id}-hint`} className="text-label/label text-text-muted">
+            {hint}
+          </p>
+        )}
+      </div>
+      <Switch
+        id={id}
+        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
     </div>
   );
 }
@@ -515,8 +534,7 @@ function Group({
 }
 
 /**
- * Playback settings in two groups: those that follow the person to every device, and theirs on
- * this device alone. Each change saves at once.
+ * Each change saves at once, either for the person everywhere or on this device alone.
  */
 export function PlaybackSection({
   settings,
@@ -593,6 +611,37 @@ export function PlaybackSection({
           checked={user.explicitFilter}
           disabled={saving}
           onChange={(explicitFilter) => onChange({ explicitFilter })}
+        />
+      </Group>
+      <Group
+        title="Automatic skipping in Movies"
+        note="These choices follow you across devices. They don’t apply when you watch Together."
+      >
+        <SwitchRow
+          label={LABELS.skipIntros}
+          hint="On back-to-back episodes, except season premieres."
+          checked={user.skipIntros}
+          disabled={saving}
+          onChange={(skipIntros) => onChange({ skipIntros })}
+        />
+        <SwitchRow
+          label={LABELS.skipRecaps}
+          hint="If you finished the previous episode in the last 48 hours."
+          checked={user.skipRecaps}
+          disabled={saving}
+          onChange={(skipRecaps) => onChange({ skipRecaps })}
+        />
+        <SwitchRow
+          label={LABELS.skipCredits}
+          checked={user.skipCredits}
+          disabled={saving}
+          onChange={(skipCredits) => onChange({ skipCredits })}
+        />
+        <SwitchRow
+          label={LABELS.skipCommercials}
+          checked={user.skipCommercials}
+          disabled={saving}
+          onChange={(skipCommercials) => onChange({ skipCommercials })}
         />
       </Group>
       {device === null ? null : (

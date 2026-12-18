@@ -223,6 +223,15 @@ export const KINDS = [
     maxStrikes: 3,
     dedupe: (payload) => `${payload.personId}:${payload.revision}`,
   }),
+  defineKind("movies.segments", {
+    payload: { fileId: v.id("mediaFiles"), revision: v.string() },
+    pool: "movies.background",
+    item: null,
+    // Compare each episode against the fingerprints already recorded by this worker.
+    cap: 1,
+    maxStrikes: 3,
+    dedupe: (payload) => `${payload.fileId}:${payload.revision}`,
+  }),
   defineKind("movies.trickplay", {
     payload: {
       fileId: v.id("mediaFiles"),

@@ -127,7 +127,7 @@ const POOLS = {
    * so on an empty install it is what makes the first one.
    */
   "movies.import": { domain: null, kinds: ["movies.import.jellyfin", "movies.import.plex"] },
-  "movies.background": { domain: "movies", kinds: ["movies.trickplay"] },
+  "movies.background": { domain: "movies", kinds: ["movies.trickplay", "movies.segments"] },
   /**
    * Music's scans run in a pool of their own, so a music rescan never takes a movies slot, and
    * movies' work never holds up a music scan (ADR 0014).

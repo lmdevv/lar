@@ -16,11 +16,13 @@ import {
   importPlan,
   importedCounts,
   matchStatus,
+  mediaSegment,
   metadataOverrides,
   nullable,
   probe,
   ratings,
   showStatus,
+  suppressedSegment,
   titleKind,
   trailer,
   trickplayState,
@@ -243,6 +245,16 @@ export const moviesTables = {
     probe,
     extra: v.optional(v.object({ ...extraFields, order: v.number(), hidden: v.boolean() })),
     downloadedSubtitles: v.optional(v.array(savedSubtitle)),
+    /** Resolved for this cut, including manual edits. */
+    segments: v.optional(v.array(mediaSegment)),
+    suppressedSegments: v.optional(v.array(suppressedSegment)),
+    /** Moves when the intervals, corrections or file contents change. */
+    segmentVersion: v.optional(v.number()),
+    segmentSeed: v.optional(v.boolean()),
+    /** The analysis inputs last processed by the worker. */
+    segmentRevision: v.optional(v.string()),
+    /** The position where this cut counts as watched when credits decide it. */
+    watchedAtMs: v.optional(v.number()),
     externalSubtitles: v.array(externalSubtitle),
     versionName: nullable(v.string()),
     hdr: v.boolean(),
@@ -313,6 +325,10 @@ export const moviesTables = {
     durationMs: v.number(),
     /** Stays set until the person marks the item unwatched, so a rewatch keeps it. */
     watched: v.boolean(),
+    /** Whether this position finished its cut, independent of any earlier watch. */
+    finished: v.optional(v.boolean()),
+    /** Last playback completion on the server clock, independent of manual watch marks. */
+    completedAt: v.optional(v.number()),
     updatedAt: v.number(),
     lastPlayedAt: v.number(),
     /**

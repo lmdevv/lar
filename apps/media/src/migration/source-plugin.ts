@@ -1,6 +1,8 @@
 import { lookup } from "node:dns/promises";
 import { isIP, type LookupFunction } from "node:net";
 
+import type { SegmentImport } from "@lar-media/contracts/models/migration-service";
+import type { MediaSegment } from "@lar-media/contracts/segments";
 import type { MigrationCredentials } from "@lar-media/contracts/models/migration";
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
@@ -76,6 +78,8 @@ export interface SourceItem {
   readonly libraryId: string;
   /** The item's files (episodes and movies) or folder (shows); several for multi-version movies. */
   readonly paths: ReadonlyArray<string>;
+  /** Runtime from an item listing when the marker endpoint does not repeat it. */
+  readonly durationMs?: number;
   readonly ids: ProviderIds;
   /** The episode's show. */
   readonly seriesId: string | null;
@@ -204,6 +208,13 @@ export const failureReasonOf: (error: SourceError) => SourceFailureReason =
     }),
   );
 
+/** One unambiguous path match. Only this scan of the local file can receive its markers. */
+export interface SegmentTarget {
+  readonly itemId: string;
+  readonly sourcePath: string;
+  readonly file: Omit<SegmentImport, "segments">;
+}
+
 /** A signed-in, read-only view of a source server. */
 export interface SourceSession {
   readonly manifest: SourceManifest;
@@ -212,6 +223,10 @@ export interface SourceSession {
   readonly libraries: ReadonlyArray<SourceLibrary>;
   /** Movies, shows, and episodes of every movie, show, and mixed library. Read once and kept. */
   readonly items: Effect.Effect<ReadonlyArray<SourceItem>, SourceError>;
+  /** Best-effort marker reads by item ID, in batches of up to 32 during the import only. */
+  readonly segments: (
+    targets: ReadonlyArray<SegmentTarget>,
+  ) => Effect.Effect<ReadonlyMap<string, ReadonlyArray<MediaSegment>>>;
   /** One user's watched marks, positions, play counts, and favorites. */
   readonly userStates: (
     user: SourceUser,
