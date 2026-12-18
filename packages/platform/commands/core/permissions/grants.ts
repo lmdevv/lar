@@ -13,6 +13,7 @@ import type { Caller } from "../../../convex/core/auth/caller";
 const listArgs = v.object({
   resource: v.union(
     v.object({ type: v.literal("library"), id: v.id("libraries") }),
+    v.object({ type: v.literal("radioStation"), id: v.id("radioStations") }),
     v.object({ type: v.literal("videoPlaylist"), id: v.id("videoPlaylists") }),
     v.object({ type: v.literal("playlist"), id: v.id("playlists") }),
   ),
@@ -48,6 +49,7 @@ const listResult = v.object({
 const removeArgs = v.object({
   resource: v.union(
     v.object({ type: v.literal("library"), id: v.id("libraries") }),
+    v.object({ type: v.literal("radioStation"), id: v.id("radioStations") }),
     v.object({ type: v.literal("videoPlaylist"), id: v.id("videoPlaylists") }),
     v.object({ type: v.literal("playlist"), id: v.id("playlists") }),
   ),
@@ -63,6 +65,7 @@ const removeResult = v.null();
 const setArgs = v.object({
   resource: v.union(
     v.object({ type: v.literal("library"), id: v.id("libraries") }),
+    v.object({ type: v.literal("radioStation"), id: v.id("radioStations") }),
     v.object({ type: v.literal("videoPlaylist"), id: v.id("videoPlaylists") }),
     v.object({ type: v.literal("playlist"), id: v.id("playlists") }),
   ),

@@ -57,6 +57,7 @@ import type { Refs as music_play } from "./music/play";
 import type { Refs as music_playback } from "./music/playback";
 import type { Refs as music_playlists } from "./music/playlists";
 import type { Refs as music_queue } from "./music/queue";
+import type { Refs as music_radio } from "./music/radio";
 import type { Refs as music_sleep } from "./music/sleep";
 import type { Refs as music_tracks } from "./music/tracks";
 
@@ -359,6 +360,16 @@ export const commandRefs = {
   "music.queue.remove": api.music.queue.remove satisfies music_queue["remove"],
   "music.queue.repeat": api.music.queue.repeat satisfies music_queue["repeat"],
   "music.queue.shuffle": api.music.queue.shuffle satisfies music_queue["shuffle"],
+  "music.radio.create": api.music.radio.create satisfies music_radio["create"],
+  "music.radio.favorite": api.music.radio.favorite satisfies music_radio["favorite"],
+  "music.radio.get": api.music.radio.get satisfies music_radio["get"],
+  "music.radio.list": api.music.radio.list satisfies music_radio["list"],
+  "music.radio.play": api.music.radio.play satisfies music_radio["play"],
+  "music.radio.recent": api.music.radio.recent satisfies music_radio["recent"],
+  "music.radio.remove": api.music.radio.remove satisfies music_radio["remove"],
+  "music.radio.share": api.music.radio.share satisfies music_radio["share"],
+  "music.radio.test": api.music.radio.test satisfies music_radio["test"],
+  "music.radio.update": api.music.radio.update satisfies music_radio["update"],
   "music.sleep.cancel": api.music.sleep.cancel satisfies music_sleep["cancel"],
   "music.sleep.finish": api.music.sleep.finish satisfies music_sleep["finish"],
   "music.sleep.get": api.music.sleep.get satisfies music_sleep["get"],

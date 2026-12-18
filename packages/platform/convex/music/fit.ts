@@ -96,6 +96,10 @@ export const TABLE_BYTES = {
   albumPlays: DOCUMENT_BYTES.small,
   artistPlays: DOCUMENT_BYTES.small,
   listens: DOCUMENT_BYTES.listens,
+  /** Two 32 KiB data URLs and a 4 KiB HTTP URL plus the name and identifiers. */
+  radioStations: 72 * 1024,
+  radioFavorites: DOCUMENT_BYTES.small,
+  radioRecentStations: DOCUMENT_BYTES.small,
   musicSleepTimers: DOCUMENT_BYTES.small,
   playQueues: DOCUMENT_BYTES.small,
   playQueueEntries: DOCUMENT_BYTES.small,

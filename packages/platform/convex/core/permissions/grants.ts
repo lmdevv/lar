@@ -226,6 +226,12 @@ export const requireContent = async <T extends ResourceType>(
   const decision = can(caller, action, resource);
 
   if (!decision.allowed) {
+    if (decision.refusal === "forbidden" && decision.because === "restricted")
+      return fail("forbidden", "Only unrestricted accounts can manage a station");
+
+    if (decision.because === "api-key")
+      return fail("forbidden", "Sign in with a password or a device to manage sharing");
+
     const needs = contentNeeds(action, resource.domain);
 
     return decision.refusal === "hidden"
@@ -289,6 +295,7 @@ type IdReaders = {
 /** Reads a raw id as a row of each resource type's table, or null when it names none. */
 const idReaders: IdReaders = {
   library: (db, raw) => db.normalizeId("libraries", raw),
+  radioStation: (db, raw) => db.normalizeId("radioStations", raw),
   videoPlaylist: (db, raw) => db.normalizeId("videoPlaylists", raw),
   playlist: (db, raw) => db.normalizeId("playlists", raw),
 };
@@ -326,8 +333,9 @@ const rangeOf = <T extends ResourceType>(
  * what `can(principal, "view", ...)` refuses, so a restriction can make a page short. Reads stay
  * under `PAGE_ROWS_MAX` however many grants the table holds: a page holds fewer rows the more
  * groups the person is in, and fewer the more documents the caller reads per row: `rowReads`
- * counts the row's own document and each one the caller reads beside it. The cursor is the last
- * row id the page considered. A page reloaded up
+ * counts the row's own document and each one the caller reads beside it. `maxRows` lets a
+ * caller also bound the bytes of large rows. The cursor is the last row id the page considered.
+ * A page reloaded up
  * to its `endCursor` holds every row up to it, or asks the client to split it when they no longer
  * fit, so a reactive list never skips a row.
  */
@@ -337,6 +345,7 @@ export const visiblePage = async <T extends ResourceType>(
   type: T,
   options: PaginationOptions,
   rowReads = 1,
+  maxRows = PAGE_ROWS_MAX,
 ): Promise<PaginationResult<Visible<T>>> => {
   const bounds: Bounds<T> = {
     after: boundOf(ctx.db, type, options.cursor),
@@ -346,8 +355,9 @@ export const visiblePage = async <T extends ResourceType>(
   const reach = await reachOf(ctx.db, principal);
   const keys = [...reach.direct, ...reach.groups];
 
-  const fits = Math.floor(
-    (PAGE_ROWS_MAX - reach.groups.length - keys.length) / (keys.length + rowReads),
+  const fits = Math.min(
+    maxRows,
+    Math.floor((PAGE_ROWS_MAX - reach.groups.length - keys.length) / (keys.length + rowReads)),
   );
 
   const rows =

@@ -613,6 +613,127 @@ Turn shuffle on or off.
 - Arguments: `{ on: boolean }`
 - Result: `null`
 
+## `music.radio.create`
+
+Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes.
+
+- CLI: `lar music radio create`
+- Kind: mutation
+- Does: adds
+- Scope: music:edit
+- Agent tool: only at the household's address
+- Arguments: `{ name: string; url: string; stationuuid?: string; favicon?: string; artwork?: string; shared?: boolean; preview?: boolean }`
+- Result: `{ stationId: Id<"radioStations"> }`
+
+## `music.radio.favorite`
+
+Add a station to your favorites or remove it.
+
+- CLI: `lar music radio favorite`
+- Kind: mutation
+- Does: adds
+- Scope: music:play
+- Agent tool: only at the household's address
+- Arguments: `{ stationId: Id<"radioStations">; favorite: boolean }`
+- Result: `null`
+
+## `music.radio.get`
+
+Show a saved station and your listening status.
+
+- CLI: `lar music radio get`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Agent tool: only at the household's address
+- Arguments: `{ stationId: Id<"radioStations"> }`
+- Result: `{ id: Id<"radioStations">; ownerId: Id<"users">; name: string; stationuuid: string | null; artUrl: string | null; shared: boolean; canEdit: boolean; favorite: boolean; lastPlayedAt: number | null }`
+
+## `music.radio.list`
+
+List your stations and the stations shared with your household.
+
+- CLI: `lar music radio list`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Agent tool: only at the household's address
+- Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ id: Id<"radioStations">; ownerId: Id<"users">; name: string; stationuuid: string | null; artUrl: string | null; shared: boolean; canEdit: boolean; favorite: boolean; lastPlayedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `music.radio.play`
+
+Get a ticket and paths for a station's live audio and title updates.
+
+- CLI: `lar music radio play`
+- Kind: mutation
+- Does: adds
+- Scope: music:play
+- Agent tool: only at the household's address
+- Arguments: `{ stationId: Id<"radioStations"> }`
+- Result: `{ stationId: Id<"radioStations">; ticket: string; expiresAt: number; streamPath: string; metadataPath: string }`
+
+## `music.radio.recent`
+
+List your last twenty radio stations, most recent first.
+
+- CLI: `lar music radio recent`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Agent tool: only at the household's address
+- Arguments: none
+- Result: `Array<{ id: Id<"radioStations">; ownerId: Id<"users">; name: string; stationuuid: string | null; artUrl: string | null; shared: boolean; canEdit: boolean; favorite: boolean; lastPlayedAt: number | null }>`
+
+## `music.radio.remove`
+
+Delete a radio station.
+
+- CLI: `lar music radio remove`
+- Kind: mutation
+- Does: deletes
+- Scope: music:edit
+- Agent tool: only at the household's address
+- Arguments: `{ stationId: Id<"radioStations"> }`
+- Result: `null`
+
+## `music.radio.share`
+
+Make your station private or give your household listening or editing access.
+
+- CLI: `lar music radio share`
+- Kind: mutation
+- Does: edits
+- Scope: music:edit
+- API keys: refused
+- Arguments: `{ stationId: Id<"radioStations">; access: "private" | "view" | "edit" }`
+- Result: `null`
+
+## `music.radio.test`
+
+Get a ticket and path to test a station without adding it to recent stations.
+
+- CLI: `lar music radio test`
+- Kind: mutation
+- Does: adds
+- Scope: music:play
+- Agent tool: only at the household's address
+- Arguments: `{ stationId: Id<"radioStations"> }`
+- Result: `{ stationId: Id<"radioStations">; ticket: string; expiresAt: number; testPath: string }`
+
+## `music.radio.update`
+
+Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB.
+
+- CLI: `lar music radio update`
+- Kind: mutation
+- Does: edits
+- Scope: music:edit
+- Agent tool: only at the household's address
+- Arguments: `{ stationId: Id<"radioStations">; name?: string; url?: string; stationuuid?: string | null; favicon?: string | null; artwork?: string | null }`
+- Result: `null`
+
 ## `music.sleep.cancel`
 
 Cancel your Music sleep timer, including a fade in progress.

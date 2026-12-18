@@ -24,6 +24,29 @@ export const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.
  * every install's first scan after it rewrote them (ADR 0012, "a shape change to stored rows").
  */
 export const musicTables = {
+  radioStations: defineTable({
+    ownerId: v.id("users"),
+    name: v.string(),
+    url: v.string(),
+    stationuuid: nullable(v.string()),
+    favicon: nullable(v.string()),
+    artwork: nullable(v.string()),
+    previewUntil: nullable(v.number()),
+  }).index("by_owner_preview", ["ownerId", "previewUntil"]),
+
+  radioFavorites: defineTable({
+    userId: v.id("users"),
+    stationId: v.id("radioStations"),
+  }).index("by_station_user", ["stationId", "userId"]),
+
+  radioRecentStations: defineTable({
+    userId: v.id("users"),
+    stationId: v.id("radioStations"),
+    playedAt: v.number(),
+  })
+    .index("by_station_user", ["stationId", "userId"])
+    .index("by_user_played", ["userId", "playedAt"]),
+
   musicSleepTimers: defineTable({
     userId: v.id("users"),
     target: v.union(

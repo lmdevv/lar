@@ -218,6 +218,22 @@ const lyricSet = v.object({
 /** Where the lyrics a song shows came from: its own files and tags, or LRCLIB. */
 const lyricsSource = v.union(v.literal("file"), v.literal("lrclib"));
 
+const stationId = v.id("radioStations");
+
+const radioStation = v.object({
+  id: stationId,
+  ownerId: v.id("users"),
+  name: v.string(),
+  stationuuid: nullable(v.string()),
+  artUrl,
+  shared: v.boolean(),
+  canEdit: v.boolean(),
+  favorite: v.boolean(),
+  lastPlayedAt: nullable(v.number()),
+});
+
+const radioTicket = { stationId, ticket: v.string(), expiresAt: v.number() };
+
 const sleepTarget = v.union(
   v.object({ mode: v.literal("timed"), endsAt: v.number() }),
   v.object({ mode: v.literal("song"), itemKey: v.string() }),
@@ -380,6 +396,103 @@ export const music = [
     scope: "music:read",
     args: { trackId: v.id("tracks") },
     result: track,
+  }),
+  query("music.radio.list", {
+    summary: "List your stations and the stations shared with your household",
+    scope: "music:read",
+    tool: "household",
+    args: { paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(radioStation),
+  }),
+  query("music.radio.get", {
+    summary: "Show a saved station and your listening status",
+    scope: "music:read",
+    tool: "household",
+    args: { stationId },
+    result: radioStation,
+  }),
+  mutation("music.radio.create", {
+    summary:
+      "Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes",
+    does: "adds",
+    scope: "music:edit",
+    tool: "household",
+    args: {
+      name: v.string(),
+      url: v.string(),
+      stationuuid: v.optional(v.string()),
+      /** JPEG or PNG data URLs up to 32 KiB each. */
+      favicon: v.optional(v.string()),
+      artwork: v.optional(v.string()),
+      shared: v.optional(v.boolean()),
+      preview: v.optional(v.boolean()),
+    },
+    result: v.object({ stationId }),
+  }),
+  mutation("music.radio.update", {
+    summary: "Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB",
+    does: "edits",
+    scope: "music:edit",
+    tool: "household",
+    args: {
+      stationId,
+      name: v.optional(v.string()),
+      url: v.optional(v.string()),
+      stationuuid: v.optional(nullable(v.string())),
+      favicon: v.optional(nullable(v.string())),
+      artwork: v.optional(nullable(v.string())),
+    },
+    result: v.null(),
+  }),
+  mutation("music.radio.share", {
+    summary: "Make your station private or give your household listening or editing access",
+    does: "edits",
+    scope: "music:edit",
+    refusesKeys: true,
+    args: {
+      stationId,
+      access: v.union(v.literal("private"), v.literal("view"), v.literal("edit")),
+    },
+    result: v.null(),
+  }),
+  mutation("music.radio.remove", {
+    summary: "Delete a radio station",
+    does: "deletes",
+    scope: "music:edit",
+    tool: "household",
+    args: { stationId },
+    result: v.null(),
+  }),
+  mutation("music.radio.favorite", {
+    summary: "Add a station to your favorites or remove it",
+    does: "adds",
+    scope: "music:play",
+    tool: "household",
+    args: { stationId, favorite: v.boolean() },
+    result: v.null(),
+  }),
+  query("music.radio.recent", {
+    summary: "List your last twenty radio stations, most recent first",
+    scope: "music:read",
+    tool: "household",
+    args: {},
+    result: v.array(radioStation),
+  }),
+  mutation("music.radio.test", {
+    summary: "Get a ticket and path to test a station without adding it to recent stations",
+    does: "adds",
+    scope: "music:play",
+    tool: "household",
+    args: { stationId },
+    result: v.object({ ...radioTicket, testPath: v.string() }),
+  }),
+  mutation("music.radio.play", {
+    summary: "Get a ticket and paths for a station's live audio and title updates",
+    does: "adds",
+    scope: "music:play",
+    tool: "household",
+    args: { stationId },
+    result: v.object({ ...radioTicket, streamPath: v.string(), metadataPath: v.string() }),
   }),
   query("music.playlists.list", {
     summary: "List your playlists, most recently changed first",

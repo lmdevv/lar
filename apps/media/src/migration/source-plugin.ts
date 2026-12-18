@@ -493,11 +493,12 @@ const isBlockedConvexTarget = (
   return false;
 };
 
-const isBlockedConvexTargetResolved = async (
+/** Checks configured Convex origins and their DNS aliases against the addresses a socket may use. */
+export const isBlockedConvexTargetResolved = async (
   target: URL,
   resolvedIps: ReadonlyArray<string>,
   extraBlockedOrigins: ReadonlyArray<string>,
-  resolveHost: HostLookup,
+  resolveHost: (host: string) => Promise<ReadonlyArray<Pick<HostAddress, "address">>>,
 ): Promise<boolean> => {
   if (isBlockedConvexTarget(target, resolvedIps, extraBlockedOrigins)) return true;
 
