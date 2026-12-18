@@ -3187,6 +3187,80 @@ const movies_collections_remove = mutation({
   }),
 });
 
+const movies_extras_edit = mutation({
+  name: "movies.extras.edit",
+  path: "movies/extras:edit",
+  args: Schema.Struct({
+    titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+    fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+    title: Schema.optionalKey(Schema.String),
+    kind: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("trailer"),
+        Schema.Literal("featurette"),
+        Schema.Literal("behind-the-scenes"),
+        Schema.Literal("deleted-scene"),
+        Schema.Literal("interview"),
+        Schema.Literal("scene"),
+        Schema.Literal("short"),
+        Schema.Literal("extra"),
+      ]),
+    ),
+    order: Schema.optionalKey(Schema.Finite),
+    hidden: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Null,
+});
+
+const movies_extras_list = query({
+  name: "movies.extras.list",
+  path: "movies/extras:list",
+  args: Schema.Struct({
+    titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+    seasonNumber: Schema.optionalKey(Schema.Finite),
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+        seasonNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        title: Schema.String,
+        kind: Schema.Union([
+          Schema.Literal("trailer"),
+          Schema.Literal("featurette"),
+          Schema.Literal("behind-the-scenes"),
+          Schema.Literal("deleted-scene"),
+          Schema.Literal("interview"),
+          Schema.Literal("scene"),
+          Schema.Literal("short"),
+          Schema.Literal("extra"),
+        ]),
+        order: Schema.Finite,
+        hidden: Schema.Boolean,
+        canEdit: Schema.Boolean,
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
 const movies_files_list = query({
   name: "movies.files.list",
   path: "movies/files:list",
@@ -3998,6 +4072,7 @@ const movies_play_start = mutation({
       id: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
       episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+      extraTitle: Schema.optionalKey(Schema.String),
       versionName: Schema.Union([Schema.String, Schema.Null]),
       sizeBytes: Schema.Finite,
       probe: Schema.Struct({
@@ -4709,6 +4784,7 @@ const movies_titles_get = query({
         id: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
         titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
         episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+        extraTitle: Schema.optionalKey(Schema.String),
         versionName: Schema.Union([Schema.String, Schema.Null]),
         sizeBytes: Schema.Finite,
         probe: Schema.Struct({
@@ -7701,6 +7777,12 @@ export const effectMethods = (method: EffectBuilder) => ({
       /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
       remove: method.mutation(movies_collections_remove),
     },
+    extras: {
+      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
+      edit: method.mutation(movies_extras_edit),
+      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
+      list: method.query(movies_extras_list),
+    },
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: method.query(movies_files_list),
@@ -7758,7 +7840,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       report: method.mutation(movies_play_report),
       /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
-      /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
+      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
       start: method.mutation(movies_play_start),
     },
     playback: {
@@ -8269,6 +8351,12 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
       remove: method.mutation(movies_collections_remove),
     },
+    extras: {
+      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
+      edit: method.mutation(movies_extras_edit),
+      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
+      list: method.query(movies_extras_list),
+    },
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: method.query(movies_files_list),
@@ -8326,7 +8414,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       report: method.mutation(movies_play_report),
       /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
-      /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
+      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
       start: method.mutation(movies_play_start),
     },
     playback: {

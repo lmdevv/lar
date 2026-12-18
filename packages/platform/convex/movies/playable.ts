@@ -23,6 +23,8 @@ export const mayPlayFile = async (
   episode: Doc<"episodes"> | null,
   file: Doc<"mediaFiles">,
 ): Promise<boolean> => {
+  if (file.extra?.hidden === true) return false;
+
   const items = [
     fileItem(file),
     ...(episode === null ? [] : [episodeItem(episode)]),

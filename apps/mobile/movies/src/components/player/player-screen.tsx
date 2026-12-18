@@ -478,14 +478,17 @@ function PlayerSession({
   useEffect(() => {
     if (controller === null || title === null) return;
 
-    const metadata: VideoMetadata = { title: episode === null ? title.name : episode.name };
+    const metadata: VideoMetadata = {
+      title: episode === null ? (started?.file.extraTitle ?? title.name) : episode.name,
+    };
+
     const artwork = artworkUrl(mediaUrl, title.artwork.backdrop ?? title.artwork.poster, "card");
 
     if (episode !== null) metadata.artist = title.name;
 
     if (artwork !== undefined) metadata.artwork = artwork;
     controller.setMetadata(metadata);
-  }, [controller, title, episode, mediaUrl]);
+  }, [controller, title, episode, mediaUrl, started?.file.extraTitle]);
 
   const [brightness, setBrightness] = useBrightness();
   const [volume, setVolume] = useState(1);
@@ -792,7 +795,7 @@ function PlayerSession({
       ? null
       : (subtitle.url ?? null);
 
-  const name = title?.name ?? currentDownload?.titleName ?? "";
+  const name = started?.file.extraTitle ?? title?.name ?? currentDownload?.titleName ?? "";
 
   const detailLine = episode === null ? null : episodeLine(episode);
 
@@ -1056,7 +1059,7 @@ function PlayerSession({
           audio={started.file.probe.audio}
           audioStreamIndex={snapshot.audioStreamIndex}
           search={
-            download === null && !offlineMode ? (
+            download === null && !offlineMode && started.file.extraTitle === undefined ? (
               <SubtitleSearch
                 fileId={asMediaFileId(started.file.id)}
                 onChange={(change) => {

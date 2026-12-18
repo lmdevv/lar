@@ -225,6 +225,7 @@ const getResult = v.object({
       id: v.id("mediaFiles"),
       titleId: v.id("titles"),
       episodeId: v.union(v.id("episodes"), v.null()),
+      extraTitle: v.optional(v.string()),
       versionName: v.union(v.string(), v.null()),
       sizeBytes: v.number(),
       probe: v.object({

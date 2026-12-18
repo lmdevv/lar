@@ -75,11 +75,15 @@ export const presentTitleCard = (title: Doc<"titles">): TitleCard => ({
   addedAt: title.addedAt,
 });
 
+const extraLabel = (file: Doc<"mediaFiles">) =>
+  file.extra ? { extraTitle: file.extra.title } : {};
+
 /** A file on disk without its path. */
 export const presentMediaFile = (file: Doc<"mediaFiles">): MediaFile => ({
   id: file._id,
   titleId: file.titleId,
   episodeId: file.episodeId,
+  ...extraLabel(file),
   versionName: file.versionName,
   sizeBytes: file.sizeBytes,
   probe: file.probe,
@@ -346,7 +350,13 @@ export const filesOnDisk = async (
     episode === null
       ? await db
           .query("mediaFiles")
-          .withIndex("by_title", (q) => q.eq("titleId", title._id))
+          .withIndex("by_title_extra", (q) =>
+            q
+              .eq("titleId", title._id)
+              .eq("episodeId", null)
+              .eq("missing", false)
+              .eq("extra.order", undefined),
+          )
           .take(FILES_PER_ITEM_MAX)
       : await db
           .query("mediaFiles")
@@ -399,14 +409,12 @@ export const choosePlayableFile = async (
   db: DatabaseReader,
   title: Doc<"titles">,
   episode: Doc<"episodes"> | null,
-  fileId: Id<"mediaFiles"> | null,
+  file: Doc<"mediaFiles"> | null,
   preference: FilePreference,
 ): Promise<Doc<"mediaFiles">> => {
-  if (fileId !== null) {
-    const file = await db.get(fileId);
-
-    return file === null ||
-      file.missing ||
+  if (file !== null) {
+    return file.missing ||
+      file.extra !== undefined ||
       file.titleId !== title._id ||
       file.episodeId !== (episode?._id ?? null)
       ? fail("not_found", "No such file for this title")

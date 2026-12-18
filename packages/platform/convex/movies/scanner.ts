@@ -15,9 +15,10 @@ import {
   refreshProbe,
   upsertCost,
   upsertScannedItem,
+  upsertExtra,
 } from "./catalog";
 import { moveTotals, sumMoved } from "./totals";
-import { knownFile, reprobedFile, scannedItem, upsertedFile } from "./validators";
+import { knownFile, scannedExtra, reprobedFile, scannedItem, upsertedFile } from "./validators";
 
 /**
  * The most files or paths one call takes as arguments. How many of them it writes is the call's
@@ -65,14 +66,27 @@ export const known = serverMutation({
         value: {
           files: found.page
             .filter((file) => scan.keeps(file.path))
-            .map(({ path, sizeBytes, mtimeMs, missing, sidecarDigest, probeRevision }) => ({
-              path,
-              sizeBytes,
-              mtimeMs,
-              missing,
-              sidecarDigest,
-              probeRevision: probeRevision ?? null,
-            })),
+            .map(
+              ({
+                titleId,
+                extra,
+                path,
+                sizeBytes,
+                mtimeMs,
+                missing,
+                sidecarDigest,
+                probeRevision,
+              }) => ({
+                titleId,
+                isExtra: extra !== undefined,
+                path,
+                sizeBytes,
+                mtimeMs,
+                missing,
+                sidecarDigest,
+                probeRevision: probeRevision ?? null,
+              }),
+            ),
           continueCursor: found.continueCursor,
           isDone: found.isDone,
         },
@@ -115,6 +129,33 @@ export const upsert = serverMutation({
         added: moved.titles,
         removed: 0,
       };
+    }),
+});
+
+/** Attach bonus files after all titles have landed, under the same folder claim. */
+export const extras = serverMutation({
+  args: { lease, items: v.array(scannedExtra) },
+  returns: leaseAnswer(v.object({ done: v.number() })),
+  handler: (ctx, { lease: held, items }) =>
+    withScanLease(ctx, "movies", held, async (scan) => {
+      checkBatch(items.length);
+      scan.admit(items.map((item) => item.path));
+      const libraryId = scan.library._id;
+
+      const written = await whileBudget(
+        budgetFor(CALL_COST),
+        items,
+        () => work(20, 10),
+        async (item) => pathFits(item.path) && upsertExtra(ctx.db, libraryId, item),
+      );
+
+      await moveTotals(ctx.db, libraryId, {
+        titles: 0,
+        episodes: 0,
+        files: written.filter(Boolean).length,
+      });
+
+      return { value: { done: written.length }, added: 0, removed: 0 };
     }),
 });
 

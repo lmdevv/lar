@@ -363,7 +363,7 @@ export function PlayerScreen({
   const started = snapshot?.started ?? null;
   const coreStart = snapshot?.coreStart ?? null;
   const episode = coreStart?.episode ?? null;
-  const titleName = detail?.name ?? "";
+  const titleName = coreStart?.file.extraTitle ?? detail?.name ?? "";
   const artworkKey = episode?.still ?? detail?.artwork.poster ?? null;
   const pip = usePictureInPicture(video);
 
@@ -680,14 +680,17 @@ export function PlayerScreen({
 
   const versionOptions = useMemo(
     (): ReadonlyArray<TrackOption> =>
-      versionFacts.length < 2 || inSession || casting !== null
+      coreStart?.file.extraTitle !== undefined ||
+      versionFacts.length < 2 ||
+      inSession ||
+      casting !== null
         ? []
         : versionFacts.map(({ version: candidate, facts }) => ({
             id: candidate.id,
             label: Versions.label(facts),
             detail: Versions.detail(facts),
           })),
-    [versionFacts, inSession, casting],
+    [coreStart?.file.extraTitle, versionFacts, inSession, casting],
   );
 
   const versionId = coreStart?.file.id ?? "";
@@ -1373,7 +1376,10 @@ export function PlayerScreen({
           value: subtitleId,
           onValueChange: selectSubtitle,
           headingAction:
-            guest === undefined && coreStart !== null && casting === null ? (
+            guest === undefined &&
+            coreStart !== null &&
+            coreStart.file.extraTitle === undefined &&
+            casting === null ? (
               <button
                 type="button"
                 aria-label="Find subtitles"

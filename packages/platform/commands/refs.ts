@@ -35,6 +35,7 @@ import type { Refs as core_server_updates } from "./core/server/updates";
 import type { Refs as core_settings } from "./core/settings";
 import type { Refs as core_together } from "./core/together";
 import type { Refs as movies_collections } from "./movies/collections";
+import type { Refs as movies_extras } from "./movies/extras";
 import type { Refs as movies_files } from "./movies/files";
 import type { Refs as movies_history } from "./movies/history";
 import type { Refs as movies_imports } from "./movies/imports";
@@ -242,6 +243,8 @@ export const commandRefs = {
   "movies.collections.ofTitle": api.movies.collections
     .ofTitle satisfies movies_collections["ofTitle"],
   "movies.collections.remove": api.movies.collections.remove satisfies movies_collections["remove"],
+  "movies.extras.edit": api.movies.extras.edit satisfies movies_extras["edit"],
+  "movies.extras.list": api.movies.extras.list satisfies movies_extras["list"],
   "movies.files.list": api.movies.files.list satisfies movies_files["list"],
   "movies.files.subtitles": api.movies.files.subtitles satisfies movies_files["subtitles"],
   "movies.files.summary": api.movies.files.summary satisfies movies_files["summary"],

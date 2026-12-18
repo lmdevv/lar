@@ -3918,6 +3918,92 @@ export const coreCommands = {
     }),
     method: (platform) => platform.movies.collections.remove,
   }),
+  "movies.extras.edit": coreCommand({
+    name: "movies.extras.edit",
+    kind: "mutation",
+    does: "edits",
+    scope: "movies:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Change a local extra's title, kind, sort order or visibility without touching its file",
+    args: Schema.Struct({
+      titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+      fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+      title: Schema.optionalKey(Schema.String),
+      kind: Schema.optionalKey(
+        Schema.Union([
+          Schema.Literal("trailer"),
+          Schema.Literal("featurette"),
+          Schema.Literal("behind-the-scenes"),
+          Schema.Literal("deleted-scene"),
+          Schema.Literal("interview"),
+          Schema.Literal("scene"),
+          Schema.Literal("short"),
+          Schema.Literal("extra"),
+        ]),
+      ),
+      order: Schema.optionalKey(Schema.Finite),
+      hidden: Schema.optionalKey(Schema.Boolean),
+    }),
+    result: Schema.Null,
+    method: (platform) => platform.movies.extras.edit,
+  }),
+  "movies.extras.list": coreCommand({
+    name: "movies.extras.list",
+    kind: "query",
+    does: "reads",
+    scope: "movies:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "List a title's local extras in playback order, including season extras. Editors also see hidden files",
+    args: Schema.Struct({
+      titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+      seasonNumber: Schema.optionalKey(Schema.Finite),
+      paginationOpts: Schema.Struct({
+        numItems: Schema.Finite,
+        cursor: Schema.Union([Schema.String, Schema.Null]),
+        endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        id: Schema.optionalKey(Schema.Finite),
+        maximumRowsRead: Schema.optionalKey(Schema.Finite),
+        maximumBytesRead: Schema.optionalKey(Schema.Finite),
+      }),
+    }),
+    result: Schema.Struct({
+      page: Schema.Array(
+        Schema.Struct({
+          fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+          seasonNumber: Schema.Union([Schema.Finite, Schema.Null]),
+          title: Schema.String,
+          kind: Schema.Union([
+            Schema.Literal("trailer"),
+            Schema.Literal("featurette"),
+            Schema.Literal("behind-the-scenes"),
+            Schema.Literal("deleted-scene"),
+            Schema.Literal("interview"),
+            Schema.Literal("scene"),
+            Schema.Literal("short"),
+            Schema.Literal("extra"),
+          ]),
+          order: Schema.Finite,
+          hidden: Schema.Boolean,
+          canEdit: Schema.Boolean,
+        }),
+      ),
+      continueCursor: Schema.String,
+      isDone: Schema.Boolean,
+      splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      pageStatus: Schema.optionalKey(
+        Schema.Union([
+          Schema.Literal("SplitRecommended"),
+          Schema.Literal("SplitRequired"),
+          Schema.Null,
+        ]),
+      ),
+    }),
+    method: (platform) => platform.movies.extras.list,
+  }),
   "movies.files.list": coreCommand({
     name: "movies.files.list",
     kind: "query",
@@ -4771,7 +4857,7 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session",
+      "Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress",
     args: Schema.Struct({
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
       episodeId: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<episodes>"))),
@@ -4855,6 +4941,7 @@ export const coreCommands = {
         id: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
         titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
         episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+        extraTitle: Schema.optionalKey(Schema.String),
         versionName: Schema.Union([Schema.String, Schema.Null]),
         sizeBytes: Schema.Finite,
         probe: Schema.Struct({
@@ -5618,6 +5705,7 @@ export const coreCommands = {
           id: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
           titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
           episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+          extraTitle: Schema.optionalKey(Schema.String),
           versionName: Schema.Union([Schema.String, Schema.Null]),
           sizeBytes: Schema.Finite,
           probe: Schema.Struct({

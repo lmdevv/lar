@@ -33,6 +33,7 @@ import { TitleGuestLinkDialog, TitleGuestLinks } from "../guests/guest-links";
 
 import { SubtitleButton } from "../subtitle-search";
 import { MemberEpisodes } from "./episodes";
+import { LocalExtras } from "./local-extras";
 import { playTarget, useMyListToggle, watchSearch } from "./play-target";
 import type { MyListToggle, PlayTarget } from "./play-target";
 import { CollectionRow, MoreLikeThis, TrailerButton, VersionSelect } from "./title-extras";
@@ -130,7 +131,13 @@ export function TitleDetailView({
         }
         progress={<WatchProgress title={title} target={target} />}
         file={file}
-        episodes={title.kind === "show" ? <MemberEpisodes show={title} /> : null}
+        episodes={
+          title.kind === "show" ? (
+            <MemberEpisodes show={title} />
+          ) : (
+            <LocalExtras titleId={title.id} />
+          )
+        }
         rows={
           <>
             {title.collection === null ? null : <CollectionRow titleId={title.id} />}

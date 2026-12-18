@@ -380,6 +380,8 @@ export const MediaFile = Schema.Struct({
   id: MediaFileId,
   titleId: TitleId,
   episodeId: Schema.NullOr(EpisodeId),
+  /** The name to show in the player for a bonus video. */
+  extraTitle: Schema.optionalKey(Schema.String),
   /** A version label such as `Director's Cut` or `4K`, when a title has several files. */
   versionName: Schema.NullOr(Schema.String),
   sizeBytes: Bytes,
