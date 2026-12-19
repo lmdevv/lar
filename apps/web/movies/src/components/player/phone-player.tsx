@@ -21,7 +21,9 @@ import {
   ListVideoIcon,
   LockIcon,
   Maximize2Icon,
+  MinusIcon,
   MoonIcon,
+  PlusIcon,
   SunIcon,
   UsersIcon,
   Volume1Icon,
@@ -41,7 +43,7 @@ function GlassButton({
     <button
       type="button"
       className={cn(
-        "flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-pill bg-text/18 text-text [&_svg]:size-4.5",
+        "flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-pill bg-text/18 text-text [&_svg]:size-4.5",
         className,
       )}
       {...props}
@@ -120,7 +122,12 @@ function SideSlider({
   }, []);
 
   return (
-    <div className={cn("absolute top-25 flex w-9 flex-col items-center gap-3", className)}>
+    <div
+      className={cn(
+        "flex h-full max-h-44 w-11 flex-col items-center justify-center gap-2",
+        className,
+      )}
+    >
       <Slider.Root
         orientation="vertical"
         min={0}
@@ -135,11 +142,11 @@ function SideSlider({
           move(null);
           onCommit?.(next);
         }}
-        className="h-33"
+        className="min-h-0 w-full flex-1"
       >
         <Slider.Control
           onPointerCancel={settle}
-          className="flex h-full w-9 cursor-pointer touch-none justify-center"
+          className="flex h-full w-full cursor-pointer touch-none justify-center"
         >
           <Slider.Track className="relative h-full w-1 rounded-bar bg-text/30">
             <Slider.Indicator className="w-1 rounded-bar bg-text" />
@@ -166,7 +173,7 @@ export function TrackPill({
     <button
       type="button"
       className={cn(
-        "flex h-8 cursor-pointer items-center gap-1.5 rounded-pill bg-text/18 px-3.5 font-sans text-label/caption font-semibold text-text [&_svg]:size-4",
+        "flex h-11 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-pill bg-text/18 px-3.5 font-sans text-label/caption font-semibold text-text @max-xs/player:px-2 [&_svg]:size-4",
         className,
       )}
       {...props}
@@ -176,7 +183,7 @@ export function TrackPill({
       {icon === "chapters" ? <ListVideoIcon strokeWidth={1.75} aria-hidden /> : null}
       {icon === "episodes" ? <GalleryVerticalEndIcon strokeWidth={1.75} aria-hidden /> : null}
       {icon === "speed" ? <GaugeIcon strokeWidth={1.75} aria-hidden /> : null}
-      {label}
+      <span className="truncate">{label}</span>
     </button>
   );
 }
@@ -203,8 +210,8 @@ function PhonePositionRow({
   const seconds = useLiveValue(position, (value) => value);
 
   return (
-    <div className="flex items-center gap-3">
-      <span className="w-14 shrink-0 font-mono text-caption/caption text-text">
+    <div className="flex items-center gap-2">
+      <span className="shrink-0 font-mono text-caption/caption text-text">
         {formatTimecode(seconds)}
       </span>
       <Scrubber
@@ -214,26 +221,21 @@ function PhonePositionRow({
         onSeekCommit={onSeekCommit}
         {...scrub}
       />
-      <span className="w-16 shrink-0 text-right font-mono text-caption/caption text-text">
+      <span className="shrink-0 text-right font-mono text-caption/caption text-text">
         {formatTimecode(seconds - duration)}
       </span>
     </div>
   );
 }
 
-/**
- * The landscape phone controls over the video.
- *
- * @param volume - The page's volume, or null where only the hardware buttons set it.
- * @param tracks - Track pills, usually wrapped in a track popover.
- * @param scrub - Thumbnails and chapter marks for the scrubber.
- */
 /** Back 10 seconds, play or pause, and forward 10 seconds, centered over the video. */
 function PhoneTransport({
+  remote,
   playing,
   onPlayPause,
   onSkip,
 }: {
+  readonly remote: boolean;
   readonly playing: boolean;
   readonly onPlayPause: () => void;
   readonly onSkip: (seconds: number) => void;
@@ -243,7 +245,10 @@ function PhoneTransport({
       <button
         type="button"
         aria-label="Back 10 seconds"
-        className="cursor-pointer text-text"
+        className={cn(
+          "grid size-11 shrink-0 cursor-pointer place-items-center text-text",
+          remote && "rounded-full bg-text/10",
+        )}
         onClick={() => onSkip(-10)}
       >
         <SkipGlyph forward={false} />
@@ -251,7 +256,10 @@ function PhoneTransport({
       <button
         type="button"
         aria-label={playing ? "Pause" : "Play"}
-        className="cursor-pointer text-text [&_svg]:size-14"
+        className={cn(
+          "grid size-16 shrink-0 cursor-pointer place-items-center",
+          remote ? "rounded-full bg-text text-dark-bg [&_svg]:size-9" : "text-text [&_svg]:size-12",
+        )}
         onClick={onPlayPause}
       >
         {playing ? <PauseGlyph /> : <PlayGlyph />}
@@ -259,7 +267,10 @@ function PhoneTransport({
       <button
         type="button"
         aria-label="Forward 10 seconds"
-        className="cursor-pointer text-text"
+        className={cn(
+          "grid size-11 shrink-0 cursor-pointer place-items-center text-text",
+          remote && "rounded-full bg-text/10",
+        )}
         onClick={() => onSkip(10)}
       >
         <SkipGlyph forward />
@@ -268,7 +279,12 @@ function PhoneTransport({
   );
 }
 
+/** Touch controls for local playback and the guest remote while the TV plays. */
 export function PhoneControls({
+  guest,
+  connecting,
+  tv,
+  onFullscreen,
   title,
   playing,
   position,
@@ -291,6 +307,14 @@ export function PhoneControls({
   sleepTimer,
   bottomBarRef,
 }: {
+  readonly guest: boolean;
+  readonly connecting: boolean;
+  readonly tv: {
+    readonly name: string;
+    readonly action: string;
+    readonly choose: () => void;
+  } | null;
+  readonly onFullscreen: () => void;
   readonly title: string;
   readonly playing: boolean;
   /** Seconds played; only the scrubber row follows it as it moves. */
@@ -332,15 +356,28 @@ export function PhoneControls({
   readonly bottomBarRef?: Ref<HTMLDivElement> | undefined;
 }) {
   return (
-    <div className="on-media absolute inset-0 bg-linear-to-b from-dark-bg/55 via-dark-bg/25 via-35% to-dark-bg/75 font-sans">
-      <div className="absolute inset-x-0 top-0 flex items-center justify-between px-14 pt-5">
-        <GlassButton aria-label="Close player" onClick={onClose} className="[&_svg]:size-4">
+    <div
+      className={cn(
+        "on-media @container/player absolute inset-0 flex flex-col gap-2 overflow-y-auto pt-[max(var(--spacing-2),env(safe-area-inset-top))] pr-[max(var(--spacing-4),env(safe-area-inset-right))] pb-[max(var(--spacing-2),env(safe-area-inset-bottom))] pl-[max(var(--spacing-4),env(safe-area-inset-left))] font-sans",
+        tv === null
+          ? "bg-linear-to-b from-dark-bg/65 via-dark-bg/25 via-35% to-dark-bg/85"
+          : "bg-dark-bg",
+      )}
+    >
+      <div className="mx-auto flex w-full max-w-5xl shrink-0 items-center gap-2">
+        <GlassButton aria-label="Close player" onClick={onClose}>
           <XIcon strokeWidth={2.25} aria-hidden />
         </GlassButton>
-        <p className="pointer-events-none absolute inset-x-0 top-7 text-center text-body/5 font-semibold text-text">
-          {title}
-        </p>
-        <div className="relative flex gap-2.5">
+        <div className="min-w-0 grow text-center">
+          <p className="truncate text-body/5 font-semibold text-text">{title}</p>
+          {tv === null ? null : (
+            <output className="mt-1 flex items-center justify-center gap-1.5 text-label/caption text-text-muted">
+              <CastIcon aria-hidden className="size-4 shrink-0 text-accent" />
+              <span className="truncate">Playing on {tv.name}</span>
+            </output>
+          )}
+        </div>
+        <div className="flex shrink-0 gap-2">
           {onRoom === undefined ? null : (
             <GlassButton aria-label="Watch together" onClick={onRoom} className="relative">
               <UsersIcon strokeWidth={1.75} aria-hidden />
@@ -349,53 +386,102 @@ export function PhoneControls({
           {sleepTimer?.menu(
             <GlassButton
               aria-label={sleepTimerButtonLabel(sleepTimer.timeLeft)}
-              className={sleepTimer.timeLeft === null ? undefined : "px-3"}
+              className={sleepTimer.timeLeft === null ? undefined : "@sm/player:px-3"}
             >
               <MoonIcon strokeWidth={1.75} aria-hidden />
               {sleepTimer.timeLeft === null ? null : (
-                <span className="text-label/caption font-semibold tabular-nums">
+                <span className="hidden text-label/caption font-semibold tabular-nums @sm/player:inline">
                   {sleepTimer.timeLeft}
                 </span>
               )}
             </GlassButton>,
           )}
-          {castMenu?.(
-            <GlassButton aria-label="Cast">
-              <CastIcon strokeWidth={1.75} aria-hidden />
-            </GlassButton>,
-          )}
+          {tv === null
+            ? castMenu?.(
+                <GlassButton
+                  aria-label={guest ? "Watch on TV" : "Cast"}
+                  className={guest ? "px-3" : undefined}
+                >
+                  <CastIcon strokeWidth={1.75} aria-hidden />
+                  {guest ? (
+                    <span className="text-label/caption font-semibold">
+                      <span className="hidden @xs/player:inline">
+                        {connecting ? "Connecting…" : "Watch on TV"}
+                      </span>
+                      <span className="@xs/player:hidden">TV</span>
+                    </span>
+                  ) : null}
+                </GlassButton>,
+              )
+            : null}
         </div>
       </div>
-      <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center gap-16">
-        {locked === undefined ? (
-          <PhoneTransport playing={playing} onPlayPause={onPlayPause} onSkip={onSkip} />
-        ) : (
-          <span className="flex h-7 items-center gap-1.5 rounded-pill bg-dark-bg/45 pr-2.5 pl-2 text-caption/caption font-semibold text-text">
-            <LockIcon className="size-3.5" strokeWidth={2} aria-hidden />
-            {locked}
-          </span>
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-2xl grow flex-col items-center justify-center gap-3",
+          tv !== null && "[@media(max-height:19rem)]:flex-row",
         )}
+      >
+        <div
+          className={cn(
+            "relative flex min-h-16 w-full flex-1 items-center justify-center gap-[clamp(var(--spacing-2),6cqw,var(--spacing-12))]",
+            tv === null ? "max-h-48" : "max-h-28",
+          )}
+        >
+          {locked === undefined ? (
+            <PhoneTransport
+              remote={tv !== null}
+              playing={playing}
+              onPlayPause={onPlayPause}
+              onSkip={onSkip}
+            />
+          ) : (
+            <span className="flex items-center gap-1.5 rounded-pill bg-dark-bg/45 px-2.5 py-1 text-caption/caption text-text">
+              <LockIcon className="size-3.25" strokeWidth={2} aria-hidden />
+              {locked}
+            </span>
+          )}
+          {tv === null && locked === undefined ? (
+            <SideSlider
+              label="Brightness"
+              value={brightness}
+              onChange={onBrightness}
+              icon={<SunIcon className="size-5 text-text" strokeWidth={1.75} aria-hidden />}
+              className="absolute left-0 @max-xs/player:hidden [@media(max-height:18rem)]:hidden"
+            />
+          ) : null}
+          {tv !== null || volume === null || locked !== undefined ? null : (
+            <SideSlider
+              label="Volume"
+              value={volume}
+              onChange={onVolume}
+              onCommit={onVolumeCommit}
+              icon={<Volume2Icon className="size-5 text-text" strokeWidth={1.75} aria-hidden />}
+              className="absolute right-0 @max-xs/player:hidden [@media(max-height:18rem)]:hidden"
+            />
+          )}
+        </div>
+        {tv !== null && volume !== null ? (
+          <div className="flex shrink-0 items-center justify-center gap-3">
+            <GlassButton aria-label="Volume down" onClick={() => onVolumeCommit(volume - 0.05)}>
+              <MinusIcon aria-hidden />
+            </GlassButton>
+            <span className="flex items-center gap-2 text-label/label tabular-nums">
+              <Volume2Icon className="size-5" aria-hidden />
+              {Math.round(volume * 100)}%
+            </span>
+            <GlassButton aria-label="Volume up" onClick={() => onVolumeCommit(volume + 0.05)}>
+              <PlusIcon aria-hidden />
+            </GlassButton>
+          </div>
+        ) : null}
       </div>
-      <SideSlider
-        label="Brightness"
-        value={brightness}
-        onChange={onBrightness}
-        icon={<SunIcon className="size-5 text-text" strokeWidth={1.75} aria-hidden />}
-        className="left-14"
-      />
-      {volume === null ? null : (
-        <SideSlider
-          label="Volume"
-          value={volume}
-          onChange={onVolume}
-          onCommit={onVolumeCommit}
-          icon={<Volume2Icon className="size-5 text-text" strokeWidth={1.75} aria-hidden />}
-          className="right-14"
-        />
-      )}
       <div
         ref={bottomBarRef}
-        className="absolute inset-x-0 bottom-0 flex flex-col gap-3 px-14 pb-5.5"
+        className={cn(
+          "mx-auto flex w-full shrink-0 flex-col gap-1",
+          tv === null ? "max-w-3xl" : "max-w-lg",
+        )}
       >
         <PhonePositionRow
           position={position}
@@ -404,7 +490,30 @@ export function PhoneControls({
           onSeekCommit={onSeekCommit}
           scrub={scrub}
         />
-        <div className="flex justify-center gap-2">{tracks}</div>
+        <div className={cn("flex items-center gap-2", tv !== null && "flex-wrap justify-center")}>
+          <div
+            className={cn(
+              "flex min-w-0 justify-center-safe gap-2 [&_button]:max-w-full",
+              guest ? "flex-wrap" : "overflow-x-auto overscroll-x-contain",
+              tv === null && "grow",
+            )}
+          >
+            {tracks}
+          </div>
+          {tv === null ? (
+            <GlassButton aria-label="Full screen" onClick={onFullscreen}>
+              <Maximize2Icon strokeWidth={1.75} aria-hidden />
+            </GlassButton>
+          ) : (
+            <GlassButton
+              aria-label={tv.action}
+              className="px-4 text-label/caption font-semibold"
+              onClick={tv.choose}
+            >
+              {tv.action}
+            </GlassButton>
+          )}
+        </div>
       </div>
     </div>
   );

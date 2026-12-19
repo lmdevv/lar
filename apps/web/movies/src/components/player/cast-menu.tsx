@@ -47,12 +47,12 @@ function MenuRow({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex cursor-pointer items-center gap-3 rounded-bar p-2 text-left font-sans text-body/label text-text transition-colors hover:bg-text/8 disabled:cursor-default disabled:opacity-(--opacity-disabled) [&_svg]:size-5 [&_svg]:shrink-0"
+      className="flex shrink-0 cursor-pointer items-center gap-3 rounded-bar p-2 text-left font-sans text-body/label text-text transition-colors hover:bg-text/8 disabled:cursor-default disabled:opacity-(--opacity-disabled) [&_svg]:size-5 [&_svg]:shrink-0"
     >
       {icon}
       <span className="flex min-w-0 grow flex-col gap-0.5">
         <span className="truncate font-semibold">{label}</span>
-        <span className="truncate text-caption/caption text-text-muted">{detail}</span>
+        <span className="text-caption/caption text-text-muted">{detail}</span>
       </span>
     </button>
   );
@@ -114,12 +114,14 @@ function ChromecastRow({
  */
 export function CastMenu({
   trigger,
+  onOpen,
   container,
   chromecast,
   airplay,
   otherDevices,
 }: {
   readonly trigger: ReactElement;
+  readonly onOpen: () => void;
   readonly container?: HTMLElement | null | undefined;
   readonly chromecast: ChromecastOption | null;
   readonly airplay: PickerOption | null;
@@ -135,7 +137,14 @@ export function CastMenu({
   const focusReturn = useKeyboardFocusReturn();
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+
+        if (next) onOpen();
+      }}
+    >
       <Popover.Trigger render={trigger} />
       <Popover.Portal container={container}>
         <Popover.Positioner
@@ -153,11 +162,20 @@ export function CastMenu({
           >
             <div
               data-slot="cast-menu"
-              className="flex w-80 flex-col gap-0.5 rounded-control border border-hairline bg-surface-raised p-3"
+              className="flex max-h-(--available-height) w-80 max-w-(--available-width) flex-col overflow-y-auto overscroll-contain gap-0.5 rounded-control border border-hairline bg-surface-raised p-3"
             >
               <span className="px-2 pt-2 pb-2.5 font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase">
                 Play on
               </span>
+              {chromecast === null && airplay === null && otherDevices === null ? (
+                <div role="status" className="space-y-2 px-2 pb-2 text-label/label text-text">
+                  <p>Turn on your TV and connect both devices to the same Wi-Fi.</p>
+                  <p className="text-text-muted">
+                    For AirPlay, open the link in Safari on an iPhone or iPad. For Chromecast, use
+                    Chrome on Android or a computer.
+                  </p>
+                </div>
+              ) : null}
               {chromecast === null ? null : (
                 <ChromecastRow chromecast={chromecast} choose={choose} />
               )}

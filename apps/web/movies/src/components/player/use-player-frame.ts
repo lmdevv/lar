@@ -99,10 +99,16 @@ export const useFullscreen = (
 
 const PHONE_QUERY = "(pointer: coarse) and ((width < 48rem) or (height < 30rem))";
 
+const GUEST_QUERY = "(any-pointer: coarse), (width < 48rem), (height < 30rem)";
+
 const PORTRAIT_QUERY = "(orientation: portrait)";
 
 const subscribeLayout = (onChange: () => void): (() => void) => {
-  const queries = [window.matchMedia(PHONE_QUERY), window.matchMedia(PORTRAIT_QUERY)];
+  const queries = [
+    window.matchMedia(PHONE_QUERY),
+    window.matchMedia(GUEST_QUERY),
+    window.matchMedia(PORTRAIT_QUERY),
+  ];
 
   for (const query of queries) query.addEventListener("change", onChange);
 
@@ -114,12 +120,15 @@ const subscribeLayout = (onChange: () => void): (() => void) => {
 /** Which player layout fits this screen. */
 export type PlayerLayout = "desktop" | "phone-landscape" | "phone-portrait";
 
-const readLayout = (): PlayerLayout => {
-  if (!window.matchMedia(PHONE_QUERY).matches) return "desktop";
+const readLayout = (query: string): PlayerLayout => {
+  if (!window.matchMedia(query).matches) return "desktop";
 
   return window.matchMedia(PORTRAIT_QUERY).matches ? "phone-portrait" : "phone-landscape";
 };
 
 /** The player layout for this screen, following rotation. */
-export const usePlayerLayout = (): PlayerLayout =>
-  useSyncExternalStore(subscribeLayout, readLayout, readLayout);
+export const usePlayerLayout = (audience: "guest" | "member"): PlayerLayout => {
+  const read = () => readLayout(audience === "guest" ? GUEST_QUERY : PHONE_QUERY);
+
+  return useSyncExternalStore(subscribeLayout, read, read);
+};

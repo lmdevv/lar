@@ -1,3 +1,4 @@
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
 import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { Radio } from "@base-ui/react/radio";
@@ -7,6 +8,7 @@ import { CheckIcon } from "lucide-react";
 import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
+import { Dialog, DialogContent } from "./dialog";
 import { KeyHint } from "./key-hint";
 import type { KeyHintSpec } from "./key-hint";
 
@@ -74,13 +76,15 @@ function TrackColumn({
   value,
   onValueChange,
   footer,
+  stacked = false,
 }: {
+  readonly stacked?: boolean;
   readonly label: string;
   readonly options: ReadonlyArray<TrackOption>;
   readonly value: string;
   readonly onValueChange: (id: string) => void;
-  readonly headingAction: ReactElement | undefined;
-  readonly footer: ReactElement | undefined;
+  readonly headingAction?: ReactElement | undefined;
+  readonly footer?: ReactElement | undefined;
 }) {
   const labelId = useId();
 
@@ -108,7 +112,7 @@ function TrackColumn({
   }, [checkedAt]);
 
   return (
-    <div className="flex min-w-50 flex-1 flex-col gap-0.5 pt-5">
+    <div className={cn("flex flex-col gap-0.5 pt-5", stacked ? "shrink-0" : "min-w-50 flex-1")}>
       <div className="relative flex shrink-0 items-center pb-1.5">
         <span
           id={labelId}
@@ -127,6 +131,7 @@ function TrackColumn({
         onValueChange={(next) => onValueChange(next)}
         className={cn(
           "relative flex min-h-0 scroll-py-1 flex-col gap-0.5 overflow-y-auto overscroll-y-contain px-5 pt-1",
+          stacked && "overflow-y-visible",
           footer === undefined ? "pb-5" : "pb-3",
         )}
       >
@@ -231,6 +236,7 @@ export function TrackPanel({
  * @param hint - Optional shortcut tooltip shown on the trigger while the popover is closed.
  */
 export function TrackPopover({
+  sheet = false,
   trigger,
   container,
   hint,
@@ -239,6 +245,8 @@ export function TrackPopover({
   label,
   choices,
 }: TrackSelection & {
+  /** Stack the groups in a single scrolling sheet on small screens. */
+  readonly sheet?: boolean;
   /** A choice's detail view replaces the track columns until the viewer goes back. */
   readonly detail?: ReactElement | null;
   readonly onClose?: () => void;
@@ -253,15 +261,32 @@ export function TrackPopover({
   const focusReturn = useKeyboardFocusReturn();
   const popoverTrigger = <Popover.Trigger render={trigger} />;
 
-  return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
 
-        if (!next) onClose?.();
-      }}
-    >
+    if (!next) onClose?.();
+  };
+
+  if (sheet) {
+    return (
+      <Dialog open={open} onOpenChange={changeOpen}>
+        <DialogPrimitive.Trigger render={trigger} />
+        <DialogContent
+          {...keepsShortcutsProps}
+          container={container ?? undefined}
+          title={label}
+          className="top-auto bottom-0 max-h-[92dvh] w-full max-w-lg -translate-y-0 rounded-b-none bg-surface-raised pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="min-h-0 divide-y divide-hairline overflow-y-auto overscroll-contain">
+            {detail ?? choices.map((choice) => <TrackColumn key={choice.id} {...choice} stacked />)}
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Popover.Root open={open} onOpenChange={changeOpen}>
       {hint === undefined ? (
         popoverTrigger
       ) : (

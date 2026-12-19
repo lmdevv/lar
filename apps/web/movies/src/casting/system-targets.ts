@@ -37,6 +37,7 @@ export const useAirPlay = (video: HTMLVideoElement | null): SystemTarget | null 
 
     const onWireless = (): void => setActive(video.webkitCurrentPlaybackTargetIsWireless === true);
 
+    onWireless();
     video.addEventListener(AVAILABILITY, onAvailability);
     video.addEventListener(WIRELESS, onWireless);
 
@@ -62,7 +63,7 @@ export const useRemotePlayback = (video: HTMLVideoElement | null): SystemTarget 
 
     let watch: number | null = null;
     let disposed = false;
-    const onState = (): void => setActive(remote.state !== "disconnected");
+    const onState = (): void => setActive(remote.state === "connected");
 
     const onAvailability = (found: boolean): void => {
       if (!disposed) setAvailable(found);
@@ -79,7 +80,7 @@ export const useRemotePlayback = (video: HTMLVideoElement | null): SystemTarget 
       () => onAvailability(false),
     );
 
-    remote.addEventListener("connecting", onState);
+    onState();
     remote.addEventListener("connect", onState);
     remote.addEventListener("disconnect", onState);
 
@@ -88,7 +89,6 @@ export const useRemotePlayback = (video: HTMLVideoElement | null): SystemTarget 
 
       if (watch !== null) void remote.cancelWatchAvailability(watch).catch(() => undefined);
 
-      remote.removeEventListener("connecting", onState);
       remote.removeEventListener("connect", onState);
       remote.removeEventListener("disconnect", onState);
     };
