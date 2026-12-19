@@ -6,8 +6,8 @@ import MediaPlayer
 ///
 /// expo-audio offers next and previous only for its playlist player, and it switches both commands
 /// off each time it puts a player on the lock screen or takes one off. It removes only the targets
-/// it added, so this module's targets stay; while JavaScript listens, it switches the commands back
-/// on as soon as anything turns them off, and forwards each press as an event.
+/// it added, so this module's targets stay. While JavaScript listens, it keeps the commands
+/// enabled for songs and disabled for live radio.
 ///
 /// expo-audio plays and pauses the AVPlayer on the lock screen itself for play, pause, and the
 /// play/pause toggle, moves it for a scrub, and pauses every player when headphones are unplugged.
@@ -79,6 +79,11 @@ public final class RemoteCommandsModule: Module {
     Name("RemoteCommands")
 
     Events("nextTrack", "previousTrack", "seekTo", "play", "pause", "unplugged")
+
+    Function("live") { (enabled: Bool) in
+      self.next.setLive(enabled)
+      self.previous.setLive(enabled)
+    }
 
     Function("stamp") { () -> Int in
       self.stamps.next()
@@ -271,6 +276,14 @@ private final class TrackCommand {
   private let onPress: () -> Void
   private var target: Any?
   private var enabledObservation: NSKeyValueObservation?
+  private var live = false
+
+  func setLive(_ enabled: Bool) {
+    DispatchQueue.main.async { [self] in
+      live = enabled
+      if target != nil { command.isEnabled = !enabled }
+    }
+  }
 
   init(_ command: MPRemoteCommand, onPress: @escaping () -> Void) {
     self.command = command
@@ -287,12 +300,11 @@ private final class TrackCommand {
         onPress()
         return .success
       }
-      enabledObservation = command.observe(\.isEnabled) { command, _ in
-        if !command.isEnabled {
-          command.isEnabled = true
-        }
+      enabledObservation = command.observe(\.isEnabled) { [weak self] command, _ in
+        guard let self else { return }
+        if command.isEnabled == self.live { command.isEnabled = !self.live }
       }
-      command.isEnabled = true
+      command.isEnabled = !live
     }
   }
 

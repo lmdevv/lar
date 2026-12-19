@@ -1,3 +1,5 @@
+import { useBroadcast } from "@lar-media/player/radio";
+import { LiveRadio } from "@/components/playback/live-radio";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -64,6 +66,7 @@ export function Shell({
 }) {
   const insets = useSafeAreaInsets();
   const margin = useThemeLength("--spacing-2");
+  const live = useBroadcast();
   const nowPlaying = useSong();
   const { hidden: songHidden } = useNowPlaying();
   const [hidden, setHidden] = useState(false);
@@ -77,9 +80,9 @@ export function Shell({
 
   const beside = layout.sidebar === "pinned" && !hidden;
   const framed = layout.sidebar !== "none";
-  const hasBar = layout.player === "bar" && (nowPlaying !== null || songHidden);
+  const hasBar = layout.player === "bar" && (nowPlaying !== null || songHidden || live !== null);
   const inspector = useInspector(layout.inspector, nowPlaying?.trackId ?? null, songHidden);
-  const panelOpen = inspector.open && (nowPlaying !== null || songHidden);
+  const panelOpen = live === null && inspector.open && (nowPlaying !== null || songHidden);
 
   const control = useMemo<SidebarControl | null>(() => {
     if (layout.sidebar === "none") return null;
@@ -120,7 +123,13 @@ export function Shell({
         {panelOpen && inspector.placement === "sheet" ? (
           <InspectorSheet song={nowPlaying} inspector={inspector} />
         ) : null}
-        {hasBar ? <PlayerBar inspector={inspector} /> : null}
+        {live && layout.player === "bar" ? (
+          <View className="h-20">
+            <LiveRadio />
+          </View>
+        ) : hasBar ? (
+          <PlayerBar inspector={inspector} />
+        ) : null}
         {overlaid ? <SidebarOverlay onClose={() => setOverlaid(false)} /> : null}
       </SidebarControlContext>
     </View>

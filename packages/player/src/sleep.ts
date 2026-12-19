@@ -43,6 +43,15 @@ export function usePlaybackSleep(
   const slept = useRef<Timer["id"] | null>(null);
 
   useEffect(() => {
+    const target = timer?.target;
+
+    if (!live || target?.mode !== "timed") return undefined;
+    controller.setRadioSleepDue(() => player.serverNow() >= target.endsAt + SLEEP_FADE_MS);
+
+    return () => controller.setRadioSleepDue(null);
+  }, [timer, controller, player, live]);
+
+  useEffect(() => {
     if (timer === null || timer.id === slept.current) return undefined;
     const { id, target } = timer;
 

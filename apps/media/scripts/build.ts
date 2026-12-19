@@ -10,15 +10,22 @@ const { values } = parseArgs({
     watch: { type: "boolean", default: false },
     // The sign-in boundary alone, which the development stack runs (scripts/dev-stack.sh).
     boundary: { type: "boolean", default: false },
+    "radio-fixture": { type: "boolean", default: false },
   },
 });
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
+const [entry, output] = values.boundary
+  ? (["src/sign-in-boundary-main.ts", "dist/sign-in-boundary.js"] as const)
+  : values["radio-fixture"]
+    ? (["scripts/radio-fixture.ts", "dist/radio-fixture.js"] as const)
+    : (["src/main.ts", "dist/main.js"] as const);
+
 const options: BuildOptions = {
   absWorkingDir: root,
-  entryPoints: [values.boundary ? "src/sign-in-boundary-main.ts" : "src/main.ts"],
-  outfile: values.boundary ? "dist/sign-in-boundary.js" : "dist/main.js",
+  entryPoints: [entry],
+  outfile: output,
   bundle: true,
   platform: "node",
   target: "node24",
@@ -46,7 +53,7 @@ if (values.watch) {
 
   const service = spawn(
     process.execPath,
-    ["--watch", "--env-file-if-exists=.env.local", "--enable-source-maps", "dist/main.js"],
+    ["--watch", "--env-file-if-exists=.env.local", "--enable-source-maps", output],
     { cwd: root, stdio: "inherit" },
   );
 

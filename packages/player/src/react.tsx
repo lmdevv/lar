@@ -160,7 +160,7 @@ export interface PlayerState {
  */
 export interface PlayerActions {
   /** Returns false when this device cannot tune in without interrupting a session or receiver. */
-  readonly tuneRadio: (stationId: string) => boolean;
+  readonly tuneRadio: (stationId: string, keepPaused?: boolean) => boolean;
   readonly returnToQueue: () => void;
   /**
    * Replaces the queue and plays it on this browser. `shuffle` turns shuffle on or off with it, in
@@ -715,7 +715,7 @@ export function PlayerProvider({
 
     return {
       radio: local.radio,
-      tuneRadio: (stationId) => controller.tuneRadio(stationId),
+      tuneRadio: (stationId, keepPaused) => controller.tuneRadio(stationId, keepPaused),
       returnToQueue: () => controller.returnToQueue(),
       status: status(),
       track,

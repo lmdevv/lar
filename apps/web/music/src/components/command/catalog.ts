@@ -7,6 +7,7 @@ import {
   KeyRoundIcon,
   ListMusicIcon,
   MusicIcon,
+  RadioIcon,
   SearchIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
@@ -90,6 +91,14 @@ const SCREENS: ReadonlyArray<Screen> = [
     icon: MusicIcon,
     offered: "user",
     shortcut: "go.songs",
+  },
+  {
+    name: "radio.list",
+    title: "Radio",
+    destination: route("/radio"),
+    icon: RadioIcon,
+    offered: "share",
+    shortcut: "go.radio",
   },
   {
     name: "likes.list",

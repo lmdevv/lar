@@ -36,6 +36,7 @@ export type DestinationKey =
   | "albums"
   | "artists"
   | "songs"
+  | "radio"
   | "liked"
   | "downloaded"
   | "history"
@@ -110,6 +111,14 @@ export const DESTINATIONS = {
     routes: ["songs"],
     source: "server",
   },
+  radio: {
+    key: "radio",
+    label: "Radio",
+    href: "/(app)/(tabs)/(library)/radio",
+    tab: "(library)",
+    routes: ["radio"],
+    source: "server",
+  },
   liked: {
     key: "liked",
     label: "Liked songs",
@@ -149,6 +158,7 @@ export const LIBRARY_ROWS = [
   DESTINATIONS.albums,
   DESTINATIONS.artists,
   DESTINATIONS.songs,
+  DESTINATIONS.radio,
   DESTINATIONS.liked,
   DESTINATIONS.downloaded,
   DESTINATIONS.history,
