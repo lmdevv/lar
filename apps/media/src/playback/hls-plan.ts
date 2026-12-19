@@ -244,28 +244,102 @@ export interface Variant {
   readonly videoRange: "PQ" | "HLG";
 }
 
+interface SubtitleRendition {
+  readonly uri: string;
+  readonly language: string;
+  readonly hearingImpaired: boolean;
+}
+
 /**
  * Renders a multivariant playlist of one variant, `variant`, whose media playlist is at `uri`
  * relative to it. Apple's players present a stream as HDR only from a variant that states its
  * range (`VIDEO-RANGE`); its segments start with IDR frames, so it states them independent (9.11).
  */
-export const renderMultivariant = (variant: Variant, uri: string): string => {
+export const renderMultivariant = (
+  variant: Variant | Pick<Variant, "bandwidth">,
+  uri: string,
+  subtitle?: SubtitleRendition,
+): string => {
   const attributes = [
     `BANDWIDTH=${String(Math.round(variant.bandwidth))}`,
-    `AVERAGE-BANDWIDTH=${String(Math.round(variant.averageBandwidth))}`,
-    `CODECS="${variant.codecs.join(",")}"`,
-    `RESOLUTION=${String(variant.resolution.width)}x${String(variant.resolution.height)}`,
-    `FRAME-RATE=${variant.frameRate.toFixed(3)}`,
-    `VIDEO-RANGE=${variant.videoRange}`,
+    ...("codecs" in variant
+      ? [
+          `AVERAGE-BANDWIDTH=${String(Math.round(variant.averageBandwidth))}`,
+          `CODECS="${variant.codecs.join(",")}"`,
+          `RESOLUTION=${String(variant.resolution.width)}x${String(variant.resolution.height)}`,
+          `FRAME-RATE=${variant.frameRate.toFixed(3)}`,
+          `VIDEO-RANGE=${variant.videoRange}`,
+        ]
+      : []),
+    ...(subtitle === undefined ? [] : ['SUBTITLES="subs"']),
   ];
 
   const lines = [
     "#EXTM3U",
     "#EXT-X-VERSION:7",
     "#EXT-X-INDEPENDENT-SEGMENTS",
+    ...(subtitle === undefined ? [] : [subtitleMedia(subtitle)]),
     `#EXT-X-STREAM-INF:${attributes.join(",")}`,
     uri,
   ];
 
   return `${lines.join("\n")}\n`;
+};
+
+const subtitleMedia = (subtitle: SubtitleRendition): string => {
+  const language = /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/iu.test(subtitle.language)
+    ? subtitle.language
+    : "und";
+
+  return [
+    "#EXT-X-MEDIA:TYPE=SUBTITLES",
+    'GROUP-ID="subs"',
+    'NAME="Subtitles"',
+    `LANGUAGE="${language}"`,
+    "AUTOSELECT=YES",
+    "DEFAULT=YES",
+    ...(subtitle.hearingImpaired
+      ? [
+          'CHARACTERISTICS="public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound"',
+        ]
+      : []),
+    `URI="${subtitle.uri}"`,
+  ].join(",");
+};
+
+/** One WebVTT segment spans the entire VOD, including the gaps before and after dialogue. */
+export const renderSubtitlePlaylist = (plan: SegmentPlan, uri: string): string => {
+  const duration = plan.end - (plan.starts[0] ?? 0);
+
+  return [
+    "#EXTM3U",
+    "#EXT-X-VERSION:7",
+    `#EXT-X-TARGETDURATION:${Math.ceil(duration)}`,
+    "#EXT-X-PLAYLIST-TYPE:VOD",
+    `#EXTINF:${duration.toFixed(6)},`,
+    uri,
+    "#EXT-X-ENDLIST",
+    "",
+  ].join("\n");
+};
+
+/** WebVTT cues count from zero. fMP4 keeps the source's clock across every seek. */
+export const hlsWebVtt = (vtt: string, plan: SegmentPlan, delayMs: number): string => {
+  const ticks = Math.round((plan.starts[0] ?? 0) * 90_000) + delayMs * 90;
+  const wrap = 2 ** 33;
+  const timestamp = ((ticks % wrap) + wrap) % wrap;
+
+  // A sidecar may supply its own map. Replace only header metadata, leaving cue text intact.
+  const text = vtt.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+  const end = text.indexOf("\n\n");
+  const header = (end < 0 ? text : text.slice(0, end)).split("\n");
+  const body = end < 0 ? "" : text.slice(end);
+
+  return (
+    [
+      header[0],
+      `X-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:${timestamp}`,
+      ...header.slice(1).filter((line) => !line.startsWith("X-TIMESTAMP-MAP=")),
+    ].join("\n") + body
+  );
 };

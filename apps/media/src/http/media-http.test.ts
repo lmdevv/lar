@@ -905,6 +905,63 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
       }),
     );
 
+    it.effect("offers only the selected English subtitle over ticketed HLS", () =>
+      Effect.gen(function* () {
+        const server = yield* MediaTestServer.Service;
+        const { library } = yield* FixtureWorkspace.Service;
+        const fileId = server.fileId("movies", library.remuxMovie);
+        const token = signTestToken({ fid: fileId, sid: "native" });
+        const stream = yield* negotiated({ token, capabilities: withDolbyAudio });
+        const url = local(server.baseUrl, stream.url);
+
+        const index = yield* get(`${url}&subtitle=e3`).pipe(
+          Effect.flatMap((response) => response.text),
+          Effect.orDie,
+        );
+
+        assert.strictEqual(index.match(/TYPE=SUBTITLES/gu)?.length, 1);
+        assert.include(index, "DEFAULT=YES");
+        assert.match(index, /#EXT-X-STREAM-INF:BANDWIDTH=\d+.*SUBTITLES="subs"/u);
+        const video = index.split("\n").find((line) => line.startsWith("video.m3u8"));
+        const playlist = index.match(/URI="([^"]+)"/u)?.[1];
+
+        assert.isDefined(video);
+        assert.isDefined(playlist);
+        const videoResponse = yield* get(new URL(video, url).href);
+        const ordinary = yield* get(url);
+
+        assert.strictEqual(
+          yield* videoResponse.text.pipe(Effect.orDie),
+          yield* ordinary.text.pipe(Effect.orDie),
+        );
+        const subtitles = new URL(playlist, url);
+
+        const list = yield* get(subtitles.href).pipe(
+          Effect.flatMap((response) => response.text),
+          Effect.orDie,
+        );
+
+        const segment = list.split("\n").find((line) => line !== "" && !line.startsWith("#"));
+
+        assert.isDefined(segment);
+        const vtt = new URL(segment, subtitles);
+        const response = yield* get(vtt.href);
+        const cues = yield* response.text.pipe(Effect.orDie);
+
+        assert.include(cues, "Hello from the fixture.");
+        assert.strictEqual(vtt.searchParams.get("subtitle"), "e3");
+        assert.strictEqual((yield* get(`${url}&subtitle=e99`)).status, 404);
+        assert.strictEqual((yield* get(`${url}&subtitle=e3&subtitleDelayMs=30001`)).status, 400);
+
+        for (const child of [subtitles, vtt]) {
+          child.searchParams.delete("token");
+          assert.strictEqual((yield* get(child.href)).status, 401);
+          child.searchParams.set("token", signTestToken({ fid: fileId, sid: "wrong" }));
+          assert.strictEqual((yield* get(child.href)).status, 403);
+        }
+      }),
+    );
+
     it.effect("converts embedded and sidecar text subtitles to WebVTT", () =>
       Effect.gen(function* () {
         const server = yield* MediaTestServer.Service;

@@ -627,6 +627,43 @@ const whiteAtBottom = (rgb: Uint8Array): number => {
 
 describe.skipIf(!hasFfmpeg)("text subtitles", () => {
   layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+    it.effect("keeps native WebVTT on the source clock through a seek and a subtitle delay", () =>
+      Effect.gen(function* () {
+        const server = yield* MediaTestServer.Service;
+        const { fileId, sidecar } = yield* addLateFilm("native-late").pipe(Effect.orDie);
+        const token = signTestToken({ fid: fileId, sid: "native-late" });
+        const stream = yield* negotiate(token);
+        const moved = yield* seek(token, stream.streamId, 20);
+        const master = new URL(moved.playlistUrl);
+
+        master.searchParams.set("subtitle", sidecarTrackId(sidecar));
+        master.searchParams.set("subtitleDelayMs", "-500");
+
+        const text = (url: URL) =>
+          HttpClient.get(`${server.baseUrl}${url.pathname}${url.search}`).pipe(
+            Effect.flatMap((response) => response.text),
+            Effect.orDie,
+          );
+
+        const index = yield* text(master);
+        const rendition = index.match(/#EXT-X-MEDIA:.*TYPE=SUBTITLES.*URI="([^"]+)"/u)?.[1];
+
+        assert.isDefined(rendition);
+        const playlist = new URL(rendition, master);
+        const list = yield* text(playlist);
+        const segment = list.split("\n").find((line) => line !== "" && !line.startsWith("#"));
+
+        assert.isDefined(segment);
+        const vtt = yield* text(new URL(segment, playlist));
+
+        // The 21 s cue maps to 30.5 s in a file starting at 10 s with subtitles half a second early.
+        assert.include(vtt, "MPEGTS:855000");
+        assert.include(vtt, "00:21.000 -->");
+        assert.include(vtt, "Plain sidecar line");
+        yield* stop(token, stream.streamId);
+      }),
+    );
+
     it.effect(
       "burns a styled ASS track in, in its own font, place, and colour, and from inside a long cue",
       () =>

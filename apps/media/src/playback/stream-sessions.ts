@@ -68,10 +68,10 @@ import {
   type Variant,
 } from "./hls-plan.ts";
 import { variantOf } from "./hls-variant.ts";
-import { Part, PartAnswer, type PartRequest } from "./connection-fit.ts";
+import { demandOf, Part, PartAnswer, type PartRequest } from "./connection-fit.ts";
 import * as KeyframeIndex from "./keyframe-index.ts";
 import * as EncoderSlots from "./encoder-slots.ts";
-import { AudioPlan, modeOf, type PlaybackPlan, replan, VideoPlan } from "./playback-decision.ts";
+import { AudioPlan, modeOf, PlaybackPlan, replan, VideoPlan } from "./playback-decision.ts";
 import * as PlaybackReporter from "./playback-reporter.ts";
 import type { PlaybackGrant } from "./playback-grants.ts";
 import * as SessionReports from "./session-reports.ts";
@@ -134,6 +134,8 @@ interface StreamView {
 
 /** What a generation's playlist says: its segments, and its variant when it keeps HDR. */
 interface PlaylistView extends StreamView {
+  /** Peak demand for a subtitle playlist's video when the stream has no HDR variant. */
+  readonly bandwidth: number;
   /** The variant a multivariant playlist names (`variantOf`); none for SDR and copies. */
   readonly variant: Variant | undefined;
 }
@@ -2410,7 +2412,15 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const current = yield* currentGeneration(session, generation);
         const planned = variantOf(current.video, session.audio, audioTrackOf(session));
-        const view = { streamId, generation, plan: session.plan };
+        const { video } = current;
+        const { audio, file } = session;
+        const delivered = PlaybackPlan.Hls({ video, audio, mode: modeOf(video, audio) });
+        const bandwidth = planned?.bandwidth ?? demandOf(delivered, file.probe, file.sizeBytes);
+
+        if (bandwidth === undefined)
+          return yield* new UnsupportedPlayback({ reason: "unknown-duration" });
+
+        const view = { streamId, generation, plan: session.plan, bandwidth };
 
         if (planned === undefined) return { ...view, variant: undefined } satisfies PlaylistView;
         const frameRate = yield* encodedRate(session, current);
