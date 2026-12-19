@@ -910,13 +910,13 @@ in
     openSubtitles.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Allow explicit OpenSubtitles requests when a key is configured.";
+      description = "Allow subtitle searches and downloads from OpenSubtitles.";
     };
 
     openSubtitles.apiKeyFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
       default = null;
-      description = "Root-readable file outside the Nix store holding the OpenSubtitles API key.";
+      description = "Root-readable file outside the Nix store with a key to use instead of Lar's built-in OpenSubtitles key.";
     };
 
     tmdb.enable = lib.mkOption {

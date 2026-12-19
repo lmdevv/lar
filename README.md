@@ -111,7 +111,7 @@ default. The NixOS options are in brackets.
 | `PUID`, `PGID`                | User and group of the media service, 1000 (`user`, `group`)                                            |
 | `LAR_IMAGE`, `TZ`             | Image to run, `ghcr.io/lmdevv/lar:latest`; time zone, UTC                                              |
 | `OPENSUBTITLES`               | Set to `off` to disable provider requests. Saved subtitles still play (`openSubtitles.enable`)         |
-| `OPENSUBTITLES_API_KEY`       | Shared application key, required for provider requests (`openSubtitles.apiKeyFile`)                    |
+| `OPENSUBTITLES_API_KEY`       | Optional override for Lar's built-in OpenSubtitles key (`openSubtitles.apiKeyFile`)                    |
 | `TMDB`                        | Metadata and artwork from TMDB, `on` or `off`, `on`, with a built-in key (`tmdb.enable`)               |
 | `TMDB_API_KEY`                | TMDB key or read token to use instead of the built-in key (`tmdbApiKeyFile`)                           |
 | `OMDB_API_KEY`                | OMDb key for IMDb, RT, and Metacritic scores (`omdbApiKeyFile`)                                        |
