@@ -110,7 +110,7 @@ export const search = Effect.fn("OpenSubtitles.search")(function* (
   language?: string,
 ) {
   const params = new URLSearchParams({
-    query: target.name,
+    query: target.name.toLowerCase(),
     type: target.episode === null ? "movie" : "episode",
   });
 
@@ -120,6 +120,9 @@ export const search = Effect.fn("OpenSubtitles.search")(function* (
     params.set("season_number", String(target.season));
     params.set("episode_number", String(target.episode));
   } else if (target.year !== null) params.set("year", String(target.year));
+
+  // OpenSubtitles redirects searches unless the title is lowercase and the keys are sorted.
+  params.sort();
   const text = yield* request(`${api}/subtitles?${params.toString()}`, key);
   const { data } = yield* Schema.decodeEffect(matches)(text).pipe(Effect.mapError(failed));
 
