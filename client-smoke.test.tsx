@@ -59,6 +59,7 @@ it("listens through the shared client, real service and phone output adapter", a
       controller.getSnapshot,
     );
     const value = {
+      onListenerAction: (cb) => controller.onListenerAction(cb),
       radio,
       status: radio?.status ?? engineStatus,
       tuneRadio: (...args) => controller.tuneRadio(...args),

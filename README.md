@@ -1,31 +1,33 @@
-# Internet Radio in Lar Music
+# Radio on Web and iOS
 
-Tested [a62d11c5f](https://github.com/lmdevv/lar/commit/a62d11c5f8151b108c10e8b131da25046bf83ff0) against main at 0bb0aee8d, December 19, 2026. [Selected command output and video checksums](checks.log) · [CI for this commit](https://github.com/lmdevv/lar/commit/a62d11c5f8151b108c10e8b131da25046bf83ff0/checks) · [ADS-343](https://linear.app/adsfsd/issue/ADS-343/add-internet-radio-stations)
+Tested [3080ad45c](https://github.com/lmdevv/lar/commit/3080ad45cba166a99d4fa26bfd28dbbaa3a79e56) on December 19, 2026. [PR #496](https://github.com/lmdevv/lar/pull/496) · [Selected logs and checksums](checks.log) · [CI](https://github.com/lmdevv/lar/commit/3080ad45cba166a99d4fa26bfd28dbbaa3a79e56/checks) · [ADS-343](https://linear.app/adsfsd/issue/ADS-343/add-internet-radio-stations)
 
 ## Recordings
 
-Open each MP4 and choose **Download raw file** if GitHub shows a file summary. Both are silent screen captures. The app plays generated tones. No broadcast audio, personal library or credentials are included.
+Both silent captures are attached directly to the PR. The isolated demo accounts use generated tones, original covers, a local directory fixture and an MP3 source with ICY metadata. Lar’s sign-in, Convex library, signed stream and title feed run normally. The recordings use the application code in the tested commit. Two blank lines were added to the browser test to pass lint.
 
-* [Web, 32 seconds](web-radio.mp4). T3 browser preview shows Signal Study playing, directory search, Aurora FM preview, the Night Lights title, save, favorite, pause, resume and return to the paused song. Recorded during development before the last changes for delayed actions and refreshed station details. The final Playwright run checks the same playback path and the added races.
-* [iOS, 85 seconds](ios-radio.mp4). The iPhone 17 simulator runs the Release app. The song plays at the start. Search and preview begin around 0:12, save and favorite around 0:25, and the live player opens around 0:38. Lock and unlock occur around 0:45. The live player reappears, then the listener pauses, reconnects and returns to Signal Study paused at 0:26. T3 recorded the device. Two idle intervals were cut and the clip was scaled to 804 × 1748. The clock advances across cuts.
+* [Web · 40 seconds](https://github.com/user-attachments/assets/cc87c13b-f03f-43cc-a4cc-6caa4101c21c). Signal Study plays while the listener browses favorites, switches to covers, opens Search and chooses Ambient. The listener previews Aurora FM, sees Night Lights, saves and favorites it, pauses, resumes and switches to Sunroom. Return to queue restores Signal Study at 0:24 with the Play button visible. T3 recorded the browser tab.
+* [iPhone 17 simulator · 80 seconds](https://github.com/user-attachments/assets/d1be89b7-7723-4143-b1d8-987cd9981db0). The listener opens the song menu and sleep timer, browses favorites, finds Aurora FM in Search, previews, saves, favorites, pauses and resumes. The live player shows the fallback and Sunroom's custom artwork. Lock and unlock appear around 1:04. The queue row predicts 1:07. The song returns paused at 1:07. T3 recorded the app. Seven idle intervals were cut and the capture was scaled to 804 × 1748. The clock advances across cuts.
 
-The recordings use separate demo accounts on the worktree's Convex deployment, sign-in service and Lar media server. The fixture entry point supplies a deterministic directory and MP3 stream with ICY metadata. Real clients obtain signed tickets, stream from Lar and receive title events. After the recordings both accounts had Aurora FM saved privately and favorited, two queue entries and zero song history entries. The external directory check separately resolved the 10,000th search result and retrieved country facets.
+Each demo account retained two songs and one private, favorited Aurora FM station. The phone account had one play of Signal Study. The Web account had no history. Neither recorded a station as a song.
 
-**Hardware limits.** The simulator displayed its clock without system media controls. Lar showed Live on unlock. This leaves continuous audible playback while locked and system controls unverified. No physical iPhone was available through the device host. Hardware checks for lock-screen transport, headset and AirPlay output remain open. The native output and command tests cover the app side of these events.
+**Hardware limits.** The simulator showed the clock without system media controls and the live player after unlock. No physical phone was listed by the device host. Continuous audible background playback, system transport, headphone input and routing to an AirPlay receiver still require hardware verification.
 
 ## Checks
 
-Counts are passed / failed / skipped. The rows below cover the final tree. Hook runs overlap these tests.
+Counts are passed / failed / skipped. The rows are separate runs. The full commit hook overlaps the targeted checks.
 
 | Run | Expected and observed | Counts |
 | --- | --- | --- |
-| Clients and player | Paused position, live title and artwork, pause on unplug, headset commands, timer completion and failure recovery passed | 1292 / 0 / 0 |
+| Clients and player | Paused position, live title and artwork, pause on unplug, headset commands, timer completion and failure recovery passed | 1305 / 0 / 0 |
 | Radio and directory | Stream safety, ICY, playlist handling and live directory lookup passed | 61 / 0 / 0 |
 | Stack and grants | A household revoke closed a live stream. Restrictions, guest denial, preview isolation and history checks passed | 7 / 0 / 0 |
-| Chromium | Playback advanced on a ticketed stream. The queue matched after return within 1.5 seconds of the prior position. Keyboard, artwork, edits, playlist URL, retry, revocation, restrictions, delayed requests and production loopback rejection passed | 7 / 0 / 0 |
+| Chromium | Playback advanced on a ticketed stream. The queue matched after return within 1.5 seconds of the prior position. Keyboard, artwork, edits, playlist URL, retry, revocation, restrictions, delayed requests and production loopback rejection passed | 8 / 0 / 0 |
 | [Phone adapter probe](client-smoke.test.tsx) | The real SDK and signed proxy delivered MP3 bytes and Night Lights. A test audio sink captured the lock-screen title. Saving, favoriting, returning at 185,000 ms, PLS playback and removal passed | 1 / 0 / 0 |
 
-TypeScript, lint, formatting, Knip, Web production build, Expo iOS export and simulator Release build passed. The first commit hook covered 5,751 passes, 0 failures and 893 skips. The second covered 1,292 passes, 0 failures and 0 skips. The log keeps them separate. Logs omit credentials, machine paths, ticket URLs and unrelated build output.
+TypeScript, lint, formatting, Knip, Web production build, Expo iOS export and simulator Release build passed. The final hook reported 5,961 passes, 0 failures and 893 skips. Skipped checks are excluded from the pass count.
+
+The initial full hook reported 12 media test failures under high load and lint problems in the browser test and the docs collection. After the docs sync completed and spacing was fixed, the hook ran again with six Vitest workers and five Go processors. One browser run timed out on Retry during edits. A fresh run passed all eight scenarios, including a stronger check that revocation removes the station row regardless of the action label. The command log includes the final runs.
 
 ## Reproduction
 
@@ -39,7 +41,6 @@ RADIO_BROWSER_SMOKE=1 pnpm exec vitest run apps/media/src/music/radio apps/media
 LAR_STACK_TESTS=1 pnpm exec vitest run --no-file-parallelism apps/media/src/stack/radio-stack.test.ts packages/platform/test/music/radio.test.ts
 E2E_CHROMIUM=$(command -v chromium) pnpm --filter @lar-media/web-music exec playwright test e2e/radio.spec.ts e2e/radio-access.spec.ts --trace off
 pnpm --filter @lar-media/player --filter @lar-media/mobile-music --filter @lar-media/web-music typecheck
-pnpm --filter @lar-media/contracts typecheck
 pnpm exec oxlint --disable-nested-config apps/mobile/music apps/web/music packages/player
 pnpm exec oxfmt --disable-nested-config --check
 pnpm exec knip
@@ -70,8 +71,10 @@ cd ios
 xcodebuild -workspace music.xcworkspace -scheme music -configuration Release -sdk iphonesimulator -destination "id=$SIMULATOR_ID" -derivedDataPath "$DERIVED_DATA" build -quiet
 ```
 
-For the device run, start the fixture with a generated two-song library, sign in to the isolated server, start a song and open Library → Radio. Search for Aurora, preview it, save and favorite it. Open the live player, lock and unlock, pause and resume, then choose Return to queue. Open Now Playing and check the position and Play button. The fixture uses a separate build entry. The production access scenario runs the normal server and expects HTTP 403 for a signed loopback station.
+The commit hook ran automatically with `VITEST_MAX_WORKERS=6 GOMAXPROCS=5 git commit` on the staged changes. To repeat it, stage the diff in a disposable checkout and run `VITEST_MAX_WORKERS=6 GOMAXPROCS=5 pnpm exec lefthook run pre-commit`.
 
-## Review results
+For the device run, start the radio fixture with a generated two-song library and a private station with a cover. Start a song and open Library → Radio → Find stations → Ambient. Preview Aurora FM, open the mini player, save and favorite the station. Pause, resume and switch to a saved station with artwork. Lock and unlock. Check that Return to queue shows the title and the position that appears when the paused song opens.
 
-The review found a pause lost on preview save, a race between a media error and a geographic restriction response, and an end-of-stream race at the sleep deadline. The fixes preserve pause, report the server error and treat timer completion as a pause. Follow-up probes found stale details after edits and actions completing after navigation or Pause. The session now tracks the active player and the browser suite holds preview and save requests to reproduce both races.
+## Review checks
+
+The controller invalidates a pending preview when a listener selects another song. Browser and controller tests hold the preview request across that selection. The player and Search guard against a second save until the library reflects the first one. Buffering controls announce Pause. A failed preview save no longer leaves a warning on the next station. The simulator check also caught the Search header hiding the filters on arrival, which the rebuilt screen corrects.
