@@ -392,6 +392,14 @@ const floor = (text: number): Floor => {
         startMs: i * 10_000,
         endMs: i * 10_000 + 9_000,
       })),
+      importedSegments: Array.from({ length: MAX_SEGMENTS * 2 }, (_, i) => ({
+        kind: "credits" as const,
+        final: false,
+        confidence: 0.95,
+        source: "jellyfin" as const,
+        startMs: i * 10_000,
+        endMs: i * 10_000 + 9_000,
+      })),
       suppressedSegments: Array.from({ length: BOUNDS.suppressedSegments }, (_, i) => ({
         kind: "commercial" as const,
         startMs: i * 10_000,
@@ -712,11 +720,19 @@ describe("chapter segments on a file", () => {
       endMs: 21_000,
     } as const;
 
-    const file = { ...mediaFiles, segmentVersion: 2, segments: [manual, subtitle] };
+    const imported = { ...manual, source: "plex", confidence: 0.95 } as const;
+
+    const file = {
+      ...mediaFiles,
+      segmentVersion: 2,
+      segments: [manual, subtitle],
+      importedSegments: [imported],
+    };
 
     const edited = withChapterSegments(file, { ...file, sidecarDigest: "changed" });
 
     expect(edited.segments).toEqual([manual]);
+    expect(edited.importedSegments).toEqual([imported]);
     expect(edited.segmentVersion).toBe(3);
     expect(edited.suppressedSegments).toEqual(file.suppressedSegments);
     expect(edited.segmentSeed).toBe(true);
@@ -725,6 +741,7 @@ describe("chapter segments on a file", () => {
 
     expect(changed.segmentVersion).toBe(4);
     expect(changed.segments).toBeUndefined();
+    expect(changed.importedSegments).toBeUndefined();
     expect(changed.suppressedSegments).toBeUndefined();
     expect(changed.segmentSeed).toBeUndefined();
     expect(changed.segmentRevision).toBeUndefined();

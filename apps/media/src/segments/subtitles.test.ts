@@ -64,6 +64,24 @@ describe("subtitle evidence", () => {
     assert.equal(cue("Previously only one person knew.")?.role, "dialogue");
   });
 
+  it("leaves an unexplained tail after an ending song playable", () => {
+    const song = { role: "ending", startMs: 540_000, endMs: 595_000 } as const;
+
+    assert.isFalse(
+      subtitleCandidates([[song]], duration, true, []).some((s) => s.kind === "credits" && s.final),
+    );
+    assert.deepEqual(subtitleCandidates([[song]], 595_500, true, []), [
+      {
+        kind: "credits",
+        source: "subtitle",
+        startMs: song.startMs,
+        endMs: song.endMs,
+        confidence: 0.92,
+        final: true,
+      },
+    ]);
+  });
+
   it("keeps the cold open after a recap even when the title song starts much later", () => {
     const speech = [{ ...spoken(3400), role: "recap" as const }, spoken(9200), spoken(12500)];
 

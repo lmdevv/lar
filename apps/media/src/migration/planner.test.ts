@@ -3,7 +3,7 @@ import type { CatalogFile, LocalProgress } from "@lar-media/contracts/models/mig
 import { Bytes, EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 import { assert, describe, it } from "@effect/vitest";
 
-import { planMigration } from "./planner.ts";
+import { planMigration, remainingSegmentTargets } from "./planner.ts";
 import type { PlanInput, ResolvedUser } from "./planner.ts";
 import type { SourceItem, SourceItemState } from "./source-plugin.ts";
 
@@ -159,6 +159,12 @@ describe("planMigration", () => {
     assert.strictEqual(planned.segmentTargets.length, 3);
     assert.deepStrictEqual(resumed.segmentTargets, planned.segmentTargets);
     assert.deepStrictEqual(resumed.collections, planned.collections);
+
+    const after = planned.segmentTargets[0]?.file.fileId;
+    const remaining = planned.segmentTargets.slice(1);
+
+    assert.deepStrictEqual(remainingSegmentTargets(remaining, after), remaining);
+    assert.deepStrictEqual(remainingSegmentTargets(planned.segmentTargets, after), remaining);
   });
 
   it("plans markers for one present cut, even without watch history", () => {
@@ -188,8 +194,8 @@ describe("planMigration", () => {
     assert.deepStrictEqual(
       plan.segmentTargets.map(({ itemId, file: cut }) => [itemId, cut.path]),
       [
-        ["episode", "/mnt/nas/show.mkv"],
         ["movie", "/mnt/nas/movie.mkv"],
+        ["episode", "/mnt/nas/show.mkv"],
       ],
     );
     assert.strictEqual(plan.summary.itemsByProviderId, 1);

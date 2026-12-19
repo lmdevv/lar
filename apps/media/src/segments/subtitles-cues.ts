@@ -127,7 +127,7 @@ const themes = (track: ReadonlyArray<Cue>, durationMs: number): ReadonlyArray<Me
       found.push({
         ...common,
         kind: "credits",
-        final: next === undefined && durationMs - endMs <= 8000,
+        final: next === undefined && durationMs - endMs <= 1000,
       });
     }
 

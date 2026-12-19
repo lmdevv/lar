@@ -1,4 +1,4 @@
-import type { LibraryId } from "@lar-media/contracts/ids";
+import type { LibraryId, MediaFileId } from "@lar-media/contracts/ids";
 import type { LibraryKind } from "@lar-media/contracts/models/catalog";
 import type {
   MigrationReport,
@@ -474,15 +474,25 @@ export const planMigration = <Person extends string>(
     libraries,
     summary,
     unmatchedSamples: samples,
-    // The scan cursor must survive a source returning the same items in a different order.
-    segmentTargets: segmentTargets.toSorted((left, right) =>
-      left.itemId.localeCompare(right.itemId),
+    segmentTargets: segmentTargets.toSorted(
+      (left, right) =>
+        left.file.fileId.localeCompare(right.file.fileId) ||
+        left.itemId.localeCompare(right.itemId),
     ),
     watchState,
     collections,
     overrides,
   };
 };
+
+/** Resume by cut, since an earlier file can disappear from the rebuilt plan. */
+export const remainingSegmentTargets = (
+  targets: readonly SegmentTarget[],
+  after: MediaFileId | undefined,
+) =>
+  after === undefined
+    ? targets
+    : targets.filter(({ file }) => file.fileId.localeCompare(after) > 0);
 
 interface ReportContext<Person extends string> {
   readonly connectionId: string;

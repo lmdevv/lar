@@ -29,6 +29,7 @@ import * as MediaConfig from "../media-config.ts";
 import { coreReads, scannableFolders } from "./core-imports.ts";
 import { openCredentials } from "./credentials.ts";
 import { computePlan, credentialsBinding, sourceFailure } from "./migrations.ts";
+import { remainingSegmentTargets } from "./planner.ts";
 import type { MigrationPlan, ResolvedUser } from "./planner.ts";
 import type { SourceError } from "./source-plugin.ts";
 import { openSource } from "./sources.ts";
@@ -217,14 +218,19 @@ const runImport = Effect.fn("CoreImports.run")(function* (
 
   // Inspect each matched file once, independently of the users with watch history. Commit the
   // scan cursor with each batch so a retry can resume before applying positions to those files.
-  while (at.phase === "scanning" && at.cursor < plan.segmentTargets.length) {
+  const targets = remainingSegmentTargets(plan.segmentTargets, at.afterFileId);
+  const scanned = at.cursor;
+
+  while (at.phase === "scanning" && at.cursor - scanned < targets.length) {
+    const offset = at.cursor - scanned;
+
     yield* report({
       done: at.cursor,
-      total: plan.segmentTargets.length,
+      total: scanned + targets.length,
       message: "Importing skip markers",
     });
 
-    const batch = plan.segmentTargets.slice(at.cursor, at.cursor + IMPORT_SEGMENT_FILES_MAX);
+    const batch = targets.slice(offset, offset + IMPORT_SEGMENT_FILES_MAX);
     // Give a stalled batch one normal source request deadline. The rest of the import already
     // has everything it needs, even if the source disconnects during these optional reads.
     const markers = yield* session.segments(batch).pipe(Effect.timeoutOption(Duration.seconds(30)));

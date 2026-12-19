@@ -5,7 +5,7 @@ import type { JobCtx } from "../core/jobs/store";
 import { sha256Hex } from "../core/lib/sha256";
 import { contentRevision, currentManifest } from "./trickplayState";
 
-/** A manual intro participates in season matching only when its editor opted in. */
+/** Manual intervals can mask detections even when the editor has not selected a season seed. */
 export const episodeRevision = (file: Doc<"mediaFiles">): string =>
   sha256Hex(
     JSON.stringify([
@@ -14,13 +14,10 @@ export const episodeRevision = (file: Doc<"mediaFiles">): string =>
       file.probe.durationMs,
       file.probeRevision,
       file.sidecarDigest,
-      file.segmentSeed === true
-        ? file.segments?.flatMap((segment) =>
-            segment.source === "manual" && segment.kind === "intro"
-              ? [[segment.startMs, segment.endMs]]
-              : [],
-          )
-        : null,
+      file.segmentSeed === true,
+      file.segments?.flatMap((segment) =>
+        segment.source === "manual" ? [[segment.kind, segment.startMs, segment.endMs]] : [],
+      ) ?? [],
     ]),
   );
 

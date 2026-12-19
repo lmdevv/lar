@@ -308,20 +308,45 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
               },
             ],
           },
-          leaseAnswer(Schema.Struct({ done: Schema.Int })),
+          leaseAnswer(
+            Schema.Struct({ done: Schema.Int, at: Schema.Struct({ afterFileId: Schema.String }) }),
+          ),
         ),
       );
 
     const read = async () =>
       (await owner.signedIn.client.mutation(api.movies.play.start, { titleId })).file.segments;
 
-    expect(await write(0, 6)).toEqual({ done: 1 });
+    expect(await write(0, 6)).toEqual({ done: 1, at: { afterFileId: fileId } });
     expect(await read()).toEqual([]);
-    expect(await write(0, 7)).toEqual({ done: 0 });
+    expect(await write(0, 7)).toEqual({ done: 0, at: { afterFileId: fileId } });
     expect(await read()).toEqual([]);
-    expect(await write(1, 7)).toEqual({ done: 1 });
+    expect(await write(1, 7)).toEqual({ done: 1, at: { afterFileId: fileId } });
     expect(await read()).toEqual([marker]);
     await finishJob(stack, lease);
+
+    const client = owner.signedIn.client;
+    const { get, edit } = api.movies.segments;
+    const { kind, startMs, endMs } = marker;
+    const interval = { kind, startMs, endMs };
+
+    const correct = async (
+      segments: Array<typeof interval>,
+      suppressed: Array<typeof interval>,
+    ) => {
+      const { revision } = await client.query(get, { fileId });
+
+      await client.mutation(edit, { fileId, revision, segments, suppressed });
+
+      return read();
+    };
+
+    expect(await correct([], [interval])).toEqual([]);
+    expect(await correct([], [])).toEqual([marker]);
+    expect(await correct([{ ...interval, startMs: 0 }], [])).toMatchObject([
+      { source: "manual", startMs: 0 },
+    ]);
+    expect(await correct([], [])).toEqual([marker]);
   });
 
   it("write each mapped user's progress, history, and list, keep newer progress, and resume from the checkpoint", async () => {

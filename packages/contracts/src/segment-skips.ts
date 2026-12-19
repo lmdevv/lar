@@ -24,16 +24,29 @@ export interface SegmentJump {
 
 const UNDO_MS = 5_000;
 
+// Allow a delayed position tick at high playback speed. A larger jump
+// across the start is a seek or a resume, even if the button is visible.
+const ENTRY_WINDOW_MS = 1500;
+
 /** Remembers automatic jumps for one movie or episode across stream restarts. */
 export class SegmentSkips {
   readonly #snoozed = new Set<number>();
   #previousMs: number | undefined;
+  #enteredAt: number | undefined;
 
   /** Rewinding across a marker also suppresses its automatic jump when playback gets there. */
   observe(segments: readonly MediaSegment[], positionMs: number): void {
     const previous = this.#previousMs;
 
     this.#previousMs = positionMs;
+    const active = activeSegment(segments, positionMs);
+
+    if (active === undefined || positionMs - active.startMs > ENTRY_WINDOW_MS) {
+      this.#enteredAt = undefined;
+    } else if (previous === undefined ? active.startMs === 0 : previous < active.startMs) {
+      this.#enteredAt =
+        positionMs - (previous ?? 0) <= ENTRY_WINDOW_MS ? active.startMs : undefined;
+    }
 
     if (previous === undefined || positionMs >= previous) return;
 
@@ -80,7 +93,8 @@ export class SegmentSkips {
       readonly recent: boolean;
     },
   ): boolean {
-    if (!context.solo || this.#snoozed.has(segment.startMs)) return false;
+    if (!context.solo || this.#enteredAt !== segment.startMs || this.#snoozed.has(segment.startMs))
+      return false;
 
     const binge = context.continued && (context.episodeNumber ?? 0) > 1;
 

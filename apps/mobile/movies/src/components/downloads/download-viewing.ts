@@ -20,13 +20,20 @@ export const recordDownloadViewing = (
 ): (() => void) => {
   const meter = ProgressReport.meterViewing(player);
 
+  // A decoder can end a fraction of a second short of the catalog runtime.
+  // Keep the completion through pause and teardown until a replay or seek.
+  let ended = false;
+
   const record = () => {
-    const positionMs = player.positionMs();
+    const positionMs = ended ? durationMs : player.positionMs();
 
     if (positionMs > 0) engine.played(downloadId, positionMs, durationMs, meter.viewing());
   };
 
   const unsubscribe = player.subscribe((event) => {
+    if (event === "ended") ended = true;
+    else if (event === "playing" || event === "seeked") ended = false;
+
     if (event !== "waiting") record();
   });
 

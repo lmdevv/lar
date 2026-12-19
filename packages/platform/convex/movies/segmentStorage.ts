@@ -46,7 +46,10 @@ const resolvedFile = (file: Fields, previous: Fields | null): Fields => {
   const { durationMs } = file.probe;
 
   const segments = resolveSegments(
-    candidates.filter((candidate) => !blocked(candidate, suppressedSegments)),
+    [
+      ...candidates.filter((candidate) => !imported(candidate)),
+      ...(file.importedSegments ?? []),
+    ].filter((candidate) => !blocked(candidate, suppressedSegments)),
     durationMs,
   );
 
@@ -56,6 +59,7 @@ const resolvedFile = (file: Fields, previous: Fields | null): Fields => {
     (previous !== null &&
       (previous.sizeBytes !== file.sizeBytes || previous.mtimeMs !== file.mtimeMs)) ||
     compareValues(previous?.segments ?? [], segments) !== 0 ||
+    compareValues(previous?.importedSegments ?? [], file.importedSegments ?? []) !== 0 ||
     compareValues(previous?.suppressedSegments ?? [], suppressedSegments) !== 0 ||
     (previous?.segmentSeed ?? false) !== segmentSeed;
 
@@ -98,6 +102,7 @@ export const withChapterSegments = (previous: Fields | null, file: Fields): Fiel
     segmentRevision: _revision,
     segmentSeed: _seed,
     suppressedSegments: _rules,
+    importedSegments: _imports,
     ...fresh
   } = file;
 
@@ -156,16 +161,16 @@ export const writeImportedSegments = (
   file: File,
   candidates: ReadonlyArray<MediaSegment>,
 ): Promise<File> => {
-  const incoming = candidates.filter(imported);
+  const incoming = resolveSegments(candidates.filter(imported), file.probe.durationMs);
 
-  const kept = (file.segments ?? []).filter(
+  const kept = (file.importedSegments ?? []).filter(
     (segment) => !incoming.some((item) => item.source === segment.source),
   );
 
   return replaceMediaFile(
     db,
     file,
-    resolvedFile({ ...fieldsOf(file), segments: [...kept, ...incoming] }, file),
+    resolvedFile({ ...fieldsOf(file), importedSegments: [...kept, ...incoming] }, file),
   );
 };
 

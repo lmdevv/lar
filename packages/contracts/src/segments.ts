@@ -96,7 +96,8 @@ export const watchedAtMs = (
   let boundary: number | undefined;
 
   for (const segment of segments) {
-    if (segment.kind !== "credits" || !visibleSegment(segment)) continue;
+    if (segment.kind !== "credits" || segment.source === "audio" || !visibleSegment(segment))
+      continue;
 
     if (!segment.final) boundary = durationMs;
     else if (trusted(segment)) boundary = segment.startMs;

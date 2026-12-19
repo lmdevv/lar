@@ -185,7 +185,17 @@ export const { canEdit, get, season, edit } = register({
       (old) => !args.suppressed.some((kept) => compareValues(old, kept) === 0),
     );
 
-    if (args.seed === true || restored === true) await queueSegmentAnalysis(ctx, updated, true);
+    const removed = file.segments?.some(
+      (old) => old.source === "manual" && !manual.some((kept) => compareValues(old, kept) === 0),
+    );
+
+    // Removing a correction can return to a revision already processed, but
+    // its detections may have been displaced by the manual interval.
+    await queueSegmentAnalysis(
+      ctx,
+      updated,
+      args.seed === true || restored === true || removed === true,
+    );
 
     return null;
   },

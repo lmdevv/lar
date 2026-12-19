@@ -123,6 +123,50 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
 
     expect(waiting).toEqual([{ ready: false }]);
 
+    const client = admin.signedIn.client;
+    const { fileId } = file;
+    const { get, edit } = api.movies.segments;
+    const initial = await client.query(get, { fileId });
+
+    await client.mutation(edit, {
+      fileId,
+      revision: initial.revision,
+      segments: [intro],
+      suppressed: [],
+    });
+
+    const { lease: masked } = await claim("movies.segments");
+    const corrected = await client.query(get, { fileId });
+
+    await client.mutation(edit, {
+      fileId,
+      revision: corrected.revision,
+      segments: [],
+      suppressed: [],
+    });
+
+    const stale = await runServer(
+      stack,
+      api.movies.segmentJobs.recordSegments,
+      { lease: masked, segments: [], peers: [] },
+      answer(Schema.String),
+    );
+
+    expect(stale).toEqual({ outcome: "held", value: "stale" });
+    await finishJob(stack, masked);
+
+    const { lease: rematch } = await claim("movies.segments");
+
+    const target = await runServer(
+      stack,
+      api.movies.segmentJobs.segmentInputs,
+      { lease: rematch },
+      inputs,
+    );
+
+    expect(target).toMatchObject({ outcome: "held", value: { target: { fileId } } });
+
+    await finishJob(stack, rematch);
     await finishJob(stack, scan);
   });
 

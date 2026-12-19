@@ -247,6 +247,8 @@ export const moviesTables = {
     downloadedSubtitles: v.optional(v.array(savedSubtitle)),
     /** Resolved for this cut, including manual edits. */
     segments: v.optional(v.array(mediaSegment)),
+    /** Up to twelve per source, including imports masked by edits or other evidence. */
+    importedSegments: v.optional(v.array(mediaSegment)),
     suppressedSegments: v.optional(v.array(suppressedSegment)),
     /** Moves when the intervals, corrections or file contents change. */
     segmentVersion: v.optional(v.number()),

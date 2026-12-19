@@ -60,6 +60,9 @@ describe("file segments", () => {
     expect(watchedAtMs(timeline, duration)).toBe(duration);
     expect(resolveSegments([song, last], duration)).toEqual([last]);
     expect(segmentLabel(song)).toBe("Skip credits");
+    expect(watchedAtMs([song], duration)).toBeUndefined();
+    expect(creditsStartMs(duration, [song])).toBe(570_000);
+    expect(watchedAtMs([first, song], duration)).toBe(duration);
   });
 
   it("never promotes a weak final marker into an automatic action", () => {

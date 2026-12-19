@@ -41,7 +41,8 @@ supply chapter navigation. Their chapter times cannot authorize skips.
 
 During migration, the importer reads markers from the selected Jellyfin or Plex server.
 It requires a matching file and runtime and checks the scan revision when it writes. A
-server without marker support can still supply watch history. Detection makes no calls to
+server without marker support can still supply watch history. The import resumes after
+the last matched file ID, even if an earlier file disappears between attempts. Detection makes no calls to
 a crowdsourced marker database.
 
 A `movies.segments` job runs in the movies background pool (ADR 0012). A single worker
@@ -91,9 +92,11 @@ These scores express rules about the evidence. They are not estimates of statist
 With trusted final credits, Up Next and watched status use the start of that block.
 With a protected scene and no trusted final block, they wait for the end. Without usable
 credits, Up Next uses the last tenth up to 30 seconds and watched status uses 90 percent.
+A recurring song alone leaves those defaults in effect.
 The end of playback still counts as completion.
 
-Automatic skips are off by default. The account syncs a preference for each of intros,
+Automatic skips are off by default. They require a playback tick across the start of a
+segment or an opening at time zero. Resuming midway leaves the button available. The account syncs a preference for each of intros,
 recaps, credits, and commercials (ADR 0019). An intro can skip on a consecutive episode
 after the premiere. A recap can skip when the viewer completed the preceding episode
 within 48 hours. Previews always require a choice.
@@ -113,6 +116,8 @@ The web player lets people with edit access correct times, suppress a false dete
 or restore it. A season view lists the intervals by episode and cut. The same commands
 are available under `lar movies segments` and over MCP (ADRs 0009 and 0030). Writes carry
 the revision the editor saw. A stale edit fails so it cannot silently overwrite another.
+The catalog retains imported candidates for each cut so restoring a hidden marker
+works without reconnecting to the source. Removing a correction requests fresh analysis.
 
 An editor can use one manual intro as a reference for nearby episodes. The matcher
 requires audio agreement before transferring its boundaries. It never copies the

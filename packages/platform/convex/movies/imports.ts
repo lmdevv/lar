@@ -829,7 +829,11 @@ export const writeSegments = serverMutation({
         await writeImportedSegments(ctx.db, file, item.segments);
       });
 
-      const next = { ...at, cursor: at.cursor + items.length };
+      const last = items.at(-1);
+
+      if (last === undefined) return fail("invalid_args", "A marker batch needs a file");
+
+      const next = { ...at, cursor: at.cursor + items.length, afterFileId: last.fileId };
       await patchImportPlan(ctx.db, row._id, { checkpoint: next });
 
       return held({ done: items.length, at: next, imported: row.imported });

@@ -142,6 +142,7 @@ export interface OverrideImport extends Schema.Schema.Type<typeof OverrideImport
  */
 export const ImportCheckpoint = Schema.Struct({
   phase: ImportPhase,
+  afterFileId: Schema.optionalKey(MediaFileId),
   unit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   cursor: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });

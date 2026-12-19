@@ -53,6 +53,8 @@ describe("segment controls", () => {
   it("keeps premieres and fresh starts manual and skips a continued episode once", () => {
     const skips = new SegmentSkips();
 
+    skips.observe([intro], 4800);
+    skips.observe([intro], 5100);
     expect(skips.allowsAutomatic(intro, settings, { ...context, episodeNumber: 1 })).toBe(false);
     expect(skips.allowsAutomatic(intro, settings, { ...context, continued: false })).toBe(false);
     expect(skips.allowsAutomatic(intro, settings, context)).toBe(true);
@@ -76,10 +78,40 @@ describe("segment controls", () => {
     expect(skips.allowsAutomatic(intro, settings, context)).toBe(false);
   });
 
+  it("keeps resumes, forward seeks and late arrivals manual", () => {
+    const skips = new SegmentSkips();
+
+    skips.observe([intro], 16_000);
+    expect(skips.allowsAutomatic(intro, settings, context)).toBe(false);
+
+    const seek = new SegmentSkips();
+
+    seek.observe([intro], 2500);
+    seek.observe([intro], 6000);
+    expect(seek.allowsAutomatic(intro, settings, context)).toBe(false);
+
+    const late = new SegmentSkips();
+
+    late.observe([], 5250);
+    late.observe([intro], 5250);
+    expect(late.allowsAutomatic(intro, settings, context)).toBe(false);
+
+    const opening = { ...intro, startMs: 0 };
+    const fresh = new SegmentSkips();
+
+    fresh.observe([opening], 0);
+    fresh.observe([opening], 0);
+    expect(fresh.allowsAutomatic(opening, settings, context)).toBe(true);
+    fresh.observe([opening], 10_000);
+    expect(fresh.allowsAutomatic(opening, settings, context)).toBe(false);
+  });
+
   it("only skips recaps after a recent completion", () => {
     const skips = new SegmentSkips();
     const recap = { ...intro, kind: "recap" } as const;
 
+    skips.observe([recap], 4800);
+    skips.observe([recap], 5200);
     expect(skips.allowsAutomatic(recap, settings, context)).toBe(false);
     expect(skips.allowsAutomatic(recap, settings, { ...context, recent: true })).toBe(true);
   });
@@ -94,6 +126,8 @@ describe("segment controls", () => {
         skips.observe([intro, later], to);
 
         expect(skips.allowsAutomatic(intro, settings, context)).toBe(false);
+        skips.observe([later], 79_700);
+        skips.observe([later], 80_100);
         expect(skips.allowsAutomatic(later, settings, { ...context, recent: true })).toBe(true);
       }),
     );

@@ -455,6 +455,7 @@ export const importPhase = v.union(
  */
 export const importCheckpoint = v.object({
   phase: importPhase,
+  afterFileId: v.optional(v.id("mediaFiles")),
   unit: v.number(),
   cursor: v.number(),
 });
