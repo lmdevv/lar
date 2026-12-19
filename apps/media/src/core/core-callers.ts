@@ -82,32 +82,39 @@ export class Service extends Context.Service<Service, Interface>()(
   "@lar-media/server/CoreCallers",
 ) {}
 
+/** Runs a core call under the person's live session, including the core's permission checks. */
+export const callAs = (
+  coreUrl: string,
+  bearer: Redacted.Redacted,
+  ...request: Parameters<ConvexTransport.Interface["call"]>
+): ReturnType<ConvexTransport.Interface["call"]> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const context = yield* Layer.build(ConvexTransport.layerHttp(coreUrl));
+      const transport = Context.get(context, ConvexTransport.ConvexTransport);
+      yield* transport.setAuth(ConvexTransport.fixedToken(Redacted.value(bearer)));
+
+      return yield* transport.call(...request);
+    }),
+  );
+
 /** Checks callers against the core at `coreUrl`, over a connection per call that carries their token. */
 export const layer = (coreUrl: string): Layer.Layer<Service> =>
   Layer.succeed(
     Service,
     Service.of({
       authorize: Effect.fn("CoreCallers.authorize")(function* (bearer, access) {
-        const current = yield* Effect.scoped(
-          Effect.gen(function* () {
-            const context = yield* Layer.build(ConvexTransport.layerHttp(coreUrl));
-            const transport = Context.get(context, ConvexTransport.ConvexTransport);
+        const raw = yield* callAs(coreUrl, bearer, "query", CURRENT, {});
 
-            yield* transport.setAuth(ConvexTransport.fixedToken(Redacted.value(bearer)));
-
-            const raw = yield* transport.call("query", CURRENT, {});
-
-            return yield* decodeCurrent(raw).pipe(
-              Effect.mapError(
-                (cause) =>
-                  new ProtocolError({
-                    operation: "core.auth.sessions.current",
-                    message: "Protocol error in core.auth.sessions.current: unexpected session",
-                    cause,
-                  }),
-              ),
-            );
-          }),
+        const current = yield* decodeCurrent(raw).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProtocolError({
+                operation: "core.auth.sessions.current",
+                message: "Protocol error in core.auth.sessions.current: unexpected session",
+                cause,
+              }),
+          ),
         );
 
         const caller: Caller = {

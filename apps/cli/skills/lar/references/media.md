@@ -119,6 +119,66 @@ Search the metadata provider for matches for a title.
 - Arguments: `{ titleId: string; query: string; year?: number }`
 - Result: `Array<{ provider: "tmdb"; providerId: string; kind: "movie" | "show"; name: string; year: number | null; overview: string | null; posterUrl: string | null }>`
 
+## `media.radioDirectory.facets`
+
+Count stations by country, language, genre, tag, codec, or bitrate in kbps.
+
+- CLI: `lar call media.radioDirectory.facets`
+- Kind: action
+- Does: reads
+- Scope: music:read
+- Agent tool: only at the household's address
+- Arguments: `{ query?: string; country?: string; language?: string; genre?: string; tag?: string; codec?: string; bitrate?: number; limit?: number; offset?: number; facet: "country" | "language" | "genre" | "tag" | "codec" | "bitrate" }`
+- Result: `Array<{ value: string; count: number }>`
+
+## `media.radioDirectory.preview`
+
+Create a private ten-minute station for music.radio.play (requires music.radio.create).
+
+- CLI: `lar call media.radioDirectory.preview`
+- Kind: action
+- Does: adds
+- Scope: music:edit
+- Agent tool: only at the household's address
+- Arguments: `{ stationuuid: string }`
+- Result: `{ stationId: string }`
+
+## `media.radioDirectory.resolve`
+
+Look up a working Radio Browser station by its UUID.
+
+- CLI: `lar call media.radioDirectory.resolve`
+- Kind: action
+- Does: reads
+- Scope: music:read
+- Agent tool: only at the household's address
+- Arguments: `{ stationuuid: string }`
+- Result: `{ stationuuid: string; name: string; homepageUrl: string | null; faviconUrl: string | null; country: string; countryCode: string; language: string; codec: string; bitrate: number; isHls: boolean; tags: Array<string> }`
+
+## `media.radioDirectory.save`
+
+Save a Radio Browser station privately or share it with the household (requires music.radio.create).
+
+- CLI: `lar call media.radioDirectory.save`
+- Kind: action
+- Does: adds
+- Scope: music:edit
+- Agent tool: only at the household's address
+- Arguments: `{ stationuuid: string; shared?: boolean }`
+- Result: `{ stationId: string }`
+
+## `media.radioDirectory.search`
+
+Find working internet radio stations by name and filters.
+
+- CLI: `lar call media.radioDirectory.search`
+- Kind: action
+- Does: reads
+- Scope: music:read
+- Agent tool: only at the household's address
+- Arguments: `{ query?: string; country?: string; language?: string; genre?: string; tag?: string; codec?: string; bitrate?: number; limit?: number; offset?: number }`
+- Result: `Array<{ stationuuid: string; name: string; homepageUrl: string | null; faviconUrl: string | null; country: string; countryCode: string; language: string; codec: string; bitrate: number; isHls: boolean; tags: Array<string> }>`
+
 ## `media.subtitles.download`
 
 Download an OpenSubtitles match for this edition and return its track.

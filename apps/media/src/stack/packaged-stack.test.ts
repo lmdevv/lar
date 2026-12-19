@@ -324,9 +324,11 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
     const tools = (await client.listTools()).tools.map((tool) => tool.name);
 
     expect(tools).toContain("music_playlists_list");
-    expect(tools.filter((tool) => !tool.startsWith("music_") && !tool.startsWith("core_"))).toEqual(
-      [],
-    );
+    expect(tools.filter((tool) => !/^(music|core)_/u.test(tool)).toSorted()).toEqual([
+      "media_radioDirectory_facets",
+      "media_radioDirectory_resolve",
+      "media_radioDirectory_search",
+    ]);
 
     const listed = await client.callTool({
       name: "music_playlists_list",

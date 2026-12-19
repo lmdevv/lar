@@ -6,6 +6,7 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./commands": "./src/commands.ts",
     "./command": "./src/command.ts",
     "./generated/commands": "./src/generated/commands.ts",
     "./error-report": "./src/error-report.ts",

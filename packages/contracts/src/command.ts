@@ -6,6 +6,7 @@ import type { CommandAccess } from "./scopes";
 export type CommandGroup =
   | "libraries"
   | "metadata"
+  | "radioDirectory"
   | "subtitles"
   | "backups"
   | "migration"

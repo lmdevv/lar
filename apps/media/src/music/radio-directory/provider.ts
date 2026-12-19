@@ -1,0 +1,215 @@
+import { Internal, NotFound } from "@lar-media/contracts/errors";
+import {
+  type DirectoryFacets,
+  type DirectorySearch,
+  DirectoryStation,
+} from "@lar-media/contracts/models/radio-directory";
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Random,
+  Ref,
+  Schema,
+  Scope,
+} from "effect";
+import { HttpClient, HttpClientRequest } from "effect/http";
+
+import * as MediaConfig from "../../media-config.ts";
+import { RELEASE } from "../../release.ts";
+import * as Catalog from "./catalog.ts";
+import { clientLayer, servers } from "./network.ts";
+import { etagOf, readStations, type Snapshot, snapshotStore } from "./snapshot.ts";
+
+/** Directory lookups are read-only. Report clicks only when playback starts. */
+export interface RadioDirectoryProvider {
+  readonly search: (
+    args: DirectorySearch,
+  ) => Effect.Effect<ReadonlyArray<DirectoryStation>, Internal>;
+  readonly facets: (
+    args: DirectoryFacets,
+  ) => Effect.Effect<ReadonlyArray<{ readonly value: string; readonly count: number }>, Internal>;
+  readonly resolve: (stationuuid: string) => Effect.Effect<DirectoryStation, Internal | NotFound>;
+  readonly reportClick: (stationuuid: string) => Effect.Effect<void>;
+}
+
+/** The directory configured for the household. */
+export class Service extends Context.Service<Service, RadioDirectoryProvider>()(
+  "@lar-media/server/RadioDirectory",
+) {}
+
+const DAY = Duration.toMillis(Duration.days(1));
+
+const HOUR = Duration.toMillis(Duration.hours(1));
+
+const MIN_CACHE = Duration.toMillis(Duration.minutes(10));
+
+const catalogPath = "/json/stations/search?hidebroken=true&limit=100000";
+
+const headers = {
+  "user-agent": `Lar/${RELEASE}`,
+  "accept-encoding": "gzip",
+  accept: "application/json",
+};
+
+const unavailable = () =>
+  new Internal({ message: "Radio Browser is unavailable and no cached directory is available" });
+
+/** One shared snapshot for every directory operation, including searches during an outage. */
+export const make = Effect.fn("RadioBrowser.make")(function* (
+  discover: Effect.Effect<ReadonlyArray<string>>,
+  dataDir: string,
+  jitter: Effect.Effect<number> = Random.next,
+) {
+  const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+  const disk = snapshotStore(dataDir);
+  const scope = yield* Scope.Scope;
+  const latest = yield* Ref.make<Snapshot | undefined>(undefined);
+
+  const mirrors = yield* Effect.cachedWithTTL(
+    discover.pipe(
+      Effect.map((hosts) => [
+        ...new Set([
+          ...hosts.filter((host) => /^[a-z0-9-]+\.api\.radio-browser\.info$/u.test(host)),
+          "all.api.radio-browser.info",
+        ]),
+      ]),
+    ),
+    "10 minutes",
+  );
+
+  const request = (host: string, path: string, etag: string | null) => {
+    const get = HttpClientRequest.get(`https://${host}${path}`, { headers });
+
+    return client
+      .execute(etag === null ? get : HttpClientRequest.setHeader(get, "if-none-match", etag))
+      .pipe(Effect.provideService(HttpClient.TracerDisabledWhen, () => true));
+  };
+
+  const refresh = Effect.fnUntraced(
+    function* (host: string, previous: Snapshot | undefined) {
+      const etag = previous?.host === host ? previous.etag : null;
+      const response = yield* request(host, catalogPath, etag).pipe(Effect.timeout("8 seconds"));
+
+      if (response.status === 304 && etag !== null && previous !== undefined) {
+        return {
+          ...previous,
+          etag: etagOf(response) ?? etag,
+          checkedAt: yield* Clock.currentTimeMillis,
+        };
+      }
+
+      if (response.status !== 200) return yield* unavailable();
+
+      const stations = yield* readStations(response);
+
+      return { host, stations, etag: etagOf(response), checkedAt: yield* Clock.currentTimeMillis };
+    },
+    Effect.scoped,
+    Effect.timeout("90 seconds"),
+    Effect.mapError(unavailable),
+  );
+
+  // Spread full catalog downloads across 03:00–04:00 UTC, even on hosts with no listeners.
+  const offset = 3 * HOUR + Math.floor((yield* jitter) * HOUR);
+  const nextNight = (time: number) => (Math.floor((time - offset) / DAY) + 1) * DAY + offset;
+
+  const load = Effect.gen(function* () {
+    const previous = (yield* Ref.get(latest)) ?? Option.getOrUndefined(yield* disk.read);
+    const now = yield* Clock.currentTimeMillis;
+
+    if (previous !== undefined) {
+      yield* Ref.set(latest, previous);
+      const checked = previous.checkedAt;
+
+      if (checked <= now && now < checked + DAY && now < nextNight(checked + MIN_CACHE)) {
+        return { stations: previous.stations, ttl: 0 };
+      }
+    }
+
+    const hosts = yield* mirrors;
+    const preferred = hosts.filter((host) => host === previous?.host);
+
+    const candidates = new Set([
+      ...preferred,
+      ...hosts.filter((host) => host !== previous?.host).slice(0, 2 - preferred.length),
+      "all.api.radio-browser.info",
+    ]);
+
+    const result = yield* Effect.firstSuccessOf(
+      [...candidates].map((host) => refresh(host, previous)),
+    ).pipe(Effect.timeout("2 minutes"), Effect.option);
+
+    if (Option.isNone(result)) {
+      if (previous === undefined) return yield* unavailable();
+
+      return { stations: previous.stations, ttl: 60_000 };
+    }
+
+    yield* disk.write(result.value);
+    yield* Ref.set(latest, result.value);
+
+    return { stations: result.value.stations, ttl: 0 };
+  });
+
+  // The snapshot owns freshness. Share in-flight work and only cache the retry delay.
+  const sync = yield* Effect.cachedWithTTL(load, (exit) =>
+    Exit.isSuccess(exit) ? exit.value.ttl : 30_000,
+  );
+
+  yield* Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    yield* Effect.sleep(nextNight(now) - now);
+    yield* Effect.ignore(sync);
+  }).pipe(Effect.forever, Effect.forkScoped);
+
+  const catalog = Effect.gen(function* () {
+    const refreshFiber = yield* Effect.forkIn(sync, scope);
+    const ready = yield* Fiber.join(refreshFiber).pipe(Effect.timeoutOption("1 second"));
+
+    if (Option.isSome(ready)) return ready.value.stations;
+    const stale = yield* Ref.get(latest);
+
+    return stale?.stations ?? (yield* Fiber.join(refreshFiber)).stations;
+  });
+
+  return Service.of({
+    search: Effect.fn("RadioDirectory.search")(function* (args) {
+      return Catalog.search(yield* catalog, args);
+    }),
+    facets: Effect.fn("RadioDirectory.facets")(function* (args) {
+      return Catalog.facets(yield* catalog, args);
+    }),
+    resolve: Effect.fn("RadioDirectory.resolve")(function* (stationuuid) {
+      const id = stationuuid.toLowerCase();
+      const match = (yield* catalog).find((row) => row.stationuuid === id);
+
+      if (match === undefined)
+        return yield* new NotFound({ message: "Station is absent from the directory" });
+
+      return match;
+    }),
+    reportClick: Effect.fn("RadioDirectory.reportClick")(function* (stationuuid) {
+      if (!Schema.is(DirectoryStation.fields.stationuuid)(stationuuid)) return;
+      const [host] = yield* mirrors;
+
+      if (host !== undefined)
+        yield* request(host, `/json/url/${stationuuid}`, null).pipe(
+          Effect.scoped,
+          Effect.timeout("3 seconds"),
+          Effect.ignore,
+        );
+    }),
+  });
+});
+
+/** Radio Browser over HTTPS with guarded DNS and a persistent local snapshot. */
+export const layer: Layer.Layer<Service, never, MediaConfig.Service> = Layer.effect(
+  Service,
+  Effect.flatMap(MediaConfig.Service, (config) => make(servers, config.dataDir)),
+).pipe(Layer.provide(clientLayer));

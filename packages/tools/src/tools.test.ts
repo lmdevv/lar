@@ -6,6 +6,12 @@ import { toolsFor, toolTable } from "./tools";
 
 const scopesOf = (tools: ReturnType<typeof toolTable>) => new Set(tools.map((tool) => tool.scope));
 
+const directoryTools = (door: "guest" | "household", scopes: ReadonlyArray<string>) =>
+  toolsFor({ door, scopes, viaKey: true })
+    .map((tool) => tool.name)
+    .filter((name) => name.startsWith("media_radioDirectory_"))
+    .toSorted();
+
 describe("the tool table", () => {
   it("has one tool per command of the one list, named with its dots as underscores", () => {
     const tools = toolTable();
@@ -70,6 +76,19 @@ describe("the tool table", () => {
       "core_auth_oauth_lookup",
       "core_server_agents_configure",
     ]);
+  });
+
+  it("limits directory tools to household music readers and editors", () => {
+    expect(directoryTools("household", ["music:read"])).toEqual([
+      "media_radioDirectory_facets",
+      "media_radioDirectory_resolve",
+      "media_radioDirectory_search",
+    ]);
+    const canCreate = commands.some((command) => command.name === "music.radio.create");
+    expect(directoryTools("household", ["music:edit"])).toEqual(
+      canCreate ? ["media_radioDirectory_preview", "media_radioDirectory_save"] : [],
+    );
+    expect(directoryTools("guest", ["music:read", "music:edit"])).toEqual([]);
   });
 
   it("keeps a restore and the imports from a key used at the guest address", () => {

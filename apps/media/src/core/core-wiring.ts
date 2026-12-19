@@ -27,6 +27,8 @@ import * as MediaConfig from "../media-config.ts";
 import { servicesLayerWith } from "../media-service.ts";
 import * as LrclibClient from "../music/lyrics/lrclib-client.ts";
 import * as LyricsJob from "../music/lyrics/lyrics-job.ts";
+import * as RadioDirectory from "../music/radio-directory/provider.ts";
+import * as RadioDirectoryRoutes from "../music/radio-directory/routes.ts";
 import * as MusicArt from "../music/music-art.ts";
 import * as MusicRoutes from "../music/music-routes.ts";
 import * as MusicScanJob from "../music/music-scan-job.ts";
@@ -82,6 +84,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     SubtitleRoutes.layer,
     MetadataRoutes.layer,
     ImportRoutes.layer,
+    RadioDirectoryRoutes.layer(coreUrl),
     BackupRoutes.layer,
     FolderRoutes.layer,
     LogsRoutes.layer,
@@ -183,6 +186,7 @@ export const layer = (options: Options) =>
         Layer.provideMerge(
           Layer.mergeAll(
             MusicArt.layer,
+            RadioDirectory.layer,
             TrackSources.layer,
             MusicTranscoder.layer,
             LrclibClient.layer,

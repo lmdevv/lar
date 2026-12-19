@@ -301,6 +301,73 @@ interface Media {
     }>
   >;
   run(
+    name: "radioDirectory.facets",
+    args: {
+      query?: string;
+      country?: string;
+      language?: string;
+      genre?: string;
+      tag?: string;
+      codec?: string;
+      bitrate?: number;
+      limit?: number;
+      offset?: number;
+      facet: "country" | "language" | "genre" | "tag" | "codec" | "bitrate";
+    },
+  ): Promise<Array<{ value: string; count: number }>>;
+  run(
+    name: "radioDirectory.preview",
+    args: { stationuuid: string },
+  ): Promise<{ stationId: string }>;
+  run(
+    name: "radioDirectory.resolve",
+    args: { stationuuid: string },
+  ): Promise<{
+    stationuuid: string;
+    name: string;
+    homepageUrl: string | null;
+    faviconUrl: string | null;
+    country: string;
+    countryCode: string;
+    language: string;
+    codec: string;
+    bitrate: number;
+    isHls: boolean;
+    tags: Array<string>;
+  }>;
+  run(
+    name: "radioDirectory.save",
+    args: { stationuuid: string; shared?: boolean },
+  ): Promise<{ stationId: string }>;
+  run(
+    name: "radioDirectory.search",
+    args: {
+      query?: string;
+      country?: string;
+      language?: string;
+      genre?: string;
+      tag?: string;
+      codec?: string;
+      bitrate?: number;
+      limit?: number;
+      offset?: number;
+    },
+  ): Promise<
+    Array<{
+      stationuuid: string;
+      name: string;
+      homepageUrl: string | null;
+      faviconUrl: string | null;
+      country: string;
+      countryCode: string;
+      language: string;
+      codec: string;
+      bitrate: number;
+      isHls: boolean;
+      tags: Array<string>;
+    }>
+  >;
+  run(
     name: "subtitles.download",
     args: { fileId: string; language?: string; providerId: number },
   ): Promise<{

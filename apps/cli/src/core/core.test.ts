@@ -12,7 +12,7 @@ import { withMediaService } from "../testing/media-service";
 import { makeTempDir, readText, removeDir } from "../testing/process";
 import { runInProcess, stderrRecords } from "../testing/run-cli";
 import { coreGroups } from "../generated/groups";
-import { listedMediaCommands } from "@lar-media/contracts/media-commands";
+import { availableMediaCommands } from "@lar-media/tools/commands";
 
 import { coreEntries, isCoreGroup } from "./routes";
 
@@ -148,7 +148,7 @@ describe("lar's groups", () => {
       ),
     )((await lar(["commands"])).stdout);
 
-    expect(listed).toHaveLength(coreEntries.length + listedMediaCommands.length);
+    expect(listed).toHaveLength(coreEntries.length + availableMediaCommands.length);
     expect(listed.find((entry) => entry.name === "core.accounts.users.create")).toEqual({
       name: "core.accounts.users.create",
       command: "lar admin users create",
@@ -185,8 +185,16 @@ describe("lar's groups", () => {
     const media = listed.filter((entry) => entry.name.startsWith("media."));
 
     expect(media.map((entry) => entry.name)).toEqual(
-      listedMediaCommands.map((command) => command.name),
+      availableMediaCommands.map((command) => command.name),
     );
+    const canCreate = listed.some((entry) => entry.name === "music.radio.create");
+
+    for (const action of ["preview", "save"]) {
+      expect(media.some((entry) => entry.name === `media.radioDirectory.${action}`)).toBe(
+        canCreate,
+      );
+    }
+
     expect(media.find((entry) => entry.name === "media.diagnostics.logs")).toMatchObject({
       command: "lar call media.diagnostics.logs",
       kind: "action",
