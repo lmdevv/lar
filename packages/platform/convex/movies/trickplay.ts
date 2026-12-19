@@ -4,6 +4,7 @@ import { leaseAnswer, withJobLease } from "../core/jobs/held";
 import { lease } from "../core/jobs/model";
 import { fail } from "../core/lib/errors";
 import { serverMutation, serverQuery } from "../core/lib/serverFacing";
+import { thumbnailsReady } from "./segmentState";
 import { contentRevision, currentManifest } from "./trickplayState";
 import { patchMediaFile } from "./write";
 import { nullable, trickplayManifest } from "./validators";
@@ -40,9 +41,11 @@ export const recordTrickplay = serverMutation({
         mtimeMs === file.mtimeMs;
 
       if (current) {
-        await patchMediaFile(ctx.db, file, {
+        const ready = await patchMediaFile(ctx.db, file, {
           trickplay: { status: "ready", sizeBytes, mtimeMs, manifest },
         });
+
+        await thumbnailsReady(ctx, ready);
       }
 
       return { outcome: "held", value: null };

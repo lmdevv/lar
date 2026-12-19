@@ -37,6 +37,14 @@ const LANGUAGE = { kind: "language" } as const;
 
 const language = v.union(v.string(), v.null());
 
+const autoSkip = setting({
+  scope: "user",
+  domains: ["movies"],
+  value: v.boolean(),
+  default: false,
+  check: NONE,
+});
+
 /** The quality a device keeps downloads at, as the `downloadQuality` setting and each download hold it. */
 export const downloadQuality = v.union(v.literal("standard"), v.literal("high"));
 
@@ -91,6 +99,12 @@ const settings = {
     default: true,
     check: NONE,
   }),
+  /** Only on consecutive episodes, excluding season premieres. */
+  skipIntros: autoSkip,
+  /** Only after finishing the previous episode within 48 hours. */
+  skipRecaps: autoSkip,
+  skipCredits: autoSkip,
+  skipCommercials: autoSkip,
   /** Hides explicit tracks. A kid's `hideExplicitMusic` hides them whatever this says. */
   explicitFilter: setting({
     scope: "user",

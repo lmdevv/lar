@@ -1,9 +1,9 @@
 import { EpisodeId, LibraryId, MediaFileId, ProfileId, TitleId } from "@lar-media/contracts/ids";
 import type { CatalogFile, LocalProgress } from "@lar-media/contracts/models/migration-service";
-import { EpochMillis, Milliseconds } from "@lar-media/contracts/units";
+import { Bytes, EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 import { assert, describe, it } from "@effect/vitest";
 
-import { planMigration } from "./planner.ts";
+import { planMigration, remainingSegmentTargets } from "./planner.ts";
 import type { PlanInput, ResolvedUser } from "./planner.ts";
 import type { SourceItem, SourceItemState } from "./source-plugin.ts";
 
@@ -11,7 +11,15 @@ const noIds = { tmdb: null, imdb: null, tvdb: null };
 
 const ALICE = ProfileId.make("alice");
 
-const file = (titleId: string, path: string, episode: number | null = null): CatalogFile => ({
+const file = (
+  titleId: string,
+  path: string,
+  episode: number | null = null,
+  extra: Partial<CatalogFile> = {},
+): CatalogFile => ({
+  sizeBytes: Bytes.make(1),
+  mtimeMs: EpochMillis.make(2),
+  durationMs: Milliseconds.make(1_800_000),
   fileId: MediaFileId.make(`file-${path}`),
   libraryId: LibraryId.make("movies"),
   path,
@@ -22,6 +30,7 @@ const file = (titleId: string, path: string, episode: number | null = null): Cat
   episodeId: episode === null ? null : EpisodeId.make(`${titleId}-${String(episode)}`),
   seasonNumber: episode === null ? null : 1,
   episodeNumber: episode,
+  ...extra,
 });
 
 const item = (
@@ -141,6 +150,58 @@ const fresh = (extra: Partial<SourceItemState>) =>
   new Map([["u1", [state("fresh", { lastPlayedAt: 4_000, ...extra })]]]);
 
 describe("planMigration", () => {
+  it("keeps the marker cursor stable when a source reorders its listing on retry", () => {
+    const first = input({ source: "plex" });
+    const retry = { ...first, items: first.items.toReversed() };
+    const planned = planMigration(first);
+    const resumed = planMigration(retry);
+
+    assert.strictEqual(planned.segmentTargets.length, 3);
+    assert.deepStrictEqual(resumed.segmentTargets, planned.segmentTargets);
+    assert.deepStrictEqual(resumed.collections, planned.collections);
+
+    const after = planned.segmentTargets[0]?.file.fileId;
+    const remaining = planned.segmentTargets.slice(1);
+
+    assert.deepStrictEqual(remainingSegmentTargets(remaining, after), remaining);
+    assert.deepStrictEqual(remainingSegmentTargets(planned.segmentTargets, after), remaining);
+  });
+
+  it("plans markers for one present cut, even without watch history", () => {
+    const ids = { ...noIds, tmdb: "1" };
+    const durationMs = 1_800_000;
+
+    const plan = planMigration(
+      input({
+        users: [],
+        items: [
+          item("movie", "movie", ["/data/movie.mkv"], { durationMs }),
+          item("episode", "episode", ["/data/show.mkv"], { durationMs }),
+          item("idOnly", "movie", ["/elsewhere/movie.mkv"], { ids, durationMs }),
+          item("versions", "movie", ["/data/movie.mkv", "/data/alt.mkv"], { durationMs }),
+          item("gone", "movie", ["/data/missing.mkv"], { durationMs }),
+          item("short", "movie", ["/data/movie.mkv"], { durationMs: 200_000 }),
+          item("unknown", "movie", ["/data/movie.mkv"]),
+        ],
+        catalog: [
+          file("movie", "/mnt/nas/movie.mkv", null, { externalIds: ids }),
+          file("show", "/mnt/nas/show.mkv", 1),
+          file("gone", "/mnt/nas/missing.mkv", null, { missing: true }),
+        ],
+      }),
+    );
+
+    assert.deepStrictEqual(
+      plan.segmentTargets.map(({ itemId, file: cut }) => [itemId, cut.path]),
+      [
+        ["movie", "/mnt/nas/movie.mkv"],
+        ["episode", "/mnt/nas/show.mkv"],
+      ],
+    );
+    assert.strictEqual(plan.summary.itemsByProviderId, 1);
+    assert.deepStrictEqual(plan.watchState, []);
+  });
+
   it("summarises users, libraries, matches, and what will be imported", () => {
     const plan = planMigration(input({}));
 

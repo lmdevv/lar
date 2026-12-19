@@ -18,6 +18,7 @@ today, in its own code, what follows the user and what stays on the device.
   - subtitle and audio language,
   - subtitle style,
   - autoplay,
+  - automatic skipping in Movies,
   - explicit filter,
   - crossfade and gapless,
   - progress, history, likes, lists, and playlists.
@@ -72,6 +73,10 @@ value's validator, its default, and any check beyond the validator.
 | `audioLanguage`    | user    | movies        | ISO 639-1 code, or null for the file's default track                             | null                  |
 | `subtitleStyle`    | user    | movies        | `size` small, medium, large; `color` white, yellow; `backdrop` none, shadow, box | medium, white, shadow |
 | `autoplay`         | user    | movies, music | boolean: the next episode, or more music when the queue ends                     | true                  |
+| `skipIntros`       | user    | movies        | boolean, on consecutive episodes except season premieres                         | false                 |
+| `skipRecaps`       | user    | movies        | boolean, if the viewer finished the previous episode within 48 hours             | false                 |
+| `skipCredits`      | user    | movies        | boolean, stop at any scene within or after the credits                           | false                 |
+| `skipCommercials`  | user    | movies        | boolean, skip commercial breaks                                                  | false                 |
 | `explicitFilter`   | user    | music         | boolean: hide explicit tracks                                                    | false                 |
 | `crossfade`        | user    | music         | whole seconds, 0 to 12; 0 is off                                                 | 0                     |
 | `gapless`          | user    | music         | boolean                                                                          | true                  |
@@ -84,6 +89,7 @@ value's validator, its default, and any check beyond the validator.
   an admin's limits (ADR 0005), and `explicitFilter` never weakens `hideExplicitMusic`.
 - Stream quality is one tier for both domains, since each app is its own device (ADR 0006). Movies
   plays `high`, `standard`, and `low` at 1080p, 720p, and 480p. `original` never transcodes.
+- Automatic skipping applies to solo playback only. Together keeps one clock for everyone.
 - A new setting is one row in the table. The commands, their CLI flags, the stored fields, and the
   routing follow from it after `pnpm --filter @lar-media/commands generate`.
 

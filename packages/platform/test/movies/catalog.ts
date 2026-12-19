@@ -106,7 +106,12 @@ const RowsPage = Schema.Struct({
   isDone: Schema.Boolean,
 });
 
-type CatalogKind = "movies.scan" | "movies.metadata" | "movies.person" | "movies.trickplay";
+type CatalogKind =
+  | "movies.scan"
+  | "movies.metadata"
+  | "movies.person"
+  | "movies.trickplay"
+  | "movies.segments";
 
 type MoviesKind = CatalogKind | "movies.import.jellyfin" | "movies.import.plex";
 
@@ -129,6 +134,20 @@ export const moviesLibrary = async (
   });
 
   return { libraryId, scanJobId, roots };
+};
+
+/** Claim the next queued analysis or thumbnail job when a scan allocated its ID. */
+export const claimNext = async (stack: CoreStack, kind: "movies.trickplay" | "movies.segments") => {
+  const claim = await runServer(
+    stack,
+    api.core.jobs.worker.claim,
+    { kinds: [kind], workerId: "analysis", leaseMs: 60_000 },
+    Claim,
+  );
+
+  if (claim.outcome !== "claimed") throw new Error(`No queued ${kind} job`);
+
+  return claim.lease;
 };
 
 /**

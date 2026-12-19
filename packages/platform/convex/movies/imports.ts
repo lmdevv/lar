@@ -1,3 +1,4 @@
+import { MAX_SEGMENTS } from "@lar-media/contracts/segments";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
@@ -33,11 +34,14 @@ import { overridesCost, writeOverrides } from "./catalog";
 import { DOCUMENT_BYTES } from "./fit";
 import { askForRefresh } from "./matching";
 import { CALL_READS } from "./reads";
+import { queueSegmentAnalysis } from "./segmentState";
+import { writeImportedSegments } from "./segmentStorage";
 import {
   externalIds,
   importCheckpoint,
   importPlan,
   importedCounts,
+  mediaSegment,
   metadataOverrides,
   nullable,
   titleKind,
@@ -245,10 +249,17 @@ const checkUnmatched = (unmatched: number): void => {
 const isHousehold = (user: Doc<"users"> | null): boolean =>
   user !== null && user.kind === "person" && user.role !== "guest";
 
-const catalogFile = v.object({
+const matchedFile = {
   fileId: v.id("mediaFiles"),
-  libraryId: v.id("libraries"),
   path: v.string(),
+  mtimeMs: v.number(),
+  sizeBytes: v.number(),
+  durationMs: v.number(),
+};
+
+const catalogFile = v.object({
+  ...matchedFile,
+  libraryId: v.id("libraries"),
   missing: v.boolean(),
   titleId: v.id("titles"),
   kind: titleKind,
@@ -363,6 +374,9 @@ export const catalog = serverQuery({
                 fileId: file._id,
                 libraryId: file.libraryId,
                 path: file.path,
+                mtimeMs: file.mtimeMs,
+                sizeBytes: file.sizeBytes,
+                durationMs: file.probe.durationMs,
                 missing: file.missing,
                 titleId: title._id,
                 kind: title.kind,
@@ -773,6 +787,63 @@ export const scansPending = serverMutation({
 /** What a write answers: how many items it got through, the checkpoint now, and the counts. */
 const written = v.object({ done: v.number(), at: importCheckpoint, imported: importedCounts });
 
+/**
+ * The scan cursor counts matched files inspected for markers, including empty responses.
+ * A batch reads and patches at most 32 files plus the import plan, inside the call budget.
+ */
+export const writeSegments = serverMutation({
+  args: {
+    lease,
+    at: importCheckpoint,
+    items: v.array(v.object({ ...matchedFile, segments: v.array(mediaSegment) })),
+  },
+  returns: leaseAnswer(written),
+  handler: (ctx, { lease: leased, at, items }) =>
+    withImport(ctx, leased, async ({ row, started }) => {
+      if (!sameCheckpoint(row.checkpoint, at)) {
+        return held({ done: 0, at: row.checkpoint, imported: row.imported });
+      }
+
+      if (at.phase !== "scanning") throw new Error(`Segments were sent at ${at.phase}`);
+
+      checkCount(items.length, IMPORT_BOUNDS.segmentFiles, "files");
+      await inOrder(items, async (item) => {
+        if (item.segments.length === 0) return;
+        checkCount(item.segments.length, MAX_SEGMENTS, "segments");
+
+        if (item.segments.some((segment) => segment.source !== started.source)) {
+          fail("invalid_args", "Markers must come from the import source");
+        }
+
+        const file = await ctx.db.get(item.fileId);
+
+        if (
+          file === null ||
+          file.missing ||
+          file.path !== item.path ||
+          file.mtimeMs !== item.mtimeMs ||
+          file.sizeBytes !== item.sizeBytes ||
+          file.probe.durationMs !== item.durationMs
+        )
+          return;
+
+        const updated = await writeImportedSegments(ctx.db, file, item.segments);
+
+        if (updated.segmentVersion !== file.segmentVersion)
+          await queueSegmentAnalysis(ctx, updated);
+      });
+
+      const last = items.at(-1);
+
+      if (last === undefined) return fail("invalid_args", "A marker batch needs a file");
+
+      const next = { ...at, cursor: at.cursor + items.length, afterFileId: last.fileId };
+      await patchImportPlan(ctx.db, row._id, { checkpoint: next });
+
+      return held({ done: items.length, at: next, imported: row.imported });
+    }),
+});
+
 const watchItem = v.object({
   userId: v.id("users"),
   titleId: v.id("titles"),
@@ -856,6 +927,7 @@ const importProgress = async (
       fileId: file?._id ?? null,
       positionMs: item.positionMs,
       durationMs: file?.probe.durationMs ?? existing?.durationMs ?? 0,
+      watchedAtMs: file?.watchedAtMs,
       watched: item.watched,
       playedAt: item.lastPlayedAt ?? existing?.lastPlayedAt ?? 0,
       origin: null,

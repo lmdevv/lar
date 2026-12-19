@@ -29,6 +29,10 @@ const SETTINGS: Settings = {
     audioLanguage: null,
     subtitleStyle: { size: "large", color: "yellow", backdrop: "box" },
     autoplay: true,
+    skipIntros: true,
+    skipRecaps: false,
+    skipCredits: true,
+    skipCommercials: false,
     explicitFilter: false,
     crossfade: 4,
     gapless: true,
@@ -164,7 +168,9 @@ describe("PlaybackSection", () => {
       "Standard",
       "37%",
     ]);
-    expect(html.match(/role="switch"[^>]*aria-checked="true"/gu)?.length).toBe(2);
+    expect(html.match(/role="switch"[^>]*aria-checked="true"/gu)?.length).toBe(4);
+    expect(html).toContain("except season premieres");
+    expect(html).toContain("last 48 hours");
   });
 
   it("leaves out device settings for a session on no device", () => {

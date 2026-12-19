@@ -33,7 +33,8 @@ import type { ComponentProps, ReactElement, ReactNode, Ref } from "react";
 
 import { sleepTimerButtonLabel } from "./sleep-timer-menu";
 
-function GlassButton({
+/** A circular action over the video on phones. */
+export function GlassButton({
   className,
   ...props
 }: ComponentProps<"button"> & { readonly "aria-label": string }) {
@@ -41,7 +42,7 @@ function GlassButton({
     <button
       type="button"
       className={cn(
-        "flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-pill bg-text/18 text-text [&_svg]:size-4.5",
+        "flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-pill bg-text/18 text-text aria-expanded:bg-text/30 [&_svg]:size-4.5",
         className,
       )}
       {...props}
@@ -183,7 +184,7 @@ export function TrackPill({
 
 type ScrubDetails = Pick<
   ComponentProps<typeof Scrubber>,
-  "describe" | "chapters" | "preview" | "onPreviewStart"
+  "describe" | "chapters" | "segments" | "preview" | "onPreviewStart"
 >;
 
 /** The time played, the scrubber, and the time left: what follows the position. */
@@ -289,6 +290,7 @@ export function PhoneControls({
   onRoom,
   castMenu,
   sleepTimer,
+  segmentEditor,
   bottomBarRef,
 }: {
   readonly title: string;
@@ -299,6 +301,7 @@ export function PhoneControls({
   readonly brightness: number;
   readonly volume: number | null;
   readonly tracks: ReactNode;
+  readonly segmentEditor?: ReactNode;
   readonly onClose: () => void;
   readonly onPlayPause: () => void;
   readonly onSkip: (seconds: number) => void;
@@ -333,19 +336,24 @@ export function PhoneControls({
 }) {
   return (
     <div className="on-media absolute inset-0 bg-linear-to-b from-dark-bg/55 via-dark-bg/25 via-35% to-dark-bg/75 font-sans">
-      <div className="absolute inset-x-0 top-0 flex items-center justify-between px-14 pt-5">
-        <GlassButton aria-label="Close player" onClick={onClose} className="[&_svg]:size-4">
+      <div className="absolute inset-x-0 top-0 grid grid-cols-[1fr_minmax(0,max-content)_1fr] items-center gap-3 px-4 pt-5 landscape:px-14">
+        <GlassButton
+          aria-label="Close player"
+          onClick={onClose}
+          className="justify-self-start [&_svg]:size-4"
+        >
           <XIcon strokeWidth={2.25} aria-hidden />
         </GlassButton>
-        <p className="pointer-events-none absolute inset-x-0 top-7 text-center text-body/5 font-semibold text-text">
+        <p className="pointer-events-none truncate text-center text-body/5 font-semibold text-text">
           {title}
         </p>
-        <div className="relative flex gap-2.5">
+        <div className="relative flex gap-2.5 justify-self-end">
           {onRoom === undefined ? null : (
             <GlassButton aria-label="Watch together" onClick={onRoom} className="relative">
               <UsersIcon strokeWidth={1.75} aria-hidden />
             </GlassButton>
           )}
+          {segmentEditor}
           {sleepTimer?.menu(
             <GlassButton
               aria-label={sleepTimerButtonLabel(sleepTimer.timeLeft)}

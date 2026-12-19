@@ -35,6 +35,10 @@ const ADR_0019 = {
     "audioLanguage",
     "subtitleStyle",
     "autoplay",
+    "skipIntros",
+    "skipRecaps",
+    "skipCredits",
+    "skipCommercials",
     "explicitFilter",
     "crossfade",
     "gapless",
@@ -47,6 +51,10 @@ const SAMPLES = {
   audioLanguage: { audioLanguage: "ja" },
   subtitleStyle: { subtitleStyle: { size: "large", color: "yellow", backdrop: "box" } },
   autoplay: { autoplay: false },
+  skipIntros: { skipIntros: true },
+  skipRecaps: { skipRecaps: true },
+  skipCredits: { skipCredits: true },
+  skipCommercials: { skipCommercials: true },
   explicitFilter: { explicitFilter: true },
   crossfade: { crossfade: 6 },
   gapless: { gapless: false },
@@ -123,6 +131,15 @@ const untypedRefs = {
 const listed = listings();
 
 describe("the settings table", () => {
+  it("leaves automatic skips off until each viewer chooses them", () => {
+    expect(userSettingDefaults).toMatchObject({
+      skipIntros: false,
+      skipRecaps: false,
+      skipCredits: false,
+      skipCommercials: false,
+    });
+  });
+
   it("marks every setting in ADR 0019 with its scope, once", () => {
     expect(scoped("user")).toEqual(ADR_0019.user);
     expect(scoped("device")).toEqual(ADR_0019.device);

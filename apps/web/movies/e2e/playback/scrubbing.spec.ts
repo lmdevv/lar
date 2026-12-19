@@ -46,7 +46,7 @@ const MOVIE = "Harbour Lights";
 const SECONDS = 100;
 
 const CHAPTERS = [
-  { start: 0, title: "Arrival" },
+  { start: 0, title: "Intro" },
   { start: 40, title: "Storm" },
   { start: 70, title: "Dawn" },
   { start: 80, title: "Departure" },
@@ -152,6 +152,73 @@ const thumbnailStyle = (target: Page) =>
       };
     });
 
+test("Skip intro and Undo seek the paused video by keyboard and by button", async () => {
+  await openPaused(page);
+  const skip = page.getByRole("button", { name: "Skip intro" });
+  const undo = page.getByRole("button", { name: "Undo" });
+
+  const hint = page.locator('[data-slot="key-hint"] [data-slot="keys"]');
+
+  await expect(page.locator('[data-slot="scrubber-segment"]')).toBeVisible();
+  await expect(skip).toBeVisible();
+  await expect(skip).toHaveText("Skip intro");
+  await expect(hint).toBeHidden();
+  await skip.hover();
+  await expect(hint).toHaveText("S");
+  await revealControls(page);
+  await expect(hint).toBeHidden();
+
+  const sleep = page.getByRole("button", { name: "Sleep timer" });
+  const menu = page.getByRole("menu", { name: "Sleep timer" });
+
+  await expect(sleep).toHaveAttribute("aria-keyshortcuts", "Shift+S");
+  await page.keyboard.press("Shift+s");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Shift+s");
+  await expect(menu).toBeHidden();
+  await page.getByRole("slider", { name: "Seek" }).focus();
+  await page.keyboard.press("s");
+  await expectPositionNear(page, 40, 1);
+  await expect(undo).toBeVisible();
+  await expect(sleep).toHaveAttribute("aria-keyshortcuts", "S");
+  await expect(menu).toBeHidden();
+  await page.keyboard.press("u");
+  await expectPositionNear(page, 1, 2);
+
+  await skip.click();
+  await expectPositionNear(page, 40, 1);
+  await expect(undo).toHaveText("Undo");
+  await undo.hover();
+  await expect(hint).toHaveText("U");
+  await undo.click();
+  await expectPositionNear(page, 1, 2);
+  await skip.click();
+  await expect(undo).toBeVisible();
+  await expect(undo).toBeHidden({ timeout: 7_000 });
+  await page.keyboard.press("u");
+  await expectPositionNear(page, 40, 1);
+});
+
+test("phone taps skip and undo without showing keyboard hints", async ({ browser }) => {
+  const phone = await signedInPage(browser, owner.person, devices["iPhone 13 landscape"]);
+
+  try {
+    await openPaused(phone);
+    const skip = phone.getByRole("button", { name: "Skip intro" });
+    const undo = phone.getByRole("button", { name: "Undo" });
+
+    await expect(skip).toHaveText("Skip intro");
+    await skip.tap();
+    await expectPositionNear(phone, 40, 1);
+    await expect(undo).toHaveText("Undo");
+    await expect(phone.locator('[data-slot="key-hint"]')).toBeHidden();
+    await undo.tap();
+    await expectPositionNear(phone, 1, 2);
+  } finally {
+    await phone.context().close();
+  }
+});
+
 test("hovering the scrubber shows the frame, chapter, and time under the pointer", async () => {
   await openPaused(page);
   await expect(page.locator('[data-slot="scrubber-chapter-mark"]')).toHaveCount(
@@ -185,7 +252,7 @@ test("hovering the scrubber shows the frame, chapter, and time under the pointer
   await capture(page, "scrub-thumbnail");
 
   await hoverScrubber(page, 0.1);
-  await expect(hover.locator('[data-slot="scrubber-chapter"]')).toHaveText("Arrival");
+  await expect(hover.locator('[data-slot="scrubber-chapter"]')).toHaveText("Intro");
 });
 
 test("the Chapters menu lists each chapter with its frame and plays from its start", async () => {
@@ -231,7 +298,7 @@ for (const [name, options] of [
       await expect(menu.locator('button[aria-current="true"]')).toBeInViewport({
         ratio: 0.95,
       });
-      await menu.getByRole("button", { name: /Arrival/u }).click();
+      await menu.getByRole("button", { name: /Intro/u }).click();
       await expectPositionNear(target, 0, 2);
       await expect(menu).toBeHidden();
     } finally {

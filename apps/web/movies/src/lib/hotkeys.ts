@@ -46,6 +46,11 @@ export const HOTKEYS = defineAppHotkeys({
   "player.volume-up": { hotkey: "ArrowUp", meta: { name: "Volume up", group: PLAYER } },
   "player.volume-down": { hotkey: "ArrowDown", meta: { name: "Volume down", group: PLAYER } },
   "player.fullscreen": { hotkey: "F", meta: { name: "Full screen", group: PLAYER } },
+  "player.skip-or-sleep": {
+    hotkey: "S",
+    meta: { name: "Skip segment or open sleep timer", group: PLAYER },
+  },
+  "player.undo-skip": { hotkey: "U", meta: { name: "Undo skip", group: PLAYER } },
   "player.mute": { hotkey: "M", meta: { name: "Mute", group: PLAYER } },
   "player.subtitles": { hotkey: "C", meta: { name: "Subtitles", group: PLAYER } },
   "player.subtitles-earlier": {
@@ -53,7 +58,7 @@ export const HOTKEYS = defineAppHotkeys({
     meta: { name: "Subtitles earlier", group: PLAYER },
   },
   "player.subtitles-later": { hotkey: "H", meta: { name: "Subtitles later", group: PLAYER } },
-  "player.sleep-timer": { hotkey: "S", meta: { name: "Sleep timer", group: PLAYER } },
+  "player.sleep-timer": { hotkey: "Shift+S", meta: { name: "Sleep timer", group: PLAYER } },
   "player.picture-in-picture": {
     hotkey: "P",
     meta: { name: "Picture in picture", group: PLAYER },

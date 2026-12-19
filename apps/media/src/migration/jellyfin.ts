@@ -8,9 +8,11 @@
  * `Authorization: MediaBrowser ... Token="..."`, which Jellyfin accepts on every supported version;
  * the legacy `X-Emby-Token` header is off by default on current servers.
  */
+import { resolveSegments } from "@lar-media/contracts/segments";
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import { DateTime, Effect, Option, Redacted, Schema } from "effect";
 
+import { marker } from "./markers.ts";
 import { allPages, makeSourceHttp, type SourceHttp } from "./source-http.ts";
 import type {
   MigrationSourcePlugin,
@@ -90,6 +92,8 @@ const Item = Schema.Struct({
   name: optional(Schema.String),
   type: Schema.String,
   path: optional(Schema.String),
+  runTimeTicks: Schema.optionalKey(Schema.Unknown),
+  mediaSourceCount: Schema.optionalKey(Schema.Unknown),
   providerIds: optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
   seriesId: optional(Schema.String),
   parentIndexNumber: optional(Schema.Int),
@@ -105,6 +109,19 @@ const Item = Schema.Struct({
 });
 
 type Item = typeof Item.Type;
+
+const positiveTicks = Schema.is(Schema.Int.check(Schema.isGreaterThan(0)));
+
+const SegmentPage = Schema.Struct({ items: Schema.Array(Schema.Unknown) });
+
+const isSegment = Schema.is(
+  Schema.Struct({
+    itemId: Schema.optionalKey(Schema.String),
+    type: Schema.String,
+    startTicks: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    endTicks: Schema.Int,
+  }),
+);
 
 const ItemPage = Schema.Struct({
   items: Schema.Array(Item),
@@ -366,6 +383,8 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
 
   const videoLibraries = libraries.filter((library) => library.kind !== "other");
 
+  const supportsSegments = isVersionAtLeast(info.version, "10.10.0");
+
   const items = yield* Effect.cached(
     Effect.forEach(videoLibraries, (library) =>
       itemPages(http, "items", {
@@ -382,27 +401,58 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
             const kind = kindOf(item.type);
             const path = text(item.path);
 
-            return kind === null
-              ? []
-              : [
-                  {
-                    itemId: item.id,
-                    kind,
-                    name: text(item.name) ?? item.id,
-                    libraryId: library.libraryId,
-                    paths: path === null ? [] : [path],
-                    ids: providerIds(item.providerIds),
-                    seriesId: text(item.seriesId),
-                    seasonNumber: kind === "episode" ? (item.parentIndexNumber ?? null) : null,
-                    episodeNumber: kind === "episode" ? (item.indexNumber ?? null) : null,
-                    overrides: overridesOf(item),
-                  },
-                ];
+            if (kind === null) return [];
+
+            const video: SourceItem = {
+              itemId: item.id,
+              kind,
+              name: text(item.name) ?? item.id,
+              libraryId: library.libraryId,
+              paths: path === null ? [] : [path],
+              ids: providerIds(item.providerIds),
+              seriesId: text(item.seriesId),
+              seasonNumber: kind === "episode" ? (item.parentIndexNumber ?? null) : null,
+              episodeNumber: kind === "episode" ? (item.indexNumber ?? null) : null,
+              overrides: overridesOf(item),
+            };
+
+            return supportsSegments &&
+              (item.mediaSourceCount === undefined || item.mediaSourceCount === 1) &&
+              positiveTicks(item.runTimeTicks)
+              ? [{ ...video, durationMs: Math.round(item.runTimeTicks / TICKS_PER_MS) }]
+              : [video];
           }),
         ),
       ),
     ).pipe(Effect.map((perLibrary) => perLibrary.flat())),
   );
+
+  const segments: SourceSession["segments"] = (targets) =>
+    Effect.forEach(
+      targets.filter(({ itemId }) => /^[a-z0-9-]+$/iu.test(itemId)),
+      ({ itemId, file }) =>
+        http.get("segments", `/MediaSegments/${encodeURIComponent(itemId)}`, {}, SegmentPage).pipe(
+          Effect.map((page) => {
+            const found = page.items.flatMap((segment) =>
+              isSegment(segment) &&
+              (segment.itemId === undefined || folderKey(segment.itemId) === folderKey(itemId))
+                ? marker(
+                    "jellyfin",
+                    segment.type,
+                    Math.round(segment.startTicks / TICKS_PER_MS),
+                    Math.round(segment.endTicks / TICKS_PER_MS),
+                    file.durationMs,
+                  )
+                : [],
+            );
+
+            return resolveSegments(found, file.durationMs);
+          }),
+          Effect.orElseSucceed(() => []),
+          Effect.map((found) => [itemId, found] as const),
+        ),
+      { concurrency: 4 },
+    ).pipe(Effect.map((entries) => new Map(entries)));
 
   const userStates = (user: SourceUser) =>
     Effect.forEach(["IsPlayed", "IsResumable", "IsFavorite"], (filter) =>
@@ -466,6 +516,7 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
     libraries,
     items,
     userStates,
+    segments,
     collections,
   };
 

@@ -24,6 +24,8 @@ import {
 import type { Work } from "./budget";
 import { nothingMoved } from "./totals";
 import type { Moved } from "./totals";
+import { queueSegmentAnalysis } from "./segmentState";
+import { withChapterSegments } from "./segmentStorage";
 import { forgetTrickplay, queueTrickplay } from "./trickplayState";
 import type {
   reprobedFile,
@@ -574,16 +576,16 @@ export const fileAt = (
 /**
  * Every database operation, a `get`, query, insert, patch, or delete, is charged one index range
  * and every insert, patch, or delete one write: an upper bound, since Convex counts at most that.
- * Besides the genre rows, a file costs at most 46 operations and 23 writes: the file, the title it
+ * Besides the genre rows, a file costs at most 52 operations and 25 writes: the file, the title it
  * plays now, and the title its key names, read to price it (3); the same read again to write it
  * (3); the title written (1); a season and an episode looked up, written, and the season's and
  * the title's episode counts moved (8); the file written (1); the present-file counts of an old and a new title and episode
- * (8); its thumbnail job read, canceled, queued again, and recorded (16, with 2 to spare); and the
+ * (8); its thumbnail job read, canceled, queued again, and recorded (16, with 2 to spare), its analysis job enqueued (6, 2), and the
  * library's unmatched-title and missing-file totals, one shard each read and written (4, 2).
  * Each genre row the title has is deleted or patched, and each it gains inserted: one operation
  * and one write each, plus the one query that lists them.
  */
-const UPSERT_COST = work(46, 23);
+const UPSERT_COST = work(52, 25);
 
 /** The worst case of `upsertScannedItem` for `item`, after reading what prices it (counted). */
 export const upsertCost = async (
@@ -688,11 +690,21 @@ export const upsertScannedItem = async (
 
   if (existingFile === null) {
     const now = Date.now();
-    const row = { libraryId, path: item.file.path, ...fields, addedAt: now };
+
+    const row = withChapterSegments(null, {
+      libraryId,
+      path: item.file.path,
+      ...fields,
+      addedAt: now,
+    });
+
     const fileId = await insertMediaFile(db, row);
 
     await adjustPresent(db, title.row._id, episodeId, 1);
-    await queueTrickplay(ctx, { ...row, _id: fileId, _creationTime: now }, false);
+    const inserted = { ...row, _id: fileId, _creationTime: now };
+
+    await queueTrickplay(ctx, inserted, false);
+    await queueSegmentAnalysis(ctx, inserted);
 
     return { row: { ...landed, fileId }, moved: { ...found, files: 1 } };
   }
@@ -704,11 +716,12 @@ export const upsertScannedItem = async (
     ...present
   } = existingFile;
 
-  const stillThere = changesAny(existingFile, { ...fields, missingSince: undefined })
-    ? await replaceMediaFile(db, existingFile, { ...present, ...fields })
-    : existingFile;
+  const next = withChapterSegments(existingFile, { ...present, ...fields });
+  const changed = changesAny(existingFile, { ...next, missingSince: undefined });
+  const stillThere = changed ? await replaceMediaFile(db, existingFile, next) : existingFile;
 
   await queueTrickplay(ctx, stillThere, false);
+  await queueSegmentAnalysis(ctx, stillThere);
 
   const moved = existingFile.titleId !== title.row._id || existingFile.episodeId !== episodeId;
 
@@ -774,15 +787,15 @@ export const upsertExtra = async (
   return true;
 };
 
-/** The worst case of `refreshProbe`: the file looked up and written. */
-export const REFRESH_COST = work(4, 2);
+/** The worst case of `refreshProbe`: the file looked up and written, analysis enqueued. */
+export const REFRESH_COST = work(10, 4);
 
 /** What `refreshProbe` did with a probe read again. */
 export type Refreshed = "written" | "unfit" | "skipped";
 
 /**
  * Writes the probe a scan read again of a file it found unchanged, the reader revision that read
- * it, and the HDR flag that probe decides, and nothing else: the file keeps its title, episode,
+ * it, the HDR flag and chapter segments that probe decides. The file keeps its title, episode,
  * version name, added date, subtitles, scrub thumbnails, and the history pointing at its title.
  * Room for a larger probe comes out of the probe alone (`patchMediaFileProbe`); a probe that
  * cannot fit without its video tracks is not written (`unfit`), so the file keeps its old probe
@@ -790,11 +803,11 @@ export type Refreshed = "written" | "unfit" | "skipped";
  * modification time) is left for the scan that reads it as changed (`skipped`).
  */
 export const refreshProbe = async (
-  db: Db,
+  ctx: JobCtx,
   libraryId: Id<"libraries">,
   file: Infer<typeof reprobedFile>,
 ): Promise<Refreshed> => {
-  const stored = await fileAt(db, libraryId, file.path);
+  const stored = await fileAt(ctx.db, libraryId, file.path);
 
   if (
     stored === null ||
@@ -805,9 +818,15 @@ export const refreshProbe = async (
     return "skipped";
   }
 
-  return (await patchMediaFileProbe(db, stored, file.probe, file.probeRevision))
-    ? "written"
-    : "unfit";
+  const { _id, _creationTime, ...fields } = stored;
+  const next = withChapterSegments(stored, { ...fields, probe: file.probe });
+  const fitted = await patchMediaFileProbe(ctx.db, stored, next, file.probeRevision);
+
+  if (fitted === null) return "unfit";
+
+  await queueSegmentAnalysis(ctx, fitted);
+
+  return "written";
 };
 
 /**

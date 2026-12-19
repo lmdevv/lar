@@ -8,6 +8,7 @@ import * as MediaConfig from "../media-config.ts";
 import type * as MediaTools from "../media/media-tools.ts";
 import type * as FileResolver from "../playback/file-resolver.ts";
 import { resolveInsideRoots } from "../playback/file-resolver.ts";
+import { pruneFingerprints } from "../segments/cache.ts";
 import { build, count, generateFailure, onDisk } from "../trickplay/trickplay-job.ts";
 import * as TrickplayStore from "../trickplay/trickplay-store.ts";
 import * as CoreJobs from "./core-jobs.ts";
@@ -94,11 +95,15 @@ export const handlers = Effect.gen(function* () {
 
 const FIRST_SWEEP_AFTER = Duration.minutes(1);
 
-/** Deletes thumbnails no file of the core still uses, every reconcile interval. */
+/** Deletes thumbnails and fingerprints no file of the core still uses, every reconcile interval. */
 export const sweepLayer: Layer.Layer<
   never,
   never,
-  CoreSession.Service | MediaConfig.Service | TrickplayStore.Service
+  | CoreSession.Service
+  | MediaConfig.Service
+  | TrickplayStore.Service
+  | FileSystem.FileSystem
+  | Path.Path
 > = Layer.effectDiscard(
   Effect.gen(function* () {
     const session = yield* CoreSession.Service;
@@ -119,7 +124,12 @@ export const sweepLayer: Layer.Layer<
       Effect.catch((error) => Effect.logWarning("CoreTrickplay.sweep_skipped", error)),
     );
 
+    const fingerprints = pruneFingerprints((entries) =>
+      session.call(serverFunctions.liveFingerprints, { entries }),
+    ).pipe(Effect.catch((error) => Effect.logWarning("CoreSegments.sweep_skipped", error)));
+
     yield* sweep.pipe(
+      Effect.andThen(fingerprints),
       Effect.delay(FIRST_SWEEP_AFTER),
       Effect.repeat(Schedule.spaced(config.reconcileInterval)),
       Effect.forkScoped,

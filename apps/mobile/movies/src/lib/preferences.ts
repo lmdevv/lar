@@ -1,5 +1,6 @@
+import type { SkipSettings } from "@lar-media/contracts/segments";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Struct } from "effect";
 
 import { LANGUAGES, languageName } from "./languages";
 import { QUALITY_OPTIONS as PLAYER_QUALITY_OPTIONS } from "./player/quality";
@@ -28,7 +29,7 @@ const SubtitleStyle = Schema.Struct({
 
 const LanguageCode = Schema.String.check(Schema.isPattern(/^[a-z]{2}$/u));
 
-/** The playback preferences. The person's settings on the server hold the `SyncedPreferences`. */
+/** Playback preferences the phone keeps even before a person signs in. */
 export interface PlaybackPreferences {
   readonly quality: StreamingQuality;
   readonly mobileData: MobileData;
@@ -89,26 +90,33 @@ export const parsePreferences = (stored: string | null): PlaybackPreferences => 
 export const serializePreferences = (preferences: PlaybackPreferences): string =>
   JSON.stringify(preferences);
 
-/** The preferences the person's settings on the server hold, which follow them to every device. */
-export type SyncedPreferences = Pick<
-  PlaybackPreferences,
-  "quality" | "audioLanguage" | "subtitleLanguage" | "subtitleStyle" | "autoplayNext"
->;
+/** A skip is always opt-in, including while the person's settings are loading. */
+export const SKIPS_OFF: Required<SkipSettings> = {
+  skipIntros: false,
+  skipRecaps: false,
+  skipCredits: false,
+  skipCommercials: false,
+};
 
 const dropInvalid = <S extends Schema.Top>(schema: S) =>
   Schema.optionalKey(schema.pipe(Schema.catchDecoding(() => Effect.succeedNone)));
 
-const StoredSynced = Schema.fromJsonString(
-  Schema.Struct({
-    quality: dropInvalid(StreamingQuality),
-    audioLanguage: dropInvalid(Schema.NullOr(LanguageCode)),
-    subtitleLanguage: dropInvalid(Schema.NullOr(LanguageCode)),
-    subtitleStyle: dropInvalid(SubtitleStyle),
-    autoplayNext: dropInvalid(Schema.Boolean),
-  }),
-);
+const Synced = Schema.Struct({
+  quality: dropInvalid(StreamingQuality),
+  audioLanguage: dropInvalid(Schema.NullOr(LanguageCode)),
+  subtitleLanguage: dropInvalid(Schema.NullOr(LanguageCode)),
+  subtitleStyle: dropInvalid(SubtitleStyle),
+  autoplayNext: dropInvalid(Schema.Boolean),
+  skipIntros: dropInvalid(Schema.Boolean),
+  skipRecaps: dropInvalid(Schema.Boolean),
+  skipCredits: dropInvalid(Schema.Boolean),
+  skipCommercials: dropInvalid(Schema.Boolean),
+});
 
-const decodeSynced = Schema.decodeUnknownOption(StoredSynced);
+/** The preferences the person's settings on the server hold. */
+export type SyncedPreferences = Required<typeof Synced.Type>;
+
+const decodeSynced = Schema.decodeUnknownOption(Schema.fromJsonString(Synced));
 
 /**
  * The synced preferences stored as `stored`, from `serializeSynced`: only those known, so an
@@ -124,21 +132,9 @@ export const serializeSynced = (synced: Partial<SyncedPreferences>): string =>
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** The synced preferences `change` names, leaving out the ones only this phone keeps. */
-export const pickSynced = (change: Partial<PlaybackPreferences>): Partial<SyncedPreferences> => {
-  const synced: Partial<Mutable<SyncedPreferences>> = {};
-
-  if (change.quality !== undefined) synced.quality = change.quality;
-
-  if (change.audioLanguage !== undefined) synced.audioLanguage = change.audioLanguage;
-
-  if (change.subtitleLanguage !== undefined) synced.subtitleLanguage = change.subtitleLanguage;
-
-  if (change.subtitleStyle !== undefined) synced.subtitleStyle = change.subtitleStyle;
-
-  if (change.autoplayNext !== undefined) synced.autoplayNext = change.autoplayNext;
-
-  return synced;
-};
+export const pickSynced = (
+  change: Partial<PlaybackPreferences> & SkipSettings,
+): Partial<SyncedPreferences> => Struct.pick(change, Struct.keys(Synced.fields));
 
 /** The person's settings, as `core.settings.get` answers. */
 export type CoreSettings = Awaited<ReturnType<PlatformSdk["core"]["settings"]["get"]>>;
@@ -182,6 +178,7 @@ export const syncedOf = (settings: CoreSettings): Partial<SyncedPreferences> => 
     subtitleLanguage: settings.user.subtitleLanguage,
     subtitleStyle: settings.user.subtitleStyle,
     autoplayNext: settings.user.autoplay,
+    ...Struct.pick(settings.user, Struct.keys(SKIPS_OFF)),
   };
 
   if (settings.device !== null) synced.quality = qualityOfStream(settings.device.streamQuality);
@@ -197,19 +194,12 @@ export const settingsChangeOf = (
   synced: Partial<SyncedPreferences>,
   onDevice: boolean,
 ): SettingsChange | null => {
-  const change: Mutable<SettingsChange> = {};
+  const { autoplayNext, quality, ...unchanged } = synced;
+  const change: Mutable<SettingsChange> = unchanged;
 
-  if (synced.audioLanguage !== undefined) change.audioLanguage = synced.audioLanguage;
+  if (autoplayNext !== undefined) change.autoplay = autoplayNext;
 
-  if (synced.subtitleLanguage !== undefined) change.subtitleLanguage = synced.subtitleLanguage;
-
-  if (synced.subtitleStyle !== undefined) change.subtitleStyle = synced.subtitleStyle;
-
-  if (synced.autoplayNext !== undefined) change.autoplay = synced.autoplayNext;
-
-  if (synced.quality !== undefined && onDevice) {
-    change.streamQuality = streamQualityOf(synced.quality);
-  }
+  if (quality !== undefined && onDevice) change.streamQuality = streamQualityOf(quality);
 
   return Object.keys(change).length === 0 ? null : change;
 };

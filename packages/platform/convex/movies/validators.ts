@@ -1,3 +1,4 @@
+import { ordinaryKinds, segmentSources } from "@lar-media/contracts/segments";
 import { v } from "convex/values";
 import type { Validator } from "convex/values";
 
@@ -167,6 +168,28 @@ const chapter = v.object({
   title: nullable(v.string()),
 });
 
+const segmentFields = {
+  startMs: v.number(),
+  endMs: v.number(),
+  confidence: v.number(),
+  source: v.union(...segmentSources.map((source) => v.literal(source))),
+};
+
+const ordinaryKind = v.union(...ordinaryKinds.map((kind) => v.literal(kind)));
+
+/** Only credits carry the decision about scenes that follow them. */
+export const mediaSegment = v.union(
+  v.object({ ...segmentFields, kind: ordinaryKind }),
+  v.object({ ...segmentFields, kind: v.literal("credits"), final: v.boolean() }),
+);
+
+/** A deleted interval that automatic results for this file must respect. */
+export const suppressedSegment = v.object({
+  startMs: v.number(),
+  endMs: v.number(),
+  kind: v.union(ordinaryKind, v.literal("credits")),
+});
+
 /** What ffprobe found in a file, as the scanner reads it. */
 export const probe = v.object({
   container: v.string(),
@@ -178,6 +201,7 @@ export const probe = v.object({
   audio: v.array(audioStream),
   subtitles: v.array(subtitleStream),
   chapters: v.array(chapter),
+  unsafeChapters: v.optional(v.boolean()),
 });
 
 /** Where a file's scrub thumbnails are and how they are laid out. */
@@ -419,6 +443,7 @@ export const importPhase = v.union(
  */
 export const importCheckpoint = v.object({
   phase: importPhase,
+  afterFileId: v.optional(v.id("mediaFiles")),
   unit: v.number(),
   cursor: v.number(),
 });

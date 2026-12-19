@@ -13,6 +13,7 @@ import {
   IMPORT_COLLECTIONS_MAX,
   IMPORT_ITEMS_MAX,
   IMPORT_MEMBERS_MAX,
+  IMPORT_SEGMENT_FILES_MAX,
   serverFunctions,
 } from "@lar-media/contracts/server-functions";
 import type { Lease } from "@lar-media/contracts/server-functions";
@@ -28,6 +29,7 @@ import * as MediaConfig from "../media-config.ts";
 import { coreReads, scannableFolders } from "./core-imports.ts";
 import { openCredentials } from "./credentials.ts";
 import { computePlan, credentialsBinding, sourceFailure } from "./migrations.ts";
+import { remainingSegmentTargets } from "./planner.ts";
 import type { MigrationPlan, ResolvedUser } from "./planner.ts";
 import type { SourceError } from "./source-plugin.ts";
 import { openSource } from "./sources.ts";
@@ -185,7 +187,7 @@ const runImport = Effect.fn("CoreImports.run")(function* (
     imported = moved.imported;
   }
 
-  if (at.phase === "scanning") {
+  if (at.phase === "scanning" && at.cursor === 0) {
     yield* report({ done: 0, total: null, message: PHASE_MESSAGES.scanning });
 
     const pending = call(core.call(serverFunctions.importScansPending, { lease }));
@@ -193,18 +195,6 @@ const runImport = Effect.fn("CoreImports.run")(function* (
     yield* Effect.gen(function* () {
       while ((yield* pending).pending > 0) yield* Effect.sleep(SCAN_POLL);
     }).pipe(Effect.timeoutOption(SCAN_WAIT));
-
-    const moved = yield* call(
-      core.call(serverFunctions.importAdvance, {
-        lease,
-        at,
-        to: WATCH_START,
-        unmatched: imported.unmatched,
-      }),
-    );
-
-    at = moved.at;
-    imported = moved.imported;
   }
 
   const users: ReadonlyArray<ResolvedUser<UserId>> = state.plan.users.map((user) => ({
@@ -225,6 +215,42 @@ const runImport = Effect.fn("CoreImports.run")(function* (
     withLocalProgress: false,
     addable: (folder) => scannable.has(folder),
   }).pipe(Effect.mapError(planFailure(state.source)));
+
+  // Inspect each matched file once, independently of the users with watch history. Commit the
+  // scan cursor with each batch so a retry can resume before applying positions to those files.
+  const targets = remainingSegmentTargets(plan.segmentTargets, at.afterFileId);
+  const scanned = at.cursor;
+
+  while (at.phase === "scanning" && at.cursor - scanned < targets.length) {
+    const offset = at.cursor - scanned;
+
+    yield* report({
+      done: at.cursor,
+      total: scanned + targets.length,
+      message: "Importing skip markers",
+    });
+
+    const batch = targets.slice(offset, offset + IMPORT_SEGMENT_FILES_MAX);
+    // Give a stalled batch one normal source request deadline. The rest of the import already
+    // has everything it needs, even if the source disconnects during these optional reads.
+    const markers = yield* session.segments(batch).pipe(Effect.timeoutOption(Duration.seconds(30)));
+
+    if (Option.isNone(markers)) break;
+
+    const items = batch.map(({ itemId, file }) => ({
+      fileId: file.fileId,
+      path: file.path,
+      mtimeMs: file.mtimeMs,
+      sizeBytes: file.sizeBytes,
+      durationMs: file.durationMs,
+      segments: markers.value.get(itemId) ?? [],
+    }));
+
+    const wrote = yield* call(core.call(serverFunctions.importSegments, { lease, at, items }));
+
+    at = wrote.at;
+    imported = wrote.imported;
+  }
 
   const unmatched = plan.summary.itemsUnmatched + plan.summary.itemsAwaitingScan;
   const watch = watchItemsOf(plan);

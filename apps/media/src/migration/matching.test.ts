@@ -1,5 +1,6 @@
 import { EpisodeId, LibraryId, MediaFileId, TitleId } from "@lar-media/contracts/ids";
 import type { CatalogFile } from "@lar-media/contracts/models/migration-service";
+import { Bytes, EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 import { assert, describe, it } from "@effect/vitest";
 
 import { indexCatalog, ItemMatch, matchItems } from "./matching.ts";
@@ -15,6 +16,9 @@ const movieFile = (
   ids: CatalogFile["externalIds"] = noIds,
   missing = false,
 ): CatalogFile => ({
+  sizeBytes: Bytes.make(1),
+  mtimeMs: EpochMillis.make(2),
+  durationMs: Milliseconds.make(1_800_000),
   fileId: MediaFileId.make(`file-${title}`),
   libraryId: LIBRARY,
   path,
@@ -34,6 +38,9 @@ const episodeFile = (
   path: string,
   ids: CatalogFile["externalIds"] = noIds,
 ): CatalogFile => ({
+  sizeBytes: Bytes.make(1),
+  mtimeMs: EpochMillis.make(2),
+  durationMs: Milliseconds.make(1_800_000),
   fileId: MediaFileId.make(`file-${show}-${String(season)}-${String(episode)}`),
   libraryId: LIBRARY,
   path,

@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import { router, useLocalSearchParams } from "expo-router";
 import { CircleAlert } from "lucide-react-native";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
 
 import { PlayerScreen } from "@/components/player/player-screen";
@@ -9,6 +9,7 @@ import { useSleepTimer } from "@/components/player/use-sleep-timer";
 import { useStillWatching } from "@/components/player/use-still-watching";
 import { Button } from "@/components/ui/button";
 import { CalmState } from "@/components/ui/calm-state";
+import type { EpisodeId } from "@/lib/catalog";
 import { parseWatchParams } from "@/lib/routes";
 
 /**
@@ -18,6 +19,7 @@ import { parseWatchParams } from "@/lib/routes";
 export default function Watch() {
   const params = Option.getOrNull(parseWatchParams(useLocalSearchParams()));
   const sleepTimer = useSleepTimer();
+  const [continued, setContinued] = useState<EpisodeId | null>(null);
   const shownTitle = params === null ? null : params.titleId;
 
   // Back to the title's page under the player, or in the player's place when it opened from
@@ -48,6 +50,8 @@ export default function Watch() {
     <PlayerScreen
       key={[params.playlistItem, titleId, episodeId, fileId, start, at, download].join("|")}
       params={params}
+      continued={continued === episodeId}
+      onContinue={setContinued}
       sleepTimer={sleepTimer}
       stillWatching={stillWatching}
     />

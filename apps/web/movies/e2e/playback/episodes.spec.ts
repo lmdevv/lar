@@ -674,3 +674,39 @@ test("another title started while the player tries another way plays, and the la
   expect(asked).toHaveLength(3);
   await viewer.context().close();
 });
+
+test("edit a segment in the player and review it on the season", async () => {
+  const [first] = episodes;
+
+  if (first === undefined) throw new Error("The show has no episodes");
+
+  const show = titleId(SHOW);
+
+  await page.goto(moviesPath(`/watch/${show}?episodeId=${first}&start=0`));
+  await expectPlayingPast(page, 0.5);
+  await page.getByTestId("player").press("Space");
+  await revealControls(page);
+  await page.getByRole("button", { name: "Edit segments" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Edit segments" });
+
+  await drawer.getByRole("button", { name: "Add segment" }).click();
+  await drawer.getByLabel("Start (seconds)").fill("3.251");
+  await drawer.getByLabel("End (seconds)").fill("4");
+  await expect(drawer.getByRole("button", { name: "Save segment" })).toBeDisabled();
+  await drawer.getByLabel("End (seconds)").fill("12");
+  await drawer.getByRole("button", { name: "Save segment" }).click();
+  await expect(drawer.getByText("0:03.251 – 0:12.000")).toBeVisible();
+  await drawer.getByRole("button", { name: "Edit", exact: true }).click();
+  await drawer.getByLabel("End (seconds)").fill("13");
+  await drawer.getByRole("button", { name: "Save segment" }).click();
+  await expect(drawer.getByText("0:03.251 – 0:13.000")).toBeVisible();
+
+  await page.goto(moviesPath(`/title/${show}`));
+  await page.getByRole("button", { name: "Review segments" }).click();
+
+  const audit = page.getByRole("dialog", { name: "Season 1 segments" });
+
+  await expect(audit.getByText("0:03.251 – 0:13.000", { exact: false })).toBeVisible();
+  await expect(audit.getByRole("link").first()).toHaveAttribute("href", /version=/u);
+});

@@ -1,3 +1,4 @@
+import { ordinaryKinds, segmentSources } from "@lar-media/contracts/segments";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Validator } from "convex/values";
@@ -190,6 +191,7 @@ const probe = v.object({
   audio: v.array(audioStream),
   subtitles: v.array(subtitleStream),
   chapters: v.array(chapter),
+  unsafeChapters: v.optional(v.boolean()),
 });
 
 const trickplayManifest = v.object({
@@ -213,6 +215,21 @@ const externalSubtitle = v.object({
   default: v.optional(v.boolean()),
 });
 
+const segmentTimes = { startMs: v.number(), endMs: v.number() };
+
+const skipKind = v.union(...ordinaryKinds.map((kind) => v.literal(kind)));
+
+const segmentFields = {
+  ...segmentTimes,
+  confidence: v.number(),
+  source: v.union(...segmentSources.map((source) => v.literal(source))),
+};
+
+const mediaSegment = v.union(
+  v.object({ ...segmentFields, kind: v.literal("credits"), final: v.boolean() }),
+  v.object({ ...segmentFields, kind: skipKind }),
+);
+
 /** A file on disk without its path: what a player needs to choose tracks and scrub. */
 const mediaFile = v.object({
   id: v.id("mediaFiles"),
@@ -222,6 +239,7 @@ const mediaFile = v.object({
   versionName: nullable(v.string()),
   sizeBytes: v.number(),
   probe,
+  segments: v.optional(v.array(mediaSegment)),
   externalSubtitles: v.array(externalSubtitle),
   hdr: v.boolean(),
   trickplay: nullable(trickplayManifest),
@@ -647,6 +665,25 @@ const video = v.object({
 });
 
 const playlistEntry = v.object({ itemId, video: nullable(video) });
+
+const manualSegment = v.union(
+  v.object({ ...segmentTimes, kind: skipKind }),
+  v.object({ ...segmentTimes, kind: v.literal("credits"), final: v.boolean() }),
+);
+
+const suppressedIntervals = v.array(
+  v.object({ ...segmentTimes, kind: v.union(skipKind, v.literal("credits")) }),
+);
+
+const segmentDetails = {
+  fileId: v.id("mediaFiles"),
+  revision: v.number(),
+  durationMs: v.number(),
+  canEdit: v.boolean(),
+  segments: v.array(mediaSegment),
+  suppressed: suppressedIntervals,
+  seed: v.boolean(),
+};
 
 /**
  * The movies commands (D62). Everything a person keeps (progress,
@@ -1078,6 +1115,7 @@ export const movies = [
       episodeId: nullable(v.id("episodes")),
       episode: nullable(episode),
       file: mediaFile,
+      recentPrevious: v.optional(v.boolean()),
       resumePositionMs: v.number(),
       /** This start's own playback id; its reports carry it with `startedAt`. */
       playbackId: v.string(),
@@ -1153,6 +1191,49 @@ export const movies = [
       ),
     },
     result: progressReceipt,
+  }),
+  query("movies.segments.canEdit", {
+    summary: "Check whether you can edit segments for a movie or show",
+    scope: "movies:read",
+    args: { titleId: v.id("titles") },
+    result: v.boolean(),
+  }),
+  query("movies.segments.get", {
+    summary: "Inspect one file's segments and revision, including suppressed intervals for editors",
+    scope: "movies:read",
+    args: { fileId: v.id("mediaFiles") },
+    result: v.object(segmentDetails),
+  }),
+  query("movies.segments.season", {
+    summary: "Audit segments by episode and file in a season you may edit",
+    scope: "movies:edit",
+    args: {
+      titleId: v.id("titles"),
+      seasonNumber: v.number(),
+      paginationOpts: paginationOptsValidator,
+    },
+    result: paginationResultValidator(
+      v.object({
+        episodeId: v.id("episodes"),
+        episodeNumber: v.number(),
+        name: v.string(),
+        files: v.array(v.object({ ...segmentDetails, versionName: nullable(v.string()) })),
+      }),
+    ),
+  }),
+  mutation("movies.segments.edit", {
+    summary:
+      "Replace a file's manual segments and suppressed intervals at the revision from get or season. Set seed to match a manual intro across the season",
+    does: "edits",
+    scope: "movies:edit",
+    args: {
+      fileId: v.id("mediaFiles"),
+      revision: v.number(),
+      segments: v.array(manualSegment),
+      suppressed: suppressedIntervals,
+      seed: v.optional(v.boolean()),
+    },
+    result: v.null(),
   }),
   mutation("movies.metadata.match", {
     summary: "Match a title to a TMDB entry, which rescans then keep",

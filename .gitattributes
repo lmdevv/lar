@@ -1,0 +1,7 @@
+# Command and Convex outputs. Review their declarations and generators first.
+apps/cli/skills/lar/references/*.md linguist-generated=true
+apps/cli/src/generated/*.ts linguist-generated=true
+packages/platform/commands/** linguist-generated=true
+packages/platform/convex/_generated/** linguist-generated=true
+packages/sdk/src/platform/generated/*.ts linguist-generated=true
+packages/tools/src/generated/*.ts linguist-generated=true

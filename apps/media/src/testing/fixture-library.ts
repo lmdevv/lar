@@ -361,3 +361,36 @@ export const vaapiUsable = (): Promise<boolean> =>
 
 /** Run the strict Ampere device checks, including rejection of AV1 encoding, on an RTX 3090. */
 export const testRtx3090 = process.env["LAR_RTX_3090"] === "1";
+
+/** Whether the selected FFmpeg can emit raw audio fingerprints. */
+export const chromaprintAvailable = async (): Promise<boolean> => {
+  if (!(await ffmpegAvailable())) return false;
+
+  const { stdout } = await run(ffmpegPath, ["-hide_banner", "-muxers"]);
+
+  return stdout.includes("chromaprint");
+};
+
+/** Three cuts share one opening song after different cold opens, without chapters or captions. */
+export const generateIntroSeason = async (root: string): Promise<void> => {
+  await Promise.all(
+    [1, 2, 3].map((number) =>
+      encode(
+        [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=navy:size=160x90:rate=2:duration=180",
+          "-f",
+          "lavfi",
+          "-i",
+          `aevalsrc=0.7*sin(2*PI*(280+137*sin(3*t))*t):s=24000:d=26,adelay=${String(number * 4000)}:all=1,apad=whole_dur=180`,
+          ...h264,
+          "-c:a",
+          "flac",
+        ],
+        join(root, "Seaside (2026)", "Season 01", `Seaside - S01E0${String(number)}.mkv`),
+      ),
+    ),
+  );
+};

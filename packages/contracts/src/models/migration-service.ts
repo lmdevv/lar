@@ -1,8 +1,10 @@
 import { Schema } from "effect";
 
 import { EpisodeId, LibraryId, MediaFileId, ProfileId, TitleId, UserId } from "../ids";
-import { EpochMillis, Milliseconds } from "../units";
+import { MAX_SEGMENTS } from "../segments";
+import { Bytes, EpochMillis, Milliseconds } from "../units";
 import { ExternalIds, LibraryKind, LibraryRoots, MetadataOverrides, TitleKind } from "./catalog";
+import { MediaSegment } from "./segments";
 import { ImportPhase, PathMapping, PlannedLibraryAccess } from "./migration";
 
 /**
@@ -41,11 +43,27 @@ export const PlannedLibrary = Schema.Struct({
 /** A source library as a migration plan imports it. */
 export interface PlannedLibrary extends Schema.Schema.Type<typeof PlannedLibrary> {}
 
+const matchedFile = {
+  fileId: MediaFileId,
+  path: Schema.String,
+  mtimeMs: EpochMillis,
+  sizeBytes: Bytes,
+  durationMs: Milliseconds,
+};
+
+/** A batch entry tied to the exact scan that matched the source file. */
+export const SegmentImport = Schema.Struct({
+  ...matchedFile,
+  segments: Schema.Array(MediaSegment).check(Schema.isMaxLength(MAX_SEGMENTS)),
+});
+
+/** Empty segments advance past a file for which the source supplied no usable markers. */
+export interface SegmentImport extends Schema.Schema.Type<typeof SegmentImport> {}
+
 /** A Lar Movies file with what matching needs: its title's provider IDs and episode numbers. */
 export const CatalogFile = Schema.Struct({
-  fileId: MediaFileId,
+  ...matchedFile,
   libraryId: LibraryId,
-  path: Schema.String,
   missing: Schema.Boolean,
   titleId: TitleId,
   kind: TitleKind,
@@ -124,6 +142,7 @@ export interface OverrideImport extends Schema.Schema.Type<typeof OverrideImport
  */
 export const ImportCheckpoint = Schema.Struct({
   phase: ImportPhase,
+  afterFileId: Schema.optionalKey(MediaFileId),
   unit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   cursor: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
