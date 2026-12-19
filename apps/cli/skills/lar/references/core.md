@@ -1179,7 +1179,7 @@ Show your settings: the ones that follow you to every device, and your own on th
 - Does: reads
 - Scope: signed-in
 - Arguments: none
-- Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; skipIntros: boolean; skipRecaps: boolean; skipCredits: boolean; skipCommercials: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
+- Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; skipIntros: boolean; skipRecaps: boolean; skipCommercials: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
 
 ## `core.settings.set`
 
@@ -1189,8 +1189,8 @@ Change some of your settings; each follows you or stays on this device, as the s
 - Kind: mutation
 - Does: edits
 - Scope: signed-in
-- Arguments: `{ subtitleLanguage?: string | null; audioLanguage?: string | null; subtitleStyle?: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay?: boolean; skipIntros?: boolean; skipRecaps?: boolean; skipCredits?: boolean; skipCommercials?: boolean; explicitFilter?: boolean; crossfade?: number; gapless?: boolean; streamQuality?: "auto" | "original" | "high" | "standard" | "low"; downloadQuality?: "standard" | "high"; volume?: number }`
-- Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; skipIntros: boolean; skipRecaps: boolean; skipCredits: boolean; skipCommercials: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
+- Arguments: `{ subtitleLanguage?: string | null; audioLanguage?: string | null; subtitleStyle?: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay?: boolean; skipIntros?: boolean; skipRecaps?: boolean; skipCommercials?: boolean; explicitFilter?: boolean; crossfade?: number; gapless?: boolean; streamQuality?: "auto" | "original" | "high" | "standard" | "low"; downloadQuality?: "standard" | "high"; volume?: number }`
+- Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; skipIntros: boolean; skipRecaps: boolean; skipCommercials: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
 
 ## `core.together.add`
 

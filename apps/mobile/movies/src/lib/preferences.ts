@@ -94,7 +94,6 @@ export const serializePreferences = (preferences: PlaybackPreferences): string =
 export const SKIPS_OFF: Required<SkipSettings> = {
   skipIntros: false,
   skipRecaps: false,
-  skipCredits: false,
   skipCommercials: false,
 };
 
@@ -109,7 +108,6 @@ const Synced = Schema.Struct({
   autoplayNext: dropInvalid(Schema.Boolean),
   skipIntros: dropInvalid(Schema.Boolean),
   skipRecaps: dropInvalid(Schema.Boolean),
-  skipCredits: dropInvalid(Schema.Boolean),
   skipCommercials: dropInvalid(Schema.Boolean),
 });
 

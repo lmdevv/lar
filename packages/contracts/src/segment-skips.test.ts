@@ -12,7 +12,7 @@ const intro: MediaSegment = {
   source: "audio",
 };
 
-const settings = { skipIntros: true, skipRecaps: true, skipCredits: true };
+const settings = { skipIntros: true, skipRecaps: true, skipCommercials: true };
 
 const context = { solo: true, continued: true, episodeNumber: 2, recent: false };
 
@@ -20,31 +20,19 @@ const playhead = { positionMs: 10_570, durationMs: 600_000, playing: true, now: 
 
 describe("segment controls", () => {
   it("only offers group skips to a controller", () => {
-    expect(skipOffer([intro], 10_000, { maySeek: false, upNext: false })).toBeUndefined();
-    expect(skipOffer([intro], 10_000, { maySeek: true, upNext: false })).toEqual(intro);
+    expect(skipOffer([intro], 10_000, false)).toBeUndefined();
+    expect(skipOffer([intro], 10_000, true)).toEqual(intro);
   });
 
-  it("leaves the scene intact and hands final credits to Up Next", () => {
-    const first = {
-      ...intro,
-      kind: "credits",
-      final: false,
-      startMs: 500_000,
-      endMs: 560_000,
-    } as const;
-
-    const final = { ...first, final: true, startMs: 580_000, endMs: 600_000 };
-    const segments = [first, final];
-    const episode = { maySeek: true, upNext: true };
-
+  it.each([true, false])("never seeks through credits (final=%s)", (final) => {
+    const credits = { ...intro, kind: "credits", source: "manual", final } as const;
     const skips = new SegmentSkips();
 
-    expect(skipOffer(segments, 510_000, episode)).toEqual(first);
-    expect(skips.jump(first, { ...playhead, positionMs: 510_000 })?.targetMs).toBe(560_000);
-    expect(skipOffer(segments, 560_000, episode)).toBeUndefined();
-    expect(skipOffer(segments, 581_000, episode)).toBeUndefined();
-    expect(skipOffer(segments, 581_000, { ...episode, upNext: false })).toEqual(final);
-    expect(skips.jump(final, { ...playhead, positionMs: 581_000 })?.targetMs).toBe(599_000);
+    skips.observe([credits], 4800);
+    skips.observe([credits], 5100);
+    expect(skipOffer([credits], playhead.positionMs, true)).toBeUndefined();
+    expect(skips.allowsAutomatic(credits, settings, context)).toBe(false);
+    expect(skips.jump(credits, playhead)).toBeNull();
   });
 
   it("keeps premieres and fresh starts manual and skips a continued episode once", () => {

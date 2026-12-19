@@ -4,7 +4,7 @@ import { creditsStartMs, DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import type { Following } from "@lar-media/sdk/react/video-playlist";
-import { visibleSegment } from "@lar-media/contracts/segments";
+import { visibleCreditsAt, visibleSegment } from "@lar-media/contracts/segments";
 import type { MediaSegment } from "@lar-media/contracts/segments";
 import { sessionSkip } from "@lar-media/contracts/session-next";
 import {
@@ -100,7 +100,7 @@ import {
 import { useSessionFollow, useSessionPlayer } from "@/together/use-session-player";
 
 import { AUTOPLAY_COUNTDOWN } from "./autoplay";
-import { AutoplayNext } from "./autoplay-next";
+import { AutoplayNext, CreditsActions } from "./autoplay-next";
 import { CastMenu, CastingState } from "./cast-menu";
 import { EpisodePicker } from "./episode-picker";
 import { LeaveDialog } from "./leave-dialog";
@@ -290,7 +290,6 @@ export function PlayerScreen({
   const [creditsDismissed, setCreditsDismissed] = useState(false);
 
   const [countdown, setCountdown] = useState<number | null>(null);
-  const [brightness, setBrightness] = useState(1);
   const [scrub, setScrub] = useState<number | null>(null);
   const [keyPreview, setKeyPreview] = useState<number | null>(null);
   const [menuQuery, setMenuQuery] = useState("");
@@ -863,12 +862,16 @@ export function PlayerScreen({
   const credits = creditsStartMs(duration * 1000, segments);
   const creditsReached = useLiveValue(progress.position, (seconds) => seconds * 1000 >= credits);
 
+  const onCredits = useLiveValue(progress.position, (seconds) =>
+    visibleCreditsAt(segments, seconds * 1000),
+  );
+
   const inCredits =
     isPlaying &&
     leaving === null &&
     (!media.paused || media.ended) &&
     duration > 0 &&
-    (media.ended || creditsReached);
+    (media.ended || creditsReached || onCredits);
 
   const sleepKey = `${titleId}:${episodeId ?? ""}`;
   const { report: reportToSleepTimer, cancel: cancelSleepTimer } = sleepTimer;
@@ -956,14 +959,23 @@ export function PlayerScreen({
           ? null
           : playlistNext;
 
-  const showNext =
+  const showCredits =
     inCredits &&
-    upcoming !== null &&
+    undoButton === null &&
+    scrub === null &&
     !editing &&
     !creditsDismissed &&
     !inSession &&
     !asking &&
     !sleepHoldsAutoplay(sleepTimer.timer, sleepKey);
+
+  const showNext = showCredits && upcoming !== null;
+
+  const loadingNext = playingPlaylist
+    ? playlistNext === "loading"
+    : episode !== null && guest === undefined && next.status === "loading";
+
+  const showClose = showCredits && onCredits && upcoming === null && !loadingNext;
 
   const sessionPlayNow = together.actions.playNow;
   const sessionPlayQueued = together.actions.playQueued;
@@ -1107,7 +1119,7 @@ export function PlayerScreen({
   );
 
   const { countdownEnded } = stillWatching;
-  const countingDown = showNext && autoplay;
+  const countingDown = showNext && autoplay && (media.ended || creditsReached);
 
   if (!countingDown && countdown !== null) setCountdown(null);
 
@@ -1196,6 +1208,7 @@ export function PlayerScreen({
     customSleepOpen ||
     leaving !== null ||
     showNext ||
+    showClose ||
     sessionCard !== null ||
     together.starting !== undefined ||
     scrub !== null;
@@ -1712,9 +1725,13 @@ export function PlayerScreen({
     return null;
   })();
 
-  const showChrome = isPlaying && (center === null || editing) && !showNext && sessionCard === null;
+  const showChrome =
+    isPlaying && (center === null || editing) && !showNext && !showClose && sessionCard === null;
   // Undo remains available while the skipped-to frame buffers.
-  const bufferingSolo = stalled && !inSession && together.stopped === null && !showNext;
+
+  const bufferingSolo =
+    stalled && !inSession && together.stopped === null && !showNext && !showClose;
+
   const portraitSession = layout === "phone-portrait" && session !== null;
   const sidePanel = layout === "desktop" && session !== null && panel;
 
@@ -1741,7 +1758,6 @@ export function PlayerScreen({
       disableRemotePlayback={guest !== undefined}
       poster={backdrop}
       className="size-full bg-dark-bg object-contain"
-      style={brightness < 1 ? { filter: `brightness(${String(brightness)})` } : undefined}
       onClick={layout === "desktop" ? togglePlay : undefined}
     >
       {(stream?.subtitles ?? []).flatMap((track, index) =>
@@ -1973,8 +1989,6 @@ export function PlayerScreen({
         playing={!media.paused}
         position={position}
         duration={duration}
-        brightness={brightness}
-        volume={volumeSettable ? (media.muted ? 0 : media.volume) : null}
         tracks={
           <>
             {tracks(
@@ -2018,9 +2032,6 @@ export function PlayerScreen({
         onSeek={(seconds) => setScrub(seconds)}
         onSeekCommit={seekTo}
         scrub={scrubProps}
-        onBrightness={setBrightness}
-        onVolume={followVolume}
-        onVolumeCommit={commitVolume}
         locked={locked}
         onRoom={session === null ? onRoom : undefined}
         castMenu={canCast ? castMenu : undefined}
@@ -2099,12 +2110,6 @@ export function PlayerScreen({
               episodeNumber: episode?.episodeNumber,
               recent: coreStart?.recentPrevious === true,
             }}
-            upNext={
-              (creditsReached && (upcoming !== null || follow.queue.length > 0)) ||
-              (playingPlaylist
-                ? playlistNext === "loading"
-                : episode !== null && guest === undefined && next.status === "loading")
-            }
             paused={media.paused}
             ended={media.ended}
             seekTo={seekTo}
@@ -2113,13 +2118,19 @@ export function PlayerScreen({
             portraitSession={portraitSession}
           />
         )}
+        {showClose ? (
+          <CreditsActions
+            onClose={backToDetails}
+            onWatchCredits={() => setCreditsDismissed(true)}
+          />
+        ) : null}
         {showNext ? (
           <AutoplayNext
             next={"itemId" in upcoming ? upcoming.video : upcoming}
             still={"itemId" in upcoming ? undefined : artworkUrl(upcoming.still, "card")}
             actions={{
               kind: "advance",
-              countdownMs: autoplay ? (countdown ?? AUTOPLAY_COUNTDOWN.totalMs) : null,
+              countdownMs: countingDown ? (countdown ?? AUTOPLAY_COUNTDOWN.totalMs) : null,
               onPlayNext: playNext,
               onWatchCredits: () => setCreditsDismissed(true),
             }}

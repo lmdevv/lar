@@ -1651,7 +1651,6 @@ export type Lar = { media: Media } & {
             autoplay: boolean;
             skipIntros: boolean;
             skipRecaps: boolean;
-            skipCredits: boolean;
             skipCommercials: boolean;
             explicitFilter: boolean;
             crossfade: number;
@@ -1677,7 +1676,6 @@ export type Lar = { media: Media } & {
           autoplay?: boolean;
           skipIntros?: boolean;
           skipRecaps?: boolean;
-          skipCredits?: boolean;
           skipCommercials?: boolean;
           explicitFilter?: boolean;
           crossfade?: number;
@@ -1698,7 +1696,6 @@ export type Lar = { media: Media } & {
             autoplay: boolean;
             skipIntros: boolean;
             skipRecaps: boolean;
-            skipCredits: boolean;
             skipCommercials: boolean;
             explicitFilter: boolean;
             crossfade: number;

@@ -43,7 +43,7 @@ During migration, the importer reads markers from the selected Jellyfin or Plex 
 It requires a matching file and runtime and checks the scan revision when it writes. A
 server without marker support can still supply watch history. The import resumes after
 the last matched file ID, even if an earlier file disappears between attempts.
-Imported credits cannot trigger automatic skips or early completion until a local job
+Imported credits cannot start a countdown or mark playback complete until a local job
 checks for returning dialogue. Detection makes no calls to a crowdsourced marker database.
 
 A `movies.segments` job runs in the movies background pool (ADR 0012). A single worker
@@ -51,7 +51,7 @@ compares each episode with cached audio from up to twenty other episodes in its 
 The worker checks the file on disk before and after analysis. Convex checks the lease,
 the target revision, and the peer revisions before it publishes results. A match can
 supply another episode's intro directly. A new ending song instead queues a check on
-that episode so the worker reads its own subtitles before publishing a skip.
+that episode so the worker reads its own subtitles before publishing a credits marker.
 
 - FFmpeg mixes audio to mono at 11,025 Hz before detecting silence. It emits raw
   Chromaprint words and silence times in one pass per window. The head covers the first
@@ -67,7 +67,7 @@ that episode so the worker reads its own subtitles before publishing a skip.
   timing. A recap needs a plausible endpoint as well as an opening cue. A short chapter
   containing the cue can end a recap before a cold open. Dialogue leading into a theme
   needs a separate break to mark the recap's end. Bitmap subtitle packets supply timing
-  only. A return to dialogue after a long pause can shorten a skip. A subtitle gap
+  only. A return to dialogue after a long pause can mark the end of credits. A subtitle gap
   alone produces an editor suggestion.
 - The server looks for credit text in the last quarter of the scrub thumbnails, falling
   back to sparse keyframes. It checks candidate windows at two frames per second for cuts,
@@ -78,10 +78,10 @@ that episode so the worker reads its own subtitles before publishing a skip.
   The worker limits detailed decoding to twelve minutes per file.
 - Without a named credits chapter, dark lettering on a light panel can trigger a closer
   look at the last 45 seconds. The panel can share the frame with animation. At least five cards must
-  settle into place over eight seconds or more. A scene breaks the sequence. The skip
+  settle into place over eight seconds or more. A scene breaks the sequence. The marker
   stops at the last confirmed frame or two seconds into the last card, whichever comes
   first. The sequence must end within 15 seconds of the file ending. This evidence
-  offers a button and never authorizes automatic skipping or early completion.
+  can show the credits controls. It cannot trigger early completion.
 
 The server stores reusable fingerprints and pauses in `DATA_DIR/segments/fingerprints.sqlite`.
 The key includes the file revision, duration, and extractor version. The thumbnail sweep
@@ -90,17 +90,17 @@ audio and can be rebuilt. A failed detector can leave a file with only partial c
 
 ### What the viewer sees
 
-| Evidence                           | Playback                                                                                  |
-| ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| Manual or confidence at least 0.85 | Offer a skip. Allow automatic actions when the viewer's settings and context permit them. |
-| Confidence from 0.55 to below 0.85 | Offer a button and a band on the scrubber. Never advance automatically on this evidence.  |
-| Confidence below 0.55              | Show the candidate only to an editor.                                                     |
+| Evidence                           | Playback                                                                                 |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| Manual or confidence at least 0.85 | Offer the appropriate playback controls. Allow automatic actions when settings permit.   |
+| Confidence from 0.55 to below 0.85 | Offer a button and a band on the scrubber. Never advance automatically on this evidence. |
+| Confidence below 0.55              | Show the candidate only to an editor.                                                    |
 
 These scores express rules about the evidence. They are not estimates of statistical accuracy.
 
-With trusted final credits, Up Next and watched status use the start of that block.
+With trusted final credits, the Up Next countdown and watched status use the start of that block.
 With a protected scene and no trusted final block, they wait for the end. Without usable
-credits, Up Next uses the last tenth up to 30 seconds and watched status uses 90 percent.
+credits, the countdown uses the last tenth up to 30 seconds and watched status uses 90 percent.
 A recurring song alone leaves those defaults in effect. A visual roll followed by
 up to 15 seconds of unidentified footage also keeps the 90 percent rule. Up Next
 counts down to the end so it cannot cut off a short scene.
@@ -108,15 +108,19 @@ The end of playback still counts as completion.
 
 Automatic skips are off by default. They require a playback tick across the start of a
 segment or an opening at time zero. Resuming midway leaves the button available.
-The account syncs a preference for each of intros, recaps, credits, and commercials
+The account syncs a preference for intros, recaps, and commercials
 (ADR 0019). An intro can skip on a consecutive episode
 after the premiere. A recap can skip when the viewer completed the preceding episode
 within 48 hours. Previews always require a choice.
 
-Web and iOS offer a skip on entry until two seconds before the end of the range. **Skip to
-scene** lands before the remaining story. A song or visual roll alone gets **Skip credits**
-because a logo may follow it. Up Next takes precedence over a final credit
-skip. In solo playback **Undo** lasts five seconds. A rewind suppresses another automatic
+When a credits block is visible in solo playback, offer the next episode or queued
+item. If there is none, **Close** leaves the player. **Watch credits** dismisses the
+card and keeps playback running. A card can appear before the countdown is safe.
+Credits never cause a seek. The mobile browser leaves brightness and volume to the
+device. The native player keeps its own controls.
+
+Web and iOS offer a skip for intros, recaps, commercials and previews until two seconds
+before the end of the range. In solo playback **Undo** lasts five seconds. A rewind suppresses another automatic
 jump over that segment. On the web, **S** skips when offered and opens the sleep timer otherwise.
 **Shift+S** opens the timer and **U** undoes a skip. In Together, only a
 controller can seek. Each skip uses the session clock and its revision (ADR 0017).

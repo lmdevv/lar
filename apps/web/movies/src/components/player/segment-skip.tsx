@@ -28,7 +28,6 @@ export function SegmentSkip({
   settings,
   context,
   duration,
-  upNext,
   paused,
   ended,
   seekTo,
@@ -45,7 +44,6 @@ export function SegmentSkip({
   readonly settings: SkipSettings;
   readonly context: Parameters<SegmentSkips["allowsAutomatic"]>[2];
   readonly duration: number;
-  readonly upNext: boolean;
   readonly paused: boolean;
   readonly ended: boolean;
   readonly seekTo: (seconds: number) => void;
@@ -66,7 +64,7 @@ export function SegmentSkip({
   }, [position, skips, segments]);
 
   const offer = useLiveValue(position, (seconds) =>
-    skipOffer(segments, seconds * 1000, { maySeek: enabled && !ended, upNext }),
+    skipOffer(segments, seconds * 1000, enabled && !ended),
   );
 
   const {
@@ -115,7 +113,7 @@ export function SegmentSkip({
           "on-media absolute border-text/15 bg-dark-surface-raised/90 shadow-overlay backdrop-blur-md hover:border-text/30 hover:bg-dark-surface-raised",
           layout === "desktop" && "right-10 bottom-36",
           layout !== "desktop" && "rounded-pill px-4 text-label/label",
-          layout === "phone-landscape" && "right-26 bottom-25",
+          layout === "phone-landscape" && "right-14 bottom-25",
           layout === "phone-portrait" &&
             (portraitSession ? "right-3 bottom-14" : "right-4 bottom-28"),
           !undoing &&

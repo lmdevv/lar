@@ -1,6 +1,6 @@
 import { SegmentSkips, skipOffer } from "@lar-media/contracts/segment-skips";
 import { useSegmentJump } from "@lar-media/sdk/react/segment-jump";
-import { segmentLabel, visibleSegment } from "@lar-media/contracts/segments";
+import { segmentLabel, visibleCreditsAt, visibleSegment } from "@lar-media/contracts/segments";
 import { Playback } from "@lar-media/sdk/effect";
 import { useFirstRows } from "@lar-media/mobile-core/pages";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
@@ -20,6 +20,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { useDownloadSession } from "@/components/downloads/use-download-session";
 import { SubtitleSearch } from "@/components/subtitle-search";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
@@ -696,10 +697,11 @@ function PlayerSession({
         },
   );
 
-  const showNext =
-    credits &&
+  const positionMs = media.positionSeconds * 1000;
+  const onCredits = playing && media.playing && visibleCreditsAt(segments, positionMs);
+
+  const showCredits =
     !jump.canUndo &&
-    next !== null &&
     !creditsDismissed &&
     panel === null &&
     !locked &&
@@ -707,13 +709,16 @@ function PlayerSession({
     !asking &&
     !sleepHoldsAutoplay(sleepTimer.timer, sleepKey);
 
+  const showNext = showCredits && (credits || onCredits) && next !== null;
+  const showClose = showCredits && onCredits && next === null && !nextPending;
+
   const [countdown, setCountdown] = useState<{
     readonly start: number;
     readonly now: number;
   } | null>(null);
 
   const autoplay = preferences.autoplayNext;
-  const counting = showNext && autoplay;
+  const counting = showNext && credits && autoplay;
 
   useEffect(() => {
     if (!counting) return undefined;
@@ -799,7 +804,7 @@ function PlayerSession({
   // Only the countdown's end is autoplay's jump; the card's Play Next is the viewer's own touch.
   useEffect(() => {
     if (
-      showNext &&
+      counting &&
       countdownStart !== null &&
       countdownMs <= 0 &&
       endedCountdown.current !== countdownStart
@@ -808,7 +813,7 @@ function PlayerSession({
 
       if (countdownEnded()) advance();
     }
-  }, [showNext, countdownStart, countdownMs, advance, countdownEnded]);
+  }, [counting, countdownStart, countdownMs, advance, countdownEnded]);
 
   const tileAt = useCallback(
     (seconds: number): ScrubTile | null =>
@@ -891,10 +896,10 @@ function PlayerSession({
     if (!playing) return;
 
     jump.clear();
-    const positionMs = Math.min(Math.max(0, seconds), durationSeconds) * 1000;
+    const targetMs = Math.min(Math.max(0, seconds), durationSeconds) * 1000;
 
-    if (inSession) follow.move({ kind: "seek", positionMs });
-    else controller?.seek(positionMs);
+    if (inSession) follow.move({ kind: "seek", positionMs: targetMs });
+    else controller?.seek(targetMs);
   };
 
   const stillOf = (item: PlayerEpisode): string | undefined => {
@@ -920,9 +925,8 @@ function PlayerSession({
     seekTo(seconds);
   };
 
-  // The screen lock or a next-episode card takes the controls' place.
-  const covered = locked || showNext || shownCard !== null;
-  const positionMs = media.positionSeconds * 1000;
+  // The screen lock or a credits card takes the controls' place.
+  const covered = locked || showNext || showClose || shownCard !== null;
 
   const canSkip =
     playing &&
@@ -935,10 +939,7 @@ function PlayerSession({
     sessionMode !== "loading" &&
     (!inSession || together.mayControl);
 
-  const offer = skipOffer(segments, positionMs, {
-    maySeek: canSkip && !loading && !media.ended,
-    upNext: nextPending || (credits && (next !== null || follow.queue.length > 0)),
-  });
+  const offer = skipOffer(segments, positionMs, canSkip && !loading && !media.ended);
 
   useEffect(() => {
     if (playing) skips.observe(segments, positionMs);
@@ -1102,6 +1103,17 @@ function PlayerSession({
         )}
       </View>
 
+      {showClose ? (
+        <Animated.View
+          entering={FadeIn}
+          exiting={FadeOut}
+          className="absolute right-6 bottom-6 flex-row gap-2 rounded-card bg-dark-surface-raised/94 p-2"
+        >
+          <Button label="Watch Credits" variant="glass" onPress={() => setCreditsDismissed(true)} />
+          <Button label="Close" onPress={close} />
+        </Animated.View>
+      ) : null}
+
       {showNext ? (
         <NextEpisodeCard
           show={name}
@@ -1109,7 +1121,7 @@ function PlayerSession({
           next={"itemId" in next ? next.video : next}
           stillUrl={"itemId" in next ? undefined : stillOf(next)}
           countdownMs={countdownMs}
-          {...(autoplay
+          {...(counting
             ? {}
             : { headline: "itemId" in next ? "Up Next in Playlist" : "Next Episode" })}
           onWatchCredits={() => setCreditsDismissed(true)}

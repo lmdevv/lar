@@ -22,6 +22,7 @@ import {
 import type { Client } from "../stack/people";
 import {
   capture,
+  clickScrubber,
   encodeClip,
   expectPlayingPast,
   expectPositionNear,
@@ -49,7 +50,7 @@ const CHAPTERS = [
   { start: 0, title: "Intro" },
   { start: 40, title: "Storm" },
   { start: 70, title: "Dawn" },
-  { start: 80, title: "Departure" },
+  { start: 80, title: "End Credits" },
   { start: 85, title: "Voyage" },
   { start: 90, title: "Return" },
 ] as const;
@@ -159,7 +160,11 @@ test("Skip intro and Undo seek the paused video by keyboard and by button", asyn
 
   const hint = page.locator('[data-slot="key-hint"] [data-slot="keys"]');
 
-  await expect(page.locator('[data-slot="scrubber-segment"]')).toBeVisible();
+  const bands = page.locator('[data-slot="scrubber-segment"]');
+
+  await expect(bands).toHaveCount(2);
+  await expect(bands.first()).toBeVisible();
+  await expect(bands.last()).toBeVisible();
   await expect(skip).toBeVisible();
   await expect(skip).toHaveText("Skip intro");
   await expect(hint).toBeHidden();
@@ -217,6 +222,27 @@ test("phone taps skip and undo without showing keyboard hints", async ({ browser
   } finally {
     await phone.context().close();
   }
+});
+
+test("movie credits offer to stay or close without seeking past the scene", async () => {
+  const card = page.getByRole("region", { name: "Credits" });
+
+  const showCredits = async () => {
+    await openPaused(page);
+    await clickScrubber(page, 0.8);
+    await page.keyboard.press("k");
+    await expect(card).toBeVisible();
+    await expect(page.getByRole("button", { name: /Skip credits|Skip to scene/u })).toHaveCount(0);
+  };
+
+  await showCredits();
+  await card.getByRole("button", { name: "Watch credits" }).click();
+  await expect(card).toBeHidden();
+  await expectPositionNear(page, 80, 2);
+  await expectPlayingPast(page, 85);
+  await showCredits();
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(page).toHaveURL(new RegExp(`/title/${titleId}$`, "u"));
 });
 
 test("hovering the scrubber shows the frame, chapter, and time under the pointer", async () => {

@@ -38,7 +38,7 @@ const see = (principal: Principal, owner = AIKO) =>
   can(principal, "see", { on: "setting", owner, domains: ["movies", "music"] });
 
 describe("the settings rule in can", () => {
-  it.each(["skipIntros", "skipRecaps", "skipCredits", "skipCommercials"] as const)(
+  it.each(["skipIntros", "skipRecaps", "skipCommercials"] as const)(
     "allows a movies player to change %s but refuses a music player",
     (name) => {
       expect(decide(aiko(["movies:play"]), name)).toEqual({ allowed: true });

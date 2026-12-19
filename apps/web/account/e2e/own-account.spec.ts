@@ -60,7 +60,7 @@ test("automatic skips are opt-in and each choice saves independently", async ({ 
 
   await enableSkip(intros);
   await enableSkip(recaps);
-  await enableSkip(credits);
+  await expect(credits).toHaveCount(0);
   await enableSkip(commercials);
   await recaps.click();
   await expect(recaps).not.toBeChecked();
@@ -68,7 +68,6 @@ test("automatic skips are opt-in and each choice saves independently", async ({ 
 
   await expect(intros).toBeChecked();
   await expect(recaps).toHaveAttribute("aria-checked", "false");
-  await expect(credits).toBeChecked();
   await expect(commercials).toBeChecked();
 });
 

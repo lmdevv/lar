@@ -37,7 +37,6 @@ const ADR_0019 = {
     "autoplay",
     "skipIntros",
     "skipRecaps",
-    "skipCredits",
     "skipCommercials",
     "explicitFilter",
     "crossfade",
@@ -53,7 +52,6 @@ const SAMPLES = {
   autoplay: { autoplay: false },
   skipIntros: { skipIntros: true },
   skipRecaps: { skipRecaps: true },
-  skipCredits: { skipCredits: true },
   skipCommercials: { skipCommercials: true },
   explicitFilter: { explicitFilter: true },
   crossfade: { crossfade: 6 },
@@ -135,7 +133,6 @@ describe("the settings table", () => {
     expect(userSettingDefaults).toMatchObject({
       skipIntros: false,
       skipRecaps: false,
-      skipCredits: false,
       skipCommercials: false,
     });
   });

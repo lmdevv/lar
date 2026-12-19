@@ -5,7 +5,7 @@ import { creditsStartMs } from "./clock";
 import {
   activeSegment,
   resolveSegments,
-  segmentLabel,
+  visibleCreditsAt,
   shouldAutoSkip,
   watchedAtMs,
 } from "./segments";
@@ -44,9 +44,9 @@ describe("file segments", () => {
     const imported = { ...last, startMs: first.startMs, source: "plex" } as const;
     const segments = resolveSegments([imported, first, last], duration);
     expect(segments).toStrictEqual([first, last]);
-    expect(segmentLabel(first)).toBe("Skip credits");
-    expect(segmentLabel({ ...first, source: "manual" })).toBe("Skip to scene");
-    expect(activeSegment(segments, first.endMs)).toBeUndefined();
+    expect(visibleCreditsAt(segments, first.startMs)).toBe(true);
+    expect(visibleCreditsAt(segments, first.endMs)).toBe(false);
+    expect(visibleCreditsAt(segments, last.startMs)).toBe(true);
     expect(creditsStartMs(duration, segments)).toBe(last.startMs);
     expect(watchedAtMs(segments, duration)).toBe(last.startMs);
     expect(creditsStartMs(duration, [first])).toBe(duration);
@@ -59,7 +59,7 @@ describe("file segments", () => {
     const timeline = resolveSegments([partial], duration);
     expect(watchedAtMs(timeline, duration)).toBe(duration);
     expect(resolveSegments([song, last], duration)).toEqual([last]);
-    expect(segmentLabel(song)).toBe("Skip credits");
+    expect(visibleCreditsAt([song], song.startMs)).toBe(true);
     expect(watchedAtMs([song], duration)).toBeUndefined();
     expect(creditsStartMs(duration, [song])).toBe(570_000);
     expect(watchedAtMs([first, song], duration)).toBe(duration);
@@ -78,14 +78,15 @@ describe("file segments", () => {
     expect(creditsStartMs(duration, [tentative])).toBe(570_000);
     expect(watchedAtMs([tentative], duration)).toBeUndefined();
     expect(watchedAtMs([first, tentative], duration)).toBe(duration);
-    expect(activeSegment([tentative], last.startMs)).toEqual(tentative);
+    expect(visibleCreditsAt([tentative], last.startMs)).toBe(true);
+    expect(visibleCreditsAt([{ ...tentative, confidence: 0.54 }], last.startMs)).toBe(false);
     expect(activeSegment([{ ...intro, confidence: 0.54 }], 1000)).toBeUndefined();
     expect(activeSegment([intro], 999)).toBeUndefined();
     expect(activeSegment([intro], 58_000)).toBeUndefined();
   });
 
   it("respects the viewer's opt-in and the episode context", () => {
-    const settings = { skipIntros: true, skipRecaps: true, skipCredits: true };
+    const settings = { skipIntros: true, skipRecaps: true, skipCommercials: true };
     const context = { binge: true, recent: false };
     expect(shouldAutoSkip(intro, {}, context)).toBe(false);
     expect(shouldAutoSkip(intro, settings, context)).toBe(true);

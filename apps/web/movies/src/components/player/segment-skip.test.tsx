@@ -20,7 +20,6 @@ const playback = {
   settings: {},
   duration: 600,
   context: { solo: true, continued: false, episodeNumber: undefined, recent: false },
-  upNext: true,
   paused: false,
   ended: false,
   seekTo: () => undefined,
@@ -33,17 +32,18 @@ const at = (seconds: number, props: Partial<ComponentProps<typeof SegmentSkip>> 
   renderToStaticMarkup(<SegmentSkip {...playback} position={fixedValue(seconds)} {...props} />);
 
 describe("the player's skip button", () => {
-  it("offers the next scene, then leaves final credits to Up Next", () => {
-    expect(at(469)).toBe("");
-    expect(at(470)).toContain("Skip to scene");
-    expect(at(507)).toContain('aria-keyshortcuts="S"');
-    expect(at(508)).toBe("");
+  it("never offers a seek through credits, even before a scene", () => {
+    expect(at(470)).toBe("");
     expect(at(570)).toBe("");
-    expect(at(570, { upNext: false })).toContain("Skip credits");
   });
 
-  it("hides weak detections and disables the offer while editing", () => {
-    expect(at(480, { segments: [{ ...credits, confidence: 0.5 }] })).toBe("");
-    expect(at(480, { enabled: false })).toBe("");
+  it("shows a shortcut for a skippable range and hides weak or disabled offers", () => {
+    const recap = { ...credits, kind: "recap" } as const;
+    const segments = [recap];
+
+    expect(at(480, { segments })).toContain("Skip recap");
+    expect(at(480, { segments })).toContain('aria-keyshortcuts="S"');
+    expect(at(480, { segments: [{ ...recap, confidence: 0.5 }] })).toBe("");
+    expect(at(480, { segments, enabled: false })).toBe("");
   });
 });

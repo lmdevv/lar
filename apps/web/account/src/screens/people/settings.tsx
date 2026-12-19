@@ -33,7 +33,6 @@ const LABELS = {
   autoplay: "Autoplay",
   skipIntros: "Skip intros",
   skipRecaps: "Skip recaps",
-  skipCredits: "Skip credits",
   skipCommercials: "Skip commercials",
   explicitFilter: "Hide explicit music",
   crossfade: "Crossfade",

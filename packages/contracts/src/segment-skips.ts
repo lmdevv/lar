@@ -1,18 +1,12 @@
 import { activeSegment, shouldAutoSkip } from "./segments";
-import type { MediaSegment, SkipSettings } from "./segments";
+import type { MediaSegment, SkippableSegment, SkipSettings } from "./segments";
 
-/** The skip button belongs to the person who can move the playhead. Up Next owns final credits. */
+/** Only a viewer who can move the playhead gets a skip button. */
 export const skipOffer = (
   segments: readonly MediaSegment[],
   positionMs: number,
-  options: { readonly maySeek: boolean; readonly upNext: boolean },
-): MediaSegment | undefined => {
-  if (!options.maySeek) return undefined;
-
-  const segment = activeSegment(segments, positionMs);
-
-  return segment?.kind === "credits" && segment.final && options.upNext ? undefined : segment;
-};
+  maySeek: boolean,
+): SkippableSegment | undefined => (maySeek ? activeSegment(segments, positionMs) : undefined);
 
 /** A seek and its return point, held while Undo is available. */
 export interface SegmentJump {

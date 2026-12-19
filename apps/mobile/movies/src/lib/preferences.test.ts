@@ -55,7 +55,6 @@ const somePreferences: fc.Arbitrary<Partial<PlaybackPreferences> & SkipSettings>
     autoplayNext: fc.boolean(),
     skipIntros: fc.boolean(),
     skipRecaps: fc.boolean(),
-    skipCredits: fc.boolean(),
     skipCommercials: fc.boolean(),
   },
   { requiredKeys: [] },
@@ -112,7 +111,6 @@ const settings = (device: CoreSettings["device"]): CoreSettings => ({
     autoplay: false,
     skipIntros: true,
     skipRecaps: false,
-    skipCredits: true,
     skipCommercials: false,
     explicitFilter: false,
     crossfade: 0,
@@ -145,7 +143,6 @@ describe("synced preferences", () => {
       autoplayNext: false,
       skipIntros: true,
       skipRecaps: false,
-      skipCredits: true,
       skipCommercials: false,
     };
 
@@ -156,13 +153,12 @@ describe("synced preferences", () => {
   });
 
   it("never inherits another person's automatic skips from the phone", () => {
-    const stored = JSON.stringify({ skipRecaps: true, skipCredits: "yes" });
+    const stored = JSON.stringify({ skipRecaps: true, skipCommercials: "yes" });
 
     expect(parsePreferences(stored)).toEqual(DEFAULT_PREFERENCES);
     expect(SKIPS_OFF).toEqual({
       skipIntros: false,
       skipRecaps: false,
-      skipCredits: false,
       skipCommercials: false,
     });
     expect(parseSynced(stored)).toEqual({ skipRecaps: true });
@@ -173,10 +169,7 @@ describe("synced preferences", () => {
       skipIntros: true,
       skipRecaps: false,
     });
-    expect(
-      settingsChangeOf(pickSynced({ skipCredits: false, skipCommercials: true }), true),
-    ).toEqual({
-      skipCredits: false,
+    expect(settingsChangeOf(pickSynced({ skipCommercials: true }), true)).toEqual({
       skipCommercials: true,
     });
   });

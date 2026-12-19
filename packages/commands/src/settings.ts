@@ -103,7 +103,6 @@ const settings = {
   skipIntros: autoSkip,
   /** Only after finishing the previous episode within 48 hours. */
   skipRecaps: autoSkip,
-  skipCredits: autoSkip,
   skipCommercials: autoSkip,
   /** Hides explicit tracks. A kid's `hideExplicitMusic` hides them whatever this says. */
   explicitFilter: setting({

@@ -31,7 +31,6 @@ const SETTINGS: Settings = {
     autoplay: true,
     skipIntros: true,
     skipRecaps: false,
-    skipCredits: true,
     skipCommercials: false,
     explicitFilter: false,
     crossfade: 4,
@@ -168,7 +167,8 @@ describe("PlaybackSection", () => {
       "Standard",
       "37%",
     ]);
-    expect(html.match(/role="switch"[^>]*aria-checked="true"/gu)?.length).toBe(4);
+    expect(html.match(/role="switch"[^>]*aria-checked="true"/gu)?.length).toBe(3);
+    expect(html).not.toContain("Skip credits");
     expect(html).toContain("except season premieres");
     expect(html).toContain("last 48 hours");
   });

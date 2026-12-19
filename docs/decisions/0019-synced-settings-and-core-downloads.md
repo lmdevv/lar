@@ -75,7 +75,6 @@ value's validator, its default, and any check beyond the validator.
 | `autoplay`         | user    | movies, music | boolean: the next episode, or more music when the queue ends                     | true                  |
 | `skipIntros`       | user    | movies        | boolean, on consecutive episodes except season premieres                         | false                 |
 | `skipRecaps`       | user    | movies        | boolean, if the viewer finished the previous episode within 48 hours             | false                 |
-| `skipCredits`      | user    | movies        | boolean, stop at any scene within or after the credits                           | false                 |
 | `skipCommercials`  | user    | movies        | boolean, skip commercial breaks                                                  | false                 |
 | `explicitFilter`   | user    | music         | boolean: hide explicit tracks                                                    | false                 |
 | `crossfade`        | user    | music         | whole seconds, 0 to 12; 0 is off                                                 | 0                     |

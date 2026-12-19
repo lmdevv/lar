@@ -143,34 +143,41 @@ export const watchedAtMs = (
   return boundary;
 };
 
+/** Credits offer a choice while they play, including before a later scene. */
+export const visibleCreditsAt = (segments: readonly MediaSegment[], positionMs: number): boolean =>
+  segments.some(
+    (segment) =>
+      segment.kind === "credits" &&
+      visibleSegment(segment) &&
+      positionMs >= segment.startMs &&
+      positionMs < segment.endMs,
+  );
+
+/** Credits never produce a seek target. */
+export type SkippableSegment = Exclude<MediaSegment, { kind: "credits" }>;
+
 /** The skip action at this playhead, before the final two seconds of its range. */
 export const activeSegment = (
   segments: readonly MediaSegment[],
   positionMs: number,
-): MediaSegment | undefined =>
+): SkippableSegment | undefined =>
   segments.find(
-    (segment) =>
+    (segment): segment is SkippableSegment =>
+      segment.kind !== "credits" &&
       visibleSegment(segment) &&
       positionMs >= segment.startMs &&
       positionMs < segment.endMs - HIDE_BEFORE_END_MS,
   );
 
 const labels = {
-  credits: "Skip credits",
   intro: "Skip intro",
   recap: "Skip recap",
   preview: "Skip preview",
   commercial: "Skip commercial",
 };
 
-/** Text for the player's skip button, including a safe landing before a scene. */
-export const segmentLabel = (segment: MediaSegment): string =>
-  segment.kind === "credits" &&
-  !segment.final &&
-  segment.source !== "audio" &&
-  segment.source !== "visual"
-    ? "Skip to scene"
-    : labels[segment.kind];
+/** Text for the player's skip button. */
+export const segmentLabel = (segment: SkippableSegment): string => labels[segment.kind];
 
 /** Synced player choices in display order. Previews are always manual. */
 export const skipOptions = [
@@ -184,7 +191,6 @@ export const skipOptions = [
     title: "Skip Recaps",
     hint: "If you finished the previous episode in the last 48 hours.",
   },
-  { key: "skipCredits", title: "Skip Credits", hint: undefined },
   { key: "skipCommercials", title: "Skip Commercials", hint: undefined },
 ] as const;
 
@@ -202,8 +208,6 @@ export const shouldAutoSkip = (
   if (segment.kind === "intro") return settings.skipIntros === true && context.binge;
 
   if (segment.kind === "recap") return settings.skipRecaps === true && context.recent;
-
-  if (segment.kind === "credits") return settings.skipCredits === true;
 
   return segment.kind === "commercial" && settings.skipCommercials === true;
 };
