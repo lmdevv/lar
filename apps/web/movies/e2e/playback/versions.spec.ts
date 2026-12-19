@@ -540,6 +540,7 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await page.keyboard.press("Enter");
     await expect(back).toBeFocused();
     expect(provider.requests).toEqual([]);
+    await page.getByLabel("Language code").fill("en");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
     await capture(page, "subtitle-results");
@@ -550,8 +551,8 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await expectCue(page);
     await capture(page, "subtitle-playing");
     expect(provider.requests).toEqual([
-      "query=Tidewater&type=movie&year=2021",
-      "query=Tidewater&type=movie&year=2021",
+      "languages=en&query=tidewater&type=movie&year=2021",
+      "languages=en&query=tidewater&type=movie&year=2021",
       "download 1042",
       "cue without key",
     ]);
@@ -607,7 +608,9 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
-    expect(provider.requests.at(-1)).toContain("type=episode&season_number=1&episode_number=1");
+    expect(provider.requests.at(-1)).toBe(
+      "episode_number=1&query=ebb+tide&season_number=1&type=episode",
+    );
     await capture(page, "subtitle-episode");
     await page.keyboard.press("Escape");
     await expect(episodeButton).toBeFocused();
