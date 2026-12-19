@@ -3,7 +3,7 @@ import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { Checkbox } from "@lar-media/ui/components/checkbox";
 import { Dialog, DialogBody, DialogContent } from "@lar-media/ui/components/dialog";
-import { PlayerButton } from "@lar-media/ui/components/player-controls";
+import type { PlayerButton } from "@lar-media/ui/components/player-controls";
 import { FieldError, TextField } from "@lar-media/ui/components/text-field";
 import { keepsShortcutsProps } from "@lar-media/ui/lib/focus-policy";
 import { useLiveValue } from "@lar-media/ui/lib/live-value";
@@ -276,11 +276,13 @@ function SegmentPanel(props: Playback) {
 
 /** A nonmodal drawer so the viewer can still seek and play while setting the boundaries. */
 export function SegmentEditor({
+  triggerButton: Trigger,
   container,
   open,
   onOpenChange,
   ...props
 }: Playback & {
+  readonly triggerButton: typeof PlayerButton;
   readonly container: HTMLElement | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -291,15 +293,15 @@ export function SegmentEditor({
 
   return (
     <>
-      <PlayerButton
+      <Trigger
         ref={trigger}
         aria-label="Edit segments"
         title="Edit segments"
-        active={open}
+        aria-expanded={open}
         onClick={() => onOpenChange(!open)}
       >
         <ScissorsIcon strokeWidth={1.75} aria-hidden />
-      </PlayerButton>
+      </Trigger>
       <Dialog modal={false} disablePointerDismissal open={open} onOpenChange={onOpenChange}>
         <DialogContent
           {...keepsShortcutsProps}

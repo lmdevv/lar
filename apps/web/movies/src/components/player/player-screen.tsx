@@ -104,7 +104,7 @@ import { AutoplayNext } from "./autoplay-next";
 import { CastMenu, CastingState } from "./cast-menu";
 import { EpisodePicker } from "./episode-picker";
 import { LeaveDialog } from "./leave-dialog";
-import { PhoneControls, PhoneSessionVideoChrome, TrackPill } from "./phone-player";
+import { GlassButton, PhoneControls, PhoneSessionVideoChrome, TrackPill } from "./phone-player";
 import {
   Buffering,
   PlaybackStopped,
@@ -1766,6 +1766,7 @@ export function PlayerScreen({
   const segmentEditor = canEdit ? (
     <SegmentEditor
       key={markers.fileId}
+      triggerButton={layout === "desktop" ? PlayerButton : GlassButton}
       file={markers}
       isEpisode={episode !== null}
       position={progress.position}
@@ -2075,6 +2076,7 @@ export function PlayerScreen({
         locked !== undefined ? null : (
           <SegmentSkip
             key={`${fileId}:${session?.sessionId ?? ""}`}
+            container={overlays}
             skipRef={setSkipButton}
             undoRef={setUndoButton}
             segments={segments}

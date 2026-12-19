@@ -3,7 +3,7 @@ import { useSegmentJump } from "@lar-media/sdk/react/segment-jump";
 import { segmentLabel } from "@lar-media/contracts/segments";
 import type { MediaSegment, SkipSettings } from "@lar-media/contracts/segments";
 import { Button } from "@lar-media/ui/components/button";
-import { ariaKeyShortcuts } from "@lar-media/ui/components/keys";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
 import { useLiveValue } from "@lar-media/ui/lib/live-value";
 import type { LiveValue } from "@lar-media/ui/lib/live-value";
 import { cn } from "@lar-media/ui/lib/utils";
@@ -34,6 +34,7 @@ export function SegmentSkip({
   seekTo,
   play,
   layout,
+  container,
   portraitSession,
 }: {
   readonly segments: ReadonlyArray<MediaSegment>;
@@ -50,6 +51,7 @@ export function SegmentSkip({
   readonly seekTo: (seconds: number) => void;
   readonly play: () => void;
   readonly layout: PlayerLayout;
+  readonly container?: HTMLElement | null;
   readonly portraitSession: boolean;
 }) {
   const [skips] = useState(() => new SegmentSkips());
@@ -93,38 +95,36 @@ export function SegmentSkip({
 
   if (!enabled || (!undoing && !offer)) return null;
 
-  const shortcut = ariaKeyShortcuts(
-    HOTKEYS[undoing ? "player.undo-skip" : "player.skip-or-sleep"].defaultHotkey,
-  );
+  const label = undoing || !offer ? "Undo" : segmentLabel(offer);
 
   return (
-    <Button
-      ref={undoing ? undoRef : skipRef}
+    <KeyHint
       key={undoing ? "undo" : offer?.startMs}
-      variant="inverse"
-      size={layout === "desktop" ? "md" : "sm"}
-      aria-keyshortcuts={shortcut}
-      onClick={undoing ? undo : () => skip(offer)}
-      className={cn(
-        "absolute shadow-overlay",
-        layout === "desktop" && "right-10 bottom-36",
-        layout === "phone-landscape" && "right-22 bottom-28",
-        layout === "phone-portrait" &&
-          (portraitSession ? "right-3 bottom-14" : "right-4 bottom-28"),
-        !undoing &&
-          "opacity-60 transition-opacity delay-[4s] duration-500 hover:opacity-100 hover:delay-0 focus-visible:opacity-100 focus-visible:delay-0 starting:opacity-100",
-      )}
+      hotkey={HOTKEYS[undoing ? "player.undo-skip" : "player.skip-or-sleep"].defaultHotkey}
+      label={label}
+      container={container}
+      disabled={layout !== "desktop"}
+      className="dark"
     >
-      {undoing ? <Undo2Icon aria-hidden /> : <SkipForwardIcon aria-hidden />}
-      {undoing || offer === undefined ? "Undo" : segmentLabel(offer)}
-      {layout === "desktop" ? (
-        <kbd
-          aria-hidden
-          className="rounded border border-current/40 px-1.5 font-mono text-caption/caption"
-        >
-          {shortcut}
-        </kbd>
-      ) : null}
-    </Button>
+      <Button
+        ref={undoing ? undoRef : skipRef}
+        variant="raised"
+        size="md"
+        onClick={undoing ? undo : () => skip(offer)}
+        className={cn(
+          "on-media absolute border-text/15 bg-dark-surface-raised/90 shadow-overlay backdrop-blur-md hover:border-text/30 hover:bg-dark-surface-raised",
+          layout === "desktop" && "right-10 bottom-36",
+          layout !== "desktop" && "rounded-pill px-4 text-label/label",
+          layout === "phone-landscape" && "right-26 bottom-25",
+          layout === "phone-portrait" &&
+            (portraitSession ? "right-3 bottom-14" : "right-4 bottom-28"),
+          !undoing &&
+            "opacity-80 transition-opacity delay-[4s] duration-500 hover:opacity-100 hover:delay-0 focus-visible:opacity-100 focus-visible:delay-0 starting:opacity-100",
+        )}
+      >
+        {label}
+        {undoing ? <Undo2Icon aria-hidden /> : <SkipForwardIcon aria-hidden />}
+      </Button>
+    </KeyHint>
   );
 }

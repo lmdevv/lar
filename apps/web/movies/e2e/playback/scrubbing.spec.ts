@@ -157,8 +157,17 @@ test("Skip intro and Undo seek the paused video by keyboard and by button", asyn
   const skip = page.getByRole("button", { name: "Skip intro" });
   const undo = page.getByRole("button", { name: "Undo" });
 
+  const hint = page.locator('[data-slot="key-hint"] [data-slot="keys"]');
+
   await expect(page.locator('[data-slot="scrubber-segment"]')).toBeVisible();
   await expect(skip).toBeVisible();
+  await expect(skip).toHaveText("Skip intro");
+  await expect(hint).toBeHidden();
+  await skip.hover();
+  await expect(hint).toHaveText("S");
+  await revealControls(page);
+  await expect(hint).toBeHidden();
+
   const sleep = page.getByRole("button", { name: "Sleep timer" });
   const menu = page.getByRole("menu", { name: "Sleep timer" });
 
@@ -178,6 +187,9 @@ test("Skip intro and Undo seek the paused video by keyboard and by button", asyn
 
   await skip.click();
   await expectPositionNear(page, 40, 1);
+  await expect(undo).toHaveText("Undo");
+  await undo.hover();
+  await expect(hint).toHaveText("U");
   await undo.click();
   await expectPositionNear(page, 1, 2);
   await skip.click();
@@ -185,6 +197,26 @@ test("Skip intro and Undo seek the paused video by keyboard and by button", asyn
   await expect(undo).toBeHidden({ timeout: 7_000 });
   await page.keyboard.press("u");
   await expectPositionNear(page, 40, 1);
+});
+
+test("phone taps skip and undo without showing keyboard hints", async ({ browser }) => {
+  const phone = await signedInPage(browser, owner.person, devices["iPhone 13 landscape"]);
+
+  try {
+    await openPaused(phone);
+    const skip = phone.getByRole("button", { name: "Skip intro" });
+    const undo = phone.getByRole("button", { name: "Undo" });
+
+    await expect(skip).toHaveText("Skip intro");
+    await skip.tap();
+    await expectPositionNear(phone, 40, 1);
+    await expect(undo).toHaveText("Undo");
+    await expect(phone.locator('[data-slot="key-hint"]')).toBeHidden();
+    await undo.tap();
+    await expectPositionNear(phone, 1, 2);
+  } finally {
+    await phone.context().close();
+  }
 });
 
 test("hovering the scrubber shows the frame, chapter, and time under the pointer", async () => {
