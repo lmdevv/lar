@@ -34,6 +34,9 @@ const script = (events: string) =>
   "[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
   events;
 
+const cue = (line: string) =>
+  parseAss(script("Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,," + line), duration)[0];
+
 const detect = (events: string, candidates: ReadonlyArray<MediaSegment> = []) =>
   resolveSegments(
     subtitleCandidates([parseAss(script(events), duration)], duration, true, candidates),
@@ -52,6 +55,13 @@ describe("subtitle evidence", () => {
         { kind: "intro", startMs: 40_000, endMs: 119_000, confidence: 0.92, source: "subtitle" },
       ],
     );
+  });
+
+  it("recognizes a speaker tag or missing space before a show title", () => {
+    assert.equal(cue("[older Sam] Previously on Our Show")?.role, "recap");
+    assert.equal(cue("Previously onOur Show")?.role, "recap");
+    assert.equal(cue("[Previously on Our Show]")?.role, "recap");
+    assert.equal(cue("Previously only one person knew.")?.role, "dialogue");
   });
 
   it("keeps the cold open after a recap even when the title song starts much later", () => {

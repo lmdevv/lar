@@ -35,7 +35,8 @@ const roleOf = (labels: string, payload: string): Cue["role"] | undefined => {
   const text = payload
     .replaceAll(/\{[^}]{0,255}\}/gu, "")
     .replaceAll(/\\[Nnh]/gu, " ")
-    .replace(/^\s*(?:\[narrator\]|narrator:)\s*/iu, "")
+    .replace(/^\s*(?:\[[^\]]{1,48}\](?=\s*\S)|narrator:)\s*/iu, "")
+    .replace(/([a-z])([A-Z])/gu, "$1 $2")
     .trim();
 
   if (
