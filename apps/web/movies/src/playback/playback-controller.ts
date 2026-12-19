@@ -1,3 +1,4 @@
+import { withReceiverCredential } from "@lar-media/contracts/cast";
 import type { ClientDiagnosticsRequest } from "@lar-media/contracts/diagnostics";
 import type {
   ClientCapabilities,
@@ -8,7 +9,7 @@ import type { StartedPlayback } from "@lar-media/contracts/models/playback";
 import { Milliseconds } from "@lar-media/contracts/units";
 import type { CallError } from "@lar-media/sdk/effect";
 import { Playback, PlayerDiagnostics, ProgressReport, StallWatchdog } from "@lar-media/sdk/effect";
-import { Data, Effect, Exit, Option, Predicate, Result, Scope } from "effect";
+import { Data, Effect, Exit, Option, Predicate, Redacted, Result, Scope, Struct } from "effect";
 
 import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
 
@@ -63,6 +64,8 @@ export type StartChoice = Data.TaggedEnum<{
 export const StartChoice = Data.taggedEnum<StartChoice>();
 
 export interface PlaybackRequest {
+  /** Browser pickers can forward the video and subtitle URLs to a guest's TV. */
+  readonly guest?: boolean;
   readonly titleId: TitleId;
   readonly episodeId: EpisodeId | null;
   /** The version to play; null for the one the person last played, else the best quality. */
@@ -152,6 +155,9 @@ export type PlaybackElement = MediaElementLike &
       readonly defaultView: Pick<Window, "addEventListener" | "removeEventListener"> | null;
     };
   };
+
+// Keep the optional TV request within the same two-second budget as an exit report.
+const GUEST_RECEIVER_TIMEOUT_MS = 2_000;
 
 const STALLED_REASON = "Playback stood still while meant to play";
 
@@ -308,6 +314,7 @@ export class PlaybackController {
   #current: StartedPlay | null = null;
   #playback: Playback.Playback | null = null;
   #attached: AttachedStream | null = null;
+  #nativeReceiver: { readonly started: StartedPlayback; readonly credential: string } | null = null;
   #generation = 0;
   #recoveries = 0;
   #reporting: ProgressReport.StopReporting | null = null;
@@ -770,17 +777,48 @@ export class PlaybackController {
     return intent.intents === this.player.intentCount() ? intent.play : this.player.wantsToPlay();
   }
 
+  /** Native playback can send the element's source and its text tracks to another screen. */
+  #elementStream(stream: NegotiateResponse): NegotiateResponse {
+    if (this.#nativeReceiver === null) return stream;
+    const { credential } = this.#nativeReceiver;
+
+    return Struct.assign(stream, {
+      url: withReceiverCredential(stream.url, credential),
+      subtitles: stream.subtitles.map((track) =>
+        track.url === undefined
+          ? track
+          : { ...track, url: withReceiverCredential(track.url, credential) },
+      ),
+    });
+  }
+
   /** Attaches `playback`'s stream, and plays it once attached when `play` still wants it. */
   async #load(playback: Playback.Playback, play: PlayIntent, chosen: StreamChoice): Promise<void> {
     this.#detach();
 
     const generation = ++this.#generation;
-    const { stream } = playback;
 
-    this.#loading = { atMs: stream.startSeconds * 1000, play };
+    this.#playback = playback;
+    this.#loading = { atMs: playback.stream.startSeconds * 1000, play };
+
+    if (
+      this.#request.guest === true &&
+      (this.#nativeReceiver?.started !== playback.started || this.#recoveries > 0)
+    ) {
+      const lent = await runSdk(
+        Playback.lendToReceiver(playback.started).pipe(Effect.timeout(GUEST_RECEIVER_TIMEOUT_MS)),
+      );
+
+      if (this.#disposed || generation !== this.#generation) return;
+      this.#nativeReceiver =
+        lent !== null && Result.isSuccess(lent)
+          ? { started: playback.started, credential: Redacted.value(lent.success) }
+          : null;
+    }
+
+    const stream = this.#elementStream(playback.stream);
     this.#playedSinceMove = false;
     this.#switching = null;
-    this.#playback = playback;
     this.#update({
       stream,
       started: playback.started,
@@ -898,10 +936,11 @@ export class PlaybackController {
     this.#playback = next;
     // A failure held from the playlist this one replaces says nothing of what plays now.
     this.#heldFailure = null;
-    this.#update({ stream: next.stream });
+    const stream = this.#elementStream(next.stream);
+    this.#update({ stream });
 
     if (attached === null) return;
-    await attached.reloadPlaylist(next.stream.url, seconds);
+    await attached.reloadPlaylist(stream.url, seconds);
 
     if (this.#disposed || this.#playback !== next) return;
     this.#applyPlaybackRate();
@@ -919,6 +958,7 @@ export class PlaybackController {
   handOff(): void {
     if (this.#handedOff || this.#disposed) return;
     this.#handedOff = true;
+    this.#nativeReceiver = null;
     this.#elsewhere = null;
     this.#negotiation += 1;
     this.#switching = null;
@@ -997,7 +1037,7 @@ export class PlaybackController {
    * there, with the current start's ticket, and plays it when `play` is set. A ticket the server
    * refuses as expired leads to a new start, as for any negotiation.
    */
-  takeBack(positionMs: number, play: boolean): void {
+  takeBack(positionMs: number, play: boolean, load: "pending" | "settled" = "settled"): void {
     if (!this.#handedOff || this.#disposed) return;
     this.#handedOff = false;
     this.#elsewhere = null;
@@ -1016,6 +1056,13 @@ export class PlaybackController {
     this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.5 }) });
 
     this.#stallWatch = StallWatchdog.watching(positionMs, performance.now());
+
+    // An unanswered receiver negotiation can still replace a stream or credential of its start.
+    if (load === "pending") {
+      void this.#restart(positionMs, this.#intent(play));
+
+      return;
+    }
 
     if (playback === null) {
       void this.#negotiate(current, positionMs, { autoplay: this.#intent(play) });
@@ -1537,7 +1584,9 @@ export class PlaybackController {
     const { started, stream } = this.#snapshot;
 
     if (started === null || stream === null || String(started.file.id) !== change.fileId) return;
-    this.#update({ stream: Playback.updatedSubtitles(started, stream, change) });
+    this.#update({
+      stream: this.#elementStream(Playback.updatedSubtitles(started, stream, change)),
+    });
 
     if ("track" in change) this.selectSubtitle(change.track.id);
     else if (this.#snapshot.subtitleId === change.remove) this.selectSubtitle(null);

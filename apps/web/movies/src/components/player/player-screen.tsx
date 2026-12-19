@@ -78,6 +78,7 @@ import {
   parsePlaybackSpeed,
   speedButtonLabel,
 } from "@/playback/speed";
+import { allowsRemotePlayback } from "@/playback/stream-attachment";
 import { DEFAULT_SUBTITLE_STYLE, subtitleStyleAttributes } from "@/playback/subtitle-style";
 import { useMediaSession } from "@/playback/use-media-session";
 import { usePictureInPicture } from "@/playback/use-picture-in-picture";
@@ -186,6 +187,8 @@ export interface PlayerScreenProps {
   /** `0` starts at the beginning; `resume` resumes without asking. */
   readonly start: "0" | "resume" | undefined;
   readonly guest?: {
+    readonly tvRequested: boolean;
+    readonly requestTv: () => void;
     readonly detail: PlaybackDetail;
     readonly onBack: () => void;
   };
@@ -255,7 +258,7 @@ export function PlayerScreen({
   const me = useMe();
   const scopes = useScopes();
   const navigate = useNavigate();
-  const layout = usePlayerLayout();
+  const layout = usePlayerLayout(guest === undefined ? "member" : "guest");
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [overlays, setOverlays] = useState<HTMLDivElement | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
@@ -270,6 +273,7 @@ export function PlayerScreen({
 
   const [menu, setMenu] = useState(false);
   const [info, setInfo] = useState(false);
+  const [castOpenIn, setCastOpenIn] = useState<PlayerLayout | null>(null);
   const [episodesOpenIn, setEpisodesOpenIn] = useState<PlayerLayout | null>(null);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
@@ -328,6 +332,7 @@ export function PlayerScreen({
   const sessionStart = together.startAt;
 
   const buildRequest = (): PlaybackRequest => ({
+    guest: guest !== undefined,
     titleId,
     episodeId: episodeId ?? null,
     fileId: inSession ? null : (version ?? null),
@@ -398,11 +403,24 @@ export function PlayerScreen({
     [started, episode, titleName, artworkKey],
   );
 
-  const chromecast = useCast(controller, isPlaying, castItem, guest === undefined);
+  const chromecast = useCast(controller, isPlaying, castItem, guest?.tvRequested ?? true);
   const casting = chromecast.playback;
   const remote = useRemoteState(casting);
-  const airplay = useAirPlay(guest === undefined ? video : null);
-  const remotePlayback = useRemotePlayback(guest === undefined ? video : null);
+
+  const nativeVideo = allowsRemotePlayback(stream, guest !== undefined) ? video : null;
+  const airplay = useAirPlay(nativeVideo);
+  const remotePlayback = useRemotePlayback(nativeVideo);
+
+  const tv =
+    guest === undefined
+      ? null
+      : casting !== null
+        ? { name: casting.deviceName, action: "Stop casting", choose: chromecast.disconnect }
+        : airplay?.active === true
+          ? { name: "AirPlay", action: "Change device", choose: airplay.choose }
+          : remotePlayback?.active === true
+            ? { name: "another device", action: "Change device", choose: remotePlayback.choose }
+            : null;
 
   const media = remote === null ? localMedia : { ...localMedia, ...remote };
 
@@ -677,7 +695,11 @@ export function PlayerScreen({
   const playbackRate = snapshot?.playbackRate ?? NORMAL_SPEED;
 
   const speedLocked =
-    inSession || casting !== null || airplay?.active === true || remotePlayback?.active === true;
+    inSession ||
+    chromecast.starting ||
+    casting !== null ||
+    airplay?.active === true ||
+    remotePlayback?.active === true;
 
   const canChangeSpeed = isPlaying && !speedLocked;
 
@@ -787,7 +809,7 @@ export function PlayerScreen({
     delayMs: snapshot?.subtitleDelayMs ?? 0,
     casting: casting !== null,
     otherScreen: airplay?.active === true || remotePlayback?.active === true,
-    keycaps: layout === "desktop",
+    keycaps: layout === "desktop" && tv === null,
   });
 
   const subtitleSearch = useTrackDetail();
@@ -1133,17 +1155,63 @@ export function PlayerScreen({
   const sessionPaused =
     session !== null && (session.clock.status !== "playing" || together.hostAway);
 
-  const streamInfoAvailable = layout === "desktop" && playing !== null && started !== null;
+  const desktop = layout === "desktop" && tv === null;
+  const streamInfoAvailable = desktop && playing !== null && started !== null;
   const infoShown = info && streamInfoAvailable;
   const showSleepTimer = isPlaying && !inSession;
-  const sleepMenuAvailable = layout === "desktop" && showSleepTimer;
+  const sleepMenuAvailable = desktop && showSleepTimer;
 
   if (sleepOpen && !sleepMenuAvailable) setSleepOpen(false);
 
   const sleepMenuOpen = sleepOpen && sleepMenuAvailable;
   const pipAvailable = isPlaying && pip !== null && casting === null;
 
+  const castTargets = {
+    chromecast: chromecast.available
+      ? {
+          connecting: chromecast.connecting,
+          starting: chromecast.starting,
+          deviceName: casting?.deviceName ?? null,
+          unreachable: started !== null && localOnly(started.mediaBaseUrl),
+          onConnect: chromecast.connect,
+          onDisconnect: chromecast.disconnect,
+        }
+      : null,
+    airplay:
+      airplay === null || (guest === undefined && !airplay.available)
+        ? null
+        : {
+            active: airplay.active,
+            onChoose: airplay.choose,
+            openPlayer:
+              guest !== undefined && nativeVideo?.webkitEnterFullscreen !== undefined
+                ? () => nativeVideo.webkitEnterFullscreen?.()
+                : undefined,
+          },
+    otherDevices:
+      chromecast.available ||
+      airplay !== null ||
+      remotePlayback === null ||
+      !remotePlayback.available
+        ? null
+        : { active: remotePlayback.active, onChoose: remotePlayback.choose },
+  };
+
+  const canCast =
+    guest !== undefined ||
+    castTargets.chromecast !== null ||
+    castTargets.airplay !== null ||
+    castTargets.otherDevices !== null;
+
+  const castMenuOpen = castOpenIn === layout && canCast && isPlaying && tv === null;
+
+  if (castOpenIn !== null && !castMenuOpen) setCastOpenIn(null);
+
   const hold =
+    tv !== null ||
+    castMenuOpen ||
+    chromecast.connecting ||
+    chromecast.starting ||
     !isPlaying ||
     media.paused ||
     infoShown ||
@@ -1352,6 +1420,7 @@ export function PlayerScreen({
       trigger={trigger}
       container={overlayContainer}
       hint={hint}
+      sheet={guest !== undefined && (layout !== "desktop" || tv !== null)}
       label={TRACKS_LABEL}
       detail={
         subtitleSearch.open && coreStart !== null ? (
@@ -1464,37 +1533,18 @@ export function PlayerScreen({
       />
     );
 
-  const castTargets = {
-    chromecast: chromecast.available
-      ? {
-          connecting: chromecast.connecting,
-          starting: chromecast.starting,
-          deviceName: casting?.deviceName ?? null,
-          unreachable: started !== null && localOnly(started.mediaBaseUrl),
-          onConnect: chromecast.connect,
-          onDisconnect: chromecast.disconnect,
-        }
-      : null,
-    airplay:
-      airplay === null || !airplay.available
-        ? null
-        : { active: airplay.active, onChoose: airplay.choose },
-    otherDevices:
-      chromecast.available ||
-      airplay !== null ||
-      remotePlayback === null ||
-      !remotePlayback.available
-        ? null
-        : { active: remotePlayback.active, onChoose: remotePlayback.choose },
-  };
-
-  const canCast =
-    castTargets.chromecast !== null ||
-    castTargets.airplay !== null ||
-    castTargets.otherDevices !== null;
-
   const castMenu = (trigger: React.ReactElement) => (
-    <CastMenu trigger={trigger} container={overlayContainer} {...castTargets} />
+    <CastMenu
+      trigger={trigger}
+      open={castMenuOpen}
+      onOpenChange={(open) => {
+        setCastOpenIn(open ? layout : null);
+
+        if (open) guest?.requestTv();
+      }}
+      container={overlayContainer}
+      {...castTargets}
+    />
   );
 
   const sleepTimeLeft = sleepTimer.leftMs === null ? null : formatSleepTimeLeft(sleepTimer.leftMs);
@@ -1658,7 +1708,7 @@ export function PlayerScreen({
       return <PressPlay onPlay={() => controller?.resumeWithGesture()} />;
     }
 
-    if (stalled) {
+    if (stalled && tv === null) {
       return <BufferingAhead bufferedAhead={progress.bufferedAhead} />;
     }
 
@@ -1688,8 +1738,6 @@ export function PlayerScreen({
       {...subtitleStyleAttributes(appearance.style)}
       crossOrigin="anonymous"
       playsInline
-      x-webkit-airplay={guest === undefined ? "allow" : "deny"}
-      disableRemotePlayback={guest !== undefined}
       poster={backdrop}
       className="size-full bg-dark-bg object-contain"
       style={brightness < 1 ? { filter: `brightness(${String(brightness)})` } : undefined}
@@ -1781,8 +1829,12 @@ export function PlayerScreen({
           ) : null}
           {isPlaying && canCast
             ? castMenu(
-                <PlayerButton aria-label="Cast" active={casting !== null}>
+                <PlayerButton
+                  aria-label={guest === undefined ? "Cast" : "Watch on TV"}
+                  active={casting !== null}
+                >
                   <CastIcon strokeWidth={1.75} aria-hidden />
+                  {guest === undefined ? null : "Watch on TV"}
                 </PlayerButton>,
               )
             : null}
@@ -1895,28 +1947,50 @@ export function PlayerScreen({
       )}
     >
       <PhoneControls
+        guest={guest !== undefined}
+        tv={tv === null ? null : { ...tv, buffering: stalled }}
+        onFullscreen={toggleFullscreen}
+        connecting={chromecast.connecting || chromecast.starting}
         title={heading}
         playing={!media.paused}
         position={position}
         duration={duration}
         brightness={brightness}
-        volume={volumeSettable ? (media.muted ? 0 : media.volume) : null}
+        volume={
+          volumeSettable && (tv === null || casting !== null)
+            ? media.muted
+              ? 0
+              : media.volume
+            : null
+        }
         tracks={
           <>
-            {tracks(
-              <TrackPill
-                icon="subtitles"
-                label={subtitleOptions.find((option) => option.id === subtitleId)?.label ?? "Off"}
-              />,
-            )}
-            {audioOptions.length === 0
-              ? null
-              : tracks(
+            {guest !== undefined ? (
+              tracks(
+                <TrackPill icon="subtitles" label="Audio & subtitles" aria-label={TRACKS_LABEL} />,
+              )
+            ) : (
+              <>
+                {tracks(
                   <TrackPill
-                    icon="audio"
-                    label={audioOptions.find((option) => option.id === audioId)?.label ?? "Audio"}
+                    icon="subtitles"
+                    label={
+                      subtitleOptions.find((option) => option.id === subtitleId)?.label ?? "Off"
+                    }
                   />,
                 )}
+                {audioOptions.length === 0
+                  ? null
+                  : tracks(
+                      <TrackPill
+                        icon="audio"
+                        label={
+                          audioOptions.find((option) => option.id === audioId)?.label ?? "Audio"
+                        }
+                      />,
+                    )}
+              </>
+            )}
             {episodePicker(<TrackPill icon="episodes" label="Episodes" />)}
             {canChangeSpeed
               ? speedMenu(
@@ -1977,7 +2051,9 @@ export function PlayerScreen({
       >
         <div className="absolute inset-0">
           {videoElement}
-          {casting === null ? null : <CastingState deviceName={casting.deviceName} />}
+          {casting === null || tv !== null ? null : (
+            <CastingState deviceName={casting.deviceName} />
+          )}
         </div>
         {portraitSession ? (
           <PhoneSessionVideoChrome
@@ -1988,7 +2064,7 @@ export function PlayerScreen({
             onPlayPause={together.mayControl ? togglePlay : null}
             onFullscreen={toggleFullscreen}
           />
-        ) : layout === "desktop" ? (
+        ) : desktop ? (
           desktopControls
         ) : (
           phoneControls

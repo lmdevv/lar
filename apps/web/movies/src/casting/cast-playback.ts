@@ -160,6 +160,15 @@ interface ReceiverStream {
   readonly credential: string;
 }
 
+/** Release the encoder on disconnect even when the pending request never answers. */
+const stopOnAbort = (playback: Playback.Playback, signal: AbortSignal): (() => void) => {
+  const stop = (): void => Playback.stopNow(playback);
+
+  signal.addEventListener("abort", stop, { once: true });
+
+  return () => signal.removeEventListener("abort", stop);
+};
+
 /**
  * Negotiates a stream of `started` for the receiver at `positionMs` and has the media server lend
  * the credential its URLs carry. Answers the first failure, or null when a call failed
@@ -170,6 +179,7 @@ const receiverStream = async (
   controller: PlaybackController,
   positionMs: number,
   audioStreamIndex: number | null,
+  sessionEnd: AbortSignal,
 ): Promise<Result.Result<ReceiverStream, PlaybackCallError> | null> => {
   const negotiated = await runSdk(
     Playback.negotiate(
@@ -185,14 +195,26 @@ const receiverStream = async (
 
   if (Result.isFailure(negotiated)) return Result.fail(negotiated.failure);
 
-  const lent = await runSdk(Playback.lendToReceiver(started));
+  const playback = { started, stream: negotiated.success };
 
-  if (lent === null) return null;
+  if (sessionEnd.aborted) {
+    Playback.stopNow(playback);
 
-  if (Result.isFailure(lent)) return Result.fail(lent.failure);
+    return null;
+  }
+
+  const lent = await runSdk(Playback.lendToReceiver(started)).finally(
+    stopOnAbort(playback, sessionEnd),
+  );
+
+  if (lent === null || Result.isFailure(lent)) {
+    Playback.stopNow(playback);
+
+    return lent === null ? null : Result.fail(lent.failure);
+  }
 
   return Result.succeed({
-    playback: { started, stream: negotiated.success },
+    playback,
     credential: Redacted.value(lent.success),
   });
 };
@@ -241,7 +263,14 @@ export class CastPlayback {
     session: CastSession,
     controller: PlaybackController,
     item: CastItem,
-    playing: { readonly receiver: ReceiverStream; readonly plan: CastLoadPlan },
+    playing: {
+      readonly receiver: ReceiverStream;
+      readonly plan: CastLoadPlan;
+      readonly audioStreamIndex: number | null;
+      readonly subtitleId: string | null;
+      readonly choices: string;
+      readonly autoplay: boolean;
+    },
     onLost: (message: string) => void,
     onTaken: (message: string) => void,
     sessionEnd: AbortSignal,
@@ -257,11 +286,9 @@ export class CastPlayback {
     this.#onLost = onLost;
     this.#onTaken = onTaken;
 
-    const snapshot = controller.getSnapshot();
-
-    this.#subtitleId = snapshot.subtitleId;
-    this.#audioStreamIndex = snapshot.audioStreamIndex;
-    this.#choices = choicesKey(controller);
+    this.#subtitleId = playing.subtitleId;
+    this.#audioStreamIndex = playing.audioStreamIndex;
+    this.#choices = playing.choices;
     this.player = new CastPlayer(
       sdk.framework,
       playing.plan.contentUrl,
@@ -276,6 +303,7 @@ export class CastPlayback {
         this.#end(true, false);
         this.#onTaken(LOST.taken);
       },
+      { positionMs: this.#generationStartMs, paused: !playing.autoplay },
     );
   }
 
@@ -303,7 +331,8 @@ export class CastPlayback {
     sessionEnd: AbortSignal,
   ): Promise<Result.Result<CastPlayback, CastFailure>> {
     const snapshot = controller.getSnapshot();
-    const { started, stream } = snapshot;
+    const { started, stream, audioStreamIndex, subtitleId } = snapshot;
+    const choices = choicesKey(controller);
 
     if (started === null || stream === null) return Result.fail("not-ready");
 
@@ -316,27 +345,44 @@ export class CastPlayback {
     controller.handOff();
 
     const resumeOnPage = (failure: CastFailure): Result.Result<CastPlayback, CastFailure> => {
-      controller.output.switchTo(controller.player);
-      controller.takeBack(positionMs, playing);
+      if (!sessionEnd.aborted) {
+        controller.output.switchTo(controller.player);
+        controller.takeBack(positionMs, playing);
+      }
 
       return Result.fail(failure);
     };
 
-    const first = await receiverStream(started, controller, positionMs, snapshot.audioStreamIndex);
+    const first = await receiverStream(
+      started,
+      controller,
+      positionMs,
+      audioStreamIndex,
+      sessionEnd,
+    );
 
     // A start that sat paused past its ticket's expiry, or whose session the server lost, takes a
     // new start, as one that expires mid-cast does.
     const renewed =
-      first !== null && Result.isFailure(first) && needsNewStart(first.failure)
+      !sessionEnd.aborted &&
+      first !== null &&
+      Result.isFailure(first) &&
+      needsNewStart(first.failure)
         ? await controller.startHandedOff()
         : null;
 
     const receiver =
       renewed === null
         ? first
-        : await receiverStream(renewed, controller, positionMs, snapshot.audioStreamIndex);
+        : await receiverStream(renewed, controller, positionMs, audioStreamIndex, sessionEnd);
 
     if (receiver === null || Result.isFailure(receiver)) return resumeOnPage("unsupported");
+
+    if (sessionEnd.aborted) {
+      void runSdk(Playback.stop(receiver.success.playback));
+
+      return Result.fail("load-failed");
+    }
 
     const plan = castLoadPlan(
       receiver.success.playback.stream,
@@ -348,7 +394,8 @@ export class CastPlayback {
 
     const failure = await session
       .loadMedia(loadRequest(sdk, plan, playing))
-      .catch(() => "load-failed");
+      .catch(() => "load-failed")
+      .finally(stopOnAbort(receiver.success.playback, sessionEnd));
 
     if (failure !== undefined) {
       void runSdk(Playback.stop(receiver.success.playback));
@@ -361,7 +408,14 @@ export class CastPlayback {
       session,
       controller,
       item,
-      { receiver: receiver.success, plan },
+      {
+        receiver: receiver.success,
+        plan,
+        audioStreamIndex,
+        subtitleId,
+        choices,
+        autoplay: playing,
+      },
       onLost,
       onTaken,
       sessionEnd,
@@ -370,6 +424,7 @@ export class CastPlayback {
     if (cast.#current(FIRST_LOAD)) {
       controller.output.switchTo(cast.player);
       cast.#unsubscribe = controller.subscribe(cast.#onSnapshot);
+      cast.#onSnapshot();
     }
 
     cast.#report(FIRST_LOAD, receiver.success.playback.stream);
@@ -480,6 +535,7 @@ export class CastPlayback {
       this.#controller,
       positionMs,
       this.#audioStreamIndex,
+      this.#sessionEnd,
     );
 
     if (this.#ended()) {

@@ -2,6 +2,14 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 const CONTROLS_IDLE_MS = 3_000;
 
+/** Safari on iPhone can expose only the video element's full-screen API. */
+const exitFullscreen = (doc: Partial<Document>): boolean => {
+  if (!doc.fullscreenElement || doc.exitFullscreen === undefined) return false;
+  void doc.exitFullscreen().catch(() => undefined);
+
+  return true;
+};
+
 /**
  * Whether the controls show: always while `hold` is set (paused, a panel open), otherwise until
  * the viewer has been idle over `frame` for three seconds.
@@ -67,11 +75,7 @@ export const useFullscreen = (
   }, []);
 
   const toggle = useCallback(() => {
-    if (document.fullscreenElement !== null) {
-      void document.exitFullscreen().catch(() => undefined);
-
-      return;
-    }
+    if (exitFullscreen(document)) return;
 
     // iPhone Safari offers no element full screen, only the system player.
     if (frame !== null && document.fullscreenEnabled) {
@@ -84,14 +88,7 @@ export const useFullscreen = (
   }, [frame, video]);
 
   const takeEscape = useCallback((event: KeyboardEvent): boolean => {
-    if (document.fullscreenElement !== null) {
-      // The browser may be leaving already for this same press; then this call is refused.
-      void document.exitFullscreen().catch(() => undefined);
-
-      return true;
-    }
-
-    return event.timeStamp <= endedAt.current;
+    return exitFullscreen(document) || event.timeStamp <= endedAt.current;
   }, []);
 
   return { toggle, takeEscape };
@@ -99,10 +96,16 @@ export const useFullscreen = (
 
 const PHONE_QUERY = "(pointer: coarse) and ((width < 48rem) or (height < 30rem))";
 
+const GUEST_QUERY = "(any-pointer: coarse), (width < 48rem), (height < 30rem)";
+
 const PORTRAIT_QUERY = "(orientation: portrait)";
 
 const subscribeLayout = (onChange: () => void): (() => void) => {
-  const queries = [window.matchMedia(PHONE_QUERY), window.matchMedia(PORTRAIT_QUERY)];
+  const queries = [
+    window.matchMedia(PHONE_QUERY),
+    window.matchMedia(GUEST_QUERY),
+    window.matchMedia(PORTRAIT_QUERY),
+  ];
 
   for (const query of queries) query.addEventListener("change", onChange);
 
@@ -114,12 +117,15 @@ const subscribeLayout = (onChange: () => void): (() => void) => {
 /** Which player layout fits this screen. */
 export type PlayerLayout = "desktop" | "phone-landscape" | "phone-portrait";
 
-const readLayout = (): PlayerLayout => {
-  if (!window.matchMedia(PHONE_QUERY).matches) return "desktop";
+const readLayout = (query: string): PlayerLayout => {
+  if (!window.matchMedia(query).matches) return "desktop";
 
   return window.matchMedia(PORTRAIT_QUERY).matches ? "phone-portrait" : "phone-landscape";
 };
 
 /** The player layout for this screen, following rotation. */
-export const usePlayerLayout = (): PlayerLayout =>
-  useSyncExternalStore(subscribeLayout, readLayout, readLayout);
+export const usePlayerLayout = (audience: "guest" | "member"): PlayerLayout => {
+  const read = () => readLayout(audience === "guest" ? GUEST_QUERY : PHONE_QUERY);
+
+  return useSyncExternalStore(subscribeLayout, read, read);
+};

@@ -109,7 +109,7 @@ export class CastPlayer implements PlayerPort {
   /** Where the receiver was when this player was disposed; reports read it from then on. */
   #final: number | null = null;
   /** Where the receiver was and whether it was paused while connected; a disconnect resets the mirror. */
-  #last = { positionMs: 0, paused: true };
+  #last: { positionMs: number; paused: boolean };
   #state: RemoteState;
   #positionSeconds: number;
 
@@ -127,7 +127,9 @@ export class CastPlayer implements PlayerPort {
     idleReason: () => string | null,
     failed: () => void,
     taken: () => void,
+    initial: { readonly positionMs: number; readonly paused: boolean },
   ) {
+    this.#last = initial;
     this.#remote = new framework.RemotePlayer();
     this.#controller = new framework.RemotePlayerController(this.#remote);
     this.#changeEvent = framework.RemotePlayerEventType.ANY_CHANGE;

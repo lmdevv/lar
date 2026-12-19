@@ -431,6 +431,7 @@ const SDK = String.raw`
     },
     releaseLoad: () => fake.answerLoad?.(true),
     refuseLoad: () => fake.answerLoad?.(false),
+    buffer: () => change("playerState", "BUFFERING"),
     advanceTo: (seconds) => change("currentTime", seconds),
     finish: () => {
       fake.idleReason = "FINISHED";
@@ -478,6 +479,7 @@ export const castFake = (
     | "devicesAppear"
     | "holdConnection"
     | "completeConnection"
+    | "buffer"
     | "holdLoad"
     | "releaseLoad"
     | "refuseLoad"
