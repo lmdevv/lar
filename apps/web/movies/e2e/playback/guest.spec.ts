@@ -736,7 +736,11 @@ test.describe("guest TV controls", () => {
       await expect(player.getByRole("button", { name: /^Playback speed/u })).toBeInViewport({
         ratio: 1,
       });
-      await expect(player.getByRole("slider", { name: "Seek" })).toBeInViewport({ ratio: 1 });
+
+      const scrubber = player.locator('[data-slot="scrubber"]');
+
+      await expect(scrubber).toBeInViewport({ ratio: 1 });
+      await expect(scrubber.getByRole("slider", { name: "Seek" })).toBeEnabled();
       await expect(player.getByRole("slider", { name: "Brightness" })).toHaveCount(0);
       await expect(player.getByRole("slider", { name: "Volume" })).toHaveCount(0);
       await expect(player.getByRole("button", { name: "Volume up" })).toHaveCount(0);
