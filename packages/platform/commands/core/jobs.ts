@@ -40,6 +40,7 @@ const listResult = v.object({
         v.literal("movies.metadata"),
         v.literal("movies.person"),
         v.literal("movies.trickplay"),
+        v.literal("movies.segments"),
         v.literal("movies.import.jellyfin"),
         v.literal("movies.import.plex"),
         v.literal("music.lyrics"),

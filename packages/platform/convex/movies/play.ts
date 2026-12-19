@@ -12,8 +12,10 @@ import { mayPlayFile } from "./playable";
 import { choosePlayableFile, presentEpisode, presentMediaFile } from "./present";
 import {
   findProgress,
+  isFinished,
   nextWatchGeneration,
   reachedEnd,
+  recentPrevious,
   resolveEpisode,
   writeProgress,
 } from "./viewing";
@@ -111,8 +113,8 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       episodeId: episode?._id ?? null,
       episode: episode === null ? null : presentEpisode(episode, saved),
       file: presentMediaFile(file),
-      resumePositionMs:
-        saved === null || reachedEnd(saved.positionMs, saved.durationMs) ? 0 : saved.positionMs,
+      resumePositionMs: saved === null || isFinished(saved) ? 0 : saved.positionMs,
+      recentPrevious: await recentPrevious(ctx.db, caller.userId, episode, startedAt),
       playbackId,
       startedAt,
       ticket: ticket.ticket,
@@ -157,7 +159,8 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       fileId: file._id,
       positionMs,
       durationMs: duration,
-      watched: event === "ended" || reachedEnd(positionMs, duration),
+      playback: true,
+      watched: event === "ended" || reachedEnd(positionMs, duration, file.watchedAtMs),
       playedAt: now,
       origin: { playId: playbackId, startedAt: Math.min(startedAt, now) },
     });
@@ -247,7 +250,8 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       fileId: file._id,
       positionMs: args.positionMs,
       durationMs: args.durationMs,
-      watched: reachedEnd(args.positionMs, args.durationMs),
+      playback: true,
+      watched: reachedEnd(args.positionMs, args.durationMs, file.watchedAtMs),
       playedAt,
       origin: null,
     });

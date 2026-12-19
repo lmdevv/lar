@@ -402,6 +402,10 @@ class FakePlayer implements PlayerPort {
 
     return Promise.resolve();
   };
+  readonly finish = (): void => {
+    this.#move(true);
+    this.#emit("ended");
+  };
   readonly pause = (): void => {
     this.#move(true);
     this.#emit("paused");
@@ -787,6 +791,20 @@ describe("DownloadEngine", () => {
       [95_000, { ...later, watchedMs: 35_000 }],
     ]);
     expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
+  });
+
+  it("reports the full duration only after the download actually ends", () => {
+    const player = new FakePlayer();
+    const positions: number[] = [];
+    const engine = { played: (_id: string, position: number) => positions.push(position) };
+    const stop = recordDownloadViewing(engine, player, dune, 60_000);
+
+    player.seek(59_730);
+    expect(positions.at(-1)).toBe(59_730);
+    player.finish();
+    player.pause();
+    stop();
+    expect(positions.at(-1)).toBe(60_000);
   });
 
   it("sends a viewing played while the core was out of reach once it is back, on the core's clock", async () => {

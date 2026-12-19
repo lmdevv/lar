@@ -38,6 +38,14 @@ const see = (principal: Principal, owner = AIKO) =>
   can(principal, "see", { on: "setting", owner, domains: ["movies", "music"] });
 
 describe("the settings rule in can", () => {
+  it.each(["skipIntros", "skipRecaps", "skipCommercials"] as const)(
+    "allows a movies player to change %s but refuses a music player",
+    (name) => {
+      expect(decide(aiko(["movies:play"]), name)).toEqual({ allowed: true });
+      expect(decide(aiko(["music:play"]), name)).toMatchObject({ because: "scope" });
+    },
+  );
+
   it("hides another person's settings, from admins too", () => {
     const admin: Principal = {
       kind: "person",

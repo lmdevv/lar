@@ -12,16 +12,23 @@ import type { ReadBudget, Reads } from "./reads";
 
 const WATCHED_FRACTION = 0.9;
 
-/** Whether a position counts as finished. An unknown duration never finishes by position. */
-export const reachedEnd = (positionMs: number, durationMs: number): boolean =>
-  durationMs > 0 && positionMs >= durationMs * WATCHED_FRACTION;
+/** Final credits or protected scenes take precedence over the fallback percentage. */
+export const reachedEnd = (
+  positionMs: number,
+  durationMs: number,
+  watchedAtMs?: number,
+): boolean =>
+  watchedAtMs === undefined
+    ? durationMs > 0 && positionMs >= durationMs * WATCHED_FRACTION
+    : positionMs >= watchedAtMs;
 
 /**
  * Whether a progress row counts as finished: played to the end, or marked watched without a
  * position in progress. A rewatch in progress is not finished, so it shows up to resume.
  */
 export const isFinished = (row: Doc<"watchProgress">): boolean =>
-  reachedEnd(row.positionMs, row.durationMs) || (row.watched && row.positionMs <= 0);
+  row.finished ??
+  (reachedEnd(row.positionMs, row.durationMs) || (row.watched && row.positionMs <= 0));
 
 /** Loads a person's progress through a movie (`episodeId` null) or an episode. */
 export const findProgress = (
@@ -65,6 +72,10 @@ export interface ProgressWrite {
   readonly durationMs: number;
   readonly watched: boolean;
   readonly playedAt: number;
+  /** The cutoff when applying a position from a source with its own watched marks. */
+  readonly watchedAtMs?: number | undefined;
+  /** Only actual playbacks establish that an episode was recently completed. */
+  readonly playback?: true;
   /** The playback reporting, or null for a mark or an offline report. */
   readonly origin: PlayOrigin | null;
 }
@@ -98,7 +109,18 @@ export const writeProgress = async (
 
   const watched = write.watched || existing?.watched === true;
 
+  const finished =
+    (watched && write.positionMs === 0) ||
+    (write.playback === true
+      ? write.watched
+      : reachedEnd(write.positionMs, write.durationMs, write.watchedAtMs));
+
+  const completion =
+    write.playback === true && write.watched ? { completedAt: write.playedAt } : {};
+
   const fields = {
+    ...completion,
+    finished,
     fileId: write.fileId ?? existing?.fileId ?? null,
     positionMs: write.positionMs,
     durationMs: write.durationMs,
@@ -166,6 +188,43 @@ export const wholeTitleMarkedAt = async (
   userId: Id<"users">,
   titleId: Id<"titles">,
 ): Promise<number | null> => (await watchMarkOf(db, userId, titleId))?.markedAt ?? null;
+
+const RECENT_MS = 48 * 60 * 60 * 1000;
+
+/** Recaps refer to the preceding regular episode, even across a season boundary. */
+export const recentPrevious = async (
+  db: DatabaseReader,
+  userId: Id<"users">,
+  episode: Doc<"episodes"> | null,
+  now: number,
+): Promise<boolean> => {
+  if (episode === null || episode.seasonNumber === 0) return false;
+
+  const previous =
+    episode.episodeNumber > 1
+      ? await db
+          .query("episodes")
+          .withIndex("by_title_order", (q) =>
+            q
+              .eq("titleId", episode.titleId)
+              .eq("seasonNumber", episode.seasonNumber)
+              .eq("episodeNumber", episode.episodeNumber - 1),
+          )
+          .first()
+      : await db
+          .query("episodes")
+          .withIndex("by_title_order", (q) =>
+            q.eq("titleId", episode.titleId).eq("seasonNumber", episode.seasonNumber - 1),
+          )
+          .order("desc")
+          .first();
+
+  if (previous === null || previous.seasonNumber === 0) return false;
+
+  const progress = await findProgress(db, userId, episode.titleId, previous._id);
+
+  return progress?.completedAt !== undefined && progress.completedAt >= now - RECENT_MS;
+};
 
 /** The episode after `episode` in season and episode order, specials (season 0) last. */
 export const nextEpisodeAfter = async (

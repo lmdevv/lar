@@ -1,3 +1,4 @@
+import type { MediaSegment } from "@lar-media/contracts/segments";
 import { positionAt, toServerTime } from "@lar-media/contracts/clock";
 import { sessionNext } from "@lar-media/contracts/session-next";
 import type { NextCountdown } from "@lar-media/contracts/session-next";
@@ -100,6 +101,8 @@ export interface SessionPlayer {
    * `solo` outside a session, or in one that plays something else; `session` while following it.
    */
   readonly mode: "loading" | "solo" | "session";
+  /** While creating a session, the initial seek must use the position the host chose. */
+  readonly starting: boolean;
   /** The session while following it. */
   readonly session: JoinedSession | null;
   /** Where playback starts in the session, read when the stream is ready. */
@@ -329,6 +332,7 @@ export const useSessionPlayer = (
   const host = session?.members.find((member) => member.role === "host");
 
   return {
+    starting,
     mode: loading ? "loading" : session === null ? "solo" : "session",
     session,
     startAt,
@@ -354,6 +358,7 @@ export interface SessionFollowInput {
   readonly player: FollowerPlayer | null;
   /** The length of the playing media, or null while unknown. */
   readonly durationMs: number | null;
+  readonly segments: readonly MediaSegment[];
   /** The episode after the playing one, as the viewer sees it. */
   readonly nextEpisode: Episode | null;
   /** The screen's stall hold, which every follower of the screen's playback attempts shares. */
@@ -410,7 +415,7 @@ const useTicking = (enabled: boolean, intervalMs: number): number => {
  */
 export const useSessionFollow = (
   sessionPlayer: SessionPlayer,
-  { player, durationMs, nextEpisode, carriedRef }: SessionFollowInput,
+  { player, durationMs, segments, nextEpisode, carriedRef }: SessionFollowInput,
 ): SessionFollow => {
   const platform = usePlatform();
   const { session, hosting, mayControl } = sessionPlayer;
@@ -452,6 +457,7 @@ export const useSessionFollow = (
           clock,
           serverNow: offset === null ? null : toServerTime(now, offset),
           durationMs,
+          segments,
           nextKey:
             playable === null
               ? null

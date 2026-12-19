@@ -813,7 +813,7 @@ List the server's jobs of every kind, newest first, with their attempts; a libra
 - Scope: admin
 - Arguments: `{ status?: "queued" | "running" | "succeeded" | "failed" | "canceled"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ jobId: Id<"jobs">; kind: "movies.scan" | "music.scan" | "movies.metadata" | "movies.person" | "movies.trickplay" | "movies.import.jellyfin" | "movies.import.plex" | "music.lyrics" | "server.backup"; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; library: { libraryId: Id<"libraries">; name: string; level: "view" | "edit" | "manage" } | null; attempts: number; done: number; total: number | null; message: string | null; error: string | null; canceling: boolean; createdAt: number; finishedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ jobId: Id<"jobs">; kind: "movies.scan" | "music.scan" | "movies.metadata" | "movies.person" | "movies.trickplay" | "movies.segments" | "movies.import.jellyfin" | "movies.import.plex" | "music.lyrics" | "server.backup"; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; library: { libraryId: Id<"libraries">; name: string; level: "view" | "edit" | "manage" } | null; attempts: number; done: number; total: number | null; message: string | null; error: string | null; canceling: boolean; createdAt: number; finishedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.libraries.cancelScan`
 
@@ -1179,7 +1179,7 @@ Show your settings: the ones that follow you to every device, and your own on th
 - Does: reads
 - Scope: signed-in
 - Arguments: none
-- Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
+- Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; skipIntros: boolean; skipRecaps: boolean; skipCommercials: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
 
 ## `core.settings.set`
 
@@ -1189,8 +1189,8 @@ Change some of your settings; each follows you or stays on this device, as the s
 - Kind: mutation
 - Does: edits
 - Scope: signed-in
-- Arguments: `{ subtitleLanguage?: string | null; audioLanguage?: string | null; subtitleStyle?: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay?: boolean; explicitFilter?: boolean; crossfade?: number; gapless?: boolean; streamQuality?: "auto" | "original" | "high" | "standard" | "low"; downloadQuality?: "standard" | "high"; volume?: number }`
-- Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
+- Arguments: `{ subtitleLanguage?: string | null; audioLanguage?: string | null; subtitleStyle?: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay?: boolean; skipIntros?: boolean; skipRecaps?: boolean; skipCommercials?: boolean; explicitFilter?: boolean; crossfade?: number; gapless?: boolean; streamQuality?: "auto" | "original" | "high" | "standard" | "low"; downloadQuality?: "standard" | "high"; volume?: number }`
+- Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; skipIntros: boolean; skipRecaps: boolean; skipCommercials: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
 
 ## `core.together.add`
 

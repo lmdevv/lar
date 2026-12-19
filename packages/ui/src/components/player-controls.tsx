@@ -111,6 +111,7 @@ export function Scrubber({
   onSeekCommit,
   describe,
   chapters,
+  segments,
   preview,
   onPreviewStart,
   className,
@@ -122,6 +123,10 @@ export function Scrubber({
   readonly describe?: ((seconds: number) => ScrubPreview) | undefined;
   /** Chapter starts in seconds. */
   readonly chapters?: ReadonlyArray<number> | undefined;
+  /** Ranges to highlight on the timeline, in milliseconds. */
+  readonly segments?:
+    | ReadonlyArray<{ readonly startMs: number; readonly endMs: number }>
+    | undefined;
   readonly preview?: number | null | undefined;
   readonly onPreviewStart?: (() => void) | undefined;
   readonly className?: string;
@@ -131,6 +136,7 @@ export function Scrubber({
   const [keyed, setKeyed] = useState(false);
   const keyedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const length = Math.max(duration, 1);
+  const lengthMs = length * 1000;
 
   useEffect(() => () => clearTimeout(keyedTimer.current), []);
 
@@ -218,6 +224,18 @@ export function Scrubber({
         )}
         <Slider.Track className="relative h-1 w-full rounded-bar bg-text/25">
           <Slider.Indicator className="rounded-bar bg-accent" />
+          {segments?.map(({ startMs, endMs }) => (
+            <span
+              key={startMs}
+              aria-hidden
+              data-slot="scrubber-segment"
+              className="pointer-events-none absolute inset-y-0 rounded-bar bg-text/60"
+              style={{
+                left: `${String(Math.min(100, (startMs / lengthMs) * 100))}%`,
+                right: `${String(Math.max(0, 100 - (endMs / lengthMs) * 100))}%`,
+              }}
+            />
+          ))}
           {(chapters ?? [])
             .filter((start) => start > 0 && start < duration)
             .map((start) => (
@@ -279,7 +297,10 @@ function PositionRow({
   readonly onSeek: (seconds: number) => void;
   readonly onSeekCommit?: ((seconds: number) => void) | undefined;
   readonly scrub?:
-    | Pick<ComponentProps<typeof Scrubber>, "describe" | "chapters" | "preview" | "onPreviewStart">
+    | Pick<
+        ComponentProps<typeof Scrubber>,
+        "describe" | "chapters" | "segments" | "preview" | "onPreviewStart"
+      >
     | undefined;
   readonly rowRef?: Ref<HTMLDivElement> | undefined;
 }) {
@@ -715,7 +736,7 @@ export function PlayerControls({
   readonly episodes?: ReactNode;
   readonly scrub?: Pick<
     ComponentProps<typeof Scrubber>,
-    "describe" | "chapters" | "preview" | "onPreviewStart"
+    "describe" | "chapters" | "segments" | "preview" | "onPreviewStart"
   >;
   readonly locked?: string | undefined;
   readonly roomActive?: boolean;

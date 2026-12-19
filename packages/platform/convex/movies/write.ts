@@ -203,28 +203,25 @@ export const patchMediaFile = async (
 };
 
 /**
- * Writes a probe read again over a media file, with the reader revision that read it and the HDR
- * flag it decides, and nothing else: the probe shrunk to fit beside the file's other fields as
- * they are stored (`fitProbeBeside`), which never change. Writes nothing and answers false when
- * the probe cannot fit without dropping its video tracks.
+ * Fits a refreshed probe beside its segment decisions. Leaves the whole row untouched
+ * when the probe would lose video tracks.
  */
 export const patchMediaFileProbe = async (
   db: Db,
   existing: Doc<"mediaFiles">,
-  probe: Fields<"mediaFiles">["probe"],
+  next: Fields<"mediaFiles">,
   probeRevision: number,
-): Promise<boolean> => {
-  const fitted = fitProbeBeside(existing, probe, probeRevision);
+): Promise<Doc<"mediaFiles"> | null> => {
+  const row = { ...next, _id: existing._id, _creationTime: existing._creationTime };
+  const probe = fitProbeBeside(row, next.probe, probeRevision);
 
-  if (fitted === undefined) return false;
+  if (probe === undefined) return null;
 
-  await db.patch(existing._id, {
-    probe: fitted,
-    probeRevision,
-    hdr: (fitted.video[0]?.hdr ?? "none") !== "none",
-  });
+  const stored = { ...next, probe, probeRevision, hdr: (probe.video[0]?.hdr ?? "none") !== "none" };
 
-  return true;
+  await db.replace(existing._id, stored);
+
+  return { ...stored, _id: existing._id, _creationTime: existing._creationTime };
 };
 
 /**

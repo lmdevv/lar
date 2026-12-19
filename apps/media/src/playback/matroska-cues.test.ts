@@ -1,11 +1,11 @@
 import { NodeServices } from "@effect/platform-node";
-import { assert, describe, layer } from "@effect/vitest";
+import { assert, describe, it as test, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
 
 import * as MediaTools from "../media/media-tools.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
-import { hidesLeadingPictures, readMatroskaKeyframes } from "./matroska-cues.ts";
+import { hasLinearChapters, hidesLeadingPictures, readMatroskaKeyframes } from "./matroska-cues.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
@@ -221,6 +221,26 @@ const sizeField = (size: number) => {
 /** An element with the ID `id` around `body`, its size field saying `size`. */
 const element = (id: string, body: Uint8Array, size = body.length) =>
   joined(hexBytes(id), sizeField(size), body);
+
+test("trusts one complete, unordered edition with no links to other segments", () => {
+  const table = (...editions: ReadonlyArray<Uint8Array>) =>
+    joined(
+      element("1a45dfa3", new Uint8Array()),
+      element("18538067", element("1043a770", joined(...editions))),
+    );
+
+  const start = element("91", Uint8Array.of(0));
+  const chapter = element("b6", start);
+  const local = element("45b9", joined(element("45dd", Uint8Array.of(0)), chapter));
+  const linked = element("b6", joined(start, element("6e67", new Uint8Array(16))));
+
+  assert.isTrue(hasLinearChapters(table(local), 1));
+  assert.isFalse(hasLinearChapters(table(local), 2));
+  assert.isFalse(hasLinearChapters(table(local, local), 1));
+  assert.isFalse(hasLinearChapters(table(element("45b9", linked)), 1));
+  assert.isFalse(hasLinearChapters(table(local).subarray(0, -1), 1));
+  assert.isFalse(hasLinearChapters(table(element("45b9", joined(chapter, hexBytes("45dd")))), 1));
+});
 
 /** The head of a block: `track`, `time` from its cluster, and the keyframe flag. */
 const blockHead = (track: number, time: number, keyframe: boolean) => {

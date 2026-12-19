@@ -279,6 +279,7 @@ describe.skipIf(stack === undefined)("movies.files", { timeout: 600_000 }, () =>
     await upsertAll(stack, lease, items);
     await finishJob(stack, lease);
     await cancelQueued(stack, "movies.trickplay");
+    await cancelQueued(stack, "movies.segments");
 
     const mark = await logMark(stack);
     const all = await allFiles(admin, libraryId, "all", 1000);
@@ -376,6 +377,7 @@ describe.skipIf(stack === undefined)("movies.files", { timeout: 600_000 }, () =>
 
     await finishJob(stack, lease);
     await cancelQueued(stack, "movies.trickplay");
+    await cancelQueued(stack, "movies.segments");
 
     const mark = await logMark(stack);
     const pinned = await listPage(admin, libraryId, "all", 10, null, all.continueCursor);

@@ -2,6 +2,7 @@ import { LibraryId, MediaFileId, TitleId, UserId } from "@lar-media/contracts/id
 import { failureLine } from "@lar-media/contracts/migration-plan";
 import type { ImportSourceUser } from "@lar-media/contracts/models/migration";
 import type { CatalogFile } from "@lar-media/contracts/models/migration-service";
+import { Bytes, EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 import { assert, describe, it } from "@effect/vitest";
 
 import { doneMessage, sourceJobFailure } from "./core-import-job.ts";
@@ -56,6 +57,9 @@ const state = (itemId: string): SourceItemState => ({
 });
 
 const file = (titleId: string, path: string): CatalogFile => ({
+  sizeBytes: Bytes.make(1),
+  mtimeMs: EpochMillis.make(2),
+  durationMs: Milliseconds.make(1_800_000),
   fileId: MediaFileId.make(`${titleId}-file`),
   libraryId: LibraryId.make("films"),
   path,

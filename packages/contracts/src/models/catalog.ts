@@ -340,6 +340,8 @@ export const Probe = Schema.Struct({
   subtitles: Schema.Array(SubtitleStream),
   /** Chapters in start order. */
   chapters: Schema.Array(Chapter),
+  /** Usable for navigation only, as with an ordered Matroska edition. */
+  unsafeChapters: Schema.optionalKey(Schema.Boolean),
 });
 
 /** What ffprobe reported about a file. */

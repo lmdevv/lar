@@ -1,4 +1,4 @@
-import type { LibraryId } from "@lar-media/contracts/ids";
+import type { LibraryId, MediaFileId } from "@lar-media/contracts/ids";
 import type { LibraryKind } from "@lar-media/contracts/models/catalog";
 import type {
   MigrationReport,
@@ -17,9 +17,11 @@ import type {
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 import { EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 
+import { sameRuntime } from "./markers.ts";
 import { indexCatalog, ItemMatch, matchItems } from "./matching.ts";
 import { isInside, toLocalPath } from "./paths.ts";
 import type {
+  SegmentTarget,
   SourceCollection,
   SourceItem,
   SourceItemState,
@@ -99,6 +101,7 @@ export interface MigrationPlan<Person extends string> {
     readonly path: string | null;
     readonly reason: UnmatchedReason;
   }>;
+  readonly segmentTargets: ReadonlyArray<SegmentTarget>;
   readonly watchState: ReadonlyArray<UserWatchState<Person>>;
   readonly collections: ReadonlyArray<CollectionImport>;
   readonly overrides: ReadonlyArray<OverrideImport>;
@@ -286,6 +289,42 @@ export const planMigration = <Person extends string>(
     return match !== undefined && ItemMatch.$is("Matched")(match) ? match : null;
   };
 
+  // One title can have several cuts. A history match by provider ID cannot identify a timeline.
+  const files = new Map(input.catalog.map((file) => [file.fileId, file]));
+
+  const segmentTargets = media.flatMap((item): Array<SegmentTarget> => {
+    const match = matchedOf(item.itemId);
+    const sourcePath = item.paths[0];
+
+    if (
+      match?.by !== "path" ||
+      match.fileId === null ||
+      item.paths.length !== 1 ||
+      sourcePath === undefined
+    )
+      return [];
+
+    const file = files.get(match.fileId);
+
+    if (file === undefined || file.missing || file.durationMs <= 0) return [];
+    const { fileId, path, mtimeMs, sizeBytes, durationMs } = file;
+
+    // Jellyfin reports runtime in the listing. Plex repeats it with the markers.
+    if (
+      input.source === "jellyfin" &&
+      (item.durationMs === undefined || !sameRuntime(item.durationMs, durationMs))
+    )
+      return [];
+
+    return [
+      {
+        itemId: item.itemId,
+        sourcePath,
+        file: { fileId, path, mtimeMs, sizeBytes, durationMs },
+      },
+    ];
+  });
+
   const importable = (itemId: string): boolean => {
     const match = matches.get(itemId);
 
@@ -435,11 +474,25 @@ export const planMigration = <Person extends string>(
     libraries,
     summary,
     unmatchedSamples: samples,
+    segmentTargets: segmentTargets.toSorted(
+      (left, right) =>
+        left.file.fileId.localeCompare(right.file.fileId) ||
+        left.itemId.localeCompare(right.itemId),
+    ),
     watchState,
     collections,
     overrides,
   };
 };
+
+/** Resume by cut, since an earlier file can disappear from the rebuilt plan. */
+export const remainingSegmentTargets = (
+  targets: readonly SegmentTarget[],
+  after: MediaFileId | undefined,
+) =>
+  after === undefined
+    ? targets
+    : targets.filter(({ file }) => file.fileId.localeCompare(after) > 0);
 
 interface ReportContext<Person extends string> {
   readonly connectionId: string;

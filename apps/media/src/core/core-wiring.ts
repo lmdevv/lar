@@ -53,6 +53,7 @@ import * as CoreJobs from "./core-jobs.ts";
 import * as CoreMetadata from "./core-metadata.ts";
 import * as CoreRescans from "./core-rescans.ts";
 import * as CoreScan from "./core-scan.ts";
+import * as CoreSegments from "./core-segments.ts";
 import * as CoreSession from "./core-session.ts";
 import * as CoreStatus from "./core-status.ts";
 import * as CoreTickets from "./core-tickets.ts";
@@ -105,6 +106,7 @@ const jobs = (sealKey: Redacted.Redacted) =>
 
     const always = yield* Effect.all([
       CoreScan.handler,
+      CoreSegments.handler,
       CoreMetadata.handler,
       CoreMetadata.personHandler,
       CoreBackups.handler,

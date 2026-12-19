@@ -1,5 +1,6 @@
 import { dynamicRangeOf, playsDirectly } from "@lar-media/contracts/direct-play";
 import type { DirectPlayFile } from "@lar-media/contracts/direct-play";
+import { visibleSegment } from "@lar-media/contracts/segments";
 
 import type { Handlers as HistoryHandlers } from "../../commands/movies/history";
 import type { Handlers as PlayHandlers } from "../../commands/movies/play";
@@ -87,6 +88,7 @@ export const presentMediaFile = (file: Doc<"mediaFiles">): MediaFile => ({
   versionName: file.versionName,
   sizeBytes: file.sizeBytes,
   probe: file.probe,
+  segments: file.segments?.filter(visibleSegment) ?? [],
   externalSubtitles: file.externalSubtitles,
   hdr: file.hdr,
   trickplay: currentManifest(file),

@@ -5,6 +5,8 @@
  *
  * The thresholds and cadences here are tuning defaults, not guarantees.
  */
+import { visibleSegment, watchedAtMs } from "./segments";
+import type { MediaSegment } from "./segments";
 import { EpochMillis } from "./units";
 
 /**
@@ -80,9 +82,26 @@ export const isNewerRevision = (
   applied: Pick<SessionClock, "revision"> | undefined,
 ): boolean => applied === undefined || incoming.revision > applied.revision;
 
-/** Where an item `durationMs` long starts its credits: its last tenth, at most 30 seconds. */
-export const creditsStartMs = (durationMs: number): number =>
-  durationMs - Math.min(CREDITS_MAX_MS, durationMs * CREDITS_SHARE);
+/** Start the countdown at final credits or, without markers, in the last tenth up to 30 seconds. */
+export const creditsStartMs = (
+  durationMs: number,
+  segments: readonly MediaSegment[] = [],
+): number => {
+  const boundary = watchedAtMs(segments, durationMs);
+
+  if (boundary !== undefined) return boundary;
+
+  // An unidentified tail can still contain a scene. Let the countdown
+  // finish at the last frame without requiring it for watched status.
+  const tail = segments.some(
+    (s) => s.kind === "credits" && s.source === "visual" && !s.final && visibleSegment(s),
+  );
+
+  return (
+    durationMs -
+    Math.min(tail ? NEXT_EPISODE_COUNTDOWN_MS : CREDITS_MAX_MS, durationMs * CREDITS_SHARE)
+  );
+};
 
 /**
  * How long is left of the next-episode countdown at `serverNow`, for an item `durationMs` long, or
@@ -94,10 +113,11 @@ export const countdownLeftMs = (
   clock: SessionClock,
   serverNow: EpochMillis,
   durationMs: number,
+  segments?: readonly MediaSegment[],
 ): number | null => {
   if (!(durationMs > 0)) return null;
 
-  const credits = creditsStartMs(durationMs);
+  const credits = creditsStartMs(durationMs, segments);
   const position = positionAt(clock, serverNow);
 
   if (position < credits) return null;

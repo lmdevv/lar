@@ -227,7 +227,50 @@ const startResult = v.object({
       chapters: v.array(
         v.object({ startMs: v.number(), endMs: v.number(), title: v.union(v.string(), v.null()) }),
       ),
+      unsafeChapters: v.optional(v.boolean()),
     }),
+    segments: v.optional(
+      v.array(
+        v.union(
+          v.object({
+            startMs: v.number(),
+            endMs: v.number(),
+            confidence: v.number(),
+            source: v.union(
+              v.literal("chapter"),
+              v.literal("plex"),
+              v.literal("jellyfin"),
+              v.literal("audio"),
+              v.literal("subtitle"),
+              v.literal("visual"),
+              v.literal("manual"),
+            ),
+            kind: v.literal("credits"),
+            final: v.boolean(),
+          }),
+          v.object({
+            startMs: v.number(),
+            endMs: v.number(),
+            confidence: v.number(),
+            source: v.union(
+              v.literal("chapter"),
+              v.literal("plex"),
+              v.literal("jellyfin"),
+              v.literal("audio"),
+              v.literal("subtitle"),
+              v.literal("visual"),
+              v.literal("manual"),
+            ),
+            kind: v.union(
+              v.literal("intro"),
+              v.literal("recap"),
+              v.literal("preview"),
+              v.literal("commercial"),
+            ),
+          }),
+        ),
+      ),
+    ),
     externalSubtitles: v.array(
       v.object({
         fileName: v.string(),
@@ -254,6 +297,7 @@ const startResult = v.object({
       v.null(),
     ),
   }),
+  recentPrevious: v.optional(v.boolean()),
   resumePositionMs: v.number(),
   playbackId: v.string(),
   startedAt: v.number(),
