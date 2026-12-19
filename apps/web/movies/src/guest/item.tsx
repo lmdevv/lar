@@ -50,6 +50,8 @@ const NO_EPISODES: ReadonlyArray<EpisodeFacts> = [];
  */
 export function GuestItem({ item, ...share }: Share & { readonly item: Item }) {
   const platform = usePlatform();
+  const [tvRequested, setTvRequested] = useState(false);
+  const requestTv = useCallback(() => setTvRequested(true), []);
   const [playing, setPlaying] = useState<Playing | null>(null);
   const result = usePlatformQuery(platform.movies.playback.get, { item: playing?.item ?? item });
   const onBack = useCallback(() => setPlaying(null), []);
@@ -61,6 +63,8 @@ export function GuestItem({ item, ...share }: Share & { readonly item: Item }) {
           <GuestPlayer
             key={`${detail.id}:${detail.episode?.id ?? ""}`}
             detail={detail}
+            tvRequested={tvRequested}
+            requestTv={requestTv}
             version={playing.version}
             onBack={onBack}
           />
@@ -225,15 +229,24 @@ function SharedEpisodes({
 
 function GuestPlayer({
   detail,
+  tvRequested,
+  requestTv,
   version,
   onBack,
 }: {
   readonly detail: PlaybackDetail;
   readonly version: MediaFileId | undefined;
+  readonly tvRequested: boolean;
+  readonly requestTv: () => void;
   readonly onBack: () => void;
 }) {
   const [opened] = useState(detail);
-  const guest = useMemo(() => ({ detail: opened, onBack }), [opened, onBack]);
+
+  const guest = useMemo(
+    () => ({ detail: opened, onBack, tvRequested, requestTv }),
+    [opened, onBack, tvRequested, requestTv],
+  );
+
   const sleepTimer = useSleepTimer();
   const stillWatching = useStillWatching(onBack);
 

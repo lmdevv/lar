@@ -178,6 +178,7 @@ const castPlayer = (framework: CastFramework, taken: () => void = () => undefine
     () => null,
     () => undefined,
     taken,
+    { positionMs: 0, paused: true },
   );
 
 afterEach(() => {

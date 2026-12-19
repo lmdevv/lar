@@ -1,5 +1,5 @@
 import { playlistSearch } from "@/lib/catalog";
-import { localOnly } from "@lar-media/contracts/cast";
+import { isReceiverCredential, localOnly } from "@lar-media/contracts/cast";
 import { DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
@@ -186,6 +186,8 @@ export interface PlayerScreenProps {
   /** `0` starts at the beginning; `resume` resumes without asking. */
   readonly start: "0" | "resume" | undefined;
   readonly guest?: {
+    readonly tvRequested: boolean;
+    readonly requestTv: () => void;
     readonly detail: PlaybackDetail;
     readonly onBack: () => void;
   };
@@ -328,6 +330,7 @@ export function PlayerScreen({
   const sessionStart = together.startAt;
 
   const buildRequest = (): PlaybackRequest => ({
+    guest: guest !== undefined,
     titleId,
     episodeId: episodeId ?? null,
     fileId: inSession ? null : (version ?? null),
@@ -398,12 +401,19 @@ export function PlayerScreen({
     [started, episode, titleName, artworkKey],
   );
 
-  const [tvRequested, setTvRequested] = useState(false);
-  const chromecast = useCast(controller, isPlaying, castItem, guest === undefined || tvRequested);
+  const chromecast = useCast(controller, isPlaying, castItem, guest?.tvRequested ?? true);
   const casting = chromecast.playback;
   const remote = useRemoteState(casting);
-  const airplay = useAirPlay(video);
-  const remotePlayback = useRemotePlayback(video);
+
+  const nativeAllowed =
+    guest === undefined ||
+    (stream !== null &&
+      URL.canParse(stream.url) &&
+      isReceiverCredential(new URL(stream.url).searchParams.get("ticket") ?? ""));
+
+  const nativeVideo = nativeAllowed ? video : null;
+  const airplay = useAirPlay(nativeVideo);
+  const remotePlayback = useRemotePlayback(nativeVideo);
 
   const tv =
     guest === undefined
@@ -689,7 +699,11 @@ export function PlayerScreen({
   const playbackRate = snapshot?.playbackRate ?? NORMAL_SPEED;
 
   const speedLocked =
-    inSession || casting !== null || airplay?.active === true || remotePlayback?.active === true;
+    inSession ||
+    chromecast.starting ||
+    casting !== null ||
+    airplay?.active === true ||
+    remotePlayback?.active === true;
 
   const canChangeSpeed = isPlaying && !speedLocked;
 
@@ -1145,10 +1159,11 @@ export function PlayerScreen({
   const sessionPaused =
     session !== null && (session.clock.status !== "playing" || together.hostAway);
 
-  const streamInfoAvailable = layout === "desktop" && playing !== null && started !== null;
+  const desktop = layout === "desktop" && tv === null;
+  const streamInfoAvailable = desktop && playing !== null && started !== null;
   const infoShown = info && streamInfoAvailable;
   const showSleepTimer = isPlaying && !inSession;
-  const sleepMenuAvailable = layout === "desktop" && showSleepTimer;
+  const sleepMenuAvailable = desktop && showSleepTimer;
 
   if (sleepOpen && !sleepMenuAvailable) setSleepOpen(false);
 
@@ -1513,7 +1528,7 @@ export function PlayerScreen({
   const castMenu = (trigger: React.ReactElement) => (
     <CastMenu
       trigger={trigger}
-      onOpen={() => setTvRequested(true)}
+      onOpen={guest?.requestTv}
       container={overlayContainer}
       {...castTargets}
     />
@@ -1680,7 +1695,7 @@ export function PlayerScreen({
       return <PressPlay onPlay={() => controller?.resumeWithGesture()} />;
     }
 
-    if (stalled) {
+    if (stalled && tv === null) {
       return <BufferingAhead bufferedAhead={progress.bufferedAhead} />;
     }
 
@@ -1710,7 +1725,8 @@ export function PlayerScreen({
       {...subtitleStyleAttributes(appearance.style)}
       crossOrigin="anonymous"
       playsInline
-      x-webkit-airplay="allow"
+      x-webkit-airplay={nativeAllowed ? "allow" : "deny"}
+      disableRemotePlayback={!nativeAllowed}
       poster={backdrop}
       className="size-full bg-dark-bg object-contain"
       style={brightness < 1 ? { filter: `brightness(${String(brightness)})` } : undefined}
@@ -1921,7 +1937,7 @@ export function PlayerScreen({
     >
       <PhoneControls
         guest={guest !== undefined}
-        tv={tv}
+        tv={tv === null ? null : { ...tv, buffering: stalled }}
         onFullscreen={toggleFullscreen}
         connecting={chromecast.connecting || chromecast.starting}
         title={heading}
@@ -2037,7 +2053,7 @@ export function PlayerScreen({
             onPlayPause={together.mayControl ? togglePlay : null}
             onFullscreen={toggleFullscreen}
           />
-        ) : layout === "desktop" && tv === null ? (
+        ) : desktop ? (
           desktopControls
         ) : (
           phoneControls

@@ -310,6 +310,7 @@ export function PhoneControls({
   readonly guest: boolean;
   readonly connecting: boolean;
   readonly tv: {
+    readonly buffering: boolean;
     readonly name: string;
     readonly action: string;
     readonly choose: () => void;
@@ -373,7 +374,9 @@ export function PhoneControls({
           {tv === null ? null : (
             <output className="mt-1 flex items-center justify-center gap-1.5 text-label/caption text-text-muted">
               <CastIcon aria-hidden className="size-4 shrink-0 text-accent" />
-              <span className="truncate">Playing on {tv.name}</span>
+              <span className="truncate">
+                {tv.buffering ? "Buffering on" : "Playing on"} {tv.name}
+              </span>
             </output>
           )}
         </div>
@@ -419,12 +422,12 @@ export function PhoneControls({
       <div
         className={cn(
           "mx-auto flex w-full max-w-2xl grow flex-col items-center justify-center gap-3",
-          tv !== null && "[@media(max-height:19rem)]:flex-row",
+          tv !== null && "[@media(max-height:19rem)]:@md/player:flex-row",
         )}
       >
         <div
           className={cn(
-            "relative flex min-h-16 w-full flex-1 items-center justify-center gap-[clamp(var(--spacing-2),6cqw,var(--spacing-12))]",
+            "relative flex min-h-16 w-full flex-1 items-center justify-center gap-[clamp(var(--spacing-2),6cqw,var(--spacing-12))] @max-2xs/player:gap-2",
             tv === null ? "max-h-48" : "max-h-28",
           )}
         >
@@ -436,28 +439,28 @@ export function PhoneControls({
               onSkip={onSkip}
             />
           ) : (
-            <span className="flex items-center gap-1.5 rounded-pill bg-dark-bg/45 px-2.5 py-1 text-caption/caption text-text">
+            <span className="mx-12 flex items-center gap-1.5 rounded-pill bg-dark-bg/45 px-2.5 py-1 text-caption/caption text-text">
               <LockIcon className="size-3.25" strokeWidth={2} aria-hidden />
               {locked}
             </span>
           )}
-          {tv === null && locked === undefined ? (
+          {tv === null ? (
             <SideSlider
               label="Brightness"
               value={brightness}
               onChange={onBrightness}
               icon={<SunIcon className="size-5 text-text" strokeWidth={1.75} aria-hidden />}
-              className="absolute left-0 @max-xs/player:hidden [@media(max-height:18rem)]:hidden"
+              className="absolute left-0 @max-2xs/player:-left-3"
             />
           ) : null}
-          {tv !== null || volume === null || locked !== undefined ? null : (
+          {tv !== null || volume === null ? null : (
             <SideSlider
               label="Volume"
               value={volume}
               onChange={onVolume}
               onCommit={onVolumeCommit}
               icon={<Volume2Icon className="size-5 text-text" strokeWidth={1.75} aria-hidden />}
-              className="absolute right-0 @max-xs/player:hidden [@media(max-height:18rem)]:hidden"
+              className="absolute right-0 @max-2xs/player:-right-3"
             />
           )}
         </div>

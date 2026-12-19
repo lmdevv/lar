@@ -787,10 +787,12 @@ test("a load of a cast session that ended, answered late, leaves the newer sessi
     .click();
   await expect.poll(async () => (await receiver(page)).loads.length).toBe(1);
   await castFake(page, "disconnect");
+  // The phone takes playback back before the first receiver load answers.
+  await expectPlayingPast(page, 1);
   await castToTv(page);
-  expect(negotiated).toHaveLength(2);
+  expect(negotiated).toHaveLength(3);
 
-  const [first, second] = negotiated;
+  const [first, , second] = negotiated;
   const newer = (await receiver(page)).loads[1]?.contentId ?? "";
 
   await openInfo(page);

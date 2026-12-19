@@ -2,6 +2,14 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 const CONTROLS_IDLE_MS = 3_000;
 
+/** Safari on iPhone can expose only the video element's full-screen API. */
+const exitFullscreen = (doc: Partial<Document>): boolean => {
+  if (!doc.fullscreenElement || doc.exitFullscreen === undefined) return false;
+  void doc.exitFullscreen().catch(() => undefined);
+
+  return true;
+};
+
 /**
  * Whether the controls show: always while `hold` is set (paused, a panel open), otherwise until
  * the viewer has been idle over `frame` for three seconds.
@@ -67,11 +75,7 @@ export const useFullscreen = (
   }, []);
 
   const toggle = useCallback(() => {
-    if (document.fullscreenElement !== null) {
-      void document.exitFullscreen().catch(() => undefined);
-
-      return;
-    }
+    if (exitFullscreen(document)) return;
 
     // iPhone Safari offers no element full screen, only the system player.
     if (frame !== null && document.fullscreenEnabled) {
@@ -84,14 +88,7 @@ export const useFullscreen = (
   }, [frame, video]);
 
   const takeEscape = useCallback((event: KeyboardEvent): boolean => {
-    if (document.fullscreenElement !== null) {
-      // The browser may be leaving already for this same press; then this call is refused.
-      void document.exitFullscreen().catch(() => undefined);
-
-      return true;
-    }
-
-    return event.timeStamp <= endedAt.current;
+    return exitFullscreen(document) || event.timeStamp <= endedAt.current;
   }, []);
 
   return { toggle, takeEscape };

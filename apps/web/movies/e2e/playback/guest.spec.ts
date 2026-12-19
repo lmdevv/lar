@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { isReceiverCredential } from "@lar-media/contracts/cast";
+import { CAST_ROUTES, isReceiverCredential } from "@lar-media/contracts/cast";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -91,6 +91,10 @@ test.beforeAll(async () => {
       video: "h264",
       audio: [{ codec: "aac", language: "eng" }],
     }),
+    writeText(
+      join(movieFolder, `${MOVIE} (2022).en.srt`),
+      "1\n00:00:01,000 --> 00:00:05,000\nWelcome\n",
+    ),
     writeText(join(movieFolder, "movie.nfo"), movieNfo(MOVIE, 2022)),
     writeText(join(shows, `${SHOW} (2021)`, "tvshow.nfo"), showNfo(SHOW, 2021)),
     ...EPISODES.flatMap((name, index) => {
@@ -423,6 +427,15 @@ const playOnPhone = async (page: Page) => {
   return link;
 };
 
+const holdCast = async (page: Page) => {
+  await page.getByRole("button", { name: "Watch on TV" }).tap();
+  await page.waitForFunction("Boolean(window.__castFake)");
+  await castFake(page, "devicesAppear");
+  await castFake(page, "holdLoad");
+  await page.getByRole("button", { name: /Chromecast/u }).tap();
+  await expect.poll(async () => (await receiver(page)).loads.length).toBe(1);
+};
+
 test.describe("guest TV controls", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 710 } });
 
@@ -441,6 +454,21 @@ test.describe("guest TV controls", () => {
     const tv = page.getByText("Playing on Living Room TV");
     await expect(tv).toBeVisible();
     await capture(page, "guest-remote");
+
+    const checkRemote = async (width: number) => {
+      await page.setViewportSize({ width, height: 240 });
+      await expect(page.getByRole("button", { name: "Volume up" })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("button", { name: "Back 10 seconds" })).toBeInViewport({
+        ratio: 1,
+      });
+      const stop = page.getByRole("button", { name: "Stop casting" });
+      await stop.scrollIntoViewIfNeeded();
+      await expect(stop).toBeInViewport({ ratio: 1 });
+    };
+
+    await checkRemote(320);
+    await checkRemote(280);
+    await page.setViewportSize({ width: 393, height: 710 });
     await page.getByRole("button", { name: "Volume down" }).tap();
     await expect
       .poll(async () => (await receiver(page)).commands)
@@ -457,6 +485,9 @@ test.describe("guest TV controls", () => {
     await expect.poll(async () => (await receiver(page)).currentTime).toBeGreaterThan(10);
     await page.getByRole("button", { name: "Play", exact: true }).tap();
     await expect.poll(async () => (await receiver(page)).isPaused).toBe(false);
+    await castFake(page, "buffer");
+    await expect(page.getByText("Buffering on Living Room TV")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Close player" })).toBeInViewport();
     await page.getByRole("button", { name: "Stop casting" }).tap();
     await expect(tv).toBeHidden();
     await expectPlayingPast(page, 10);
@@ -479,6 +510,92 @@ test.describe("guest TV controls", () => {
       .toBe(410);
   });
 
+  test("the TV applies a subtitle chosen while connecting", async ({ page }) => {
+    await installCastFake(page);
+    await playOnPhone(page);
+    await holdCast(page);
+    await page.getByRole("button", { name: "Audio, subtitles, and quality" }).tap();
+    await page
+      .getByRole("radiogroup", { name: "Subtitles" })
+      .getByRole("radio", { name: "English" })
+      .tap();
+    await castFake(page, "releaseLoad");
+    await expect.poll(async () => (await receiver(page)).trackChanges.at(-1)).toEqual([1]);
+  });
+
+  test("canceling a pending cast resumes immediately and ignores the late load", async ({
+    page,
+  }) => {
+    await installCastFake(page);
+    await playOnPhone(page);
+    await page.getByRole("button", { name: "Forward 10 seconds" }).tap();
+    await expectPlayingPast(page, 10);
+    await holdCast(page);
+    await page.getByRole("button", { name: "Watch on TV" }).tap();
+    await page.getByRole("button", { name: /Cancel casting/u }).tap();
+    await expectPlayingPast(page, 10);
+    const resumed = (await videoState(page)).currentTime;
+    await castFake(page, "releaseLoad");
+    await expectPlayingPast(page, resumed + 1);
+  });
+
+  test("closing a pending cast stops a movie the TV accepts late", async ({ page }) => {
+    await installCastFake(page);
+    await playOnPhone(page);
+    await holdCast(page);
+    await page.getByRole("button", { name: "Close player" }).tap();
+    await expect(page.getByRole("heading", { name: MOVIE })).toBeVisible();
+    await castFake(page, "releaseLoad");
+    await expect.poll(async () => (await receiver(page)).commands.at(-1)?.[0]).toBe("stop");
+    expect((await receiver(page)).media).toBeNull();
+  });
+
+  test("a guest can still play locally when receiver credentials are unavailable", async ({
+    page,
+  }) => {
+    await page.route(`**${CAST_ROUTES.receiver}`, (route) => route.fulfill({ status: 403 }));
+    await playOnPhone(page);
+    const video = page.getByTestId("player-video");
+    await expect(video).toHaveAttribute("x-webkit-airplay", "deny");
+    await expect(video).toHaveJSProperty("disableRemotePlayback", true);
+  });
+
+  test("a shared show keeps its connected TV for the next episode", async ({ page }) => {
+    await installCastFake(page);
+    const link = await linkFor({ domain: "movies", ref: { type: "title", id: titleId(SHOW) } });
+    await openGuest(page, link.url);
+    await page.getByRole("button", { name: new RegExp(EPISODES[0], "u") }).tap();
+    await expectPlayingPast(page, 1);
+    await page.getByRole("button", { name: "Watch on TV" }).tap();
+    await page.waitForFunction("Boolean(window.__castFake)");
+    await castFake(page, "devicesAppear");
+    await page.getByRole("button", { name: /Chromecast/u }).tap();
+    await expect(page.getByText("Playing on Living Room TV")).toBeVisible();
+    await page.getByRole("button", { name: "Close player" }).tap();
+    await page.getByRole("button", { name: new RegExp(EPISODES[1], "u") }).tap();
+    await expect(page.getByText("Playing on Living Room TV")).toBeVisible();
+    await expect.poll(async () => (await receiver(page)).loads.at(-1)?.title).toBe(EPISODES[1]);
+  });
+
+  test("iPhone full screen can use the WebKit video player without document full screen", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      for (const key of ["fullscreenElement", "fullscreenEnabled", "exitFullscreen"]) {
+        Object.defineProperty(document, key, { value: undefined });
+      }
+
+      Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", {
+        value(this: HTMLVideoElement) {
+          this.setAttribute("data-entered", "true");
+        },
+      });
+    });
+    await playOnPhone(page);
+    await page.getByRole("button", { name: "Full screen" }).tap();
+    await expect(page.getByTestId("player-video")).toHaveAttribute("data-entered", "true");
+  });
+
   test("AirPlay uses the browser picker and stays controllable after rotation", async ({
     page,
   }) => {
@@ -497,6 +614,20 @@ test.describe("guest TV controls", () => {
     const video = page.getByTestId("player-video");
     await expect(video).toHaveAttribute("x-webkit-airplay", "allow");
     await expect(video).toHaveJSProperty("disableRemotePlayback", false);
+
+    const sources = await video.evaluate((element) =>
+      element instanceof HTMLVideoElement
+        ? [
+            element.currentSrc,
+            ...Array.from(element.querySelectorAll("track"), (track) => track.src),
+          ]
+        : [],
+    );
+
+    expect(sources).toHaveLength(2);
+    expect(
+      sources.every((url) => isReceiverCredential(new URL(url).searchParams.get("ticket") ?? "")),
+    ).toBe(true);
     await video.evaluate((element) =>
       element.dispatchEvent(
         Object.assign(new Event("webkitplaybacktargetavailabilitychanged"), {
@@ -532,6 +663,8 @@ test.describe("guest TV controls", () => {
       await expect(player.getByRole("button", { name: /^Playback speed/u })).toBeInViewport({
         ratio: 1,
       });
+      await expect(player.getByRole("slider", { name: "Brightness" })).toBeVisible();
+      await expect(player.getByRole("slider", { name: "Volume" })).toBeVisible();
       await capture(page, `guest-player-${String(width)}`);
       await player.getByRole("button", { name: tracks }).tap();
       const sheet = page.getByRole("dialog", { name: tracks });

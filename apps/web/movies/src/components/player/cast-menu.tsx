@@ -121,7 +121,7 @@ export function CastMenu({
   otherDevices,
 }: {
   readonly trigger: ReactElement;
-  readonly onOpen: () => void;
+  readonly onOpen?: (() => void) | undefined;
   readonly container?: HTMLElement | null | undefined;
   readonly chromecast: ChromecastOption | null;
   readonly airplay: PickerOption | null;
@@ -142,7 +142,7 @@ export function CastMenu({
       onOpenChange={(next) => {
         setOpen(next);
 
-        if (next) onOpen();
+        if (next) onOpen?.();
       }}
     >
       <Popover.Trigger render={trigger} />
