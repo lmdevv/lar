@@ -91,7 +91,7 @@ const signedIn = (): Client => {
 };
 
 test.describe("guest links", () => {
-  test("an allowed maker creates and revokes a title link; a member without leave has no entry", async ({
+  test("an admin creates and revokes a title link and a member gains access when allowed", async ({
     browser,
   }) => {
     if (stack === null) return;
@@ -138,9 +138,20 @@ test.describe("guest links", () => {
               requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
             ),
         );
-        await expect(
-          memberPage.getByRole("button", { name: "Guest link", exact: true }),
-        ).toHaveCount(0);
+        const guestLink = memberPage.getByRole("button", { name: "Guest link", exact: true });
+        const memberDialog = memberPage.getByRole("dialog", { name: `Share ${title.name}` });
+        await expect(guestLink).toHaveCount(0);
+        await platform.core.guests.allow({ userId: me.userId, allowed: true });
+        await guestLink.click();
+        await memberPage.addStyleTag({
+          content: '[data-sensitive="guest-link"] { visibility: hidden !important; }',
+        });
+        await memberDialog.getByRole("button", { name: "Create link", exact: true }).click();
+        await expect(memberDialog.getByLabel("New guest link")).toHaveCount(1);
+        await platform.core.guests.configure({ enabled: false });
+        await expect(guestLink).toHaveCount(0);
+        await expect(memberDialog).toHaveCount(0);
+        await platform.core.guests.configure({ enabled: true });
       } finally {
         await memberContext.close();
         await memberClient.platform.dispose();

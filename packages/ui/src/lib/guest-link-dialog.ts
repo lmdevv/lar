@@ -1,4 +1,4 @@
-import type { GuestTarget } from "./guest-links";
+import type { GuestTarget } from "@lar-media/sdk/react/guest-links";
 
 /** A selected item is copied from its entry, independent of the row or menu's lifetime. */
 export interface GuestLinkSelection {

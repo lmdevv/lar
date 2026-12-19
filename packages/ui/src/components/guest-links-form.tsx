@@ -4,7 +4,7 @@ import type { ComponentProps, ComponentType, ReactNode } from "react";
 
 import { useGuestLinks } from "@lar-media/ui/lib/use-guest-links";
 import type { GuestLinksModel } from "@lar-media/ui/lib/use-guest-links";
-import type { GuestTarget } from "@lar-media/ui/lib/guest-links";
+import type { GuestTarget } from "@lar-media/sdk/react/guest-links";
 
 /** Actions use each app's button styles. */
 export type GuestLinkButtonProps = ComponentProps<"button"> & {

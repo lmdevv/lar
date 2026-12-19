@@ -9,7 +9,7 @@ import { GuestLinksFields } from "./guest-links-form";
 import type { GuestLinkButtonProps } from "./guest-links-form";
 import { pagedStore } from "@lar-media/ui/lib/pages";
 import type { PageOf, Watch } from "@lar-media/ui/lib/pages";
-import type { GuestLinkRow } from "@lar-media/ui/lib/guest-links";
+import type { GuestLinkRow } from "@lar-media/sdk/react/guest-links";
 import type { useGuestLinks } from "@lar-media/ui/lib/use-guest-links";
 
 const linkId = Brand.nominal<GuestLinkRow["linkId"]>();

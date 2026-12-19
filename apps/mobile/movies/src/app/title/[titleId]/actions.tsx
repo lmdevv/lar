@@ -1,9 +1,20 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { useMayShareGuests } from "@lar-media/sdk/react/guest-links";
 import { useLocalSearchParams } from "expo-router";
-import { Check, EyeOff, Minus, Plus, RotateCcw, Share as ShareIcon } from "lucide-react-native";
+import {
+  Check,
+  EyeOff,
+  Link2,
+  Minus,
+  Plus,
+  RotateCcw,
+  Share as ShareIcon,
+} from "lucide-react-native";
+import { useState } from "react";
 import { Share } from "react-native";
 
+import { GuestLinkSheet } from "@/components/title/guest-link-sheet";
 import { titleIdParam } from "@/components/title/route-params";
 import { Sheet, useSheetExit } from "@/components/title/sheet";
 import { DownloadRow } from "@/components/title/download-row";
@@ -15,6 +26,8 @@ import { watchHref } from "@/lib/routes";
 import { useServer } from "@/session/connection";
 
 function TitleActions({ title }: { readonly title: TitleDetail }) {
+  const mayShareGuests = useMayShareGuests();
+  const [sharing, setSharing] = useState(false);
   const { moviesUrl } = useServer();
   const myList = useMyListToggle(title.id, title.inMyList);
   const { markWatched, markUnwatched } = usePlatform().movies.history;
@@ -22,6 +35,10 @@ function TitleActions({ title }: { readonly title: TitleDetail }) {
   const exit = useSheetExit();
   const marks = watchedMarks(title);
   const play = playAction(title);
+
+  if (sharing && mayShareGuests) return <GuestLinkSheet title={title} />;
+
+  if (sharing) setSharing(false);
 
   const file = title.kind === "movie" ? defaultVersion(title.versions) : undefined;
 
@@ -81,6 +98,9 @@ function TitleActions({ title }: { readonly title: TitleDetail }) {
           onPress={() => void setWatched(false)}
         />
       ) : null}
+      {mayShareGuests ? (
+        <ListRow icon={Link2} title="Guest Link" onPress={() => setSharing(true)} />
+      ) : null}
       <ListRow icon={ShareIcon} title="Share" onPress={() => void share()} />
     </Sheet>
   );
@@ -108,5 +128,5 @@ export default function TitleActionsSheet() {
     );
   }
 
-  return <TitleActions title={title.data} />;
+  return <TitleActions key={titleId} title={title.data} />;
 }

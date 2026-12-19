@@ -1,4 +1,4 @@
-import { useMayShareGuests } from "@lar-media/ui/lib/use-guest-links";
+import { useMayShareGuests } from "@lar-media/sdk/react/guest-links";
 import { openingPageArgs } from "@lar-media/contracts/opening-season";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
