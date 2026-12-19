@@ -182,6 +182,19 @@ describe.skipIf(!hasFfmpeg)("visual credits", () => {
     );
 
     it.effect(
+      "keeps an isolated text card followed by a long scene out of the player",
+      () =>
+        Effect.gen(function* () {
+          const file = yield* clip("screen", [scene(320), card(12), scene(68)]);
+          const segments = yield* detectVisual(file, 400_000);
+
+          assert.lengthOf(segments, 1);
+          assert.isBelow(segments[0]?.confidence ?? 1, 0.55);
+        }),
+      30_000,
+    );
+
+    it.effect(
       "keeps a long epilogue card out of viewer skips while offering the following roll",
       () =>
         Effect.gen(function* () {

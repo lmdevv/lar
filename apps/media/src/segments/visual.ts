@@ -1,4 +1,4 @@
-import type { MediaSegment } from "@lar-media/contracts/segments";
+import { type MediaSegment, visibleSegment } from "@lar-media/contracts/segments";
 import {
   TRICKPLAY_COLUMNS,
   TRICKPLAY_ROWS,
@@ -222,6 +222,21 @@ export const detectVisual = Effect.fn("Visual.detectVisual")(function* (
     }
 
     segments.push(...creditRuns(frames, durationMs));
+  }
+
+  // An isolated card well before the end can be text in the story or a
+  // screen recording. A roll or another credit block supplies stronger evidence.
+  const [first, second] = segments.filter(visibleSegment);
+
+  if (
+    first !== undefined &&
+    second === undefined &&
+    first.confidence < 0.85 &&
+    durationMs - first.endMs > 60_000
+  ) {
+    return segments.map((segment) =>
+      segment === first ? { ...segment, confidence: 0.5 } : segment,
+    );
   }
 
   return segments;

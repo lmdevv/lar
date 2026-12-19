@@ -54,6 +54,7 @@ the target revision, and the peer revisions before it publishes results.
   quarter up to ten minutes. The tail covers the last 15 percent up to five minutes.
   Shared words suggest offsets. The matcher compares the aligned bits, looks for sustained
   agreement, and moves boundaries toward nearby pauses. Each episode gets its own offset.
+  A pause inside a cold open cannot pull the start of the intro back over dialogue.
   If the theme runs into the next chapter by up to two seconds, the skip stops at that
   chapter's start. Even an unnamed chapter can shorten a skip this way. A recurring
   song that ends more than 15 seconds before the file ends can be background music,
@@ -67,7 +68,8 @@ the target revision, and the peer revisions before it publishes results.
 - The server looks for credit text in the last quarter of the scrub thumbnails, falling
   back to sparse keyframes. It checks candidate windows at two frames per second for cuts,
   moving text against a near-black background, and intervening scenes. A wide line held
-  for six seconds can be an epilogue, so only editors see that candidate. A stinger tag
+  for six seconds can be an epilogue, so only editors see that candidate. The same applies to a lone static card followed
+  by more than a minute of video. A stinger tag
   already on a movie prompts a closer look at its tail. The tag alone supplies no
   timestamps. The worker limits detailed decoding to twelve minutes per file.
 

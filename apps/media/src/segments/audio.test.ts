@@ -62,6 +62,24 @@ it.effect("matches two themes in one season without assigning one to a special",
   }),
 );
 
+it.effect("does not skip the last line of a cold open after a pause", () =>
+  Effect.gen(function* () {
+    const theme = words(17, 240);
+
+    const intro = {
+      ...window([...words(3, 100), ...theme]),
+      silence: [{ startMs: 11_000, endMs: 12_000 }],
+    };
+
+    const matches = yield* matchSeason([
+      { fileId: "a", durationMs: 600_000, intro: window(theme) },
+      { fileId: "b", durationMs: 600_000, intro },
+    ]);
+
+    assert.isAbove(matches.get("b")?.[0]?.startMs ?? 0, 13_500);
+  }),
+);
+
 it.effect("prefers each title sequence to the studio ident shared by both groups", () =>
   Effect.gen(function* () {
     const ident = words(1, 160);

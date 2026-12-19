@@ -306,7 +306,13 @@ const candidate = (
 
   if (stop - start < 16_000 || stop - start > 180_000) return undefined;
 
-  const startMs = nearest(start, [target.startMs, ...target.silence.map((s) => s.endMs)], "start");
+  // After a cold open, a pause can come just before the last spoken line.
+  // Only leading silence can justify moving the intro earlier than the match.
+  const starts = target.silence
+    .filter((s) => kind === "credits" || s.startMs === 0 || s.endMs >= start)
+    .map((s) => s.endMs);
+
+  const startMs = nearest(start, [target.startMs, ...starts], "start");
 
   const endMs = nearest(
     stop,
