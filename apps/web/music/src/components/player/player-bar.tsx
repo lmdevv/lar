@@ -1,3 +1,4 @@
+import { RadioBar } from "./radio";
 import { usePlayer } from "@lar-media/player/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,8 @@ export function PlayerBar() {
   const track = player.track;
   const { remote } = player;
   const hiddenJam = useHiddenJam();
+
+  if (player.radio !== null) return <RadioBar />;
 
   if (track === null && hiddenJam === null) return null;
 

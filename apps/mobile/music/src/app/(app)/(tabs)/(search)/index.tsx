@@ -13,14 +13,20 @@ import { useCSSVariable } from "uniwind";
 import { UNCLIPPED_LIST_PROPS } from "@/components/browse/list-page";
 import { usePlayList } from "@/components/browse/play";
 import { useRecentSearches } from "@/components/browse/recent-searches-store";
-import { useFocusOnRequest, useOnSearchActivate } from "@/components/browse/search-activation";
+import {
+  useFocusOnRequest,
+  useOnSearchActivate,
+  useRadioRequest,
+} from "@/components/browse/search-activation";
 import { AlbumRow, ArtistRow, TrackRow } from "@/components/browse/rows";
 import { ShowSidebarButton } from "@/components/shell/top-buttons";
 import { useSidebarControl } from "@/components/shell/sidebar-control";
 import { OfflineNotice, OfflineState } from "@/components/states/offline-notice";
 import { AccountButton } from "@/components/ui/account-button";
 import { Button } from "@/components/ui/button";
-import { ChipGroup } from "@/components/ui/chip";
+import { StationTabs } from "@/components/browse/station";
+import { RadioSearch } from "@/components/browse/radio-search";
+import { useMaybeMe } from "@/session/me";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
@@ -76,6 +82,9 @@ type PageRow =
     }
   | { readonly kind: "recent"; readonly key: string; readonly item: RecentItem };
 
+const withRadio = [...SEARCH_FILTERS, { value: "radio", label: "Radio" }] as const;
+
+/** Listeners choose Radio explicitly before a query reaches the station directory. */
 export default function Search() {
   const accent = useThemeColor("--color-accent");
   const text = useThemeColor("--color-text");
@@ -89,7 +98,11 @@ export default function Search() {
   const barHeight = useHeaderHeight();
   const [typed, setTyped] = useState("");
   const [focused, setFocused] = useState(false);
-  const [filter, setFilter] = useState<SearchFilter>("all");
+  const me = useMaybeMe();
+  const hasRadio = me !== null && me.role !== "guest";
+  const [filter, setFilter] = useState<SearchFilter | "radio">("all");
+  const radio = filter === "radio" && hasRadio;
+  const takeRadio = useRadioRequest();
   const query = useSettled(typed);
 
   const navigation = useNavigation();
@@ -108,17 +121,23 @@ export default function Search() {
 
   useFocusEffect(
     useCallback(() => {
+      if (takeRadio()) {
+        field.current?.clearText();
+        setTyped("");
+        setFilter("radio");
+      }
+
       if (!focusOnArrival.current) return;
 
       focusOnArrival.current = false;
       field.current?.focus();
-    }, []),
+    }, [takeRadio]),
   );
 
   const music = useMusic();
 
   const results = useHeld(
-    useRead(music.library.search, query === "" ? "skip" : { query, limit: RESULT_LIMIT }),
+    useRead(music.library.search, query === "" || radio ? "skip" : { query, limit: RESULT_LIMIT }),
   );
 
   const plays = useHistory(RECENT_PLAYS);
@@ -131,7 +150,14 @@ export default function Search() {
   const played = distinctSongs(plays ?? [], RECENTLY_PLAYED);
   const browsing = !searching && !(focused && recents.length > 0);
 
-  const page = searching ? `results:${filter}:${query}` : browsing ? "browse" : "recents";
+  const page = radio
+    ? "radio:" + query
+    : searching
+      ? `results:${filter}:${query}`
+      : browsing
+        ? "browse"
+        : "recents";
+
   const shownPage = useRef<string | null>(null);
 
   useEffect(() => {
@@ -139,44 +165,47 @@ export default function Search() {
 
     shownPage.current = page;
 
-    if (previous === null || previous === page) return;
+    if (radio || previous === null || previous === page) return;
 
     list.current?.scrollToOffset({ offset: 1 - barHeight, animated: false });
-  }, [page, barHeight]);
+  }, [page, barHeight, radio]);
 
   const songs: ReadonlyArray<Track> = searching ? (results?.tracks ?? []) : played;
   const songIds: ReadonlyArray<TrackId> = songs.map((track) => track.id);
 
-  const rows: ReadonlyArray<PageRow> = searching
-    ? results === undefined
+  const rows: ReadonlyArray<PageRow> =
+    filter === "radio"
       ? []
-      : searchRows(results, filter, query)
-    : browsing
-      ? played.length === 0
-        ? []
-        : [
-            {
-              kind: "heading",
-              key: "heading:played",
-              title: "Recently played",
-              action: { kind: "chevron", onPress: () => router.push("/history") },
-            },
-            ...played.map((track, index) => ({
-              kind: "track" as const,
-              key: `track:${track.id}`,
-              track,
-              index,
-            })),
-          ]
-      : [
-          {
-            kind: "heading",
-            key: "heading:recents",
-            title: "Recently searched",
-            action: { kind: "link", label: "Clear", onPress: clear },
-          },
-          ...recents.map((item) => ({ kind: "recent" as const, key: recentKey(item), item })),
-        ];
+      : searching
+        ? results === undefined
+          ? []
+          : searchRows(results, filter, query)
+        : browsing
+          ? played.length === 0
+            ? []
+            : [
+                {
+                  kind: "heading",
+                  key: "heading:played",
+                  title: "Recently played",
+                  action: { kind: "chevron", onPress: () => router.push("/history") },
+                },
+                ...played.map((track, index) => ({
+                  kind: "track" as const,
+                  key: `track:${track.id}`,
+                  track,
+                  index,
+                })),
+              ]
+          : [
+              {
+                kind: "heading",
+                key: "heading:recents",
+                title: "Recently searched",
+                action: { kind: "link", label: "Clear", onPress: clear },
+              },
+              ...recents.map((item) => ({ kind: "recent" as const, key: recentKey(item), item })),
+            ];
 
   const openTrack = (track: Track, index: number) => {
     if (searching) remember(recentTrack(track));
@@ -254,7 +283,7 @@ export default function Search() {
         options={{
           headerShown: true,
           title: sidebar === null ? "Search" : "",
-          headerLargeTitleEnabled: sidebar === null,
+          headerLargeTitleEnabled: sidebar === null && !radio,
           headerShadowVisible: false,
           headerLargeTitleShadowVisible: false,
           headerTintColor: text,
@@ -269,7 +298,7 @@ export default function Search() {
       />
       <Stack.SearchBar
         ref={field}
-        placeholder="Your library"
+        placeholder={radio ? "Find a station" : "Your library"}
         tintColor={accent}
         hideWhenScrolling={false}
         hideNavigationBar={false}
@@ -284,6 +313,7 @@ export default function Search() {
         onSearchButtonPress={() => field.current?.blur()}
       />
       <FlashList
+        key={radio ? "radio" : "music"}
         ref={list}
         {...UNCLIPPED_LIST_PROPS}
         scrollToOverflowEnabled
@@ -306,19 +336,20 @@ export default function Search() {
             ) : (
               <OfflineNotice variant="card" className="mb-1" />
             )}
-            {searching && results !== undefined && !foundNothing(results) ? (
-              <ChipGroup
+            {!offline && (hasRadio || searching) ? (
+              <StationTabs<SearchFilter | "radio">
                 label="Show"
-                options={SEARCH_FILTERS}
+                options={hasRadio ? withRadio : SEARCH_FILTERS}
                 value={filter}
                 onChange={setFilter}
               />
             ) : null}
+            {radio && !offline && typed.trim() === query ? <RadioSearch query={query} /> : null}
           </View>
         }
         ListFooterComponent={
           <>
-            {searching && results !== undefined && foundNothing(results) ? (
+            {!radio && searching && results !== undefined && foundNothing(results) ? (
               <NoResults query={query} onEdit={() => field.current?.focus()} />
             ) : null}
             <View className="h-page-foot" />

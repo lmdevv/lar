@@ -1,4 +1,7 @@
-import { PlayerProvider } from "@lar-media/player/react";
+import { useState } from "react";
+import { RadioProvider } from "@lar-media/player/radio";
+import { browserRadio } from "@lar-media/player/browser-radio";
+import { MusicPlayer } from "@/components/player/radio";
 import { preloadGuestPolicy } from "@lar-media/ui/lib/use-guest-links";
 import { Outlet, createFileRoute } from "@tanstack/react-router";
 
@@ -25,20 +28,23 @@ export const Route = createFileRoute("/_app")({
  */
 function AppLayout() {
   const me = useMe();
+  const [radio] = useState(browserRadio);
 
   if (me === undefined) return <BlankPage />;
 
   return (
-    <PlayerProvider key={me.userId} person={me.userId} mediaBaseUrl={MEDIA_BASE_URL}>
-      <CastProvider>
-        <GuestLinksProvider>
-          <HouseholdListPlayer>
-            <AppShell>
-              <Outlet />
-            </AppShell>
-          </HouseholdListPlayer>
-        </GuestLinksProvider>
-      </CastProvider>
-    </PlayerProvider>
+    <RadioProvider key={me.userId} base={MEDIA_BASE_URL} device={radio}>
+      <MusicPlayer person={me.userId}>
+        <CastProvider>
+          <GuestLinksProvider>
+            <HouseholdListPlayer>
+              <AppShell>
+                <Outlet />
+              </AppShell>
+            </HouseholdListPlayer>
+          </GuestLinksProvider>
+        </CastProvider>
+      </MusicPlayer>
+    </RadioProvider>
   );
 }

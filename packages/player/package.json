@@ -6,6 +6,7 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./browser-radio": "./src/browser-radio.ts",
     "./busy-retry": "./src/busy-retry.ts",
     "./connect-actions": "./src/connect-actions.ts",
     "./connect-devices": "./src/connect-devices.ts",
@@ -20,6 +21,7 @@
     "./playback-reports": "./src/playback-reports.ts",
     "./queue-listing": "./src/queue-listing.ts",
     "./queue-order": "./src/queue-order.ts",
+    "./radio": "./src/radio.tsx",
     "./react": "./src/react.tsx",
     "./session-playback": "./src/session-playback.ts",
     "./session-react": "./src/session-react.tsx",

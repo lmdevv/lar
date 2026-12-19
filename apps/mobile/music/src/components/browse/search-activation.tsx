@@ -10,7 +10,9 @@ interface SearchActivation {
   /** Asks the Search screen to focus its field. */
   readonly activate: () => void;
   /** Asks the same, or with no Search screen yet, leaves the request for it to take. */
-  readonly request: () => void;
+  readonly request: (scope?: "radio") => void;
+  /** True once when the request came from Find stations. */
+  readonly takeRadio: () => boolean;
   /** Whether a request is waiting, and clears it. */
   readonly takeRequest: () => boolean;
   /** Sets what requesting does; returns the cleanup that unsets it. */
@@ -26,13 +28,22 @@ export function SearchActivationProvider({ children }: { readonly children: Reac
   const focus = useRef<(() => void) | null>(null);
   const requested = useRef<(() => void) | null>(null);
   const waiting = useRef(false);
+  const radio = useRef(false);
 
   const value = useMemo<SearchActivation>(
     () => ({
       activate: () => focus.current?.(),
-      request: () => {
+      request: (scope) => {
+        radio.current = scope === "radio";
+
         if (requested.current === null) waiting.current = true;
         else requested.current();
+      },
+      takeRadio: () => {
+        const pending = radio.current;
+        radio.current = false;
+
+        return pending;
       },
       takeRequest: () => {
         const taken = waiting.current;
@@ -73,8 +84,11 @@ const useSearchActivation = (): SearchActivation => {
 /** The tab bar's side: call the result when the Search tab is selected. */
 export const useActivateSearch = (): (() => void) => useSearchActivation().activate;
 
-/** The iPad sidebar's side: call the result on the way to the Search tab. */
-export const useRequestSearch = (): (() => void) => useSearchActivation().request;
+/** Request the Search field, optionally opening it on stations. */
+export const useRequestSearch = (): SearchActivation["request"] => useSearchActivation().request;
+
+/** Consume a pending Find stations request when the Search tab opens. */
+export const useRadioRequest = (): SearchActivation["takeRadio"] => useSearchActivation().takeRadio;
 
 /**
  * The Search screen's side of `request`: while the screen is on show, keeps asking `focus` until

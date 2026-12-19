@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { artKey, blurhashAverage, parseHex, playerTint } from "./art-tint";
+import { artKey, blurhashAverage, parseHex, playerTint, stationColors } from "./art-tint";
 import type { Rgb } from "./art-tint";
 
 const PLAYER_LIGHT = parseHex("#f3ece3");
@@ -73,4 +73,16 @@ describe("parseHex", () => {
     expect(parseHex("#ffffffe8")).toEqual({ r: 255, g: 255, b: 255 });
     expect(parseHex("rgb(0 0 0)")).toBeNull();
   });
+});
+
+it("distinguishes stations without covers even when their names share a prefix", () => {
+  const dawn = stationColors("Aurora FM");
+  const dusk = stationColors("Aurora FM Jazz");
+  expect(dawn).not.toEqual(dusk);
+
+  for (const [light, dark] of [dawn, dusk, stationColors("ラジオ 📻")]) {
+    expect(parseHex(light)).not.toBeNull();
+    expect(parseHex(dark)).not.toBeNull();
+    expect(light).not.toBe(dark);
+  }
 });

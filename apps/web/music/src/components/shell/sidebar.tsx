@@ -12,6 +12,7 @@ import {
   MusicIcon,
   PanelLeftIcon,
   PlusIcon,
+  RadioIcon,
   SearchIcon,
   SlidersHorizontalIcon,
   UserRoundIcon,
@@ -43,6 +44,7 @@ const NAV: ReadonlyArray<{
   { to: "/albums", label: "Albums", icon: DiscIcon, shortcut: "go.albums" },
   { to: "/artists", label: "Artists", icon: UserRoundIcon, shortcut: "go.artists" },
   { to: "/songs", label: "Songs", icon: MusicIcon, shortcut: "go.songs" },
+  { to: "/radio", label: "Radio", icon: RadioIcon, shortcut: "go.radio" },
   { to: "/liked", label: "Liked songs", icon: HeartIcon, shortcut: "go.liked" },
 ];
 
@@ -189,6 +191,8 @@ function SidebarContent({
       </div>
       <div className="flex flex-col gap-0.5">
         {NAV.map((item) => {
+          if (item.to === "/radio" && me?.role === "guest") return null;
+
           const link = (
             <Tooltip
               key={item.label}

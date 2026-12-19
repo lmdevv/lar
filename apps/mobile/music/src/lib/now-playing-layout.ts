@@ -78,9 +78,9 @@ export interface NowPlayingParts {
   readonly side: Panel | null;
   /** Whether the controls fold the volume and the bottom row away for the lyrics (B12). */
   readonly folds: boolean;
-  /** Where the lyrics open from: the chip on the cover, or a button in the bottom row (P08). */
-  readonly lyricsFrom: "cover" | "row";
-  /** The panel the bottom row highlights, if any. */
+  /** The cover opens lyrics unless the side pane already shows them or the song lacks them. */
+  readonly lyricsChip: "glyph" | "spinner" | null;
+  /** The panel shown in place or beside the player. */
   readonly selected: Panel | null;
 }
 
@@ -97,12 +97,21 @@ export const partsOf = (
   offer: LyricsOffer,
   fallback: Panel | null,
 ): NowPlayingParts => {
-  const missing = view.open && view.panel === "lyrics" && lyricsButton(offer, false).disabled;
+  const button = lyricsButton(offer, false);
+  const missing = view.open && view.panel === "lyrics" && button.disabled;
+  const lyricsChip = button.disabled ? null : button.loading ? "spinner" : "glyph";
 
   if (layout === "split") {
     const side = view.open && !missing ? view.panel : fallback;
 
-    return { stage: CLOSED, morphs: false, side, folds: false, lyricsFrom: "row", selected: side };
+    return {
+      stage: CLOSED,
+      morphs: false,
+      side,
+      folds: false,
+      lyricsChip: side === "lyrics" ? null : lyricsChip,
+      selected: side,
+    };
   }
 
   const cover = layout === "column" && missing;
@@ -113,14 +122,13 @@ export const partsOf = (
     morphs: !cover,
     side: null,
     folds: stage.panel === "lyrics",
-    lyricsFrom: "cover",
+    lyricsChip,
     selected: stage.open ? stage.panel : null,
   };
 };
 
 /**
- * What pressing the bottom row's button for `panel` opens: in place it opens the panel or closes
- * it again; the side pane switches to it and never empties.
+ * The queue button and cover toggle a panel in place. The iPad side pane always stays open.
  */
 export const pressedPanel = (
   layout: NowPlayingLayout,
