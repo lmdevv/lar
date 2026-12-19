@@ -72,10 +72,16 @@ that episode so the worker reads its own subtitles before publishing a skip.
 - The server looks for credit text in the last quarter of the scrub thumbnails, falling
   back to sparse keyframes. It checks candidate windows at two frames per second for cuts,
   moving text against a near-black background, and intervening scenes. A wide line held
-  for six seconds can be an epilogue, so only editors see that candidate. The same applies to a lone static card followed
-  by more than a minute of video. A stinger tag
-  already on a movie prompts a closer look at its tail. The tag alone supplies no
-  timestamps. The worker limits detailed decoding to twelve minutes per file.
+  for six seconds can be an epilogue, so only editors see that candidate. The same applies
+  to a lone static card followed by more than a minute of video. A stinger tag already
+  on a movie prompts a closer look at its tail. The tag alone supplies no timestamps.
+  The worker limits detailed decoding to twelve minutes per file.
+- Without a named credits chapter, dark lettering on a light panel can trigger a closer
+  look at the last 45 seconds. The panel can share the frame with animation. At least five cards must
+  settle into place over eight seconds or more. A scene breaks the sequence. The skip
+  stops at the last confirmed frame or two seconds into the last card, whichever comes
+  first. The sequence must end within 15 seconds of the file ending. This evidence
+  offers a button and never authorizes automatic skipping or early completion.
 
 The server stores reusable fingerprints and pauses in `DATA_DIR/segments/fingerprints.sqlite`.
 The key includes the file revision, duration, and extractor version. The thumbnail sweep

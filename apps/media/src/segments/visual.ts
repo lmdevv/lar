@@ -18,6 +18,7 @@ import {
   SAMPLE_WIDTH,
   sampleFrames,
   STEP_MS,
+  type VisualHints,
 } from "./visual-credits.ts";
 
 const parseManifest = Schema.decodeEffect(Schema.fromJsonString(TrickplayManifest));
@@ -157,13 +158,13 @@ const thumbnailSamples = Effect.fn("Visual.thumbnailSamples")(function* (
 });
 
 /**
- * Find dark credit cards and rolls in the last quarter of a file. Cached thumbnails or sparse
+ * Find credit cards and rolls in the last quarter of a file. Cached thumbnails or sparse
  * keyframes only nominate windows. Full source frames decide where a skip may start and end.
  */
 export const detectVisual = Effect.fn("Visual.detectVisual")(function* (
   file: CheckedMediaFile,
   durationMs: number,
-  stingerHint: boolean = false,
+  hints: VisualHints = {},
 ): Effect.fn.Return<
   readonly MediaSegment[],
   MediaTools.MediaToolFailed | PlatformError.PlatformError,
@@ -209,7 +210,7 @@ export const detectVisual = Effect.fn("Visual.detectVisual")(function* (
 
   const segments: MediaSegment[] = [];
 
-  for (const window of candidateWindows(coarse, durationMs, stingerHint)) {
+  for (const window of candidateWindows(coarse, durationMs, hints)) {
     const frames = [];
 
     for (let start = window.startMs; start < window.endMs; start += REFINE_BATCH_MS) {
@@ -221,7 +222,7 @@ export const detectVisual = Effect.fn("Visual.detectVisual")(function* (
       if (batch.length < Math.ceil((end - start) / STEP_MS)) break;
     }
 
-    segments.push(...creditRuns(frames, durationMs));
+    segments.push(...creditRuns(frames, durationMs, hints));
   }
 
   // An isolated card well before the end can be text in the story or a

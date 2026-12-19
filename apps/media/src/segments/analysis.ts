@@ -87,10 +87,6 @@ export const analyzeSegments = Effect.fn("Segments.analyzeSegments")(function* (
   const matches = yield* seasonMatches(file, target, peers);
   const prior = target.segments;
 
-  const visual = yield* detectVisual(file, target.durationMs, target.stingerHint).pipe(
-    Effect.orElseSucceed(() => prior.filter((segment) => segment.source === "visual")),
-  );
-
   const candidates = prior.filter(
     (segment) =>
       segment.source === "chapter" ||
@@ -106,6 +102,11 @@ export const analyzeSegments = Effect.fn("Segments.analyzeSegments")(function* (
   const namedCredits = prior.find(
     (segment) => segment.kind === "credits" && segment.source === "chapter",
   );
+
+  const visual = yield* detectVisual(file, target.durationMs, {
+    stingerHint: target.stingerHint === true,
+    hasCreditChapter: namedCredits !== undefined,
+  }).pipe(Effect.orElseSucceed(() => prior.filter((segment) => segment.source === "visual")));
 
   candidates.push(
     ...visual.filter((segment) => segment.startMs >= (namedCredits?.startMs ?? 0)),

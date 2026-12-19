@@ -82,6 +82,14 @@ const text = (line: string, y: string) =>
 const card = (seconds: number) =>
   [black(seconds), text("PRODUCERS", "42"), text("Ada and Rowan", "72")].join(",");
 
+const illustrated = (seconds: number, role: string, name: string) =>
+  [
+    `color=c=white:s=256x144:r=4:d=${String(seconds)}`,
+    "drawbox=x=12:y=37:w=56:h=70:color=blue:t=fill",
+    `drawtext=text='${role}':x=170-text_w/2:y=46:fontcolor=black:fontsize=11`,
+    `drawtext=text='${name}':x=170-text_w/2:y=72:fontcolor=black:fontsize=13`,
+  ].join(",");
+
 const roll = (seconds: number) =>
   [
     black(seconds),
@@ -92,6 +100,63 @@ const roll = (seconds: number) =>
 
 describe.skipIf(!hasFfmpeg)("visual credits", () => {
   layer(testLayer, { excludeTestServices: true })((it) => {
+    it.effect(
+      "offers changing illustrated credits up to the returning scene with or without thumbnails",
+      () =>
+        Effect.gen(function* () {
+          const file = yield* clip("illustrated", [
+            scene(88),
+            illustrated(8, "THE FOLLOWING DAY", "Back at the harbour"),
+            illustrated(2, "ART DIRECTION", "Coral Green"),
+            illustrated(2, "CASTING", "Robin Meadow"),
+            illustrated(2, "COSTUMES", "Dawn Silva"),
+            illustrated(2, "EDITING", "Emery Dan"),
+            illustrated(2, "SOUND DESIGN", "Kai Almond"),
+            illustrated(2, "ANIMATION", "Juniper High"),
+            illustrated(2, "STORYBOARDS", "Rowan North"),
+            illustrated(2, "PRODUCERS", "Jules Wade"),
+            scene(8),
+          ]);
+
+          const segments = yield* detectVisual(file, 120_000);
+
+          assert.deepStrictEqual(segments, [
+            {
+              kind: "credits",
+              source: "visual",
+              startMs: 96_000,
+              endMs: 111_500,
+              final: false,
+              confidence: 0.72,
+            },
+          ]);
+
+          yield* thumbnails(file);
+          assert.deepStrictEqual(yield* detectVisual(file, 120_000), segments);
+          assert.deepStrictEqual(
+            yield* detectVisual(file, 120_000, { hasCreditChapter: true, stingerHint: true }),
+            [],
+          );
+        }),
+      30_000,
+    );
+
+    it.effect(
+      "ignores illustrated slides held for reading",
+      () =>
+        Effect.gen(function* () {
+          const file = yield* clip("lesson", [
+            scene(90),
+            illustrated(10, "INTRODUCTION", "What we learned"),
+            illustrated(10, "DISCUSSION", "Review questions"),
+            illustrated(10, "RESOURCES", "Further reading"),
+          ]);
+
+          assert.deepStrictEqual(yield* detectVisual(file, 120_000), []);
+        }),
+      30_000,
+    );
+
     it.effect(
       "protects a scene between thumbnails and another after the last thumbnail",
       () =>
@@ -139,7 +204,7 @@ describe.skipIf(!hasFfmpeg)("visual credits", () => {
           yield* thumbnails(file);
 
           assert.deepStrictEqual(yield* detectVisual(file, 100_000), []);
-          const found = yield* detectVisual(file, 100_000, true);
+          const found = yield* detectVisual(file, 100_000, { stingerHint: true });
 
           assert.deepStrictEqual(found, [
             {
