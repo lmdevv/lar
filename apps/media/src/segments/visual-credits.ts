@@ -16,6 +16,7 @@ interface Frame {
   readonly kind: "blank" | "text" | "scene";
   readonly cut: boolean;
   readonly scrolling: boolean;
+  readonly heldLine: boolean;
 }
 
 // Compare adjacent row brightness profiles. A roll moves most lines up by the same distance.
@@ -47,6 +48,8 @@ const measure = (pixels: Uint8Array, previous: Uint8Array | undefined) => {
   let black = 0;
   let dark = 0;
   let ink = 0;
+  let changed = 0;
+  let widest = 0;
   let delta = 0;
   let textRows = 0;
   let emptyRows = 0;
@@ -57,6 +60,7 @@ const measure = (pixels: Uint8Array, previous: Uint8Array | undefined) => {
     let strokes = 0;
     let brightness = 0;
     let bright = false;
+    let left = SAMPLE_WIDTH;
 
     for (let x = 0; x < SAMPLE_WIDTH; x++) {
       const i = y * SAMPLE_WIDTH + x;
@@ -67,12 +71,18 @@ const measure = (pixels: Uint8Array, previous: Uint8Array | undefined) => {
       if (value < 32) dark++;
 
       if (value >= 80) {
+        left = Math.min(left, x);
+        widest = Math.max(widest, x - left);
+
         if (!bright) strokes++;
         ink++;
         brightness += value;
       }
 
       bright = value >= 80;
+
+      if (bright !== (previous?.[i] ?? 0) >= 80) changed++;
+
       delta += Math.abs(value - (previous?.[i] ?? value));
     }
 
@@ -103,7 +113,9 @@ const measure = (pixels: Uint8Array, previous: Uint8Array | undefined) => {
   const blank = dark >= PIXELS * 0.999 && ink === 0;
   const kind: Frame["kind"] = text ? "text" : blank ? "blank" : "scene";
 
-  return { rows, kind, cut: delta > PIXELS * 24 };
+  const heldLine = text && widest >= SAMPLE_WIDTH * 0.6 && changed < ink * 0.35;
+
+  return { rows, kind, cut: delta > PIXELS * 24, heldLine };
 };
 
 /** Yield whole frames so the worker can share the event loop with playback during a long decode. */
@@ -117,12 +129,12 @@ export function* sampleFrames(
 
   for (let offset = 0; offset + PIXELS <= bytes.length; offset += PIXELS) {
     const pixels = bytes.subarray(offset, offset + PIXELS);
-    const { rows, kind, cut } = measure(pixels, previous);
+    const { rows, kind, cut, heldLine } = measure(pixels, previous);
 
     const scrolling =
       intervalMs === STEP_MS && kind === "text" && profile !== undefined && rollsUp(profile, rows);
 
-    yield { atMs: startMs + (offset / PIXELS) * intervalMs, kind, cut, scrolling };
+    yield { atMs: startMs + (offset / PIXELS) * intervalMs, kind, cut, scrolling, heldLine };
     profile = kind === "text" ? rows : undefined;
     previous = pixels;
   }
@@ -187,6 +199,8 @@ export const creditRuns = (frames: readonly Frame[], durationMs: number): MediaS
   let last: Frame | undefined;
   let rolling = 0;
   let text = 0;
+  let heldMs = 0;
+  let possibleEpilogue = false;
 
   const finish = (throughMs: number) => {
     if (first === undefined || last === undefined) return;
@@ -201,7 +215,7 @@ export const creditRuns = (frames: readonly Frame[], durationMs: number): MediaS
         startMs: first.atMs,
         endMs,
         final,
-        confidence: rolling >= text * 0.6 && first.cut ? 0.92 : 0.72,
+        confidence: possibleEpilogue ? 0.45 : rolling >= text * 0.6 && first.cut ? 0.92 : 0.72,
       });
     }
 
@@ -209,12 +223,19 @@ export const creditRuns = (frames: readonly Frame[], durationMs: number): MediaS
     last = undefined;
     rolling = 0;
     text = 0;
+    possibleEpilogue = false;
   };
 
   for (const frame of frames) {
     if (frame.kind === "scene" || (last !== undefined && frame.atMs - last.atMs > 2000)) {
       finish(frame.atMs);
     }
+
+    // A wide line held for reading can tell the rest of the story. Keep the
+    // candidate available to editors without offering a skip to viewers.
+    heldMs = frame.heldLine ? heldMs + STEP_MS : 0;
+
+    if (heldMs >= 6000) possibleEpilogue = true;
 
     if (frame.kind === "text") {
       first ??= frame;

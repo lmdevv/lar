@@ -58,13 +58,15 @@ the target revision, and the peer revisions before it publishes results.
   chapter's start. Even an unnamed chapter can shorten a skip this way.
 - Text tracks can supply recap and preview phrases, opening and ending styles, or karaoke
   timing. A recap needs a plausible endpoint as well as an opening cue. A short chapter
-  containing the cue can end a recap before a cold open. Bitmap subtitle
-  packets supply timing only. A return to dialogue after a long pause can shorten a skip.
+  containing the cue can end a recap before a cold open. Dialogue leading into a theme
+  needs a separate break to mark the recap's end. Bitmap subtitle packets supply timing
+  only. A return to dialogue after a long pause can shorten a skip.
 - The server looks for credit text in the last quarter of the scrub thumbnails, falling
   back to sparse keyframes. It checks candidate windows at two frames per second for cuts,
-  moving text against a near-black background, and intervening scenes. A stinger tag already on a movie prompts a closer
-  look at its tail. The tag alone supplies no timestamps. The worker limits detailed
-  decoding to twelve minutes per file.
+  moving text against a near-black background, and intervening scenes. A wide line held
+  for six seconds can be an epilogue, so only editors see that candidate. A stinger tag
+  already on a movie prompts a closer look at its tail. The tag alone supplies no
+  timestamps. The worker limits detailed decoding to twelve minutes per file.
 
 The server stores reusable fingerprints and pauses in `DATA_DIR/segments/fingerprints.sqlite`.
 The key includes the file revision, duration, and extractor version. The thumbnail sweep

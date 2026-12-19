@@ -182,6 +182,27 @@ describe.skipIf(!hasFfmpeg)("visual credits", () => {
     );
 
     it.effect(
+      "keeps a long epilogue card out of viewer skips while offering the following roll",
+      () =>
+        Effect.gen(function* () {
+          const file = yield* clip("epilogue", [
+            scene(96),
+            [black(10), text("They never went home again.", "60")].join(","),
+            scene(3),
+            roll(19),
+          ]);
+
+          const segments = yield* detectVisual(file, 128_000);
+
+          assert.lengthOf(segments, 2);
+          assert.isBelow(segments[0]?.confidence ?? 1, 0.55);
+          assert.isAtLeast(segments[1]?.confidence ?? 0, 0.85);
+          assert.equal(segments[1]?.startMs, 109_000);
+        }),
+      30_000,
+    );
+
+    it.effect(
       "ignores darkness, bright lines and dialogue at the bottom of a dark frame",
       () =>
         Effect.gen(function* () {
