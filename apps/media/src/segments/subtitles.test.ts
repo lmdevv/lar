@@ -77,6 +77,29 @@ describe("subtitle evidence", () => {
     assert.deepEqual(subtitleCandidates([[spoken(3000)]], duration, true, [], 21_000), []);
   });
 
+  it("stops at a dialogue break and never treats a distant theme as the end of a recap", () => {
+    const theme = {
+      kind: "intro",
+      startMs: 154_000,
+      endMs: 184_000,
+      source: "audio",
+      confidence: 0.9,
+    } as const;
+
+    const speech = [
+      { ...spoken(2100), role: "recap" as const },
+      ...Array.from({ length: 10 }, (_, i) => spoken(3300 + i * 3000)),
+    ];
+
+    const detectRecap = (resume: number) =>
+      subtitleCandidates([[...speech, spoken(resume)]], duration, true, [theme]).find(
+        (segment) => segment.kind === "recap",
+      );
+
+    assert.equal(detectRecap(38_100)?.endMs, 31_300);
+    assert.isUndefined(detectRecap(32_000));
+  });
+
   it("allows a long karaoke run to suggest an intro but never an Insert song", () => {
     const karaoke = [
       "Dialogue: 0,0:00:10.00,0:00:20.00,Default,,0,0,0,,{\\k50}one",

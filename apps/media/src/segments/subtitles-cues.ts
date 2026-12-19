@@ -159,18 +159,26 @@ const recap = (
     (marker) =>
       marker.kind === "intro" &&
       marker.startMs >= first.endMs &&
-      marker.startMs - first.startMs <= 180_000,
+      marker.startMs - first.startMs <= 90_000,
   );
 
   const boundary = speech.find((cue, index) => {
     const next = speech[index + 1];
 
-    return index >= 2 && next !== undefined && next.startMs - cue.endMs >= 8000;
+    return index >= 2 && next !== undefined && next.startMs - cue.endMs >= 4000;
   });
 
-  const endMs = Math.min(chapter, boundary?.endMs ?? Infinity, intro?.startMs ?? Infinity);
+  // Dialogue leading into the theme may already be new footage. Only use
+  // the theme alone when no further speech follows the opening cue.
+  const theme = intro?.startMs ?? Infinity;
+  const breakMs = boundary?.endMs ?? Infinity;
 
-  if (endMs - first.startMs < 12_000 || endMs - first.startMs > 180_000) return undefined;
+  if (chapter === Infinity && breakMs >= theme && (speech[1]?.startMs ?? Infinity) < theme)
+    return undefined;
+
+  const endMs = Math.min(chapter, breakMs, theme);
+
+  if (endMs - first.startMs < 12_000 || endMs - first.startMs > 90_000) return undefined;
 
   return { kind: "recap", source: "subtitle", confidence: 0.74, startMs: first.startMs, endMs };
 };
