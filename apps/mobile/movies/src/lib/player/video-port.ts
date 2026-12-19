@@ -189,6 +189,11 @@ export class VideoPort implements PlayerPort {
   /** Whether playing was asked for more recently than pausing. */
   readonly wantsToPlay = (): boolean => this.#wantsPlay;
 
+  /** A server seek can replace the playlist until it settles. */
+  get moving(): boolean {
+    return this.#move !== null;
+  }
+
   /**
    * Whether the player is heading for a position it has not reached: a new stream's start, or a
    * seek moving the stream.

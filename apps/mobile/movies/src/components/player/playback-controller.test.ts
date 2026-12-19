@@ -8,8 +8,8 @@ import {
   TranscodeCapacityReached,
 } from "@lar-media/contracts/media-playback";
 import { Brand, Result, Schema } from "effect";
-import type { VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SubtitleTrack, VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import type { CoreStart } from "@/lib/player/play-session";
 import { startedPlay } from "@/lib/player/play-session";
@@ -21,7 +21,13 @@ import type { StreamVideo } from "./playback-controller";
 
 type VideoEvents = Pick<
   VideoPlayerEvents,
-  "playingChange" | "statusChange" | "playToEnd" | "timeUpdate" | "sourceLoad"
+  | "playingChange"
+  | "statusChange"
+  | "playToEnd"
+  | "timeUpdate"
+  | "sourceLoad"
+  | "isExternalPlaybackActiveChange"
+  | "subtitleTrackChange"
 >;
 
 type Listeners = { [Name in keyof VideoEvents]: Set<VideoEvents[Name]> };
@@ -47,6 +53,9 @@ class TestVideo implements StreamVideo {
   staysActiveInBackground = false;
   showNowPlayingNotification = false;
   allowsExternalPlayback = false;
+  isExternalPlaybackActive = false;
+  requestedSubtitle: SubtitleTrack | null = null;
+  #selected: SubtitleTrack | null = null;
   released = false;
   /** Asked to play while loading, so it plays once ready. */
   #waitingToPlay = false;
@@ -56,6 +65,8 @@ class TestVideo implements StreamVideo {
     playToEnd: new Set(),
     timeUpdate: new Set(),
     sourceLoad: new Set(),
+    isExternalPlaybackActiveChange: new Set(),
+    subtitleTrackChange: new Set(),
   };
 
   /** The URL the player opened. */
@@ -63,6 +74,43 @@ class TestVideo implements StreamVideo {
 
   constructor(source: VideoSource) {
     this.uri = decodeSource(source).uri;
+  }
+
+  fireAirPlay(active: boolean): void {
+    this.isExternalPlaybackActive = active;
+
+    for (const listener of this.#listeners.isExternalPlaybackActiveChange) {
+      listener({ isExternalPlaybackActive: active });
+    }
+  }
+
+  fireSource(...availableSubtitleTracks: Array<SubtitleTrack>): void {
+    for (const listener of this.#listeners.sourceLoad) {
+      listener({
+        videoSource: { uri: this.uri },
+        duration: 1500,
+        availableAudioTracks: [],
+        availableVideoTracks: [],
+        availableSubtitleTracks,
+      });
+    }
+  }
+
+  // Expo reads back AVPlayer's selection only once the native player confirms it.
+  get subtitleTrack(): SubtitleTrack | null {
+    return this.#selected;
+  }
+
+  set subtitleTrack(track: SubtitleTrack | null) {
+    this.requestedSubtitle = track;
+  }
+
+  confirmSubtitle(): void {
+    this.#selected = this.requestedSubtitle;
+
+    for (const listener of this.#listeners.subtitleTrackChange) {
+      listener({ subtitleTrack: this.#selected });
+    }
   }
 
   play(): void {
@@ -154,6 +202,7 @@ const decodeStream = Schema.decodeUnknownSync(NegotiateResponse);
 
 const NegotiateBody = Schema.Struct({
   capabilities: Schema.Struct({
+    containers: Schema.Array(Schema.String),
     videoCodecs: Schema.Array(
       Schema.Struct({
         codec: Schema.String,
@@ -163,6 +212,7 @@ const NegotiateBody = Schema.Struct({
     hdrScreen: Schema.optional(Schema.Array(Schema.String)),
   }),
   startSeconds: Schema.Finite,
+  burnInSubtitle: Schema.optional(Schema.String),
   audioStreamIndex: Schema.optional(Schema.Int),
   quality: Schema.optional(
     Schema.Struct({
@@ -451,6 +501,348 @@ describe("PlayerController's downloaded subtitles", () => {
       expect(tracks()).toEqual([]);
       expect(videos).toHaveLength(1);
       expect(service.negotiations).toHaveLength(1);
+    } finally {
+      controller.dispose();
+    }
+  });
+});
+
+describe("PlayerController's AirPlay subtitles", () => {
+  const native = { language: "en", label: "English" };
+
+  const text = {
+    id: "e3",
+    source: "embedded",
+    codec: "subrip",
+    kind: "text",
+    language: "eng",
+    forced: false,
+    hearingImpaired: false,
+    default: false,
+  } as const;
+
+  const movie = (base: string) => ({
+    ...copy(base, "movie"),
+    url: `${playlistOf(base, "movie")}?ticket=${coreStart.ticket}`,
+    subtitles: [{ ...text, url: `${base}/media/subtitles/${fileId}/e3.vtt` }],
+  });
+
+  const burned = (base: string) => ({
+    ...transcode(base, "burned", "h264"),
+    subtitles: movie(base).subtitles,
+    burnedInSubtitle: text.id,
+  });
+
+  it("sends the selected download and timing to the TV and restores the paused local overlay", async () => {
+    const service = await mediaService((base) => [{ stream: movie(base) }]);
+    const { controller, videos } = playing(service.base);
+
+    const track = {
+      id: "d" + "b".repeat(32),
+      providerId: 1043,
+      title: "Second English.srt",
+      language: "en",
+      hearingImpaired: false,
+    };
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.updateSubtitle({ fileId, track });
+      controller.setSubtitleDelay(-500);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("overlay");
+      const local = videos[0];
+
+      assert.isDefined(local);
+      local.fireStatus("readyToPlay");
+      local.bufferedPosition = 90;
+      controller.seek(42_000);
+      controller.port.pause();
+      local.fireAirPlay(true);
+      const tv = videos[1];
+
+      assert.isDefined(tv);
+      const query = new URL(tv.uri).searchParams;
+
+      expect(query.get("ticket")).toBe(coreStart.ticket);
+      expect(query.get("subtitle")).toBe(track.id);
+      expect(query.get("subtitleDelayMs")).toBe("-500");
+      tv.fireAirPlay(true);
+      tv.fireSource(native);
+      expect(tv.requestedSubtitle).toEqual(native);
+      tv.confirmSubtitle();
+      tv.fireStatus("readyToPlay");
+      expect(tv.currentTime).toBe(42);
+      expect(tv.playing).toBe(false);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("native");
+
+      controller.selectSubtitle(text.id);
+      const switched = videos[2];
+
+      assert.isDefined(switched);
+      expect(new URL(switched.uri).searchParams.get("subtitle")).toBe(text.id);
+      tv.fireSource();
+      tv.fireAirPlay(false);
+      switched.fireAirPlay(true);
+      switched.fireSource(native);
+      switched.confirmSubtitle();
+      expect(controller.getSnapshot().subtitleDelivery).toBe("native");
+      switched.fireAirPlay(false);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleDelivery: "overlay",
+        subtitleId: text.id,
+        subtitleDelayMs: 0,
+      });
+      expect(videos.at(-1)?.uri).toBe(movie(service.base).url);
+      expect(service.negotiations).toHaveLength(1);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("restores the overlay if the TV disconnects between players without a route event", async () => {
+    const service = await mediaService((base) => [{ stream: movie(base) }]);
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      const replacement = videos[1];
+
+      assert.isDefined(replacement);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      replacement.fireSource(native);
+      replacement.confirmSubtitle();
+      replacement.fireStatus("readyToPlay");
+      vi.advanceTimersByTime(5_000);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("overlay");
+      expect(videos.at(-1)?.uri).toBe(movie(service.base).url);
+      expect(service.negotiations).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+      controller.dispose();
+    }
+  });
+
+  it("requests HLS for a direct file only after selecting text on AirPlay", async () => {
+    const service = await mediaService((base) => [
+      {
+        stream: {
+          ...movie(base),
+          mode: "direct",
+          streamId: undefined,
+          generation: undefined,
+          url: `${base}/media/direct/${fileId}`,
+        },
+      },
+      { stream: movie(base) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      videos[0]?.fireAirPlay(true);
+      controller.selectSubtitle(text.id);
+      await eventually(() => videos.length === 2);
+      expect(service.negotiations[0]?.capabilities.containers).toContain("mp4");
+      expect(service.negotiations[1]?.capabilities.containers).toEqual([]);
+      expect(service.negotiations[1]?.burnInSubtitle).toBeUndefined();
+      expect(videos[1]?.uri).toContain("subtitle=e3");
+      controller.selectSubtitle(null);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("off");
+      expect(videos.at(-1)?.uri).not.toContain("subtitle=");
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("selects the same native rendition after a seek replaces the playlist", async () => {
+    const service = await mediaService((base) => [{ stream: movie(base) }]);
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      videos[1]?.fireSource(native);
+      videos[1]?.confirmSubtitle();
+      const stream = movie(service.base);
+      const url = stream.url.replace("/1/index", "/2/index");
+
+      service.streams.set(idOf("movie"), { ...stream, url, generation: 2 });
+      controller.seek(600_000);
+      await eventually(() => videos.length === 3);
+      const next = videos[2];
+
+      assert.isDefined(next);
+      expect(next.uri).toBe(`${url}&subtitle=e3`);
+      expect(next.currentTime).toBe(600);
+      next.fireSource(native);
+      expect(next.requestedSubtitle).toEqual(native);
+      next.confirmSubtitle();
+      expect(service.negotiations).toHaveLength(1);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("starts AirPlay at a pending seek target without reloading the outgoing playlist", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: { ...copy(base, "resumed", 600), subtitles: movie(base).subtitles } },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      controller.seek(600_000);
+      videos[0]?.fireAirPlay(true);
+      await eventually(() => videos.length === 2);
+      expect(service.negotiations[1]?.startSeconds).toBe(600);
+      expect(videos[1]?.uri).toBe(`${playlistOf(service.base, "resumed")}?subtitle=e3`);
+      expect(videos[1]?.currentTime).toBe(600);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it.each(["absent", "ambiguous", "unconfirmed", "failed", "manual"])(
+    "burns the chosen track once and removes it on disconnect (%s)",
+    async (reason) => {
+      const service = await mediaService((base) => [
+        { stream: movie(base) },
+        { stream: burned(base) },
+        { stream: movie(base) },
+      ]);
+
+      const { controller, videos } = playing(service.base);
+
+      try {
+        await eventually(() => videos.length === 1);
+        controller.selectSubtitle(text.id);
+        videos[0]?.fireAirPlay(true);
+        const tv = videos[1];
+
+        assert.isDefined(tv);
+        tv.fireAirPlay(true);
+
+        if (reason === "absent") tv.fireSource();
+
+        if (reason === "ambiguous") tv.fireSource(native, { ...native, label: "English SDH" });
+
+        if (reason === "failed") tv.fireStatus("error", "Unable to load playlist");
+
+        if (reason === "manual") {
+          tv.fireSource(native);
+          tv.confirmSubtitle();
+          controller.burnAirPlaySubtitle();
+        }
+
+        if (reason === "unconfirmed") {
+          vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+          tv.fireSource(native);
+          vi.advanceTimersByTime(5_000);
+          vi.useRealTimers();
+        }
+
+        await eventually(() => videos.length === 3);
+        const fallback = videos[2];
+
+        assert.isDefined(fallback);
+        fallback.fireAirPlay(true);
+        fallback.fireSource();
+        expect(fallback.uri).toBe(playlistOf(service.base, "burned"));
+        expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+        fallback.fireAirPlay(false);
+        await eventually(() => videos.length === 4);
+        expect(service.negotiations.map((body) => body.burnInSubtitle)).toEqual([
+          undefined,
+          text.id,
+          undefined,
+        ]);
+        expect(controller.getSnapshot().subtitleDelivery).toBe("overlay");
+      } finally {
+        vi.useRealTimers();
+        controller.dispose();
+      }
+    },
+  );
+
+  it("keeps a styled track burned in when AirPlay starts and ends", async () => {
+    const subtitles = [{ ...text, codec: "ass" }];
+
+    const service = await mediaService((base) => [
+      { stream: { ...movie(base), subtitles } },
+      { stream: { ...burned(base), subtitles } },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      await eventually(() => videos.length === 2);
+      expect(service.negotiations[1]?.burnInSubtitle).toBe(text.id);
+      videos[1]?.fireAirPlay(true);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+      videos[1]?.fireAirPlay(false);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+      expect(videos).toHaveLength(2);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("keeps the actual burned track selected when both ways to switch fail", async () => {
+    const styled = { ...text, id: "e4", codec: "ass" };
+    const subtitles = [text, styled];
+    const refused = new TranscodeCapacityReached({ limit: 2 });
+
+    const service = await mediaService((base) => [
+      { stream: { ...movie(base), subtitles } },
+      { stream: { ...burned(base), subtitles, burnedInSubtitle: styled.id } },
+      { refused },
+      { refused },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      videos[0]?.fireAirPlay(true);
+      controller.selectSubtitle(styled.id);
+      await eventually(() => videos.length === 2);
+      videos[1]?.fireAirPlay(true);
+      controller.selectSubtitle(text.id);
+      await eventually(() => service.negotiations.length === 4);
+      await eventually(() => controller.getSnapshot().subtitleId === styled.id);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+      expect(videos).toHaveLength(2);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("keeps the stream playable when the server has no capacity to burn subtitles", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      videos[1]?.fireSource();
+      await eventually(() => controller.getSnapshot().subtitleDelivery === "unavailable");
+      videos.at(-1)?.fireStatus("readyToPlay");
+      expect(videos.at(-1)?.playing).toBe(true);
+      expect(service.negotiations).toHaveLength(2);
     } finally {
       controller.dispose();
     }

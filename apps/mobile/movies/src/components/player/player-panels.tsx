@@ -19,6 +19,7 @@ import { audioTrackLabels, subtitleTrackLabels } from "@/lib/player/tracks";
 
 import { usePreferences, useUpdatePreferences } from "@/session/preferences";
 
+import type { PlayerSnapshot } from "./playback-controller";
 import { SidePanel } from "./side-panel";
 
 function ChoiceRow({
@@ -139,6 +140,8 @@ export function AudioSubtitlesPanel({
   audioStreamIndex,
   subtitles,
   subtitleId,
+  subtitleDelivery,
+  onBurn,
   search,
   subtitleDelayMs,
   onAudio,
@@ -151,6 +154,8 @@ export function AudioSubtitlesPanel({
   readonly audioStreamIndex: number | null;
   readonly subtitles: NegotiateResponse["subtitles"];
   readonly subtitleId: string | null;
+  readonly subtitleDelivery: PlayerSnapshot["subtitleDelivery"];
+  readonly onBurn: () => void;
   readonly search: ReactNode;
   readonly subtitleDelayMs: number;
   readonly onAudio: (streamIndex: number) => void;
@@ -196,7 +201,21 @@ export function AudioSubtitlesPanel({
               <DetailRow label="Appearance" detail={null} onPress={onAppearance} />
               <SubtitleTiming delayMs={subtitleDelayMs} onDelay={onDelay} />
             </>
-          ) : subtitleId !== null ? (
+          ) : null}
+          {subtitleDelivery === "native" ? (
+            <>
+              <Text variant="secondary" tone="darkMuted">
+                If subtitles are missing on your TV, have the server draw them into the video.
+              </Text>
+              <Button label="Burn into video" variant="onDark" onPress={onBurn} />
+            </>
+          ) : null}
+          {subtitleDelivery === "unavailable" ? (
+            <Text variant="secondary" tone="darkMuted">
+              This subtitle track is unavailable on AirPlay.
+            </Text>
+          ) : null}
+          {subtitleDelivery === "burn" ? (
             <Text variant="secondary" tone="darkMuted">
               Appearance is fixed for subtitles drawn into the video.
             </Text>
