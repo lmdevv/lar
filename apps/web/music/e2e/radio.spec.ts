@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { audioSeconds, watchMedia } from "./audio";
-import { FIRST_SONG, startRadioService, writeMusicLibrary } from "./media-service";
+import { FIRST_SONG, SECOND_SONG, startRadioService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
 import {
   NO_STACK,
@@ -42,6 +42,15 @@ const openRadio = async (page: Page) => {
   await expect(page.getByRole("heading", { name: "Radio", level: 1 })).toBeVisible();
 };
 
+const stationAction = async (
+  page: Page,
+  name: string,
+  action: "Edit station" | "Household access" | "Remove station",
+) => {
+  await page.getByRole("button", { name: "More actions for " + name }).click();
+  await page.getByRole("menuitem", { name: action }).click();
+};
+
 const playingStation = (page: Page) =>
   page.evaluate(() => {
     for (const audio of window.musicTestMedia ?? []) {
@@ -75,9 +84,11 @@ test("previewing and saving a station preserves the paused song and queue", asyn
     expect(queue.count).toBeGreaterThan(1);
 
     await openRadio(page);
-    const search = page.getByLabel("Search stations", { exact: true });
-    await search.fill("Aurora");
-    await search.press("Enter");
+    await expect(page.getByRole("searchbox")).toHaveCount(0);
+    await page.getByRole("link", { name: "Find stations" }).click();
+    await expect(page.getByRole("radio", { name: "Radio" })).toBeChecked();
+    await page.getByRole("button", { name: "Ambient" }).click();
+    await expect(page.getByRole("searchbox", { name: "Search stations" })).toHaveValue("Ambient");
     const preview = page.getByRole("button", { name: "Preview Aurora FM" });
     await expect(preview).toBeVisible();
     const player = page.getByRole("region", { name: "Player" });
@@ -105,7 +116,9 @@ test("previewing and saving a station preserves the paused song and queue", asyn
       .poll(() => playingStation(page), { timeout: 30_000 })
       .toBe(`/media/radio/${saved.id}/stream`);
     await expect(player).toContainText("Night Lights");
-    await page.getByRole("button", { name: "Favorite Aurora FM", exact: true }).first().click();
+    await expect(page.getByRole("heading", { name: "In your library" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save Aurora FM" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Favorite Aurora FM", exact: true }).click();
     await expect.poll(recent).toMatchObject([{ favorite: true }]);
     await page.keyboard.press("Space");
     await expect.poll(() => audioSeconds(page)).toBe(0);
@@ -145,7 +158,7 @@ test("a listener adds a playlist URL, renames the station, plays it and removes 
   await page.getByLabel("Station name").fill("My station");
   await page.getByLabel("Stream URL").fill("http://station.test/aurora.m3u");
   await page.getByRole("button", { name: "Save station" }).click();
-  await page.getByRole("button", { name: "Edit My station" }).click();
+  await stationAction(page, "My station", "Edit station");
   await page.getByLabel("Station name").fill("My mix");
   await page.getByRole("button", { name: "Save station" }).click();
   await page.getByRole("button", { name: "Play My mix" }).click();
@@ -153,7 +166,7 @@ test("a listener adds a playlist URL, renames the station, plays it and removes 
   const player = page.getByRole("region", { name: "Player" });
   await expect(player).toContainText("Night Lights");
   await player.getByRole("button", { name: "Return to queue" }).click();
-  await page.getByRole("button", { name: "Remove My mix" }).first().click();
+  await stationAction(page, "My mix", "Remove station");
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByRole("button", { name: "Play My mix" })).toHaveCount(0);
 });
@@ -178,8 +191,7 @@ test("a household listener can retry a repaired station but loses access when sh
     await openRadio(page);
     const play = page.getByRole("button", { name: `Play ${name}` });
     await expect(play).toBeVisible();
-    await expect(page.getByRole("button", { name: `Edit ${name}` })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: `Remove ${name}` })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: `More actions for ${name}` })).toHaveCount(0);
     await play.click();
 
     const retry = page
@@ -192,8 +204,14 @@ test("a household listener can retry a repaired station but loses access when sh
     await expect
       .poll(() => playingStation(page), { timeout: 30_000 })
       .toBe(`/media/radio/${station.stationId}/stream`);
+
+    const row = page
+      .getByRole("region", { name: "Your stations" })
+      .getByText(name, { exact: true });
+
+    await expect(row).toBeVisible();
     await owner.music.radio.share({ ...station, access: "private" });
-    await expect(play).toHaveCount(0);
+    await expect(row).toHaveCount(0);
     await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBe(0);
   } finally {
     await owner.dispose();
@@ -225,6 +243,9 @@ test("restricted accounts cannot add arbitrary stations", async ({ page }) => {
   await openRadio(page);
   await expect(page.getByRole("button", { name: "Add station" })).toHaveCount(0);
   await expect(page.getByLabel("Stream URL")).toHaveCount(0);
+  await page.getByRole("link", { name: "Find stations" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search stations" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Explore stations" })).toHaveCount(0);
 });
 
 test("keyboard navigation, custom artwork and household access follow the station", async ({
@@ -274,21 +295,29 @@ test("keyboard navigation, custom artwork and household access follow the statio
     await expect(play.locator("img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/u);
     expect(await visible()).toBeUndefined();
 
-    const share = page.getByRole("button", { name: "Share " + name });
-    await share.click();
+    await page.getByRole("button", { name: "Show covers" }).click();
+    await expect(play.locator("img")).toBeVisible();
+    const more = page.getByRole("button", { name: "More actions for " + name });
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: "Edit station" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await stationAction(page, name, "Household access");
     await page.getByRole("button", { name: "Household can listen" }).click();
     await expect.poll(visible).toMatchObject({ canEdit: false, shared: true });
-    await share.click();
+    await stationAction(page, name, "Household access");
     await page.getByRole("button", { name: "Household can edit and remove" }).click();
     await expect.poll(visible).toMatchObject({ canEdit: true, shared: true });
-    await share.click();
+    await stationAction(page, name, "Household access");
     await page.getByRole("button", { name: "Make private" }).click();
     await expect.poll(visible).toBeUndefined();
 
-    await page.getByRole("button", { name: "Edit " + name }).click();
+    await stationAction(page, name, "Edit station");
     await page.getByRole("button", { name: "Remove artwork" }).click();
     await page.getByRole("button", { name: "Save station" }).click();
     await expect(play.locator("img")).toHaveCount(0);
+    await page.getByRole("button", { name: "Show list" }).click();
     await page.getByRole("radio", { name: "Favorites" }).click();
     await expect(play).toHaveCount(0);
     await page.getByRole("radio", { name: "All stations" }).click();
@@ -302,34 +331,36 @@ test("keyboard navigation, custom artwork and household access follow the statio
     await page.keyboard.press("d");
     await expect(page.getByRole("dialog", { name: "Play on" })).toHaveCount(0);
     await page.getByRole("radio", { name: "Recent" }).click();
-    await expect(play).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pause " + name })).toBeVisible();
     await player.getByRole("button", { name: "Return to queue" }).click();
   } finally {
     await listener.dispose();
   }
 });
 
-test("a late preview respects pause and saving continues after leaving Radio", async ({ page }) => {
+const hold = async (page: Page, action: "preview" | "save") => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+
+  await page.route(
+    "**/api/radio/directory/" + action,
+    async (route) => {
+      started.resolve();
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+
+  return { started: started.promise, release: () => release.resolve() };
+};
+
+test("a late preview respects pause and saving continues after leaving Search", async ({
+  page,
+}) => {
   if (stack === null) return;
   const person = await createPerson(stack, "radio-latency", "member");
   const platform = await signInClient(stack, person);
-
-  const hold = async (action: "preview" | "save") => {
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-
-    await page.route(
-      "**/api/radio/directory/" + action,
-      async (route) => {
-        started.resolve();
-        await release.promise;
-        await route.continue();
-      },
-      { times: 1 },
-    );
-
-    return { started: started.promise, release: () => release.resolve() };
-  };
 
   try {
     await watchMedia(page);
@@ -341,13 +372,14 @@ test("a late preview respects pause and saving continues after leaving Radio", a
       .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
       .dblclick();
     await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0);
-    await openRadio(page);
+    await page.getByRole("link", { name: "Search", exact: true }).click();
     const player = page.getByRole("region", { name: "Player" });
-    const query = page.getByLabel("Search stations", { exact: true });
-    await query.fill("Aurora");
-    await query.press("Enter");
+    await page.getByRole("searchbox", { name: "Search your library" }).fill("Aurora");
+    await expect(page.getByRole("heading", { name: "Not in your library" })).toBeVisible();
+    await page.getByRole("radio", { name: "Radio" }).click();
+    await expect(page.getByRole("searchbox", { name: "Search stations" })).toHaveValue("Aurora");
     const preview = page.getByRole("button", { name: "Preview Aurora FM" });
-    const pending = await hold("preview");
+    const pending = await hold(page, "preview");
     await preview.click();
     await pending.started;
     await player.getByRole("button", { name: "Pause", exact: true }).click();
@@ -357,8 +389,9 @@ test("a late preview respects pause and saving continues after leaving Radio", a
     await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible();
     await preview.click();
     await expect(player).toContainText("Night Lights", { timeout: 30_000 });
-    const saving = await hold("save");
-    await page.getByRole("button", { name: "Save Aurora FM" }).click();
+    await openRadio(page);
+    const saving = await hold(page, "save");
+    await player.getByRole("button", { name: "Save preview" }).click();
     await saving.started;
     await page.getByRole("link", { name: "Albums", exact: true }).first().click();
     await expect(page).toHaveURL(/\/music\/albums$/u);
@@ -371,4 +404,42 @@ test("a late preview respects pause and saving continues after leaving Radio", a
   } finally {
     await platform.dispose();
   }
+});
+
+test("a delayed preview cannot replace a song selected from another page", async ({ page }) => {
+  if (stack === null) return;
+  await watchMedia(page);
+  await signIn(page, await createPerson(stack, "radio-switch", "member"));
+  await page.goto("/music/albums");
+
+  const playSong = async (title: string) => {
+    await page.getByRole("link", { name: album }).first().click();
+    await page
+      .getByRole("main")
+      .getByRole("row", { name: new RegExp(title, "u") })
+      .dblclick();
+    await expect(page.getByRole("region", { name: "Player" })).toContainText(title);
+    await expect.poll(() => audioSeconds(page), { timeout: 30000 }).toBeGreaterThan(0);
+  };
+
+  await playSong(FIRST_SONG);
+  await openRadio(page);
+  await page.getByRole("link", { name: "Find stations" }).click();
+  await page.getByRole("searchbox", { name: "Search stations" }).fill("Aurora");
+  const pending = await hold(page, "preview");
+  await page.getByRole("button", { name: "Preview Aurora FM" }).click();
+  await pending.started;
+  await page.getByRole("link", { name: "Albums", exact: true }).first().click();
+  await playSong(SECOND_SONG);
+  await openRadio(page);
+  await page.getByRole("link", { name: "Find stations" }).click();
+  await page.getByRole("searchbox", { name: "Search stations" }).fill("Aurora");
+  const preview = page.getByRole("button", { name: "Preview Aurora FM" });
+  await expect(preview).toBeDisabled();
+  pending.release();
+  await expect(preview).toBeEnabled();
+  const player = page.getByRole("region", { name: "Player" });
+  await expect(player).toContainText(SECOND_SONG);
+  await expect(player.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  expect(await playingStation(page)).toBeNull();
 });

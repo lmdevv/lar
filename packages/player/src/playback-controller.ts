@@ -1220,13 +1220,19 @@ export class PlaybackController {
     }
   }
 
+  /** The queue entry Return to queue will restore, including a pending local selection. */
+  readonly radioReturnId = (): string | null =>
+    this.#snapshot.radio === null
+      ? null
+      : (this.#pendingJump?.itemId ?? this.#queue?.current ?? null);
+
   /** Close the station and show the latest synced queue, paused at this device's place. */
   returnToQueue(): void {
     if (this.#snapshot.radio === null) return;
     this.#listenerActed();
     this.#env.nowPlaying.commanded();
     this.#closeRadio();
-    const current = this.#pendingJump?.itemId ?? this.#queue?.current ?? null;
+    const current = this.radioReturnId();
 
     this.#update({ radio: null, current, engineStatus: current === null ? "idle" : "paused" });
     this.#follow(current);

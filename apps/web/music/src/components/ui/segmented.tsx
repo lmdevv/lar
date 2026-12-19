@@ -18,20 +18,27 @@ export function Segmented<Value extends string>({
   onChange,
   label,
   className,
+  variant = "pill",
 }: {
   readonly value: Value;
   readonly options: ReadonlyArray<SegmentedOption<Value>>;
   readonly onChange: (value: Value) => void;
   readonly label: string;
   readonly className?: string;
+  readonly variant?: "pill" | "underline";
 }) {
   const name = useId();
+  const underline = variant === "underline";
 
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn("flex rounded-full bg-surface p-0.75", className)}
+      className={cn(
+        "flex",
+        underline ? "min-w-0 gap-3 overflow-x-auto sm:gap-6" : "rounded-full bg-surface p-0.75",
+        className,
+      )}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -40,9 +47,18 @@ export function Segmented<Value extends string>({
           <label
             key={option.value}
             className={cn(
-              "relative flex h-7.5 cursor-pointer items-center rounded-full px-3.5 font-sans text-sm/xs transition-colors",
+              "relative flex cursor-pointer items-center font-sans whitespace-nowrap transition-colors",
+              underline
+                ? "h-11 text-sm/xs sm:text-base/sm"
+                : "h-7.5 rounded-full px-3.5 text-sm/xs",
+
               selected
-                ? "bg-bg font-semibold text-text shadow-segment"
+                ? cn(
+                    "font-semibold text-text",
+                    underline
+                      ? "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
+                      : "bg-bg shadow-segment",
+                  )
                 : "font-medium text-text-muted hover:text-text",
             )}
           >
@@ -52,7 +68,12 @@ export function Segmented<Value extends string>({
               value={option.value}
               checked={selected}
               onChange={() => onChange(option.value)}
-              className="absolute inset-0 cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className={cn(
+                "absolute inset-0 cursor-pointer appearance-none outline-none focus-visible:ring-ring/50",
+                underline
+                  ? "rounded-sm focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
+                  : "rounded-full focus-visible:ring-2",
+              )}
             />
             {option.label}
           </label>

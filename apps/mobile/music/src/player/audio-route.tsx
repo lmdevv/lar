@@ -73,9 +73,9 @@ const NativeRoutePicker = requireNativeView<NativePickerProps>("AudioRoute");
  * The system's AirPlay route picker as a 44-point button: tapping it opens the picker, and the
  * music plays where it was until the person chooses a route there.
  */
-export function AirPlayButton() {
-  const tint = useThemeColor("--color-text");
-  const accent = useThemeColor("--color-accent");
+export function AirPlayButton({ overArt = false }: { readonly overArt?: boolean }) {
+  const tint = useThemeColor(overArt ? "--color-dark-text" : "--color-text");
+  const accent = useThemeColor(overArt ? "--color-dark-accent" : "--color-accent");
   const size = useThemeLength("--spacing-hit-target");
 
   return (

@@ -64,6 +64,8 @@ describe("live radio", () => {
       });
       expect(controller.reportedHere()).toBeNull();
       expect(run.saved.at(-1)).toEqual({ itemId: "1", positionMs: 185_000 });
+      expect(controller.radioReturnId()).toBe("1");
+      expect(controller.sampledPositionMs("1")).toBe(185_000);
       controller.tuneRadio("station-b");
       reports[0]?.("error");
       systemControls.handlers?.pause();
@@ -91,6 +93,7 @@ describe("live radio", () => {
         engineStatus: "paused",
       });
       expect(controller.positionMs()).toBe(185_000);
+      expect(controller.radioReturnId()).toBeNull();
       expect(closed).toEqual(opened);
       expect(run.sent).toEqual(sent);
       expect(run.ends).toEqual([]);
@@ -320,6 +323,8 @@ describe("live radio", () => {
       expect(record).toMatchObject({ seeks: [], loads: [], preloads: [], unlocks: 0 });
       controller.sync({ ...queue, current: "2", revision: 2 });
       expect(controller.getSnapshot().radio?.stationId).toBe("news");
+      expect(controller.radioReturnId()).toBe("2");
+      expect(controller.sampledPositionMs("2")).toBe(0);
       controller.returnToQueue();
       expect(controller.getSnapshot().current).toBe("2");
       expect(controller.positionMs()).toBe(0);

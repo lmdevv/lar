@@ -1,9 +1,12 @@
 import { usePlayer } from "@lar-media/player/react";
+import { StationSearch } from "@/components/radio/station-search";
+import { Segmented } from "@/components/ui/segmented";
+import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Match, Schema } from "effect";
-import { PlayIcon, SearchIcon } from "lucide-react";
+import { PlayIcon, SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { ArtistCredits } from "@/components/library/artist-credits";
@@ -15,11 +18,25 @@ import { SEARCH_INPUT_ID } from "@/components/shell/keyboard";
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";
 import { artistCount, formatCount, formatDuration } from "@/lib/format";
 import type { AlbumCard as Album, ArtistCard as Artist, SearchResults, Track } from "@/lib/models";
-import { useMusic, useRead } from "@/lib/platform";
+import { useMe, useMusic, useRead } from "@/lib/platform";
 import { foldSearchText } from "@/lib/search-text";
 import { useHeld } from "@/lib/use-held";
 
-const SearchParams = Schema.Struct({ q: Schema.optionalKey(Schema.String) });
+const scopes = [
+  { value: "all", label: "All" },
+  { value: "songs", label: "Songs" },
+  { value: "albums", label: "Albums" },
+  { value: "artists", label: "Artists" },
+  { value: "radio", label: "Radio" },
+] as const;
+
+type Scope = (typeof scopes)[number]["value"];
+
+const SearchParams = Schema.Struct({
+  q: Schema.optionalKey(Schema.String),
+  scope: Schema.optionalKey(Schema.Literals(scopes.map((option) => option.value))),
+  genre: Schema.optionalKey(Schema.String),
+});
 
 export const Route = createFileRoute("/_app/search")({
   validateSearch: Schema.toStandardSchemaV1(SearchParams),
@@ -80,40 +97,79 @@ const countResults = (results: SearchResults): number =>
   results.tracks.length + results.albums.length + results.artists.length;
 
 function SearchPage() {
-  const { q = "" } = Route.useSearch();
+  const { q = "", scope: requested = "all", genre } = Route.useSearch();
+  const me = useMe();
+  const canListen = me !== undefined && me.role !== "guest";
+  const scope = requested === "radio" && !canListen ? "all" : requested;
+  const radio = scope === "radio";
+  const stationQuery = useDebounced(radio ? q.trim() : "", DEBOUNCE_MS);
   const navigate = useNavigate();
-  const { results, updating, forQuery } = useSearch(q);
+  const { results: found, updating, forQuery } = useSearch(radio ? "" : q);
+
+  const results =
+    found === null || scope === "all"
+      ? found
+      : {
+          tracks: scope === "songs" ? found.tracks : [],
+          albums: scope === "albums" ? found.albums : [],
+          artists: scope === "artists" ? found.artists : [],
+        };
+
   const total = results === null ? null : countResults(results);
 
-  const setQuery = (value: string) =>
-    void navigate({ to: "/search", search: { q: value }, replace: true });
+  const setQuery = (value: string, next: Scope = scope) =>
+    void navigate({ to: "/search", search: { q: value, scope: next }, replace: true });
+
+  const choose = (label: string) =>
+    void navigate({ to: "/search", search: { scope: "radio", genre: label }, replace: true });
 
   return (
     <div className="flex flex-col gap-8 px-6 pt-6 pb-12 md:px-10 md:pt-8 lg:px-12">
       <h1 className="sr-only">Search</h1>
-      <label className="flex h-row-touch shrink-0 items-center gap-3.5 rounded-md border-field border-transparent bg-surface px-4.5 has-focus-visible:border-accent">
-        <SearchIcon aria-hidden className="size-5.5 text-text" />
-        <input
-          id={SEARCH_INPUT_ID}
-          ref={focusOnMount}
-          type="search"
-          aria-label="Search your library"
-          placeholder="Artists, songs, albums"
-          value={q}
-          onChange={(event) => setQuery(event.target.value)}
-          className="h-full min-w-0 grow bg-transparent font-sans text-lg/md text-text outline-none placeholder:text-text-muted [&::-webkit-search-cancel-button]:hidden"
+      <div className="flex flex-col gap-2">
+        <div className="flex h-row-touch shrink-0 items-center gap-3.5 rounded-md border-field border-transparent bg-surface px-4.5 has-focus-visible:border-accent">
+          <SearchIcon aria-hidden className="size-5.5 text-text" />
+          <input
+            id={SEARCH_INPUT_ID}
+            ref={focusOnMount}
+            type="search"
+            aria-label={radio ? "Search stations" : "Search your library"}
+            placeholder={radio ? "Find a station" : "Artists, songs, albums"}
+            value={radio ? (genre ?? q) : q}
+            onChange={(event) => setQuery(event.target.value)}
+            className="h-full min-w-0 grow bg-transparent font-sans text-lg/md text-text outline-none placeholder:text-text-muted [&::-webkit-search-cancel-button]:hidden"
+          />
+          {total === null || q.trim().length === 0 ? null : (
+            <span
+              aria-live="polite"
+              className="shrink-0 font-mono text-xs/xs tracking-mono text-text-muted"
+            >
+              {updating ? "SEARCHING…" : `${formatCount(total)} RESULTS`}
+            </span>
+          )}
+          {radio && (genre ?? q) ? (
+            <Button
+              variant="icon"
+              size="icon"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
+              <XIcon />
+            </Button>
+          ) : null}
+        </div>
+        <Segmented
+          variant="underline"
+          label="Search in"
+          value={scope}
+          options={canListen ? scopes : scopes.filter((item) => item.value !== "radio")}
+          onChange={(next) => setQuery(genre ?? q, next)}
+          className="border-b border-border"
         />
-        {total === null || q.trim().length === 0 ? null : (
-          <span
-            aria-live="polite"
-            className="shrink-0 font-mono text-xs/xs tracking-mono text-text-muted"
-          >
-            {updating ? "SEARCHING…" : `${formatCount(total)} RESULTS`}
-          </span>
-        )}
-      </label>
-
-      {q.trim().length === 0 ? (
+      </div>
+      {radio ? (
+        <StationSearch query={stationQuery} genre={genre} choose={choose} />
+      ) : q.trim().length === 0 ? (
         <p className="max-w-dialog pt-row font-sans text-md/md text-text-muted">
           Search your songs, albums, and artists. Press / anywhere to come back here.
         </p>
@@ -126,7 +182,7 @@ function SearchPage() {
           className={cn("transition-opacity", updating && "opacity-(--opacity-muted)")}
           aria-busy={updating}
         >
-          <SearchResultsView results={results} query={forQuery} />
+          <SearchResultsView results={results} query={forQuery} scope={scope} />
         </div>
       )}
     </div>
@@ -140,8 +196,7 @@ function NoResults({ query, onClear }: { readonly query: string; readonly onClea
         Not in your library
       </h2>
       <p className="font-sans text-md/md text-text-muted">
-        Nothing matches “{query}” in titles, artists, or albums. Lar Music only searches music you
-        own.
+        Nothing matches “{query}” here. Try another name or search category.
       </p>
       <div className="flex gap-2 pt-2">
         <Chip selected={false} onClick={onClear}>
@@ -350,34 +405,38 @@ function SongRow({
 function SearchResultsView({
   results,
   query,
+  scope,
 }: {
   readonly results: SearchResults;
   readonly query: string;
+  readonly scope: Scope;
 }) {
-  const top = topResult(results, query);
+  const top = scope === "all" ? topResult(results, query) : null;
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-8 xl:flex-row">
-        {top === null ? null : (
-          <section className="flex w-full shrink-0 flex-col gap-3.5 xl:w-95">
-            <h2 className="font-sans text-lg/md font-semibold tracking-tight text-text">
-              Top result
-            </h2>
-            <TopResultCard result={top} results={results} />
-          </section>
-        )}
-        {results.tracks.length === 0 ? null : (
-          <section className="flex min-w-0 grow flex-col gap-1.5">
-            <h2 className="pb-2 font-sans text-lg/md font-semibold tracking-tight text-text">
-              Songs
-            </h2>
-            {results.tracks.slice(0, 4).map((track, index) => (
-              <SongRow key={track.id} track={track} tracks={results.tracks} index={index} />
-            ))}
-          </section>
-        )}
-      </div>
+      {top || results.tracks.length > 0 ? (
+        <div className="flex flex-col gap-8 xl:flex-row">
+          {top === null ? null : (
+            <section className="flex w-full shrink-0 flex-col gap-3.5 xl:w-95">
+              <h2 className="font-sans text-lg/md font-semibold tracking-tight text-text">
+                Top result
+              </h2>
+              <TopResultCard result={top} results={results} />
+            </section>
+          )}
+          {results.tracks.length === 0 ? null : (
+            <section className="flex min-w-0 grow flex-col gap-1.5">
+              <h2 className="pb-2 font-sans text-lg/md font-semibold tracking-tight text-text">
+                Songs
+              </h2>
+              {results.tracks.slice(0, scope === "all" ? 4 : undefined).map((track, index) => (
+                <SongRow key={track.id} track={track} tracks={results.tracks} index={index} />
+              ))}
+            </section>
+          )}
+        </div>
+      ) : null}
       {results.albums.length === 0 ? null : (
         <section className="flex flex-col gap-3.5">
           <h2 className="font-sans text-lg/md font-semibold tracking-tight text-text">Albums</h2>
@@ -405,7 +464,7 @@ function SearchResultsView({
           </div>
         </section>
       )}
-      {results.artists.length > 1 ? (
+      {results.artists.length > (scope === "artists" ? 0 : 1) ? (
         <section className="flex flex-col gap-3.5">
           <h2 className="font-sans text-lg/md font-semibold tracking-tight text-text">Artists</h2>
           <div className="flex gap-5 overflow-x-auto pb-1">
@@ -426,7 +485,7 @@ function SearchResultsView({
           </div>
         </section>
       ) : null}
-      {results.tracks.length > 4 ? (
+      {scope === "all" && results.tracks.length > 4 ? (
         <section className="flex flex-col gap-1.5">
           <h2 className="pb-2 font-sans text-lg/md font-semibold tracking-tight text-text">
             More songs

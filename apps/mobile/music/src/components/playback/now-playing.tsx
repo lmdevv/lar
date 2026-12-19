@@ -53,7 +53,6 @@ import { AirPlayButton } from "@/player/audio-route";
 import type { NowPlaying, RemoteDevice } from "@/player";
 
 import { LyricsPanel } from "./lyrics";
-import { SleepTimerButton } from "./sleep-timer";
 import { NOW_PLAYING_PRESENTATION } from "./now-playing-presentation";
 import { ModePills, QueueList } from "./queue";
 import type { PanelPlace } from "./reorder-list";
@@ -97,16 +96,6 @@ const COLUMN: Readonly<
   split: { cover: "--spacing-ios-520", width: "max-w-ios-520" },
 };
 
-type LyricsChipLook = "glyph" | "spinner" | null;
-
-const LYRICS_CHIP: Readonly<Record<LyricsOffer, LyricsChipLook>> = {
-  ready: "glyph",
-  failed: "glyph",
-  loading: "spinner",
-  none: null,
-  instrumental: null,
-};
-
 type CoverTap = "close" | "lyrics" | "none";
 
 const COVER_TAP: Readonly<
@@ -128,7 +117,7 @@ const COVER_TAP: Readonly<
   none: { role: "image", label: (album) => `Cover of ${album}` },
 };
 
-const coverTap = (open: boolean, chip: LyricsChipLook): CoverTap => {
+const coverTap = (open: boolean, chip: NowPlayingParts["lyricsChip"]): CoverTap => {
   if (open) return "close";
 
   return chip === null ? "none" : "lyrics";
@@ -321,30 +310,6 @@ export function PanelBody({
   );
 }
 
-function LyricsButton({
-  offer,
-  selected,
-  onPress,
-}: {
-  readonly offer: LyricsOffer;
-  readonly selected: boolean;
-  readonly onPress: () => void;
-}) {
-  const { label, disabled, loading } = lyricsButton(offer, false);
-
-  return (
-    <IconButton
-      icon={MessageSquareQuote}
-      label={label}
-      loading={loading}
-      disabled={disabled}
-      accessibilityState={{ selected, disabled }}
-      className={`${selected ? "bg-text/10" : ""} ${disabled ? "opacity-disabled" : ""}`}
-      onPress={onPress}
-    />
-  );
-}
-
 function DeviceButton({ remote }: { readonly remote: RemoteDevice | null }) {
   const label = whereItPlays(remote);
 
@@ -371,48 +336,29 @@ function DeviceButton({ remote }: { readonly remote: RemoteDevice | null }) {
 
 function ActionRow({
   remote,
-  selected,
-  lyrics,
-  onPanel,
+  queueOpen,
+  onQueue,
 }: {
   readonly remote: RemoteDevice | null;
-  readonly selected: Panel | null;
-  readonly lyrics: LyricsOffer | null;
-  readonly onPanel: (panel: Panel) => void;
+  readonly queueOpen: boolean;
+  readonly onQueue: () => void;
 }) {
-  const queueOpen = selected === "queue";
   // In a Jam the phone offers no AirPlay button (ADR 0018).
   const inJam = useMusicSession().view?.state === "joined";
 
   return (
     <View className="flex-row items-center gap-2 pt-4">
-      <View className="min-w-hit-target shrink-0 flex-row items-center">
-        {inJam ? null : <AirPlayButton />}
-        <SleepTimerButton />
-      </View>
+      <View className="min-w-hit-target items-center">{inJam ? null : <AirPlayButton />}</View>
       <View className="min-w-0 flex-1 items-center">
         <DeviceButton remote={remote} />
       </View>
-      <View className="shrink-0 flex-row items-center justify-end">
-        {lyrics === null ? null : (
-          <LyricsButton
-            offer={lyrics}
-            selected={selected === "lyrics"}
-            onPress={() => {
-              onPanel("lyrics");
-            }}
-          />
-        )}
-        <IconButton
-          icon={List}
-          label="Queue"
-          accessibilityState={{ selected: queueOpen }}
-          className={queueOpen ? "bg-text/10" : ""}
-          onPress={() => {
-            onPanel("queue");
-          }}
-        />
-      </View>
+      <IconButton
+        icon={List}
+        label="Queue"
+        accessibilityState={{ selected: queueOpen }}
+        className={queueOpen ? "bg-text/10" : ""}
+        onPress={onQueue}
+      />
     </View>
   );
 }
@@ -558,7 +504,7 @@ function Stage({
   song,
   view,
   folds,
-  lyricsFrom,
+  chip,
   largest: largestToken,
   titleHeight,
   lyrics,
@@ -571,7 +517,7 @@ function Stage({
   readonly song: NowPlaying;
   readonly view: StageView;
   readonly folds: boolean;
-  readonly lyricsFrom: NowPlayingParts["lyricsFrom"];
+  readonly chip: NowPlayingParts["lyricsChip"];
   readonly largest: CoverLimit;
   readonly titleHeight: number;
   readonly lyrics: LyricsAnswer;
@@ -583,7 +529,6 @@ function Stage({
 }) {
   const { open } = view;
   const offer = lyricsOffer(lyrics);
-  const chip = lyricsFrom === "cover" ? LYRICS_CHIP[offer] : null;
   const tap = COVER_TAP[coverTap(open, chip)];
 
   const [live, setLive] = useState<Box | null>(null);
@@ -805,7 +750,7 @@ function PlayerColumn({
       song={song}
       view={parts.stage}
       folds={parts.folds}
-      lyricsFrom={parts.lyricsFrom}
+      chip={parts.lyricsChip}
       largest={column.cover}
       titleHeight={titleHeight}
       lyrics={lyrics}
@@ -1011,7 +956,7 @@ function SongScreen() {
             progress={parts.morphs ? progress : still}
             background={background}
             onOpenLyrics={() => {
-              show("lyrics");
+              show(pressedPanel(layout, view, "lyrics"));
             }}
             onClose={() => {
               show(null);
@@ -1025,10 +970,9 @@ function SongScreen() {
             {remote === null ? <VolumeRow /> : null}
             <ActionRow
               remote={remote}
-              selected={parts.selected}
-              lyrics={parts.lyricsFrom === "row" ? offer : null}
-              onPanel={(panel) => {
-                show(pressedPanel(layout, view, panel));
+              queueOpen={parts.selected === "queue"}
+              onQueue={() => {
+                show(pressedPanel(layout, view, "queue"));
               }}
             />
           </PlayerColumn>

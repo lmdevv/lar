@@ -5,11 +5,11 @@ import { Moon } from "lucide-react-native";
 import { ActionSheetIOS, Alert } from "react-native";
 
 import { IconButton } from "@/components/ui/icon-button";
+import { Row, RowChevron } from "@/components/ui/row";
 
 const failed = (error: Error) => Alert.alert("Sleep timer", describeFailure(error));
 
-/** Show the active timer and let the listener replace or cancel it from Now Playing. */
-export function SleepTimerButton({ live = false }: { readonly live?: boolean }) {
+function useSleepMenu(mode: "song" | "radio") {
   const { label, set, cancel } = useSleepTimer();
 
   const custom = () =>
@@ -31,7 +31,7 @@ export function SleepTimerButton({ live = false }: { readonly live?: boolean }) 
         run: () => set(minutes).catch(failed),
       })),
       { title: "Custom minutes…", run: custom },
-      ...(live
+      ...(mode === "radio"
         ? []
         : [
             { title: "End of song", run: () => set("song").catch(failed) },
@@ -52,11 +52,33 @@ export function SleepTimerButton({ live = false }: { readonly live?: boolean }) 
     );
   };
 
+  return { label, show };
+}
+
+/** The timer in the playing song’s More sheet, including the remaining time when active. */
+export function SleepTimerRow() {
+  const { label, show } = useSleepMenu("song");
+
+  return (
+    <Row
+      title="Sleep timer"
+      leading={{ kind: "icon", icon: Moon, tone: label === null ? "default" : "accent" }}
+      detail={{ text: label ?? "Off", variant: "callout" }}
+      trailing={<RowChevron />}
+      onPress={show}
+    />
+  );
+}
+
+/** Show the active timer and let the listener replace or cancel it from Now Playing. */
+export function SleepTimerButton({ live = false }: { readonly live?: boolean }) {
+  const { label, show } = useSleepMenu(live ? "radio" : "song");
+
   return (
     <IconButton
       icon={Moon}
       label={label === null ? "Sleep timer" : `Sleep timer, ${label}`}
-      tone={label === null ? "default" : "accent"}
+      tone={live ? "overArt" : label === null ? "default" : "accent"}
       filled={label !== null}
       onPress={show}
     />

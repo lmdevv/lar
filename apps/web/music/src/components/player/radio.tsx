@@ -1,8 +1,14 @@
-import { RadioTransport, useBroadcast, useRadioSession } from "@lar-media/player/radio";
+import {
+  RadioTransport,
+  useBroadcast,
+  useRadioLibrary,
+  useRadioSession,
+} from "@lar-media/player/radio";
 import { PlayerProvider, usePlayer } from "@lar-media/player/react";
-import { ListMusicIcon, PauseIcon, PlayIcon, RadioIcon } from "lucide-react";
+import { ListMusicIcon, PauseIcon, PlayIcon, CirclePlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { StationArt } from "@/components/radio/stations";
 import { Button } from "@/components/ui/button";
 import { MEDIA_BASE_URL } from "@/env";
 import { Volume } from "./controls";
@@ -29,6 +35,32 @@ export function MusicPlayer({
   );
 }
 
+function SavePreview() {
+  const library = useRadioLibrary();
+
+  if (!library.canManage) return null;
+
+  return (
+    <div>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Save preview"
+        title="Save station"
+        disabled={library.busy}
+        onClick={() => void library.savePreview()}
+      >
+        <CirclePlusIcon />
+      </Button>
+      {library.error !== null ? (
+        <p role="alert" className="text-sm/xs text-danger">
+          {library.error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Live playback never exposes the suspended song's transport or timeline. */
 export function RadioBar() {
   const broadcast = useBroadcast();
@@ -41,16 +73,10 @@ export function RadioBar() {
   return (
     <section
       aria-label="Player"
-      className="flex shrink-0 flex-wrap items-center gap-3 border-t border-border bg-bg px-4 py-3 md:gap-6 md:px-6 dark:bg-dark-canvas"
+      className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-t border-border bg-bg px-3 py-3 font-sans sm:grid-cols-[1fr_auto_1fr] sm:gap-4 sm:px-6 sm:py-4 dark:bg-dark-canvas"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        {station.artUrl !== null ? (
-          <img className="size-12 rounded-md object-cover" alt="" src={station.artUrl} />
-        ) : (
-          <div className="grid size-12 shrink-0 place-items-center rounded-md bg-accent/10 text-accent">
-            <RadioIcon aria-hidden />
-          </div>
-        )}
+        <StationArt name={station.name} artUrl={station.artUrl} />
         <div aria-live="polite" className="min-w-0">
           <div className="truncate font-semibold">{title ?? station.name}</div>
           <div className="truncate text-sm/xs text-text-muted">
@@ -66,31 +92,43 @@ export function RadioBar() {
             {station.preview ? " · Preview" : ""}
             {title !== null ? " · " + station.name : ""}
           </div>
+          {error !== null ? (
+            <p role="alert" className="text-sm/xs text-danger">
+              {error}
+            </p>
+          ) : null}
         </div>
+        {station.preview ? <SavePreview key={station.id} /> : null}
       </div>
       {error !== null ? (
-        <div role="alert" className="flex items-center gap-2 text-sm/xs">
-          {error}
-          <Button size="sm" onClick={() => void toggle()}>
-            Retry
-          </Button>
-        </div>
+        <Button size="sm" onClick={() => void toggle()}>
+          Retry
+        </Button>
       ) : (
         <Button
           aria-label={paused ? "Play" : "Pause"}
           onClick={() => void toggle()}
-          className="size-10 rounded-full"
+          variant="solid"
+          size="icon-lg"
+          className="size-10"
         >
-          {paused ? <PlayIcon /> : <PauseIcon />}
+          {paused ? <PlayIcon fill="currentColor" /> : <PauseIcon fill="currentColor" />}
         </Button>
       )}
-      <div className="flex grow items-center justify-end gap-4">
-        <Button variant="secondary" size="sm" onClick={leave}>
-          <ListMusicIcon />
-          Return to queue
+      <div className="flex items-center justify-end gap-2 sm:gap-4">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="px-2 text-text hover:bg-surface"
+          aria-label="Return to queue"
+          title="Return to queue"
+          onClick={leave}
+        >
+          <ListMusicIcon className="size-5" />
+          <span className="hidden sm:inline">Return to queue</span>
         </Button>
         <SleepTimerButton live />
-        <Volume className="hidden md:flex" />
+        <Volume className="hidden lg:flex" />
       </div>
     </section>
   );

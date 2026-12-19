@@ -16,12 +16,13 @@ import {
 import type { LucideIcon } from "lucide-react-native";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { ArtistMenu } from "@/components/browse/artist-menu";
 import { useSongOps } from "@/components/browse/row-ops";
 import type { Departure } from "@/lib/row-ops";
 import { DownloadRow } from "@/components/downloads/download-row";
+import { SleepTimerRow } from "@/components/playback/sleep-timer";
 import { Icon } from "@/components/ui/icon";
 import { Row, RowChevron } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
@@ -169,6 +170,7 @@ function Actions({ song, origin }: { readonly song: SheetSong; readonly origin: 
 
   return (
     <SheetLayout title={song.title} subtitle={`${creditText(song)} · ${song.album}`}>
+      {origin === "player" ? <SleepTimerRow /> : null}
       {songActionKeys(ops.audio !== null).map((key) => (
         <Fragment key={key}>{rows[key]}</Fragment>
       ))}
@@ -205,5 +207,9 @@ export default function SongActions() {
     );
   }
 
-  return <Actions song={sheet.song} origin={sheet.origin} />;
+  return (
+    <ScrollView>
+      <Actions song={sheet.song} origin={sheet.origin} />
+    </ScrollView>
+  );
 }

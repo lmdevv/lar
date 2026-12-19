@@ -4,7 +4,9 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import {
   createContext,
   use,
+  useCallback,
   useLayoutEffect,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +27,7 @@ type Results = MediaCommandResult<"radioDirectory.search">;
 type Entry = Results[number];
 
 interface Transport {
+  readonly onListenerAction: (callback: () => void) => () => void;
   readonly status: PlayerStatus;
   readonly radio: RadioState | null;
   readonly tuneRadio: (id: string, keepPaused?: boolean) => boolean;
@@ -41,6 +44,11 @@ interface Broadcast {
 type Open = (id: RadioState["stationId"]) => RadioStream;
 
 interface Session {
+  readonly pendingSaves: ReadonlyMap<string, string>;
+  readonly saved: (uuid: string, id: string) => void;
+  readonly reconcile: (ids: ReadonlySet<string>) => void;
+  readonly busy: boolean;
+  readonly mutate: (action: () => Promise<void>) => Promise<boolean>;
   readonly prime: () => void;
   readonly server: ReturnType<typeof createMediaServer>;
   readonly open: Open;
@@ -62,9 +70,12 @@ export function RadioProvider({
   readonly children: ReactNode;
 }) {
   const platform = usePlatform();
+  const [pendingSaves, setPendingSaves] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [busy, setBusy] = useState(false);
   const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
 
   const [session] = useState(() => {
+    let pending = false;
     let selected: Station | undefined;
     let connection: ReturnType<typeof radioStream> | undefined;
 
@@ -81,6 +92,31 @@ export function RadioProvider({
     };
 
     return {
+      // The HTTP response can precede the live library update.
+      saved: (uuid: string, id: string) => setPendingSaves((prior) => new Map(prior).set(uuid, id)),
+      reconcile: (ids: ReadonlySet<string>) =>
+        setPendingSaves((prior) => {
+          const next = new Map(prior);
+
+          for (const [uuid, id] of prior) if (ids.has(id)) next.delete(uuid);
+
+          return next.size === prior.size ? prior : next;
+        }),
+      // Search and Now Playing can both save the same preview before either has rendered.
+      mutate: async (action: () => Promise<void>) => {
+        if (pending) return false;
+        pending = true;
+        setBusy(true);
+
+        try {
+          await action();
+
+          return true;
+        } finally {
+          pending = false;
+          setBusy(false);
+        }
+      },
       prime: () => device.prime?.(),
       server: createMediaServer({ url: base, session: platform.session }),
       open,
@@ -107,7 +143,10 @@ export function RadioProvider({
     };
   });
 
-  const value = useMemo(() => ({ ...session, broadcast }), [session, broadcast]);
+  const value = useMemo(
+    () => ({ ...session, broadcast, busy, pendingSaves }),
+    [session, broadcast, busy, pendingSaves],
+  );
 
   return <Context value={value}>{children}</Context>;
 }
@@ -161,17 +200,75 @@ export const useBroadcast = () => {
 
   return {
     ...broadcast,
+    stationId: player.radio.stationId,
     error: player.radio.status === "error" ? (broadcast.error ?? "Can’t play this station.") : null,
     status: player.radio.status,
+    canPause: player.radio.status !== "paused" && player.radio.status !== "error",
     toggle: player.togglePlay,
     leave: player.returnToQueue,
   };
 };
 
-/** Directory and station commands shared by both clients. Each client pages its own list. */
-export const useRadioLibrary = () => {
+const useDirectorySearch = (server: Session["server"]) => {
+  const [state, setState] = useState<Results | "searching" | "failed" | null>(null);
+  const latest = useRef(0);
+
+  const search = useCallback(
+    async (query: string, genre?: string) => {
+      const request = ++latest.current;
+      setState("searching");
+
+      try {
+        const terms = query.trim() ? { query: query.trim() } : {};
+
+        const args =
+          genre !== undefined && genre.trim() ? { ...terms, genre: genre.trim() } : terms;
+
+        const results = await server.run("radioDirectory.search", args);
+
+        if (request !== latest.current) return false;
+        setState(results);
+
+        return true;
+      } catch {
+        if (request === latest.current) setState("failed");
+
+        return false;
+      }
+    },
+    [server],
+  );
+
+  return {
+    search,
+    searching: state === "searching",
+    searchError: state === "failed" ? "Radio Browser is unavailable. Try again later." : null,
+    results: state === "failed" || state === "searching" ? null : state,
+  };
+};
+
+/** Directory searches belong to each screen. A station change keeps running across navigation. */
+export const useRadioLibrary = (stations?: ReadonlyArray<Pick<SavedStation, "id">> | null) => {
   const platform = usePlatform();
-  const { server, select, refresh, broadcast, prime } = useRadioSession();
+
+  const {
+    server,
+    select,
+    refresh,
+    broadcast,
+    prime,
+    busy,
+    mutate,
+    pendingSaves,
+    saved,
+    reconcile,
+  } = useRadioSession();
+
+  useEffect(() => {
+    if (stations && pendingSaves.size) reconcile(new Set(stations.map((station) => station.id)));
+  }, [stations, pendingSaves, reconcile]);
+
+  const search = useDirectorySearch(server);
   const current = use(Current);
   const player = use(Player);
   const me = usePlatformQuery(platform.core.auth.sessions.current);
@@ -191,28 +288,17 @@ export const useRadioLibrary = () => {
 
   const api = platform.music.radio;
   const recent = usePlatformQuery(api.recent);
-  const [results, setResults] = useState<Results | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pending = useRef(false);
 
   const run = async (message: string, action: () => Promise<void>) => {
-    if (pending.current) return false;
-    pending.current = true;
-    setBusy(true);
     setError(null);
 
     try {
-      await action();
-
-      return true;
+      return await mutate(action);
     } catch {
       setError(message);
 
       return false;
-    } finally {
-      pending.current = false;
-      setBusy(false);
     }
   };
 
@@ -230,7 +316,7 @@ export const useRadioLibrary = () => {
     setError(accepted ? null : "Leave the Jam or switch playback to this device to listen.");
   };
 
-  const directory = (entry: Entry, preview: boolean) =>
+  const directory = (entry: Pick<Entry, "stationuuid" | "name">, preview: boolean) =>
     run(preview ? "Couldn’t preview this station." : "Couldn’t save this station.", async () => {
       const { stationuuid, name } = entry;
 
@@ -241,19 +327,37 @@ export const useRadioLibrary = () => {
 
       if (preview || savingPreview) prime();
 
-      const { stationId: id } = await server.run(
-        preview ? "radioDirectory.preview" : "radioDirectory.save",
-        { stationuuid },
-      );
+      const request = { superseded: false };
 
-      const active = current();
+      const stop = preview
+        ? player?.onListenerAction(() => {
+            request.superseded = true;
+          })
+        : undefined;
 
-      if (active === null || active.radio?.stationId !== player?.radio?.stationId) return;
+      try {
+        const { stationId: id } = await server.run(
+          preview ? "radioDirectory.preview" : "radioDirectory.save",
+          { stationuuid },
+        );
 
-      if (preview && player?.status !== "paused" && active.status === "paused") return;
+        if (!preview) saved(stationuuid, id);
+        const active = current();
 
-      if (preview || savingPreview)
-        tune({ id, stationuuid, name, artUrl: null, preview }, savingPreview && !preview);
+        if (
+          request.superseded ||
+          active === null ||
+          active.radio?.stationId !== player?.radio?.stationId
+        )
+          return;
+
+        if (preview && player?.status !== "paused" && active.status === "paused") return;
+
+        if (preview || savingPreview)
+          tune({ id, stationuuid, name, artUrl: null, preview }, savingPreview && !preview);
+      } finally {
+        stop?.();
+      }
     });
 
   return {
@@ -261,18 +365,25 @@ export const useRadioLibrary = () => {
     canManage,
     busy,
     error,
-    results,
+    ...search,
     tune,
     recent: recent.status === "success" ? recent.data : [],
-    search: (query: string) =>
-      run("Radio Browser is unavailable. Try again later.", async () => {
-        setResults(null);
-        setResults(
-          await server.run("radioDirectory.search", query.trim() ? { query: query.trim() } : {}),
-        );
-      }),
+    savePreview: () => {
+      const station = broadcast?.station;
+
+      if (
+        station?.preview !== true ||
+        station.id !== current()?.radio?.stationId ||
+        station.stationuuid === null
+      )
+        return Promise.resolve(false);
+
+      return directory({ stationuuid: station.stationuuid, name: station.name }, false);
+    },
     preview: (entry: Entry) => directory(entry, true),
-    save: (entry: Entry) => directory(entry, false),
+    pendingSaves,
+    save: (entry: Entry) =>
+      pendingSaves.has(entry.stationuuid) ? Promise.resolve(false) : directory(entry, false),
     favorite: (station: SavedStation) =>
       run("Couldn’t update favorites.", async () => {
         await api.favorite({ stationId: station.id, favorite: !station.favorite });
@@ -280,6 +391,7 @@ export const useRadioLibrary = () => {
     remove: (station: SavedStation) =>
       run("Couldn’t remove this station.", async () => {
         await api.remove({ stationId: station.id });
+        reconcile(new Set([station.id]));
 
         const active = current();
 

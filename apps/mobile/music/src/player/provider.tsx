@@ -280,6 +280,13 @@ const CommandsContext = createContext<PlayerCommands | null>(null);
 
 const SongContext = createContext<NowPlaying | null>(null);
 
+type RadioReturn = Pick<QueueItem, "title" | "artUrl"> & { readonly positionMs: number };
+
+const RadioReturnContext = createContext<RadioReturn | null>(null);
+
+/** The song and position this phone will restore when the listener leaves radio. */
+export const useRadioReturn = (): RadioReturn | null => use(RadioReturnContext);
+
 const OwnSessionContext = createContext(false);
 
 const DevicesContext = createContext<DevicesView | null>(null);
@@ -1680,6 +1687,20 @@ function PhonePlayer({
   if (!sameSong(nowPlaying, latestSong)) setNowPlaying(latestSong);
 
   const items = useMemo(() => entries.map((queued) => queueItemOf(queued, art)), [entries, art]);
+  const returnId = useSyncExternalStore(controller.subscribe, controller.radioReturnId);
+
+  const radioReturn = useMemo((): RadioReturn | null => {
+    if (returnId === null) return null;
+    const item = items.find(({ itemId }) => itemId === returnId);
+
+    return item === undefined
+      ? null
+      : {
+          title: item.title,
+          artUrl: item.artUrl,
+          positionMs: controller.sampledPositionMs(returnId),
+        };
+  }, [controller, items, returnId]);
 
   const status = statusOf(
     queue === null ? null : { hasCurrent: entry !== null },
@@ -1888,13 +1909,16 @@ function PhonePlayer({
                         value={{
                           status: snapshot.radio?.status ?? snapshot.engineStatus,
                           radio: snapshot.radio,
+                          onListenerAction: (callback) => controller.onListenerAction(callback),
                           tuneRadio: (id, keepPaused) =>
                             mode === "server" && controller.tuneRadio(id, keepPaused),
                           returnToQueue: () => controller.returnToQueue(),
                           togglePlay: () => controller.togglePlay(),
                         }}
                       >
-                        <TickerContext value={ticker}>{children}</TickerContext>
+                        <RadioReturnContext value={radioReturn}>
+                          <TickerContext value={ticker}>{children}</TickerContext>
+                        </RadioReturnContext>
                       </RadioTransport>
                     </MusicSessionProvider>
                   </OwnSessionContext>
