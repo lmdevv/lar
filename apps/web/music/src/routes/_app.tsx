@@ -2,7 +2,7 @@ import { useState } from "react";
 import { RadioProvider } from "@lar-media/player/radio";
 import { browserRadio } from "@lar-media/player/browser-radio";
 import { MusicPlayer } from "@/components/player/radio";
-import { preloadGuestPolicy } from "@lar-media/ui/lib/use-guest-links";
+import { preloadGuestPolicy } from "@lar-media/sdk/react/guest-links";
 import { Outlet, createFileRoute } from "@tanstack/react-router";
 
 import { GuestLinksProvider } from "@/components/guests/guest-links";

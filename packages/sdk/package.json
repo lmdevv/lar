@@ -8,6 +8,7 @@
   "exports": {
     "./effect": "./src/effect.ts",
     "./react": "./src/react.tsx",
+    "./react/guest-links": "./src/use-guest-links.ts",
     "./react/segment-jump": "./src/segment-jump.ts",
     "./react/collection": "./src/collection.tsx",
     "./react/extras": "./src/extras.tsx",

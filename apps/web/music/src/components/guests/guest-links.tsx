@@ -1,7 +1,8 @@
 import { GuestLinksForm } from "@lar-media/ui/components/guest-links-form";
 import type { GuestLinkButtonProps } from "@lar-media/ui/components/guest-links-form";
 import type { GuestLinkSelection } from "@lar-media/ui/lib/guest-link-dialog";
-import { useGuestLinkDialog, useMayShareGuests } from "@lar-media/ui/lib/use-guest-links";
+import { useMayShareGuests } from "@lar-media/sdk/react/guest-links";
+import { useGuestLinkDialog } from "@lar-media/ui/lib/use-guest-links";
 import { createContext, useContext, useMemo } from "react";
 import type { ReactNode } from "react";
 

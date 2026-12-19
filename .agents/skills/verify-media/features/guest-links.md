@@ -23,7 +23,9 @@ A guest opens one in the account client and watches only its target in Lar Movie
 - The account client's Admin, Guests (`/admin/guests`): the switch `Allow guest links`, the field
   `Guest address`, and `Everyone's links` with each link's `Activity` and `Revoke`.
 - Admin, Users, a member's `Manage`, then `Allow guest links` or `Stop guest links`.
-- Movies: open a movie or show, then `Guest link` beside My List. A show shares the whole show.
+- Movies on the web: open a movie or show, then `Guest link` beside My List. A show shares the whole show.
+- Movies on iOS: open a movie or show, then `More`, `Guest Link`. The separate `Share` action
+  sends the title's web address to someone with an account.
 - Music: open an album, its `More actions` menu, then `Guest link`; a playable song's menu has the same action.
 - Terminal: `lar auth guests status`, `lar auth links create|list|activity|revoke`,
   `lar admin guests configure|allow`.
@@ -55,6 +57,14 @@ Preconditions:
   `An admin has not let you share with guests`. On `/admin`, click `--role button --name "Manage
   guestprobe"` and `--role button --name "Allow guest links"`: a toast reads `guestprobe can make
   guest links`, and `$S cli --as guestprobe -- auth guests status` prints `"mayShare": true`.
+- **Movies on iOS.** On a side with a guest address and guest links enabled, open a title's
+  `More` sheet as a member without permission. Only `Share` appears for sharing. Grant the
+  member permission in Admin and check that `Guest Link` appears in the open sheet. It also
+  appears for an owner or admin. Open it, change the expiry from 7 to 6 days and tap `Create Link`.
+  Check the title and expiry with `$S cli --as guestprobe -- auth links list --whose mine`.
+  Cancel `Share Link`, then tap `Copy Link`. Check that it reads `Copied` and the list still
+  has one new link. Revoke the link on the web and check that both actions disappear.
+  Keep the system share sheet and clipboard contents out of recordings.
 - **Web create, copy, list, revoke.** On the after side, open a movie or show as Lucía and
   click `Guest link`, or open an album in music and choose `Guest link` in `More actions`.
   Before creating anything, use `browser eval` to add a stylesheet hiding the field

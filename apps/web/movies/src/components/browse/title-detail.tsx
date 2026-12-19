@@ -28,6 +28,7 @@ import { fileBadges } from "@/lib/media-facts";
 import { useAddToSession } from "@/together/use-add-to-session";
 import { useVersionChoice } from "@/playback/use-version-choice";
 
+import { titleGuestTarget } from "@lar-media/sdk/react/guest-links";
 import { useGuestLinkDialog } from "@lar-media/ui/lib/use-guest-links";
 import { TitleGuestLinkDialog, TitleGuestLinks } from "../guests/guest-links";
 
@@ -106,10 +107,7 @@ export function TitleDetailView({
     ? () =>
         guests.show({
           name: title.name,
-          target: {
-            kind: "item",
-            item: { domain: "movies", ref: { type: "title", id: title.id } },
-          },
+          target: titleGuestTarget(title.id),
         })
     : null;
 

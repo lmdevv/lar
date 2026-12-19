@@ -2,22 +2,14 @@ import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { guestLinkActions } from "./guest-link-actions";
-import type { GuestLinkRow, GuestTarget } from "./guest-links";
+import { titleGuestTarget } from "./guest-links";
+import type { GuestLinkRow } from "./guest-links";
 
 const linkId = Brand.nominal<GuestLinkRow["linkId"]>()("one");
 
-const target: GuestTarget = {
-  kind: "item",
-  item: {
-    domain: "movies",
-    ref: {
-      type: "title",
-      id: Brand.nominal<
-        Extract<Extract<GuestTarget["item"], { domain: "movies" }>["ref"], { type: "title" }>["id"]
-      >()("title"),
-    },
-  },
-};
+const titleId = Brand.nominal<Parameters<typeof titleGuestTarget>[0]>()("title");
+
+const target = titleGuestTarget(titleId);
 
 const row: GuestLinkRow = {
   linkId,
@@ -37,13 +29,13 @@ const deferred = <A>() => Promise.withResolvers<A>();
 function harness(create = () => Promise.resolve(result)) {
   const notices: Array<unknown> = [];
   const copies: Array<string> = [];
-  let creates = 0;
+  const requests: Array<unknown> = [];
 
   const actions = guestLinkActions(
     target,
     {
-      create: () => {
-        creates += 1;
+      create: (args) => {
+        requests.push(args);
 
         return create();
       },
@@ -62,10 +54,27 @@ function harness(create = () => Promise.resolve(result)) {
 
   const leave = actions.subscribe(() => undefined);
 
-  return { actions, leave, notices, copies, creates: () => creates };
+  return { actions, leave, notices, copies, requests };
 }
 
 describe("dialog-owned guest link actions", () => {
+  it("creates one whole-title link with the chosen expiry, even when sharing again", async () => {
+    const h = harness();
+    h.actions.setExpiry("6");
+    await h.actions.create();
+    await h.actions.copy([row]);
+    await h.actions.create();
+
+    expect(h.requests).toEqual([
+      {
+        target: { kind: "item", item: { domain: "movies", ref: { type: "title", id: "title" } } },
+        expiresInDays: 6,
+      },
+    ]);
+    expect(h.copies).toEqual([result.url]);
+    h.leave();
+  });
+
   it("shows and copies the one-time address only while its own live row is open", async () => {
     const h = harness();
     await h.actions.create();
@@ -88,7 +97,7 @@ describe("dialog-owned guest link actions", () => {
     const h = harness(() => response.promise);
     const first = h.actions.create();
     await h.actions.create();
-    expect(h.creates()).toBe(1);
+    expect(h.requests).toHaveLength(1);
     expect(h.actions.getSnapshot().pending).toBe(true);
     response.resolve(result);
     await first;

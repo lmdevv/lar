@@ -20,7 +20,12 @@ built", lists what each keychain holds and when the app asks for the password ag
 Invites open from a pasted account client link (`<server>/invite#<code>`) on Open an Invite, or
 from the app's own link `movies://invite?server=<server>&code=<code>`, which connects to that
 server first. Scan QR Code reads an invite, a device's sign-in code, or a server's address, and
-the app shows each of those as a QR code for another phone to scan. A shared title opens the movies web client at `<server>/movies/title/<id>`.
+the app shows each of those as a QR code for another phone to scan.
+
+On a title, open **More** and choose **Share** to send the web page to someone with an account.
+When the server allows guest links, owners, admins, and members with permission can choose
+**Guest Link** to let someone watch in a browser without an account. Share the link before you
+close the sheet. You can revoke it on the title's web page.
 
 The owner screens (libraries, users, import, backups) read and change the core through
 `@lar-media/sdk/react`.
