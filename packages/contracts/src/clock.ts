@@ -5,7 +5,7 @@
  *
  * The thresholds and cadences here are tuning defaults, not guarantees.
  */
-import { watchedAtMs } from "./segments";
+import { visibleSegment, watchedAtMs } from "./segments";
 import type { MediaSegment } from "./segments";
 import { EpochMillis } from "./units";
 
@@ -86,9 +86,22 @@ export const isNewerRevision = (
 export const creditsStartMs = (
   durationMs: number,
   segments: readonly MediaSegment[] = [],
-): number =>
-  watchedAtMs(segments, durationMs) ??
-  durationMs - Math.min(CREDITS_MAX_MS, durationMs * CREDITS_SHARE);
+): number => {
+  const boundary = watchedAtMs(segments, durationMs);
+
+  if (boundary !== undefined) return boundary;
+
+  // An unidentified tail can still contain a scene. Let the countdown
+  // finish at the last frame without requiring it for watched status.
+  const tail = segments.some(
+    (s) => s.kind === "credits" && s.source === "visual" && !s.final && visibleSegment(s),
+  );
+
+  return (
+    durationMs -
+    Math.min(tail ? NEXT_EPISODE_COUNTDOWN_MS : CREDITS_MAX_MS, durationMs * CREDITS_SHARE)
+  );
+};
 
 /**
  * How long is left of the next-episode countdown at `serverNow`, for an item `durationMs` long, or

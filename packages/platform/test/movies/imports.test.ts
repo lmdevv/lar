@@ -18,13 +18,14 @@ import { refusal } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import {
   answer as leaseAnswer,
+  cancelQueued,
+  Lease,
   claimJob,
   finishJob,
   moviesLibrary,
   upsert,
   upsertAll,
 } from "./catalog";
-import type { Lease } from "./catalog";
 import {
   advance,
   ensureLibrary,
@@ -289,6 +290,41 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
       confidence: 0.95,
     };
 
+    const credit = {
+      ...marker,
+      kind: "credits",
+      final: true,
+      startMs: 30_000,
+      endMs: 60_000,
+    } as const;
+
+    const checkCredits = async (segments: Array<typeof protection>) => {
+      const { lease: job } = await runServer(
+        stack,
+        api.core.jobs.worker.claim,
+        { kinds: ["movies.segments"], workerId: "imports", leaseMs: 60_000 },
+        Schema.Struct({ lease: Lease }),
+      );
+
+      const saved = await runServer(
+        stack,
+        api.movies.segmentJobs.recordSegments,
+        { lease: job, segments, peers: [] },
+        leaseAnswer(Schema.String),
+      );
+
+      expect(held(saved)).toBe("saved");
+      await finishJob(stack, job);
+    };
+
+    const protection = {
+      ...credit,
+      source: "subtitle",
+      confidence: 0.8,
+      final: false,
+      endMs: 45_000,
+    } as const;
+
     const write = async (cursor: number, mtimeMs: number) =>
       held(
         await runServer(
@@ -304,7 +340,7 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
                 sizeBytes: 5,
                 mtimeMs,
                 durationMs: 60_000,
-                segments: [marker],
+                segments: cursor === 2 ? [marker, credit] : [marker],
               },
             ],
           },
@@ -321,9 +357,9 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
     expect(await read()).toEqual([]);
     expect(await write(0, 7)).toEqual({ done: 0, at: { afterFileId: fileId } });
     expect(await read()).toEqual([]);
+    await cancelQueued(stack, "movies.segments");
     expect(await write(1, 7)).toEqual({ done: 1, at: { afterFileId: fileId } });
     expect(await read()).toEqual([marker]);
-    await finishJob(stack, lease);
 
     const client = owner.signedIn.client;
     const { get, edit } = api.movies.segments;
@@ -347,6 +383,19 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
       { source: "manual", startMs: 0 },
     ]);
     expect(await correct([], [])).toEqual([marker]);
+
+    // Finish the scan before the credit import arrives.
+    await cancelQueued(stack, "movies.segments");
+    await correct([{ ...interval, startMs: 0 }], []);
+    await checkCredits([]);
+    expect(await write(2, 7)).toEqual({ done: 1, at: { afterFileId: fileId } });
+    expect(await read()).toMatchObject([
+      { source: "manual" },
+      { kind: "credits", confidence: 0.8 },
+    ]);
+    await checkCredits([protection]);
+    expect(await read()).toMatchObject([{ source: "manual" }, protection]);
+    await finishJob(stack, lease);
   });
 
   it("write each mapped user's progress, history, and list, keep newer progress, and resume from the checkpoint", async () => {

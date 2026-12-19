@@ -34,6 +34,7 @@ import { overridesCost, writeOverrides } from "./catalog";
 import { DOCUMENT_BYTES } from "./fit";
 import { askForRefresh } from "./matching";
 import { CALL_READS } from "./reads";
+import { queueSegmentAnalysis } from "./segmentState";
 import { writeImportedSegments } from "./segmentStorage";
 import {
   externalIds,
@@ -826,7 +827,10 @@ export const writeSegments = serverMutation({
         )
           return;
 
-        await writeImportedSegments(ctx.db, file, item.segments);
+        const updated = await writeImportedSegments(ctx.db, file, item.segments);
+
+        if (updated.segmentVersion !== file.segmentVersion)
+          await queueSegmentAnalysis(ctx, updated);
       });
 
       const last = items.at(-1);

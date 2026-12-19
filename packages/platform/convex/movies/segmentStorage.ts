@@ -48,7 +48,13 @@ const resolvedFile = (file: Fields, previous: Fields | null): Fields => {
   const segments = resolveSegments(
     [
       ...candidates.filter((candidate) => !imported(candidate)),
-      ...(file.importedSegments ?? []),
+      // Until the worker checks for returning dialogue, imported credits
+      // cannot authorize an automatic jump or an early completion.
+      ...(file.importedSegments ?? []).map((segment) =>
+        segment.kind === "credits" && file.segmentRevision === undefined
+          ? Object.assign({}, segment, { confidence: Math.min(0.8, segment.confidence) })
+          : segment,
+      ),
     ].filter((candidate) => !blocked(candidate, suppressedSegments)),
     durationMs,
   );
@@ -167,11 +173,14 @@ export const writeImportedSegments = (
     (segment) => !incoming.some((item) => item.source === segment.source),
   );
 
-  return replaceMediaFile(
-    db,
-    file,
-    resolvedFile({ ...fieldsOf(file), importedSegments: [...kept, ...incoming] }, file),
-  );
+  const importedSegments = [...kept, ...incoming];
+
+  if (compareValues(file.importedSegments ?? [], importedSegments) === 0)
+    return Promise.resolve(file);
+
+  const { segmentRevision: _revision, ...fields } = fieldsOf(file);
+
+  return replaceMediaFile(db, file, resolvedFile({ ...fields, importedSegments }, file));
 };
 
 /** Apply an editor's entire correction set or reject it if any manual interval cannot survive. */

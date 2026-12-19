@@ -1,3 +1,4 @@
+import { visibleSegment } from "@lar-media/contracts/segments";
 import { v } from "convex/values";
 
 import type { Doc } from "../_generated/dataModel";
@@ -6,7 +7,12 @@ import { leaseAnswer, withJobLease } from "../core/jobs/held";
 import { lease } from "../core/jobs/model";
 import { fail } from "../core/lib/errors";
 import { serverMutation, serverQuery } from "../core/lib/serverFacing";
-import { acceptsRevision, episodeRevision, segmentRevision } from "./segmentState";
+import {
+  acceptsRevision,
+  episodeRevision,
+  queueSegmentAnalysis,
+  segmentRevision,
+} from "./segmentState";
 import { writeDetectedSegments } from "./segmentStorage";
 import { mediaSegment, nullable } from "./validators";
 
@@ -162,12 +168,25 @@ export const recordSegments = serverMutation({
       if (checked.some((peer) => peer === null))
         return { outcome: "held", value: "retry" as const };
 
-      await writeDetectedSegments(ctx.db, file, segments, segmentRevision(file));
+      const revision = segmentRevision(file);
+
+      await writeDetectedSegments(ctx.db, file, segments, revision);
       await Promise.all(
         checked.map(async (peer) => {
-          if (peer !== null && peer.segments !== null) {
-            await writeDetectedSegments(ctx.db, peer.row, peer.segments, undefined);
-          }
+          if (peer === null || peer.segments === null) return;
+
+          const intros = peer.segments.filter((segment) => segment.kind === "intro");
+
+          if (intros.length > 0) await writeDetectedSegments(ctx.db, peer.row, intros, undefined);
+
+          // Only the peer's own job can check its subtitles for a scene
+          // inside an ending song. A recheck must not spawn more rechecks.
+          if (
+            file.segmentRevision !== revision &&
+            peer.segments.some((s) => s.kind === "credits" && visibleSegment(s)) &&
+            !(peer.row.segments ?? []).some((s) => s.kind === "credits" && visibleSegment(s))
+          )
+            await queueSegmentAnalysis(ctx, peer.row, true);
         }),
       );
 

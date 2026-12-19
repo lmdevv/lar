@@ -42,13 +42,16 @@ supply chapter navigation. Their chapter times cannot authorize skips.
 During migration, the importer reads markers from the selected Jellyfin or Plex server.
 It requires a matching file and runtime and checks the scan revision when it writes. A
 server without marker support can still supply watch history. The import resumes after
-the last matched file ID, even if an earlier file disappears between attempts. Detection makes no calls to
-a crowdsourced marker database.
+the last matched file ID, even if an earlier file disappears between attempts.
+Imported credits cannot trigger automatic skips or early completion until a local job
+checks for returning dialogue. Detection makes no calls to a crowdsourced marker database.
 
 A `movies.segments` job runs in the movies background pool (ADR 0012). A single worker
 compares each episode with cached audio from up to twenty other episodes in its season.
 The worker checks the file on disk before and after analysis. Convex checks the lease,
-the target revision, and the peer revisions before it publishes results.
+the target revision, and the peer revisions before it publishes results. A match can
+supply another episode's intro directly. A new ending song instead queues a check on
+that episode so the worker reads its own subtitles before publishing a skip.
 
 - FFmpeg mixes audio to mono at 11,025 Hz before detecting silence. It emits raw
   Chromaprint words and silence times in one pass per window. The head covers the first
@@ -92,12 +95,15 @@ These scores express rules about the evidence. They are not estimates of statist
 With trusted final credits, Up Next and watched status use the start of that block.
 With a protected scene and no trusted final block, they wait for the end. Without usable
 credits, Up Next uses the last tenth up to 30 seconds and watched status uses 90 percent.
-A recurring song alone leaves those defaults in effect.
+A recurring song alone leaves those defaults in effect. A visual roll followed by
+up to 15 seconds of unidentified footage also keeps the 90 percent rule. Up Next
+counts down to the end so it cannot cut off a short scene.
 The end of playback still counts as completion.
 
 Automatic skips are off by default. They require a playback tick across the start of a
-segment or an opening at time zero. Resuming midway leaves the button available. The account syncs a preference for each of intros,
-recaps, credits, and commercials (ADR 0019). An intro can skip on a consecutive episode
+segment or an opening at time zero. Resuming midway leaves the button available.
+The account syncs a preference for each of intros, recaps, credits, and commercials
+(ADR 0019). An intro can skip on a consecutive episode
 after the premiere. A recap can skip when the viewer completed the preceding episode
 within 48 hours. Previews always require a choice.
 

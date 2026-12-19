@@ -65,6 +65,14 @@ describe("file segments", () => {
     expect(watchedAtMs([first, song], duration)).toBe(duration);
   });
 
+  it("counts playback through a roll with a short unknown tail without advancing over it", () => {
+    const roll = { ...first, confidence: 0.92, endMs: duration - 15_000 };
+
+    expect(watchedAtMs([roll], duration)).toBeUndefined();
+    expect(creditsStartMs(duration, [roll])).toBe(duration - 10_000);
+    expect(watchedAtMs([{ ...roll, source: "manual" }], duration)).toBe(duration);
+  });
+
   it("never promotes a weak final marker into an automatic action", () => {
     const tentative = { ...last, confidence: 0.84 };
     expect(creditsStartMs(duration, [tentative])).toBe(570_000);

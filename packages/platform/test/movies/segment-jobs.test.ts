@@ -230,14 +230,14 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
       return peer.revision;
     };
 
-    const save = (revision: string, peer: typeof match | typeof credits = match) =>
+    const save = (revision: string) =>
       runServer(
         stack,
         api.movies.segmentJobs.recordSegments,
         {
           lease,
           segments: [match],
-          peers: [{ fileId: second.fileId, revision, segments: [peer] }],
+          peers: [{ fileId: second.fileId, revision, segments: [match, credits] }],
         },
         answer(Schema.String),
       );
@@ -252,6 +252,7 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
     expect(await save(before)).toEqual({ outcome: "held", value: "retry" });
     expect((await read(second.fileId)).segments).toEqual([]);
 
+    await cancelQueued(stack, "movies.segments");
     const current = await snapshot();
 
     expect(await save(current)).toEqual({ outcome: "held", value: "saved" });
@@ -262,15 +263,32 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
 
     expect((await read(second.fileId)).segments).toEqual([bounded]);
 
-    expect(await save(current, credits)).toEqual({ outcome: "held", value: "saved" });
-    expect((await read(second.fileId)).segments).toEqual([bounded, credits]);
-
     await upsert(stack, scan, [episode(1, 2)]);
     expect(await save(current)).toEqual({ outcome: "held", value: "stale" });
     expect((await read(first.fileId)).segments).toEqual([]);
 
     await finishJob(stack, lease);
     expect(await save(current)).toEqual({ outcome: "lost" });
+
+    const { lease: recheck } = await runServer(
+      stack,
+      api.core.jobs.worker.claim,
+      { kinds: ["movies.segments"], workerId: "analysis", leaseMs: 60_000 },
+      Schema.Struct({ lease: Lease }),
+    );
+
+    const rechecking = await runServer(
+      stack,
+      api.movies.segmentJobs.segmentInputs,
+      { lease: recheck },
+      inputs,
+    );
+
+    expect(rechecking).toMatchObject({
+      outcome: "held",
+      value: { target: { fileId: second.fileId } },
+    });
+    await finishJob(stack, recheck);
     await finishJob(stack, scan);
   });
 });

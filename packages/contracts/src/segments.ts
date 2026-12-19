@@ -99,6 +99,11 @@ export const watchedAtMs = (
     if (segment.kind !== "credits" || segment.source === "audio" || !visibleSegment(segment))
       continue;
 
+    // A production logo often follows the last frame of a visual roll. A
+    // short unknown tail alone cannot require watching to the last frame.
+    if (segment.source === "visual" && !segment.final && durationMs - segment.endMs <= 15_000)
+      continue;
+
     if (!segment.final) boundary = durationMs;
     else if (trusted(segment)) boundary = segment.startMs;
   }
