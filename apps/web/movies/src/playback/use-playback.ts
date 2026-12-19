@@ -67,7 +67,7 @@ export const usePlayback = (
         services,
         element,
         capabilities,
-        elementAttacher(element, usesHlsJs(capabilities.mse)),
+        elementAttacher(element, usesHlsJs(capabilities.mse), started.guest === true),
         started,
       );
       setController(created);

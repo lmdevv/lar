@@ -1,3 +1,4 @@
+import { isReceiverCredential } from "@lar-media/contracts/cast";
 import { PlayerObservation } from "@lar-media/contracts/diagnostics";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import type { PlayerDiagnostics } from "@lar-media/sdk/effect";
@@ -313,11 +314,31 @@ export interface StreamAttacher {
   ) => Promise<AttachedStream>;
 }
 
+/** A guest can only forward the source when the TV has its own credential. */
+export const allowsRemotePlayback = (
+  stream: Pick<NegotiateResponse, "url"> | null,
+  guest: boolean,
+): boolean =>
+  !guest ||
+  (stream !== null &&
+    URL.canParse(stream.url) &&
+    isReceiverCredential(new URL(stream.url).searchParams.get("ticket") ?? ""));
+
 /** Plays streams in `element`, HLS through hls.js when `hlsJs` is set (`usesHlsJs`). */
-export const elementAttacher = (element: HTMLVideoElement, hlsJs: boolean): StreamAttacher => ({
+export const elementAttacher = (
+  element: HTMLVideoElement,
+  hlsJs: boolean,
+  guest: boolean,
+): StreamAttacher => ({
   preload: () => {
     if (hlsJs) void preloadHlsJs().catch(() => undefined);
   },
-  attach: (stream, seconds, onFailure, report) =>
-    attachStream(element, stream, seconds, hlsJs, onFailure, report),
+  attach: (stream, seconds, onFailure, report) => {
+    // Apply the source's policy before Safari starts loading it, even on a stream switch.
+    const allowed = allowsRemotePlayback(stream, guest);
+    element.setAttribute("x-webkit-airplay", allowed ? "allow" : "deny");
+    element.toggleAttribute("disableremoteplayback", !allowed);
+
+    return attachStream(element, stream, seconds, hlsJs, onFailure, report);
+  },
 });

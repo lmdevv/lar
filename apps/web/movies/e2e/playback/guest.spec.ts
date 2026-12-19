@@ -436,6 +436,21 @@ const holdCast = async (page: Page) => {
   await expect.poll(async () => (await receiver(page)).loads.length).toBe(1);
 };
 
+const recordVideoPolicy = (): void => {
+  const source = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
+
+  if (source?.set === undefined) throw new Error("Missing video source setter");
+
+  Object.defineProperty(HTMLVideoElement.prototype, "src", {
+    ...source,
+    set(this: HTMLVideoElement, url: string) {
+      this.dataset.airplayAtLoad = this.getAttribute("x-webkit-airplay") ?? "unset";
+      this.dataset.remoteDisabledAtLoad = String(this.disableRemotePlayback);
+      source.set?.call(this, url);
+    },
+  });
+};
+
 test.describe("guest TV controls", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 710 } });
 
@@ -553,9 +568,12 @@ test.describe("guest TV controls", () => {
   test("a guest can still play locally when receiver credentials are unavailable", async ({
     page,
   }) => {
+    await page.addInitScript(recordVideoPolicy);
     await page.route(`**${CAST_ROUTES.receiver}`, (route) => route.fulfill({ status: 403 }));
     await playOnPhone(page);
     const video = page.getByTestId("player-video");
+    await expect(video).toHaveAttribute("data-airplay-at-load", "deny");
+    await expect(video).toHaveAttribute("data-remote-disabled-at-load", "true");
     await expect(video).toHaveAttribute("x-webkit-airplay", "deny");
     await expect(video).toHaveJSProperty("disableRemotePlayback", true);
   });
@@ -615,6 +633,40 @@ test.describe("guest TV controls", () => {
     await playOnPhone(page);
     await page.getByRole("button", { name: "Full screen" }).tap();
     await expect(page.getByTestId("player-video")).toHaveAttribute("data-entered", "true");
+  });
+
+  test("AirPlay stays accessible without discovery and only shows a remote for video", async ({
+    page,
+  }) => {
+    await page.addInitScript(recordVideoPolicy);
+    await page.addInitScript(() => {
+      Object.defineProperty(HTMLVideoElement.prototype, "webkitShowPlaybackTargetPicker", {
+        value(this: HTMLVideoElement) {
+          this.dataset.picker = "opened";
+        },
+      });
+      Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", {
+        value(this: HTMLVideoElement) {
+          this.dataset.fullscreen = "opened";
+        },
+      });
+    });
+    await playOnPhone(page);
+    const video = page.getByTestId("player-video");
+    await expect(video).toHaveAttribute("data-airplay-at-load", "allow");
+    await expect(video).toHaveAttribute("data-remote-disabled-at-load", "false");
+    await page.getByRole("button", { name: "Watch on TV" }).tap();
+    await page.getByRole("button", { name: /^AirPlay/u }).tap();
+    await expect(video).toHaveAttribute("data-picker", "opened");
+    await expect(page.getByText("Video is on this device")).toBeVisible();
+    await expect(page.getByText("Playing on AirPlay")).toBeHidden();
+    await page.getByRole("button", { name: /Open Safari player/u }).tap();
+    await expect(video).toHaveAttribute("data-fullscreen", "opened");
+    await video.evaluate((element) => {
+      Object.defineProperty(element, "webkitCurrentPlaybackTargetIsWireless", { value: true });
+      element.dispatchEvent(new Event("webkitendfullscreen"));
+    });
+    await expect(page.getByText("Playing on AirPlay")).toBeVisible();
   });
 
   test("AirPlay uses the browser picker and stays controllable after rotation", async ({

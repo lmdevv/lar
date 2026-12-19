@@ -40,10 +40,14 @@ export const useAirPlay = (video: HTMLVideoElement | null): SystemTarget | null 
     onWireless();
     video.addEventListener(AVAILABILITY, onAvailability);
     video.addEventListener(WIRELESS, onWireless);
+    video.addEventListener("playing", onWireless);
+    video.addEventListener("webkitendfullscreen", onWireless);
 
     return () => {
       video.removeEventListener(AVAILABILITY, onAvailability);
       video.removeEventListener(WIRELESS, onWireless);
+      video.removeEventListener("playing", onWireless);
+      video.removeEventListener("webkitendfullscreen", onWireless);
     };
   }, [video, supported]);
 

@@ -1,5 +1,5 @@
 import { playlistSearch } from "@/lib/catalog";
-import { isReceiverCredential, localOnly } from "@lar-media/contracts/cast";
+import { localOnly } from "@lar-media/contracts/cast";
 import { DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
@@ -78,6 +78,7 @@ import {
   parsePlaybackSpeed,
   speedButtonLabel,
 } from "@/playback/speed";
+import { allowsRemotePlayback } from "@/playback/stream-attachment";
 import { DEFAULT_SUBTITLE_STYLE, subtitleStyleAttributes } from "@/playback/subtitle-style";
 import { useMediaSession } from "@/playback/use-media-session";
 import { usePictureInPicture } from "@/playback/use-picture-in-picture";
@@ -272,6 +273,7 @@ export function PlayerScreen({
 
   const [menu, setMenu] = useState(false);
   const [info, setInfo] = useState(false);
+  const [castOpenIn, setCastOpenIn] = useState<PlayerLayout | null>(null);
   const [episodesOpenIn, setEpisodesOpenIn] = useState<PlayerLayout | null>(null);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
@@ -405,13 +407,7 @@ export function PlayerScreen({
   const casting = chromecast.playback;
   const remote = useRemoteState(casting);
 
-  const nativeAllowed =
-    guest === undefined ||
-    (stream !== null &&
-      URL.canParse(stream.url) &&
-      isReceiverCredential(new URL(stream.url).searchParams.get("ticket") ?? ""));
-
-  const nativeVideo = nativeAllowed ? video : null;
+  const nativeVideo = allowsRemotePlayback(stream, guest !== undefined) ? video : null;
   const airplay = useAirPlay(nativeVideo);
   const remotePlayback = useRemotePlayback(nativeVideo);
 
@@ -1170,8 +1166,50 @@ export function PlayerScreen({
   const sleepMenuOpen = sleepOpen && sleepMenuAvailable;
   const pipAvailable = isPlaying && pip !== null && casting === null;
 
+  const castTargets = {
+    chromecast: chromecast.available
+      ? {
+          connecting: chromecast.connecting,
+          starting: chromecast.starting,
+          deviceName: casting?.deviceName ?? null,
+          unreachable: started !== null && localOnly(started.mediaBaseUrl),
+          onConnect: chromecast.connect,
+          onDisconnect: chromecast.disconnect,
+        }
+      : null,
+    airplay:
+      airplay === null || (guest === undefined && !airplay.available)
+        ? null
+        : {
+            active: airplay.active,
+            onChoose: airplay.choose,
+            openPlayer:
+              guest !== undefined && nativeVideo?.webkitEnterFullscreen !== undefined
+                ? () => nativeVideo.webkitEnterFullscreen?.()
+                : undefined,
+          },
+    otherDevices:
+      chromecast.available ||
+      airplay !== null ||
+      remotePlayback === null ||
+      !remotePlayback.available
+        ? null
+        : { active: remotePlayback.active, onChoose: remotePlayback.choose },
+  };
+
+  const canCast =
+    guest !== undefined ||
+    castTargets.chromecast !== null ||
+    castTargets.airplay !== null ||
+    castTargets.otherDevices !== null;
+
+  const castMenuOpen = castOpenIn === layout && canCast && isPlaying && tv === null;
+
+  if (castOpenIn !== null && !castMenuOpen) setCastOpenIn(null);
+
   const hold =
     tv !== null ||
+    castMenuOpen ||
     chromecast.connecting ||
     chromecast.starting ||
     !isPlaying ||
@@ -1495,40 +1533,15 @@ export function PlayerScreen({
       />
     );
 
-  const castTargets = {
-    chromecast: chromecast.available
-      ? {
-          connecting: chromecast.connecting,
-          starting: chromecast.starting,
-          deviceName: casting?.deviceName ?? null,
-          unreachable: started !== null && localOnly(started.mediaBaseUrl),
-          onConnect: chromecast.connect,
-          onDisconnect: chromecast.disconnect,
-        }
-      : null,
-    airplay:
-      airplay === null || !airplay.available
-        ? null
-        : { active: airplay.active, onChoose: airplay.choose },
-    otherDevices:
-      chromecast.available ||
-      airplay !== null ||
-      remotePlayback === null ||
-      !remotePlayback.available
-        ? null
-        : { active: remotePlayback.active, onChoose: remotePlayback.choose },
-  };
-
-  const canCast =
-    guest !== undefined ||
-    castTargets.chromecast !== null ||
-    castTargets.airplay !== null ||
-    castTargets.otherDevices !== null;
-
   const castMenu = (trigger: React.ReactElement) => (
     <CastMenu
       trigger={trigger}
-      onOpen={guest?.requestTv}
+      open={castMenuOpen}
+      onOpenChange={(open) => {
+        setCastOpenIn(open ? layout : null);
+
+        if (open) guest?.requestTv();
+      }}
       container={overlayContainer}
       {...castTargets}
     />
@@ -1725,8 +1738,6 @@ export function PlayerScreen({
       {...subtitleStyleAttributes(appearance.style)}
       crossOrigin="anonymous"
       playsInline
-      x-webkit-airplay={nativeAllowed ? "allow" : "deny"}
-      disableRemotePlayback={!nativeAllowed}
       poster={backdrop}
       className="size-full bg-dark-bg object-contain"
       style={brightness < 1 ? { filter: `brightness(${String(brightness)})` } : undefined}

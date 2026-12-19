@@ -5,8 +5,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { cn } from "@lar-media/ui/lib/utils";
-import { AirplayIcon, CastIcon, MonitorSmartphoneIcon } from "lucide-react";
-import { useState } from "react";
+import { AirplayIcon, CastIcon, MaximizeIcon, MonitorSmartphoneIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 /** The Chromecast row: connect, or the device playing and how to stop. */
@@ -107,44 +106,36 @@ function ChromecastRow({
 }
 
 /**
- * The cast menu above the player's cast button. Choosing a row closes it and opens the browser's
- * device picker, or stops the cast.
+ * Guest AirPlay keeps the menu open until Safari confirms video playback on another screen.
  *
  * @param container - Where it renders; pass the full-screen element so it stays visible there.
  */
 export function CastMenu({
   trigger,
-  onOpen,
+  open,
+  onOpenChange,
   container,
   chromecast,
   airplay,
   otherDevices,
 }: {
   readonly trigger: ReactElement;
-  readonly onOpen?: (() => void) | undefined;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
   readonly container?: HTMLElement | null | undefined;
   readonly chromecast: ChromecastOption | null;
-  readonly airplay: PickerOption | null;
+  readonly airplay: (PickerOption & { readonly openPlayer: (() => void) | undefined }) | null;
   readonly otherDevices: PickerOption | null;
 }) {
-  const [open, setOpen] = useState(false);
-
   const choose = (action: () => void) => () => {
-    setOpen(false);
+    onOpenChange(false);
     action();
   };
 
   const focusReturn = useKeyboardFocusReturn();
 
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-
-        if (next) onOpen?.();
-      }}
-    >
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger render={trigger} />
       <Popover.Portal container={container}>
         <Popover.Positioner
@@ -180,12 +171,29 @@ export function CastMenu({
                 <ChromecastRow chromecast={chromecast} choose={choose} />
               )}
               {airplay === null ? null : (
-                <MenuRow
-                  icon={<AirplayIcon strokeWidth={1.75} aria-hidden />}
-                  label="AirPlay"
-                  detail={airplay.active ? "Playing on AirPlay" : "Choose a device"}
-                  onClick={choose(airplay.onChoose)}
-                />
+                <>
+                  {airplay.openPlayer === undefined ? null : (
+                    <p role="status" className="px-2 pb-1 text-label/label text-text-muted">
+                      Video is on this device
+                    </p>
+                  )}
+                  <MenuRow
+                    icon={<AirplayIcon strokeWidth={1.75} aria-hidden />}
+                    label="AirPlay"
+                    detail={airplay.active ? "Playing on AirPlay" : "Choose a TV"}
+                    onClick={
+                      airplay.openPlayer === undefined ? choose(airplay.onChoose) : airplay.onChoose
+                    }
+                  />
+                  {airplay.openPlayer === undefined ? null : (
+                    <MenuRow
+                      icon={<MaximizeIcon strokeWidth={1.75} aria-hidden />}
+                      label="Open Safari player"
+                      detail="Only getting audio? Choose AirPlay in the full-screen video."
+                      onClick={choose(airplay.openPlayer)}
+                    />
+                  )}
+                </>
               )}
               {otherDevices === null ? null : (
                 <MenuRow
