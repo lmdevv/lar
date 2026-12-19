@@ -1,3 +1,5 @@
+import { useBroadcast } from "@lar-media/player/radio";
+import { LiveRadio } from "@/components/playback/live-radio";
 import { NativeTabs } from "expo-router/native-tabs";
 import { Platform } from "react-native";
 
@@ -35,6 +37,7 @@ function FramedTabs() {
 }
 
 function Tabs({ framed }: { readonly framed: boolean }) {
+  const live = useBroadcast();
   const activateSearch = useActivateSearch();
   const accent = useThemeColor("--color-accent");
   const { nowPlaying, hidden } = useNowPlaying();
@@ -46,9 +49,9 @@ function Tabs({ framed }: { readonly framed: boolean }) {
       tintColor={accent}
       unstable_nativeProps={PROMINENT_SEARCH}
     >
-      {framed || (nowPlaying === null && !hidden) ? null : (
+      {framed || (nowPlaying === null && !hidden && live === null) ? null : (
         <NativeTabs.BottomAccessory>
-          <MiniPlayer />
+          {live ? <LiveRadio /> : <MiniPlayer />}
         </NativeTabs.BottomAccessory>
       )}
       <NativeTabs.Trigger name="(home)" disableAutomaticContentInsets>

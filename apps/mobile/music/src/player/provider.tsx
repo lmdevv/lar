@@ -1,3 +1,11 @@
+import {
+  RadioProvider,
+  RadioTransport,
+  useRadioSession,
+  type RadioDevice,
+} from "@lar-media/player/radio";
+import { fetch as expoFetch } from "expo/fetch";
+import { liveOutput } from "./live-output";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { pagedStore } from "@lar-media/mobile-core/pages";
 import { lastPerson } from "@lar-media/mobile-core/sign-in";
@@ -466,7 +474,27 @@ const holdUnanswered = (
   void settle();
 };
 
+const radioDevice = () => {
+  const remoteCommands = requireNativeModule<
+    EventEmitter<RemoteCommandEvents> &
+      Pick<RemoteCommands, "stamp"> &
+      LockScreenPlayers & { sleep: NativeSleep; live: (enabled: boolean) => void }
+  >("RemoteCommands");
+
+  const live = liveOutput((url) => openExpoOutput(url, remoteCommands, true));
+
+  const radio: RadioDevice = {
+    start: live.start,
+    fetch: (url, options) => expoFetch(url, options),
+    nativeSleep: (at, fade, volume) => remoteCommands.sleep(at, fade, volume),
+  };
+
+  return { live, radio, remoteCommands };
+};
+
 interface PhoneProps {
+  readonly device: ReturnType<typeof radioDevice>;
+  readonly openRadio: ReturnType<typeof useRadioSession>["open"];
   readonly platform: PlatformSdk;
   readonly mediaUrl: string;
   readonly copies: DownloadedCopies;
@@ -484,6 +512,8 @@ interface PhoneProps {
 }
 
 const createPhone = ({
+  device,
+  openRadio,
   platform,
   mediaUrl,
   copies,
@@ -492,11 +522,7 @@ const createPhone = ({
   playsKey,
   listensKey,
 }: PhoneProps): Phone => {
-  const remoteCommands = requireNativeModule<
-    EventEmitter<RemoteCommandEvents> &
-      Pick<RemoteCommands, "stamp"> &
-      LockScreenPlayers & { sleep: NativeSleep }
-  >("RemoteCommands");
+  const { remoteCommands, live } = device;
 
   const engine = new NativeEngine(
     observedOpen((url) => openExpoOutput(url, remoteCommands), mediaRequest),
@@ -522,7 +548,7 @@ const createPhone = ({
   const unanswered: Phone["unanswered"] = new Set();
   const handing: Phone["handing"] = { current: null };
 
-  const controls = lockScreenControls(engine, remoteCommands, deviceReports);
+  const controls = lockScreenControls(engine, remoteCommands, deviceReports, live.player);
 
   const artFor = (artUrl: string | null): string | null => resolveMediaUrl(mediaUrl, artUrl);
 
@@ -665,6 +691,7 @@ const createPhone = ({
     sources,
     { mse: null, create: () => engine },
     {
+      radio: openRadio,
       canPlay: playsOnIos,
       now: Date.now,
       monotonicNow: () => performance.now(),
@@ -1388,6 +1415,24 @@ const NO_ENTRIES: ReadonlyArray<QueueEntry<Track>> = [];
  * follows and controls another of their devices that does.
  */
 export function PlayerProvider({ children }: { readonly children: ReactNode }) {
+  const { mediaUrl } = useServer();
+  const [device] = useState(radioDevice);
+
+  return (
+    <RadioProvider base={mediaUrl} device={device.radio}>
+      <PhonePlayer device={device}>{children}</PhonePlayer>
+    </RadioProvider>
+  );
+}
+
+function PhonePlayer({
+  device,
+  children,
+}: {
+  readonly device: ReturnType<typeof radioDevice>;
+  readonly children: ReactNode;
+}) {
+  const { open } = useRadioSession();
   const platform = usePlatform();
   const { mediaUrl } = useServer();
   const copies = useLocalCopies();
@@ -1406,6 +1451,8 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
   // State rather than a memo: React may drop a memo, which would build a second player.
   const [phone] = useState(() =>
     createPhone({
+      device,
+      openRadio: open,
       platform,
       mediaUrl,
       copies,
@@ -1450,6 +1497,17 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     controller.subscribe,
     controller.getSnapshot,
   );
+
+  const live = snapshot.radio !== null;
+  useLayoutEffect(() => {
+    if (!live) return undefined;
+    device.remoteCommands.live(true);
+
+    return () => {
+      device.live.release();
+      device.remoteCommands.live(false);
+    };
+  }, [device, live]);
 
   const online = reach === "online";
 
@@ -1826,7 +1884,17 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
                 <SongContext value={shownSong}>
                   <OwnSessionContext value={mode === "local"}>
                     <MusicSessionProvider value={musicSession}>
-                      <TickerContext value={ticker}>{children}</TickerContext>
+                      <RadioTransport
+                        value={{
+                          radio: snapshot.radio,
+                          tuneRadio: (id, keepPaused) =>
+                            mode === "server" && controller.tuneRadio(id, keepPaused),
+                          returnToQueue: () => controller.returnToQueue(),
+                          togglePlay: () => controller.togglePlay(),
+                        }}
+                      >
+                        <TickerContext value={ticker}>{children}</TickerContext>
+                      </RadioTransport>
                     </MusicSessionProvider>
                   </OwnSessionContext>
                 </SongContext>

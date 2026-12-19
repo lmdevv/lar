@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 const maximum = SLEEP_MAX_HOURS * 60 + 59;
 
 /** The listener's timer, also available when another device plays the queue. */
-export function SleepTimerButton() {
+export function SleepTimerButton({ live = false }: { readonly live?: boolean }) {
   const timer = useSleepTimer();
   const [open, setOpen] = useState(false);
 
@@ -75,22 +75,27 @@ export function SleepTimerButton() {
           </Button>
         </form>
         <div className="flex flex-col border-t border-border pt-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="justify-start"
-            onClick={() => choose(timer.set("song"))}
-          >
-            End of song
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="justify-start"
-            onClick={() => choose(timer.set("album"))}
-          >
-            End of album
-          </Button>
+          {live ? null : (
+            <>
+              {" "}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="justify-start"
+                onClick={() => choose(timer.set("song"))}
+              >
+                End of song
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="justify-start"
+                onClick={() => choose(timer.set("album"))}
+              >
+                End of album
+              </Button>
+            </>
+          )}{" "}
           {timer.label === null ? null : (
             <Button
               size="sm"

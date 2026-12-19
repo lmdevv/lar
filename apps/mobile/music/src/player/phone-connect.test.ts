@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Track } from "@/lib/models";
 import { trackOf } from "@/lib/test-fixtures";
 
+import { liveOutput } from "./live-output";
 import { FakeOutput } from "./fake-output";
 import { NativeEngine } from "./native-engine";
 import { lockScreenControls } from "./native-host";
@@ -160,6 +161,18 @@ const phone = () => {
     return output;
   });
 
+  const live = liveOutput((url) => {
+    const output = new FakeOutput(url, "radio-" + String(outputs.length));
+    outputs.push(output);
+    output.ready(true);
+
+    return Object.assign(output, {
+      unload: () => {
+        output.loaded = false;
+      },
+    });
+  });
+
   const remote = new FakeRemoteCommands();
   /** What the phone's device reports heard. */
   const told: Array<DeviceObservation> = [];
@@ -227,7 +240,28 @@ const phone = () => {
       settings: { quality: "high", volume: 1, gapless: true },
       saveQuality: () => {},
       saveVolume: () => {},
-      nowPlaying: lockScreenControls(engine, remote, { report: (event) => told.push(event) }),
+      nowPlaying: lockScreenControls(
+        engine,
+        remote,
+        { report: (event) => told.push(event) },
+        live.player,
+      ),
+      radio: (id) => {
+        let connection: ReturnType<typeof live.start> | undefined;
+
+        return {
+          play: (volume, report) => {
+            connection = live.start(
+              "/live",
+              { name: "Studio", id, artUrl: null, stationuuid: null, preview: false },
+              volume,
+              report,
+            );
+          },
+          setVolume: (volume) => connection?.setVolume(volume),
+          close: () => connection?.close(),
+        };
+      },
       resume: { load: () => null, save: () => {} },
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
@@ -359,6 +393,27 @@ const playingA = async (run: Phone): Promise<void> => {
   await run.controller.togglePlay();
   await settle();
 };
+
+it("pauses radio on unplug, resumes by headset and returns to the paused song", async () => {
+  const run = phone();
+  await playingA(run);
+  run.outputOf(songA).advance(12_000);
+  expect(run.controller.tuneRadio("studio")).toBe(true);
+  expect(run.controller.getSnapshot().radio?.status).toBe("playing");
+  run.remote.unplug();
+  expect(run.controller.getSnapshot().radio?.status).toBe("paused");
+  run.lockScreen.play();
+  expect(run.controller.getSnapshot().radio?.status).toBe("playing");
+  run.lockScreen.pause();
+  expect(run.controller.getSnapshot().radio?.status).toBe("paused");
+  run.controller.returnToQueue();
+  expect(run.controller.getSnapshot()).toMatchObject({
+    engineStatus: "paused",
+    radio: null,
+    current: "1",
+  });
+  expect(run.controller.positionMs()).toBe(12_000);
+});
 
 const lastReport = (run: Phone) => run.reports.at(-1);
 

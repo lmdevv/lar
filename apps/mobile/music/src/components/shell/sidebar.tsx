@@ -7,6 +7,7 @@ import {
   Heart,
   House,
   Music,
+  Radio,
   PanelLeft,
   Plus,
   Search,
@@ -38,13 +39,14 @@ import { useServerReach } from "@/session/server-reach";
 import { useOpenPlace } from "./open-place";
 import { useOpenSearch } from "./top-buttons";
 import { useMyPlaylists, useSharedPlaylists } from "@/components/playlists/use-playlists";
-import { useMyName } from "@/session/me";
+import { useMaybeMe, useMyName } from "@/session/me";
 
 const ICONS = {
   home: House,
   albums: SquareDot,
   artists: User,
   songs: Music,
+  radio: Radio,
   liked: Heart,
   downloaded: CircleArrowDown,
   history: History,
@@ -192,6 +194,7 @@ export function Sidebar({
   readonly onDone: () => void;
 }) {
   const selection = useNavigationState(sidebarSelectionOf);
+  const me = useMaybeMe();
   const offline = useServerReach() === "offline";
   const dark = useUniwind().theme === "dark";
   const openPlace = useOpenPlace();
@@ -236,15 +239,17 @@ export function Sidebar({
         <PlaceRow place={DESTINATIONS.home} selection={selection} offline={offline} onSelect={go} />
         <View className="gap-0.5">
           <Heading place={DESTINATIONS.library} selection={selection} onSelect={go} />
-          {LIBRARY_ROWS.map((place) => (
-            <PlaceRow
-              key={place.key}
-              place={place}
-              selection={selection}
-              offline={offline}
-              onSelect={go}
-            />
-          ))}
+          {LIBRARY_ROWS.filter((place) => place.key !== "radio" || me?.role !== "guest").map(
+            (place) => (
+              <PlaceRow
+                key={place.key}
+                place={place}
+                selection={selection}
+                offline={offline}
+                onSelect={go}
+              />
+            ),
+          )}
         </View>
         <View className="gap-0.5">
           <Heading

@@ -1,3 +1,5 @@
+import { useBroadcast } from "@lar-media/player/radio";
+import { LiveRadio } from "@/components/playback/live-radio";
 import { lyricsButton, lyricsOffer } from "@lar-media/player/lyrics";
 import type { LyricsAnswer, LyricsOffer } from "@lar-media/player/lyrics";
 import { Struct } from "effect";
@@ -911,6 +913,10 @@ function PlayerBody({
 
 /** The Now Playing screen. */
 export function NowPlayingScreen() {
+  return useBroadcast() ? <LiveRadio full /> : <SongScreen />;
+}
+
+function SongScreen() {
   const { nowPlaying, status, error, remote } = usePlayer();
   const { hidden } = useNowPlaying();
   const tint = useArtTint(nowPlaying?.artUrl ?? null);

@@ -75,7 +75,11 @@ const lockScreenMetadata = (info: LockScreenInfo): AudioMetadata => {
  * Opens `url` on a new expo-audio player, paused. It tells `lockScreen` when the engine puts the
  * player on the lock screen, and when the player leaves it or is released.
  */
-export const openExpoOutput = (url: string, lockScreen: LockScreenPlayers): AudioOutput => {
+export const openExpoOutput = (
+  url: string,
+  lockScreen: LockScreenPlayers,
+  radio = false,
+): AudioOutput & { readonly unload: () => void } => {
   void audioSession();
 
   const player = createAudioPlayer(
@@ -83,7 +87,7 @@ export const openExpoOutput = (url: string, lockScreen: LockScreenPlayers): Audi
     {
       updateInterval: STATUS_INTERVAL_MS,
       keepAudioSessionActive: true,
-      allowsExternalPlayback: false,
+      allowsExternalPlayback: radio,
     },
   );
 
@@ -97,6 +101,7 @@ export const openExpoOutput = (url: string, lockScreen: LockScreenPlayers): Audi
 
   return {
     id,
+    unload: () => player.replace(null),
     samplePlayback: () => {
       const currentTime = player.currentTime;
 

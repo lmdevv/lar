@@ -86,3 +86,54 @@ it("fades and stops a live stream at the sleep deadline without a Connect song",
     vi.unstubAllGlobals();
   }
 });
+
+it("stays paused when the proxy closes the live stream before the native sleep event", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const ended = vi.fn();
+
+  const run = setup({
+    radio: () => ({
+      nativeSleep: () => {},
+      play: (_, report) => {
+        ended.mockImplementation(() => report("error"));
+        report("playing");
+      },
+      setVolume: () => {},
+      close: () => {},
+    }),
+  });
+
+  const { controller } = run;
+
+  const player = new ConnectPlayer(
+    controller,
+    { report: async () => Date.now(), albumTracks: async () => [] },
+    { ...systemConnectClock, now: () => Date.now() },
+  );
+
+  const sleep = timedSleep(Date.now() + 1000);
+
+  const TimerOwner = () => {
+    usePlaybackSleep(sleep, controller, player, true, 1, undefined);
+
+    return null;
+  };
+
+  let screen: ReactTestRenderer;
+
+  try {
+    controller.tuneRadio("station");
+    act(() => {
+      screen = create(<TimerOwner />);
+    });
+    vi.advanceTimersByTime(1000 + SLEEP_FADE_MS);
+    ended();
+    expect(controller.getSnapshot().radio?.status).toBe("paused");
+  } finally {
+    act(() => screen.unmount());
+    run.stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

@@ -9,7 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
 const failed = (error: Error) => Alert.alert("Sleep timer", describeFailure(error));
 
 /** Show the active timer and let the listener replace or cancel it from Now Playing. */
-export function SleepTimerButton() {
+export function SleepTimerButton({ live = false }: { readonly live?: boolean }) {
   const { label, set, cancel } = useSleepTimer();
 
   const custom = () =>
@@ -31,8 +31,12 @@ export function SleepTimerButton() {
         run: () => set(minutes).catch(failed),
       })),
       { title: "Custom minutes…", run: custom },
-      { title: "End of song", run: () => set("song").catch(failed) },
-      { title: "End of album", run: () => set("album").catch(failed) },
+      ...(live
+        ? []
+        : [
+            { title: "End of song", run: () => set("song").catch(failed) },
+            { title: "End of album", run: () => set("album").catch(failed) },
+          ]),
       ...(label === null ? [] : [{ title: "Cancel timer", run: () => cancel().catch(failed) }]),
     ];
 

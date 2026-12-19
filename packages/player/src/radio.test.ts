@@ -434,3 +434,20 @@ describe("live radio", () => {
     expect(run.history).toEqual([]);
   });
 });
+
+it("saves a paused preview without starting audio or resuming the expired preview", async () => {
+  const run = radioPlayer();
+  const { controller } = run;
+
+  try {
+    controller.tuneRadio("preview");
+    await controller.togglePlay();
+    expect(controller.tuneRadio("saved", true)).toBe(true);
+    expect(controller.getSnapshot().radio).toMatchObject({ stationId: "saved", status: "paused" });
+    expect(run.opened).toEqual(["preview"]);
+    await controller.togglePlay();
+    expect(run.opened).toEqual(["preview", "saved"]);
+  } finally {
+    run.stop();
+  }
+});
