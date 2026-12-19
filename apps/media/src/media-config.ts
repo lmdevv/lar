@@ -111,7 +111,7 @@ export interface Interface {
    * which makes the TMDB plugin report itself unavailable.
    */
   readonly tmdbApiKey: Option.Option<Redacted.Redacted>;
-  /** Shared server key for explicit subtitle lookups. */
+  /** OpenSubtitles application key or the built-in default. None with `OPENSUBTITLES=off`. */
   readonly openSubtitlesKey: Option.Option<Redacted.Redacted>;
   /** OMDb API key for IMDb, Rotten Tomatoes, and Metacritic scores. Without it titles keep TMDB's. */
   readonly omdbApiKey: Option.Option<Redacted.Redacted>;
@@ -217,6 +217,8 @@ const TrickplayIntervalSeconds = Schema.Int.check(Schema.isBetween({ minimum: 1,
  */
 const BUILT_IN_TMDB_API_KEY = Redacted.make("4219e299c89411838049ab0dab19ebd5");
 
+const BUILT_IN_OPENSUBTITLES_API_KEY = Redacted.make("gUCLWGoAg2PmyseoTM0INFFVPcDCeDlT");
+
 const absolute = (path: string): string => (isAbsolute(path) ? path : resolve(path));
 
 const withoutTrailingSlash = (url: URL): string =>
@@ -254,7 +256,11 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       Config.withDefault("on"),
     );
 
-    const subtitleKey = yield* Config.option(Config.Redacted("OPENSUBTITLES_API_KEY"));
+    const subtitleKey = Option.filter(
+      yield* Config.option(Config.Redacted("OPENSUBTITLES_API_KEY")),
+      (key) => Redacted.value(key).trim() !== "",
+    );
+
     const tmdb = yield* Config.Literals(["on", "off"], "TMDB").pipe(Config.withDefault("on"));
     const tmdbApiKey = yield* Config.option(Config.Redacted("TMDB_API_KEY"));
     const omdbApiKey = yield* Config.option(Config.Redacted("OMDB_API_KEY"));
@@ -386,7 +392,7 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       openSubtitlesKey:
         subtitles === "off"
           ? Option.none()
-          : Option.filter(subtitleKey, (key) => Redacted.value(key).trim() !== ""),
+          : Option.orElseSome(subtitleKey, () => BUILT_IN_OPENSUBTITLES_API_KEY),
       tmdbApiKey:
         tmdb === "off" ? Option.none() : Option.orElseSome(tmdbApiKey, () => BUILT_IN_TMDB_API_KEY),
       omdbApiKey,

@@ -154,21 +154,29 @@ describe("media configuration", () => {
     }),
   );
 
-  it.effect("uses only an explicitly configured OpenSubtitles key and honors the off switch", () =>
+  it.effect("uses the built-in OpenSubtitles key unless overridden or disabled", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* openSubtitlesKey({}), Exit.succeed(Option.none()));
-      assert.deepStrictEqual(
-        yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "" }),
-        Exit.succeed(Option.none()),
+      const builtIn = yield* openSubtitlesKey({});
+
+      assert.isTrue(
+        Exit.isSuccess(builtIn) && Option.isSome(builtIn.value) && builtIn.value.value.length > 0,
       );
+      assert.deepStrictEqual(yield* openSubtitlesKey({ OPENSUBTITLES: "on" }), builtIn);
+      assert.deepStrictEqual(yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "" }), builtIn);
+      assert.deepStrictEqual(yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "   " }), builtIn);
       assert.deepStrictEqual(
         yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "fixture" }),
         Exit.succeed(Option.some("fixture")),
       );
       assert.deepStrictEqual(
+        yield* openSubtitlesKey({ OPENSUBTITLES: "off" }),
+        Exit.succeed(Option.none()),
+      );
+      assert.deepStrictEqual(
         yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "fixture", OPENSUBTITLES: "off" }),
         Exit.succeed(Option.none()),
       );
+      assert.isTrue(Exit.isFailure(yield* openSubtitlesKey({ OPENSUBTITLES: "yes" })));
     }),
   );
 

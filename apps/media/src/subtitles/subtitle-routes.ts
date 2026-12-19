@@ -27,9 +27,7 @@ export const layer = Layer.effectDiscard(
     const dir = join(config.dataDir, "downloaded-subtitles");
 
     const key = Effect.fromOption(config.openSubtitlesKey).pipe(
-      Effect.mapError(
-        () => new Internal({ message: "OpenSubtitles is not configured on this server." }),
-      ),
+      Effect.mapError(() => new Internal({ message: "OpenSubtitles is disabled on this server." })),
     );
 
     const erase = (id: string) =>
