@@ -1,0 +1,87 @@
+a62d11c5f8151b108c10e8b131da25046bf83ff0    Selected output, 2026-12-19 ET
+
+Client and player checks
+ Test Files  146 passed (146)
+      Tests  1292 passed (1292)
+   Start at  08:45:20
+   Duration  20.14s (import 35%, transform 34%, tests 31%, worker 1%)
+
+Radio service with live directory smoke
+ Test Files  8 passed (8)
+      Tests  61 passed (61)
+   Start at  08:53:20
+   Duration  25.67s (tests 61%, transform 25%, import 14%)
+
+Stack and permissions
+ Test Files  2 passed (2)
+      Tests  7 passed (7)
+   Start at  08:53:25
+   Duration  32.84s (tests 65%, transform 24%, import 12%)
+
+React and iOS output adapter with test audio sink
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  08:53:13
+   Duration  10.85s (tests 79%, transform 11%, import 10%)
+
+Playwright
+  ✓  1 e2e/radio-access.spec.ts:10:1 › the production server blocks a saved loopback station even with a valid ticket (6.2s)
+  ✓  2 e2e/radio.spec.ts:59:1 › previewing and saving a station preserves the paused song and queue (22.5s)
+  ✓  3 e2e/radio.spec.ts:136:1 › a listener adds a playlist URL, renames the station, plays it and removes it (8.8s)
+  ✓  4 e2e/radio.spec.ts:161:1 › a household listener can retry a repaired station but loses access when sharing ends (14.1s)
+  ✓  5 e2e/radio.spec.ts:203:1 › restricted accounts cannot add arbitrary stations (8.7s)
+  ✓  6 e2e/radio.spec.ts:230:1 › keyboard navigation, custom artwork and household access follow the station (17.6s)
+  ✓  7 e2e/radio.spec.ts:312:1 › a late preview respects pause and saving continues after leaving Radio (12.9s)
+  7 passed (1.8m)
+
+TypeScript
+packages/player typecheck$ tsc --noEmit
+packages/player typecheck: Done
+apps/web/music typecheck$ tsc --noEmit
+apps/mobile/music typecheck$ tsc --noEmit
+apps/mobile/music typecheck: Done
+apps/web/music typecheck: Done
+
+Production build and iOS bundle
+✓ built in 7.81s
+Exported: dist
+Xcode simulator Release build
+SUCCESS
+
+Git hooks on second commit
+All matched files use the correct format.
+ Tasks:    7 successful, 7 total
+ Test Files  146 passed (146)
+      Tests  1292 passed (1292)
+✓ path-case (0.21 seconds)
+✓ history (0.66 seconds)
+✓ fmt (2.04 seconds)
+✓ deploy (2.71 seconds)
+✓ commands (3.18 seconds)
+✓ old-names (10.59 seconds)
+✓ knip (17.27 seconds)
+✓ typecheck (34.17 seconds)
+✓ lint (37.49 seconds)
+✓ test (41.58 seconds)
+
+Git hooks on first commit eab29a898 (overlapping coverage)
+All matched files use the correct format.
+ Tasks:    15 successful, 15 total
+ Test Files  576 passed | 116 skipped (692)
+      Tests  5751 passed | 893 skipped (6644)
+✓ path-case (0.07 seconds)
+✓ history (0.48 seconds)
+✓ fmt (0.95 seconds)
+✓ commands (1.20 seconds)
+✓ deploy (1.27 seconds)
+✓ old-names (8.75 seconds)
+✓ knip (11.69 seconds)
+✓ typecheck (26.05 seconds)
+✓ lint (89.99 seconds)
+✓ test (178.37 seconds)
+
+H.264 recordings
+86c7a921148d30afcd16c8a54a5940290633c2fb5c8d5f00ba694903d640ece0  ios-radio.mp4
+stream|codec_name=h264|width=804|height=1748|duration=85.200000
+e8a700a538efbd9d8f59b1f9fb827b29c23050c213d995e4089e49547de91d32  web-radio.mp4
+stream|codec_name=h264|width=2560|height=1600|duration=31.964367
