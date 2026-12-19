@@ -103,7 +103,9 @@ type Panel =
   | "session"
   | "sleep";
 
-interface EpisodeContinuation {
+interface WatchControls {
+  readonly locked: boolean;
+  readonly setLocked: (locked: boolean) => void;
   readonly continued: boolean;
   readonly onContinue: (episodeId: EpisodeId | null) => void;
 }
@@ -188,7 +190,7 @@ type Restart =
       readonly play: boolean;
     };
 
-interface PlayerSessionProps extends EpisodeContinuation {
+interface PlayerSessionProps extends WatchControls {
   readonly skips: SegmentSkips;
   readonly params: WatchParams;
   readonly attempt: Attempt;
@@ -234,6 +236,8 @@ function ScreenAwake() {
 
 function PlayerSession({
   params,
+  locked,
+  setLocked,
   continued,
   onContinue,
   skips,
@@ -515,7 +519,6 @@ function PlayerSession({
   const [touches, setTouches] = useState<Touches>({ touch: 0, hiddenAfter: null });
   const { touch } = touches;
   const visible = touches.hiddenAfter !== touch;
-  const [locked, setLocked] = useState(false);
   const [unlockHint, setUnlockHint] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [creditsDismissed, setCreditsDismissed] = useState(false);
@@ -632,7 +635,7 @@ function PlayerSession({
   const [closedCard, setClosedCard] = useState<string | null>(null);
 
   const shownCard =
-    sessionCard !== null && sessionCard.episode.id !== closedCard ? sessionCard : null;
+    !locked && sessionCard !== null && sessionCard.episode.id !== closedCard ? sessionCard : null;
 
   const credits =
     playing &&
@@ -700,17 +703,17 @@ function PlayerSession({
   const positionMs = media.positionSeconds * 1000;
   const onCredits = playing && media.playing && visibleCreditsAt(segments, positionMs);
 
-  const showCredits =
+  const creditsAllowed =
     !jump.canUndo &&
     !creditsDismissed &&
     panel === null &&
-    !locked &&
     !inSession &&
     !asking &&
     !sleepHoldsAutoplay(sleepTimer.timer, sleepKey);
 
-  const showNext = showCredits && (credits || onCredits) && next !== null;
-  const showClose = showCredits && onCredits && next === null && !nextPending;
+  const nextReady = creditsAllowed && (credits || onCredits) && next !== null;
+  const showNext = !locked && nextReady;
+  const showClose = !locked && creditsAllowed && onCredits && next === null && !nextPending;
 
   const [countdown, setCountdown] = useState<{
     readonly start: number;
@@ -718,7 +721,7 @@ function PlayerSession({
   } | null>(null);
 
   const autoplay = preferences.autoplayNext;
-  const counting = showNext && credits && autoplay;
+  const counting = nextReady && credits && autoplay;
 
   useEffect(() => {
     if (!counting) return undefined;
@@ -925,12 +928,13 @@ function PlayerSession({
     seekTo(seconds);
   };
 
-  // The screen lock or a credits card takes the controls' place.
-  const covered = locked || showNext || showClose || shownCard !== null;
+  // Locking hides touch targets without interrupting automatic playback.
+  const cardVisible = showNext || showClose || shownCard !== null;
+  const covered = locked || cardVisible;
 
   const canSkip =
     playing &&
-    !covered &&
+    !cardVisible &&
     !holding &&
     !asking &&
     !sleepPauses &&
@@ -959,7 +963,7 @@ function PlayerSession({
       jump.skip(offer);
   });
 
-  const showUndo = canSkip && !inSession && jump.canUndo;
+  const showUndo = !locked && canSkip && !inSession && jump.canUndo;
 
   if (!allowed) {
     return (
@@ -1094,7 +1098,7 @@ function PlayerSession({
         ) : null}
         {showUndo ? (
           <SegmentButton raised={visible || loading} label="Undo" onPress={jump.undo} />
-        ) : offer === undefined ? null : (
+        ) : locked || offer === undefined ? null : (
           <SegmentButton
             raised={visible}
             label={segmentLabel(offer)}
@@ -1556,11 +1560,13 @@ function MobileDataPanel({
  */
 export function PlayerScreen({
   params,
+  locked,
+  setLocked,
   continued,
   onContinue,
   sleepTimer,
   stillWatching,
-}: EpisodeContinuation & {
+}: WatchControls & {
   readonly params: WatchParams;
   readonly sleepTimer: SleepTimerControl;
   readonly stillWatching: StillWatchingControl;
@@ -1614,6 +1620,8 @@ export function PlayerScreen({
       <PlayerSession
         key={attempt.key}
         skips={skips}
+        locked={locked}
+        setLocked={setLocked}
         continued={continued}
         onContinue={onContinue}
         params={params}

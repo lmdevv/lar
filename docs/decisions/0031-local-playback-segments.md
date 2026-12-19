@@ -119,6 +119,11 @@ card and keeps playback running. A card can appear before the countdown is safe.
 Credits never cause a seek. The mobile browser leaves brightness and volume to the
 device. The native player keeps its own controls.
 
+On iOS, **Lock Controls** hides playback buttons, Undo, and credits cards. Automatic
+skips and the next episode countdown still follow the viewer's settings. The lock
+stays on across stream retries and episode changes until the viewer unlocks the
+controls or leaves the player.
+
 Web and iOS offer a skip for intros, recaps, commercials and previews until two seconds
 before the end of the range. In solo playback **Undo** lasts five seconds. A rewind suppresses another automatic
 jump over that segment. On the web, **S** skips when offered and opens the sleep timer otherwise.

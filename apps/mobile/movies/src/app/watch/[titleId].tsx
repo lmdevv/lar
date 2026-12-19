@@ -19,6 +19,7 @@ import { parseWatchParams } from "@/lib/routes";
 export default function Watch() {
   const params = Option.getOrNull(parseWatchParams(useLocalSearchParams()));
   const sleepTimer = useSleepTimer();
+  const [locked, setLocked] = useState(false);
   const [continued, setContinued] = useState<EpisodeId | null>(null);
   const shownTitle = params === null ? null : params.titleId;
 
@@ -50,6 +51,8 @@ export default function Watch() {
     <PlayerScreen
       key={[params.playlistItem, titleId, episodeId, fileId, start, at, download].join("|")}
       params={params}
+      locked={locked}
+      setLocked={setLocked}
       continued={continued === episodeId}
       onContinue={setContinued}
       sleepTimer={sleepTimer}
