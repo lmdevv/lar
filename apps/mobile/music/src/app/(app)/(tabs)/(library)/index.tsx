@@ -8,6 +8,7 @@ import {
   Heart,
   Library as LibraryIcon,
   Music,
+  Radio,
   Users,
 } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
@@ -46,6 +47,7 @@ const CATEGORIES: ReadonlyArray<Category> = [
   { title: "Albums", icon: LibraryIcon, href: "/albums", source: "server" },
   { title: "Artists", icon: Users, href: "/artists", source: "server" },
   { title: "Songs", icon: Music, href: "/songs", source: "server" },
+  { title: "Radio", icon: Radio, href: "/radio", source: "server" },
   { title: "Liked songs", icon: Heart, href: "/liked", source: "server" },
   { title: "Downloaded", icon: CircleArrowDown, href: "/downloaded", source: "phone" },
   { title: "Listening history", icon: Clock, href: "/history", source: "server" },
@@ -80,6 +82,7 @@ export default function Library() {
       )}
       <OfflineNotice variant="card" className="pt-3 pb-2" />
       {(offline ? OFFLINE_CATEGORIES : CATEGORIES).map((category) => {
+        if (category.href === "/radio" && me?.role === "guest") return null;
         const phone = category.source === "phone";
         const detail = phone ? downloaded : null;
         const dimmed = offline && !phone;

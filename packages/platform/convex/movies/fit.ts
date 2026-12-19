@@ -474,6 +474,12 @@ const trickplayWithin = <Fields extends FileFields>(fields: Fields): Fields => {
       };
 };
 
+/** Keep analysis input keys bounded alongside the resolved timeline and corrections. */
+const segmentRevisionWithin = <Fields extends FileFields>(fields: Fields): Fields =>
+  fields.segmentRevision === undefined || fields.segmentRevision.length <= BOUNDS.segmentRevision
+    ? fields
+    : { ...fields, segmentRevision: uniqueWithin(fields.segmentRevision, BOUNDS.segmentRevision) };
+
 const chapterTitles = <Fields extends FileFields>(): Shrinker<Fields> => ({
   spare: (f) => spareAll(f.probe.chapters.map((chapter) => chapter.title)),
   shrink: (f) =>
@@ -632,7 +638,7 @@ const fileLists = <Fields extends FileFields>(): ReadonlyArray<Shrinker<Fields>>
  */
 export const fitMediaFile = <Fields extends FileFields>(fields: Fields): Fields =>
   fitWith(
-    trickplayWithin(subtitlesWithin(sidecarDigestWithin(fields))),
+    segmentRevisionWithin(trickplayWithin(subtitlesWithin(sidecarDigestWithin(fields)))),
     DOCUMENT_BYTES.mediaFiles,
     fileTexts<Fields>(),
     fileLists<Fields>(),

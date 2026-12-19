@@ -1,11 +1,12 @@
 {
   "name": "@lar-media/player",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "private": true,
   "description": "Music's PlayerEngine (MSE gapless with an HTML audio fallback), the playback controller over the core's queue and tickets, and the web's React player provider.",
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./browser-radio": "./src/browser-radio.ts",
     "./busy-retry": "./src/busy-retry.ts",
     "./connect-actions": "./src/connect-actions.ts",
     "./connect-devices": "./src/connect-devices.ts",
@@ -20,6 +21,7 @@
     "./playback-reports": "./src/playback-reports.ts",
     "./queue-listing": "./src/queue-listing.ts",
     "./queue-order": "./src/queue-order.ts",
+    "./radio": "./src/radio.tsx",
     "./react": "./src/react.tsx",
     "./session-playback": "./src/session-playback.ts",
     "./session-react": "./src/session-react.tsx",

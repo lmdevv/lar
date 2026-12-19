@@ -1,3 +1,4 @@
+import type { MediaSegment } from "@lar-media/contracts/segments";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import type { GestureResponderEvent, HostInstance } from "react-native";
@@ -13,6 +14,7 @@ const PREVIEW_WIDTH = 184;
 export interface ScrubberProps {
   readonly positionSeconds: number;
   readonly durationSeconds: number;
+  readonly segments: readonly MediaSegment[];
   readonly tileAt: (seconds: number) => ScrubTile | null;
   /** Called as a drag starts and ends, so the controls stay up meanwhile. */
   readonly onScrubbing: (scrubbing: boolean) => void;
@@ -47,6 +49,7 @@ function Thumbnail({ tile }: { readonly tile: ScrubTile }) {
 export function Scrubber({
   positionSeconds,
   durationSeconds,
+  segments,
   tileAt,
   onScrubbing,
   onSeek,
@@ -116,6 +119,17 @@ export function Scrubber({
             className="h-full rounded-pill bg-accent"
             style={{ width: `${String(fraction * 100)}%` }}
           />
+          {duration > 0 &&
+            segments.map((segment) => (
+              <View
+                key={segment.startMs}
+                className="absolute h-full bg-dark-text/65"
+                style={{
+                  left: `${String((segment.startMs / (duration * 1000)) * 100)}%`,
+                  width: `${String(((segment.endMs - segment.startMs) / (duration * 1000)) * 100)}%`,
+                }}
+              />
+            ))}
         </View>
         {scrub === null ? null : (
           <View

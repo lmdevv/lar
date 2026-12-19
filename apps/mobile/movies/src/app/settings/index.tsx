@@ -1,3 +1,4 @@
+import { skipOptions } from "@lar-media/contracts/segments";
 import { router } from "expo-router";
 import { Clapperboard, Info, Play, Sun, Captions, Volume2, Wifi } from "lucide-react-native";
 import { View } from "react-native";
@@ -5,6 +6,7 @@ import { View } from "react-native";
 import { ListRow } from "@/components/ui/list-row";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
+import { Text } from "@/components/ui/text";
 import { Toggle } from "@/components/ui/toggle";
 import {
   MOBILE_DATA_OPTIONS,
@@ -16,6 +18,7 @@ import {
 import { APPEARANCE_OPTIONS } from "@/components/settings/appearance-options";
 import { usePreferences, useUpdatePreferences } from "@/session/preferences";
 
+/** Playback choices, appearance, and app information. */
 export default function AppSettings() {
   const preferences = usePreferences();
   const updatePreferences = useUpdatePreferences();
@@ -64,6 +67,28 @@ export default function AppSettings() {
           />
         }
       />
+      <View className="mt-4 gap-2">
+        <Text variant="bodyStrong" accessibilityRole="header">
+          Automatic Skipping
+        </Text>
+        <Text variant="meta" tone="muted">
+          These choices follow you across devices. They don’t apply when you watch Together.
+        </Text>
+        {skipOptions.map(({ key, title, hint }) => (
+          <ListRow
+            key={key}
+            title={title}
+            subtitle={hint}
+            trailing={
+              <Toggle
+                label={title}
+                value={preferences[key]}
+                onValueChange={(enabled) => updatePreferences({ [key]: enabled })}
+              />
+            }
+          />
+        ))}
+      </View>
       <View className="h-4" />
       <ListRow
         icon={Info}

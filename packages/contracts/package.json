@@ -1,6 +1,6 @@
 {
   "name": "@lar-media/contracts",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "private": true,
   "description": "Effect Schema DTOs, errors, the media HttpApi, and typed plugin interfaces.",
   "type": "module",
@@ -12,6 +12,9 @@
     "./errors": "./src/errors.ts",
     "./content-rating": "./src/content-rating.ts",
     "./clock": "./src/clock.ts",
+    "./segments": "./src/segments.ts",
+    "./segment-chapters": "./src/segment-chapters.ts",
+    "./segment-skips": "./src/segment-skips.ts",
     "./follower": "./src/follower.ts",
     "./follower-policy": "./src/follower-policy.ts",
     "./session-next": "./src/session-next.ts",

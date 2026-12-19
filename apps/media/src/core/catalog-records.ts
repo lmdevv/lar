@@ -144,6 +144,10 @@ export const toCatalogProbe = (probe: MediaProbe): Probe => ({
     endMs: Milliseconds.make(Math.round(chapter.endSeconds * 1000)),
     title: chapter.title ?? null,
   })),
+  ...Option.match(present(probe.unsafeChapters), {
+    onNone: () => ({}),
+    onSome: (unsafeChapters) => ({ unsafeChapters }),
+  }),
 });
 
 const decodeContainer = Schema.decodeUnknownOption(Container);
@@ -206,6 +210,7 @@ const toMediaProbe = (probe: Probe): MediaProbe => {
       endSeconds: chapter.endMs / 1000,
       title: chapter.title ?? undefined,
     })),
+    unsafeChapters: probe.unsafeChapters,
   };
 };
 

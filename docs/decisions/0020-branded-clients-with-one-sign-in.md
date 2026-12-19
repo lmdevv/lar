@@ -450,8 +450,8 @@ device's approval link (`<server>/device?code=<code>`), or a server's address.
   are `StreamLifecycle` in `apps/mobile-movies/src/lib/player/app-state.ts`.
 - Downloads follow `core.downloads.list` and fetch through 15-minute download tickets (ADR 0019),
   and offline progress goes to `movies.play.reportOffline`.
-- The audio and subtitle languages, autoplay, and the streaming and download quality are the core's
-  settings, so the web clients show what the app set. The rest stay on the phone.
+- The core keeps audio and subtitle languages, autoplay, automatic skipping, and streaming and
+  download quality, so the web clients show what the app set. The rest stay on the phone.
 - Profiles, profile PINs, watch rooms, and together are deleted (D12, D62). Shared-device tiles,
   unlock codes, and approvals stay in the web account client.
 - The owner screens for libraries, users, import, and backups moved onto the core in

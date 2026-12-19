@@ -108,10 +108,11 @@ const listenForCommands = (
   commands: RemoteCommands,
   order: CommandOrder,
   handlers: SystemHandlers,
+  radioPlayer: () => string | null,
 ): (() => void) => {
   const subscriptions = [
     commands.addListener("play", ({ player, stamp }) => {
-      if (!engine.isCurrentPlayer(player)) return;
+      if (!engine.isCurrentPlayer(player) && (player === null || player !== radioPlayer())) return;
       order.apply("play", stamp, () => {
         handlers.play();
       });
@@ -123,7 +124,7 @@ const listenForCommands = (
     }),
     // An unplug pauses a song meant to play, never what the person left paused or idle.
     commands.addListener("unplugged", ({ stamp }) => {
-      if (!engine.meansToPlay()) return;
+      if (!engine.meansToPlay() && radioPlayer() === null) return;
       order.apply("unplugged", stamp, () => {
         handlers.pause();
       });
@@ -176,6 +177,7 @@ export const lockScreenControls = (
   engine: NativeEngine,
   commands: RemoteCommands,
   reports: DeviceReports = NO_DEVICE_REPORTS,
+  radioPlayer: () => string | null = () => null,
 ): NowPlayingControls => {
   const order = commandOrder(commands, reports);
   let shown: LockScreenInfo | null = null;
@@ -185,7 +187,9 @@ export const lockScreenControls = (
     setHandlers: (handlers) => {
       stopListening();
       stopListening =
-        handlers === null ? nothingToStop : listenForCommands(engine, commands, order, handlers);
+        handlers === null
+          ? nothingToStop
+          : listenForCommands(engine, commands, order, handlers, radioPlayer);
     },
     show: (track) => {
       const info =

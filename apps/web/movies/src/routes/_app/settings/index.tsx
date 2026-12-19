@@ -56,6 +56,10 @@ function PreferencesPage() {
         <h2 id="account" className="font-sans text-body/body font-semibold text-text">
           Account
         </h2>
+        <p className="font-sans text-body/body text-text-muted">
+          Choose what to skip automatically, set subtitle and audio languages, and manage autoplay
+          under Playback in Account settings.
+        </p>
         <a href={ACCOUNT_SETTINGS} className={buttonVariants({ variant: "subtle", size: "sm" })}>
           Account settings
         </a>

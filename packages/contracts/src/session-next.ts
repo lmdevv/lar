@@ -8,6 +8,7 @@
  */
 import { countdownLeftMs, positionAt } from "./clock";
 import type { SessionClock } from "./clock";
+import type { MediaSegment } from "./segments";
 import type { EpochMillis } from "./units";
 
 /** How close to its end the session's position counts as the end of its item. */
@@ -20,6 +21,8 @@ export interface NextInput {
   readonly serverNow: EpochMillis | null;
   /** The length of the item as this member plays it; null while unknown. */
   readonly durationMs: number | null;
+  /** The cut playing in this session, including any scene between credit blocks. */
+  readonly segments?: readonly MediaSegment[] | undefined;
   /** The key of the episode after the item when it can play; null for none. */
   readonly nextKey: string | null;
   /** The key of what is queued first, or null when nothing is or the member may not see it. */
@@ -66,7 +69,7 @@ export const sessionNext = (input: NextInput): SessionNext => {
 
   if (serverNow === null || durationMs === null || !(durationMs > 0)) return NONE;
 
-  const left = countdownLeftMs(clock, serverNow, durationMs);
+  const left = countdownLeftMs(clock, serverNow, durationMs, input.segments);
 
   if (left === null) return NONE;
 

@@ -1,12 +1,15 @@
+import type { SkipSettings } from "@lar-media/contracts/segments";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import type { QueryState } from "@lar-media/sdk/react";
+import { Struct } from "effect";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { Alert } from "react-native";
 
 import { loadAppearance, saveAppearance } from "@/lib/appearance";
 import type { Appearance } from "@/lib/appearance";
 import {
+  SKIPS_OFF,
   parsePreferences,
   parseSynced,
   pickSynced,
@@ -26,17 +29,19 @@ const KEY = "movies.preferences";
 /** Where the synced preferences a person's settings last held are kept on this phone. */
 const syncedKey = (userId: string): string => `${KEY}.${userId}`;
 
-/** Every preference App Settings shows. */
-export interface AppPreferences extends PlaybackPreferences {
+interface PhonePreferences extends PlaybackPreferences {
   readonly appearance: Appearance;
 }
+
+/** Every preference App Settings shows, including the signed-in person's skip choices. */
+export type AppPreferences = PhonePreferences & Required<SkipSettings>;
 
 type Synced = Partial<SyncedPreferences>;
 
 /** What the phone holds, replaced as a whole on every change. */
 interface Held {
   /** This phone's own preferences, and its last choice of the synced ones for whoever is signed in. */
-  readonly local: AppPreferences;
+  readonly local: PhonePreferences;
   /** The synced preferences each person's settings last held, read from the keychain on first use. */
   readonly known: ReadonlyMap<string, Synced>;
   /** Synced preferences sent to the server and not yet answered, by person, oldest first. */
@@ -115,7 +120,7 @@ const settle = (userId: string, sent: Synced): void => {
   changed();
 };
 
-const setLocal = (change: Partial<AppPreferences>): void => {
+const setLocal = (change: Partial<PhonePreferences>): void => {
   const { appearance, ...playback } = { ...held.local, ...change };
 
   if (appearance !== held.local.appearance) saveAppearance(appearance);
@@ -143,9 +148,8 @@ export interface PreferencesState {
 }
 
 /**
- * Every preference, re-rendering when one changes: the phone's own, under the person's settings on
- * the server (audio and subtitle languages, autoplay, and this device's quality). Until the server
- * answers, and offline, the synced ones are those it last held for the person.
+ * Until the server answers, and offline, use the last synced preferences for this person.
+ * On a shared phone, only that person's cache can enable automatic skipping.
  */
 const usePreferencesState = (): PreferencesState => {
   const { userId } = usePerson();
@@ -161,6 +165,7 @@ const usePreferencesState = (): PreferencesState => {
   const preferences = useMemo(
     (): AppPreferences => ({
       ...phone.local,
+      ...SKIPS_OFF,
       ...(live === null ? knownIn(phone, userId) : syncedOf(live)),
       ...pendingIn(phone, userId),
     }),
@@ -170,10 +175,7 @@ const usePreferencesState = (): PreferencesState => {
   return { preferences, settled: offline || settings.status !== "loading" };
 };
 
-/**
- * Every preference, re-rendering when one changes. The player reads the playback ones (quality,
- * mobile data, languages, audio description, autoplay) from here when it starts.
- */
+/** Every preference, re-rendering when one changes. */
 export const usePreferences = (): AppPreferences => usePreferencesState().preferences;
 
 /**
@@ -189,7 +191,9 @@ export const useUpdatePreferences = (): ((change: Partial<AppPreferences>) => vo
 
   return useCallback(
     (change: Partial<AppPreferences>) => {
-      setLocal(change);
+      const local = Struct.omit(change, Struct.keys(SKIPS_OFF));
+
+      if (Object.keys(local).length > 0) setLocal(local);
 
       const synced = pickSynced(change);
       const request = settingsChangeOf(synced, onDevice);

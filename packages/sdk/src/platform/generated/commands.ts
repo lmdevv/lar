@@ -1658,6 +1658,7 @@ const core_jobs_list = query({
           Schema.Literal("movies.metadata"),
           Schema.Literal("movies.person"),
           Schema.Literal("movies.trickplay"),
+          Schema.Literal("movies.segments"),
           Schema.Literal("movies.import.jellyfin"),
           Schema.Literal("movies.import.plex"),
           Schema.Literal("music.lyrics"),
@@ -2397,6 +2398,9 @@ const core_settings_get = query({
         ]),
       }),
       autoplay: Schema.Boolean,
+      skipIntros: Schema.Boolean,
+      skipRecaps: Schema.Boolean,
+      skipCommercials: Schema.Boolean,
       explicitFilter: Schema.Boolean,
       crossfade: Schema.Finite,
       gapless: Schema.Boolean,
@@ -2440,6 +2444,9 @@ const core_settings_set = mutation({
       }),
     ),
     autoplay: Schema.optionalKey(Schema.Boolean),
+    skipIntros: Schema.optionalKey(Schema.Boolean),
+    skipRecaps: Schema.optionalKey(Schema.Boolean),
+    skipCommercials: Schema.optionalKey(Schema.Boolean),
     explicitFilter: Schema.optionalKey(Schema.Boolean),
     crossfade: Schema.optionalKey(Schema.Finite),
     gapless: Schema.optionalKey(Schema.Boolean),
@@ -2475,6 +2482,9 @@ const core_settings_set = mutation({
         ]),
       }),
       autoplay: Schema.Boolean,
+      skipIntros: Schema.Boolean,
+      skipRecaps: Schema.Boolean,
+      skipCommercials: Schema.Boolean,
       explicitFilter: Schema.Boolean,
       crossfade: Schema.Finite,
       gapless: Schema.Boolean,
@@ -4204,7 +4214,50 @@ const movies_play_start = mutation({
             title: Schema.Union([Schema.String, Schema.Null]),
           }),
         ),
+        unsafeChapters: Schema.optionalKey(Schema.Boolean),
       }),
+      segments: Schema.optionalKey(
+        Schema.Array(
+          Schema.Union([
+            Schema.Struct({
+              startMs: Schema.Finite,
+              endMs: Schema.Finite,
+              confidence: Schema.Finite,
+              source: Schema.Union([
+                Schema.Literal("chapter"),
+                Schema.Literal("plex"),
+                Schema.Literal("jellyfin"),
+                Schema.Literal("audio"),
+                Schema.Literal("subtitle"),
+                Schema.Literal("visual"),
+                Schema.Literal("manual"),
+              ]),
+              kind: Schema.Literal("credits"),
+              final: Schema.Boolean,
+            }),
+            Schema.Struct({
+              startMs: Schema.Finite,
+              endMs: Schema.Finite,
+              confidence: Schema.Finite,
+              source: Schema.Union([
+                Schema.Literal("chapter"),
+                Schema.Literal("plex"),
+                Schema.Literal("jellyfin"),
+                Schema.Literal("audio"),
+                Schema.Literal("subtitle"),
+                Schema.Literal("visual"),
+                Schema.Literal("manual"),
+              ]),
+              kind: Schema.Union([
+                Schema.Literal("intro"),
+                Schema.Literal("recap"),
+                Schema.Literal("preview"),
+                Schema.Literal("commercial"),
+              ]),
+            }),
+          ]),
+        ),
+      ),
       externalSubtitles: Schema.Array(
         Schema.Struct({
           fileName: Schema.String,
@@ -4231,6 +4284,7 @@ const movies_play_start = mutation({
         Schema.Null,
       ]),
     }),
+    recentPrevious: Schema.optionalKey(Schema.Boolean),
     resumePositionMs: Schema.Finite,
     playbackId: Schema.String,
     startedAt: Schema.Finite,
@@ -4782,6 +4836,228 @@ const movies_playlists_visibility = mutation({
   result: Schema.Null,
 });
 
+const movies_segments_canEdit = query({
+  name: "movies.segments.canEdit",
+  path: "movies/segments:canEdit",
+  args: Schema.Struct({ titleId: Schema.String.pipe(Schema.brand("Id<titles>")) }),
+  result: Schema.Boolean,
+});
+
+const movies_segments_edit = mutation({
+  name: "movies.segments.edit",
+  path: "movies/segments:edit",
+  args: Schema.Struct({
+    fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+    revision: Schema.Finite,
+    segments: Schema.Array(
+      Schema.Union([
+        Schema.Struct({
+          startMs: Schema.Finite,
+          endMs: Schema.Finite,
+          kind: Schema.Union([
+            Schema.Literal("intro"),
+            Schema.Literal("recap"),
+            Schema.Literal("preview"),
+            Schema.Literal("commercial"),
+          ]),
+        }),
+        Schema.Struct({
+          startMs: Schema.Finite,
+          endMs: Schema.Finite,
+          kind: Schema.Literal("credits"),
+          final: Schema.Boolean,
+        }),
+      ]),
+    ),
+    suppressed: Schema.Array(
+      Schema.Struct({
+        startMs: Schema.Finite,
+        endMs: Schema.Finite,
+        kind: Schema.Union([
+          Schema.Union([
+            Schema.Literal("intro"),
+            Schema.Literal("recap"),
+            Schema.Literal("preview"),
+            Schema.Literal("commercial"),
+          ]),
+          Schema.Literal("credits"),
+        ]),
+      }),
+    ),
+    seed: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Null,
+});
+
+const movies_segments_get = query({
+  name: "movies.segments.get",
+  path: "movies/segments:get",
+  args: Schema.Struct({ fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")) }),
+  result: Schema.Struct({
+    fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+    revision: Schema.Finite,
+    durationMs: Schema.Finite,
+    canEdit: Schema.Boolean,
+    segments: Schema.Array(
+      Schema.Union([
+        Schema.Struct({
+          startMs: Schema.Finite,
+          endMs: Schema.Finite,
+          confidence: Schema.Finite,
+          source: Schema.Union([
+            Schema.Literal("chapter"),
+            Schema.Literal("plex"),
+            Schema.Literal("jellyfin"),
+            Schema.Literal("audio"),
+            Schema.Literal("subtitle"),
+            Schema.Literal("visual"),
+            Schema.Literal("manual"),
+          ]),
+          kind: Schema.Literal("credits"),
+          final: Schema.Boolean,
+        }),
+        Schema.Struct({
+          startMs: Schema.Finite,
+          endMs: Schema.Finite,
+          confidence: Schema.Finite,
+          source: Schema.Union([
+            Schema.Literal("chapter"),
+            Schema.Literal("plex"),
+            Schema.Literal("jellyfin"),
+            Schema.Literal("audio"),
+            Schema.Literal("subtitle"),
+            Schema.Literal("visual"),
+            Schema.Literal("manual"),
+          ]),
+          kind: Schema.Union([
+            Schema.Literal("intro"),
+            Schema.Literal("recap"),
+            Schema.Literal("preview"),
+            Schema.Literal("commercial"),
+          ]),
+        }),
+      ]),
+    ),
+    suppressed: Schema.Array(
+      Schema.Struct({
+        startMs: Schema.Finite,
+        endMs: Schema.Finite,
+        kind: Schema.Union([
+          Schema.Union([
+            Schema.Literal("intro"),
+            Schema.Literal("recap"),
+            Schema.Literal("preview"),
+            Schema.Literal("commercial"),
+          ]),
+          Schema.Literal("credits"),
+        ]),
+      }),
+    ),
+    seed: Schema.Boolean,
+  }),
+});
+
+const movies_segments_season = query({
+  name: "movies.segments.season",
+  path: "movies/segments:season",
+  args: Schema.Struct({
+    titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+    seasonNumber: Schema.Finite,
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        episodeId: Schema.String.pipe(Schema.brand("Id<episodes>")),
+        episodeNumber: Schema.Finite,
+        name: Schema.String,
+        files: Schema.Array(
+          Schema.Struct({
+            fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+            revision: Schema.Finite,
+            durationMs: Schema.Finite,
+            canEdit: Schema.Boolean,
+            segments: Schema.Array(
+              Schema.Union([
+                Schema.Struct({
+                  startMs: Schema.Finite,
+                  endMs: Schema.Finite,
+                  confidence: Schema.Finite,
+                  source: Schema.Union([
+                    Schema.Literal("chapter"),
+                    Schema.Literal("plex"),
+                    Schema.Literal("jellyfin"),
+                    Schema.Literal("audio"),
+                    Schema.Literal("subtitle"),
+                    Schema.Literal("visual"),
+                    Schema.Literal("manual"),
+                  ]),
+                  kind: Schema.Literal("credits"),
+                  final: Schema.Boolean,
+                }),
+                Schema.Struct({
+                  startMs: Schema.Finite,
+                  endMs: Schema.Finite,
+                  confidence: Schema.Finite,
+                  source: Schema.Union([
+                    Schema.Literal("chapter"),
+                    Schema.Literal("plex"),
+                    Schema.Literal("jellyfin"),
+                    Schema.Literal("audio"),
+                    Schema.Literal("subtitle"),
+                    Schema.Literal("visual"),
+                    Schema.Literal("manual"),
+                  ]),
+                  kind: Schema.Union([
+                    Schema.Literal("intro"),
+                    Schema.Literal("recap"),
+                    Schema.Literal("preview"),
+                    Schema.Literal("commercial"),
+                  ]),
+                }),
+              ]),
+            ),
+            suppressed: Schema.Array(
+              Schema.Struct({
+                startMs: Schema.Finite,
+                endMs: Schema.Finite,
+                kind: Schema.Union([
+                  Schema.Union([
+                    Schema.Literal("intro"),
+                    Schema.Literal("recap"),
+                    Schema.Literal("preview"),
+                    Schema.Literal("commercial"),
+                  ]),
+                  Schema.Literal("credits"),
+                ]),
+              }),
+            ),
+            seed: Schema.Boolean,
+            versionName: Schema.Union([Schema.String, Schema.Null]),
+          }),
+        ),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
 const movies_titles_episode = query({
   name: "movies.titles.episode",
   path: "movies/titles:episode",
@@ -5142,7 +5418,50 @@ const movies_titles_get = query({
               title: Schema.Union([Schema.String, Schema.Null]),
             }),
           ),
+          unsafeChapters: Schema.optionalKey(Schema.Boolean),
         }),
+        segments: Schema.optionalKey(
+          Schema.Array(
+            Schema.Union([
+              Schema.Struct({
+                startMs: Schema.Finite,
+                endMs: Schema.Finite,
+                confidence: Schema.Finite,
+                source: Schema.Union([
+                  Schema.Literal("chapter"),
+                  Schema.Literal("plex"),
+                  Schema.Literal("jellyfin"),
+                  Schema.Literal("audio"),
+                  Schema.Literal("subtitle"),
+                  Schema.Literal("visual"),
+                  Schema.Literal("manual"),
+                ]),
+                kind: Schema.Literal("credits"),
+                final: Schema.Boolean,
+              }),
+              Schema.Struct({
+                startMs: Schema.Finite,
+                endMs: Schema.Finite,
+                confidence: Schema.Finite,
+                source: Schema.Union([
+                  Schema.Literal("chapter"),
+                  Schema.Literal("plex"),
+                  Schema.Literal("jellyfin"),
+                  Schema.Literal("audio"),
+                  Schema.Literal("subtitle"),
+                  Schema.Literal("visual"),
+                  Schema.Literal("manual"),
+                ]),
+                kind: Schema.Union([
+                  Schema.Literal("intro"),
+                  Schema.Literal("recap"),
+                  Schema.Literal("preview"),
+                  Schema.Literal("commercial"),
+                ]),
+              }),
+            ]),
+          ),
+        ),
         externalSubtitles: Schema.Array(
           Schema.Struct({
             fileName: Schema.String,
@@ -8290,6 +8609,16 @@ export const effectMethods = (method: EffectBuilder) => ({
       /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
       visibility: method.mutation(movies_playlists_visibility),
     },
+    segments: {
+      /** `movies.segments.canEdit` (query, movies:read): Check whether you can edit segments for a movie or show. */
+      canEdit: method.query(movies_segments_canEdit),
+      /** `movies.segments.edit` (mutation, movies:edit): Replace a file's manual segments and suppressed intervals at the revision from get or season. Set seed to match a manual intro across the season. */
+      edit: method.mutation(movies_segments_edit),
+      /** `movies.segments.get` (query, movies:read): Inspect one file's segments and revision, including suppressed intervals for editors. */
+      get: method.query(movies_segments_get),
+      /** `movies.segments.season` (query, movies:edit): Audit segments by episode and file in a season you may edit. */
+      season: method.query(movies_segments_season),
+    },
     titles: {
       /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
       episode: method.query(movies_titles_episode),
@@ -8913,6 +9242,16 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       update: method.mutation(movies_playlists_update),
       /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
       visibility: method.mutation(movies_playlists_visibility),
+    },
+    segments: {
+      /** `movies.segments.canEdit` (query, movies:read): Check whether you can edit segments for a movie or show. */
+      canEdit: method.query(movies_segments_canEdit),
+      /** `movies.segments.edit` (mutation, movies:edit): Replace a file's manual segments and suppressed intervals at the revision from get or season. Set seed to match a manual intro across the season. */
+      edit: method.mutation(movies_segments_edit),
+      /** `movies.segments.get` (query, movies:read): Inspect one file's segments and revision, including suppressed intervals for editors. */
+      get: method.query(movies_segments_get),
+      /** `movies.segments.season` (query, movies:edit): Audit segments by episode and file in a season you may edit. */
+      season: method.query(movies_segments_season),
     },
     titles: {
       /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */

@@ -1055,6 +1055,7 @@ export const make = Effect.gen(function* () {
       const probed = (file: StatResult) =>
         probeFile(absolute(file.relativePath)).pipe(
           Effect.provideService(MediaTools.Service, tools),
+          Effect.provideService(FileSystem.FileSystem, fs),
           Effect.asSome,
           Effect.catchTags({
             MediaToolFailed: (error) =>

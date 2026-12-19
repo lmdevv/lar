@@ -495,9 +495,12 @@ export default defineSchema({
    * made by their first change. A missing field is that setting's default. `core/settings.ts` is
    * its only writer.
    */
-  userSettings: defineTable({ userId: v.id("users"), ...userSettingFields }).index("by_user", [
-    "userId",
-  ]),
+  userSettings: defineTable({
+    userId: v.id("users"),
+    ...userSettingFields,
+    // Stored on some accounts. The settings API neither reads nor writes this flag.
+    skipCredits: v.optional(v.boolean()),
+  }).index("by_user", ["userId"]),
 
   /**
    * A person's own settings on one device: at most one row per device and person, deleted with

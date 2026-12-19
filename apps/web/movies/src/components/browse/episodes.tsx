@@ -16,6 +16,7 @@ import { artworkUrl } from "@/lib/artwork";
 import { facts, formatRuntime, plural, progressFraction, progressLabel } from "@/lib/format";
 import { creditLines, formatDate } from "@/lib/metadata";
 
+import { SeasonSegments } from "./season-segments";
 import { SelectMenu } from "./select-menu";
 import { LocalExtras } from "./local-extras";
 import { EpisodeMenu } from "./title-menu";
@@ -78,6 +79,7 @@ export function Episodes<Row extends EpisodeFacts>({
   rows,
   retry,
   summary,
+  actions,
   children,
 }: {
   readonly seasons: ReadonlyArray<Season>;
@@ -86,6 +88,7 @@ export function Episodes<Row extends EpisodeFacts>({
   readonly rows: ReadonlyArray<Row> | null;
   readonly retry: (() => void) | null;
   readonly summary?: string | undefined;
+  readonly actions?: ReactNode;
   readonly children: (episode: Row) => ReactNode;
 }) {
   const season = seasons.find((candidate) => candidate.seasonNumber === seasonNumber);
@@ -113,7 +116,10 @@ export function Episodes<Row extends EpisodeFacts>({
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           {seasons.length === 0 ? <span /> : picker}
-          {aside}
+          <div className="flex flex-wrap items-center gap-3">
+            {aside}
+            {actions}
+          </div>
         </div>
         <ol className="flex flex-col gap-2">
           {rows === null
@@ -172,6 +178,11 @@ export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
         rows={episodes.status === "loading" ? null : list}
         retry={retryOf(episodes)}
         summary={ofSeason && list.length > 0 ? `${watched} of ${list.length} watched` : undefined}
+        actions={
+          ofSeason && list.length > 0 ? (
+            <SeasonSegments titleId={show.id} seasonNumber={seasonNumber} />
+          ) : null
+        }
       >
         {(episode) => (
           <div className="flex items-center gap-2">

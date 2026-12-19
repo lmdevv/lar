@@ -33,6 +33,7 @@ import * as MusicArt from "../music/music-art.ts";
 import * as MusicRoutes from "../music/music-routes.ts";
 import * as MusicScanJob from "../music/music-scan-job.ts";
 import * as RadioRoutes from "../music/radio/routes.ts";
+import type * as RadioSource from "../music/radio/source.ts";
 import * as RadioUpstream from "../music/radio/upstream.ts";
 import * as TrackSources from "../music/track-sources.ts";
 import * as MusicTranscoder from "../music/transcoder.ts";
@@ -52,6 +53,7 @@ import * as CoreJobs from "./core-jobs.ts";
 import * as CoreMetadata from "./core-metadata.ts";
 import * as CoreRescans from "./core-rescans.ts";
 import * as CoreScan from "./core-scan.ts";
+import * as CoreSegments from "./core-segments.ts";
 import * as CoreSession from "./core-session.ts";
 import * as CoreStatus from "./core-status.ts";
 import * as CoreTickets from "./core-tickets.ts";
@@ -93,9 +95,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     AppEvents.layer,
     DeviceEvents.layer,
     MusicRoutes.layer,
-    RadioRoutes.layer.pipe(
-      Layer.provide(RadioUpstream.layer([config.mediaBaseUrl, ...Option.toArray(config.guestUrl)])),
-    ),
+    RadioRoutes.layer,
     McpRoute.layer({ coreUrl }),
     OAuthRoutes.layer,
   );
@@ -106,6 +106,7 @@ const jobs = (sealKey: Redacted.Redacted) =>
 
     const always = yield* Effect.all([
       CoreScan.handler,
+      CoreSegments.handler,
       CoreMetadata.handler,
       CoreMetadata.personHandler,
       CoreBackups.handler,
@@ -157,7 +158,10 @@ const noSharedSink: Layer.Layer<LibrarySink.Service> = Layer.succeed(
  * process's logging builds it. The core keeps no playback sessions (ADR 0011), so the server only
  * logs a playback's mode reports (`PlaybackReporter.layerLog`).
  */
-export const layer = (options: Options) =>
+export const layer = (
+  options: Options,
+  radio?: Layer.Layer<RadioSource.Service | RadioDirectory.Service>,
+) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const config = yield* MediaConfig.Service;
@@ -186,7 +190,11 @@ export const layer = (options: Options) =>
         Layer.provideMerge(
           Layer.mergeAll(
             MusicArt.layer,
-            RadioDirectory.layer,
+            radio ??
+              Layer.merge(
+                RadioDirectory.layer,
+                RadioUpstream.layer([config.mediaBaseUrl, ...Option.toArray(config.guestUrl)]),
+              ),
             TrackSources.layer,
             MusicTranscoder.layer,
             LrclibClient.layer,

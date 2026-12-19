@@ -1259,6 +1259,7 @@ export type Lar = { media: Media } & {
               | "movies.metadata"
               | "movies.person"
               | "movies.trickplay"
+              | "movies.segments"
               | "movies.import.jellyfin"
               | "movies.import.plex"
               | "music.lyrics"
@@ -1648,6 +1649,9 @@ export type Lar = { media: Media } & {
               backdrop: "none" | "shadow" | "box";
             };
             autoplay: boolean;
+            skipIntros: boolean;
+            skipRecaps: boolean;
+            skipCommercials: boolean;
             explicitFilter: boolean;
             crossfade: number;
             gapless: boolean;
@@ -1670,6 +1674,9 @@ export type Lar = { media: Media } & {
             backdrop: "none" | "shadow" | "box";
           };
           autoplay?: boolean;
+          skipIntros?: boolean;
+          skipRecaps?: boolean;
+          skipCommercials?: boolean;
           explicitFilter?: boolean;
           crossfade?: number;
           gapless?: boolean;
@@ -1687,6 +1694,9 @@ export type Lar = { media: Media } & {
               backdrop: "none" | "shadow" | "box";
             };
             autoplay: boolean;
+            skipIntros: boolean;
+            skipRecaps: boolean;
+            skipCommercials: boolean;
             explicitFilter: boolean;
             crossfade: number;
             gapless: boolean;
@@ -2753,7 +2763,39 @@ export type Lar = { media: Media } & {
                 hearingImpaired?: boolean;
               }>;
               chapters: Array<{ startMs: number; endMs: number; title: string | null }>;
+              unsafeChapters?: boolean;
             };
+            segments?: Array<
+              | {
+                  startMs: number;
+                  endMs: number;
+                  confidence: number;
+                  source:
+                    | "chapter"
+                    | "plex"
+                    | "jellyfin"
+                    | "audio"
+                    | "subtitle"
+                    | "visual"
+                    | "manual";
+                  kind: "credits";
+                  final: boolean;
+                }
+              | {
+                  startMs: number;
+                  endMs: number;
+                  confidence: number;
+                  source:
+                    | "chapter"
+                    | "plex"
+                    | "jellyfin"
+                    | "audio"
+                    | "subtitle"
+                    | "visual"
+                    | "manual";
+                  kind: "intro" | "recap" | "preview" | "commercial";
+                }
+            >;
             externalSubtitles: Array<{
               fileName: string;
               codec: string;
@@ -2775,6 +2817,7 @@ export type Lar = { media: Media } & {
               sheetCount: number;
             } | null;
           };
+          recentPrevious?: boolean;
           resumePositionMs: number;
           playbackId: string;
           startedAt: number;
@@ -3123,6 +3166,145 @@ export type Lar = { media: Media } & {
       /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
       visibility: Call<{ playlistId: Id<"videoPlaylists">; household: boolean }, null>;
     };
+    segments: {
+      /** `movies.segments.canEdit` (query, movies:read): Check whether you can edit segments for a movie or show. */
+      canEdit: Call<{ titleId: Id<"titles"> }, boolean>;
+      /** `movies.segments.edit` (mutation, movies:edit): Replace a file's manual segments and suppressed intervals at the revision from get or season. Set seed to match a manual intro across the season. */
+      edit: Call<
+        {
+          fileId: Id<"mediaFiles">;
+          revision: number;
+          segments: Array<
+            | { startMs: number; endMs: number; kind: "intro" | "recap" | "preview" | "commercial" }
+            | { startMs: number; endMs: number; kind: "credits"; final: boolean }
+          >;
+          suppressed: Array<{
+            startMs: number;
+            endMs: number;
+            kind: "intro" | "recap" | "preview" | "commercial" | "credits";
+          }>;
+          seed?: boolean;
+        },
+        null
+      >;
+      /** `movies.segments.get` (query, movies:read): Inspect one file's segments and revision, including suppressed intervals for editors. */
+      get: Call<
+        { fileId: Id<"mediaFiles"> },
+        {
+          fileId: Id<"mediaFiles">;
+          revision: number;
+          durationMs: number;
+          canEdit: boolean;
+          segments: Array<
+            | {
+                startMs: number;
+                endMs: number;
+                confidence: number;
+                source:
+                  | "chapter"
+                  | "plex"
+                  | "jellyfin"
+                  | "audio"
+                  | "subtitle"
+                  | "visual"
+                  | "manual";
+                kind: "credits";
+                final: boolean;
+              }
+            | {
+                startMs: number;
+                endMs: number;
+                confidence: number;
+                source:
+                  | "chapter"
+                  | "plex"
+                  | "jellyfin"
+                  | "audio"
+                  | "subtitle"
+                  | "visual"
+                  | "manual";
+                kind: "intro" | "recap" | "preview" | "commercial";
+              }
+          >;
+          suppressed: Array<{
+            startMs: number;
+            endMs: number;
+            kind: "intro" | "recap" | "preview" | "commercial" | "credits";
+          }>;
+          seed: boolean;
+        }
+      >;
+      /** `movies.segments.season` (query, movies:edit): Audit segments by episode and file in a season you may edit. */
+      season: Call<
+        {
+          titleId: Id<"titles">;
+          seasonNumber: number;
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            episodeId: Id<"episodes">;
+            episodeNumber: number;
+            name: string;
+            files: Array<{
+              fileId: Id<"mediaFiles">;
+              revision: number;
+              durationMs: number;
+              canEdit: boolean;
+              segments: Array<
+                | {
+                    startMs: number;
+                    endMs: number;
+                    confidence: number;
+                    source:
+                      | "chapter"
+                      | "plex"
+                      | "jellyfin"
+                      | "audio"
+                      | "subtitle"
+                      | "visual"
+                      | "manual";
+                    kind: "credits";
+                    final: boolean;
+                  }
+                | {
+                    startMs: number;
+                    endMs: number;
+                    confidence: number;
+                    source:
+                      | "chapter"
+                      | "plex"
+                      | "jellyfin"
+                      | "audio"
+                      | "subtitle"
+                      | "visual"
+                      | "manual";
+                    kind: "intro" | "recap" | "preview" | "commercial";
+                  }
+              >;
+              suppressed: Array<{
+                startMs: number;
+                endMs: number;
+                kind: "intro" | "recap" | "preview" | "commercial" | "credits";
+              }>;
+              seed: boolean;
+              versionName: string | null;
+            }>;
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+    };
     titles: {
       /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
       episode: Call<
@@ -3353,7 +3535,39 @@ export type Lar = { media: Media } & {
                 hearingImpaired?: boolean;
               }>;
               chapters: Array<{ startMs: number; endMs: number; title: string | null }>;
+              unsafeChapters?: boolean;
             };
+            segments?: Array<
+              | {
+                  startMs: number;
+                  endMs: number;
+                  confidence: number;
+                  source:
+                    | "chapter"
+                    | "plex"
+                    | "jellyfin"
+                    | "audio"
+                    | "subtitle"
+                    | "visual"
+                    | "manual";
+                  kind: "credits";
+                  final: boolean;
+                }
+              | {
+                  startMs: number;
+                  endMs: number;
+                  confidence: number;
+                  source:
+                    | "chapter"
+                    | "plex"
+                    | "jellyfin"
+                    | "audio"
+                    | "subtitle"
+                    | "visual"
+                    | "manual";
+                  kind: "intro" | "recap" | "preview" | "commercial";
+                }
+            >;
             externalSubtitles: Array<{
               fileName: string;
               codec: string;

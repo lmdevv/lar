@@ -30,6 +30,29 @@ export type NextEpisodeActions =
       readonly onClose: () => void;
     };
 
+/** A movie or last episode keeps playing until the viewer leaves. */
+export function CreditsActions({
+  onClose,
+  onWatchCredits,
+}: {
+  readonly onClose: () => void;
+  readonly onWatchCredits: () => void;
+}) {
+  return (
+    <section
+      aria-label="Credits"
+      className="on-media absolute right-4 bottom-4 flex items-center gap-2 rounded-card bg-dark-surface-raised/95 p-2 font-sans shadow-overlay md:right-10 md:bottom-10 short:right-4 short:bottom-4"
+    >
+      <Button variant="secondary" size="md" onClick={onWatchCredits}>
+        Watch credits
+      </Button>
+      <Button variant="inverse" size="md" onClick={onClose}>
+        Close
+      </Button>
+    </section>
+  );
+}
+
 /** The parts of the next episode the card shows. */
 export type NextEpisode = Pick<
   Episode,

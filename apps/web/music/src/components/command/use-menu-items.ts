@@ -48,7 +48,8 @@ export const useMenuItems = (query: string, onClose: () => void): MenuItems => {
   const role = me?.role ?? "guest";
 
   const results = useHeld(search);
-  const hasTrack = player.track !== null;
+  const live = player.radio !== null;
+  const hasTrack = !live && player.track !== null;
 
   const actions = useMemo((): ReadonlyArray<Item> => {
     const go = (destination: Destination) => () => {
@@ -142,12 +143,13 @@ export const useMenuItems = (query: string, onClose: () => void): MenuItems => {
       run: go(screen.destination),
     }));
 
-    return [...quick, ...screens];
+    return [...(live ? quick.filter((item) => item.id !== "devices") : quick), ...screens];
   }, [
     role,
     navigate,
     onClose,
     hasTrack,
+    live,
     playTracks,
     music,
     openPlayOn,

@@ -39,6 +39,30 @@ const input = (overrides: Partial<NextInput>): NextInput => ({
 const credits = creditsStartMs(DURATION_MS);
 
 describe("sessionNext", () => {
+  it("waits through the scene before queuing and advancing together", () => {
+    const first = {
+      kind: "credits",
+      source: "chapter",
+      confidence: 0.95,
+      startMs: 530_000,
+      endMs: 580_000,
+      final: false,
+    } as const;
+
+    const last = { ...first, startMs: 585_000, endMs: DURATION_MS, final: true };
+    const segments = [first, last];
+    expect(sessionNext(input({ segments, clock: at(582_000) }))).toEqual({
+      countdown: null,
+      step: null,
+    });
+    expect(sessionNext(input({ segments, clock: at(last.startMs) })).step).toBe("queue");
+    expect(
+      sessionNext(
+        input({ segments, clock: at(last.startMs + 10_000), headKey: NEXT, queued: true }),
+      ).step,
+    ).toBe("next");
+  });
+
   it("does nothing before the credits", () => {
     fc.assert(
       fc.property(fc.integer({ min: 0, max: credits - 1 }), fc.boolean(), (position, hosting) => {

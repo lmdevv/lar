@@ -32,10 +32,23 @@ export interface MediaService {
 export const startMediaService = async (
   stack: StackEnv,
   libraryRoot: string,
-): Promise<MediaService> => {
-  execFileSync(process.execPath, [`${mediaDir}/scripts/build.ts`], { stdio: "pipe" });
+): Promise<MediaService> => startService(stack, libraryRoot, "main");
 
-  const child = spawn(process.execPath, [`${mediaDir}/dist/main.js`], {
+/** The same server with a local Radio Browser catalog and generated ICY audio. */
+export const startRadioService = async (
+  stack: StackEnv,
+  libraryRoot: string,
+): Promise<MediaService> => startService(stack, libraryRoot, "radio-fixture");
+
+const startService = async (
+  stack: StackEnv,
+  libraryRoot: string,
+  entry: "main" | "radio-fixture",
+): Promise<MediaService> => {
+  const flags = entry === "main" ? [] : ["--radio-fixture"];
+  execFileSync(process.execPath, [`${mediaDir}/scripts/build.ts`, ...flags], { stdio: "pipe" });
+
+  const child = spawn(process.execPath, [`${mediaDir}/dist/${entry}.js`], {
     env: {
       PATH: process.env["PATH"] ?? "",
       ...stack.mediaEnv,

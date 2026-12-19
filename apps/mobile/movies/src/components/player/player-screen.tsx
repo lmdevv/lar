@@ -1,4 +1,6 @@
-import { SubtitleSearch } from "@/components/subtitle-search";
+import { SegmentSkips, skipOffer } from "@lar-media/contracts/segment-skips";
+import { useSegmentJump } from "@lar-media/sdk/react/segment-jump";
+import { segmentLabel, visibleCreditsAt, visibleSegment } from "@lar-media/contracts/segments";
 import { Playback } from "@lar-media/sdk/effect";
 import { useFirstRows } from "@lar-media/mobile-core/pages";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
@@ -17,6 +19,8 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { useDownloadSession } from "@/components/downloads/use-download-session";
+import { SubtitleSearch } from "@/components/subtitle-search";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
@@ -63,7 +67,7 @@ import { usePreferences } from "@/session/preferences";
 import { NextEpisodeCard } from "./next-episode-card";
 import { PlaySource, PlayerController, PlayerPhase } from "./playback-controller";
 import type { PlayerSnapshot } from "./playback-controller";
-import { PlayerControls, TransportSpinner } from "./player-controls";
+import { PlayerControls, SegmentButton, TransportSpinner } from "./player-controls";
 import type { MoreItem } from "./player-controls";
 import {
   AudioSubtitlesPanel,
@@ -98,6 +102,13 @@ type Panel =
   | "chapters"
   | "session"
   | "sleep";
+
+interface WatchControls {
+  readonly locked: boolean;
+  readonly setLocked: (locked: boolean) => void;
+  readonly continued: boolean;
+  readonly onContinue: (episodeId: EpisodeId | null) => void;
+}
 
 interface Attempt {
   readonly key: number;
@@ -179,7 +190,8 @@ type Restart =
       readonly play: boolean;
     };
 
-interface PlayerSessionProps {
+interface PlayerSessionProps extends WatchControls {
+  readonly skips: SegmentSkips;
   readonly params: WatchParams;
   readonly attempt: Attempt;
   readonly onRestart: (restart: Restart) => void;
@@ -224,6 +236,11 @@ function ScreenAwake() {
 
 function PlayerSession({
   params,
+  locked,
+  setLocked,
+  continued,
+  onContinue,
+  skips,
   attempt,
   onRestart,
   choices,
@@ -338,6 +355,13 @@ function PlayerSession({
   }, [controller]);
 
   const online = usePlayStart(allowed ? args : null);
+  const playStart = online.status === "started" ? online.play.start : null;
+
+  const segments = useMemo(
+    () => playStart?.file.segments?.filter(visibleSegment) ?? [],
+    [playStart],
+  );
+
   const offline = useDownloadSession(download, controller?.port ?? null);
 
   let startStep: PlaybackStep | null = null;
@@ -495,7 +519,6 @@ function PlayerSession({
   const [touches, setTouches] = useState<Touches>({ touch: 0, hiddenAfter: null });
   const { touch } = touches;
   const visible = touches.hiddenAfter !== touch;
-  const [locked, setLocked] = useState(false);
   const [unlockHint, setUnlockHint] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [creditsDismissed, setCreditsDismissed] = useState(false);
@@ -578,7 +601,7 @@ function PlayerSession({
 
   const nextEpisode = usePlatformQuery(
     platform.movies.titles.nextEpisode,
-    ...(episode === null || itemId !== undefined
+    ...(episode === null || (itemId !== undefined && !preferences.skipIntros)
       ? (["skip"] as const)
       : ([{ episodeId: asEpisodeId(episode.id) }] as const)),
   );
@@ -593,9 +616,16 @@ function PlayerSession({
         ? (following.rows[0] ?? null)
         : null;
 
+  const nextPending =
+    itemId === undefined
+      ? episode !== null && localSeason === null && nextEpisode.status === "loading"
+      : following.status === "loading" ||
+        (following.status === "ready" && next === null && following.next.kind === "loading");
+
   const follow = useSessionFollow(together, {
     player: allowed && playing && inSession ? (controller?.port ?? null) : null,
     durationMs: durationSeconds > 0 ? durationSeconds * 1000 : null,
+    segments,
     nextEpisode: serverNext,
     carriedRef,
   });
@@ -605,7 +635,7 @@ function PlayerSession({
   const [closedCard, setClosedCard] = useState<string | null>(null);
 
   const shownCard =
-    sessionCard !== null && sessionCard.episode.id !== closedCard ? sessionCard : null;
+    !locked && sessionCard !== null && sessionCard.episode.id !== closedCard ? sessionCard : null;
 
   const credits =
     playing &&
@@ -614,6 +644,7 @@ function PlayerSession({
       durationSeconds,
       playing: media.playing,
       ended: media.ended,
+      segments,
     });
 
   const sleepKey = `${params.titleId}:${params.episodeId ?? ""}`;
@@ -653,15 +684,36 @@ function PlayerSession({
     if (inSession) cancelSleepTimer();
   }, [inSession, cancelSleepTimer]);
 
-  const showNext =
-    credits &&
-    next !== null &&
+  const jump = useSegmentJump(
+    skips,
+    controller === null
+      ? null
+      : {
+          positionMs: () => controller.port.positionMs(),
+          durationMs: durationSeconds * 1000,
+          playing: media.playing,
+          ended: media.ended,
+          solo: !inSession,
+          seek: (positionMs) =>
+            inSession ? follow.move({ kind: "seek", positionMs }) : controller.seek(positionMs),
+          play: () => void controller.port.play(),
+        },
+  );
+
+  const positionMs = media.positionSeconds * 1000;
+  const onCredits = playing && media.playing && visibleCreditsAt(segments, positionMs);
+
+  const creditsAllowed =
+    !jump.canUndo &&
     !creditsDismissed &&
     panel === null &&
-    !locked &&
     !inSession &&
     !asking &&
     !sleepHoldsAutoplay(sleepTimer.timer, sleepKey);
+
+  const nextReady = creditsAllowed && (credits || onCredits) && next !== null;
+  const showNext = !locked && nextReady;
+  const showClose = !locked && creditsAllowed && onCredits && next === null && !nextPending;
 
   const [countdown, setCountdown] = useState<{
     readonly start: number;
@@ -669,7 +721,7 @@ function PlayerSession({
   } | null>(null);
 
   const autoplay = preferences.autoplayNext;
-  const counting = showNext && autoplay;
+  const counting = nextReady && credits && autoplay;
 
   useEffect(() => {
     if (!counting) return undefined;
@@ -709,15 +761,17 @@ function PlayerSession({
           ? undefined
           : readyDownloadOf(downloads.store, titleId, episodeId);
 
+      onContinue(episodeId === episodeNext?.id ? episodeId : null);
       router.setParams(episodeParams(episodeId, kept?.id));
     },
-    [inSession, sessionPlayNow, titleId, download, downloads],
+    [inSession, sessionPlayNow, titleId, download, downloads, episodeNext?.id, onContinue],
   );
 
   const advance = useCallback(() => {
     if (next === null) return;
 
     if ("itemId" in next) {
+      onContinue(next.video.episodeId === episodeNext?.id ? next.video.episodeId : null);
       router.setParams({
         titleId: next.video.titleId,
         episodeId: next.video.episodeId ?? undefined,
@@ -728,7 +782,7 @@ function PlayerSession({
         download: undefined,
       });
     } else playEpisode(next.id);
-  }, [next, playEpisode]);
+  }, [next, playEpisode, episodeNext?.id, onContinue]);
 
   const playNext = next === null ? null : advance;
 
@@ -753,7 +807,7 @@ function PlayerSession({
   // Only the countdown's end is autoplay's jump; the card's Play Next is the viewer's own touch.
   useEffect(() => {
     if (
-      showNext &&
+      counting &&
       countdownStart !== null &&
       countdownMs <= 0 &&
       endedCountdown.current !== countdownStart
@@ -762,7 +816,7 @@ function PlayerSession({
 
       if (countdownEnded()) advance();
     }
-  }, [showNext, countdownStart, countdownMs, advance, countdownEnded]);
+  }, [counting, countdownStart, countdownMs, advance, countdownEnded]);
 
   const tileAt = useCallback(
     (seconds: number): ScrubTile | null =>
@@ -844,10 +898,11 @@ function PlayerSession({
     // Until the stream shows its first frame there is nothing to move.
     if (!playing) return;
 
-    const positionMs = Math.min(Math.max(0, seconds), durationSeconds) * 1000;
+    jump.clear();
+    const targetMs = Math.min(Math.max(0, seconds), durationSeconds) * 1000;
 
-    if (inSession) follow.move({ kind: "seek", positionMs });
-    else controller?.seek(positionMs);
+    if (inSession) follow.move({ kind: "seek", positionMs: targetMs });
+    else controller?.seek(targetMs);
   };
 
   const stillOf = (item: PlayerEpisode): string | undefined => {
@@ -873,8 +928,42 @@ function PlayerSession({
     seekTo(seconds);
   };
 
-  // The screen lock or a next-episode card takes the controls' place.
-  const covered = locked || showNext || shownCard !== null;
+  // Locking hides touch targets without interrupting automatic playback.
+  const cardVisible = showNext || showClose || shownCard !== null;
+  const covered = locked || cardVisible;
+
+  const canSkip =
+    playing &&
+    !cardVisible &&
+    !holding &&
+    !asking &&
+    !sleepPauses &&
+    !together.starting &&
+    together.stopped === null &&
+    sessionMode !== "loading" &&
+    (!inSession || together.mayControl);
+
+  const offer = skipOffer(segments, positionMs, canSkip && !loading && !media.ended);
+
+  useEffect(() => {
+    if (playing) skips.observe(segments, positionMs);
+  }, [playing, skips, segments, positionMs]);
+
+  useEffect(() => {
+    if (!playing || !offer || jump.canUndo || !media.playing) return;
+
+    if (
+      skips.allowsAutomatic(offer, preferences, {
+        solo: sessionMode === "solo",
+        continued,
+        episodeNumber: episode?.episodeNumber,
+        recent: playStart?.recentPrevious === true,
+      })
+    )
+      jump.skip(offer);
+  });
+
+  const showUndo = !locked && canSkip && !inSession && jump.canUndo;
 
   if (!allowed) {
     return (
@@ -919,7 +1008,7 @@ function PlayerSession({
           preview={panel === "appearance"}
           positionSeconds={media.positionSeconds}
           delayMs={snapshot.subtitleDelayMs}
-          raised={locked ? unlockHint : visible || loading}
+          raised={locked ? unlockHint : visible || loading || showUndo || offer !== undefined}
         />
 
         <Pressable
@@ -960,6 +1049,7 @@ function PlayerSession({
               transport={transport}
               positionSeconds={media.positionSeconds}
               durationSeconds={durationSeconds}
+              segments={segments}
               rateLabel={`${speedLabel(snapshot.rate)} Speed`}
               brightness={brightness}
               volume={volume}
@@ -1006,7 +1096,27 @@ function PlayerSession({
             />
           </Animated.View>
         ) : null}
+        {showUndo ? (
+          <SegmentButton raised={visible || loading} label="Undo" onPress={jump.undo} />
+        ) : locked || offer === undefined ? null : (
+          <SegmentButton
+            raised={visible}
+            label={segmentLabel(offer)}
+            onPress={() => jump.skip(offer)}
+          />
+        )}
       </View>
+
+      {showClose ? (
+        <Animated.View
+          entering={FadeIn}
+          exiting={FadeOut}
+          className="absolute right-6 bottom-6 flex-row gap-2 rounded-card bg-dark-surface-raised/94 p-2"
+        >
+          <Button label="Watch Credits" variant="glass" onPress={() => setCreditsDismissed(true)} />
+          <Button label="Close" onPress={close} />
+        </Animated.View>
+      ) : null}
 
       {showNext ? (
         <NextEpisodeCard
@@ -1015,7 +1125,7 @@ function PlayerSession({
           next={"itemId" in next ? next.video : next}
           stillUrl={"itemId" in next ? undefined : stillOf(next)}
           countdownMs={countdownMs}
-          {...(autoplay
+          {...(counting
             ? {}
             : { headline: "itemId" in next ? "Up Next in Playlist" : "Next Episode" })}
           onWatchCredits={() => setCreditsDismissed(true)}
@@ -1450,14 +1560,19 @@ function MobileDataPanel({
  */
 export function PlayerScreen({
   params,
+  locked,
+  setLocked,
+  continued,
+  onContinue,
   sleepTimer,
   stillWatching,
-}: {
+}: WatchControls & {
   readonly params: WatchParams;
   readonly sleepTimer: SleepTimerControl;
   readonly stillWatching: StillWatchingControl;
 }) {
   const preferences = usePreferences();
+  const [skips] = useState(() => new SegmentSkips());
   const data = useMobileDataGate(params.download === undefined);
 
   const [choices, setChoices] = useState<StartChoices>({
@@ -1504,6 +1619,11 @@ export function PlayerScreen({
     <SafeAreaProvider>
       <PlayerSession
         key={attempt.key}
+        skips={skips}
+        locked={locked}
+        setLocked={setLocked}
+        continued={continued}
+        onContinue={onContinue}
         params={params}
         attempt={attempt}
         onRestart={restart}

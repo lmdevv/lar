@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { asOwnClient, createPerson, openPlatform, signIn } from "./people";
 import type { Person } from "./people";
@@ -37,6 +37,38 @@ test("a person sets the name they go by, sees it greet them, and clears it", asy
 
   await page.goto("/home");
   await expect(page.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
+});
+
+const enableSkip = async (toggle: Locator) => {
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+};
+
+test("automatic skips are opt-in and each choice saves independently", async ({ page }) => {
+  if (stack === null) return;
+
+  const person = await createPerson(stack, "aiko");
+
+  await signedInHome(page, person);
+  await page.goto("/settings");
+
+  const intros = page.getByRole("switch", { name: "Skip intros" });
+  const recaps = page.getByRole("switch", { name: "Skip recaps" });
+  const credits = page.getByRole("switch", { name: "Skip credits" });
+  const commercials = page.getByRole("switch", { name: "Skip commercials" });
+
+  await enableSkip(intros);
+  await enableSkip(recaps);
+  await expect(credits).toHaveCount(0);
+  await enableSkip(commercials);
+  await recaps.click();
+  await expect(recaps).not.toBeChecked();
+  await page.reload();
+
+  await expect(intros).toBeChecked();
+  await expect(recaps).toHaveAttribute("aria-checked", "false");
+  await expect(commercials).toBeChecked();
 });
 
 test("a person sees their own devices and signs another browser out", async ({ page, browser }) => {

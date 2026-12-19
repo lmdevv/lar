@@ -4,11 +4,12 @@ import { useFirstRows } from "@lar-media/ui/lib/pages";
 import type { PlayerScreenProps } from "@/components/player/player-screen";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Schema } from "effect";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
 import { PlayerScreen } from "@/components/player/player-screen";
 import { useSleepTimer } from "@/components/player/use-sleep-timer";
 import { useStillWatching } from "@/components/player/use-still-watching";
+import type { EpisodeId as EpisodeKey } from "@/lib/catalog";
 import { asTitleId } from "@/lib/catalog";
 
 const EpisodeId = Schema.NonEmptyString.pipe(Schema.brand("Id<episodes>"));
@@ -44,6 +45,15 @@ function WatchPage() {
   const { titleId } = Route.useParams();
   const search = Route.useSearch();
   const sleepTimer = useSleepTimer();
+  const [continuation, setContinuation] = useState<EpisodeKey | null>(null);
+  const [playing, setPlaying] = useState(search.episodeId);
+
+  if (playing !== search.episodeId) {
+    setPlaying(search.episodeId);
+
+    if (continuation !== search.episodeId) setContinuation(null);
+  }
+
   const navigate = useNavigate();
 
   const toTitle = useCallback(() => {
@@ -57,6 +67,8 @@ function WatchPage() {
     episodeId: search.episodeId,
     version: search.version,
     start: search.start,
+    continuing: continuation === search.episodeId,
+    onContinueTo: setContinuation,
     sleepTimer,
     stillWatching,
   };
@@ -87,5 +99,11 @@ function PlaylistPlayer({
 
   const next = following.status === "ready" ? following.rows[0] : undefined;
 
-  return <PlayerScreen {...props} playlistNext={next ?? null} />;
+  const pending =
+    following.status === "loading" ||
+    (following.status === "ready" &&
+      next === undefined &&
+      (following.next.kind === "loading" || following.next.kind === "more"));
+
+  return <PlayerScreen {...props} playlistNext={pending ? "loading" : (next ?? null)} />;
 }

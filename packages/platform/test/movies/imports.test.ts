@@ -13,10 +13,20 @@ import { member } from "../devices";
 import type { Member } from "../devices";
 import { makeTree } from "../core/libraries/files";
 import { seedLibrary, show } from "../probe";
+import { runServer } from "../service";
 import { refusal } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
-import { claimJob, finishJob, moviesLibrary, upsert, upsertAll } from "./catalog";
-import type { Lease } from "./catalog";
+import {
+  answer as leaseAnswer,
+  cancelQueued,
+  type Lease,
+  claimJob,
+  claimNext,
+  finishJob,
+  moviesLibrary,
+  upsert,
+  upsertAll,
+} from "./catalog";
 import {
   advance,
   ensureLibrary,
@@ -29,7 +39,7 @@ import {
 } from "./importing";
 import type { Checkpoint } from "./importing";
 import { movieFile, scannedTitle } from "./scanned";
-import { fileIn, shelfOf, titleIn } from "./shelf";
+import { fileIn, scanInto, shelfOf, titleIn } from "./shelf";
 import type { Shelf } from "./shelf";
 
 const stack = coreStackFromEnvFile();
@@ -252,6 +262,149 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
         runFunction(stack, internal.core.jobs.admin.cancel, { jobId }, Schema.Unknown),
       ),
     );
+  });
+
+  it("import skip markers only for the same scan", async () => {
+    if (stack === undefined) return;
+    const { owner } = shelf;
+
+    const scanned = await scanInto(stack, owner, label("Cuts"), (root) => [
+      movieFile(join(root, "Cut.mkv"), 5, 7, undefined, true),
+    ]);
+
+    await finishJob(stack, scanned.lease);
+    const [file] = scanned.files;
+
+    if (file === undefined) throw new Error("Missing scanned file");
+    const { fileId, titleId, path } = file;
+    const started = await startImport(stack, owner, { serverId: label("markers") });
+    const lease = await claimJob(stack, "movies.import.jellyfin", started.jobId);
+    const at: Checkpoint = { ...LIBRARIES, phase: "scanning" };
+
+    held(await advance(stack, lease, LIBRARIES, at));
+
+    const marker = {
+      source: "jellyfin" as const,
+      kind: "intro" as const,
+      startMs: 1_000,
+      endMs: 11_000,
+      confidence: 0.95,
+    };
+
+    const credit = {
+      ...marker,
+      kind: "credits",
+      final: true,
+      startMs: 30_000,
+      endMs: 60_000,
+    } as const;
+
+    const checkCredits = async (segments: Array<typeof protection>) => {
+      const job = await claimNext(stack, "movies.segments");
+
+      const saved = await runServer(
+        stack,
+        api.movies.segmentJobs.recordSegments,
+        { lease: job, segments, peers: [] },
+        leaseAnswer(Schema.String),
+      );
+
+      expect(held(saved)).toBe("saved");
+      await finishJob(stack, job);
+    };
+
+    const protection = {
+      ...credit,
+      source: "subtitle",
+      confidence: 0.8,
+      final: false,
+      endMs: 45_000,
+    } as const;
+
+    const write = async (cursor: number, mtimeMs: number) =>
+      held(
+        await runServer(
+          stack,
+          api.movies.imports.writeSegments,
+          {
+            lease,
+            at: { ...at, cursor },
+            items: [
+              {
+                fileId,
+                path,
+                sizeBytes: 5,
+                mtimeMs,
+                durationMs: 60_000,
+                segments: cursor === 2 ? [marker, credit] : [marker],
+              },
+            ],
+          },
+          leaseAnswer(
+            Schema.Struct({ done: Schema.Int, at: Schema.Struct({ afterFileId: Schema.String }) }),
+          ),
+        ),
+      );
+
+    const read = async () =>
+      (await owner.signedIn.client.mutation(api.movies.play.start, { titleId })).file.segments;
+
+    expect(await write(0, 6)).toEqual({ done: 1, at: { afterFileId: fileId } });
+    expect(await read()).toEqual([]);
+    expect(await write(0, 7)).toEqual({ done: 0, at: { afterFileId: fileId } });
+    expect(await read()).toEqual([]);
+    await cancelQueued(stack, "movies.segments");
+    expect(await write(1, 7)).toEqual({ done: 1, at: { afterFileId: fileId } });
+    expect(await read()).toEqual([marker]);
+
+    const client = owner.signedIn.client;
+    const { get, edit } = api.movies.segments;
+    const { kind, startMs, endMs } = marker;
+    const interval = { kind, startMs, endMs };
+
+    const correct = async (
+      segments: Array<typeof interval>,
+      suppressed: Array<typeof interval>,
+    ) => {
+      const { revision } = await client.query(get, { fileId });
+
+      await client.mutation(edit, { fileId, revision, segments, suppressed });
+
+      return read();
+    };
+
+    expect(await correct([], [interval])).toEqual([]);
+    expect(await correct([], [])).toEqual([marker]);
+    expect(await correct([{ ...interval, startMs: 0 }], [])).toMatchObject([
+      { source: "manual", startMs: 0 },
+    ]);
+    expect(await correct([], [])).toEqual([marker]);
+
+    // Finish the scan before the credit import arrives.
+    await cancelQueued(stack, "movies.segments");
+    await correct([{ ...interval, startMs: 0 }], []);
+    await checkCredits([]);
+    expect(await write(2, 7)).toEqual({ done: 1, at: { afterFileId: fileId } });
+    expect(await read()).toMatchObject([
+      { source: "manual" },
+      { kind: "credits", confidence: 0.8 },
+    ]);
+    await checkCredits([protection]);
+    expect(await read()).toMatchObject([{ source: "manual" }, protection]);
+
+    const revision = (await client.query(get, { fileId })).revision;
+    await client.mutation(edit, {
+      fileId,
+      revision,
+      segments: [],
+      suppressed: [{ kind: "credits", startMs: credit.startMs, endMs: credit.endMs }],
+    });
+    await checkCredits([]);
+    expect(await read()).toEqual([marker]);
+    expect(await correct([], [])).toMatchObject([marker, { kind: "credits", confidence: 0.8 }]);
+    await checkCredits([protection]);
+    expect(await read()).toEqual([marker, protection]);
+    await finishJob(stack, lease);
   });
 
   it("write each mapped user's progress, history, and list, keep newer progress, and resume from the checkpoint", async () => {

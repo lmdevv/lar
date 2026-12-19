@@ -1,11 +1,13 @@
 import { createServer } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 
+import { MediaFileId } from "@lar-media/contracts/ids";
+import { Bytes, EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 import type { MigrationCredentials } from "@lar-media/contracts/models/migration";
 import { assert, layer } from "@effect/vitest";
 import { Effect, Layer, Predicate, Redacted, Schema, type Scope } from "effect";
 
-import type { SourceError, SourceSession } from "./source-plugin.ts";
+import type { SegmentTarget, SourceError, SourceSession } from "./source-plugin.ts";
 import {
   failureReasonOf,
   SourceAuthFailed,
@@ -67,6 +69,18 @@ const refusal = (source: "jellyfin" | "plex", url: string, credentials: Migratio
   reason(Effect.scoped(openSource(source, { url, credentials })));
 
 const { ids } = jellyfinRecording;
+
+const target = (itemId: string): SegmentTarget => ({
+  itemId,
+  sourcePath: `/source/${itemId}.mkv`,
+  file: {
+    fileId: MediaFileId.make(itemId),
+    path: `/local/${itemId}.mkv`,
+    durationMs: Milliseconds.make(120_000),
+    mtimeMs: EpochMillis.make(1),
+    sizeBytes: Bytes.make(1),
+  },
+});
 
 const decodeObject = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json));
 
@@ -153,6 +167,61 @@ const refusedKey = (server: RecordedServer) =>
 layer(Layer.empty, { excludeTestServices: true })(
   "Jellyfin plugin (recorded from Jellyfin 12.2)",
   (it) => {
+    it.effect("converts Jellyfin ticks and leaves malformed or unavailable markers out", () =>
+      withServer(
+        () =>
+          startRecordedServer(
+            {
+              ...jellyfinRecording.recordings,
+              "apikey|GET /MediaSegments/abc": {
+                status: 200,
+                body: {
+                  Items: [
+                    { ItemId: "abc", Type: "Intro", StartTicks: 0, EndTicks: 300_000_000 },
+                    { Type: "Outro", StartTicks: 900_000_000, EndTicks: 1_200_000_000 },
+                    { Type: "Recap", StartTicks: "bad", EndTicks: 800_000_000 },
+                    { Type: "Unknown", StartTicks: 400_000_000, EndTicks: 800_000_000 },
+                    {
+                      ItemId: "def",
+                      Type: "Preview",
+                      StartTicks: 400_000_000,
+                      EndTicks: 800_000_000,
+                    },
+                  ],
+                },
+              },
+            },
+            jellyfinIdentity,
+          ),
+        (server) =>
+          Effect.gen(function* () {
+            const session = yield* openSource("jellyfin", {
+              url: server.url,
+              credentials: token(FIXTURE_API_KEY),
+            });
+
+            assert.strictEqual(
+              (yield* session.items).find((item) => item.itemId === ids["bigBuck"])?.durationMs,
+              12_000,
+            );
+            const markers = yield* session.segments([target("abc"), target("missing")]);
+
+            assert.deepStrictEqual(markers.get("abc"), [
+              { source: "jellyfin", confidence: 0.95, kind: "intro", startMs: 0, endMs: 30_000 },
+              {
+                source: "jellyfin",
+                confidence: 0.95,
+                kind: "credits",
+                startMs: 90_000,
+                endMs: 120_000,
+                final: true,
+              },
+            ]);
+            assert.deepStrictEqual(markers.get("missing"), []);
+          }),
+      ),
+    );
+
     it.effect("reads users, libraries, items, watch state, collections, and locked fields", () =>
       withServer(startJellyfinFixture, (server) =>
         Effect.gen(function* () {
@@ -347,6 +416,99 @@ layer(Layer.empty, { excludeTestServices: true })(
 layer(Layer.empty, { excludeTestServices: true })(
   "Plex plugin (written from the Plex API documentation)",
   (it) => {
+    it.effect("reads Plex markers in a batch and protects the scene between credit blocks", () =>
+      withServer(
+        () =>
+          startPlexFixture({
+            "owner|GET /library/metadata/1,2,3,4?includemarkers=1": {
+              status: 200,
+              body: {
+                MediaContainer: {
+                  Metadata: [
+                    {
+                      ratingKey: "1",
+                      duration: 120_000,
+                      Media: [{ Part: [{ file: "/source/1.mkv" }] }],
+                      Marker: [
+                        { type: "recap", startTimeOffset: 0, endTimeOffset: 10_000 },
+                        { type: "commercial", startTimeOffset: 40_000, endTimeOffset: 50_000 },
+                        {
+                          type: "credits",
+                          startTimeOffset: 80_000,
+                          endTimeOffset: 90_000,
+                          final: 0,
+                        },
+                        {
+                          type: "credits",
+                          startTimeOffset: 100_000,
+                          endTimeOffset: 120_000,
+                          final: true,
+                        },
+                        { type: "intro", startTimeOffset: 5 },
+                      ],
+                    },
+                    ...["2", "3", "4"].map((ratingKey) => ({
+                      ratingKey,
+                      duration: ratingKey === "3" ? 150_000 : 120_000,
+                      Media: [
+                        {
+                          Part: [
+                            { file: ratingKey === "2" ? "/wrong.mkv" : `/source/${ratingKey}.mkv` },
+                          ],
+                        },
+                      ],
+                      Marker: [
+                        { type: "preview", startTimeOffset: 90_000, endTimeOffset: 110_000 },
+                      ],
+                    })),
+                  ],
+                },
+              },
+            },
+          }),
+        (server) =>
+          Effect.gen(function* () {
+            const session = yield* openSource("plex", {
+              url: server.url,
+              credentials: token(FIXTURE_PLEX_TOKEN),
+            });
+
+            const result = yield* session.segments(["1", "2", "3", "4"].map(target));
+
+            assert.deepStrictEqual(result.get("1"), [
+              { kind: "recap", startMs: 0, endMs: 10_000, source: "plex", confidence: 0.95 },
+              {
+                kind: "commercial",
+                startMs: 40_000,
+                endMs: 50_000,
+                source: "plex",
+                confidence: 0.95,
+              },
+              {
+                kind: "credits",
+                startMs: 80_000,
+                endMs: 90_000,
+                source: "plex",
+                confidence: 0.95,
+                final: false,
+              },
+              {
+                kind: "credits",
+                startMs: 100_000,
+                endMs: 120_000,
+                source: "plex",
+                confidence: 0.95,
+                final: true,
+              },
+            ]);
+            assert.isFalse(result.has("2"));
+            assert.isFalse(result.has("3"));
+            assert.strictEqual(result.get("4")?.[0]?.kind, "preview");
+            assert.strictEqual((yield* session.segments([target("5")])).size, 0);
+          }),
+      ),
+    );
+
     it.effect(
       "reads libraries, items, the owner's state, other accounts' plays, and collections",
       () =>

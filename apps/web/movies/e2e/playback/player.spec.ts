@@ -1516,7 +1516,9 @@ test("a file gone from disk says so instead of playing", async () => {
   await capture(page, "07-09-file-missing");
 });
 
-test("a phone plays in its own layout, with brightness and volume sliders", async ({ browser }) => {
+test("a phone keeps the scrubber and leaves brightness and volume to the device", async ({
+  browser,
+}) => {
   if (stack === null) return;
 
   const handset = await signedInPage(browser, owner.person, { ...devices["iPhone 13 landscape"] });
@@ -1525,8 +1527,8 @@ test("a phone plays in its own layout, with brightness and volume sliders", asyn
   await handset.goto(moviesPath(`/watch/${titleId(MOVIES.direct)}?start=0`));
   await expectPlayingPast(handset, 0.5);
   await handset.getByTestId("player-video").tap();
-  await expect(handset.getByRole("slider", { name: "Brightness" })).toBeVisible();
-  await expect(handset.getByRole("slider", { name: "Volume" })).toBeVisible();
+  await expect(handset.getByRole("slider", { name: "Brightness" })).toHaveCount(0);
+  await expect(handset.getByRole("slider", { name: "Volume" })).toHaveCount(0);
   await expect(handset.getByRole("button", { name: "Close player" })).toBeVisible();
   await capture(handset, "07-10-ios-player");
 

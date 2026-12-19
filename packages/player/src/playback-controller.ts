@@ -716,6 +716,7 @@ export class PlaybackController {
   #suspended: (Pick<LoadedEntry, "entry" | "listen"> & { readonly stoppedAt: number }) | null =
     null;
   #sleepGain = 1;
+  #radioSleepDue: (() => boolean) | null = null;
   #sleepPause: number | null = null;
   #sleepEnd: SleepEnd | null = null;
   #unwatchVolume: () => void = () => {};
@@ -1149,7 +1150,7 @@ export class PlaybackController {
    * Tune locally, suspending the queue once across station changes. A Jam or Cast receiver
    * keeps its player. Returns false without disturbing playback when tuning is unavailable.
    */
-  tuneRadio(stationId: string): boolean {
+  tuneRadio(stationId: string, keepPaused = false): boolean {
     const { radio } = this.#env;
 
     if (
@@ -1177,7 +1178,11 @@ export class PlaybackController {
       this.#closeRadio();
     }
 
-    this.#playRadio(stationId, radio);
+    const current = this.#snapshot.radio;
+
+    if (keepPaused && current?.status === "paused")
+      this.#update({ radio: { ...current, stationId } });
+    else this.#playRadio(stationId, radio);
 
     return true;
   }
@@ -1204,7 +1209,8 @@ export class PlaybackController {
       if (this.#connection !== connection) return;
 
       if (status === "paused" || status === "error") this.#closeRadio();
-      this.#update({ radio: { ...state, status } });
+      const asleep = status === "error" && this.#radioSleepDue?.() === true;
+      this.#update({ radio: { ...state, status: asleep ? "paused" : status } });
     };
 
     try {
@@ -1214,16 +1220,27 @@ export class PlaybackController {
     }
   }
 
+  /** The queue entry Return to queue will restore, including a pending local selection. */
+  readonly radioReturnId = (): string | null =>
+    this.#snapshot.radio === null
+      ? null
+      : (this.#pendingJump?.itemId ?? this.#queue?.current ?? null);
+
   /** Close the station and show the latest synced queue, paused at this device's place. */
   returnToQueue(): void {
     if (this.#snapshot.radio === null) return;
     this.#listenerActed();
     this.#env.nowPlaying.commanded();
     this.#closeRadio();
-    const current = this.#pendingJump?.itemId ?? this.#queue?.current ?? null;
+    const current = this.radioReturnId();
 
     this.#update({ radio: null, current, engineStatus: current === null ? "idle" : "paused" });
     this.#follow(current);
+  }
+
+  /** The proxy may close the stream at the sleep deadline before the local timer fires. */
+  setRadioSleepDue(due: (() => boolean) | null): void {
+    this.#radioSleepDue = due;
   }
 
   /** The active stream's native timer, when it can fade while JavaScript is suspended. */

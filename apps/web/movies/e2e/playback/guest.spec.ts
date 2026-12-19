@@ -736,8 +736,10 @@ test.describe("guest TV controls", () => {
       await expect(player.getByRole("button", { name: /^Playback speed/u })).toBeInViewport({
         ratio: 1,
       });
-      await expect(player.getByRole("slider", { name: "Brightness" })).toBeVisible();
-      await expect(player.getByRole("slider", { name: "Volume" })).toBeVisible();
+      await expect(player.getByRole("slider", { name: "Seek" })).toBeInViewport({ ratio: 1 });
+      await expect(player.getByRole("slider", { name: "Brightness" })).toHaveCount(0);
+      await expect(player.getByRole("slider", { name: "Volume" })).toHaveCount(0);
+      await expect(player.getByRole("button", { name: "Volume up" })).toHaveCount(0);
       await capture(page, `guest-player-${String(width)}`);
       await player.getByRole("button", { name: tracks }).tap();
       const sheet = page.getByRole("dialog", { name: tracks });

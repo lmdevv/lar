@@ -115,3 +115,17 @@ export const playerTint = (art: Rgb, base: Rgb): string => {
     fromOklch({ l: theme.l, c: Math.min(cover.c * CHROMA_SHARE, MAX_CHROMA), h: cover.h }),
   );
 };
+
+/** A station keeps its two cover colors across list, grid, player and preview saves. */
+export const stationColors = (name: string): readonly [string, string] => {
+  let seed = 0;
+
+  for (const character of name) seed = (31 * seed + character.charCodeAt(0)) >>> 0;
+
+  const hue = ((seed % 360) * Math.PI) / 180;
+
+  return [
+    toHex(fromOklch({ l: 0.72, c: 0.09, h: hue - Math.PI / 5 })),
+    toHex(fromOklch({ l: 0.4, c: 0.12, h: hue })),
+  ];
+};

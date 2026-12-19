@@ -1,4 +1,5 @@
 import { positionAt, toServerTime } from "@lar-media/contracts/clock";
+import type { MediaSegment } from "@lar-media/contracts/segments";
 import { sessionNext } from "@lar-media/contracts/session-next";
 import type { NextCountdown } from "@lar-media/contracts/session-next";
 import type { FollowerPlayer, ViewerMove } from "@lar-media/contracts/follower";
@@ -435,6 +436,7 @@ export interface SessionFollowInput {
   readonly player: FollowerPlayer | null;
   /** The length of the playing media, or null while unknown. */
   readonly durationMs: number | null;
+  readonly segments: ReadonlyArray<MediaSegment>;
   /** The episode after the playing one, as the viewer sees it. */
   readonly nextEpisode: Episode | null;
 }
@@ -487,7 +489,7 @@ const useTicking = (enabled: boolean, intervalMs: number): number => {
  */
 export const useSessionFollow = (
   sessionPlayer: SessionPlayer,
-  { player, durationMs, nextEpisode }: SessionFollowInput,
+  { player, durationMs, nextEpisode, segments }: SessionFollowInput,
 ): SessionFollow => {
   const platform = usePlatform();
   const { session, hosting, mayControl } = sessionPlayer;
@@ -528,6 +530,7 @@ export const useSessionFollow = (
           clock,
           serverNow: offset === null ? null : toServerTime(now, offset),
           durationMs,
+          segments,
           nextKey:
             playable === null
               ? null

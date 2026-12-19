@@ -26,6 +26,28 @@ describe("inCredits", () => {
     ).toBe(true);
   });
 
+  it("waits through a scene until the final credits or the end", () => {
+    const first = {
+      kind: "credits",
+      startMs: 2_700_000,
+      endMs: 2_820_000,
+      final: false,
+      confidence: 0.95,
+      source: "chapter",
+    } as const;
+
+    const final = { ...first, startMs: 2_900_000, endMs: 3_000_000, final: true };
+    const input = { durationSeconds: 3000, playing: true, ended: false, segments: [first, final] };
+
+    expect(inCredits({ ...input, positionSeconds: 2750 })).toBe(false);
+    expect(inCredits({ ...input, positionSeconds: 2850 })).toBe(false);
+    expect(inCredits({ ...input, positionSeconds: 2900 })).toBe(true);
+    expect(inCredits({ ...input, segments: [first], positionSeconds: 2999 })).toBe(false);
+    expect(inCredits({ ...input, segments: [first], positionSeconds: 3000, ended: true })).toBe(
+      true,
+    );
+  });
+
   it("waits for a duration", () => {
     expect(inCredits({ positionSeconds: 0, durationSeconds: 0, playing: true, ended: true })).toBe(
       false,

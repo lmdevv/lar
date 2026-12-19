@@ -84,6 +84,19 @@ describe("defaultPanel", () => {
 });
 
 describe("partsOf", () => {
+  it.each(["sheet", "column", "split"] as const)("opens lyrics from the cover on %s", (layout) => {
+    expect(partsOf(layout, CLOSED, "ready", "queue").lyricsChip).toBe("glyph");
+    expect(partsOf(layout, CLOSED, "loading", null).lyricsChip).toBe("spinner");
+    expect(partsOf(layout, CLOSED, "failed", "queue").lyricsChip).toBe("glyph");
+    expect(partsOf(layout, CLOSED, "instrumental", "queue").lyricsChip).toBeNull();
+    expect(partsOf(layout, CLOSED, "none", "queue").lyricsChip).toBeNull();
+  });
+
+  it("offers lyrics on the iPad cover when switching the side pane to Queue", () => {
+    expect(partsOf("split", open("lyrics"), "ready", "lyrics").lyricsChip).toBeNull();
+    expect(partsOf("split", open("queue"), "ready", "lyrics").lyricsChip).toBe("glyph");
+  });
+
   it("shows a phone exactly what the person opened, in place", () => {
     fc.assert(
       fc.property(views, offers, fallbacks, (view, offer, fallback) => {
@@ -92,7 +105,6 @@ describe("partsOf", () => {
         expect(parts.stage).toBe(view);
         expect(parts.morphs).toBe(true);
         expect(parts.side).toBeNull();
-        expect(parts.lyricsFrom).toBe("cover");
       }),
     );
   });
@@ -108,7 +120,6 @@ describe("partsOf", () => {
         expect(parts.stage).toBe(lacking ? CLOSED : view);
         expect(parts.morphs).toBe(!lacking);
         expect(parts.side).toBeNull();
-        expect(parts.lyricsFrom).toBe("cover");
       }),
     );
   });
@@ -123,7 +134,7 @@ describe("partsOf", () => {
         morphs: false,
         side: null,
         folds: false,
-        lyricsFrom: "cover",
+        lyricsChip: null,
         selected: null,
       });
       expect(partsOf("sheet", open("lyrics"), offer, fallback).stage).toEqual(open("lyrics"));
@@ -148,7 +159,7 @@ describe("partsOf", () => {
       morphs: false,
       side: "lyrics",
       folds: false,
-      lyricsFrom: "row",
+      lyricsChip: null,
       selected: "lyrics",
     });
   });

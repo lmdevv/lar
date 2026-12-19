@@ -120,6 +120,7 @@ export const MUSIC_ROUTES = [
   "/(app)/(tabs)/(library)/history",
   "/(app)/(tabs)/(library)/liked",
   "/(app)/(tabs)/(library)/playlist/[id]",
+  "/(app)/(tabs)/(library)/radio",
   "/(app)/(tabs)/(library)/songs",
   "/(app)/(tabs)/(playlists)",
   "/(app)/(tabs)/(playlists)/album/[id]",

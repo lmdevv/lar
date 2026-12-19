@@ -6,18 +6,17 @@ import {
   DynamicRange,
 } from "@lar-media/contracts/media-playback";
 import { DolbyVision, FieldOrder, VideoColour } from "@lar-media/contracts/models/catalog";
-import { Deferred, Duration, Effect, Schema, type Types } from "effect";
+import { Deferred, Duration, Effect, FileSystem, Option, Schema, type Types } from "effect";
 
+import { hasLinearChapters } from "../playback/matroska-cues.ts";
 import * as MediaTools from "./media-tools.ts";
 
 /**
- * Which revision of this reader a probe comes from. A probe stored by an older one lacks what this
- * one reads (field order; the peak frame rate, where it kept the average; the colour the first
- * picture states, HDR static metadata, HDR10+, the Dolby Vision configuration, and whether the
- * first picture carries an RPU), so a scan reads its file again even when the file is unchanged.
- * Until it does, a Dolby Vision stream without colour is decided as revision 2 decided it.
+ * A scan probes an unchanged file again if its reader revision differs. This reader checks
+ * whether chapters follow the file's timeline. It reads field order, peak frame rate, picture
+ * colour, HDR static metadata, HDR10+, Dolby Vision configuration and first-picture RPU presence.
  */
-export const PROBE_REVISION = 3;
+export const PROBE_REVISION = 4;
 
 /** The main video stream of a file. */
 export const VideoStream = Schema.Struct({
@@ -128,6 +127,8 @@ export const MediaProbe = Schema.Struct({
   subtitles: Schema.Array(EmbeddedSubtitle),
   /** Chapters in start order, measured from the first frame; empty when the file has none. */
   chapters: Schema.Array(MediaChapter),
+  /** Chapters may be shown in the menu but cannot supply skip intervals. */
+  unsafeChapters: Schema.optional(Schema.Boolean),
 });
 
 /** What ffprobe found in a media file. */
@@ -230,7 +231,7 @@ type FfprobeStream = typeof FfprobeStream.Type;
 const FfprobeChapter = Schema.Struct({
   start_time: Schema.optionalKey(Schema.String),
   end_time: Schema.optionalKey(Schema.String),
-  tags: Schema.optionalKey(Schema.Struct({ title: Schema.optionalKey(Schema.String) })),
+  tags: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 
 type FfprobeChapter = typeof FfprobeChapter.Type;
@@ -560,37 +561,84 @@ const toSubtitle = (stream: FfprobeStream): EmbeddedSubtitle => {
   };
 };
 
+/** Matroska can supply localized title tags such as TITLE-fra in place of a default name. */
+const chapterTitle = (tags: FfprobeChapter["tags"]): string | undefined => {
+  if (tags === undefined) return undefined;
+
+  return (
+    nonBlank(tags.title) ??
+    Object.entries(tags)
+      .find(
+        ([key, value]) => /^title(?:[-_][a-z0-9-]+)?$/iu.test(key) && nonBlank(value) !== undefined,
+      )?.[1]
+      .trim()
+  );
+};
+
 /**
- * Chapters as players use them: measured from the first frame, inside the file's length, in start
- * order, and without empty ones (some muxers write a zero-length marker at the end).
+ * The menu uses sorted chapters clipped to the file. A broken timeline is still useful there,
+ * but loses the evidence to skip safely. Ignore a zero-length marker exactly at the end.
  */
 const toChapters = (
-  chapters: ReadonlyArray<FfprobeChapter>,
+  raw: ReadonlyArray<FfprobeChapter>,
   startSeconds: number,
   durationSeconds: number,
-): ReadonlyArray<MediaChapter> =>
-  chapters
-    .flatMap((chapter) => {
-      const start = finiteOr(chapter.start_time, Number.NaN) - startSeconds;
-      const end = finiteOr(chapter.end_time, Number.NaN) - startSeconds;
-      const limit = durationSeconds > 0 ? durationSeconds : Number.POSITIVE_INFINITY;
+  edition: "linear" | "unverified",
+): Pick<MediaProbe, "chapters" | "unsafeChapters"> => {
+  const chapters: MediaChapter[] = [];
+  const limit = durationSeconds > 0 ? durationSeconds : Number.POSITIVE_INFINITY;
+  let unsafe = edition === "unverified";
 
-      if (!Number.isFinite(start) || !Number.isFinite(end)) return [];
+  for (const chapter of raw) {
+    const start = finiteOr(chapter.start_time, Number.NaN) - startSeconds;
+    const end = finiteOr(chapter.end_time, Number.NaN) - startSeconds;
 
-      const startSecondsInFile = Math.min(limit, Math.max(0, start));
-      const endSecondsInFile = Math.min(limit, Math.max(startSecondsInFile, end));
+    if (start === limit && end === limit) continue;
 
-      return endSecondsInFile > startSecondsInFile
-        ? [
-            {
-              startSeconds: startSecondsInFile,
-              endSeconds: endSecondsInFile,
-              title: nonBlank(chapter.tags?.title),
-            },
-          ]
-        : [];
-    })
-    .toSorted((left, right) => left.startSeconds - right.startSeconds);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      unsafe = true;
+      continue;
+    }
+
+    // ffprobe prints seconds to six decimal places. Compare on the catalog's millisecond clock.
+    unsafe ||=
+      Math.round(start * 1000) < Math.round((chapters.at(-1)?.endSeconds ?? 0) * 1000) ||
+      Math.round(end * 1000) > Math.round(limit * 1000) ||
+      end <= start;
+
+    const startInFile = Math.max(0, start);
+    const endInFile = Math.min(limit, end);
+
+    if (endInFile > startInFile) {
+      chapters.push({
+        startSeconds: startInFile,
+        endSeconds: endInFile,
+        title: chapterTitle(chapter.tags),
+      });
+    }
+  }
+
+  chapters.sort((left, right) => left.startSeconds - right.startSeconds);
+
+  return unsafe ? { chapters, unsafeChapters: true } : { chapters };
+};
+
+/** ffprobe alone cannot tell whether these chapters follow the file's timeline. */
+const matroskaChapterCount = (output: FfprobeOutput): number =>
+  output.format.format_name.includes("matroska") ? (output.chapters?.length ?? 0) : 0;
+
+/** One header read only for Matroska files with chapters. An unreadable edition disables skips. */
+const linearEdition = Effect.fnUntraced(
+  function* (path: string, count: number) {
+    const fs = yield* FileSystem.FileSystem;
+    const file = yield* fs.open(path);
+    const head = yield* file.readAlloc(64 * 1024);
+
+    return Option.isSome(head) && hasLinearChapters(head.value, count);
+  },
+  Effect.scoped,
+  Effect.orElseSucceed(() => false),
+);
 
 /**
  * The stream that holds the film's picture: the first video stream with a size that is not cover
@@ -606,7 +654,11 @@ const pictureStream = (output: FfprobeOutput): FfprobeStream | undefined =>
   );
 
 /** The probe of the file at `path` from ffprobe's decoded `output`. */
-const probeOf = (output: FfprobeOutput, path: string): MediaProbe => {
+const probeOf = (
+  output: FfprobeOutput,
+  path: string,
+  edition: "linear" | "unverified",
+): MediaProbe => {
   const ofType = (type: string) => output.streams.filter((stream) => stream.codec_type === type);
   const picture = pictureStream(output);
 
@@ -631,7 +683,7 @@ const probeOf = (output: FfprobeOutput, path: string): MediaProbe => {
     video,
     audio: ofType("audio").map(toAudio),
     subtitles: ofType("subtitle").map(toSubtitle),
-    chapters: toChapters(output.chapters ?? [], startSeconds, durationSeconds),
+    ...toChapters(output.chapters ?? [], startSeconds, durationSeconds, edition),
   };
 
   return probe;
@@ -640,7 +692,8 @@ const probeOf = (output: FfprobeOutput, path: string): MediaProbe => {
 /**
  * Translates ffprobe's `-show_format -show_streams -show_chapters` JSON for the file at `path`, with
  * the picture stream's first picture (`frames`, as `FRAME_ENTRIES` reads it), into a `MediaProbe`.
- * Cover art stored as a video stream is ignored.
+ * Cover art stored as a video stream is ignored. Matroska chapters need the file's header
+ * to verify the edition, so the JSON alone can only supply them for navigation.
  */
 export const parseFfprobeJson = Effect.fn("MediaProbe.parse")(function* (
   json: string,
@@ -648,7 +701,7 @@ export const parseFfprobeJson = Effect.fn("MediaProbe.parse")(function* (
 ) {
   const output = yield* decodeFfprobeOutput(json).pipe(Effect.mapError(invalid));
 
-  return probeOf(output, path);
+  return probeOf(output, path, matroskaChapterCount(output) === 0 ? "linear" : "unverified");
 });
 
 /**
@@ -792,5 +845,8 @@ export const probeFile = Effect.fn("MediaProbe.probeFile")(function* (path: stri
             Effect.orElseSucceed((): ReadonlyArray<FfprobeFrame> => []),
           );
 
-  return probeOf({ ...output, frames: frames.slice(0, 1) }, path);
+  const chapterCount = matroskaChapterCount(output);
+  const linear = chapterCount === 0 || (yield* linearEdition(path, chapterCount));
+
+  return probeOf({ ...output, frames: frames.slice(0, 1) }, path, linear ? "linear" : "unverified");
 });

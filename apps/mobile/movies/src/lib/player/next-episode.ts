@@ -1,4 +1,5 @@
-import { NEXT_EPISODE_COUNTDOWN_MS } from "@lar-media/contracts/clock";
+import { NEXT_EPISODE_COUNTDOWN_MS, creditsStartMs } from "@lar-media/contracts/clock";
+import type { MediaSegment } from "@lar-media/contracts/segments";
 
 import type { Episode } from "../catalog";
 import { formatRuntime } from "../format";
@@ -6,14 +7,13 @@ import { formatRuntime } from "../format";
 /** The countdown before the next episode plays, and how often it ticks. */
 export const NEXT_COUNTDOWN = { totalMs: NEXT_EPISODE_COUNTDOWN_MS, stepMs: 1_000 } as const;
 
-const creditsSeconds = (durationSeconds: number): number => Math.min(30, durationSeconds * 0.1);
-
 /** Where playback is, as the card reads it. */
 export interface CreditsInput {
   readonly positionSeconds: number;
   readonly durationSeconds: number;
   readonly playing: boolean;
   readonly ended: boolean;
+  readonly segments?: readonly MediaSegment[];
 }
 
 /** Whether playback is in the credits: playing near the end, or at the end. */
@@ -22,9 +22,11 @@ export const inCredits = ({
   durationSeconds,
   playing,
   ended,
+  segments,
 }: CreditsInput): boolean =>
   durationSeconds > 0 &&
-  (ended || (playing && durationSeconds - positionSeconds <= creditsSeconds(durationSeconds)));
+  (ended ||
+    (playing && positionSeconds * 1000 >= creditsStartMs(durationSeconds * 1000, segments)));
 
 /** Whole seconds left on the countdown, rounded up: `Next Episode in 8s`. */
 export const secondsLeft = (countdownMs: number): number =>

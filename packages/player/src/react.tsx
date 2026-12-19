@@ -159,8 +159,10 @@ export interface PlayerState {
  * screen to show.
  */
 export interface PlayerActions {
+  /** Observe newer playback choices while a radio preview request is in flight. */
+  readonly onListenerAction: (callback: () => void) => () => void;
   /** Returns false when this device cannot tune in without interrupting a session or receiver. */
-  readonly tuneRadio: (stationId: string) => boolean;
+  readonly tuneRadio: (stationId: string, keepPaused?: boolean) => boolean;
   readonly returnToQueue: () => void;
   /**
    * Replaces the queue and plays it on this browser. `shuffle` turns shuffle on or off with it, in
@@ -715,7 +717,8 @@ export function PlayerProvider({
 
     return {
       radio: local.radio,
-      tuneRadio: (stationId) => controller.tuneRadio(stationId),
+      onListenerAction: (callback) => controller.onListenerAction(callback),
+      tuneRadio: (stationId, keepPaused) => controller.tuneRadio(stationId, keepPaused),
       returnToQueue: () => controller.returnToQueue(),
       status: status(),
       track,
@@ -916,6 +919,7 @@ const sessionPlayerOf = ({
 
   return {
     radio: null,
+    onListenerAction: (callback) => controller.onListenerAction(callback),
     tuneRadio: () => false,
     returnToQueue: () => {},
     status: status(),
