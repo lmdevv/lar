@@ -1,7 +1,12 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { MediaFileId } from "@lar-media/contracts/ids";
-import { resolveSegments, watchedAtMs, type MediaSegment } from "@lar-media/contracts/segments";
+import {
+  resolveSegments,
+  visibleSegment,
+  watchedAtMs,
+  type MediaSegment,
+} from "@lar-media/contracts/segments";
 import { Effect, FileSystem, Layer, Path, Struct } from "effect";
 import * as fc from "fast-check";
 
@@ -148,16 +153,19 @@ describe("subtitle evidence", () => {
     );
   });
 
-  it("requires a late gap across tracks before suggesting credits from subtitles alone", () => {
+  it("keeps a late gap across subtitle tracks for editors only", () => {
     const translation = [490_000, 493_000, 496_000, 499_000, 560_000, 565_000].map(spoken);
 
-    assert.deepEqual(subtitleCandidates([translation], duration, false, []), [
+    const suggestions = subtitleCandidates([translation], duration, false, []);
+
+    assert.deepEqual(suggestions.filter(visibleSegment), []);
+    assert.deepEqual(suggestions, [
       {
         kind: "credits",
         source: "subtitle",
         startMs: 500_000,
         endMs: 558_000,
-        confidence: 0.56,
+        confidence: 0.5,
         final: false,
       },
     ]);
@@ -381,7 +389,7 @@ describe.skipIf(!(await ffmpegAvailable()))("local subtitle extraction", () => {
               endMs: 576_000,
               final: false,
               source: "subtitle",
-              confidence: 0.56,
+              confidence: 0.5,
             },
           ]);
         }),

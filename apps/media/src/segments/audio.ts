@@ -145,6 +145,7 @@ export const fingerprint = Effect.fn("Segments.fingerprint")(
 );
 
 interface Episode {
+  readonly durationMs: number;
   readonly fileId: string;
   readonly intro?: Fingerprint;
   readonly credits?: Fingerprint;
@@ -319,7 +320,11 @@ const candidate = (
 // Count independent episodes, even if several offsets of the same chorus matched.
 // Among equally corroborated candidates prefer the longer theme. A short studio ident
 // can recur in every episode, including episodes with a different title sequence.
-const choose = (matches: readonly Candidate[], kind: Kind): MediaSegment | undefined => {
+const choose = (
+  matches: readonly Candidate[],
+  kind: Kind,
+  durationMs: number,
+): MediaSegment | undefined => {
   const ranked = matches.map((match) => {
     const peers = new Set<string>();
 
@@ -348,9 +353,13 @@ const choose = (matches: readonly Candidate[], kind: Kind): MediaSegment | undef
 
   const { startMs, endMs } = best;
 
-  // A recurring song cannot establish whether credits are final or play over story.
-  if (kind === "credits")
-    return { kind, startMs, endMs, source: "audio", final: false, confidence: 0.7 };
+  // Allow a short production logo after the song. Earlier matches may be score
+  // over a closing scene. Neither establishes that the credits are final.
+  if (kind === "credits") {
+    const confidence = durationMs - endMs <= 15_000 ? 0.7 : 0.5;
+
+    return { kind, startMs, endMs, source: "audio", final: false, confidence };
+  }
 
   const confidence = best.seeded || best.corroborated ? 0.9 : 0.7;
 
@@ -400,8 +409,8 @@ export const matchSeason = Effect.fn("Segments.matchSeason")(function* (
       }
     }
 
-    for (const [fileId, matches] of candidates) {
-      const segment = choose(matches, kind);
+    for (const { fileId, durationMs } of ordered) {
+      const segment = choose(candidates.get(fileId) ?? [], kind, durationMs);
 
       if (segment !== undefined) {
         const segments = result.get(fileId) ?? [];

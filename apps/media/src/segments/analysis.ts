@@ -69,8 +69,8 @@ const seasonMatches = Effect.fn("Segments.seasonMatches")(function* (
   if (!cached.has(target.fileId)) return new Map<string, MediaSegment[]>();
 
   return yield* matchSeason(
-    episodes.map(({ fileId, seed, segments }) =>
-      Object.assign({ fileId, manual: seed ? segments : [] }, cached.get(fileId)),
+    episodes.map(({ fileId, durationMs, seed, segments }) =>
+      Object.assign({ fileId, durationMs, manual: seed ? segments : [] }, cached.get(fileId)),
     ),
   );
 });

@@ -272,7 +272,7 @@ const protectScenes = (
     protectedMarkers.push({
       kind: "credits",
       source: "subtitle",
-      confidence: 0.56,
+      confidence: 0.5,
       final: false,
       startMs: previous.endMs,
       endMs: cue.startMs - 2000,

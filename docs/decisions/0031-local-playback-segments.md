@@ -55,12 +55,15 @@ the target revision, and the peer revisions before it publishes results.
   Shared words suggest offsets. The matcher compares the aligned bits, looks for sustained
   agreement, and moves boundaries toward nearby pauses. Each episode gets its own offset.
   If the theme runs into the next chapter by up to two seconds, the skip stops at that
-  chapter's start. Even an unnamed chapter can shorten a skip this way.
+  chapter's start. Even an unnamed chapter can shorten a skip this way. A recurring
+  song that ends more than 15 seconds before the file ends can be background music,
+  so only editors see that match as a possible credit sequence.
 - Text tracks can supply recap and preview phrases, opening and ending styles, or karaoke
   timing. A recap needs a plausible endpoint as well as an opening cue. A short chapter
   containing the cue can end a recap before a cold open. Dialogue leading into a theme
   needs a separate break to mark the recap's end. Bitmap subtitle packets supply timing
-  only. A return to dialogue after a long pause can shorten a skip.
+  only. A return to dialogue after a long pause can shorten a skip. A subtitle gap
+  alone produces an editor suggestion.
 - The server looks for credit text in the last quarter of the scrub thumbnails, falling
   back to sparse keyframes. It checks candidate windows at two frames per second for cuts,
   moving text against a near-black background, and intervening scenes. A wide line held

@@ -1,5 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
+import { visibleSegment } from "@lar-media/contracts/segments";
 import { Effect, FileSystem, Layer, Schema } from "effect";
 
 import * as MediaTools from "../media/media-tools.ts";
@@ -19,18 +20,37 @@ const words = (seed: number, length: number) => {
 
 const window = (values: readonly number[]): Fingerprint => ({ startMs: 0, values, silence: [] });
 
+it.effect("keeps a recurring score over a closing scene out of the player", () =>
+  Effect.gen(function* () {
+    const song = words(41, 240);
+
+    const matches = yield* matchSeason([
+      { fileId: "scene", durationMs: 300_000, credits: { ...window(song), startMs: 180_000 } },
+      { fileId: "roll", durationMs: 300_000, credits: { ...window(song), startMs: 264_000 } },
+    ]);
+
+    assert.lengthOf(matches.get("scene") ?? [], 1);
+    assert.deepEqual(matches.get("scene")?.filter(visibleSegment), []);
+    assert.lengthOf(matches.get("roll")?.filter(visibleSegment) ?? [], 1);
+  }),
+);
+
 it.effect("matches two themes in one season without assigning one to a special", () =>
   Effect.gen(function* () {
     const theme = words(17, 240);
     const second = words(35, 300);
 
     const results = yield* matchSeason([
-      { fileId: "a", intro: window(theme) },
-      { fileId: "b", intro: window([...words(3, 100), ...theme.map((n) => (n ^ 32) >>> 0)]) },
-      { fileId: "c", intro: window([...words(7, 40), ...theme]) },
-      { fileId: "d", intro: window(second) },
-      { fileId: "e", intro: window([...words(8, 120), ...second]) },
-      { fileId: "special", intro: window(words(1, 720)) },
+      { fileId: "a", durationMs: 600_000, intro: window(theme) },
+      {
+        fileId: "b",
+        durationMs: 600_000,
+        intro: window([...words(3, 100), ...theme.map((n) => (n ^ 32) >>> 0)]),
+      },
+      { fileId: "c", durationMs: 600_000, intro: window([...words(7, 40), ...theme]) },
+      { fileId: "d", durationMs: 600_000, intro: window(second) },
+      { fileId: "e", durationMs: 600_000, intro: window([...words(8, 120), ...second]) },
+      { fileId: "special", durationMs: 600_000, intro: window(words(1, 720)) },
     ]);
 
     assert.equal(results.size, 5);
@@ -48,6 +68,7 @@ it.effect("prefers each title sequence to the studio ident shared by both groups
 
     const episodes = Array.from({ length: 6 }, (_, i) => ({
       fileId: String(i),
+      durationMs: 600_000,
       intro: window([...ident, ...words(20 + i, 50 * i + 40), ...words(i < 3 ? 2 : 3, 360)]),
     }));
 
@@ -74,8 +95,8 @@ it.effect(
       );
 
       const matches = yield* matchSeason([
-        { fileId: "a", intro: window(original) },
-        { fileId: "b", intro: window(mix) },
+        { fileId: "a", durationMs: 600_000, intro: window(original) },
+        { fileId: "b", durationMs: 600_000, intro: window(mix) },
       ]);
 
       assert.closeTo(matches.get("b")?.[0]?.endMs ?? 0, 21_110, 1);
@@ -90,11 +111,12 @@ it.effect("only transfers a short manual intro when its audio aligns", () =>
     const result = yield* matchSeason([
       {
         fileId: "manual",
+        durationMs: 600_000,
         intro: window([...short, ...other]),
         manual: [{ kind: "intro", source: "manual", startMs: 0, endMs: 8_000, confidence: 1 }],
       },
-      { fileId: "shift", intro: window([...words(4, 100), ...short]) },
-      { fileId: "wrong", intro: window(other) },
+      { fileId: "shift", durationMs: 600_000, intro: window([...words(4, 100), ...short]) },
+      { fileId: "wrong", durationMs: 600_000, intro: window(other) },
     ]);
 
     assert.deepEqual(result.get("shift"), [
@@ -113,8 +135,8 @@ it.effect("ignores a shared logo followed by silence and rejects half-word colli
     const second = window([...logo, ...silence, ...story.map((n) => (n ^ 0xffff) >>> 0)]);
 
     const results = yield* matchSeason([
-      { fileId: "first", intro: first, credits: first },
-      { fileId: "second", intro: second, credits: second },
+      { fileId: "first", durationMs: 600_000, intro: first, credits: first },
+      { fileId: "second", durationMs: 600_000, intro: second, credits: second },
     ]);
 
     assert.equal(results.size, 0);
@@ -201,7 +223,7 @@ describe.skipIf(!(await ffmpegAvailable()))("FFmpeg", () => {
               assert.equal(credits.startMs, 204_000);
               assert.isTrue(Schema.is(Fingerprint)(intro));
 
-              return { fileId, intro, credits };
+              return { fileId, durationMs: 240_000, intro, credits };
             }),
           );
 
