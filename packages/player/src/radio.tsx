@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import type { PlayerStatus } from "./react";
 import type { RadioState, RadioStream } from "./playback-controller";
 import { radioStream, type RadioDevice, type Station } from "./radio-stream";
 
@@ -24,6 +25,7 @@ type Results = MediaCommandResult<"radioDirectory.search">;
 type Entry = Results[number];
 
 interface Transport {
+  readonly status: PlayerStatus;
   readonly radio: RadioState | null;
   readonly tuneRadio: (id: string, keepPaused?: boolean) => boolean;
   readonly returnToQueue: () => void;
@@ -43,6 +45,7 @@ interface Session {
   readonly server: ReturnType<typeof createMediaServer>;
   readonly open: Open;
   readonly select: (station: Station, tune: Transport["tuneRadio"], keepPaused: boolean) => boolean;
+  readonly refresh: (station: Station) => void;
   readonly broadcast: Broadcast | null;
 }
 
@@ -63,21 +66,30 @@ export function RadioProvider({
 
   const [session] = useState(() => {
     let selected: Station | undefined;
+    let connection: ReturnType<typeof radioStream> | undefined;
 
     const open: Open = (id) => {
       const station = selected;
 
       if (station?.id !== id) throw new Error("Missing selected station");
 
-      return radioStream(platform.music.radio, base, id, station, device, (title, error) =>
-        setBroadcast({ station, title, error }),
+      connection = radioStream(platform.music.radio, base, id, station, device, (title, error) =>
+        setBroadcast({ station: selected ?? station, title, error }),
       );
+
+      return connection;
     };
 
     return {
       prime: () => device.prime?.(),
       server: createMediaServer({ url: base, session: platform.session }),
       open,
+      refresh: (station: Station) => {
+        if (selected?.id !== station.id) return;
+        selected = station;
+        setBroadcast((current) => (current === null ? null : { ...current, station }));
+        connection?.refresh(station);
+      },
       select: (station: Station, tune: Transport["tuneRadio"], keepPaused: boolean) => {
         const previous = selected;
         selected = station;
@@ -111,8 +123,34 @@ export const useRadioSession = (): Session => {
 
 const Player = createContext<Transport | null>(null);
 
-/** Connects the library to the controller that owns the music queue. */
-export const RadioTransport = Player;
+const Current = createContext<() => Transport | null>(() => null);
+
+/** Pending station changes belong to the player even after the library route unmounts. */
+export function RadioTransport({
+  value,
+  children,
+}: {
+  readonly value: Transport;
+  readonly children: ReactNode;
+}) {
+  const active = useRef<Transport | null>(value);
+
+  useLayoutEffect(() => {
+    active.current = value;
+
+    return () => {
+      active.current = null;
+    };
+  }, [value]);
+
+  const read = useMemo(() => () => active.current, []);
+
+  return (
+    <Current value={read}>
+      <Player value={value}>{children}</Player>
+    </Current>
+  );
+}
 
 /** Live controls and station text, absent once the listener returns to music. */
 export const useBroadcast = () => {
@@ -133,7 +171,8 @@ export const useBroadcast = () => {
 /** Directory and station commands shared by both clients. Each client pages its own list. */
 export const useRadioLibrary = () => {
   const platform = usePlatform();
-  const { server, select, broadcast, prime } = useRadioSession();
+  const { server, select, refresh, broadcast, prime } = useRadioSession();
+  const current = use(Current);
   const player = use(Player);
   const me = usePlatformQuery(platform.core.auth.sessions.current);
   const userId = me.status === "success" ? me.data.userId : undefined;
@@ -156,14 +195,6 @@ export const useRadioLibrary = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
-  const active = useRef(player);
-  useLayoutEffect(() => {
-    active.current = player;
-
-    return () => {
-      active.current = null;
-    };
-  }, [player]);
 
   const run = async (message: string, action: () => Promise<void>) => {
     if (pending.current) return false;
@@ -186,11 +217,13 @@ export const useRadioLibrary = () => {
   };
 
   const tune = (station: Station | SavedStation, keepPaused = false) => {
+    const active = current();
+
     const accepted =
-      player !== null &&
+      active !== null &&
       select(
         { ...station, preview: "preview" in station && station.preview },
-        player.tuneRadio,
+        active.tuneRadio,
         keepPaused,
       );
 
@@ -213,8 +246,11 @@ export const useRadioLibrary = () => {
         { stationuuid },
       );
 
-      if (active.current === null || active.current.radio?.stationId !== player?.radio?.stationId)
-        return;
+      const active = current();
+
+      if (active === null || active.radio?.stationId !== player?.radio?.stationId) return;
+
+      if (preview && player?.status !== "paused" && active.status === "paused") return;
 
       if (preview || savingPreview)
         tune({ id, stationuuid, name, artUrl: null, preview }, savingPreview && !preview);
@@ -245,7 +281,9 @@ export const useRadioLibrary = () => {
       run("Couldn’t remove this station.", async () => {
         await api.remove({ stationId: station.id });
 
-        if (active.current?.radio?.stationId === station.id) active.current.returnToQueue();
+        const active = current();
+
+        if (active?.radio?.stationId === station.id) active.returnToQueue();
       }),
     share: (station: SavedStation, access: "private" | "view" | "edit") =>
       run("Couldn’t change household access.", async () => {
@@ -261,7 +299,21 @@ export const useRadioLibrary = () => {
         } else {
           const args = { stationId: station.id, name: name.trim() };
           const change = value === "" ? args : { ...args, url: value, stationuuid: null };
+
+          if (value && current()?.radio?.stationId === station.id) prime();
           await api.update(artwork === undefined ? change : { ...change, artwork });
+
+          if (current()?.radio?.stationId !== station.id) return;
+
+          const updated = {
+            ...station,
+            name: args.name,
+            preview: false,
+            artUrl: artwork === undefined ? station.artUrl : artwork,
+          };
+
+          if (value) tune({ ...updated, stationuuid: null }, true);
+          else refresh(updated);
         }
       }),
   };

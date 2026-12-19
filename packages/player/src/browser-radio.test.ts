@@ -78,8 +78,8 @@ it("primes inside the tap and releases audio, title and listeners together", () 
   expect(session.playbackState).toBe("playing");
   output.title("Night Lights");
   expect(session.metadata).toMatchObject({ title: "Night Lights", artist: "Studio" });
-  output.title(null);
-  expect(session.metadata).toMatchObject({ title: "Studio" });
+  output.title(null, { ...station, name: "Renamed" });
+  expect(session.metadata).toMatchObject({ title: "Renamed" });
   output.setVolume(0.25);
   expect(audio.volume).toBe(0.25);
   output.close();

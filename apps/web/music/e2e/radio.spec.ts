@@ -226,3 +226,149 @@ test("restricted accounts cannot add arbitrary stations", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Add station" })).toHaveCount(0);
   await expect(page.getByLabel("Stream URL")).toHaveCount(0);
 });
+
+test("keyboard navigation, custom artwork and household access follow the station", async ({
+  page,
+}) => {
+  if (stack === null) return;
+  const person = await createPerson(stack, "station-owner", "member");
+  const listener = await signInClient(stack, await createPerson(stack, "station-editor", "member"));
+  const name = "Studio " + randomUUID().slice(0, 8);
+
+  const visible = async () => {
+    const rows = await listener.music.radio.list({
+      paginationOpts: { numItems: 100, cursor: null },
+    });
+
+    return rows.page.find((station) => station.name === name);
+  };
+
+  try {
+    await signIn(page, person);
+    await page.goto("/music/");
+    await expect(page.getByRole("link", { name: "Radio", exact: true })).toBeVisible();
+    await page.keyboard.press("g");
+    await page.keyboard.press("i");
+    await expect(page).toHaveURL(/\/music\/radio$/u);
+    const add = page.getByRole("button", { name: "Add station" });
+    await add.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Add station" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(add).toBeFocused();
+    await add.click();
+    await dialog.getByLabel("Station name").fill(name);
+    await dialog.getByLabel("Stream URL").fill("http://station.test/aurora.pls");
+    await dialog.getByLabel("Add artwork").setInputFiles({
+      name: "cover.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgaFgBAAGsASk2W+l2AAAAAElFTkSuQmCC",
+        "base64",
+      ),
+    });
+    await expect(dialog.getByAltText("Station artwork")).toBeVisible();
+    await dialog.getByRole("button", { name: "Save station" }).click();
+    const play = page.getByRole("button", { name: "Play " + name });
+    await expect(play.locator("img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/u);
+    expect(await visible()).toBeUndefined();
+
+    const share = page.getByRole("button", { name: "Share " + name });
+    await share.click();
+    await page.getByRole("button", { name: "Household can listen" }).click();
+    await expect.poll(visible).toMatchObject({ canEdit: false, shared: true });
+    await share.click();
+    await page.getByRole("button", { name: "Household can edit and remove" }).click();
+    await expect.poll(visible).toMatchObject({ canEdit: true, shared: true });
+    await share.click();
+    await page.getByRole("button", { name: "Make private" }).click();
+    await expect.poll(visible).toBeUndefined();
+
+    await page.getByRole("button", { name: "Edit " + name }).click();
+    await page.getByRole("button", { name: "Remove artwork" }).click();
+    await page.getByRole("button", { name: "Save station" }).click();
+    await expect(play.locator("img")).toHaveCount(0);
+    await page.getByRole("radio", { name: "Favorites" }).click();
+    await expect(play).toHaveCount(0);
+    await page.getByRole("radio", { name: "All stations" }).click();
+    await page.getByRole("button", { name: "Favorite " + name }).click();
+    await expect(page.getByRole("button", { name: "Unfavorite " + name })).toBeVisible();
+    await page.getByRole("radio", { name: "Favorites" }).click();
+    await expect(play).toBeVisible();
+    await play.click();
+    const player = page.getByRole("region", { name: "Player" });
+    await expect(player).toContainText("Night Lights", { timeout: 30_000 });
+    await page.keyboard.press("d");
+    await expect(page.getByRole("dialog", { name: "Play on" })).toHaveCount(0);
+    await page.getByRole("radio", { name: "Recent" }).click();
+    await expect(play).toBeVisible();
+    await player.getByRole("button", { name: "Return to queue" }).click();
+  } finally {
+    await listener.dispose();
+  }
+});
+
+test("a late preview respects pause and saving continues after leaving Radio", async ({ page }) => {
+  if (stack === null) return;
+  const person = await createPerson(stack, "radio-latency", "member");
+  const platform = await signInClient(stack, person);
+
+  const hold = async (action: "preview" | "save") => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+
+    await page.route(
+      "**/api/radio/directory/" + action,
+      async (route) => {
+        started.resolve();
+        await release.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+
+    return { started: started.promise, release: () => release.resolve() };
+  };
+
+  try {
+    await watchMedia(page);
+    await signIn(page, person);
+    await page.goto("/music/albums");
+    await page.getByRole("link", { name: album }).first().click();
+    await page
+      .getByRole("main")
+      .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
+      .dblclick();
+    await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0);
+    await openRadio(page);
+    const player = page.getByRole("region", { name: "Player" });
+    const query = page.getByLabel("Search stations", { exact: true });
+    await query.fill("Aurora");
+    await query.press("Enter");
+    const preview = page.getByRole("button", { name: "Preview Aurora FM" });
+    const pending = await hold("preview");
+    await preview.click();
+    await pending.started;
+    await player.getByRole("button", { name: "Pause", exact: true }).click();
+    pending.release();
+    await expect(preview).toBeEnabled();
+    await expect(player).toContainText(FIRST_SONG);
+    await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+    await preview.click();
+    await expect(player).toContainText("Night Lights", { timeout: 30_000 });
+    const saving = await hold("save");
+    await page.getByRole("button", { name: "Save Aurora FM" }).click();
+    await saving.started;
+    await page.getByRole("link", { name: "Albums", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/music\/albums$/u);
+    saving.release();
+    await expect.poll(() => platform.music.radio.recent({})).toMatchObject([{ name: "Aurora FM" }]);
+    await expect(player).not.toContainText("Preview");
+    await expect(player).toContainText("Night Lights", { timeout: 30_000 });
+    await player.getByRole("button", { name: "Return to queue" }).click();
+    await expect(player).toContainText(FIRST_SONG);
+  } finally {
+    await platform.dispose();
+  }
+});

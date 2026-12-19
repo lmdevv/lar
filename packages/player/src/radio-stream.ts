@@ -16,7 +16,7 @@ export interface Station {
 /** A single live output. Closing it must stop playback immediately. */
 interface RadioOutput {
   readonly setVolume: (volume: number) => void;
-  readonly title: (title: string | null) => void;
+  readonly title: (title: string | null, station?: Station) => void;
   readonly close: () => void;
 }
 
@@ -114,11 +114,13 @@ export const radioStream = (
   station: Station,
   device: RadioDevice,
   update: (title: string | null, error: string | null) => void,
-): RadioStream => {
+): RadioStream & { readonly refresh: (station: Station) => void } => {
   const abort = new AbortController();
   const { signal } = abort;
   let output: RadioOutput | undefined;
   let volume = 1;
+  let details = station;
+  let lastTitle: string | null = null;
 
   const stream: RadioStream = {
     play: (initial, report) => {
@@ -138,7 +140,8 @@ export const radioStream = (
       const show = (title: string | null) => {
         if (signal.aborted) return;
         update(title, null);
-        output?.title(title);
+        lastTitle = title;
+        output?.title(title, details);
       };
 
       const connect = async () => {
@@ -189,7 +192,7 @@ export const radioStream = (
 
         void metadata().catch(() => show(null));
         let ending = false;
-        output = device.start(signed(ticket.streamPath), station, volume, (status, message) => {
+        output = device.start(signed(ticket.streamPath), details, volume, (status, message) => {
           if (signal.aborted || ending) return;
 
           if (status === "error") {
@@ -215,8 +218,16 @@ export const radioStream = (
     close: () => {
       abort.abort();
       output?.close();
+      output = undefined;
     },
   };
 
-  return device.nativeSleep === undefined ? stream : { ...stream, nativeSleep: device.nativeSleep };
+  const refresh = (value: Station) => {
+    details = value;
+    output?.title(lastTitle, details);
+  };
+
+  return device.nativeSleep === undefined
+    ? { ...stream, refresh }
+    : { ...stream, refresh, nativeSleep: device.nativeSleep };
 };

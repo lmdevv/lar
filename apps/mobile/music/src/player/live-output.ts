@@ -18,13 +18,13 @@ export const liveOutput = (
     const output = open(url);
     current = output;
 
-    const title = (text: string | null) =>
+    const title = (text: string | null, details = station) =>
       output.showOnLockScreen(
         {
-          title: text ?? station.name,
-          artist: text === null ? "Live radio" : station.name,
+          title: text ?? details.name,
+          artist: text === null ? "Live radio" : details.name,
           album: "Radio",
-          artworkUrl: station.artUrl,
+          artworkUrl: details.artUrl,
         },
         true,
       );

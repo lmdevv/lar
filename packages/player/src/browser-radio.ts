@@ -44,12 +44,12 @@ export const browserRadio = (): RadioDevice => {
       audio.src = url;
       void audio.play().catch(failed);
 
-      const title = (track: string | null) => {
+      const title = (track: string | null, details = station) => {
         if ("mediaSession" in navigator && typeof MediaMetadata !== "undefined") {
           navigator.mediaSession.metadata = new MediaMetadata({
-            title: track ?? station.name,
-            artist: track === null ? "Live radio" : station.name,
-            artwork: station.artUrl === null ? [] : [{ src: station.artUrl }],
+            title: track ?? details.name,
+            artist: track === null ? "Live radio" : details.name,
+            artwork: details.artUrl === null ? [] : [{ src: details.artUrl }],
           });
         }
       };

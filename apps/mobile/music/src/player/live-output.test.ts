@@ -24,6 +24,11 @@ it("shows the station then the live title, disconnects on pause and releases the
     live: true,
     info: { title: "Night Lights", artist: "Aurora FM" },
   });
+  stream.title(null, { ...station, name: "Studio", artUrl: "data:image/png;base64,example" });
+  expect(first.lockScreen).toMatchObject({
+    live: true,
+    info: { title: "Studio", artworkUrl: "data:image/png;base64,example" },
+  });
   first.pause();
   expect(states.at(-1)).toBe("paused");
   stream.close();

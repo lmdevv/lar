@@ -9,6 +9,7 @@ import { useJoinedJam } from "@/components/jam/jam";
 import { perform, steppedVolume } from "@/components/player/player-actions";
 import { usePlayingLyrics } from "@/components/player/playing-lyrics";
 import { HOTKEYS } from "@/lib/hotkeys";
+import { useMe } from "@/lib/platform";
 import { useLike } from "@/lib/use-like";
 
 import { useUi } from "./ui-state";
@@ -33,8 +34,10 @@ export function KeyboardShortcuts() {
   const like = useLike(player.track);
   const lyrics = lyricsButton(lyricsOffer(usePlayingLyrics()), ui.nowPlaying === "lyrics");
   const jam = useJoinedJam();
-  const playable = player.track !== null;
-  const volumeOffered = playable && player.remote === null;
+  const me = useMe();
+  const live = player.radio !== null;
+  const playable = !live && player.track !== null;
+  const volumeOffered = live || (playable && player.remote === null);
 
   const seekBy = (deltaMs: number) => {
     const target = positionMs() + deltaMs;
@@ -76,7 +79,7 @@ export function KeyboardShortcuts() {
       {
         hotkey: HOTKEYS["player.toggle"],
         callback: unlessYielding(() => perform(player.togglePlay())),
-        options: { enabled: playable },
+        options: { enabled: playable || live },
       },
       {
         hotkey: HOTKEYS["player.seek-back"],
@@ -144,6 +147,11 @@ export function KeyboardShortcuts() {
       { hotkey: HOTKEYS["go.albums"], callback: go("/albums") },
       { hotkey: HOTKEYS["go.artists"], callback: go("/artists") },
       { hotkey: HOTKEYS["go.songs"], callback: go("/songs") },
+      {
+        hotkey: HOTKEYS["go.radio"],
+        callback: go("/radio"),
+        options: { enabled: me !== undefined && me.role !== "guest" },
+      },
       { hotkey: HOTKEYS["go.liked"], callback: go("/liked") },
       {
         hotkey: HOTKEYS["playlists.new"],
@@ -151,6 +159,7 @@ export function KeyboardShortcuts() {
       },
       {
         hotkey: HOTKEYS["devices.toggle"],
+        options: { enabled: !live },
         callback: (event) => {
           if (ui.playOn === null) {
             unlessYielding(ui.openPlayOn)(event);

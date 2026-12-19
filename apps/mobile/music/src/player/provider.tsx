@@ -1886,6 +1886,7 @@ function PhonePlayer({
                     <MusicSessionProvider value={musicSession}>
                       <RadioTransport
                         value={{
+                          status: snapshot.radio?.status ?? snapshot.engineStatus,
                           radio: snapshot.radio,
                           tuneRadio: (id, keepPaused) =>
                             mode === "server" && controller.tuneRadio(id, keepPaused),
