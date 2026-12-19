@@ -1,4 +1,10 @@
-import { MAX_SEGMENTS, MIN_SEGMENT_MS, visibleSegment } from "@lar-media/contracts/segments";
+import {
+  MAX_SEGMENTS,
+  MIN_SEGMENT_MS,
+  validInterval,
+  validIntroSeed,
+  visibleSegment,
+} from "@lar-media/contracts/segments";
 
 import { register } from "../../commands/movies/segments";
 import type { Handlers } from "../../commands/movies/segments";
@@ -50,16 +56,6 @@ const details = (file: File, editable: boolean) => ({
   canEdit: editable,
 });
 
-const validInterval = (
-  { startMs, endMs }: Edit["suppressed"][number],
-  durationMs: number,
-): boolean =>
-  Number.isSafeInteger(startMs) &&
-  Number.isSafeInteger(endMs) &&
-  startMs >= 0 &&
-  startMs < endMs &&
-  endMs <= durationMs;
-
 const validateEdit = (file: File, { revision, segments, suppressed, seed }: Edit): void => {
   if (revision !== (file.segmentVersion ?? 0)) {
     fail("conflict", "This file or its segments changed. Reload before editing");
@@ -81,11 +77,7 @@ const validateEdit = (file: File, { revision, segments, suppressed, seed }: Edit
   let previousEnd = 0;
 
   for (const segment of segments.toSorted((a, b) => a.startMs - b.startMs)) {
-    if (
-      !validInterval(segment, durationMs) ||
-      segment.endMs - segment.startMs < MIN_SEGMENT_MS ||
-      segment.startMs < previousEnd
-    ) {
+    if (!validInterval(segment, durationMs, MIN_SEGMENT_MS) || segment.startMs < previousEnd) {
       fail("invalid_args", "Segments must fit the file, exceed two seconds and never overlap");
     }
 
@@ -106,8 +98,7 @@ const validateEdit = (file: File, { revision, segments, suppressed, seed }: Edit
     (file.episodeId === null ||
       file.probe.video.length === 0 ||
       intro === undefined ||
-      intro.endMs - intro.startMs < 8_000 ||
-      intro.endMs > Math.min(durationMs / 4, 600_000))
+      !validIntroSeed(intro, durationMs))
   ) {
     fail(
       "invalid_args",

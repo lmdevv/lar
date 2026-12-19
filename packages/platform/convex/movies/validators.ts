@@ -1,3 +1,4 @@
+import { ordinaryKinds, segmentSources } from "@lar-media/contracts/segments";
 import { v } from "convex/values";
 import type { Validator } from "convex/values";
 
@@ -171,23 +172,10 @@ const segmentFields = {
   startMs: v.number(),
   endMs: v.number(),
   confidence: v.number(),
-  source: v.union(
-    v.literal("chapter"),
-    v.literal("audio"),
-    v.literal("subtitle"),
-    v.literal("visual"),
-    v.literal("plex"),
-    v.literal("jellyfin"),
-    v.literal("manual"),
-  ),
+  source: v.union(...segmentSources.map((source) => v.literal(source))),
 };
 
-const ordinaryKind = v.union(
-  v.literal("intro"),
-  v.literal("recap"),
-  v.literal("preview"),
-  v.literal("commercial"),
-);
+const ordinaryKind = v.union(...ordinaryKinds.map((kind) => v.literal(kind)));
 
 /** Only credits carry the decision about scenes that follow them. */
 export const mediaSegment = v.union(

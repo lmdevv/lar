@@ -1,3 +1,4 @@
+import { ordinaryKinds, segmentSources } from "@lar-media/contracts/segments";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Validator } from "convex/values";
@@ -216,25 +217,12 @@ const externalSubtitle = v.object({
 
 const segmentTimes = { startMs: v.number(), endMs: v.number() };
 
-const skipKind = v.union(
-  v.literal("intro"),
-  v.literal("recap"),
-  v.literal("preview"),
-  v.literal("commercial"),
-);
+const skipKind = v.union(...ordinaryKinds.map((kind) => v.literal(kind)));
 
 const segmentFields = {
   ...segmentTimes,
   confidence: v.number(),
-  source: v.union(
-    v.literal("chapter"),
-    v.literal("plex"),
-    v.literal("jellyfin"),
-    v.literal("audio"),
-    v.literal("subtitle"),
-    v.literal("visual"),
-    v.literal("manual"),
-  ),
+  source: v.union(...segmentSources.map((source) => v.literal(source))),
 };
 
 const mediaSegment = v.union(

@@ -5,11 +5,47 @@ export type { MediaSegment };
 /** The viewer action a segment offers. */
 export type SegmentKind = MediaSegment["kind"];
 
-/** Where the boundaries on this file came from. */
-export type SegmentSource = MediaSegment["source"];
+/** Only credits carry a final flag. The other kinds share one wire shape. */
+export const ordinaryKinds = ["intro", "recap", "preview", "commercial"] as const;
+
+/** Evidence accepted by the command, media service and catalog schemas. */
+export const segmentSources = [
+  "chapter",
+  "plex",
+  "jellyfin",
+  "audio",
+  "subtitle",
+  "visual",
+  "manual",
+] as const;
+
+/** Local detections are replaced together by the worker. */
+export const detectedSegment = ({ source }: MediaSegment): boolean =>
+  source === "audio" || source === "visual" || source === "subtitle";
 
 /** The per-file limit keeps the resolved timeline within the catalog's document budget. */
 export const MAX_SEGMENTS = 12;
+
+/** Maximum number of hidden intervals retained across scans. */
+export const MAX_SUPPRESSED = 24;
+
+type Interval = Pick<MediaSegment, "startMs" | "endMs">;
+
+/** A usable range on this cut, including shorter ranges for suppressions. */
+export const validInterval = (
+  { startMs, endMs }: Interval,
+  durationMs: number,
+  minimumMs = 1,
+): boolean =>
+  Number.isSafeInteger(startMs) &&
+  Number.isSafeInteger(endMs) &&
+  startMs >= 0 &&
+  endMs <= durationMs &&
+  endMs - startMs >= minimumMs;
+
+/** A season example must fit inside the fingerprinted head of an episode. */
+export const validIntroSeed = ({ startMs, endMs }: Interval, durationMs: number): boolean =>
+  endMs - startMs >= 8_000 && endMs <= Math.min(durationMs / 4, 600_000);
 
 const HIDE_BEFORE_END_MS = 2_000;
 
@@ -63,14 +99,10 @@ export const resolveSegments = (
   );
 
   for (const segment of checked.toSorted(rank)) {
-    const { startMs, endMs, confidence } = segment;
+    const { confidence } = segment;
 
     if (
-      !Number.isSafeInteger(startMs) ||
-      !Number.isSafeInteger(endMs) ||
-      startMs < 0 ||
-      endMs > durationMs ||
-      endMs - startMs < MIN_SEGMENT_MS ||
+      !validInterval(segment, durationMs, MIN_SEGMENT_MS) ||
       !(confidence >= 0 && confidence <= 1) ||
       selected.some((existing) => conflicts(existing, segment))
     ) {
@@ -140,13 +172,24 @@ export const segmentLabel = (segment: MediaSegment): string =>
     ? "Skip to scene"
     : labels[segment.kind];
 
-/** Personal playback preferences. Each automatic action requires an explicit opt-in. */
-export interface SkipSettings {
-  readonly skipIntros?: boolean;
-  readonly skipRecaps?: boolean;
-  readonly skipCredits?: boolean;
-  readonly skipCommercials?: boolean;
-}
+/** Synced player choices in display order. Previews are always manual. */
+export const skipOptions = [
+  {
+    key: "skipIntros",
+    title: "Skip Intros",
+    hint: "On back-to-back episodes, except season premieres.",
+  },
+  {
+    key: "skipRecaps",
+    title: "Skip Recaps",
+    hint: "If you finished the previous episode in the last 48 hours.",
+  },
+  { key: "skipCredits", title: "Skip Credits", hint: undefined },
+  { key: "skipCommercials", title: "Skip Commercials", hint: undefined },
+] as const;
+
+/** Each automatic action requires explicit opt-in. */
+export type SkipSettings = { readonly [Key in (typeof skipOptions)[number]["key"]]?: boolean };
 
 /** Decide a solo skip on entry. Previews always require a deliberate action. */
 export const shouldAutoSkip = (

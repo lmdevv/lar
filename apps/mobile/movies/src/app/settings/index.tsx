@@ -1,3 +1,4 @@
+import { skipOptions } from "@lar-media/contracts/segments";
 import { router } from "expo-router";
 import { Clapperboard, Info, Play, Sun, Captions, Volume2, Wifi } from "lucide-react-native";
 import { View } from "react-native";
@@ -16,21 +17,6 @@ import {
 } from "@/lib/preferences";
 import { APPEARANCE_OPTIONS } from "@/components/settings/appearance-options";
 import { usePreferences, useUpdatePreferences } from "@/session/preferences";
-
-const SKIPS = [
-  {
-    key: "skipIntros",
-    title: "Skip Intros",
-    subtitle: "On back-to-back episodes, except season premieres.",
-  },
-  {
-    key: "skipRecaps",
-    title: "Skip Recaps",
-    subtitle: "If you finished the previous episode in the last 48 hours.",
-  },
-  { key: "skipCredits", title: "Skip Credits", subtitle: undefined },
-  { key: "skipCommercials", title: "Skip Commercials", subtitle: undefined },
-] as const;
 
 /** Playback choices, appearance, and app information. */
 export default function AppSettings() {
@@ -88,11 +74,11 @@ export default function AppSettings() {
         <Text variant="meta" tone="muted">
           These choices follow you across devices. They don’t apply when you watch Together.
         </Text>
-        {SKIPS.map(({ key, title, subtitle }) => (
+        {skipOptions.map(({ key, title, hint }) => (
           <ListRow
             key={key}
             title={title}
-            subtitle={subtitle}
+            subtitle={hint}
             trailing={
               <Toggle
                 label={title}

@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { fixedValue } from "@lar-media/ui/lib/live-value";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -15,6 +16,7 @@ const credits = {
 
 const playback = {
   enabled: true,
+  segments: [credits, { ...credits, startMs: 570_000, endMs: 600_000, final: true }],
   settings: {},
   duration: 600,
   context: { solo: true, continued: false, episodeNumber: undefined, recent: false },
@@ -27,43 +29,21 @@ const playback = {
   portraitSession: false,
 } as const;
 
+const at = (seconds: number, props: Partial<ComponentProps<typeof SegmentSkip>> = {}) =>
+  renderToStaticMarkup(<SegmentSkip {...playback} position={fixedValue(seconds)} {...props} />);
+
 describe("the player's skip button", () => {
   it("offers the next scene, then leaves final credits to Up Next", () => {
-    const segments = [credits, { ...credits, startMs: 570_000, endMs: 600_000, final: true }];
-
-    const at = (seconds: number) =>
-      renderToStaticMarkup(
-        <SegmentSkip {...playback} segments={segments} position={fixedValue(seconds)} />,
-      );
-
     expect(at(469)).toBe("");
     expect(at(470)).toContain("Skip to scene");
     expect(at(507)).toContain('aria-keyshortcuts="S"');
     expect(at(508)).toBe("");
     expect(at(570)).toBe("");
-    expect(
-      renderToStaticMarkup(
-        <SegmentSkip {...playback} segments={segments} position={fixedValue(570)} upNext={false} />,
-      ),
-    ).toContain("Skip credits");
+    expect(at(570, { upNext: false })).toContain("Skip credits");
   });
 
   it("hides weak detections and disables the offer while editing", () => {
-    const position = fixedValue(480);
-
-    expect(
-      renderToStaticMarkup(
-        <SegmentSkip
-          {...playback}
-          segments={[{ ...credits, confidence: 0.5 }]}
-          position={position}
-        />,
-      ),
-    ).toBe("");
-    expect(
-      renderToStaticMarkup(
-        <SegmentSkip {...playback} enabled={false} segments={[credits]} position={position} />,
-      ),
-    ).toBe("");
+    expect(at(480, { segments: [{ ...credits, confidence: 0.5 }] })).toBe("");
+    expect(at(480, { enabled: false })).toBe("");
   });
 });

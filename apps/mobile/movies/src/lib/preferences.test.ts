@@ -138,29 +138,21 @@ describe("synced preferences", () => {
   });
 
   it("reads the person's choices even on a session without device settings", () => {
+    const choices = {
+      subtitleLanguage: "fr",
+      subtitleStyle: DEFAULT_PREFERENCES.subtitleStyle,
+      audioLanguage: null,
+      autoplayNext: false,
+      skipIntros: true,
+      skipRecaps: false,
+      skipCredits: true,
+      skipCommercials: false,
+    };
+
+    expect(syncedOf(settings(null))).toEqual(choices);
     expect(
       syncedOf(settings({ streamQuality: "standard", downloadQuality: "high", volume: 1 })),
-    ).toEqual({
-      subtitleLanguage: "fr",
-      subtitleStyle: DEFAULT_PREFERENCES.subtitleStyle,
-      audioLanguage: null,
-      autoplayNext: false,
-      skipIntros: true,
-      skipRecaps: false,
-      skipCredits: true,
-      skipCommercials: false,
-      quality: "720p",
-    });
-    expect(syncedOf(settings(null))).toEqual({
-      subtitleLanguage: "fr",
-      subtitleStyle: DEFAULT_PREFERENCES.subtitleStyle,
-      audioLanguage: null,
-      autoplayNext: false,
-      skipIntros: true,
-      skipRecaps: false,
-      skipCredits: true,
-      skipCommercials: false,
-    });
+    ).toEqual({ ...choices, quality: "720p" });
   });
 
   it("never inherits another person's automatic skips from the phone", () => {

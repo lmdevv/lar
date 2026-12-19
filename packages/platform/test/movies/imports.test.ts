@@ -19,8 +19,9 @@ import { coreStackFromEnvFile } from "../stack-env";
 import {
   answer as leaseAnswer,
   cancelQueued,
-  Lease,
+  type Lease,
   claimJob,
+  claimNext,
   finishJob,
   moviesLibrary,
   upsert,
@@ -299,12 +300,7 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
     } as const;
 
     const checkCredits = async (segments: Array<typeof protection>) => {
-      const { lease: job } = await runServer(
-        stack,
-        api.core.jobs.worker.claim,
-        { kinds: ["movies.segments"], workerId: "imports", leaseMs: 60_000 },
-        Schema.Struct({ lease: Lease }),
-      );
+      const job = await claimNext(stack, "movies.segments");
 
       const saved = await runServer(
         stack,

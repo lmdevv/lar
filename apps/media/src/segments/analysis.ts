@@ -1,4 +1,4 @@
-import { type MediaSegment, resolveSegments } from "@lar-media/contracts/segments";
+import { detectedSegment, type MediaSegment, resolveSegments } from "@lar-media/contracts/segments";
 import type { SegmentInput } from "@lar-media/contracts/server-functions";
 import { Effect, FileSystem, Option } from "effect";
 
@@ -89,10 +89,7 @@ export const analyzeSegments = Effect.fn("Segments.analyzeSegments")(function* (
 
   const candidates = prior.filter(
     (segment) =>
-      segment.source === "chapter" ||
-      segment.source === "manual" ||
-      segment.source === "plex" ||
-      segment.source === "jellyfin" ||
+      !detectedSegment(segment) ||
       // A subtitle cue can shorten and displace a chapter or imported marker. Keep that
       // protection until the scanner invalidates it on a sidecar or file change.
       (segment.source === "subtitle" && segment.kind === "credits" && !segment.final),
@@ -114,13 +111,7 @@ export const analyzeSegments = Effect.fn("Segments.analyzeSegments")(function* (
   );
   const detected = yield* detectSubtitles(file, target.durationMs, target.episode, candidates);
 
-  matches.set(
-    target.fileId,
-    resolveSegments(detected, target.durationMs).filter(
-      (segment) =>
-        segment.source === "audio" || segment.source === "visual" || segment.source === "subtitle",
-    ),
-  );
+  matches.set(target.fileId, resolveSegments(detected, target.durationMs).filter(detectedSegment));
 
   return matches;
 });

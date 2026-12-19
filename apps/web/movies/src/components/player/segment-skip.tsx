@@ -1,5 +1,5 @@
 import { SegmentSkips, skipOffer } from "@lar-media/contracts/segment-skips";
-import type { SegmentJump } from "@lar-media/contracts/segment-skips";
+import { useSegmentJump } from "@lar-media/sdk/react/segment-jump";
 import { segmentLabel } from "@lar-media/contracts/segments";
 import type { MediaSegment, SkipSettings } from "@lar-media/contracts/segments";
 import { Button } from "@lar-media/ui/components/button";
@@ -8,7 +8,7 @@ import { useLiveValue } from "@lar-media/ui/lib/live-value";
 import type { LiveValue } from "@lar-media/ui/lib/live-value";
 import { cn } from "@lar-media/ui/lib/utils";
 import { SkipForwardIcon, Undo2Icon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Ref } from "react";
 
 import { HOTKEYS } from "@/lib/hotkeys";
@@ -52,7 +52,6 @@ export function SegmentSkip({
   readonly layout: PlayerLayout;
   readonly portraitSession: boolean;
 }) {
-  const [skipped, setSkipped] = useState<SegmentJump | null>(null);
   const [skips] = useState(() => new SegmentSkips());
   const { solo } = context;
 
@@ -68,48 +67,31 @@ export function SegmentSkip({
     skipOffer(segments, seconds * 1000, { maySeek: enabled && !ended, upNext }),
   );
 
-  const skip = useCallback(() => {
-    if (offer === undefined || skipped !== null) return;
-
-    const jump = skips.jump(offer, {
-      positionMs: position.get() * 1000,
-      durationMs: duration * 1000,
-      playing: !paused,
-      now: Date.now(),
-    });
-
-    if (jump === null) return;
-
-    if (solo) setSkipped(jump);
-    seekTo(jump.targetMs / 1000);
-  }, [offer, skipped, position, paused, skips, solo, seekTo, duration]);
-
-  useEffect(() => {
-    if (skipped === null) return undefined;
-
-    const timer = setTimeout(() => setSkipped(null), Math.max(0, skipped.expiresAt - Date.now()));
-
-    return () => clearTimeout(timer);
-  }, [skipped]);
+  const {
+    skip,
+    undo,
+    canUndo: undoing,
+  } = useSegmentJump(
+    skips,
+    enabled
+      ? {
+          positionMs: () => position.get() * 1000,
+          durationMs: duration * 1000,
+          playing: !paused,
+          ended,
+          solo,
+          seek: (ms) => seekTo(ms / 1000),
+          play,
+        }
+      : null,
+  );
 
   useEffect(() => {
-    if (offer !== undefined && !paused && skips.allowsAutomatic(offer, settings, context)) {
-      skip();
-    }
-  }, [offer, settings, paused, context, skips, skip]);
+    if (offer && !undoing && !paused && skips.allowsAutomatic(offer, settings, context))
+      skip(offer);
+  }, [offer, undoing, settings, paused, context, skips, skip]);
 
-  const undo = useCallback(() => {
-    if (!enabled || !solo || skipped === null || Date.now() >= skipped.expiresAt) return;
-
-    setSkipped(null);
-    seekTo(skipped.fromMs / 1000);
-
-    if (ended && skipped.playing) play();
-  }, [enabled, solo, skipped, seekTo, ended, play]);
-
-  if (!enabled || (skipped === null && offer === undefined)) return null;
-
-  const undoing = skipped !== null;
+  if (!enabled || (!undoing && !offer)) return null;
 
   const shortcut = ariaKeyShortcuts(
     HOTKEYS[undoing ? "player.undo-skip" : "player.skip-or-sleep"].defaultHotkey,
@@ -122,7 +104,7 @@ export function SegmentSkip({
       variant="inverse"
       size={layout === "desktop" ? "md" : "sm"}
       aria-keyshortcuts={shortcut}
-      onClick={undoing ? undo : skip}
+      onClick={undoing ? undo : () => skip(offer)}
       className={cn(
         "absolute shadow-overlay",
         layout === "desktop" && "right-10 bottom-36",

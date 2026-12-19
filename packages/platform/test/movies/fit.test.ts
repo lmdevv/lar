@@ -239,6 +239,17 @@ const MOVIES_TABLES = [
 /** One document of every movies table: the record is typed over them, so none is left out. */
 type Floor = { readonly [Name in MoviesTable]: WithoutSystemFields<Doc<Name>> };
 
+const range = (i: number) => ({ startMs: i * 10_000, endMs: i * 10_000 + 9_000 });
+
+const credits = (length: number, confidence: number) =>
+  Array.from({ length }, (_, i) => ({
+    kind: "credits" as const,
+    final: false,
+    confidence,
+    source: "jellyfin" as const,
+    ...range(i),
+  }));
+
 const floor = (text: number): Floor => {
   const free = wide(text);
 
@@ -384,26 +395,11 @@ const floor = (text: number): Floor => {
       segmentVersion: 1e6,
       watchedAtMs: 1e9,
       segmentSeed: true,
-      segments: Array.from({ length: MAX_SEGMENTS }, (_, i) => ({
-        kind: "credits" as const,
-        final: false,
-        confidence: 1,
-        source: "jellyfin" as const,
-        startMs: i * 10_000,
-        endMs: i * 10_000 + 9_000,
-      })),
-      importedSegments: Array.from({ length: MAX_SEGMENTS * 2 }, (_, i) => ({
-        kind: "credits" as const,
-        final: false,
-        confidence: 0.95,
-        source: "jellyfin" as const,
-        startMs: i * 10_000,
-        endMs: i * 10_000 + 9_000,
-      })),
+      segments: credits(MAX_SEGMENTS, 1),
+      importedSegments: credits(MAX_SEGMENTS * 2, 0.95),
       suppressedSegments: Array.from({ length: BOUNDS.suppressedSegments }, (_, i) => ({
         kind: "commercial" as const,
-        startMs: i * 10_000,
-        endMs: i * 10_000 + 9_000,
+        ...range(i),
       })),
     },
     titleGenres: {

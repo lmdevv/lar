@@ -7,7 +7,16 @@ import { api } from "../../convex/_generated/api";
 import { member } from "../devices";
 import { runServer } from "../service";
 import { coreStackFromEnvFile } from "../stack-env";
-import { answer, cancelQueued, claimJob, finishJob, Lease, moviesLibrary, upsert } from "./catalog";
+import {
+  answer,
+  cancelQueued,
+  claimJob,
+  claimNext,
+  finishJob,
+  type Lease,
+  moviesLibrary,
+  upsert,
+} from "./catalog";
 import { episodeFile, movieFile, scannedTitle } from "./scanned";
 
 const stack = coreStackFromEnvFile();
@@ -34,6 +43,9 @@ const input = Schema.Struct({
 
 const inputs = answer(Schema.Struct({ target: input, peers: Schema.Array(input) }));
 
+const readInputs = (core: NonNullable<typeof stack>, lease: Lease) =>
+  runServer(core, api.movies.segmentJobs.segmentInputs, { lease }, inputs);
+
 describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, () => {
   it("uses one queued analysis when thumbnails finish first and skips an unchanged rescan", async () => {
     if (stack === undefined) return;
@@ -48,20 +60,12 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
     await cancelQueued(stack, "movies.trickplay");
     await cancelQueued(stack, "movies.segments");
 
-    const claim = (kind: "movies.trickplay" | "movies.segments") =>
-      runServer(
-        stack,
-        api.core.jobs.worker.claim,
-        { kinds: [kind], workerId: "analysis", leaseMs: 60_000 },
-        Schema.Struct({ lease: Lease }),
-      );
-
     const landed = await upsert(stack, scan, [movie]);
     const file = landed.outcome === "held" ? landed.value.files[0] : undefined;
 
     if (file === undefined) throw new Error("Missing scanned movie");
 
-    const { lease: thumbnails } = await claim("movies.trickplay");
+    const thumbnails = await claimNext(stack, "movies.trickplay");
 
     await runServer(
       stack,
@@ -87,29 +91,21 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
 
     await finishJob(stack, thumbnails);
 
-    const { lease } = await claim("movies.segments");
+    const lease = await claimNext(stack, "movies.segments");
 
-    const snapshot = await runServer(
-      stack,
-      api.movies.segmentJobs.segmentInputs,
-      { lease },
-      inputs,
-    );
+    const snapshot = await readInputs(stack, lease);
 
     expect(snapshot).toMatchObject({ outcome: "held", value: { target: { stingerHint: true } } });
 
-    const saved = await runServer(
-      stack,
-      api.movies.segmentJobs.recordSegments,
-      {
-        lease,
-        segments: [],
-        peers: [],
-      },
-      answer(Schema.String),
-    );
+    const saveEmpty = (held: Lease) =>
+      runServer(
+        stack,
+        api.movies.segmentJobs.recordSegments,
+        { lease: held, segments: [], peers: [] },
+        answer(Schema.String),
+      );
 
-    expect(saved).toEqual({ outcome: "held", value: "saved" });
+    expect(await saveEmpty(lease)).toEqual({ outcome: "held", value: "saved" });
 
     await finishJob(stack, lease);
     await upsert(stack, scan, [movie]);
@@ -126,43 +122,23 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
     const client = admin.signedIn.client;
     const { fileId } = file;
     const { get, edit } = api.movies.segments;
-    const initial = await client.query(get, { fileId });
 
-    await client.mutation(edit, {
-      fileId,
-      revision: initial.revision,
-      segments: [intro],
-      suppressed: [],
-    });
+    const correct = async (segments: Array<typeof intro>) => {
+      const { revision } = await client.query(get, { fileId });
 
-    const { lease: masked } = await claim("movies.segments");
-    const corrected = await client.query(get, { fileId });
+      await client.mutation(edit, { fileId, revision, segments, suppressed: [] });
+    };
 
-    await client.mutation(edit, {
-      fileId,
-      revision: corrected.revision,
-      segments: [],
-      suppressed: [],
-    });
+    await correct([intro]);
+    const masked = await claimNext(stack, "movies.segments");
 
-    const stale = await runServer(
-      stack,
-      api.movies.segmentJobs.recordSegments,
-      { lease: masked, segments: [], peers: [] },
-      answer(Schema.String),
-    );
-
-    expect(stale).toEqual({ outcome: "held", value: "stale" });
+    await correct([]);
+    expect(await saveEmpty(masked)).toEqual({ outcome: "held", value: "stale" });
     await finishJob(stack, masked);
 
-    const { lease: rematch } = await claim("movies.segments");
+    const rematch = await claimNext(stack, "movies.segments");
 
-    const target = await runServer(
-      stack,
-      api.movies.segmentJobs.segmentInputs,
-      { lease: rematch },
-      inputs,
-    );
+    const target = await readInputs(stack, rematch);
 
     expect(target).toMatchObject({ outcome: "held", value: { target: { fileId } } });
 
@@ -208,15 +184,10 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
       suppressed: [],
     });
 
-    const { lease } = await runServer(
-      stack,
-      api.core.jobs.worker.claim,
-      { kinds: ["movies.segments"], workerId: "analysis", leaseMs: 60_000 },
-      Schema.Struct({ lease: Lease }),
-    );
+    const lease = await claimNext(stack, "movies.segments");
 
     const snapshot = async () => {
-      const held = await runServer(stack, api.movies.segmentJobs.segmentInputs, { lease }, inputs);
+      const held = await readInputs(stack, lease);
 
       if (held.outcome !== "held") throw new Error("Worker stopped");
 
@@ -270,19 +241,9 @@ describe.skipIf(stack === undefined)("segment analysis", { timeout: 120_000 }, (
     await finishJob(stack, lease);
     expect(await save(current)).toEqual({ outcome: "lost" });
 
-    const { lease: recheck } = await runServer(
-      stack,
-      api.core.jobs.worker.claim,
-      { kinds: ["movies.segments"], workerId: "analysis", leaseMs: 60_000 },
-      Schema.Struct({ lease: Lease }),
-    );
+    const recheck = await claimNext(stack, "movies.segments");
 
-    const rechecking = await runServer(
-      stack,
-      api.movies.segmentJobs.segmentInputs,
-      { lease: recheck },
-      inputs,
-    );
+    const rechecking = await readInputs(stack, recheck);
 
     expect(rechecking).toMatchObject({
       outcome: "held",

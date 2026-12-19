@@ -1,3 +1,4 @@
+import { MAX_SUPPRESSED } from "@lar-media/contracts/segments";
 import type { Infer } from "convex/values";
 
 import { sha256Hex } from "../core/lib/sha256";
@@ -35,7 +36,7 @@ export const BOUNDS = {
   /** A segment worker's input digest plus the thumbnail version. */
   segmentRevision: 320,
   /** Deleted intervals an editor may keep out of automatic results. */
-  suppressedSegments: 24,
+  suppressedSegments: MAX_SUPPRESSED,
   /** A genre a title is listed under. */
   genre: 64,
   /** The sort key a title genre row copies from its title. */

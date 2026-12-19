@@ -2,7 +2,7 @@ import type { WithoutSystemFields } from "convex/server";
 import { compareValues } from "convex/values";
 
 import { classifyChapters } from "@lar-media/contracts/segment-chapters";
-import { resolveSegments, watchedAtMs } from "@lar-media/contracts/segments";
+import { detectedSegment, resolveSegments, watchedAtMs } from "@lar-media/contracts/segments";
 import type { MediaSegment } from "@lar-media/contracts/segments";
 
 import type { Doc } from "../_generated/dataModel";
@@ -16,9 +16,6 @@ type File = Doc<"mediaFiles">;
 type Fields = WithoutSystemFields<File>;
 
 type Suppression = NonNullable<File["suppressedSegments"]>[number];
-
-const detected = (segment: MediaSegment): boolean =>
-  segment.source === "audio" || segment.source === "visual" || segment.source === "subtitle";
 
 const imported = (segment: MediaSegment): boolean =>
   segment.source === "plex" || segment.source === "jellyfin";
@@ -146,7 +143,7 @@ export const writeDetectedSegments = (
   revision: string | undefined,
 ): Promise<File> => {
   const incoming = candidates.filter((segment) =>
-    revision === undefined ? segment.source === "audio" : detected(segment),
+    revision === undefined ? segment.source === "audio" : detectedSegment(segment),
   );
 
   const kinds = new Set(incoming.map((segment) => segment.kind));
@@ -154,7 +151,7 @@ export const writeDetectedSegments = (
   const kept = (file.segments ?? []).filter((segment) =>
     revision === undefined
       ? segment.source !== "audio" || !kinds.has(segment.kind)
-      : !detected(segment),
+      : !detectedSegment(segment),
   );
 
   const fields = fieldsOf(file);

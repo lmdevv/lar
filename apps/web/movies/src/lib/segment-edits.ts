@@ -1,4 +1,10 @@
-import { MAX_SEGMENTS, MIN_SEGMENT_MS } from "@lar-media/contracts/segments";
+import {
+  MAX_SEGMENTS,
+  MAX_SUPPRESSED,
+  MIN_SEGMENT_MS,
+  validInterval,
+  validIntroSeed,
+} from "@lar-media/contracts/segments";
 import type { MediaSegment, SegmentKind } from "@lar-media/contracts/segments";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
@@ -93,7 +99,8 @@ export const planSegmentEdit = (
     } else if (row.source === "manual") segments.push(manual(row));
   }
 
-  if (suppressed.length > 24) return { error: "Allow a hidden range again before hiding another." };
+  if (suppressed.length > MAX_SUPPRESSED)
+    return { error: "Allow a hidden range again before hiding another." };
 
   let seed = file.seed && segments.some((row) => row.kind === "intro");
 
@@ -103,7 +110,7 @@ export const planSegmentEdit = (
     const startMs = millis(draft.start);
     const endMs = kind === "credits" && draft.final ? file.durationMs : millis(draft.end);
 
-    if (!(startMs >= 0 && endMs <= file.durationMs && endMs - startMs >= MIN_SEGMENT_MS)) {
+    if (!validInterval({ startMs, endMs }, file.durationMs, MIN_SEGMENT_MS)) {
       return {
         error:
           "Choose a range longer than two seconds within the file. Use up to three decimal places.",
@@ -125,10 +132,7 @@ export const planSegmentEdit = (
       if (segments.some((row) => row.kind === "intro"))
         return { error: "Edit the existing intro first." };
 
-      if (
-        draft.seed &&
-        (endMs - startMs < 8000 || endMs > Math.min(file.durationMs / 4, 600_000))
-      ) {
+      if (draft.seed && !validIntroSeed({ startMs, endMs }, file.durationMs)) {
         return {
           error:
             "A season example needs at least eight seconds within the first quarter of the episode and the first ten minutes.",

@@ -1,5 +1,5 @@
 import { SegmentSkips, skipOffer } from "@lar-media/contracts/segment-skips";
-import type { SegmentJump } from "@lar-media/contracts/segment-skips";
+import { useSegmentJump } from "@lar-media/sdk/react/segment-jump";
 import { segmentLabel, visibleSegment } from "@lar-media/contracts/segments";
 import { Playback } from "@lar-media/sdk/effect";
 import { useFirstRows } from "@lar-media/mobile-core/pages";
@@ -680,19 +680,25 @@ function PlayerSession({
     if (inSession) cancelSleepTimer();
   }, [inSession, cancelSleepTimer]);
 
-  const [undo, setUndo] = useState<SegmentJump | null>(null);
-
-  useEffect(() => {
-    if (undo === null) return undefined;
-
-    const timer = setTimeout(() => setUndo(null), Math.max(0, undo.expiresAt - Date.now()));
-
-    return () => clearTimeout(timer);
-  }, [undo]);
+  const jump = useSegmentJump(
+    skips,
+    controller === null
+      ? null
+      : {
+          positionMs: () => controller.port.positionMs(),
+          durationMs: durationSeconds * 1000,
+          playing: media.playing,
+          ended: media.ended,
+          solo: !inSession,
+          seek: (positionMs) =>
+            inSession ? follow.move({ kind: "seek", positionMs }) : controller.seek(positionMs),
+          play: () => void controller.port.play(),
+        },
+  );
 
   const showNext =
     credits &&
-    undo === null &&
+    !jump.canUndo &&
     next !== null &&
     !creditsDismissed &&
     panel === null &&
@@ -884,7 +890,7 @@ function PlayerSession({
     // Until the stream shows its first frame there is nothing to move.
     if (!playing) return;
 
-    setUndo(null);
+    jump.clear();
     const positionMs = Math.min(Math.max(0, seconds), durationSeconds) * 1000;
 
     if (inSession) follow.move({ kind: "seek", positionMs });
@@ -934,36 +940,12 @@ function PlayerSession({
     upNext: nextPending || (credits && (next !== null || follow.queue.length > 0)),
   });
 
-  const moveSession = follow.move;
-
-  const skip = useCallback(() => {
-    if (offer === undefined || controller === null) return;
-
-    const jump = skips.jump(offer, {
-      positionMs: controller.port.positionMs(),
-      durationMs: durationSeconds * 1000,
-      playing: media.playing,
-      now: Date.now(),
-    });
-
-    if (jump === null) return;
-
-    if (inSession) {
-      moveSession({ kind: "seek", positionMs: jump.targetMs });
-
-      return;
-    }
-
-    setUndo(jump);
-    controller.seek(jump.targetMs);
-  }, [offer, controller, durationSeconds, inSession, moveSession, skips, media.playing]);
+  useEffect(() => {
+    if (playing) skips.observe(segments, positionMs);
+  }, [playing, skips, segments, positionMs]);
 
   useEffect(() => {
-    if (!playing) return;
-
-    skips.observe(segments, positionMs);
-
-    if (offer === undefined || undo !== null || !media.playing) return;
+    if (!playing || !offer || jump.canUndo || !media.playing) return;
 
     if (
       skips.allowsAutomatic(offer, preferences, {
@@ -973,33 +955,10 @@ function PlayerSession({
         recent: playStart?.recentPrevious === true,
       })
     )
-      skip();
-  }, [
-    playing,
-    skips,
-    segments,
-    positionMs,
-    offer,
-    undo,
-    media.playing,
-    preferences,
-    sessionMode,
-    continued,
-    episode?.episodeNumber,
-    playStart?.recentPrevious,
-    skip,
-  ]);
+      jump.skip(offer);
+  });
 
-  const undoSkip = () => {
-    if (undo === null || inSession || controller === null || Date.now() >= undo.expiresAt) return;
-
-    setUndo(null);
-    controller.seek(undo.fromMs);
-
-    if (media.ended && undo.playing) void controller.port.play();
-  };
-
-  const showUndo = canSkip && !inSession && undo !== null;
+  const showUndo = canSkip && !inSession && jump.canUndo;
 
   if (!allowed) {
     return (
@@ -1133,9 +1092,13 @@ function PlayerSession({
           </Animated.View>
         ) : null}
         {showUndo ? (
-          <SegmentButton raised={visible || loading} label="Undo" onPress={undoSkip} />
+          <SegmentButton raised={visible || loading} label="Undo" onPress={jump.undo} />
         ) : offer === undefined ? null : (
-          <SegmentButton raised={visible} label={segmentLabel(offer)} onPress={skip} />
+          <SegmentButton
+            raised={visible}
+            label={segmentLabel(offer)}
+            onPress={() => jump.skip(offer)}
+          />
         )}
       </View>
 

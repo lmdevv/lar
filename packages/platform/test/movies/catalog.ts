@@ -136,6 +136,20 @@ export const moviesLibrary = async (
   return { libraryId, scanJobId, roots };
 };
 
+/** Claim the next queued analysis or thumbnail job when a scan allocated its ID. */
+export const claimNext = async (stack: CoreStack, kind: "movies.trickplay" | "movies.segments") => {
+  const claim = await runServer(
+    stack,
+    api.core.jobs.worker.claim,
+    { kinds: [kind], workerId: "analysis", leaseMs: 60_000 },
+    Claim,
+  );
+
+  if (claim.outcome !== "claimed") throw new Error(`No queued ${kind} job`);
+
+  return claim.lease;
+};
+
 /**
  * Claims job `jobId` of `kind` as the stack's media server, with a lease of `leaseMs`. Another
  * job of the kind it claims first it fails for good at once, which frees its slot, so a leftover

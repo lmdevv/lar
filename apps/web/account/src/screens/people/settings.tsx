@@ -1,3 +1,4 @@
+import { skipOptions } from "@lar-media/contracts/segments";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Button } from "@lar-media/ui/components/button";
 import { Switch } from "@lar-media/ui/components/switch";
@@ -617,32 +618,16 @@ export function PlaybackSection({
         title="Automatic skipping in Movies"
         note="These choices follow you across devices. They don’t apply when you watch Together."
       >
-        <SwitchRow
-          label={LABELS.skipIntros}
-          hint="On back-to-back episodes, except season premieres."
-          checked={user.skipIntros}
-          disabled={saving}
-          onChange={(skipIntros) => onChange({ skipIntros })}
-        />
-        <SwitchRow
-          label={LABELS.skipRecaps}
-          hint="If you finished the previous episode in the last 48 hours."
-          checked={user.skipRecaps}
-          disabled={saving}
-          onChange={(skipRecaps) => onChange({ skipRecaps })}
-        />
-        <SwitchRow
-          label={LABELS.skipCredits}
-          checked={user.skipCredits}
-          disabled={saving}
-          onChange={(skipCredits) => onChange({ skipCredits })}
-        />
-        <SwitchRow
-          label={LABELS.skipCommercials}
-          checked={user.skipCommercials}
-          disabled={saving}
-          onChange={(skipCommercials) => onChange({ skipCommercials })}
-        />
+        {skipOptions.map(({ key, hint }) => (
+          <SwitchRow
+            key={key}
+            label={LABELS[key]}
+            hint={hint}
+            checked={user[key]}
+            disabled={saving}
+            onChange={(value) => onChange({ [key]: value })}
+          />
+        ))}
       </Group>
       {device === null ? null : (
         <Group title="On this device" note="These stay on this browser.">

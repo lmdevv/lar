@@ -19,12 +19,9 @@ const context = { solo: true, continued: true, episodeNumber: 2, recent: false }
 const playhead = { positionMs: 10_570, durationMs: 600_000, playing: true, now: 1_000 };
 
 describe("segment controls", () => {
-  it("lets a controller seek for the group without applying personal settings", () => {
-    const skips = new SegmentSkips();
-
+  it("only offers group skips to a controller", () => {
     expect(skipOffer([intro], 10_000, { maySeek: false, upNext: false })).toBeUndefined();
     expect(skipOffer([intro], 10_000, { maySeek: true, upNext: false })).toEqual(intro);
-    expect(skips.allowsAutomatic(intro, settings, { ...context, solo: false })).toBe(false);
   });
 
   it("leaves the scene intact and hands final credits to Up Next", () => {
@@ -55,6 +52,7 @@ describe("segment controls", () => {
 
     skips.observe([intro], 4800);
     skips.observe([intro], 5100);
+    expect(skips.allowsAutomatic(intro, settings, { ...context, solo: false })).toBe(false);
     expect(skips.allowsAutomatic(intro, settings, { ...context, episodeNumber: 1 })).toBe(false);
     expect(skips.allowsAutomatic(intro, settings, { ...context, continued: false })).toBe(false);
     expect(skips.allowsAutomatic(intro, settings, context)).toBe(true);
@@ -75,27 +73,21 @@ describe("segment controls", () => {
       fromMs: 10_570,
       playing: false,
     });
+  });
+
+  it.each([
+    ["resume", undefined, 16_000],
+    ["forward seek", 2500, 6000],
+    ["late marker", 5250, 5250],
+  ] as const)("keeps a %s manual", (_, before, position) => {
+    const skips = new SegmentSkips();
+
+    if (before !== undefined) skips.observe([], before);
+    skips.observe([intro], position);
     expect(skips.allowsAutomatic(intro, settings, context)).toBe(false);
   });
 
-  it("keeps resumes, forward seeks and late arrivals manual", () => {
-    const skips = new SegmentSkips();
-
-    skips.observe([intro], 16_000);
-    expect(skips.allowsAutomatic(intro, settings, context)).toBe(false);
-
-    const seek = new SegmentSkips();
-
-    seek.observe([intro], 2500);
-    seek.observe([intro], 6000);
-    expect(seek.allowsAutomatic(intro, settings, context)).toBe(false);
-
-    const late = new SegmentSkips();
-
-    late.observe([], 5250);
-    late.observe([intro], 5250);
-    expect(late.allowsAutomatic(intro, settings, context)).toBe(false);
-
+  it("recognizes an intro at the first tick of a fresh playback", () => {
     const opening = { ...intro, startMs: 0 };
     const fresh = new SegmentSkips();
 
@@ -124,6 +116,8 @@ describe("segment controls", () => {
 
         skips.observe([intro, later], 70_000);
         skips.observe([intro, later], to);
+
+        if (to < intro.startMs) skips.observe([intro, later], intro.startMs);
 
         expect(skips.allowsAutomatic(intro, settings, context)).toBe(false);
         skips.observe([later], 79_700);
