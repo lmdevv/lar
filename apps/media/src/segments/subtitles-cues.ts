@@ -165,6 +165,9 @@ const recap = (
   const boundary = speech.find((cue, index) => {
     const next = speech[index + 1];
 
+    // A pause straddling the chapter cut is part of that same transition.
+    if (next !== undefined && next.startMs >= chapter && chapter - cue.endMs < 4000) return false;
+
     return index >= 2 && next !== undefined && next.startMs - cue.endMs >= 4000;
   });
 

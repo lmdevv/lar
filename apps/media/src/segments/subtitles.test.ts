@@ -61,7 +61,9 @@ describe("subtitle evidence", () => {
     } as const;
 
     for (const endMs of [16_391, 80_080]) {
-      const result = subtitleCandidates([speech], duration, true, [theme], endMs);
+      const track = endMs === 16_391 ? [...speech, spoken(17_520)] : speech;
+
+      const result = subtitleCandidates([track], duration, true, [theme], endMs);
       assert.deepEqual(
         result.find((s) => s.kind === "recap"),
         {
