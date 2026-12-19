@@ -15,6 +15,7 @@ export const episodeRevision = (file: Doc<"mediaFiles">): string =>
       file.probeRevision,
       file.sidecarDigest,
       file.importedSegments,
+      file.suppressedSegments,
       file.segmentSeed === true,
       file.segments?.flatMap((segment) =>
         segment.source === "manual" ? [[segment.kind, segment.startMs, segment.endMs]] : [],

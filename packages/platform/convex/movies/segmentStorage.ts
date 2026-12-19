@@ -86,6 +86,9 @@ const resolvedFile = (file: Fields, previous: Fields | null): Fields => {
   return next;
 };
 
+// A changed track or correction can expose credits the last job never saw.
+const pendingAnalysis = ({ segmentRevision: _revision, ...rest }: Fields): Fields => rest;
+
 const chapterSegments = (probe: Fields["probe"]) =>
   probe.unsafeChapters === true ? [] : classifyChapters(probe.chapters, probe.durationMs);
 
@@ -112,8 +115,10 @@ export const withChapterSegments = (previous: Fields | null, file: Fields): Fiel
     ...fresh
   } = file;
 
+  const current = previous?.sidecarDigest === file.sidecarDigest ? file : pendingAnalysis(file);
+
   return resolvedFile(
-    { ...(sameCut ? file : fresh), segments: [...kept, ...chapterSegments(file.probe)] },
+    { ...(sameCut ? current : fresh), segments: [...kept, ...chapterSegments(file.probe)] },
     previous,
   );
 };
@@ -178,7 +183,7 @@ export const writeImportedSegments = (
   if (compareValues(file.importedSegments ?? [], importedSegments) === 0)
     return Promise.resolve(file);
 
-  const { segmentRevision: _revision, ...fields } = fieldsOf(file);
+  const fields = pendingAnalysis(fieldsOf(file));
 
   return replaceMediaFile(db, file, resolvedFile({ ...fields, importedSegments }, file));
 };
@@ -195,7 +200,7 @@ export const writeManualSegments = (
 
   const fields = resolvedFile(
     {
-      ...fieldsOf(file),
+      ...pendingAnalysis(fieldsOf(file)),
       segments: [...kept, ...chapterSegments(file.probe), ...candidates],
       suppressedSegments: [...suppressed],
       segmentSeed: seed,

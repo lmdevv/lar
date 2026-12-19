@@ -701,6 +701,32 @@ describe("chapter segments on a file", () => {
     expect(withChapterSegments(fitted, row)).toEqual(row);
   });
 
+  it("withholds automatic trust in imports when a subtitle track changes", () => {
+    const { mediaFiles } = floor(1);
+
+    const file = {
+      ...mediaFiles,
+      segmentRevision: "checked",
+      suppressedSegments: [],
+      importedSegments: [
+        {
+          source: "plex" as const,
+          kind: "credits" as const,
+          startMs: 30_000,
+          endMs: mediaFiles.probe.durationMs,
+          confidence: 0.95,
+          final: true,
+        },
+      ],
+    };
+
+    const edited = withChapterSegments(file, { ...file, sidecarDigest: "replaced" });
+
+    expect(edited.segments).toMatchObject([{ kind: "credits", confidence: 0.8 }]);
+    expect(edited.watchedAtMs).toBeUndefined();
+    expect(edited.segmentRevision).toBeUndefined();
+  });
+
   it("drops subtitle evidence on a sidecar edit and resets all corrections on file replacement", () => {
     const { mediaFiles } = floor(1);
 

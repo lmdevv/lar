@@ -1,5 +1,3 @@
-import { compareValues } from "convex/values";
-
 import { MAX_SEGMENTS, MIN_SEGMENT_MS, visibleSegment } from "@lar-media/contracts/segments";
 
 import { register } from "../../commands/movies/segments";
@@ -181,21 +179,7 @@ export const { canEdit, get, season, edit } = register({
       args.seed ?? false,
     );
 
-    const restored = file.suppressedSegments?.some(
-      (old) => !args.suppressed.some((kept) => compareValues(old, kept) === 0),
-    );
-
-    const removed = file.segments?.some(
-      (old) => old.source === "manual" && !manual.some((kept) => compareValues(old, kept) === 0),
-    );
-
-    // Removing a correction can return to a revision already processed, but
-    // its detections may have been displaced by the manual interval.
-    await queueSegmentAnalysis(
-      ctx,
-      updated,
-      args.seed === true || restored === true || removed === true,
-    );
+    await queueSegmentAnalysis(ctx, updated);
 
     return null;
   },

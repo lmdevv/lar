@@ -395,6 +395,19 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
     ]);
     await checkCredits([protection]);
     expect(await read()).toMatchObject([{ source: "manual" }, protection]);
+
+    const revision = (await client.query(get, { fileId })).revision;
+    await client.mutation(edit, {
+      fileId,
+      revision,
+      segments: [],
+      suppressed: [{ kind: "credits", startMs: credit.startMs, endMs: credit.endMs }],
+    });
+    await checkCredits([]);
+    expect(await read()).toEqual([marker]);
+    expect(await correct([], [])).toMatchObject([marker, { kind: "credits", confidence: 0.8 }]);
+    await checkCredits([protection]);
+    expect(await read()).toEqual([marker, protection]);
     await finishJob(stack, lease);
   });
 
