@@ -156,6 +156,9 @@ export type PlaybackElement = MediaElementLike &
     };
   };
 
+// Keep the optional TV request within the same two-second budget as an exit report.
+const GUEST_RECEIVER_TIMEOUT_MS = 2_000;
+
 const STALLED_REASON = "Playback stood still while meant to play";
 
 const PLAYBACK_MARKS = {
@@ -802,7 +805,9 @@ export class PlaybackController {
       this.#request.guest === true &&
       (this.#nativeReceiver?.started !== playback.started || this.#recoveries > 0)
     ) {
-      const lent = await runSdk(Playback.lendToReceiver(playback.started));
+      const lent = await runSdk(
+        Playback.lendToReceiver(playback.started).pipe(Effect.timeout(GUEST_RECEIVER_TIMEOUT_MS)),
+      );
 
       if (this.#disposed || generation !== this.#generation) return;
       this.#nativeReceiver =

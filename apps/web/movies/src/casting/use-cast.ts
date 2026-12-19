@@ -220,9 +220,9 @@ export const useCast = (
 
       if (current !== null) end(current);
       else if (stateRef.current !== "CONNECTED" && castable.isHandedOff()) {
-        // A pending load has no receiver position to resume from.
-        castable.output.switchTo(castable.player);
+        // Report the held position before switching to the empty element.
         castable.takeBack(positionMs, playingOnPage, "pending");
+        castable.output.switchTo(castable.player);
       }
     };
   }, [connected, sdk, context, castable]);

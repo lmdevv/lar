@@ -786,27 +786,28 @@ test("a load of a cast session that ended, answered late, leaves the newer sessi
     .getByRole("button", { name: /Chromecast/u })
     .click();
   await expect.poll(async () => (await receiver(page)).loads.length).toBe(1);
-  await castFake(page, "disconnect");
-  // The phone takes playback back before the first receiver load answers.
-  await expectPlayingPast(page, 1);
-  await castToTv(page);
-  expect(negotiated).toHaveLength(3);
+  const first = negotiated[0];
 
-  const [first, , second] = negotiated;
-  const newer = (await receiver(page)).loads[1]?.contentId ?? "";
-
-  await openInfo(page);
-  await expect(info).toContainText(MARKED);
-
-  // The first session ends its own stream once it hears its load was taken: by then it is done.
   const stopped = page.waitForRequest(
     (request) =>
       request.url().endsWith(MEDIA_ROUTES.stop) &&
       (request.postData() ?? "").includes(first?.streamId ?? "none"),
   );
 
-  await castFake(page, "releaseLoad");
+  await castFake(page, "disconnect");
   await stopped;
+  // The phone takes playback back before the first receiver load answers.
+  await expectPlayingPast(page, 1);
+  await castToTv(page);
+  expect(negotiated).toHaveLength(3);
+
+  const second = negotiated[2];
+  const newer = (await receiver(page)).loads[1]?.contentId ?? "";
+
+  await openInfo(page);
+  await expect(info).toContainText(MARKED);
+
+  await castFake(page, "releaseLoad");
   await expect(info).toContainText(MARKED);
   expect((await receiver(page)).media).toBe(newer);
   expect(newer).toContain(`/${second?.streamId ?? "none"}/`);

@@ -560,6 +560,27 @@ test.describe("guest TV controls", () => {
     await expect(video).toHaveJSProperty("disableRemotePlayback", true);
   });
 
+  test("an unanswered TV credential request does not block local playback", async ({ page }) => {
+    const release = Promise.withResolvers<void>();
+    const pending = page.waitForRequest(`**${CAST_ROUTES.receiver}`);
+
+    await page.route(`**${CAST_ROUTES.receiver}`, async (route) => {
+      await release.promise;
+      await route.abort();
+    });
+
+    try {
+      await playOnPhone(page);
+      await pending;
+      await expect(page.getByTestId("player-video")).toHaveJSProperty(
+        "disableRemotePlayback",
+        true,
+      );
+    } finally {
+      release.resolve();
+    }
+  });
+
   test("a shared show keeps its connected TV for the next episode", async ({ page }) => {
     await installCastFake(page);
     const link = await linkFor({ domain: "movies", ref: { type: "title", id: titleId(SHOW) } });

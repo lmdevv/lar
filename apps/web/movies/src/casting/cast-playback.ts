@@ -160,6 +160,15 @@ interface ReceiverStream {
   readonly credential: string;
 }
 
+/** Release the encoder on disconnect even when the pending request never answers. */
+const stopOnAbort = (playback: Playback.Playback, signal: AbortSignal): (() => void) => {
+  const stop = (): void => Playback.stopNow(playback);
+
+  signal.addEventListener("abort", stop, { once: true });
+
+  return () => signal.removeEventListener("abort", stop);
+};
+
 /**
  * Negotiates a stream of `started` for the receiver at `positionMs` and has the media server lend
  * the credential its URLs carry. Answers the first failure, or null when a call failed
@@ -186,20 +195,26 @@ const receiverStream = async (
 
   if (Result.isFailure(negotiated)) return Result.fail(negotiated.failure);
 
+  const playback = { started, stream: negotiated.success };
+
   if (sessionEnd.aborted) {
-    void runSdk(Playback.stop({ started, stream: negotiated.success }));
+    Playback.stopNow(playback);
 
     return null;
   }
 
-  const lent = await runSdk(Playback.lendToReceiver(started));
+  const lent = await runSdk(Playback.lendToReceiver(started)).finally(
+    stopOnAbort(playback, sessionEnd),
+  );
 
-  if (lent === null) return null;
+  if (lent === null || Result.isFailure(lent)) {
+    Playback.stopNow(playback);
 
-  if (Result.isFailure(lent)) return Result.fail(lent.failure);
+    return lent === null ? null : Result.fail(lent.failure);
+  }
 
   return Result.succeed({
-    playback: { started, stream: negotiated.success },
+    playback,
     credential: Redacted.value(lent.success),
   });
 };
@@ -379,7 +394,8 @@ export class CastPlayback {
 
     const failure = await session
       .loadMedia(loadRequest(sdk, plan, playing))
-      .catch(() => "load-failed");
+      .catch(() => "load-failed")
+      .finally(stopOnAbort(receiver.success.playback, sessionEnd));
 
     if (failure !== undefined) {
       void runSdk(Playback.stop(receiver.success.playback));
