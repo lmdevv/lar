@@ -97,7 +97,8 @@ after the premiere. A recap can skip when the viewer completed the preceding epi
 within 48 hours. Previews always require a choice.
 
 Web and iOS offer a skip on entry until two seconds before the end of the range. **Skip to
-scene** lands before the remaining story. Up Next takes precedence over a final credit
+scene** lands before the remaining story. A song or visual roll alone gets **Skip credits**
+because a logo may follow it. Up Next takes precedence over a final credit
 skip. In solo playback **Undo** lasts five seconds. A rewind suppresses another automatic
 jump over that segment. On the web, **S** skips when offered and opens the sleep timer otherwise.
 **Shift+S** opens the timer and **U** undoes a skip. In Together, only a

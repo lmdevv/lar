@@ -44,7 +44,8 @@ describe("file segments", () => {
     const imported = { ...last, startMs: first.startMs, source: "plex" } as const;
     const segments = resolveSegments([imported, first, last], duration);
     expect(segments).toStrictEqual([first, last]);
-    expect(segmentLabel(first)).toBe("Skip to scene");
+    expect(segmentLabel(first)).toBe("Skip credits");
+    expect(segmentLabel({ ...first, source: "manual" })).toBe("Skip to scene");
     expect(activeSegment(segments, first.endMs)).toBeUndefined();
     expect(creditsStartMs(duration, segments)).toBe(last.startMs);
     expect(watchedAtMs(segments, duration)).toBe(last.startMs);

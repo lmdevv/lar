@@ -127,7 +127,10 @@ const labels = {
 
 /** Text for the player's skip button, including a safe landing before a scene. */
 export const segmentLabel = (segment: MediaSegment): string =>
-  segment.kind === "credits" && !segment.final && segment.source !== "audio"
+  segment.kind === "credits" &&
+  !segment.final &&
+  segment.source !== "audio" &&
+  segment.source !== "visual"
     ? "Skip to scene"
     : labels[segment.kind];
 
