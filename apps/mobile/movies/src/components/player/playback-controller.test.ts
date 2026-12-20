@@ -11,6 +11,7 @@ import { Brand, Result, Schema } from "effect";
 import type { SubtitleTrack, VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
+import { watchNativeSubtitle } from "@/lib/player/airplay-subtitles";
 import type { CoreStart } from "@/lib/player/play-session";
 import { startedPlay } from "@/lib/player/play-session";
 import { PlaybackStop } from "@/lib/player/policy";
@@ -531,6 +532,55 @@ describe("PlayerController's AirPlay subtitles", () => {
     ...transcode(base, "burned", "h264"),
     subtitles: movie(base).subtitles,
     burnedInSubtitle: text.id,
+  });
+
+  it("keeps native subtitles when AVPlayer selected the default before Expo loaded the source", () => {
+    class AutoSelectedVideo extends TestVideo {
+      override get subtitleTrack() {
+        return super.subtitleTrack;
+      }
+
+      override set subtitleTrack(track: SubtitleTrack | null) {
+        if (track === this.requestedSubtitle) return;
+
+        super.subtitleTrack = track;
+        this.confirmSubtitle();
+      }
+    }
+
+    vi.useFakeTimers();
+    const video = new AutoSelectedVideo({ uri: "https://example.test/index.m3u8" });
+
+    video.requestedSubtitle = native;
+    const fallback = vi.fn();
+    const stop = watchNativeSubtitle(video, fallback);
+
+    try {
+      video.fireSource(native);
+      vi.advanceTimersByTime(5_000);
+      expect(fallback).not.toHaveBeenCalled();
+      expect(video.subtitleTrack).toEqual(native);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("requests burn-in only once if the source has no subtitles after the player is ready", () => {
+    vi.useFakeTimers();
+    const video = new TestVideo({ uri: "https://example.test/index.m3u8" });
+    const fallback = vi.fn();
+    const stop = watchNativeSubtitle(video, fallback);
+
+    try {
+      video.fireStatus("readyToPlay");
+      video.fireSource();
+      vi.advanceTimersByTime(5_000);
+      expect(fallback).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
   });
 
   it("sends the selected download and timing to the TV and restores the paused local overlay", async () => {

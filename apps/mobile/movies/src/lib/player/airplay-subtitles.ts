@@ -37,13 +37,18 @@ export const watchNativeSubtitle = (video: SubtitlePlayer, fallback: () => void)
     track?.label === expected.label &&
     track.language === expected.language;
 
+  const fail = () => {
+    stop();
+    fallback();
+  };
+
   const check = () => {
     if (timer !== undefined) return;
 
     timer = setTimeout(() => {
       timer = undefined;
 
-      if (!selected(video.subtitleTrack)) fallback();
+      if (!selected(video.subtitleTrack)) fail();
     }, CONFIRM_MS);
   };
 
@@ -63,7 +68,7 @@ export const watchNativeSubtitle = (video: SubtitlePlayer, fallback: () => void)
   const source = video.addListener("sourceLoad", ({ availableSubtitleTracks }) => {
     const [track] = availableSubtitleTracks;
 
-    if (track === undefined || availableSubtitleTracks.length !== 1) return fallback();
+    if (track === undefined || availableSubtitleTracks.length !== 1) return fail();
 
     expected = track;
 
@@ -72,16 +77,21 @@ export const watchNativeSubtitle = (video: SubtitlePlayer, fallback: () => void)
     check();
 
     try {
+      // Expo clears its selection on load. AVPlayer may already have picked the default
+      // and only reports a change if we deselect it first.
+      video.subtitleTrack = null;
       video.subtitleTrack = track;
     } catch {
-      fallback();
+      fail();
     }
   });
 
-  return () => {
+  const stop = () => {
     clearTimeout(timer);
     source.remove();
     selection.remove();
     ready.remove();
   };
+
+  return stop;
 };
