@@ -9,6 +9,8 @@ import {
   AUTO_STALL_AFTER_MS,
   AUTO_STALL_WINDOW_MS,
   NEGOTIATION_PATIENCE_MS,
+  SLOW_STARTUP_AFTER_MS,
+  STALLED_AFTER_BYTES_MS,
   STALL_CHECK_MS,
   StallVerdict,
   answered,
@@ -455,5 +457,231 @@ describe("checked on Auto", () => {
     }));
 
     expect(acted(again.verdicts)[0]).toStrictEqual([StallVerdict.Recover({ attempt: 1 }), 8]);
+  });
+});
+
+describe("startup buffer and byte progress on Auto", () => {
+  it("never restarts while bufferedAheadMs keeps growing on answering or unknown services", () => {
+    for (const service of ["answering", "unknown"] as const) {
+      const { watch, verdicts } = run(watching(STUCK_AT, 0), 0, 45, (atMs) => ({
+        positionMs: STUCK_AT,
+        intended: true,
+        loading: true,
+        auto: true,
+        service,
+        negotiatingSinceMs: null,
+        startup: {
+          bufferedAheadMs: Math.floor(atMs / (2 * SECOND)) * 300,
+          bytesLoaded: null,
+        },
+      }));
+
+      expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
+      expect(watch.slowStartup).toBe(false);
+    }
+  });
+
+  it("never restarts while bytesLoaded keeps growing even before playable buffer arrives", () => {
+    const { watch, verdicts } = run(watching(STUCK_AT, 0), 0, 35, (atMs) => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "answering",
+      negotiatingSinceMs: null,
+      startup: {
+        bufferedAheadMs: 0,
+        bytesLoaded: (atMs / SECOND) * 16_384,
+      },
+    }));
+
+    expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
+    expect(watch.slowStartup).toBe(false);
+  });
+
+  it("marks slowStartup after 5 s idle without playable buffer, and suppresses it while waiting on the encoder", () => {
+    const beforeSlow = run(watching(STUCK_AT, 0), 0, 5, () => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "answering",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: 0 },
+    }));
+
+    expect(beforeSlow.watch.slowStartup).toBe(false);
+
+    const [atSlow, slowVerdict] = checked(beforeSlow.watch, {
+      atMs: 6 * SECOND,
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "answering",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: 0 },
+    });
+
+    expect(slowVerdict).toStrictEqual(StallVerdict.Wait());
+    expect(atSlow.slowStartup).toBe(true);
+    expect(SLOW_STARTUP_AFTER_MS).toBe(5 * SECOND);
+
+    // Waiting on the media service's encoder suppresses slowStartup and shifts the idle baseline.
+    const waited = run(atSlow, 6 * SECOND, 10, () => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "waiting",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: 0 },
+    }));
+
+    expect(waited.watch.slowStartup).toBe(false);
+    expect(waited.watch.startupProgress?.atMs).toBe(16 * SECOND);
+
+    const resumed = run(waited.watch, 16 * SECOND, 4, () => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "answering",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: 0 },
+    }));
+
+    expect(resumed.watch.slowStartup).toBe(false);
+    expect(resumed.verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
+
+    const [slowAgain] = checked(resumed.watch, {
+      atMs: 21 * SECOND,
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "answering",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: 0 },
+    });
+
+    expect(slowAgain.slowStartup).toBe(true);
+  });
+
+  it("recovers hls.js early at 5 s after fragment bytes arrive and stall without playable buffer", () => {
+    expect(STALLED_AFTER_BYTES_MS).toBe(5 * SECOND);
+
+    const { watch, verdicts } = run(watching(STUCK_AT, 0), 0, 8, (atMs) => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "answering",
+      negotiatingSinceMs: null,
+      startup: {
+        bufferedAheadMs: 0,
+        // Bytes arrive on second 2, then stall completely.
+        bytesLoaded: atMs >= 2 * SECOND ? 32_768 : 0,
+      },
+    }));
+
+    // Baseline resets at second 2 when bytes grow, so 5 s idle triggers recovery at second 7.
+    expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 7]]);
+    expect(watch.slowStartup).toBe(false);
+  });
+
+  it("marks slowStartup at 5 s on unknown service (native HLS) without early auto-restart", () => {
+    const idleTen = run(watching(STUCK_AT, 0), 0, 10, () => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "unknown",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: 65_536 },
+    }));
+
+    expect(idleTen.verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
+    expect(idleTen.watch.slowStartup).toBe(true);
+
+    // Growing buffer clears slowStartup and avoids recovery.
+    const [grew, verdict] = checked(idleTen.watch, {
+      atMs: 11 * SECOND,
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "unknown",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 400, bytesLoaded: 65_536 },
+    });
+
+    expect(verdict).toStrictEqual(StallVerdict.Wait());
+    expect(grew.slowStartup).toBe(false);
+  });
+
+  it("resets startupProgress and slowStartup on recovery, answered, pause, and loading completion", () => {
+    const slow = run(watching(STUCK_AT, 0), 0, 6, () => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "unknown",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: null },
+    })).watch;
+
+    expect(slow.slowStartup).toBe(true);
+    expect(slow.startupProgress).not.toBeNull();
+
+    // Pause (!intended) resets startup tracking.
+    const [paused] = checked(slow, {
+      atMs: 7 * SECOND,
+      positionMs: STUCK_AT,
+      intended: false,
+      loading: true,
+      auto: true,
+      service: "unknown",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: null },
+    });
+
+    expect(paused.slowStartup).toBe(false);
+    expect(paused.startupProgress).toBeNull();
+
+    // Loading completion (!loading) resets startup tracking.
+    const [playing] = checked(slow, {
+      atMs: 7 * SECOND,
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: false,
+      auto: true,
+      service: "unknown",
+      negotiatingSinceMs: null,
+    });
+
+    expect(playing.slowStartup).toBe(false);
+    expect(playing.startupProgress).toBeNull();
+
+    // answered() resets startup tracking.
+    const afterAnswer = answered(slow, answer(1080), answer(720, 4_000_000));
+
+    expect(afterAnswer.slowStartup).toBe(false);
+    expect(afterAnswer.startupProgress).toBeNull();
+
+    // Recover resets startup tracking.
+    const recovered = run(watching(STUCK_AT, 0), 0, 6, () => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: true,
+      auto: true,
+      service: "answering",
+      negotiatingSinceMs: null,
+      startup: { bufferedAheadMs: 0, bytesLoaded: 10_000 },
+    }));
+
+    expect(acted(recovered.verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 6]]);
+    expect(recovered.watch.slowStartup).toBe(false);
+    expect(recovered.watch.startupProgress).toBeNull();
   });
 });

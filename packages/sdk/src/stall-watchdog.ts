@@ -26,6 +26,21 @@ interface Sighting {
   readonly atMs: number;
 }
 
+/** Last observed startup buffer and transfer progress while loading a stream. */
+export interface StartupProgress {
+  readonly bufferedAheadMs: number;
+  readonly bytesLoaded: number;
+  readonly atMs: number;
+}
+
+/** Startup buffer and transfer telemetry reported by a player while loading. */
+export interface StartupSample {
+  /** Buffered media ahead of the current playhead in milliseconds, or `null` when unavailable. */
+  readonly bufferedAheadMs: number | null;
+  /** Cumulative media bytes received for the current load, or `null` when unavailable. */
+  readonly bytesLoaded: number | null;
+}
+
 /** What the watchdog last knew about the playhead and its recoveries. */
 export interface StallWatch {
   /** Where the playhead was when it last moved, or when watching began, and when. */
@@ -46,6 +61,13 @@ export interface StallWatch {
    * next stall on Auto waits as long as one off it.
    */
   readonly sameAgain: boolean;
+  /** Last observed startup buffer/byte progress while loading on Auto; null outside startup. */
+  readonly startupProgress: StartupProgress | null;
+  /**
+   * True when startup has remained idle without playable buffer for at least
+   * `SLOW_STARTUP_AFTER_MS` while not waiting on the media service's encoder.
+   */
+  readonly slowStartup: boolean;
 }
 
 /** What to do after a check. */
@@ -83,6 +105,8 @@ export interface StallCheck {
    * `NEGOTIATION_PATIENCE_MS` from then.
    */
   readonly negotiatingSinceMs: number | null;
+  /** Optional buffer and byte progress sample while loading a stream on Auto. */
+  readonly startup?: StartupSample | undefined;
 }
 
 /**
@@ -114,6 +138,15 @@ export const AUTO_STALL_WINDOW_MS = 16_000;
 /** On Auto, how long a new stream or a seek may take to move, in one stand-still, before a recovery. */
 export const AUTO_LOADING_STALL_AFTER_MS = 12_000;
 
+/** On Auto, how long startup may sit idle without playable buffer before marking `slowStartup`. */
+export const SLOW_STARTUP_AFTER_MS = 5_000;
+
+/**
+ * On Auto with a player that reports fragment byte progress (`service === "answering"`), how long
+ * startup may sit idle after receiving bytes without playable buffer before recovering early.
+ */
+export const STALLED_AFTER_BYTES_MS = 5_000;
+
 /**
  * On Auto, how long a negotiation in flight holds the watch off, from when it began. A recovery
  * meanwhile would replace it, and the media service changes the stream for its latest negotiation
@@ -137,7 +170,14 @@ const CHECK_GAP_MS = 5 * STALL_CHECK_MS;
 
 const MOVED_MS = 250;
 
+const BUFFER_GROWTH_MS = 250;
+
+const PLAYABLE_BUFFER_MS = 500;
+
 const RECOVERED_AFTER_MS = 10_000;
+
+const nonNegative = (value: number | null): number =>
+  value !== null && Number.isFinite(value) && value > 0 ? value : 0;
 
 /** A watch starting at `positionMs` at `atMs`, with no recoveries yet. */
 export const watching = (positionMs: number, atMs: number): StallWatch => ({
@@ -147,6 +187,8 @@ export const watching = (positionMs: number, atMs: number): StallWatch => ({
   attempts: 0,
   recoveredAtMs: null,
   sameAgain: false,
+  startupProgress: null,
+  slowStartup: false,
 });
 
 /**
@@ -181,7 +223,15 @@ export const checked = (
   check: StallCheck,
 ): readonly [StallWatch, StallVerdict] => {
   const here = { positionMs: check.positionMs, atMs: check.atMs };
-  const afresh = { ...watch, moved: here, checked: here, still: [] };
+
+  const afresh: StallWatch = {
+    ...watch,
+    moved: here,
+    checked: here,
+    still: [],
+    startupProgress: null,
+    slowStartup: false,
+  };
 
   if (!check.intended) return [afresh, StallVerdict.Wait()];
 
@@ -194,7 +244,15 @@ export const checked = (
     }
 
     if (check.service === "waiting") {
-      return [{ ...watch, moved: here, checked: here }, StallVerdict.Wait()];
+      const startupProgress =
+        check.loading && watch.startupProgress !== null
+          ? { ...watch.startupProgress, atMs: check.atMs }
+          : null;
+
+      return [
+        { ...watch, moved: here, checked: here, startupProgress, slowStartup: false },
+        StallVerdict.Wait(),
+      ];
     }
 
     const gapMs = check.atMs - watch.checked.atMs;
@@ -207,7 +265,21 @@ export const checked = (
 
       const moved = { positionMs: watch.moved.positionMs, atMs: watch.moved.atMs + gapMs };
 
-      return [{ ...watch, moved, checked: here }, StallVerdict.Wait()];
+      const startupProgress =
+        check.loading && watch.startupProgress !== null
+          ? { ...watch.startupProgress, atMs: watch.startupProgress.atMs + gapMs }
+          : null;
+
+      return [
+        {
+          ...watch,
+          moved,
+          checked: here,
+          startupProgress,
+          slowStartup: check.loading && watch.slowStartup,
+        },
+        StallVerdict.Wait(),
+      ];
     }
   }
 
@@ -224,11 +296,57 @@ export const checked = (
     return [watching(check.positionMs, check.atMs), StallVerdict.Wait()];
   }
 
-  const next = { ...watch, moved: moved ? here : watch.moved, checked: here, still };
+  let startupProgress: StartupProgress | null = null;
+  let slowStartup = false;
+  let stalledAfterBytes = false;
+
+  if (!moved && check.auto && check.loading && check.startup !== undefined) {
+    const buffered = nonNegative(check.startup.bufferedAheadMs);
+    const bytes = nonNegative(check.startup.bytesLoaded);
+
+    if (watch.startupProgress === null) {
+      startupProgress = { bufferedAheadMs: buffered, bytesLoaded: bytes, atMs: check.atMs };
+    } else if (
+      buffered >= watch.startupProgress.bufferedAheadMs + BUFFER_GROWTH_MS ||
+      bytes > watch.startupProgress.bytesLoaded
+    ) {
+      return [
+        {
+          ...watch,
+          moved: here,
+          checked: here,
+          still: [],
+          startupProgress: { bufferedAheadMs: buffered, bytesLoaded: bytes, atMs: check.atMs },
+          slowStartup: false,
+        },
+        StallVerdict.Wait(),
+      ];
+    } else {
+      startupProgress = watch.startupProgress;
+      const idleMs = check.atMs - watch.startupProgress.atMs;
+
+      slowStartup = idleMs >= SLOW_STARTUP_AFTER_MS && buffered < PLAYABLE_BUFFER_MS;
+      stalledAfterBytes =
+        quick(watch, check) &&
+        check.startup.bytesLoaded !== null &&
+        bytes > 0 &&
+        buffered < PLAYABLE_BUFFER_MS &&
+        idleMs >= STALLED_AFTER_BYTES_MS;
+    }
+  }
+
+  const next: StallWatch = {
+    ...watch,
+    moved: moved ? here : watch.moved,
+    checked: here,
+    still,
+    startupProgress,
+    slowStartup,
+  };
 
   const due = windowed
     ? stoodStillMs(still) >= AUTO_STALL_AFTER_MS
-    : !moved && check.atMs - watch.moved.atMs >= stallLimitMs(watch, check);
+    : stalledAfterBytes || (!moved && check.atMs - watch.moved.atMs >= stallLimitMs(watch, check));
 
   if (!due) return [next, StallVerdict.Wait()];
 
@@ -237,7 +355,15 @@ export const checked = (
   const attempt = watch.attempts + 1;
 
   return [
-    { ...next, moved: here, still: [], attempts: attempt, recoveredAtMs: check.positionMs },
+    {
+      ...next,
+      moved: here,
+      still: [],
+      attempts: attempt,
+      recoveredAtMs: check.positionMs,
+      startupProgress: null,
+      slowStartup: false,
+    },
     StallVerdict.Recover({ attempt }),
   ];
 };
@@ -268,4 +394,9 @@ export const answered = (
   watch: StallWatch,
   replaced: NegotiateResponse,
   answer: NegotiateResponse,
-): StallWatch => (isSameStream(replaced, answer) ? { ...watch, sameAgain: true } : watch);
+): StallWatch => ({
+  ...watch,
+  sameAgain: watch.sameAgain || isSameStream(replaced, answer),
+  startupProgress: null,
+  slowStartup: false,
+});
