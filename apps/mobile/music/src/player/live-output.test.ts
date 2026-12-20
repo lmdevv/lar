@@ -21,7 +21,16 @@ const makeProbe = (url: string, id: string): NowPlayingProbe => {
 
   output.showOnLockScreen = (info, live) => {
     baseShow(info, live);
-    rate = info === null ? null : output.samplePlayback().control === "playing" ? 1 : 0;
+
+    if (info === null) {
+      rate = null;
+
+      return;
+    }
+
+    if (rate !== 1 || (!output.wantsPlay && !output.loaded)) {
+      rate = output.samplePlayback().control === "playing" ? 1 : 0;
+    }
   };
 
   output.ready = (live, durationMs) => {

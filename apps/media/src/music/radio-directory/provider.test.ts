@@ -700,6 +700,53 @@ describe("Radio Browser", () => {
         assert.instanceOf(yield* Fiber.join(staleLookup), NotFound);
       }),
     );
+
+    test.effect(
+      "flushes pending cold progress on a timer and waits for full explicitly paginated pages",
+      () =>
+        Effect.gen(function* () {
+          const encoder = new TextEncoder();
+          let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+
+          const { open, sent } = yield* setup(
+            () =>
+              new Response(
+                new ReadableStream<Uint8Array>({
+                  start(streamController) {
+                    controller = streamController;
+                    streamController.enqueue(encoder.encode("[" + JSON.stringify(jazz) + ","));
+                  },
+                }),
+              ),
+          );
+
+          const directory = yield* open;
+          const folkSearch = yield* directory.search({ query: "folk" }).pipe(Effect.forkScoped);
+          const pagedSearch = yield* directory.search({ limit: 2 }).pipe(Effect.forkScoped);
+          yield* Queue.take(sent);
+
+          // Deliver folk 100ms after jazz, inside the 500ms publication interval, with no further chunk.
+          yield* TestClock.adjust("100 millis");
+          controller?.enqueue(encoder.encode(JSON.stringify(folk) + ","));
+
+          // The timer flushes folk at 500ms so both searches observe it at the 3s prompt window.
+          yield* TestClock.adjust("2900 millis");
+          const promptFolk = yield* Fiber.join(folkSearch);
+          assert.strictEqual(promptFolk.length, 1);
+          assert.strictEqual(promptFolk[0]?.stationuuid, folk.stationuuid);
+
+          const fullPage = yield* Fiber.join(pagedSearch);
+          assert.strictEqual(fullPage.length, 2);
+
+          // Explicit limit: 3 cannot truncate at 2 while the stream is still open; it waits for completion.
+          const threePage = yield* directory.search({ limit: 3 }).pipe(Effect.forkScoped);
+          yield* TestClock.adjust("1 second");
+          controller?.enqueue(encoder.encode("null]"));
+          controller?.close();
+
+          assert.strictEqual((yield* Fiber.join(threePage)).length, 2);
+        }),
+    );
   });
   it("refuses every mixed, private, mapped, empty or failed DNS result at socket lookup", () => {
     const safe = ["1.1.1.1", "2606:4700:4700::1111"];

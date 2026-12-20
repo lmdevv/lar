@@ -289,12 +289,15 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
 
   return Service.of({
     search: Effect.fn("RadioDirectory.search")(function* (args) {
+      const paginated = args.offset !== undefined || args.limit !== undefined;
+      const minMatches = paginated ? (args.limit ?? 50) : 1;
+
       return yield* readCatalog(
         (stations) => Catalog.search(stations, args),
         (stations) => {
           const matches = Catalog.search(stations, args);
 
-          return matches.length > 0 ? Option.some(matches) : Option.none();
+          return matches.length >= minMatches ? Option.some(matches) : Option.none();
         },
         true,
       );
