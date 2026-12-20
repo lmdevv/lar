@@ -4,7 +4,13 @@ import { describe, expect, it } from "vitest";
 import { SharedDeviceError } from "@/session/account";
 
 import { isDisabled, renderPage } from "./entry/render";
-import { PhoneSignInView, approvalLink, expiresIn, failedStep } from "./phone-sign-in";
+import {
+  PhoneSignInView,
+  approvalAddress,
+  approvalLink,
+  expiresIn,
+  failedStep,
+} from "./phone-sign-in";
 import type { PhoneStep } from "./phone-sign-in";
 
 const noop = () => undefined;
@@ -32,6 +38,13 @@ describe("approvalLink", () => {
     expect(approvalLink("http://lar.home:8080", "HDKR-BGTL")).toBe(
       "http://lar.home:8080/device?code=HDKR-BGTL",
     );
+  });
+});
+
+describe("approvalAddress", () => {
+  it("strips the http or https scheme and appends the device path", () => {
+    expect(approvalAddress("http://lar.home:8080")).toBe("lar.home:8080/device");
+    expect(approvalAddress("https://media.example.com")).toBe("media.example.com/device");
   });
 });
 
@@ -68,12 +81,20 @@ describe("failedStep", () => {
 });
 
 describe("PhoneSignInView", () => {
-  it("shows the code as a QR code and in letters, with when it expires and where to enter it", () => {
+  it("shows the QR code, a copyable code button, the countdown, and a manual approval section", () => {
     const html = page(WAITING);
 
     expect(html).toMatch(/<svg role="img" aria-label="Code to scan with your phone"/u);
-    expect(html).toContain("HDKR-BGTL");
-    expect(html).toContain("Expires in 9:41 · lar.home:8080/device");
+    expect(html).not.toContain("Scan this with a phone that's signed in, then approve.");
+    expect(html).not.toContain("Scan this with a phone that&#x27;s signed in, then approve.");
+    expect(html).toMatch(
+      /<button[^>]*aria-label="Copy code HDKR-BGTL"[^>]*>[\s\S]*?<span[^>]*>HDKR-BGTL<\/span>[\s\S]*?<\/button>/u,
+    );
+    expect(html).toContain(">Expires in 9:41</p>");
+    expect(html).not.toContain("Expires in 9:41 · lar.home:8080/device");
+    expect(html).toMatch(
+      /<section[^>]*aria-label="Manual approval"[^>]*>[\s\S]*?<button[^>]*aria-label="Copy approval link"[^>]*>[\s\S]*?lar\.home:8080\/device[\s\S]*?<\/button>[\s\S]*?<\/section>/u,
+    );
     expect(html).not.toContain("Get a new code");
     expect(isDisabled(html, "Use a password instead")).toBe(false);
   });
