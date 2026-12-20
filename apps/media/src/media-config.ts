@@ -345,7 +345,7 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
     ).pipe(Config.withDefault(DEFAULT_TRICKPLAY_INTERVAL_SECONDS));
 
     const trickplayConcurrency = yield* Config.schema(PositiveInt, "TRICKPLAY_CONCURRENCY").pipe(
-      Config.withDefault(1),
+      Config.withDefault(2),
     );
 
     const libraryWatch = yield* Config.Literals(["auto", "events", "poll"], "LIBRARY_WATCH").pipe(

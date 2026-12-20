@@ -137,6 +137,7 @@ const SegmentInput = Schema.Struct({
   modifiedAtMs: EpochMillis,
   durationMs: Schema.Finite,
   episode: Schema.Boolean,
+  seasonKey: Schema.optionalKey(Schema.String),
   seed: Schema.Boolean,
   stingerHint: Schema.optionalKey(Schema.Boolean),
   segments: Schema.Array(MediaSegment),

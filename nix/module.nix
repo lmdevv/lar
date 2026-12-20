@@ -828,8 +828,8 @@ in
 
       concurrency = lib.mkOption {
         type = lib.types.ints.positive;
-        default = 1;
-        description = "Files given scrub thumbnails at once, besides scans and other jobs.";
+        default = 2;
+        description = "Background movie jobs (scrub thumbnails and segment analysis) run at once, besides scans and other jobs.";
       };
     };
 

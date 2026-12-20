@@ -8,6 +8,8 @@ import * as MediaConfig from "../media-config.ts";
 import type * as MediaTools from "../media/media-tools.ts";
 import type * as FileResolver from "../playback/file-resolver.ts";
 import { resolveInsideRoots } from "../playback/file-resolver.ts";
+import type * as StreamSessions from "../playback/stream-sessions.ts";
+import type * as TranscodeCapabilities from "../playback/transcode-capabilities.ts";
 import { pruneFingerprints } from "../segments/cache.ts";
 import { build, count, generateFailure, onDisk } from "../trickplay/trickplay-job.ts";
 import * as TrickplayStore from "../trickplay/trickplay-store.ts";
@@ -31,6 +33,8 @@ export const handlers = Effect.gen(function* () {
     | MediaConfig.Service
     | FileResolver.Service
     | MediaTools.Service
+    | TranscodeCapabilities.Service
+    | StreamSessions.Service
     | FileSystem.FileSystem
     | Path.Path
   >();

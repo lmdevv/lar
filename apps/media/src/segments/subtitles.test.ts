@@ -15,7 +15,7 @@ import type { CheckedMediaFile } from "../playback/file-resolver.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import { parseAss, subtitleCandidates } from "./subtitles-cues.ts";
-import { detectSubtitles } from "./subtitles.ts";
+import { detectSubtitles, readSubtitleTracks } from "./subtitles.ts";
 
 const duration = 600_000;
 
@@ -422,6 +422,232 @@ describe.skipIf(!(await ffmpegAvailable()))("local subtitle extraction", () => {
           ]);
         }),
       30_000,
+    );
+
+    test.effect(
+      "bounds embedded text extraction to head and tail windows while keeping absolute timestamps",
+      () =>
+        Effect.gen(function* () {
+          const tools = yield* MediaTools.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const folder = yield* fs.makeTempDirectoryScoped();
+          const srt = path.join(folder, "long.srt");
+          const mkv = path.join(folder, "long.mkv");
+          const longMs = 1_800_000;
+
+          yield* fs.writeFileString(
+            srt,
+            [
+              "1\n00:00:02,000 --> 00:00:05,000\nPreviously on Long Show",
+              "2\n00:00:10,000 --> 00:00:14,000\nWe saw a clue.",
+              "3\n00:00:16,000 --> 00:00:20,000\nAnd then it vanished.",
+              "4\n00:00:28,000 --> 00:00:31,000\nNew episode begins.",
+              "5\n00:15:00,000 --> 00:15:03,000\nMiddle act dialogue.",
+              "6\n00:29:15,000 --> 00:29:18,000\nAfter credits twist!",
+            ].join("\n\n") + "\n",
+          );
+
+          yield* tools.ffmpeg([
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=64x64:r=1:d=1800",
+            "-i",
+            srt,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-g",
+            "60",
+            "-c:s",
+            "subrip",
+            mkv,
+          ]);
+
+          const info = yield* fs.stat(mkv);
+
+          const longFile: CheckedMediaFile = {
+            fileId: MediaFileId.make("long"),
+            path: mkv,
+            sizeBytes: Number(info.size),
+            modifiedAtMs: 1_760_000_000_000,
+            subtitles: [],
+            probe: {
+              formatName: "matroska",
+              container: "mkv",
+              startSeconds: 0,
+              durationSeconds: 1800,
+              audio: [],
+              subtitles: [
+                {
+                  index: 1,
+                  codec: "subrip",
+                  kind: "text",
+                  default: true,
+                  forced: false,
+                  hearingImpaired: false,
+                },
+              ],
+              chapters: [],
+            },
+          };
+
+          const lateCredits: MediaSegment = {
+            kind: "credits",
+            source: "chapter",
+            startMs: 1_650_000,
+            endMs: longMs,
+            confidence: 0.95,
+            final: true,
+          };
+
+          const episodeResult = yield* detectSubtitles(longFile, longMs, true, [lateCredits]);
+
+          assert.deepEqual(
+            episodeResult.find((segment) => segment.kind === "recap"),
+            {
+              kind: "recap",
+              source: "subtitle",
+              startMs: 2000,
+              endMs: 20_000,
+              confidence: 0.74,
+            },
+          );
+          assert.deepEqual(
+            episodeResult.find((segment) => segment.kind === "credits"),
+            {
+              ...lateCredits,
+              endMs: 1_753_000,
+              final: false,
+              source: "subtitle",
+              confidence: 0.8,
+            },
+          );
+
+          const movieResult = yield* detectSubtitles(longFile, longMs, false, [lateCredits]);
+
+          assert.deepEqual(movieResult, [
+            {
+              ...lateCredits,
+              endMs: 1_753_000,
+              final: false,
+              source: "subtitle",
+              confidence: 0.8,
+            },
+          ]);
+        }),
+      60_000,
+    );
+
+    test.effect(
+      "normalizes embedded cue timestamps before applying duration bounds when startSeconds is positive",
+      () =>
+        Effect.gen(function* () {
+          const tools = yield* MediaTools.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const folder = yield* fs.makeTempDirectoryScoped();
+          const srt = path.join(folder, "offset.srt");
+          const mkv = path.join(folder, "offset.mkv");
+          const longMs = 1_800_000;
+
+          // With a 60s start offset, playback 1370s sits inside the tail window (protectStart = 1350s)
+          // and playback 1770s lies at source timestamp 1830s (> 1800s duration).
+          yield* fs.writeFileString(
+            srt,
+            [
+              "1\n00:22:50,000 --> 00:22:53,000\nEarly tail dialogue!",
+              "2\n00:29:30,000 --> 00:29:33,000\nPost-credits dialogue!",
+            ].join("\n\n") + "\n",
+          );
+
+          yield* tools.ffmpeg([
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=64x64:r=1:d=1800",
+            "-i",
+            srt,
+            "-output_ts_offset",
+            "60",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-g",
+            "60",
+            "-c:s",
+            "subrip",
+            mkv,
+          ]);
+
+          const info = yield* fs.stat(mkv);
+
+          const offsetFile: CheckedMediaFile = {
+            fileId: MediaFileId.make("offset"),
+            path: mkv,
+            sizeBytes: Number(info.size),
+            modifiedAtMs: 1_760_000_000_000,
+            subtitles: [],
+            probe: {
+              formatName: "matroska",
+              container: "mkv",
+              startSeconds: 60,
+              durationSeconds: 1800,
+              audio: [],
+              subtitles: [
+                {
+                  index: 1,
+                  codec: "subrip",
+                  kind: "text",
+                  default: true,
+                  forced: false,
+                  hearingImpaired: false,
+                },
+              ],
+              chapters: [],
+            },
+          };
+
+          const lateCredits: MediaSegment = {
+            kind: "credits",
+            source: "chapter",
+            startMs: 1_650_000,
+            endMs: longMs,
+            confidence: 0.95,
+            final: true,
+          };
+
+          const tracks = yield* readSubtitleTracks(offsetFile, longMs, false);
+
+          assert.deepEqual(
+            tracks[0]?.map((item) => item.startMs),
+            [1_370_000, 1_770_000],
+          );
+
+          const result = yield* detectSubtitles(offsetFile, longMs, false, [lateCredits]);
+
+          assert.deepEqual(result, [
+            {
+              ...lateCredits,
+              endMs: 1_768_000,
+              final: false,
+              source: "subtitle",
+              confidence: 0.8,
+            },
+          ]);
+        }),
+      60_000,
     );
   });
 });

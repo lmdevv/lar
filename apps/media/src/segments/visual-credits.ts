@@ -174,39 +174,44 @@ const measure = (pixels: Uint8Array, previous: Uint8Array | undefined) => {
   return { rows, kind, cut: delta > PIXELS * 24, heldLine, card };
 };
 
-/** Yield whole frames so the worker can share the event loop with playback during a long decode. */
-export function* sampleFrames(
-  bytes: Uint8Array,
-  startMs: number,
-  intervalMs: number,
-): Generator<Frame> {
+/** Fixed byte length of one grayscale sample frame. */
+export const SAMPLE_FRAME_BYTES = PIXELS;
+
+/** Incremental frame classifier for streaming rawvideo pipes without buffering full windows. */
+export const createFrameSampler = (startMs: number, intervalMs: number) => {
   let previous: Uint8Array | undefined;
   let profile: Uint32Array | undefined;
+  let index = 0;
 
-  for (let offset = 0; offset + PIXELS <= bytes.length; offset += PIXELS) {
-    const pixels = bytes.subarray(offset, offset + PIXELS);
-    const { rows, kind, cut, heldLine, card } = measure(pixels, previous);
+  return (pixels: Uint8Array): Frame => {
+    const copy = Uint8Array.from(pixels);
+    const { rows, kind, cut, heldLine, card } = measure(copy, previous);
 
     const scrolling =
       intervalMs === STEP_MS && kind === "text" && profile !== undefined && rollsUp(profile, rows);
 
-    yield {
-      atMs: startMs + (offset / PIXELS) * intervalMs,
+    const frame: Frame = {
+      atMs: startMs + index * intervalMs,
       kind,
       cut,
       scrolling,
       heldLine,
       lightCard: card,
     };
+
     profile = kind === "text" ? rows : undefined;
-    previous = pixels;
-  }
-}
+    previous = copy;
+    index++;
+
+    return frame;
+  };
+};
 
 /** Evidence from the catalog that guides the search for credit sequences. */
 export interface VisualHints {
   readonly stingerHint?: boolean;
   readonly hasCreditChapter?: boolean;
+  readonly creditChapterStartMs?: number | undefined;
 }
 
 interface Window {

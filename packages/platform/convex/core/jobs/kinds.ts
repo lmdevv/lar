@@ -133,8 +133,9 @@ const LIBRARIES_SCANNING_PER_DOMAIN = 2;
 const MOVIES_POOL_CAP = 2;
 
 /**
- * The most scrub-thumbnail jobs running across every worker. The server's `movies.background`
- * pool runs `TRICKPLAY_CONCURRENCY` of them, 1 unless set, under this.
+ * The most background movie jobs (scrub thumbnails or segment analysis) running across every
+ * worker. The server's `movies.background` pool runs `TRICKPLAY_CONCURRENCY` of them, 2 unless
+ * set, under this.
  */
 const TRICKPLAY_RUNNING_MAX = 8;
 
@@ -227,8 +228,8 @@ export const KINDS = [
     payload: { fileId: v.id("mediaFiles"), revision: v.string() },
     pool: "movies.background",
     item: null,
-    // Compare each episode against the fingerprints already recorded by this worker.
-    cap: 1,
+    // Extract per-file signals in parallel across workers; per-season matching serializes on commit.
+    cap: TRICKPLAY_RUNNING_MAX,
     maxStrikes: 3,
     dedupe: (payload) => `${payload.fileId}:${payload.revision}`,
   }),
