@@ -2,15 +2,19 @@ import type { MediaServer } from "@lar-media/sdk/promise";
 
 const MAX_LOOKUPS = 4;
 
+// At most 4 MiB of encoded artwork at the command's 32 KiB limit per logo.
+const MAX_IDLE_LOGOS = 128;
+
 interface Entry {
   readonly listeners: Set<() => void>;
   image?: string | null;
 }
 
-/** Rows and the player share one lookup per station until the last subscriber leaves. */
+/** Rows and the player share lookups and recently displayed logos within a session. */
 export const stationArtwork = (server: MediaServer) => {
   const entries = new Map<string, Entry>();
   const waiting = new Set<string>();
+  const idle = new Set<string>();
   let running = 0;
   let playing: string | null = null;
 
@@ -48,6 +52,8 @@ export const stationArtwork = (server: MediaServer) => {
         waiting.add(id);
       }
 
+      idle.delete(id);
+
       if (priority === "player") playing = id;
       entry.listeners.add(notify);
       void next();
@@ -58,7 +64,16 @@ export const stationArtwork = (server: MediaServer) => {
 
         if (entry.listeners.size > 0) return;
 
-        if (waiting.delete(id) || entry.image !== undefined) entries.delete(id);
+        if (waiting.delete(id) || entry.image === null) entries.delete(id);
+        else if (entry.image !== undefined) {
+          idle.add(id);
+          const oldest = idle.values().next().value;
+
+          if (idle.size > MAX_IDLE_LOGOS && oldest !== undefined) {
+            idle.delete(oldest);
+            entries.delete(oldest);
+          }
+        }
       };
     },
   };

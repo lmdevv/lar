@@ -57,7 +57,7 @@ interface Session {
   readonly artwork: ReturnType<typeof stationArtwork>;
   readonly follow: (station: Station) => (() => void) | undefined;
   readonly select: (station: Station, tune: Transport["tuneRadio"], keepPaused: boolean) => boolean;
-  readonly refresh: (station: Station) => void;
+  readonly edit: (id: string, name: string, artwork?: string | null) => void;
   readonly broadcast: Broadcast | null;
 }
 
@@ -135,7 +135,16 @@ export function RadioProvider({
       server,
       artwork,
       open,
-      refresh,
+      edit: (id: string, name: string, custom?: string | null) => {
+        if (selected?.id !== id) return;
+
+        const logo = selected.stationuuid === null ? null : artwork.read(selected.stationuuid);
+        refresh({
+          ...selected,
+          name,
+          artUrl: custom === undefined ? selected.artUrl : (custom ?? logo),
+        });
+      },
       follow: (station: Station) => {
         const id = station.stationuuid;
 
@@ -307,18 +316,8 @@ const useDirectorySearch = (server: Session["server"]) => {
 export const useRadioLibrary = (stations?: ReadonlyArray<Pick<SavedStation, "id">> | null) => {
   const platform = usePlatform();
 
-  const {
-    server,
-    select,
-    refresh,
-    broadcast,
-    prime,
-    busy,
-    mutate,
-    pendingSaves,
-    saved,
-    reconcile,
-  } = useRadioSession();
+  const { server, select, edit, broadcast, prime, busy, mutate, pendingSaves, saved, reconcile } =
+    useRadioSession();
 
   useEffect(() => {
     if (stations && pendingSaves.size) reconcile(new Set(stations.map((station) => station.id)));
@@ -473,15 +472,17 @@ export const useRadioLibrary = (stations?: ReadonlyArray<Pick<SavedStation, "id"
 
           if (current()?.radio?.stationId !== station.id) return;
 
-          const updated = {
-            ...station,
-            name: args.name,
-            preview: false,
-            artUrl: artwork === undefined ? station.artUrl : artwork,
-          };
+          if (!value) return edit(station.id, args.name, artwork);
 
-          if (value) tune({ ...updated, stationuuid: null }, true);
-          else refresh(updated);
+          tune(
+            {
+              ...station,
+              stationuuid: null,
+              name: args.name,
+              artUrl: artwork === undefined ? station.artUrl : artwork,
+            },
+            true,
+          );
         }
       }),
   };

@@ -1,5 +1,6 @@
 import { createPlatform } from "@lar-media/sdk/promise";
 import { PlatformClientProvider } from "@lar-media/sdk/react";
+import { Brand } from "effect";
 import { act, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -7,6 +8,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import {
   RadioProvider,
   RadioTransport,
+  type SavedStation,
   useBroadcast,
   useRadioLibrary,
   useRadioSession,
@@ -39,11 +41,15 @@ const mount = async (reply: (request: Request) => Promise<Response>, rows?: Reac
     expiresAt: 100,
   };
 
-  vi.stubGlobal("fetch", (url: string, options: RequestInit) =>
-    url.startsWith("https://media.example/")
-      ? reply(new Request(url, options))
-      : Response.json({ status: "success", value: url.endsWith("/mutation") ? ticket : null }),
-  );
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    const request = new Request(url, options);
+
+    if (url.startsWith("https://media.example/")) return reply(request);
+
+    const play = (await request.text()).includes("music/radio:play");
+
+    return Response.json({ status: "success", value: play ? ticket : null });
+  });
 
   const platform = createPlatform({
     url: "https://platform.example",
@@ -336,6 +342,80 @@ const saved = {
   artUrl: null,
   preview: false,
 };
+
+it.each([true, false])(
+  "keeps the device logo during a rename with the row visible: %s",
+  async (visible) => {
+    const lookup = vi.fn(async () => Response.json(logo));
+    const client = await mount(lookup, visible && <Row id={saved.stationuuid} />);
+
+    const row = {
+      ...saved,
+      id: Brand.nominal<SavedStation["id"]>()(saved.id),
+      ownerId: Brand.nominal<SavedStation["ownerId"]>()("owner"),
+      shared: false,
+      canEdit: true,
+      favorite: false,
+      lastPlayedAt: null,
+    };
+
+    await act(async () => client.player().tune(row));
+    expect(client.live()?.station.artUrl).toBe(logo);
+    const before = client.covers.length;
+    await act(async () => {
+      expect(await client.player().submit(row, "Renamed", "")).toBe(true);
+    });
+    expect(client.live()?.station).toMatchObject({ name: "Renamed", artUrl: logo });
+    expect(client.covers.slice(before)).toEqual([logo]);
+    expect(lookup).toHaveBeenCalledTimes(1);
+  },
+);
+
+const libraryIds = [saved.stationuuid];
+
+function Library({ ids = libraryIds }: { readonly ids?: readonly string[] }) {
+  return useBroadcast() ? null : ids.map((id) => <Row key={id} id={id} />);
+}
+
+it("shows the logo on the first render after returning to the station list", async () => {
+  const lookup = vi.fn(async () => Response.json(logo));
+
+  const client = await mount(lookup, <Library />);
+  expect(client.rows()).toBe(logo);
+  await act(async () => client.player().tune({ ...saved, id: "manual", stationuuid: null }));
+  expect(client.rows()).toBeNull();
+  act(() => client.controller.returnToQueue());
+  expect(client.rows()).toBe(logo);
+  expect(lookup).toHaveBeenCalledTimes(1);
+});
+
+it("retries a failed logo lookup after leaving and reopening the station list", async () => {
+  const lookup = vi.fn(async () => Response.json(logo));
+  lookup.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  const client = await mount(lookup, <Library />);
+  expect(client.rows()).toBe("placeholder");
+  await act(async () => client.player().tune({ ...saved, id: "manual", stationuuid: null }));
+  await act(async () => client.controller.returnToQueue());
+  expect(client.rows()).toBe(logo);
+  expect(lookup).toHaveBeenCalledTimes(2);
+});
+
+it("evicts only the oldest idle logo when the station list exceeds the session cache", async () => {
+  const ids = Array.from(
+    { length: 129 },
+    (_, index) => "860eb9e6-0124-40bb-b5c5-" + String(index).padStart(12, "0"),
+  );
+
+  const lookup = vi.fn(async (_request: Request) => Response.json(logo));
+  const client = await mount(lookup, <Library ids={ids} />);
+  expect(client.rows()).toEqual(ids.map(() => logo));
+  await act(async () => client.player().tune({ ...saved, id: "manual", stationuuid: null }));
+  lookup.mockClear();
+  await act(async () => client.controller.returnToQueue());
+  expect(client.rows()).toEqual(ids.map(() => logo));
+  expect(lookup).toHaveBeenCalledTimes(1);
+  expect(await lookup.mock.calls[0]?.[0].json()).toEqual({ stationuuid: ids[0] });
+});
 
 it("shares an existing station’s logo across rows and playback without looking up manual or custom covers", async () => {
   const requests: string[] = [];
