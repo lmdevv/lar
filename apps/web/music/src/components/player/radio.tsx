@@ -114,7 +114,7 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
             </button>
 
             <div className="flex min-w-0 items-center gap-1.5 text-sm/xs text-text-muted">
-              <RadioStatusBadge status={status} preview={station.preview} surface="bar" />
+              <RadioStatusBadge status={status} preview={station.preview} />
               {title !== null ? <span className="truncate">{station.name}</span> : null}
             </div>
 

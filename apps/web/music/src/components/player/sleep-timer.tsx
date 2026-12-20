@@ -11,7 +11,13 @@ import { cn } from "@/lib/utils";
 const maximum = SLEEP_MAX_HOURS * 60 + 59;
 
 /** The listener's timer, also available when another device plays the queue. */
-export function SleepTimerButton({ live = false }: { readonly live?: boolean }) {
+export function SleepTimerButton({
+  live = false,
+  fullscreen = false,
+}: {
+  readonly live?: boolean;
+  readonly fullscreen?: boolean;
+}) {
   const timer = useSleepTimer();
   const [open, setOpen] = useState(false);
 
@@ -28,14 +34,22 @@ export function SleepTimerButton({ live = false }: { readonly live?: boolean }) 
         aria-pressed={timer.label !== null}
         className={cn(
           "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:text-accent",
+          fullscreen &&
+            "grid size-11 place-items-center text-text/85 hover:bg-text/10 hover:text-text",
           timer.label !== null && "text-accent",
         )}
       >
-        <MoonIcon className="size-5" fill={timer.label === null ? "none" : "currentColor"} />
+        <MoonIcon
+          className={fullscreen ? "size-6 lg:size-7" : "size-5"}
+          fill={timer.label === null ? "none" : "currentColor"}
+        />
       </PopoverTrigger>
       <PopoverContent
         aria-label="Sleep timer"
-        className="max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] gap-3 overflow-auto p-4"
+        className={cn(
+          "max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] gap-3 overflow-auto p-4",
+          fullscreen && "dark",
+        )}
       >
         <div className="flex items-center justify-between">
           <span className="font-sans text-md/base font-semibold">Sleep timer</span>
@@ -74,10 +88,9 @@ export function SleepTimerButton({ live = false }: { readonly live?: boolean }) 
             Set
           </Button>
         </form>
-        <div className="flex flex-col border-t border-border pt-2">
+        <div className="flex flex-col border-t border-border pt-2 empty:hidden">
           {live ? null : (
             <>
-              {" "}
               <Button
                 size="sm"
                 variant="ghost"
@@ -95,7 +108,7 @@ export function SleepTimerButton({ live = false }: { readonly live?: boolean }) 
                 End of album
               </Button>
             </>
-          )}{" "}
+          )}
           {timer.label === null ? null : (
             <Button
               size="sm"

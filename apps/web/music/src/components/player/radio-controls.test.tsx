@@ -67,13 +67,9 @@ describe("averageOpaqueColor", () => {
 
 describe("RadioStatusBadge", () => {
   it("shows Preview only when the station is a preview", () => {
-    const liveSaved = renderToStaticMarkup(
-      <RadioStatusBadge status="playing" preview={false} surface="bar" />,
-    );
+    const liveSaved = renderToStaticMarkup(<RadioStatusBadge status="playing" preview={false} />);
 
-    const livePreview = renderToStaticMarkup(
-      <RadioStatusBadge status="playing" preview surface="fullscreen" />,
-    );
+    const livePreview = renderToStaticMarkup(<RadioStatusBadge status="playing" preview />);
 
     expect(liveSaved).toContain("Live");
     expect(liveSaved).not.toContain("Preview");

@@ -261,10 +261,12 @@ export function Volume({
   className,
   sliderClassName = "w-22",
   fillClassName = "bg-text",
+  thumbClassName,
 }: {
   readonly className?: string;
   readonly sliderClassName?: string;
   readonly fillClassName?: string;
+  readonly thumbClassName?: string;
 }) {
   const player = usePlayer();
   const [dragging, setDragging] = useState<number | null>(null);
@@ -295,6 +297,7 @@ export function Volume({
         step={0.01}
         value={volume}
         fillClassName={fillClassName}
+        thumbClassName={thumbClassName}
         onValueChange={(value) => setDragging(value)}
         onValueCommitted={(value) => {
           setDragging(null);

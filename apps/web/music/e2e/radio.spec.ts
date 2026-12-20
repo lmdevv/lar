@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { audioSeconds, watchMedia } from "./audio";
 import { FIRST_SONG, SECOND_SONG, startRadioService, writeMusicLibrary } from "./media-service";
@@ -56,6 +56,25 @@ const pauseCount = (page: Page): Promise<number> =>
 
 const fullscreenActive = (page: Page): Promise<boolean> =>
   page.evaluate(() => document.fullscreenElement !== null);
+
+const expectCenteredVolume = async (dialog: Locator) => {
+  const pause = dialog.getByRole("button", { name: "Pause", exact: true });
+  const volume = dialog.getByRole("group", { name: "Radio volume" });
+
+  const [frame, button, controls] = await Promise.all([
+    dialog.boundingBox(),
+    pause.boundingBox(),
+    volume.boundingBox(),
+  ]);
+
+  if (!frame || !button || !controls) throw new Error("Missing fullscreen radio controls");
+  const center = frame.x + frame.width / 2;
+
+  expect(Math.abs(button.x + button.width / 2 - center)).toBeLessThan(1);
+  expect(Math.abs(controls.x + controls.width / 2 - center)).toBeLessThan(1);
+  expect(controls.y).toBeGreaterThan(button.y + button.height);
+  expect(controls.y + controls.height).toBeLessThanOrEqual(frame.y + frame.height);
+};
 
 const playingStation = (page: Page) =>
   page.evaluate(() => {
@@ -504,7 +523,11 @@ test("desktop radio fullscreen opens, handles controls without interrupting play
     await expect(dialog).toContainText("Preview");
     await expect(dialog.locator(image)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Save preview" })).toBeVisible();
-    await expect(dialog.getByRole("slider", { name: "Volume" })).toBeVisible();
+    const volume = dialog.getByRole("slider", { name: "Volume" });
+    await expect(volume).toBeVisible();
+    await expectCenteredVolume(dialog);
+    await page.keyboard.press("ArrowDown");
+    await expect(volume).toHaveAttribute("aria-valuenow", "0.95");
     await expect(dialog.getByRole("slider", { name: "Seek" })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: /Shuffle|Repeat|Next|Previous/u })).toHaveCount(
       0,
@@ -563,9 +586,12 @@ test("desktop radio fullscreen opens, handles controls without interrupting play
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Save preview" }).click();
     await expect.poll(() => platform.music.radio.recent({})).toMatchObject([{ name: "Aurora FM" }]);
+    await expect(dialog.getByRole("img", { name: "Station saved" })).toBeVisible();
     await expect(dialog).not.toContainText("Preview");
     await expect(dialog.getByRole("button", { name: "Save preview" })).toHaveCount(0);
     await expect(dialog).toContainText("Night Lights", { timeout: 30_000 });
+    await expectCenteredVolume(dialog);
+    await expect(volume).toHaveAttribute("aria-valuenow", "0.95");
 
     await dialog.getByRole("button", { name: "Return to queue" }).click();
     await expect(dialog).toBeHidden();

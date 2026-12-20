@@ -43,45 +43,15 @@ const BAR_LABEL_CLASS: Readonly<Record<RadioStatusDisplay["tone"], string>> = {
   paused: "font-medium text-text-muted",
 };
 
-/** Live broadcast status indicator shared between the bottom bar and fullscreen header. */
+/** Live broadcast status and preview indicator for the compact player. */
 export function RadioStatusBadge({
   status,
   preview,
-  surface,
 }: {
   readonly status: RadioBroadcast["status"];
   readonly preview: boolean;
-  readonly surface: "bar" | "fullscreen";
 }) {
   const display = radioStatusDisplay(status);
-
-  if (surface === "fullscreen") {
-    return (
-      <div className="inline-flex items-center gap-2 rounded-full bg-text/10 px-3.5 py-1.5 backdrop-blur-sm">
-        <span aria-hidden className="relative flex size-2 items-center justify-center">
-          {display.tone === "live" ? (
-            <span className="absolute inline-flex size-full motion-safe:animate-ping rounded-full bg-accent/65" />
-          ) : null}
-          <span
-            className={cn("relative inline-flex size-2 rounded-full", DOT_CLASS[display.tone])}
-          />
-        </span>
-        <span className="font-mono text-xs/xs font-medium tracking-mono text-text uppercase">
-          {display.label}
-        </span>
-        {preview ? (
-          <>
-            <span aria-hidden className="text-text/30">
-              ·
-            </span>
-            <span className="font-mono text-xs/xs font-medium tracking-mono text-text-muted uppercase">
-              Preview
-            </span>
-          </>
-        ) : null}
-      </div>
-    );
-  }
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
@@ -124,7 +94,7 @@ export function RadioTransportControl({
   const paused = broadcast.status === "paused";
   const connecting = broadcast.status === "loading" || broadcast.status === "buffering";
   const label = paused ? "Play" : "Pause";
-  const iconClassName = surface === "fullscreen" ? "size-6" : "size-4";
+  const iconClassName = surface === "fullscreen" ? "size-7 lg:size-9" : "size-4";
 
   return (
     <Tooltip label={label} shortcut={HOTKEYS["player.toggle"].defaultHotkey}>
@@ -134,7 +104,9 @@ export function RadioTransportControl({
         onClick={() => void broadcast.toggle()}
         className={cn(
           "flex shrink-0 items-center justify-center rounded-full bg-text text-text-inverse transition-transform outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring/50",
-          surface === "fullscreen" ? "size-15 shadow-glass" : "size-10",
+          surface === "fullscreen"
+            ? "size-[clamp(4rem,min(6.65vw,10dvh),6rem)] shadow-glass"
+            : "size-10",
         )}
       >
         {connecting ? (
@@ -160,45 +132,30 @@ export function RadioSavePreview({ surface }: { readonly surface: "bar" | "fulls
 
   if (!library.canManage) return null;
 
-  if (surface === "fullscreen") {
-    return (
-      <div className="flex flex-col items-center gap-1.5">
-        <button
-          type="button"
-          aria-label="Save preview"
-          aria-busy={library.busy || undefined}
-          disabled={library.busy}
-          onClick={() => void library.savePreview()}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-text/10 px-4 font-sans text-sm/xs font-semibold text-text transition-colors outline-none hover:bg-text/16 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
-        >
-          <CirclePlusIcon aria-hidden className="size-4" />
-          <span>{library.busy ? "Saving…" : "Save preview"}</span>
-        </button>
-        {library.error !== null ? (
-          <p role="alert" className="text-xs/xs text-danger">
-            {library.error}
-          </p>
-        ) : null}
-      </div>
-    );
-  }
+  const expanded = surface === "fullscreen";
 
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
+    <div className={expanded ? "relative" : "flex shrink-0 items-center gap-1.5"}>
       <Tooltip label="Save station">
         <Button
           variant="icon"
-          size="icon-sm"
+          size={expanded ? "icon-lg" : "icon-sm"}
           aria-label="Save preview"
           pending={library.busy}
           onClick={() => void library.savePreview()}
-          className="text-text-muted hover:text-text"
+          className={expanded ? "text-text/85 hover:text-text" : "text-text-muted hover:text-text"}
         >
-          <CirclePlusIcon className="size-4.5" />
+          <CirclePlusIcon className={expanded ? "size-6 lg:size-7" : "size-4.5"} />
         </Button>
       </Tooltip>
       {library.error !== null ? (
-        <p role="alert" className="text-xs/xs text-danger">
+        <p
+          role="alert"
+          className={cn(
+            "text-xs/xs text-danger",
+            expanded && "absolute right-0 bottom-full mb-2 w-52 rounded-md bg-bg p-2",
+          )}
+        >
           {library.error}
         </p>
       ) : null}
@@ -214,21 +171,7 @@ export function RadioReturnToQueue({
   readonly onLeave: () => void;
   readonly surface: "bar" | "fullscreen";
 }) {
-  if (surface === "fullscreen") {
-    return (
-      <Tooltip label="Return to queue" side="bottom">
-        <button
-          type="button"
-          aria-label="Return to queue"
-          onClick={onLeave}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-text/10 px-3 font-sans text-sm/xs font-medium text-text transition-colors outline-none hover:bg-text/16 focus-visible:ring-2 focus-visible:ring-ring/50 sm:px-4"
-        >
-          <ListMusicIcon aria-hidden className="size-4 shrink-0" />
-          <span className="hidden sm:inline">Return to queue</span>
-        </button>
-      </Tooltip>
-    );
-  }
+  const expanded = surface === "fullscreen";
 
   return (
     <Tooltip label="Return to queue">
@@ -236,9 +179,17 @@ export function RadioReturnToQueue({
         type="button"
         aria-label="Return to queue"
         onClick={onLeave}
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2 font-sans text-sm/xs font-medium text-text-muted transition-colors outline-none hover:bg-surface hover:text-text focus-visible:ring-2 focus-visible:ring-ring/50 md:px-3"
+        className={cn(
+          "inline-flex shrink-0 items-center rounded-full font-sans font-medium transition-colors outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-ring/50",
+          expanded
+            ? "h-11 justify-self-end gap-2 px-2 text-base/sm text-text/85 lg:gap-3 lg:text-md/md"
+            : "h-8 gap-1.5 px-2 text-sm/xs text-text-muted hover:bg-surface md:px-3",
+        )}
       >
-        <ListMusicIcon aria-hidden className="size-4.5 shrink-0" />
+        <ListMusicIcon
+          aria-hidden
+          className={expanded ? "size-6 lg:size-7" : "size-4.5 shrink-0"}
+        />
         <span className="hidden md:inline">Return to queue</span>
       </button>
     </Tooltip>

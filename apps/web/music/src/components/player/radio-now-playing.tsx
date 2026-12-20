@@ -1,12 +1,11 @@
 import { keepsShortcutsProps } from "@lar-media/ui/lib/focus-policy";
-import { ChevronDownIcon } from "lucide-react";
+import { AudioLinesIcon, ChevronDownIcon, CircleCheckIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { Dialog, DialogClose, DialogPopup, DialogPortal } from "@/components/ui/dialog";
 import { StationArt } from "@/components/radio/stations";
 import { Tooltip } from "@/components/ui/tooltip";
 import { HOTKEYS } from "@/lib/hotkeys";
-import { cn } from "@/lib/utils";
 
 import { Volume } from "./controls";
 import { nowPlayingBackground } from "./now-playing-background";
@@ -14,15 +13,11 @@ import { useArtColors } from "@/lib/use-art-colors";
 import {
   RadioReturnToQueue,
   RadioSavePreview,
-  RadioStatusBadge,
   RadioTransportControl,
   radioStatusDisplay,
   type RadioBroadcast,
 } from "./radio-controls";
 import { SleepTimerButton } from "./sleep-timer";
-
-const glassButton =
-  "flex shrink-0 items-center justify-center rounded-full bg-text/10 text-text transition-colors outline-none hover:bg-text/16 focus-visible:ring-2 focus-visible:ring-ring/50";
 
 /** Full-screen radio presentation using the same focus and shortcut policy as song Now Playing. */
 export function RadioNowPlaying({
@@ -47,6 +42,10 @@ export function RadioNowPlaying({
           // Focus the view itself so the close button's tooltip does not open and consume Escape.
           initialFocus={popup}
           aria-label="Radio Now Playing"
+          onKeyDown={(event) => {
+            // Let the global volume shortcuts receive arrows that Base UI stops at the dialog.
+            if (event.key === "ArrowUp" || event.key === "ArrowDown") event.preventBaseUIHandler();
+          }}
           className="dark fixed inset-0 z-50 overflow-y-auto bg-dark-bg text-text outline-none data-closed:animate-out data-closed:fade-out-0 data-closed:slide-out-to-bottom-8 data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-8"
         >
           {open ? (
@@ -70,79 +69,97 @@ function RadioNowPlayingContent({
   const { station, title, error, status } = broadcast;
   const colors = useArtColors(station.artUrl, station.name);
   const background = nowPlayingBackground(colors);
-  const statusDisplay = radioStatusDisplay(status);
+  const display = radioStatusDisplay(status);
 
   return (
     <div
-      className="flex min-h-full flex-col justify-between px-6 py-6 md:px-12 md:py-8"
+      className="relative flex min-h-full flex-col items-center justify-center px-4 pt-14 pb-8 text-center sm:px-[4vw] sm:py-[4dvh]"
       style={background}
     >
-      <header className="grid h-row shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <div className="flex items-center justify-start">
-          <Tooltip
-            label="Exit full screen"
-            shortcut={HOTKEYS["now-playing.toggle"].defaultHotkey}
-            side="bottom"
-          >
-            <DialogClose aria-label="Exit full screen" className={cn(glassButton, "size-10")}>
-              <ChevronDownIcon className="size-5" />
-            </DialogClose>
-          </Tooltip>
-        </div>
-
-        <div className="flex items-center justify-center">
-          <RadioStatusBadge status={status} preview={station.preview} surface="fullscreen" />
-        </div>
-
-        <div className="flex items-center justify-end">
-          <RadioReturnToQueue onLeave={onLeave} surface="fullscreen" />
-        </div>
-      </header>
-
-      <div className="flex min-h-0 grow flex-col items-center justify-center gap-7 py-6 md:gap-8 md:py-10">
-        <StationArt
-          name={station.name}
-          artUrl={station.artUrl}
-          covers
-          className="w-[min(340px,42dvh,80vw)] rounded-xl shadow-now-playing-art ring-1 ring-white/10 md:w-[min(400px,44dvh)]"
-        />
-
-        <div
-          aria-live="polite"
-          className="flex w-full max-w-2xl flex-col items-center gap-2 text-center"
+      <div className="absolute top-3 left-3 sm:top-[4dvh] sm:left-[3.5vw]">
+        <Tooltip
+          label="Exit full screen"
+          shortcut={HOTKEYS["now-playing.toggle"].defaultHotkey}
+          side="bottom"
         >
-          <h2 className="line-clamp-2 max-w-full wrap-anywhere font-sans text-xl/xl font-heavy tracking-tight text-text md:text-2xl/2xl">
-            {title ?? station.name}
-          </h2>
-          {title !== null ? (
-            <p className="max-w-full truncate font-sans text-md/md font-medium text-text-muted md:text-lg/lg">
-              {station.name}
-            </p>
-          ) : error === null ? (
-            <p className="max-w-full truncate font-sans text-md/md text-text-muted">
-              {statusDisplay.detail}
-            </p>
-          ) : null}
-          {error !== null ? (
-            <p
-              role="alert"
-              className="mt-2 max-w-lg rounded-lg border border-danger/30 bg-danger/15 px-4 py-2 font-sans text-sm/base text-text"
-            >
-              {error}
-            </p>
-          ) : null}
-        </div>
+          <DialogClose
+            aria-label="Exit full screen"
+            className="grid size-11 place-items-center rounded-full text-text/80 outline-none hover:bg-text/10 hover:text-text focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <ChevronDownIcon className="size-7 lg:size-9" />
+          </DialogClose>
+        </Tooltip>
       </div>
 
-      <footer className="flex w-full max-w-xl shrink-0 flex-col items-center gap-5 self-center pb-2">
-        <div className="flex items-center justify-center">
-          <RadioTransportControl broadcast={broadcast} surface="fullscreen" />
-        </div>
+      <StationArt
+        name={station.name}
+        artUrl={station.artUrl}
+        covers
+        className="w-[min(72vw,43dvh)] rounded-xl shadow-now-playing-art ring-1 ring-white/10 sm:w-[min(48dvh,42vw,34rem)]"
+      />
 
-        <div className="flex flex-wrap items-center justify-center gap-4 md:gap-6">
-          {station.preview ? <RadioSavePreview key={station.id} surface="fullscreen" /> : null}
-          <SleepTimerButton live />
-          <Volume sliderClassName="w-28 sm:w-32" fillClassName="bg-text" />
+      <div
+        aria-live="polite"
+        className="mt-[3.5dvh] flex w-full max-w-4xl flex-col items-center gap-[1dvh]"
+      >
+        <h2 className="line-clamp-2 max-w-full font-sans text-[clamp(1.75rem,min(4vw,6.25dvh),4rem)] leading-[1.13] font-bold tracking-display wrap-anywhere text-text">
+          {title ?? station.name}
+        </h2>
+        <p className="flex max-w-full items-center justify-center gap-2 font-sans text-[clamp(1rem,min(2vw,3.1dvh),2rem)] font-medium text-text/80">
+          {status === "playing" ? (
+            <>
+              <AudioLinesIcon
+                aria-hidden
+                className="size-[1em] shrink-0 text-[color-mix(in_oklab,var(--color-accent)_45%,white)]"
+              />
+              {title !== null ? <span className="sr-only">Live</span> : null}
+            </>
+          ) : null}
+          {title !== null ? <span className="truncate">{station.name}</span> : null}
+          {title === null ? (
+            display.detail
+          ) : status !== "playing" ? (
+            <span className="shrink-0">· {display.label}</span>
+          ) : null}
+          {station.preview ? <span className="sr-only">Preview</span> : null}
+        </p>
+        {error !== null ? (
+          <p
+            role="alert"
+            className="max-w-lg rounded-lg border border-danger/30 bg-danger/15 px-4 py-2 font-sans text-sm/base text-text"
+          >
+            {error}
+          </p>
+        ) : null}
+      </div>
+
+      <footer className="mt-[5dvh] grid w-full grid-cols-[1fr_auto_1fr] items-center gap-y-[2dvh]">
+        <div className="col-start-2 grid grid-cols-[1fr_auto_1fr] items-center justify-items-center gap-[clamp(0.875rem,3vw,3rem)]">
+          <SleepTimerButton live fullscreen />
+          <RadioTransportControl broadcast={broadcast} surface="fullscreen" />
+          <div className="grid size-11 place-items-center">
+            {station.preview ? (
+              <RadioSavePreview key={station.id} surface="fullscreen" />
+            ) : (
+              <CircleCheckIcon
+                aria-label="Station saved"
+                role="img"
+                className="size-6 text-accent lg:size-7"
+              />
+            )}
+          </div>
+        </div>
+        <RadioReturnToQueue onLeave={onLeave} surface="fullscreen" />
+        <div
+          role="group"
+          aria-label="Radio volume"
+          className="col-start-2 row-start-2 justify-self-center"
+        >
+          <Volume
+            className="gap-3 text-text/85 [&_svg]:size-6 lg:[&_svg]:size-7"
+            sliderClassName="w-36 lg:w-44"
+            thumbClassName="bg-text opacity-100"
+          />
         </div>
       </footer>
     </div>
