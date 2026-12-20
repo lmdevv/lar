@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
+import { LikeButton } from "@/components/library/like-button";
 import type { NowPlayingView } from "@/components/shell/views";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { smallestArtSrc } from "@/lib/art-src";
@@ -28,6 +29,9 @@ import { SleepTimerButton } from "./sleep-timer";
 
 const glassButton =
   "flex shrink-0 items-center justify-center rounded-full bg-text/10 text-text outline-none hover:bg-text/16 focus-visible:ring-2 focus-visible:ring-ring/50";
+
+const pillButton =
+  "flex size-9 shrink-0 items-center justify-center rounded-full text-text/85 outline-none hover:bg-text/12 hover:text-text focus-visible:ring-2 focus-visible:ring-ring/50";
 
 interface NowPlayingContentProps {
   readonly track: Track;
@@ -68,37 +72,7 @@ export function NowPlayingContent({ track, lyrics, view, onView }: NowPlayingCon
 
       {beside ? (
         <div className="flex min-h-0 grow flex-col items-center justify-center gap-10 py-6 lg:flex-row lg:items-stretch lg:gap-16 lg:px-6 xl:gap-24">
-          <div className="flex w-full max-w-now-playing-queue-art shrink-0 flex-col gap-5.5 self-center-safe lg:w-now-playing-queue-art">
-            <Artwork
-              url={track.artUrl}
-              seed={track.albumId}
-              className="aspect-square w-full rounded-lg shadow-now-playing-art-sm"
-            />
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <h2 className="truncate font-sans text-xl/xl font-heavy tracking-tight text-text">
-                {track.title}
-              </h2>
-              <span className="truncate font-sans text-md/base text-text-muted">
-                <ArtistCredits item={track} />
-              </span>
-            </div>
-            <Progress
-              layout="stacked"
-              remaining
-              timeClassName="font-mono text-xs/xs text-text-muted"
-              fillClassName="bg-text"
-              trackClassName="bg-text/18"
-              thumbClassName="bg-text"
-            />
-            <div className="flex items-center justify-between">
-              <ShuffleButton iconClassName="size-5" />
-              <SkipButton direction="previous" iconClassName="size-7" />
-              <PlayPauseButton className="size-15" iconClassName="size-5.5" />
-              <SkipButton direction="next" iconClassName="size-7" />
-              <RepeatButton iconClassName="size-5" />
-            </div>
-            <ViewToggles view={view} offer={offer} onView={onView} />
-          </div>
+          <PlayerColumn track={track} view={view} offer={offer} beside onView={onView} />
           {view === "queue" ? (
             <UpNext />
           ) : (
@@ -110,38 +84,75 @@ export function NowPlayingContent({ track, lyrics, view, onView }: NowPlayingCon
           )}
         </div>
       ) : (
-        <div className="flex grow flex-col items-center justify-center gap-7 py-6">
-          <Artwork
-            url={track.artUrl}
-            seed={track.albumId}
-            className="aspect-square w-now-playing-cover max-w-full rounded-lg shadow-now-playing-art"
-          />
-          <div className="flex flex-col items-center gap-0.5 text-center">
-            <h2 className="font-sans text-xl/xl font-heavy tracking-tight text-text">
-              {track.title}
-            </h2>
-            <span className="font-sans text-md/base text-text-muted">
-              <ArtistCredits item={track} />
-            </span>
-          </div>
-          <div className="flex w-140 max-w-full flex-wrap items-center justify-center gap-4 sm:flex-nowrap">
-            <Progress
-              remaining
-              className="min-w-0 grow gap-4"
-              timeClassName="w-11 font-mono text-xs/xs text-text-muted"
-              fillClassName="bg-text"
-              trackClassName="bg-text/16"
-              thumbClassName="bg-text"
-            />
-            <div className="flex shrink-0 items-center gap-3">
-              <SkipButton direction="previous" className="size-9" iconClassName="size-4.5" />
-              <PlayPauseButton iconClassName="size-4" />
-              <SkipButton direction="next" className="size-9" iconClassName="size-4.5" />
-            </div>
-            <ViewToggles view={view} offer={offer} onView={onView} />
-          </div>
+        <div className="flex grow flex-col items-center justify-center py-4">
+          <PlayerColumn track={track} view={view} offer={offer} beside={false} onView={onView} />
         </div>
       )}
+    </div>
+  );
+}
+
+function PlayerColumn({
+  track,
+  view,
+  offer,
+  beside,
+  onView,
+}: {
+  readonly track: Track;
+  readonly view: NowPlayingView;
+  readonly offer: LyricsOffer;
+  readonly beside: boolean;
+  readonly onView: (view: NowPlayingView) => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex w-full shrink-0 flex-col gap-5 self-center-safe",
+        beside
+          ? "max-w-now-playing-queue-art lg:w-now-playing-queue-art"
+          : "max-w-now-playing-cover",
+      )}
+    >
+      <Artwork
+        url={track.artUrl}
+        seed={track.albumId}
+        className={cn(
+          "aspect-square w-full rounded-lg",
+          beside ? "shadow-now-playing-art-sm" : "shadow-now-playing-art",
+        )}
+      />
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 className="truncate font-sans text-xl/xl font-heavy tracking-tight text-text">
+            {track.title}
+          </h2>
+          <span className="truncate font-sans text-md/base text-text-muted">
+            <ArtistCredits item={track} />
+          </span>
+        </div>
+        <LikeButton
+          track={track}
+          shortcut={HOTKEYS["player.like"].defaultHotkey}
+          className="size-9 text-text-muted hover:bg-text/10 hover:text-text aria-pressed:text-accent"
+        />
+      </div>
+      <Progress
+        layout="stacked"
+        remaining
+        timeClassName="font-mono text-xs/xs text-text-muted"
+        fillClassName="bg-text"
+        trackClassName="bg-text/18"
+        thumbClassName="bg-text"
+      />
+      <div className="flex items-center justify-between">
+        <ShuffleButton className="size-9" iconClassName="size-5" />
+        <SkipButton direction="previous" className="size-11" iconClassName="size-7" />
+        <PlayPauseButton className="size-15" iconClassName="size-5.5" />
+        <SkipButton direction="next" className="size-11" iconClassName="size-7" />
+        <RepeatButton className="size-9" iconClassName="size-5" />
+      </div>
+      <ViewToggles view={view} offer={offer} onView={onView} />
     </div>
   );
 }
@@ -160,29 +171,31 @@ function ViewToggles({
   const button = lyricsButton(offer, lyrics);
 
   return (
-    <div className="flex shrink-0 items-center justify-center gap-2">
-      <SleepTimerButton />
-      <ViewButton
-        label={button.label}
-        shortcut={HOTKEYS["lyrics.toggle"].defaultHotkey}
-        active={lyrics}
-        disabled={button.disabled}
-        onClick={() => onView(lyrics ? "player" : "lyrics")}
-      >
-        {button.loading ? (
-          <Spinner label="Looking for lyrics" className="size-4.5" />
-        ) : (
-          <MessageCircleIcon className="size-4.5" />
-        )}
-      </ViewButton>
-      <ViewButton
-        label={queue ? "Hide queue" : "Queue"}
-        shortcut={HOTKEYS["queue.toggle"].defaultHotkey}
-        active={queue}
-        onClick={() => onView(queue ? "player" : "queue")}
-      >
-        <ListMusicIcon className="size-4.5" />
-      </ViewButton>
+    <div className="flex shrink-0 justify-center">
+      <div className="inline-flex items-center gap-1 rounded-full border border-text/10 bg-text/8 p-1 backdrop-blur-md">
+        <SleepTimerButton variant="pill" />
+        <ViewButton
+          label={button.label}
+          shortcut={HOTKEYS["lyrics.toggle"].defaultHotkey}
+          active={lyrics}
+          disabled={button.disabled}
+          onClick={() => onView(lyrics ? "player" : "lyrics")}
+        >
+          {button.loading ? (
+            <Spinner label="Looking for lyrics" className="size-4.5" />
+          ) : (
+            <MessageCircleIcon className="size-4.5" />
+          )}
+        </ViewButton>
+        <ViewButton
+          label={queue ? "Hide queue" : "Queue"}
+          shortcut={HOTKEYS["queue.toggle"].defaultHotkey}
+          active={queue}
+          onClick={() => onView(queue ? "player" : "queue")}
+        >
+          <ListMusicIcon className="size-4.5" />
+        </ViewButton>
+      </div>
     </div>
   );
 }
@@ -210,10 +223,9 @@ function ViewButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        glassButton,
-        "size-9",
-        active && "bg-text text-text-inverse hover:bg-text",
-        disabled && "opacity-(--opacity-disabled) hover:bg-text/10",
+        pillButton,
+        active && "bg-text text-text-inverse hover:bg-text hover:text-text-inverse",
+        disabled && "opacity-(--opacity-disabled) hover:bg-transparent hover:text-text/85",
       )}
     >
       {children}

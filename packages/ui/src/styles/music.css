@@ -111,7 +111,7 @@
   --spacing-dvh-inset-sm: calc(100dvh - 1rem);
   --spacing-dvh-message: 60dvh;
   --spacing-dvh-device-list: min(440px, 60dvh);
-  --spacing-now-playing-cover: min(560px, 58vh);
+  --spacing-now-playing-cover: clamp(240px, calc(100dvh - 436px), 440px);
   --spacing-now-playing-queue-art: clamp(240px, calc(100dvh - 448px), 380px);
   --container-vw-inset: calc(100vw - 2rem);
   --shadow-dialog: 0 32px 80px color-mix(in oklab, var(--color-shadow) 24%, transparent);
