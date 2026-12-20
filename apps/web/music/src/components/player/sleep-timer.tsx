@@ -1,11 +1,15 @@
 import { SLEEP_MAX_HOURS, SLEEP_PRESET_MINUTES } from "@lar-media/contracts/sleep-timer";
 import { useSleepTimer } from "@lar-media/player/sleep";
+import { shortcutOptions, unlessYielding } from "@lar-media/ui/lib/focus-policy";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { MoonIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip } from "@/components/ui/tooltip";
 import { toastFailure } from "@/lib/action";
+import { HOTKEYS } from "@/lib/hotkeys";
 import { cn } from "@/lib/utils";
 
 const maximum = SLEEP_MAX_HOURS * 60 + 59;
@@ -14,36 +18,51 @@ const maximum = SLEEP_MAX_HOURS * 60 + 59;
 export function SleepTimerButton({
   live = false,
   fullscreen = false,
+  shortcutActive = false,
 }: {
   readonly live?: boolean;
   readonly fullscreen?: boolean;
+  readonly shortcutActive?: boolean;
 }) {
   const timer = useSleepTimer();
   const [open, setOpen] = useState(false);
+
+  useHotkey(
+    live && shortcutActive ? HOTKEYS["radio.sleep"] : null,
+    unlessYielding(() => setOpen(true)),
+    { ...shortcutOptions, requireReset: true },
+  );
 
   const choose = (action: Promise<unknown>) => {
     setOpen(false);
     action.catch(toastFailure);
   };
 
+  const tooltipLabel = timer.label === null ? "Sleep timer" : `Sleep timer · ${timer.label}`;
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        aria-label="Sleep timer"
-        title={timer.label ?? "Sleep timer"}
-        aria-pressed={timer.label !== null}
-        className={cn(
-          "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:text-accent",
-          fullscreen &&
-            "grid size-11 place-items-center text-text/85 hover:bg-text/10 hover:text-text",
-          timer.label !== null && "text-accent",
-        )}
+      <Tooltip
+        label={tooltipLabel}
+        disabled={open}
+        shortcut={live ? HOTKEYS["radio.sleep"].defaultHotkey : undefined}
       >
-        <MoonIcon
-          className={fullscreen ? "size-6 lg:size-7" : "size-5"}
-          fill={timer.label === null ? "none" : "currentColor"}
-        />
-      </PopoverTrigger>
+        <PopoverTrigger
+          aria-label="Sleep timer"
+          aria-pressed={timer.label !== null}
+          className={cn(
+            "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:text-accent",
+            fullscreen &&
+              "grid size-11 place-items-center text-text/85 hover:bg-text/10 hover:text-text",
+            timer.label !== null && "text-accent",
+          )}
+        >
+          <MoonIcon
+            className={fullscreen ? "size-6 lg:size-7" : "size-5"}
+            fill={timer.label === null ? "none" : "currentColor"}
+          />
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent
         aria-label="Sleep timer"
         className={cn(

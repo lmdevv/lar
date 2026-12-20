@@ -25,11 +25,13 @@ export function RadioNowPlaying({
   open,
   onClose,
   onLeave,
+  onToggleMute,
 }: {
   readonly broadcast: RadioBroadcast;
   readonly open: boolean;
   readonly onClose: () => void;
   readonly onLeave: () => void;
+  readonly onToggleMute: () => void;
 }) {
   const popup = useRef<HTMLDivElement>(null);
 
@@ -50,7 +52,11 @@ export function RadioNowPlaying({
         >
           {open ? (
             <div className="h-full">
-              <RadioNowPlayingContent broadcast={broadcast} onLeave={onLeave} />
+              <RadioNowPlayingContent
+                broadcast={broadcast}
+                onLeave={onLeave}
+                onToggleMute={onToggleMute}
+              />
             </div>
           ) : null}
         </DialogPopup>
@@ -62,9 +68,11 @@ export function RadioNowPlaying({
 function RadioNowPlayingContent({
   broadcast,
   onLeave,
+  onToggleMute,
 }: {
   readonly broadcast: RadioBroadcast;
   readonly onLeave: () => void;
+  readonly onToggleMute: () => void;
 }) {
   const { station, title, error, status } = broadcast;
   const colors = useArtColors(station.artUrl, station.name);
@@ -89,6 +97,10 @@ function RadioNowPlayingContent({
             <ChevronDownIcon className="size-7 lg:size-9" />
           </DialogClose>
         </Tooltip>
+      </div>
+
+      <div className="absolute top-3 right-3 sm:top-[4dvh] sm:right-[3.5vw]">
+        <RadioReturnToQueue onLeave={onLeave} surface="fullscreen" />
       </div>
 
       <StationArt
@@ -133,32 +145,32 @@ function RadioNowPlayingContent({
         ) : null}
       </div>
 
-      <footer className="mt-[5dvh] grid w-full grid-cols-[1fr_auto_1fr] items-center gap-y-[2dvh]">
-        <div className="col-start-2 grid grid-cols-[1fr_auto_1fr] items-center justify-items-center gap-[clamp(0.875rem,3vw,3rem)]">
-          <SleepTimerButton live fullscreen />
+      <footer className="mt-[5dvh] grid justify-items-center gap-y-[2dvh]">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center justify-items-center gap-[clamp(0.875rem,3vw,3rem)]">
+          <SleepTimerButton live fullscreen shortcutActive />
           <RadioTransportControl broadcast={broadcast} surface="fullscreen" />
           <div className="grid size-11 place-items-center">
             {station.preview ? (
-              <RadioSavePreview key={station.id} surface="fullscreen" />
+              <RadioSavePreview key={station.id} surface="fullscreen" shortcutActive />
             ) : (
-              <CircleCheckIcon
-                aria-label="Station saved"
-                role="img"
-                className="size-6 text-accent lg:size-7"
-              />
+              <Tooltip label="Station saved">
+                <span className="grid size-11 place-items-center">
+                  <CircleCheckIcon
+                    aria-label="Station saved"
+                    role="img"
+                    className="size-6 text-accent lg:size-7"
+                  />
+                </span>
+              </Tooltip>
             )}
           </div>
         </div>
-        <RadioReturnToQueue onLeave={onLeave} surface="fullscreen" />
-        <div
-          role="group"
-          aria-label="Radio volume"
-          className="col-start-2 row-start-2 justify-self-center"
-        >
+        <div role="group" aria-label="Radio volume">
           <Volume
             className="gap-3 text-text/85 [&_svg]:size-6 lg:[&_svg]:size-7"
             sliderClassName="w-36 lg:w-44"
             thumbClassName="bg-text opacity-100"
+            radioMute={onToggleMute}
           />
         </div>
       </footer>

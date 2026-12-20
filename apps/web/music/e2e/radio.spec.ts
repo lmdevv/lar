@@ -57,6 +57,15 @@ const pauseCount = (page: Page): Promise<number> =>
 const fullscreenActive = (page: Page): Promise<boolean> =>
   page.evaluate(() => document.fullscreenElement !== null);
 
+const control = (view: Locator, name: string) => view.getByRole("button", { name, exact: true });
+
+const expectShortcut = async (button: Locator, label: string, ...keys: string[]) => {
+  await button.hover();
+  const hint = button.page().locator('[role="tooltip"][data-open]').filter({ hasText: label });
+  await expect(hint).toBeVisible();
+  await expect(hint.locator("kbd > kbd")).toHaveText(keys);
+};
+
 const expectCenteredVolume = async (dialog: Locator) => {
   const pause = dialog.getByRole("button", { name: "Pause", exact: true });
   const volume = dialog.getByRole("group", { name: "Radio volume" });
@@ -230,6 +239,7 @@ test("a household listener can retry a repaired station but loses access when sh
       .getByRole("button", { name: "Retry" });
 
     await expect(retry).toBeVisible({ timeout: 30_000 });
+    await expectShortcut(retry, "Retry", "Space");
     await owner.music.radio.update({ ...station, url: "http://station.test/aurora.pls" });
     await retry.click();
     await expect
@@ -473,6 +483,71 @@ test("a delayed preview cannot replace a song selected from another page", async
   await expect(player).toContainText(SECOND_SONG);
   await expect(player.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   expect(await playingStation(page)).toBeNull();
+});
+
+test("radio tooltips teach the shortcuts for the active player", async ({ page }) => {
+  if (stack === null) return;
+  await signIn(page, await createPerson(stack, "radio-keys", "member"));
+  await page.goto("/music/");
+  await openRadio(page);
+  await page.getByRole("link", { name: "Find stations" }).click();
+  await page.getByRole("button", { name: "Ambient" }).click();
+  await page.getByRole("button", { name: "Preview Aurora FM" }).click();
+
+  const bar = page.getByRole("region", { name: "Player" });
+  const dialog = page.getByRole("dialog", { name: "Radio Now Playing" });
+
+  await expect(bar).toContainText("Night Lights", { timeout: 30_000 });
+  await expectShortcut(control(bar, "Open Radio Now Playing"), "Radio Now Playing", "F");
+  await expectShortcut(control(bar, "Night Lights"), "Radio Now Playing", "F");
+  await expectShortcut(control(bar, "Full screen"), "Full screen", "F");
+  await expectShortcut(control(bar, "Return to queue"), "Return to queue", "Shift", "Q");
+  await expectShortcut(control(bar, "Save preview"), "Save station", "Shift", "S");
+  await expectShortcut(control(bar, "Sleep timer"), "Sleep timer", "T");
+  await expectShortcut(control(bar, "Mute"), "Mute", "M");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("m");
+  await expect(control(bar, "Unmute")).toBeVisible();
+  await page.keyboard.press("f");
+  await expectShortcut(control(dialog, "Exit full screen"), "Exit full screen", "F");
+  await expectShortcut(control(dialog, "Unmute"), "Unmute", "M");
+  await page.keyboard.press("m");
+  await expect(dialog.getByRole("slider", { name: "Volume" })).toHaveAttribute(
+    "aria-valuenow",
+    "0.95",
+  );
+  await expectShortcut(control(dialog, "Pause"), "Pause", "Space");
+  await expectShortcut(control(dialog, "Sleep timer"), "Sleep timer", "T");
+  await page.keyboard.press("t");
+  const minutes = page.getByRole("spinbutton", { name: "Custom minutes" });
+  await expect(minutes).toBeVisible();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await minutes.focus();
+  await page.keyboard.press("Shift+q");
+  await page.keyboard.press("Shift+s");
+  await expect(minutes).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(minutes).toBeHidden();
+  await expectShortcut(control(dialog, "Save preview"), "Save station", "Shift", "S");
+  await page.keyboard.press("Shift+s");
+  await dialog.getByRole("img", { name: "Station saved" }).hover();
+  await expect(
+    page.locator('[role="tooltip"][data-open]').filter({ hasText: "Station saved" }),
+  ).toBeVisible();
+
+  const leave = control(dialog, "Return to queue");
+  await expectShortcut(leave, "Return to queue", "Shift", "Q");
+  await expect(leave).toHaveText("");
+  const exit = await control(dialog, "Exit full screen").boundingBox();
+  const queue = await leave.boundingBox();
+
+  if (!exit || !queue) throw new Error("Missing radio navigation");
+  expect(queue.y).toBeCloseTo(exit.y);
+  expect(queue.x + queue.width + exit.x).toBeCloseTo(await dialog.evaluate((el) => el.clientWidth));
+  await page.keyboard.press("Shift+q");
+  await expect(dialog).toBeHidden();
+  await expect(control(bar, "Return to queue")).toBeHidden();
+  await expect.poll(() => fullscreenActive(page)).toBe(false);
 });
 
 test("desktop radio fullscreen opens, handles controls without interrupting playback, and returns to the restored queue", async ({

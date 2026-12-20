@@ -10,7 +10,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { MEDIA_BASE_URL } from "@/env";
 import { HOTKEYS } from "@/lib/hotkeys";
 
-import { Volume } from "./controls";
+import { useToggleMute, Volume } from "./controls";
 import {
   RadioReturnToQueue,
   RadioSavePreview,
@@ -55,6 +55,7 @@ export function RadioBar() {
 function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
   const { station, title, error, status, leave } = broadcast;
   const [expanded, setExpanded] = useState(false);
+  const toggleMute = useToggleMute();
 
   const fullscreen = useRadioFullscreen(() => setExpanded(false));
 
@@ -82,6 +83,16 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
     shortcutOptions,
   );
 
+  useHotkey(HOTKEYS["radio.mute"], unlessYielding(toggleMute), {
+    ...shortcutOptions,
+    requireReset: true,
+  });
+
+  useHotkey(HOTKEYS["radio.return-to-queue"], unlessYielding(handleLeave), {
+    ...shortcutOptions,
+    requireReset: true,
+  });
+
   return (
     <>
       <section
@@ -105,13 +116,18 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
           </Tooltip>
 
           <div aria-live="polite" className="flex min-w-0 flex-col gap-0.5">
-            <button
-              type="button"
-              onClick={openFullscreen}
-              className="max-w-full self-start truncate text-left font-sans text-base/sm font-semibold text-text outline-none hover:underline focus-visible:rounded-xs focus-visible:ring-2 focus-visible:ring-ring/50"
+            <Tooltip
+              label="Radio Now Playing"
+              shortcut={HOTKEYS["now-playing.toggle"].defaultHotkey}
             >
-              {title ?? station.name}
-            </button>
+              <button
+                type="button"
+                onClick={openFullscreen}
+                className="max-w-full self-start truncate text-left font-sans text-base/sm font-semibold text-text outline-none hover:underline focus-visible:rounded-xs focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                {title ?? station.name}
+              </button>
+            </Tooltip>
 
             <div className="flex min-w-0 items-center gap-1.5 text-sm/xs text-text-muted">
               <RadioStatusBadge status={status} preview={station.preview} />
@@ -125,7 +141,9 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
             ) : null}
           </div>
 
-          {station.preview ? <RadioSavePreview key={station.id} surface="bar" /> : null}
+          {station.preview ? (
+            <RadioSavePreview key={station.id} surface="bar" shortcutActive={!expanded} />
+          ) : null}
         </div>
 
         <div className="flex items-center justify-center">
@@ -134,9 +152,9 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
 
         <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2.5 md:gap-3">
           <RadioReturnToQueue onLeave={handleLeave} surface="bar" />
-          <SleepTimerButton live />
+          <SleepTimerButton live shortcutActive={!expanded} />
           <div className="hidden lg:flex">
-            <Volume />
+            <Volume radioMute={toggleMute} />
           </div>
           <Tooltip label="Full screen" shortcut={HOTKEYS["now-playing.toggle"].defaultHotkey}>
             <button
@@ -157,6 +175,7 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
         open={expanded}
         onClose={closeFullscreen}
         onLeave={handleLeave}
+        onToggleMute={toggleMute}
       />
     </>
   );

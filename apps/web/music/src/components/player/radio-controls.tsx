@@ -1,4 +1,6 @@
 import { useRadioLibrary, type useBroadcast } from "@lar-media/player/radio";
+import { shortcutOptions, unlessYielding } from "@lar-media/ui/lib/focus-policy";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { CirclePlusIcon, ListMusicIcon, LoaderCircleIcon, PauseIcon, PlayIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -78,16 +80,19 @@ export function RadioTransportControl({
   readonly surface: "bar" | "fullscreen";
 }) {
   if (broadcast.error !== null) {
-    return surface === "fullscreen" ? (
-      <Button variant="solid" size="lg" className="px-7" onClick={() => void broadcast.toggle()}>
-        Retry
-      </Button>
-    ) : (
-      <div className="flex items-center justify-center">
-        <Button variant="outline" size="sm" onClick={() => void broadcast.toggle()}>
+    const expanded = surface === "fullscreen";
+
+    return (
+      <Tooltip key="retry" label="Retry" shortcut={HOTKEYS["player.toggle"].defaultHotkey}>
+        <Button
+          variant={expanded ? "solid" : "outline"}
+          size={expanded ? "lg" : "sm"}
+          className={expanded ? "px-7" : undefined}
+          onClick={() => void broadcast.toggle()}
+        >
           Retry
         </Button>
-      </div>
+      </Tooltip>
     );
   }
 
@@ -127,8 +132,21 @@ export function RadioTransportControl({
 }
 
 /** Saves an active directory preview station into the listener's radio library. */
-export function RadioSavePreview({ surface }: { readonly surface: "bar" | "fullscreen" }) {
+export function RadioSavePreview({
+  surface,
+  shortcutActive,
+}: {
+  readonly surface: "bar" | "fullscreen";
+  readonly shortcutActive: boolean;
+}) {
   const library = useRadioLibrary();
+  const save = () => void library.savePreview();
+
+  useHotkey(
+    shortcutActive && library.canManage ? HOTKEYS["radio.save-preview"] : null,
+    unlessYielding(save),
+    { ...shortcutOptions, enabled: !library.busy, requireReset: true },
+  );
 
   if (!library.canManage) return null;
 
@@ -136,13 +154,13 @@ export function RadioSavePreview({ surface }: { readonly surface: "bar" | "fulls
 
   return (
     <div className={expanded ? "relative" : "flex shrink-0 items-center gap-1.5"}>
-      <Tooltip label="Save station">
+      <Tooltip label="Save station" shortcut={HOTKEYS["radio.save-preview"].defaultHotkey}>
         <Button
           variant="icon"
           size={expanded ? "icon-lg" : "icon-sm"}
           aria-label="Save preview"
           pending={library.busy}
-          onClick={() => void library.savePreview()}
+          onClick={save}
           className={expanded ? "text-text/85 hover:text-text" : "text-text-muted hover:text-text"}
         >
           <CirclePlusIcon className={expanded ? "size-6 lg:size-7" : "size-4.5"} />
@@ -174,23 +192,27 @@ export function RadioReturnToQueue({
   const expanded = surface === "fullscreen";
 
   return (
-    <Tooltip label="Return to queue">
+    <Tooltip
+      label="Return to queue"
+      shortcut={HOTKEYS["radio.return-to-queue"].defaultHotkey}
+      side={expanded ? "bottom" : "top"}
+    >
       <button
         type="button"
         aria-label="Return to queue"
         onClick={onLeave}
         className={cn(
-          "inline-flex shrink-0 items-center rounded-full font-sans font-medium transition-colors outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-ring/50",
+          "shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
           expanded
-            ? "h-11 justify-self-end gap-2 px-2 text-base/sm text-text/85 lg:gap-3 lg:text-md/md"
-            : "h-8 gap-1.5 px-2 text-sm/xs text-text-muted hover:bg-surface md:px-3",
+            ? "grid size-11 place-items-center text-text/80 hover:bg-text/10 hover:text-text"
+            : "inline-flex h-8 items-center gap-1.5 px-2 font-sans text-sm/xs font-medium text-text-muted hover:bg-surface hover:text-text md:px-3",
         )}
       >
         <ListMusicIcon
           aria-hidden
           className={expanded ? "size-6 lg:size-7" : "size-4.5 shrink-0"}
         />
-        <span className="hidden md:inline">Return to queue</span>
+        {expanded ? null : <span className="hidden md:inline">Return to queue</span>}
       </button>
     </Tooltip>
   );
