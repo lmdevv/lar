@@ -92,12 +92,22 @@ test("previewing and saving a station preserves the paused song and queue", asyn
     const preview = page.getByRole("button", { name: "Preview Aurora FM" });
     await expect(preview).toBeVisible();
     const player = page.getByRole("region", { name: "Player" });
+    const image = 'img[src^="data:image/"]';
+    await expect(preview.locator(image)).toHaveJSProperty("complete", true);
+    await expect
+      .poll(() =>
+        preview
+          .locator(image)
+          .evaluate((img) => img instanceof HTMLImageElement && img.naturalWidth > 0),
+      )
+      .toBe(true);
     const seek = player.getByRole("slider", { name: "Seek" });
     const position = Number(await seek.inputValue());
     expect(position).toBeGreaterThan(1500);
     await preview.click();
     await expect.poll(() => playingStation(page), { timeout: 30_000 }).toMatch(/\/stream$/u);
     await expect(player).toContainText("Aurora FM");
+    await expect(player.locator(image)).toBeVisible();
     await expect(player).toContainText(/live/iu);
     await expect(player).toContainText("Night Lights");
     await expect(seek).toHaveCount(0);
@@ -117,6 +127,9 @@ test("previewing and saving a station preserves the paused song and queue", asyn
       .toBe(`/media/radio/${saved.id}/stream`);
     await expect(player).toContainText("Night Lights");
     await expect(page.getByRole("heading", { name: "In your library" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Pause Aurora FM" }).locator(image),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Save Aurora FM" })).toHaveCount(0);
     await page.getByRole("button", { name: "Favorite Aurora FM", exact: true }).click();
     await expect.poll(recent).toMatchObject([{ favorite: true }]);
