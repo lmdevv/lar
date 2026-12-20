@@ -161,7 +161,7 @@ describe("Radio Browser", () => {
           assert.strictEqual(requests.length, 1);
           assert.strictEqual(
             requests[0]?.url,
-            "https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&limit=100000",
+            "https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&order=clickcount&reverse=true&limit=100000",
           );
           assert.strictEqual(requests[0]?.headers["user-agent"], `Lar/${RELEASE}`);
           assert.strictEqual(requests[0]?.headers["accept-encoding"], "gzip");
@@ -475,6 +475,229 @@ describe("Radio Browser", () => {
           requests.map(({ url }) => url),
           [`https://de1.api.radio-browser.info/json/url/${jazz.stationuuid}`],
         );
+      }),
+    );
+
+    test.effect(
+      "completes a slow healthy transfer beyond 120s and serves prompt matches while streaming",
+      () =>
+        Effect.gen(function* () {
+          const encoder = new TextEncoder();
+
+          const chunks = [
+            "[" + JSON.stringify(jazz) + ",",
+            ...Array.from({ length: 24 }, () => JSON.stringify({ ...jazz, lastcheckok: 0 }) + ","),
+            JSON.stringify(folk) + "]",
+          ];
+
+          let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+          let offlineNow = false;
+
+          const { open, requests, sent } = yield* setup(() => {
+            if (offlineNow) return offline();
+
+            return new Response(
+              new ReadableStream<Uint8Array>({
+                start(streamController) {
+                  controller = streamController;
+                  streamController.enqueue(encoder.encode(chunks[0] ?? ""));
+                },
+              }),
+            );
+          });
+
+          const directory = yield* open;
+          const promptSearch = yield* directory.search({ query: "Jazz" }).pipe(Effect.forkScoped);
+          yield* Queue.take(sent);
+
+          yield* TestClock.adjust("3 seconds");
+          const initial = yield* Fiber.join(promptSearch);
+          assert.strictEqual(initial.length, 1);
+          assert.strictEqual(initial[0]?.stationuuid, jazz.stationuuid);
+
+          assert.strictEqual((yield* directory.resolve(jazz.stationuuid)).name, "Radio Jazz");
+          assert.strictEqual(requests.length, 1);
+
+          // Facets wait for the complete snapshot instead of returning partial counts.
+          const countryFacets = yield* directory
+            .facets({ facet: "country" })
+            .pipe(Effect.forkScoped);
+
+          // Disk snapshot must stay unwritten until the full catalog completes.
+          offlineNow = true;
+          assert.instanceOf(yield* (yield* open).search({}).pipe(Effect.flip), Internal);
+
+          for (const piece of chunks.slice(1)) {
+            yield* TestClock.adjust("5 seconds");
+            controller?.enqueue(encoder.encode(piece));
+          }
+
+          controller?.close();
+          yield* Effect.yieldNow;
+
+          assert.deepStrictEqual(yield* Fiber.join(countryFacets), [{ value: "DE", count: 2 }]);
+          assert.strictEqual((yield* directory.resolve(folk.stationuuid)).name, folk.name);
+          assert.strictEqual((yield* (yield* open).resolve(folk.stationuuid)).name, folk.name);
+        }),
+    );
+
+    test.effect(
+      "fails over promptly when a mirror stalls mid-transfer without saving partial data",
+      () =>
+        Effect.gen(function* () {
+          const encoder = new TextEncoder();
+          let attempt = 0;
+
+          const { open, requests, sent } = yield* setup(() => {
+            attempt += 1;
+
+            if (attempt === 1) {
+              return new Response(
+                new ReadableStream<Uint8Array>({
+                  start(streamController) {
+                    streamController.enqueue(encoder.encode("[" + JSON.stringify(jazz) + ","));
+                  },
+                }),
+              );
+            }
+
+            return valid();
+          });
+
+          const directory = yield* open;
+          const lookup = yield* directory.resolve(folk.stationuuid).pipe(Effect.forkScoped);
+          yield* Queue.take(sent);
+
+          yield* TestClock.adjust("10 seconds");
+          yield* Queue.take(sent);
+          assert.strictEqual((yield* Fiber.join(lookup)).name, folk.name);
+          assert.strictEqual(requests.length, 2);
+        }),
+    );
+
+    test.effect("bounds a slow-drip mirror at the per-mirror cap and fails over cleanly", () =>
+      Effect.gen(function* () {
+        const encoder = new TextEncoder();
+        let attempt = 0;
+        let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+        const cancelled = yield* Queue.unbounded<void>();
+
+        const { open, requests, sent } = yield* setup(() => {
+          attempt += 1;
+
+          if (attempt === 1) {
+            return new Response(
+              new ReadableStream<Uint8Array>({
+                start(streamController) {
+                  controller = streamController;
+                  streamController.enqueue(encoder.encode("[" + JSON.stringify(jazz) + ","));
+                },
+                cancel() {
+                  Queue.offerUnsafe(cancelled, undefined);
+                },
+              }),
+            );
+          }
+
+          return new Response(JSON.stringify([folk]));
+        });
+
+        const directory = yield* open;
+        const lookup = yield* directory.resolve(folk.stationuuid).pipe(Effect.forkScoped);
+        yield* Queue.take(sent);
+
+        for (let step = 0; step < 38; step++) {
+          if ((yield* Queue.size(cancelled)) > 0) break;
+          yield* TestClock.adjust("8 seconds");
+
+          if ((yield* Queue.size(cancelled)) === 0) {
+            controller?.enqueue(encoder.encode(JSON.stringify({ ...jazz, lastcheckok: 0 }) + ","));
+          }
+        }
+
+        assert.isAbove(yield* Queue.size(cancelled), 0);
+        assert.strictEqual((yield* Fiber.join(lookup)).name, folk.name);
+        assert.strictEqual(requests.length, 2);
+      }),
+    );
+
+    test.effect(
+      "clears in-flight cold results when every mirror fails after streaming partial rows",
+      () =>
+        Effect.gen(function* () {
+          const encoder = new TextEncoder();
+          let attempt = 0;
+
+          const { open, requests, sent } = yield* setup(() => {
+            attempt += 1;
+
+            if (attempt === 1) {
+              return new Response(
+                new ReadableStream<Uint8Array>({
+                  start(streamController) {
+                    streamController.enqueue(encoder.encode("[" + JSON.stringify(jazz) + ","));
+                  },
+                }),
+              );
+            }
+
+            return offline();
+          });
+
+          const directory = yield* open;
+
+          const missing = yield* directory
+            .resolve(folk.stationuuid)
+            .pipe(Effect.flip, Effect.forkScoped);
+
+          yield* Queue.take(sent);
+
+          yield* TestClock.adjust("10 seconds");
+          yield* Queue.take(sent);
+          assert.instanceOf(yield* Fiber.join(missing), Internal);
+          assert.strictEqual(requests.length, 2);
+          assert.instanceOf(yield* directory.resolve(jazz.stationuuid).pipe(Effect.flip), Internal);
+        }),
+    );
+
+    test.effect("drops partial rows from a failed mirror before its replacement answers", () =>
+      Effect.gen(function* () {
+        const encoder = new TextEncoder();
+        let attempt = 0;
+
+        const { open, sent } = yield* setup(() => {
+          attempt += 1;
+
+          if (attempt === 1) {
+            return new Response(
+              new ReadableStream<Uint8Array>({
+                start(streamController) {
+                  streamController.enqueue(encoder.encode("[" + JSON.stringify(jazz) + ","));
+                },
+              }),
+            );
+          }
+
+          return Effect.succeed(new Response(JSON.stringify([folk]))).pipe(
+            Effect.delay("4 seconds"),
+          );
+        });
+
+        const directory = yield* open;
+        const first = yield* directory.resolve(folk.stationuuid).pipe(Effect.forkScoped);
+        yield* Queue.take(sent);
+
+        // Stall mirror 1 so failover starts mirror 2, which is still pending for 4 seconds.
+        yield* TestClock.adjust("10 seconds");
+        yield* Queue.take(sent);
+
+        const staleLookup = yield* directory
+          .resolve(jazz.stationuuid)
+          .pipe(Effect.flip, Effect.forkScoped);
+
+        yield* TestClock.adjust("4 seconds");
+        assert.strictEqual((yield* Fiber.join(first)).name, folk.name);
+        assert.instanceOf(yield* Fiber.join(staleLookup), NotFound);
       }),
     );
   });

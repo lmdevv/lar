@@ -17,6 +17,8 @@ import {
   Ref,
   Schema,
   Scope,
+  Stream,
+  SubscriptionRef,
 } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
@@ -49,7 +51,14 @@ const HOUR = Duration.toMillis(Duration.hours(1));
 
 const MIN_CACHE = Duration.toMillis(Duration.minutes(10));
 
-const catalogPath = "/json/stations/search?hidebroken=true&limit=100000";
+const COLD_WAIT_MS = Duration.toMillis(Duration.seconds(3));
+
+const MIRROR_TIMEOUT = Duration.minutes(5);
+
+const SYNC_TIMEOUT = Duration.minutes(10);
+
+const catalogPath =
+  "/json/stations/search?hidebroken=true&order=clickcount&reverse=true&limit=100000";
 
 const headers = {
   "user-agent": `Lar/${RELEASE}`,
@@ -59,6 +68,11 @@ const headers = {
 
 const unavailable = () =>
   new Internal({ message: "Radio Browser is unavailable and no cached directory is available" });
+
+interface ColdLoad {
+  readonly startedAt: number;
+  readonly stations: ReadonlyArray<DirectoryStation>;
+}
 
 /** One shared snapshot for every directory operation, including searches during an outage. */
 export const make = Effect.fn("RadioBrowser.make")(function* (
@@ -70,6 +84,7 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
   const disk = snapshotStore(dataDir);
   const scope = yield* Scope.Scope;
   const latest = yield* Ref.make<Snapshot | undefined>(undefined);
+  const progress = yield* SubscriptionRef.make<ColdLoad | undefined>(undefined);
 
   const mirrors = yield* Effect.cachedWithTTL(
     discover.pipe(
@@ -92,7 +107,11 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
   };
 
   const refresh = Effect.fnUntraced(
-    function* (host: string, previous: Snapshot | undefined) {
+    function* (
+      host: string,
+      previous: Snapshot | undefined,
+      onProgress?: (stations: ReadonlyArray<DirectoryStation>) => Effect.Effect<void>,
+    ) {
       const etag = previous?.host === host ? previous.etag : null;
       const response = yield* request(host, catalogPath, etag).pipe(Effect.timeout("8 seconds"));
 
@@ -106,12 +125,12 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
 
       if (response.status !== 200) return yield* unavailable();
 
-      const stations = yield* readStations(response);
+      const stations = yield* readStations(response, onProgress);
 
       return { host, stations, etag: etagOf(response), checkedAt: yield* Clock.currentTimeMillis };
     },
     Effect.scoped,
-    Effect.timeout("90 seconds"),
+    Effect.timeout(MIRROR_TIMEOUT),
     Effect.mapError(unavailable),
   );
 
@@ -132,29 +151,53 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
       }
     }
 
-    const hosts = yield* mirrors;
-    const preferred = hosts.filter((host) => host === previous?.host);
+    const fetchCatalog = Effect.gen(function* () {
+      const hosts = yield* mirrors;
+      const preferred = hosts.filter((host) => host === previous?.host);
 
-    const candidates = new Set([
-      ...preferred,
-      ...hosts.filter((host) => host !== previous?.host).slice(0, 2 - preferred.length),
-      "all.api.radio-browser.info",
-    ]);
+      const candidates = new Set([
+        ...preferred,
+        ...hosts.filter((host) => host !== previous?.host).slice(0, 2 - preferred.length),
+        "all.api.radio-browser.info",
+      ]);
 
-    const result = yield* Effect.firstSuccessOf(
-      [...candidates].map((host) => refresh(host, previous)),
-    ).pipe(Effect.timeout("2 minutes"), Effect.option);
+      const publish =
+        previous === undefined
+          ? (stations: ReadonlyArray<DirectoryStation>) =>
+              SubscriptionRef.set(progress, { startedAt: now, stations })
+          : undefined;
 
-    if (Option.isNone(result)) {
-      if (previous === undefined) return yield* unavailable();
+      if (previous === undefined) {
+        yield* SubscriptionRef.set(progress, { startedAt: now, stations: [] });
+      }
 
-      return { stations: previous.stations, ttl: 60_000 };
-    }
+      const result = yield* Effect.firstSuccessOf(
+        [...candidates].map((host) =>
+          refresh(host, previous, publish).pipe(
+            Effect.onError(() =>
+              previous === undefined
+                ? SubscriptionRef.set(progress, { startedAt: now, stations: [] })
+                : Effect.void,
+            ),
+          ),
+        ),
+      ).pipe(Effect.timeout(SYNC_TIMEOUT), Effect.option);
 
-    yield* disk.write(result.value);
-    yield* Ref.set(latest, result.value);
+      if (Option.isNone(result)) {
+        if (previous === undefined) return yield* unavailable();
 
-    return { stations: result.value.stations, ttl: 0 };
+        return { stations: previous.stations, ttl: 60_000 };
+      }
+
+      yield* disk.write(result.value);
+      yield* Ref.set(latest, result.value);
+
+      return { stations: result.value.stations, ttl: 0 };
+    });
+
+    return yield* previous === undefined
+      ? fetchCatalog.pipe(Effect.ensuring(SubscriptionRef.set(progress, undefined)))
+      : fetchCatalog;
   });
 
   // The snapshot owns freshness. Share in-flight work and only cache the retry delay.
@@ -168,7 +211,73 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
     yield* Effect.ignore(sync);
   }).pipe(Effect.forever, Effect.forkScoped);
 
-  const catalog = Effect.gen(function* () {
+  const readCatalog = <A>(
+    selectFull: (stations: ReadonlyArray<DirectoryStation>) => A,
+    selectPartial: (stations: ReadonlyArray<DirectoryStation>) => Option.Option<A>,
+    waitForPromptWindow: boolean,
+  ): Effect.Effect<A, Internal> =>
+    Effect.gen(function* () {
+      const warm = yield* Ref.get(latest);
+      const refreshFiber = yield* Effect.forkIn(sync, scope);
+
+      if (warm !== undefined) {
+        const ready = yield* Fiber.join(refreshFiber).pipe(Effect.timeoutOption("1 second"));
+
+        return selectFull(Option.isSome(ready) ? ready.value.stations : warm.stations);
+      }
+
+      const active = yield* SubscriptionRef.get(progress);
+
+      if (active !== undefined && active.stations.length > 0) {
+        const now = yield* Clock.currentTimeMillis;
+
+        if (!waitForPromptWindow || now - active.startedAt >= COLD_WAIT_MS) {
+          const immediate = selectPartial(active.stations);
+
+          if (Option.isSome(immediate)) return immediate.value;
+        }
+      }
+
+      const quick = yield* Fiber.join(refreshFiber).pipe(Effect.timeoutOption("1 second"));
+
+      if (Option.isSome(quick)) return selectFull(quick.value.stations);
+
+      const stale = yield* Ref.get(latest);
+
+      if (stale !== undefined) return selectFull(stale.stations);
+
+      const fromPartial: Effect.Effect<A> = Effect.gen(function* () {
+        if (waitForPromptWindow) {
+          const state = yield* SubscriptionRef.get(progress);
+          const now = yield* Clock.currentTimeMillis;
+
+          const remaining =
+            state !== undefined ? state.startedAt + COLD_WAIT_MS - now : COLD_WAIT_MS - 1_000;
+
+          if (remaining > 0) yield* Effect.sleep(remaining);
+        }
+
+        const found = yield* SubscriptionRef.changes(progress).pipe(
+          Stream.map((state) =>
+            state !== undefined && state.stations.length > 0
+              ? selectPartial(state.stations)
+              : Option.none<A>(),
+          ),
+          Stream.filter(Option.isSome),
+          Stream.map((match) => match.value),
+          Stream.runHead,
+        );
+
+        return Option.isSome(found) ? found.value : yield* Effect.never;
+      });
+
+      return yield* Effect.raceFirst(
+        Fiber.join(refreshFiber).pipe(Effect.map((snapshot) => selectFull(snapshot.stations))),
+        fromPartial,
+      );
+    });
+
+  const completeCatalog = Effect.gen(function* () {
     const refreshFiber = yield* Effect.forkIn(sync, scope);
     const ready = yield* Fiber.join(refreshFiber).pipe(Effect.timeoutOption("1 second"));
 
@@ -180,19 +289,36 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
 
   return Service.of({
     search: Effect.fn("RadioDirectory.search")(function* (args) {
-      return Catalog.search(yield* catalog, args);
+      return yield* readCatalog(
+        (stations) => Catalog.search(stations, args),
+        (stations) => {
+          const matches = Catalog.search(stations, args);
+
+          return matches.length > 0 ? Option.some(matches) : Option.none();
+        },
+        true,
+      );
     }),
     facets: Effect.fn("RadioDirectory.facets")(function* (args) {
-      return Catalog.facets(yield* catalog, args);
+      return Catalog.facets(yield* completeCatalog, args);
     }),
     resolve: Effect.fn("RadioDirectory.resolve")(function* (stationuuid) {
       const id = stationuuid.toLowerCase();
-      const match = (yield* catalog).find((row) => row.stationuuid === id);
 
-      if (match === undefined)
+      const match = yield* readCatalog(
+        (stations) => Option.fromUndefinedOr(stations.find((row) => row.stationuuid === id)),
+        (stations) =>
+          Option.map(
+            Option.fromUndefinedOr(stations.find((row) => row.stationuuid === id)),
+            Option.some,
+          ),
+        false,
+      );
+
+      if (Option.isNone(match))
         return yield* new NotFound({ message: "Station is absent from the directory" });
 
-      return match;
+      return match.value;
     }),
     reportClick: Effect.fn("RadioDirectory.reportClick")(function* (stationuuid) {
       if (!Schema.is(DirectoryStation.fields.stationuuid)(stationuuid)) return;

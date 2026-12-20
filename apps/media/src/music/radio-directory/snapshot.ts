@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { Internal } from "@lar-media/contracts/errors";
 import { DirectoryStation } from "@lar-media/contracts/models/radio-directory";
-import { Effect, Option, Schema, Stream } from "effect";
+import { Clock, Effect, Option, Schema, Stream } from "effect";
 import type { HttpClientResponse } from "effect/http";
 
 import * as Files from "../music-files.ts";
@@ -15,11 +15,16 @@ const MAX_ROWS = 100_000;
 
 const MAX_ROW_CHARS = 64 * 1024;
 
+const PROGRESS_INTERVAL_MS = 500;
+
+const PROGRESS_BATCH_ROWS = 1_000;
+
 const decodeRows = Schema.decodeOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)));
 
 /** Decode batches of complete rows so an entire mirror response never has to fit in a string. */
 export const readStations = Effect.fnUntraced(function* (
   response: HttpClientResponse.HttpClientResponse,
+  onProgress?: (stations: ReadonlyArray<DirectoryStation>) => Effect.Effect<void>,
 ) {
   const corrupt = new Internal({ message: "Radio Browser sent an unreadable directory" });
 
@@ -90,6 +95,9 @@ export const readStations = Effect.fnUntraced(function* (
     return true;
   };
 
+  let publishedCount = 0;
+  let lastPublishedAt = Number.NEGATIVE_INFINITY;
+
   yield* bytes.pipe(
     Stream.timeoutOrElse({ duration: "10 seconds", orElse: () => Stream.fail(corrupt) }),
     Stream.tap((chunk) => {
@@ -98,7 +106,27 @@ export const readStations = Effect.fnUntraced(function* (
       return size <= MAX_BYTES ? Effect.void : Effect.fail(corrupt);
     }),
     Stream.decodeText(),
-    Stream.runForEach((text) => (consume(text, false) ? Effect.void : Effect.fail(corrupt))),
+    Stream.runForEach((text) =>
+      Effect.gen(function* () {
+        if (!consume(text, false)) return yield* corrupt;
+
+        if (onProgress !== undefined && stations.size > publishedCount) {
+          const now = yield* Clock.currentTimeMillis;
+
+          if (
+            publishedCount === 0 ||
+            now - lastPublishedAt >= PROGRESS_INTERVAL_MS ||
+            stations.size - publishedCount >= PROGRESS_BATCH_ROWS
+          ) {
+            publishedCount = stations.size;
+            lastPublishedAt = now;
+            yield* onProgress([...stations.values()]);
+          }
+        }
+
+        return undefined;
+      }),
+    ),
     Effect.mapError(() => corrupt),
   );
 

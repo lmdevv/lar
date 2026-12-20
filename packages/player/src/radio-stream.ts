@@ -133,7 +133,11 @@ export const radioStream = (
       const fail = (message: string) => {
         if (signal.aborted || failed) return;
         failed = true;
+        const hadTitle = lastTitle !== null;
+        lastTitle = null;
         update(null, message);
+
+        if (hadTitle) output?.title(null, details);
         report("error");
       };
 

@@ -1,5 +1,5 @@
 import type { RadioDevice } from "@lar-media/player/radio";
-import type { AudioOutput } from "./native-engine";
+import type { AudioOutput, LockScreenInfo } from "./native-engine";
 
 /** Holds a paused lock screen target without retaining a connection to the station. */
 export const liveOutput = (
@@ -18,16 +18,19 @@ export const liveOutput = (
     const output = open(url);
     current = output;
 
-    const title = (text: string | null, details = station) =>
-      output.showOnLockScreen(
-        {
-          title: text ?? details.name,
-          artist: text === null ? "Live radio" : details.name,
-          album: "Radio",
-          artworkUrl: details.artUrl,
-        },
-        true,
-      );
+    const infoOf = (text: string | null, details = station): LockScreenInfo => ({
+      title: text ?? details.name,
+      artist: text === null ? "Live radio" : details.name,
+      album: "Radio",
+      artworkUrl: details.artUrl,
+    });
+
+    let shown = infoOf(null);
+
+    const title = (text: string | null, details = station) => {
+      shown = infoOf(text, details);
+      output.showOnLockScreen(shown, true);
+    };
 
     let started = false;
 
@@ -51,6 +54,9 @@ export const liveOutput = (
         stop();
         output.pause();
         output.unload();
+
+        // Refresh Now Playing after unloading so iOS reports a zero playback rate.
+        if (current === output) output.showOnLockScreen(shown, true);
       },
     };
   };

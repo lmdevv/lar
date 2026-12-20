@@ -5,6 +5,48 @@ import { liveOutput } from "./live-output";
 
 const station = { name: "Aurora FM", id: "one", stationuuid: null, artUrl: null, preview: false };
 
+type NowPlayingProbe = FakeOutput & {
+  readonly unload: () => void;
+  readonly lockScreenRate: () => number | null;
+};
+
+// Mirrors expo-audio's MediaController: playbackStatusUpdate and setActiveForLockScreen write
+// the rate, while pause(), replace(null), and AVPlayerItemDidPlayToEndTime leave it stale.
+const makeProbe = (url: string, id: string): NowPlayingProbe => {
+  const output = new FakeOutput(url, id);
+  let rate: number | null = null;
+  const baseShow = output.showOnLockScreen;
+  const baseReady = output.ready.bind(output);
+  const baseFinish = output.finish.bind(output);
+
+  output.showOnLockScreen = (info, live) => {
+    baseShow(info, live);
+    rate = info === null ? null : output.samplePlayback().control === "playing" ? 1 : 0;
+  };
+
+  output.ready = (live, durationMs) => {
+    baseReady(live, durationMs);
+
+    if (output.lockScreen?.info !== null && output.samplePlayback().control === "playing") {
+      rate = 1;
+    }
+  };
+
+  output.finish = () => {
+    const wasPlaying = output.samplePlayback().control === "playing";
+    baseFinish();
+
+    if (wasPlaying && output.lockScreen?.info !== null) rate = 1;
+  };
+
+  return Object.assign(output, {
+    unload: () => {
+      output.loaded = false;
+    },
+    lockScreenRate: () => rate,
+  });
+};
+
 it("shows the station then the live title, disconnects on pause and releases the lock screen on return", () => {
   const first = new FakeOutput("first", "one");
   const second = new FakeOutput("second", "two");
@@ -46,4 +88,40 @@ it("shows the station then the live title, disconnects on pause and releases the
   expect(second.released).toBe(true);
   expect(device.player()).toBeNull();
   expect(disconnected).toEqual(["first", "second"]);
+});
+
+it("clears the Now Playing playback rate when a live stream is interrupted and recovers on retry", () => {
+  const first = makeProbe("first", "one");
+  const second = makeProbe("second", "two");
+  const device = liveOutput((url) => (url === "first" ? first : second));
+  const states: string[] = [];
+
+  const stream = device.start("first", station, 1, (state) => states.push(state));
+  expect(first.lockScreenRate()).toBe(0);
+  first.ready(true);
+  expect(first.lockScreenRate()).toBe(1);
+  stream.title("Night Lights");
+  expect(first.lockScreenRate()).toBe(1);
+
+  first.finish();
+  expect(states.at(-1)).toBe("error");
+  stream.close();
+  expect(first.lockScreenRate()).toBe(0);
+  expect(device.player()).toBe("one");
+
+  const retried = device.start("second", station, 1, (state) => states.push(state));
+  expect(first.released).toBe(true);
+  expect(first.lockScreenRate()).toBeNull();
+  expect(second.lockScreenRate()).toBe(0);
+  second.ready(true);
+  expect(second.lockScreenRate()).toBe(1);
+
+  second.fail("stream lost");
+  expect(states.at(-1)).toBe("error");
+  retried.close();
+  expect(second.lockScreenRate()).toBe(0);
+
+  device.release();
+  expect(second.lockScreenRate()).toBeNull();
+  expect(device.player()).toBeNull();
 });
