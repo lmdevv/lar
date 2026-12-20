@@ -20,20 +20,23 @@ export function TooltipProvider({ children }: { readonly children: ReactNode }) 
 export function Tooltip({
   label,
   shortcut,
+  disabled,
   side = "top",
   children,
 }: {
   readonly label: string;
   readonly shortcut?: Hotkey | undefined;
+  readonly disabled?: boolean;
   readonly side?: "top" | "bottom" | "left" | "right";
   readonly children: ReactElement;
 }) {
   return (
-    <TooltipPrimitive.Root>
+    <TooltipPrimitive.Root disabled={disabled}>
       <TooltipPrimitive.Trigger render={children} />
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Positioner side={side} sideOffset={8} className="isolate z-50">
           <TooltipPrimitive.Popup
+            role="tooltip"
             className={cn(
               "flex items-center gap-2 rounded-sm bg-text px-2.5 py-1.5 font-sans text-sm/xs text-text-inverse shadow-md data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0",
             )}

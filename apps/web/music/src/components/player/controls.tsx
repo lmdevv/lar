@@ -15,7 +15,7 @@ import {
   Volume2Icon,
   VolumeXIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { formatDuration } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
@@ -256,32 +256,47 @@ export function Progress({
   );
 }
 
+/** Keep the last audible volume with the player when its controls switch views. */
+export function useToggleMute(): () => void {
+  const { volume, setVolume } = usePlayer();
+  const restore = useRef(1);
+
+  return () => {
+    if (volume > 0) restore.current = volume;
+    perform(setVolume(volume === 0 ? restore.current : 0));
+  };
+}
+
 /** Volume icon and slider; the icon mutes and unmutes. */
 export function Volume({
   className,
   sliderClassName = "w-22",
   fillClassName = "bg-text",
+  thumbClassName,
+  radioMute,
 }: {
   readonly className?: string;
   readonly sliderClassName?: string;
   readonly fillClassName?: string;
+  readonly thumbClassName?: string;
+  readonly radioMute?: () => void;
 }) {
   const player = usePlayer();
   const [dragging, setDragging] = useState<number | null>(null);
-  const [restore, setRestore] = useState(1);
+  const toggleMute = useToggleMute();
   const volume = dragging ?? player.volume;
   const Icon = volume === 0 ? VolumeXIcon : volume < 0.5 ? Volume1Icon : Volume2Icon;
 
   return (
     <div className={cn("flex items-center gap-2", className)}>
-      <Tooltip label={volume === 0 ? "Unmute" : "Mute"}>
+      <Tooltip
+        label={volume === 0 ? "Unmute" : "Mute"}
+        shortcut={radioMute ? HOTKEYS["radio.mute"].defaultHotkey : undefined}
+      >
         <button
           type="button"
           aria-label={volume === 0 ? "Unmute" : "Mute"}
-          onClick={() => {
-            if (volume > 0) setRestore(volume);
-            perform(player.setVolume(volume === 0 ? restore : 0));
-          }}
+          onClick={radioMute ?? toggleMute}
           className={cn(roundIcon, "text-text")}
         >
           <Icon className="size-5" />
@@ -295,6 +310,7 @@ export function Volume({
         step={0.01}
         value={volume}
         fillClassName={fillClassName}
+        thumbClassName={thumbClassName}
         onValueChange={(value) => setDragging(value)}
         onValueCommitted={(value) => {
           setDragging(null);

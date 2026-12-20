@@ -35,6 +35,13 @@ export const HOTKEYS = defineAppHotkeys({
   },
   "player.volume-up": { hotkey: "ArrowUp", meta: { name: "Volume up", group: PLAYER } },
   "player.volume-down": { hotkey: "ArrowDown", meta: { name: "Volume down", group: PLAYER } },
+  "radio.mute": { hotkey: "M", meta: { name: "Mute or unmute radio", group: PLAYER } },
+  "radio.sleep": { hotkey: "T", meta: { name: "Radio sleep timer", group: PLAYER } },
+  "radio.save-preview": { hotkey: "Shift+S", meta: { name: "Save radio preview", group: PLAYER } },
+  "radio.return-to-queue": {
+    hotkey: "Shift+Q",
+    meta: { name: "Return to queue from radio", group: PLAYER },
+  },
   "player.shuffle": { hotkey: "S", meta: { name: "Shuffle", group: PLAYER } },
   "player.like": {
     hotkey: "Shift+L",
