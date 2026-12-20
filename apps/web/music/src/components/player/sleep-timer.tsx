@@ -19,10 +19,12 @@ export function SleepTimerButton({
   live = false,
   fullscreen = false,
   shortcutActive = false,
+  variant = "icon",
 }: {
   readonly live?: boolean;
   readonly fullscreen?: boolean;
   readonly shortcutActive?: boolean;
+  readonly variant?: "icon" | "pill";
 }) {
   const timer = useSleepTimer();
   const [open, setOpen] = useState(false);
@@ -38,6 +40,7 @@ export function SleepTimerButton({
     action.catch(toastFailure);
   };
 
+  const active = timer.label !== null;
   const tooltipLabel = timer.label === null ? "Sleep timer" : `Sleep timer · ${timer.label}`;
 
   return (
@@ -49,25 +52,37 @@ export function SleepTimerButton({
       >
         <PopoverTrigger
           aria-label="Sleep timer"
-          aria-pressed={timer.label !== null}
+          aria-pressed={active}
           className={cn(
-            "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:text-accent",
-            fullscreen &&
-              "grid size-11 place-items-center text-text/85 hover:bg-text/10 hover:text-text",
-            timer.label !== null && "text-accent",
+            "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            variant === "pill"
+              ? cn(
+                  "flex h-9 min-w-9 shrink-0 items-center justify-center text-text/85 hover:bg-text/12 hover:text-text data-popup-open:bg-text/16 data-popup-open:text-text",
+                  active &&
+                    "gap-1.5 bg-accent/18 px-3 text-accent hover:bg-accent/24 hover:text-accent data-popup-open:bg-accent/24 data-popup-open:text-accent",
+                )
+              : cn(
+                  "data-popup-open:text-accent",
+                  fullscreen &&
+                    "grid size-11 place-items-center text-text/85 hover:bg-text/10 hover:text-text",
+                  active && "text-accent",
+                ),
           )}
         >
           <MoonIcon
-            className={fullscreen ? "size-6 lg:size-7" : "size-5"}
-            fill={timer.label === null ? "none" : "currentColor"}
+            className={fullscreen ? "size-6 lg:size-7" : variant === "pill" ? "size-4.5" : "size-5"}
+            fill={active ? "currentColor" : "none"}
           />
+          {variant === "pill" && timer.label !== null ? (
+            <span className="font-mono text-xs/xs font-semibold tabular-nums">{timer.label}</span>
+          ) : null}
         </PopoverTrigger>
       </Tooltip>
       <PopoverContent
         aria-label="Sleep timer"
         className={cn(
           "max-h-(--available-height) w-72 max-w-[calc(100vw-2rem)] gap-3 overflow-auto p-4",
-          fullscreen && "dark",
+          (fullscreen || variant === "pill") && "dark",
         )}
       >
         <div className="flex items-center justify-between">
