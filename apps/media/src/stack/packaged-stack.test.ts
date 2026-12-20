@@ -325,6 +325,7 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
 
     expect(tools).toContain("music_playlists_list");
     expect(tools.filter((tool) => !/^(music|core)_/u.test(tool)).toSorted()).toEqual([
+      "media_radioDirectory_artwork",
       "media_radioDirectory_facets",
       "media_radioDirectory_resolve",
       "media_radioDirectory_search",

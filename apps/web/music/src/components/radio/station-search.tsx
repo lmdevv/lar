@@ -131,6 +131,7 @@ export function StationSearch({
                 <StationRow
                   key={entry.stationuuid}
                   name={entry.name}
+                  stationuuid={entry.faviconUrl === null ? null : entry.stationuuid}
                   detail={detail}
                   active={active}
                   action={{

@@ -300,6 +300,7 @@ interface Media {
       posterUrl: string | null;
     }>
   >;
+  run(name: "radioDirectory.artwork", args: { stationuuid: string }): Promise<string | null>;
   run(
     name: "radioDirectory.facets",
     args: {

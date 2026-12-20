@@ -1,4 +1,4 @@
-import { useBroadcast, useRadioLibrary } from "@lar-media/player/radio";
+import { useBroadcast, useRadioLibrary, useStationArtwork } from "@lar-media/player/radio";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import {
@@ -41,35 +41,41 @@ import { SleepTimerButton } from "./sleep-timer";
 
 type Broadcast = NonNullable<ReturnType<typeof useBroadcast>>;
 
+const artSizes = {
+  row: { frame: "size-hit-target rounded-md", icon: 24 },
+  mini: { frame: "size-8 shrink-0 rounded-sm", icon: 20 },
+  grid: { frame: "aspect-square w-full rounded-lg", icon: 64 },
+  large: { frame: "aspect-square w-full rounded-mobile-card", icon: 116 },
+};
+
 /** Station artwork is an embedded image. A radio glyph stands in for missing covers. */
 export function StationArt({
-  url,
-  name = "",
-  large = false,
-  grid = false,
+  url: artwork = null,
+  stationuuid = null,
+  name,
+  size = "row",
 }: {
-  readonly url: string | null;
-  readonly name?: string;
-  readonly large?: boolean;
-  readonly grid?: boolean;
+  readonly url?: string | null;
+  readonly stationuuid?: string | null;
+  readonly name: string;
+  readonly size?: keyof typeof artSizes;
 }) {
   const white = useThemeColor("--color-dark-text");
   const [failed, setFailed] = useState<string | null>(null);
+  const url = useStationArtwork(stationuuid, artwork);
+  const { frame, icon } = artSizes[size];
+  const fallback = url === null || url === failed;
 
-  const size = large
-    ? "aspect-square w-full rounded-mobile-card"
-    : grid
-      ? "aspect-square w-full rounded-lg"
-      : "size-hit-target rounded-md";
+  if (size === "mini" && fallback) return <Icon icon={Radio} tone="accent" size="inline" />;
 
   return (
     <View
       accessibilityElementsHidden
-      className={size + " items-center justify-center overflow-hidden"}
+      className={frame + " items-center justify-center overflow-hidden"}
     >
       <LinearGradient colors={stationColors(name)} style={StyleSheet.absoluteFill} />
-      {url === null || url === failed ? (
-        <Radio size={large ? 116 : grid ? 64 : 24} color={white} strokeWidth={1.5} />
+      {fallback ? (
+        <Radio size={icon} color={white} strokeWidth={1.5} />
       ) : (
         <Image
           source={{ uri: url }}
@@ -199,7 +205,7 @@ function LiveScreen({ live }: { readonly live: Broadcast }) {
       >
         <View className="w-full max-w-ios-480 gap-ios-28 self-center px-ios-28 pt-3 pb-6">
           <View className="px-2">
-            <StationArt url={station.artUrl} name={station.name} large />
+            <StationArt url={station.artUrl} name={station.name} size="large" />
           </View>
           <View className="flex-row items-center gap-3">
             <View accessibilityLiveRegion="polite" className="min-w-0 flex-1 gap-1">
@@ -291,7 +297,7 @@ export function LiveRadio({ full = false }: { readonly full?: boolean }) {
         onPress={() => router.push("/player")}
         className="min-w-0 flex-1 flex-row items-center gap-2"
       >
-        <Icon icon={Radio} tone="accent" size="inline" />
+        <StationArt url={station.artUrl} name={station.name} size="mini" />
         <View className="min-w-0 flex-1">
           <Text variant="label" numberOfLines={1}>
             {label}

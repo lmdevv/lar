@@ -47,6 +47,23 @@ const stationCreated = Schema.Struct({ stationId: Schema.NonEmptyString });
 
 /** Every media command by name. */
 export const mediaCommands = {
+  "radioDirectory.artwork": {
+    summary: "Get a Radio Browser station logo as an embedded image or null if unavailable",
+    group: "radioDirectory",
+    does: "reads",
+    scope: "music:read",
+    tool: "household",
+    args: directoryId,
+    result: Schema.NullOr(
+      Schema.String.check(
+        Schema.isMaxLength(32 * 1024),
+        Schema.isPattern(
+          /^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[A-Za-z0-9+/]+={0,2}$/u,
+        ),
+      ),
+    ),
+    route: { method: "POST", path: "/api/radio/directory/artwork" },
+  },
   "radioDirectory.search": {
     summary: "Find working internet radio stations by name and filters",
     group: "radioDirectory",

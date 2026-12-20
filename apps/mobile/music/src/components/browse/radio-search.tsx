@@ -163,7 +163,10 @@ export function RadioSearch({ query }: { readonly query: string }) {
                 else void library.preview(entry);
               }}
             >
-              <StationArt url={null} name={entry.name} />
+              <StationArt
+                stationuuid={entry.faviconUrl === null ? null : entry.stationuuid}
+                name={entry.name}
+              />
               <View className="min-w-0 flex-1">
                 <View className="flex-row items-center gap-1">
                   <Text variant="bodyStrong" numberOfLines={1} className="shrink">

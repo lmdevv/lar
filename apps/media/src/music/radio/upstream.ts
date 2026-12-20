@@ -61,6 +61,8 @@ const sourceOf = Effect.fnUntraced(function* (
 
   const source: Source = { url: url.href, contentType: mime, metaint: null, body };
 
+  if (mode === "artwork") return source;
+
   if (mode === "manifest") return { ...source, contentType: "application/vnd.apple.mpegurl" };
 
   const audio = mediaTypes.get(mime);

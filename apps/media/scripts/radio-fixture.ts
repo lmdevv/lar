@@ -23,7 +23,7 @@ const aurora = {
   stationuuid: "72a3fb48-1956-4d44-8398-4154ec6f2288",
   streamUrl: `${origin}/live`,
   homepageUrl: null,
-  faviconUrl: null,
+  faviconUrl: `${origin}/logo.png`,
   country: "United States",
   countryCode: "US",
   language: "English",
@@ -38,6 +38,7 @@ const stations = [
   {
     ...aurora,
     name: "Offline FM",
+    faviconUrl: null,
     stationuuid: "3a2faa1f-db44-4b51-9b14-e240c856027d",
     streamUrl: `${origin}/offline`,
   },
@@ -102,6 +103,15 @@ const startStation = async (audio: Buffer) => {
   const block = Buffer.concat([audio, metadata]);
 
   const server = createServer((request, response) => {
+    if (request.url === "/logo.png") {
+      const logo = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAUUlEQVR42mMQCWsYEMQwavGoxYPP4j3/n8PRqMVD22JcFoxaTKKDRrLF1LJg0FmMJj5q8ajFoxaPWjxaSYxEi4d+02e0XT1yLR7tH49aTAABAFjqDRmUBWwKAAAAAElFTkSuQmCC",
+        "base64",
+      );
+
+      return response.writeHead(200, { "content-type": "image/png" }).end(logo);
+    }
+
     if (request.url === "/aurora.m3u")
       return response.writeHead(200, { "content-type": "audio/x-mpegurl" }).end("#EXTM3U\n/live\n");
 
@@ -138,6 +148,7 @@ const upstream = (port: number) =>
         if (
           ![
             aurora.streamUrl,
+            aurora.faviconUrl,
             `${origin}/offline`,
             `${origin}/aurora.m3u`,
             `${origin}/aurora.pls`,

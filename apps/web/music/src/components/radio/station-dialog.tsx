@@ -1,4 +1,8 @@
-import type { SavedStation, useRadioLibrary } from "@lar-media/player/radio";
+import {
+  type SavedStation,
+  type useRadioLibrary,
+  useStationArtwork,
+} from "@lar-media/player/radio";
 import { ImagePlusIcon, LockIcon, PencilIcon, UsersIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -69,7 +73,8 @@ function Editor({
   const [url, setUrl] = useState("");
   const [artwork, setArtwork] = useState<string | null | undefined>();
   const [upload, setUpload] = useState<"idle" | "reading" | "invalid">("idle");
-  const cover = artwork === undefined ? (station?.artUrl ?? null) : artwork;
+  const custom = artwork === undefined ? (station?.artUrl ?? null) : artwork;
+  const cover = useStationArtwork(url.trim() ? null : (station?.stationuuid ?? null), custom);
   const disabled = upload === "reading" || !name.trim() || (station === null && !url.trim());
 
   const choose = async (file: File) => {
@@ -156,7 +161,7 @@ function Editor({
               }}
             />
           </label>
-          {cover !== null ? (
+          {custom !== null ? (
             <Button
               type="button"
               size="sm"

@@ -112,7 +112,11 @@ export function StationEditor({
       />
       <View className="gap-3 pt-5">
         <View className="flex-row items-center gap-3">
-          <StationArt url={cover} />
+          <StationArt
+            url={cover}
+            stationuuid={url.trim() ? null : (station?.stationuuid ?? null)}
+            name={name}
+          />
           <Button
             className="flex-1"
             label="Choose artwork"
@@ -242,7 +246,12 @@ export function StationRow({
         accessibilityHint={detail}
         onPress={() => (current === null ? library.tune(station) : void current.toggle())}
       >
-        <StationArt url={station.artUrl} grid={grid} name={station.name} />
+        <StationArt
+          url={station.artUrl}
+          stationuuid={station.stationuuid}
+          size={grid ? "grid" : "row"}
+          name={station.name}
+        />
         <View className={grid ? (manage === null ? "" : "pr-hit-target") : "min-w-0 flex-1"}>
           <View className="flex-row items-center gap-1">
             <Text variant={grid ? "label" : "bodyStrong"} numberOfLines={1} className="shrink">

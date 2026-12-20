@@ -80,6 +80,7 @@ describe("the tool table", () => {
 
   it("limits directory tools to household music readers and editors", () => {
     expect(directoryTools("household", ["music:read"])).toEqual([
+      "media_radioDirectory_artwork",
       "media_radioDirectory_facets",
       "media_radioDirectory_resolve",
       "media_radioDirectory_search",

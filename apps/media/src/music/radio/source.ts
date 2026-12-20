@@ -31,7 +31,7 @@ export interface Source {
 export interface Interface {
   readonly open: (
     url: string,
-    mode: "station" | "manifest" | "segment",
+    mode: "station" | "manifest" | "segment" | "artwork",
   ) => Effect.Effect<Source, RadioError, Scope.Scope>;
   readonly validate: (url: string) => Effect.Effect<void, RadioError>;
 }

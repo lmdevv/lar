@@ -10,12 +10,14 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 
 import type { PlayerStatus } from "./react";
 import type { RadioState, RadioStream } from "./playback-controller";
 import { radioStream, type RadioDevice, type Station } from "./radio-stream";
+import { stationArtwork } from "./station-artwork";
 
 export type { RadioDevice, Station } from "./radio-stream";
 
@@ -52,8 +54,10 @@ interface Session {
   readonly prime: () => void;
   readonly server: ReturnType<typeof createMediaServer>;
   readonly open: Open;
+  readonly artwork: ReturnType<typeof stationArtwork>;
+  readonly follow: (station: Station) => (() => void) | undefined;
   readonly select: (station: Station, tune: Transport["tuneRadio"], keepPaused: boolean) => boolean;
-  readonly refresh: (station: Station) => void;
+  readonly edit: (id: string, name: string, artwork?: string | null) => void;
   readonly broadcast: Broadcast | null;
 }
 
@@ -91,6 +95,16 @@ export function RadioProvider({
       return connection;
     };
 
+    const server = createMediaServer({ url: base, session: platform.session });
+    const artwork = stationArtwork(server);
+
+    const refresh = (station: Station) => {
+      if (selected?.id !== station.id) return;
+      selected = station;
+      setBroadcast((current) => (current === null ? null : { ...current, station }));
+      connection?.refresh(station);
+    };
+
     return {
       // The HTTP response can precede the live library update.
       saved: (uuid: string, id: string) => setPendingSaves((prior) => new Map(prior).set(uuid, id)),
@@ -118,16 +132,44 @@ export function RadioProvider({
         }
       },
       prime: () => device.prime?.(),
-      server: createMediaServer({ url: base, session: platform.session }),
+      server,
+      artwork,
       open,
-      refresh: (station: Station) => {
-        if (selected?.id !== station.id) return;
-        selected = station;
-        setBroadcast((current) => (current === null ? null : { ...current, station }));
-        connection?.refresh(station);
+      edit: (id: string, name: string, custom?: string | null) => {
+        if (selected?.id !== id) return;
+
+        const logo = selected.stationuuid === null ? null : artwork.read(selected.stationuuid);
+        refresh({
+          ...selected,
+          name,
+          artUrl: custom === undefined ? selected.artUrl : (custom ?? logo),
+        });
       },
-      select: (station: Station, tune: Transport["tuneRadio"], keepPaused: boolean) => {
+      follow: (station: Station) => {
+        const id = station.stationuuid;
+
+        if (id === null || station.artUrl !== null) return undefined;
+
+        const update = () => {
+          const artUrl = artwork.read(id);
+
+          if (artUrl !== null && selected === station) refresh({ ...station, artUrl });
+        };
+
+        const stop = artwork.subscribe(id, update, "player");
+        update();
+
+        return stop;
+      },
+      select: (source: Station, tune: Transport["tuneRadio"], keepPaused: boolean) => {
         const previous = selected;
+        const id = source.stationuuid;
+
+        const preview =
+          previous?.preview === true && previous.stationuuid === id ? previous.artUrl : null;
+
+        const logo = id === null ? null : (artwork.read(id) ?? preview);
+        const station = { ...source, artUrl: source.artUrl ?? logo };
         selected = station;
 
         if (tune(station.id, keepPaused)) {
@@ -160,6 +202,24 @@ export const useRadioSession = (): Session => {
   return session;
 };
 
+/** The listener's own image takes precedence. Directory artwork only comes from Lar. */
+export const useStationArtwork = (
+  stationuuid: string | null,
+  artUrl: string | null,
+): string | null => {
+  const { artwork } = useRadioSession();
+  const id = artUrl === null ? stationuuid : null;
+
+  const subscribe = useCallback(
+    (notify: () => void) => (id === null ? () => {} : artwork.subscribe(id, notify, "row")),
+    [id, artwork],
+  );
+
+  const read = () => (id === null ? artUrl : artwork.read(id));
+
+  return useSyncExternalStore(subscribe, read, read);
+};
+
 const Player = createContext<Transport | null>(null);
 
 const Current = createContext<() => Transport | null>(() => null);
@@ -172,6 +232,11 @@ export function RadioTransport({
   readonly value: Transport;
   readonly children: ReactNode;
 }) {
+  const { broadcast, follow } = useRadioSession();
+  const station = broadcast?.station.id === value.radio?.stationId ? broadcast?.station : undefined;
+
+  useEffect(() => station && follow(station), [station, follow]);
+
   const active = useRef<Transport | null>(value);
 
   useLayoutEffect(() => {
@@ -251,18 +316,8 @@ const useDirectorySearch = (server: Session["server"]) => {
 export const useRadioLibrary = (stations?: ReadonlyArray<Pick<SavedStation, "id">> | null) => {
   const platform = usePlatform();
 
-  const {
-    server,
-    select,
-    refresh,
-    broadcast,
-    prime,
-    busy,
-    mutate,
-    pendingSaves,
-    saved,
-    reconcile,
-  } = useRadioSession();
+  const { server, select, edit, broadcast, prime, busy, mutate, pendingSaves, saved, reconcile } =
+    useRadioSession();
 
   useEffect(() => {
     if (stations && pendingSaves.size) reconcile(new Set(stations.map((station) => station.id)));
@@ -417,15 +472,17 @@ export const useRadioLibrary = (stations?: ReadonlyArray<Pick<SavedStation, "id"
 
           if (current()?.radio?.stationId !== station.id) return;
 
-          const updated = {
-            ...station,
-            name: args.name,
-            preview: false,
-            artUrl: artwork === undefined ? station.artUrl : artwork,
-          };
+          if (!value) return edit(station.id, args.name, artwork);
 
-          if (value) tune({ ...updated, stationuuid: null }, true);
-          else refresh(updated);
+          tune(
+            {
+              ...station,
+              stationuuid: null,
+              name: args.name,
+              artUrl: artwork === undefined ? station.artUrl : artwork,
+            },
+            true,
+          );
         }
       }),
   };

@@ -61,11 +61,11 @@ const entries = (text: string): ReadonlyArray<string> => {
 
 /** The byte budget also applies to chunked responses without Content-Length. */
 export const readBounded = Effect.fnUntraced(
-  function* (source: Source, limit: number) {
+  function* <E>(body: Stream.Stream<Uint8Array, E>, limit: number) {
     const bytes = new Uint8Array(limit);
 
     const size = yield* Stream.runFoldEffect(
-      source.body,
+      body,
       () => 0,
       (offset, chunk) => {
         if (offset + chunk.length > limit) return Effect.fail(invalid());
@@ -92,7 +92,7 @@ export const readPlaylist = Effect.fnUntraced(function* (
   source: Source,
   validate: (url: string) => Effect.Effect<void, RadioError>,
 ) {
-  const body = yield* readBounded(source, MANIFEST_BYTES);
+  const body = yield* readBounded(source.body, MANIFEST_BYTES);
   const text = new TextDecoder().decode(body).trim();
 
   if (/^#EXT-X-/imu.test(text)) {
