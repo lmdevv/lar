@@ -1114,13 +1114,17 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       revert: () => {
         if (delivery === "native") return this.burnAirPlaySubtitle();
 
-        const burned = playback.stream.burnedInSubtitle;
+        const current = this.#playback;
+
+        if (current === null) return;
+
+        const burned = current.stream.burnedInSubtitle;
 
         if (burned !== undefined) {
           this.#update({ subtitleId: burned, subtitleDelivery: "burn" });
         } else if (delivery === "burn" && id === subtitleId && subtitleDelivery === "native") {
           this.#update({ subtitleDelivery: "unavailable" });
-          this.#load(playback, this.#positionNow());
+          this.#load(current, this.#positionNow());
         } else {
           this.#update({ subtitleId, subtitleDelivery });
         }

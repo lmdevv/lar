@@ -826,6 +826,38 @@ describe("PlayerController's AirPlay subtitles", () => {
     }
   });
 
+  it("keeps the playlist reached by a seek when AirPlay burn-in is refused", async () => {
+    const refused = new TranscodeCapacityReached({ limit: 2 });
+
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused, delayMs: 300 },
+      { refused },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      videos[1]?.fireSource();
+      await eventually(() => service.negotiations.length === 2);
+
+      const stream = movie(service.base);
+      const url = stream.url.replace("/1/index", "/2/index");
+
+      service.streams.set(idOf("movie"), { ...stream, url, generation: 2 });
+      controller.seek(600_000);
+      await eventually(() => videos[2]?.uri === url);
+      await eventually(() => controller.getSnapshot().subtitleDelivery === "unavailable");
+      expect(videos.at(-1)?.uri).toBe(url);
+      expect(videos.at(-1)?.currentTime).toBe(600);
+    } finally {
+      controller.dispose();
+    }
+  });
+
   it("keeps the stream playable when the server has no capacity to burn subtitles", async () => {
     const service = await mediaService((base) => [
       { stream: movie(base) },
