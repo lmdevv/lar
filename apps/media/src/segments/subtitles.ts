@@ -7,9 +7,13 @@ import type { CheckedMediaFile, CheckedSidecar } from "../playback/file-resolver
 import { burnableText, readWithin, textStyle } from "../subtitles/burned-text.ts";
 import { type Cue, parseAss, subtitleCandidates } from "./subtitles-cues.ts";
 
-// Keep at most two sidecars and one embedded stream. Each embedded extraction
-// can read the entire video even when no audio or video is decoded.
+// Keep at most two sidecars and one embedded stream. Bounded head and tail reads avoid scanning
+// the middle of multi-gigabyte containers where no segment rule inspects cues.
 const MAX_BYTES = 4 * 1024 * 1024;
+
+const PROTECT_MARGIN_MS = 90_000;
+
+const MIN_SKIP_FRACTION = 0.15;
 
 const INPUT_OPTIONS = [
   "-v",
@@ -22,26 +26,82 @@ const INPUT_OPTIONS = [
 
 const CONTAINERS = ["-format_whitelist", "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg"];
 
+/** Earliest tail position where `protectScenes` can inspect cues. */
+const protectTailStartMs = (durationMs: number): number =>
+  Math.max(0, Math.max(Math.floor(durationMs * 0.8), durationMs - 600_000) - PROTECT_MARGIN_MS);
+
+/**
+ * Head and tail bounds for embedded text subtitles. Episodes inspect opening recaps and themes at
+ * the head plus endings, previews, and returning dialogue at the tail. Movies inspect only the
+ * tail for returning dialogue during credits.
+ */
+const embeddedTextRanges = (
+  durationMs: number,
+  episode: boolean,
+): ReadonlyArray<{ readonly startMs: number; readonly endMs?: number }> => {
+  const protectStart = protectTailStartMs(durationMs);
+
+  if (!episode) {
+    return protectStart >= durationMs * MIN_SKIP_FRACTION
+      ? [{ startMs: protectStart }]
+      : [{ startMs: 0 }];
+  }
+
+  const headEndMs = Math.min(durationMs, Math.min(360_000, Math.ceil(durationMs * 0.25)) + 185_000);
+  const endingStartMs = Math.max(Math.floor(durationMs * 0.7), durationMs - 485_000);
+  const tailStartMs = Math.max(0, Math.min(endingStartMs, protectStart));
+
+  if (tailStartMs - headEndMs < durationMs * MIN_SKIP_FRACTION) {
+    return [{ startMs: 0 }];
+  }
+
+  return [{ startMs: 0, endMs: headEndMs }, { startMs: tailStartMs }];
+};
+
+const mergeCues = (groups: ReadonlyArray<ReadonlyArray<Cue>>): ReadonlyArray<Cue> => {
+  const seen = new Set<string>();
+  const merged: Array<Cue> = [];
+
+  for (const group of groups) {
+    for (const cue of group) {
+      const key = `${String(cue.startMs)}:${String(cue.endMs)}:${cue.role}`;
+
+      if (seen.has(key)) continue;
+
+      seen.add(key);
+      merged.push(cue);
+    }
+  }
+
+  return merged.toSorted((a, b) => a.startMs - b.startMs);
+};
+
 const readText = Effect.fnUntraced(function* (
   input: ReadonlyArray<string>,
   stream: string,
   codec: string,
   durationMs: number,
+  outputArgs: ReadonlyArray<string> = [],
 ) {
   const tools = yield* MediaTools.Service;
 
-  const running = yield* tools.startFfmpegPiped([
-    "-nostdin",
-    ...INPUT_OPTIONS,
-    ...input,
-    "-map",
-    stream,
-    "-c:s",
-    textStyle(codec) === "styled" ? "copy" : "ass",
-    "-f",
-    "ass",
-    "pipe:3",
-  ]);
+  const running = yield* tools.startFfmpegPiped(
+    [
+      "-nostdin",
+      ...INPUT_OPTIONS,
+      ...input,
+      ...outputArgs,
+      "-map",
+      stream,
+      "-c:s",
+      textStyle(codec) === "styled" ? "copy" : "ass",
+      "-f",
+      "ass",
+      "pipe:3",
+    ],
+    undefined,
+    { background: true },
+  );
 
   const script = yield* Effect.tryPromise({
     try: () => readWithin(running.output, MAX_BYTES),
@@ -63,6 +123,51 @@ const readText = Effect.fnUntraced(function* (
   return parseAss(script, durationMs);
 }, Effect.scoped);
 
+const readEmbeddedText = Effect.fnUntraced(function* (
+  file: CheckedMediaFile,
+  index: number,
+  codec: string,
+  durationMs: number,
+  episode: boolean,
+) {
+  const ranges = embeddedTextRanges(durationMs, episode);
+  const stream = `0:${String(index)}`;
+
+  const parts = yield* Effect.forEach(
+    ranges,
+    ({ startMs, endMs }) => {
+      const bounded = startMs > 0 || endMs !== undefined;
+
+      const seek = [
+        ...(startMs > 0 ? ["-ss", String(file.probe.startSeconds + startMs / 1000)] : []),
+        ...(bounded ? ["-copyts"] : []),
+      ];
+
+      const limit =
+        endMs !== undefined ? ["-to", String(file.probe.startSeconds + endMs / 1000)] : [];
+
+      return readText([...seek, ...CONTAINERS, "-i", file.path], stream, codec, durationMs, limit);
+    },
+    { concurrency: 1 },
+  );
+
+  const offsetMs = Math.round(file.probe.startSeconds * 1000);
+
+  const adjusted =
+    offsetMs === 0
+      ? parts
+      : parts.map((cues) =>
+          cues.flatMap((cue) => {
+            const startMs = cue.startMs - offsetMs;
+            const endMs = cue.endMs - offsetMs;
+
+            return endMs > startMs && startMs >= 0 ? [{ ...cue, startMs, endMs }] : [];
+          }),
+        );
+
+  return adjusted.length === 1 ? (adjusted[0] ?? []) : mergeCues(adjusted);
+});
+
 const readSidecar = Effect.fnUntraced(function* (track: CheckedSidecar, durationMs: number) {
   const fs = yield* FileSystem.FileSystem;
   const info = yield* fs.stat(track.readPath);
@@ -81,21 +186,33 @@ const readPackets = Effect.fnUntraced(function* (
   durationMs: number,
 ) {
   const tools = yield* MediaTools.Service;
+  const tailStartMs = protectTailStartMs(durationMs);
+  const bounded = tailStartMs >= durationMs * MIN_SKIP_FRACTION;
+  const startSec = file.probe.startSeconds + tailStartMs / 1000;
+  const endSec = file.probe.startSeconds + durationMs / 1000 + 60;
 
-  const listing = yield* tools.ffprobeUntil(
-    [
-      ...INPUT_OPTIONS,
-      ...CONTAINERS,
-      "-select_streams",
-      String(index),
-      "-show_entries",
-      "packet=pts_time",
-      "-of",
-      "csv=p=0",
-      file.path,
-    ],
-    (text) => text.length >= MAX_BYTES,
-  );
+  const probe = (intervalArgs: ReadonlyArray<string>) =>
+    tools.ffprobeUntil(
+      [
+        ...INPUT_OPTIONS,
+        ...CONTAINERS,
+        ...intervalArgs,
+        "-select_streams",
+        String(index),
+        "-show_entries",
+        "packet=pts_time",
+        "-of",
+        "csv=p=0",
+        file.path,
+      ],
+      (text) => text.length >= MAX_BYTES,
+    );
+
+  const listing = bounded
+    ? yield* probe(["-read_intervals", `${String(startSec)}%${String(endSec)}`]).pipe(
+        Effect.catchTag("MediaToolFailed", () => probe([])),
+      )
+    : yield* probe([]);
 
   if (listing.length >= MAX_BYTES) return [];
 
@@ -128,16 +245,15 @@ const preference = (track: Track) =>
   Number(track.default);
 
 /**
- * Add subtitle evidence and shorten credits before returning dialogue. Only
- * paths checked by the resolver are opened. Unreadable tracks supply no cues.
+ * Read bounded subtitle tracks for `file` without depending on cross-episode audio matches.
+ * Only paths checked by the resolver are opened. Unreadable tracks supply no cues.
  */
-export const detectSubtitles = Effect.fn("Segments.detectSubtitles")(function* (
+export const readSubtitleTracks = Effect.fn("Segments.readSubtitleTracks")(function* (
   file: CheckedMediaFile,
   durationMs: number,
   episode: boolean,
-  candidates: ReadonlyArray<MediaSegment>,
 ): Effect.fn.Return<
-  ReadonlyArray<MediaSegment>,
+  ReadonlyArray<ReadonlyArray<Cue>>,
   never,
   MediaTools.Service | FileSystem.FileSystem | MediaConfig.Service
 > {
@@ -163,19 +279,27 @@ export const detectSubtitles = Effect.fn("Segments.detectSubtitles")(function* (
     reads.push(
       embedded.kind === "bitmap"
         ? readPackets(file, embedded.index, durationMs)
-        : readText(
-            [...CONTAINERS, "-i", file.path],
-            "0:" + String(embedded.index),
-            embedded.codec,
-            durationMs,
-          ),
+        : readEmbeddedText(file, embedded.index, embedded.codec, durationMs, episode),
     );
   }
 
-  const tracks = yield* Effect.forEach(reads, (read) =>
-    read.pipe(Effect.timeout(timeout), Effect.option),
+  const tracks = yield* Effect.forEach(
+    reads,
+    (read) => read.pipe(Effect.timeout(timeout), Effect.option),
+    { concurrency: 2 },
   );
 
+  return tracks.flatMap(Option.toArray);
+});
+
+/** Apply already-read subtitle tracks to `candidates`, shortening credits before returning dialogue. */
+export const applySubtitleTracks = (
+  file: CheckedMediaFile,
+  tracks: ReadonlyArray<ReadonlyArray<Cue>>,
+  durationMs: number,
+  episode: boolean,
+  candidates: ReadonlyArray<MediaSegment>,
+): ReadonlyArray<MediaSegment> => {
   const first = file.probe.chapters[0];
 
   const chapterEndMs =
@@ -183,11 +307,24 @@ export const detectSubtitles = Effect.fn("Segments.detectSubtitles")(function* (
       ? Math.round(first.endSeconds * 1000)
       : undefined;
 
-  return subtitleCandidates(
-    tracks.flatMap(Option.toArray),
-    durationMs,
-    episode,
-    candidates,
-    chapterEndMs,
-  );
+  return subtitleCandidates(tracks, durationMs, episode, candidates, chapterEndMs);
+};
+
+/**
+ * Add subtitle evidence and shorten credits before returning dialogue. Only
+ * paths checked by the resolver are opened. Unreadable tracks supply no cues.
+ */
+export const detectSubtitles = Effect.fn("Segments.detectSubtitles")(function* (
+  file: CheckedMediaFile,
+  durationMs: number,
+  episode: boolean,
+  candidates: ReadonlyArray<MediaSegment>,
+): Effect.fn.Return<
+  ReadonlyArray<MediaSegment>,
+  never,
+  MediaTools.Service | FileSystem.FileSystem | MediaConfig.Service
+> {
+  const tracks = yield* readSubtitleTracks(file, durationMs, episode);
+
+  return applySubtitleTracks(file, tracks, durationMs, episode, candidates);
 });

@@ -27,6 +27,7 @@ const input = v.object({
   modifiedAtMs: v.number(),
   durationMs: v.number(),
   episode: v.boolean(),
+  seasonKey: v.optional(v.string()),
   seed: v.boolean(),
   stingerHint: v.optional(v.boolean()),
   segments: v.array(mediaSegment),
@@ -45,11 +46,11 @@ const describe = (file: Doc<"mediaFiles">) => ({
 });
 
 const peersOf = async (db: DatabaseReader, file: Doc<"mediaFiles">) => {
-  if (file.episodeId === null) return [];
+  if (file.episodeId === null) return { seasonKey: undefined, peers: [] };
 
   const target = await db.get(file.episodeId);
 
-  if (target === null) return [];
+  if (target === null) return { seasonKey: undefined, peers: [] };
 
   const nearby = (before: boolean) =>
     db
@@ -85,10 +86,13 @@ const peersOf = async (db: DatabaseReader, file: Doc<"mediaFiles">) => {
     }),
   );
 
-  return files
-    .flatMap((peer) => (peer === undefined ? [] : [describe(peer)]))
-    .toSorted((left, right) => Number(right.seed) - Number(left.seed))
-    .slice(0, MAX_PEERS);
+  return {
+    seasonKey: String(target.seasonId),
+    peers: files
+      .flatMap((peer) => (peer === undefined ? [] : [describe(peer)]))
+      .toSorted((left, right) => Number(right.seed) - Number(left.seed))
+      .slice(0, MAX_PEERS),
+  };
 };
 
 /** One file to read and the identities of cached fingerprints it can compare against. */
@@ -110,10 +114,14 @@ export const segmentInputs = serverMutation({
           /^(?:during|after)creditsstinger$/iu.test(tag.replaceAll(/[ _-]/gu, "")),
         ) ?? false;
 
-      return {
-        outcome: "held",
-        value: { target: { ...describe(file), stingerHint }, peers: await peersOf(ctx.db, file) },
-      };
+      const { seasonKey, peers } = await peersOf(ctx.db, file);
+
+      const target =
+        seasonKey === undefined
+          ? { ...describe(file), stingerHint }
+          : { ...describe(file), seasonKey, stingerHint };
+
+      return { outcome: "held", value: { target, peers } };
     }),
 });
 

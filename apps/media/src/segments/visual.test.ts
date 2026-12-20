@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
 import { MediaFileId } from "@lar-media/contracts/ids";
-import { trickplayVersion } from "@lar-media/contracts/trickplay";
-import { Duration, Effect, FileSystem, Layer, Option, Path } from "effect";
+import { TrickplayManifest, trickplayVersion } from "@lar-media/contracts/trickplay";
+import { Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 
 import { probeFile } from "../media/media-probe.ts";
 import * as MediaTools from "../media/media-tools.ts";
@@ -303,6 +303,31 @@ describe.skipIf(!hasFfmpeg)("visual credits", () => {
 
           // The cached frames suffice to rule out credits even if the video goes offline.
           yield* thumbnails(file);
+          yield* fs.remove(file.path);
+
+          assert.deepStrictEqual(yield* detectVisual(file, 200_000), []);
+        }),
+      30_000,
+    );
+
+    it.effect(
+      "reuses cached thumbnails when the final partial slot has no frame",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const file = yield* clip("offbyone", [scene(150), scene(50)]);
+          const manifestPath = yield* thumbnails(file);
+
+          const manifest = yield* Schema.decodeEffect(Schema.fromJsonString(TrickplayManifest))(
+            yield* fs.readFileString(manifestPath),
+          );
+
+          // A video stream ending before the container's final partial interval writes one fewer
+          // thumbnail than Math.ceil(durationMs / intervalMs).
+          yield* fs.writeFileString(
+            manifestPath,
+            JSON.stringify({ ...manifest, thumbnailCount: manifest.thumbnailCount - 1 }),
+          );
           yield* fs.remove(file.path);
 
           assert.deepStrictEqual(yield* detectVisual(file, 200_000), []);

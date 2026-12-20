@@ -2,10 +2,11 @@
  * Makes a file's scrub thumbnails with one ffmpeg run. Only keyframes are decoded
  * (`-skip_frame nokey`), which is what makes a two-hour film take seconds rather than minutes; the
  * `fps` filter then picks one frame per interval, so a thumbnail is the last keyframe at or before
- * its time. Frames are scaled to `TRICKPLAY_TILE_WIDTH` by the display aspect ratio, HDR
- * video is tone-mapped to SDR (falling back to untouched frames when ffmpeg lacks `zscale`), and
- * `tile` lays them out into JPEG sheets. ffmpeg runs on one thread at the lowest CPU priority, so
- * playback never waits for it.
+ * its time. Frames are scaled to `TRICKPLAY_TILE_WIDTH` by the display aspect ratio (using a
+ * verified GPU decoder and scaler when idle, falling back to multi-threaded CPU), HDR video is
+ * tone-mapped to SDR (falling back to untouched frames when ffmpeg lacks `zscale`), and `tile`
+ * lays them out into JPEG sheets. ffmpeg runs at the lowest CPU priority, so playback never waits
+ * for it.
  */
 import {
   TRICKPLAY_COLUMNS,
@@ -17,6 +18,11 @@ import {
 } from "@lar-media/contracts/trickplay";
 import { Duration, Effect, FileSystem, Option, Path, Schema } from "effect";
 
+import {
+  type BackgroundDecodePlan,
+  cpuDecodePlan,
+  planBackgroundDecode,
+} from "../media/background-video.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import type { ResolvedMediaFile } from "../playback/file-resolver.ts";
 
@@ -68,6 +74,7 @@ const thumbnailArgs = (
   interval: Duration.Duration,
   folder: string,
   toneMap: boolean,
+  plan: BackgroundDecodePlan,
 ): ReadonlyArray<string> => {
   const filters = [
     // Slot `i` takes the last keyframe at or before `i * interval` (rounding up assigns frames to
@@ -82,6 +89,8 @@ const thumbnailArgs = (
         `metadata=mode=print:key=movies.thumbnail:file=${log}`,
       ],
     }),
+    ...plan.preScaleFilters,
+    ...plan.scaleAndDownload(TRICKPLAY_TILE_WIDTH, null),
     `scale=${String(TRICKPLAY_TILE_WIDTH)}:trunc(ow/dar/2)*2:out_range=full`,
     "setsar=1",
     ...(toneMap ? [TONE_MAP] : []),
@@ -95,8 +104,7 @@ const thumbnailArgs = (
     "-nostats",
     "-v",
     "error",
-    "-threads",
-    "1",
+    ...plan.inputPrefix,
     "-skip_frame",
     "nokey",
     "-i",
@@ -106,8 +114,6 @@ const thumbnailArgs = (
     "-an",
     "-sn",
     "-dn",
-    "-threads",
-    "1",
     "-vf",
     filters.join(","),
     "-fps_mode",
@@ -147,29 +153,44 @@ export const generate = Effect.fn("TrickplayGenerator.generate")(function* (
   }
 
   const target = { path: file.path, videoIndex: video.index };
+  const hdr = video.dynamicRange !== "sdr";
+  const perSheet = TRICKPLAY_COLUMNS * TRICKPLAY_ROWS;
+  const layout = trickplayLayout(durationMs, Duration.toMillis(interval), perSheet);
+  const plan = yield* planBackgroundDecode(video, { hdr });
 
   const sheets = fs.readDirectory(folder).pipe(
     Effect.map((names) => names.filter((name) => SHEET.test(name))),
     Effect.orElseSucceed(() => []),
   );
 
-  const run = (toneMap: boolean) =>
-    tools.ffmpegInBackground(thumbnailArgs(target, interval, folder, toneMap));
+  const cleanFolder = sheets.pipe(
+    Effect.map((names) => [...names, FRAME_LOG]),
+    Effect.flatMap((names) =>
+      Effect.forEach(names, (name) => fs.remove(path.join(folder, name)).pipe(Effect.ignore)),
+    ),
+  );
 
-  yield* video.dynamicRange === "sdr"
-    ? run(false)
-    : run(true).pipe(
-        Effect.catchTag("MediaToolFailed", (error) =>
-          Effect.logInfo("TrickplayGenerator.tone_map_failed", error).pipe(
-            Effect.andThen(sheets),
-            Effect.map((names) => [...names, FRAME_LOG]),
-            Effect.flatMap((names) =>
-              Effect.forEach(names, (name) =>
-                fs.remove(path.join(folder, name)).pipe(Effect.ignore),
-              ),
+  const runWith = (active: BackgroundDecodePlan) => {
+    const run = (toneMap: boolean) =>
+      tools.ffmpegInBackground(thumbnailArgs(target, interval, folder, toneMap, active));
+
+    return !hdr
+      ? run(false)
+      : run(true).pipe(
+          Effect.catchTag("MediaToolFailed", (error) =>
+            Effect.logInfo("TrickplayGenerator.tone_map_failed", error).pipe(
+              Effect.andThen(cleanFolder),
+              Effect.andThen(run(false)),
             ),
-            Effect.andThen(run(false)),
           ),
+        );
+  };
+
+  yield* plan.domain === "cpu"
+    ? runWith(plan)
+    : runWith(plan).pipe(
+        Effect.catchTag("MediaToolFailed", () =>
+          cleanFolder.pipe(Effect.andThen(runWith(cpuDecodePlan()))),
         ),
       );
 
@@ -200,8 +221,6 @@ export const generate = Effect.fn("TrickplayGenerator.generate")(function* (
     );
 
   const [sheet] = size.streams;
-  const perSheet = TRICKPLAY_COLUMNS * TRICKPLAY_ROWS;
-  const layout = trickplayLayout(durationMs, Duration.toMillis(interval), perSheet);
   const log = path.join(folder, FRAME_LOG);
 
   // The frames ffmpeg picked: fewer than the layout when the video ends before the container

@@ -281,5 +281,44 @@ describe.skipIf(!(await ffmpegAvailable()))("FFmpeg", () => {
         }),
       30_000,
     );
+
+    it.effect("reads legacy v1 JSON rows and handles concurrent v2 cache writes under WAL", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const config = yield* MediaConfig.Service;
+        const legacy = episode("legacy-v1");
+
+        // Ensure the table exists, then insert a v1 JSON row directly.
+        yield* storeFingerprints(episode("init-v2"), samples);
+
+        const dbPath = path.join(config.dataDir, "segments", "fingerprints.sqlite");
+        using db = new DatabaseSync(dbPath);
+
+        db.prepare(
+          `INSERT OR REPLACE INTO fingerprints
+          (fileId, sizeBytes, modifiedAtMs, durationMs, version, samples) VALUES (?, ?, ?, ?, 1, ?)`,
+        ).run(
+          legacy.fileId,
+          legacy.sizeBytes,
+          legacy.modifiedAtMs,
+          legacy.durationMs,
+          JSON.stringify(samples),
+        );
+
+        const peers = Array.from({ length: 6 }, (_, i) => episode(`concurrent-${String(i)}`));
+
+        yield* Effect.forEach(peers, (peer) => storeFingerprints(peer, samples), {
+          concurrency: 6,
+        });
+
+        const loaded = yield* loadFingerprints([legacy, ...peers]);
+
+        assert.deepEqual(loaded.get(legacy.fileId), samples);
+
+        for (const peer of peers) {
+          assert.deepEqual(loaded.get(peer.fileId), samples);
+        }
+      }),
+    );
   });
 });

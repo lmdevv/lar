@@ -108,6 +108,7 @@ export interface Interface {
   readonly startFfmpegPiped: (
     args: ReadonlyArray<string>,
     onStdout?: (text: string) => void,
+    options?: { readonly background?: boolean },
   ) => Effect.Effect<PipedTool, MediaToolFailed, Scope.Scope>;
 }
 
@@ -378,8 +379,12 @@ const make = Effect.gen(function* () {
   const startFfmpegPiped = Effect.fn("MediaTools.startFfmpegPiped")(function* (
     args: ReadonlyArray<string>,
     onStdout?: (text: string) => void,
+    options?: { readonly background?: boolean },
   ) {
-    const running = yield* spawn("ffmpeg", args, false, { onStdout, output: true });
+    const running = yield* spawn("ffmpeg", args, options?.background === true, {
+      onStdout,
+      output: true,
+    });
 
     const { output } = running;
 

@@ -116,9 +116,13 @@ export const fingerprint = Effect.fn("Segments.fingerprint")(
 
     let metadata = "";
 
-    const tool = yield* tools.startFfmpegPiped(args, (text) => {
-      metadata += text;
-    });
+    const tool = yield* tools.startFfmpegPiped(
+      args,
+      (text) => {
+        metadata += text;
+      },
+      { background: true },
+    );
 
     const chunks = yield* Stream.runCollect(
       Stream.fromAsyncIterable(tool.output, (cause) => failed("Could not read Chromaprint", cause)),

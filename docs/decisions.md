@@ -488,14 +488,13 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 
 - A `movies.trickplay` job per file makes its scrub thumbnails. With `TRICKPLAY=off` the media
   service runs none; they wait, and run once it is on.
-- Generation is one ffmpeg run on one thread at the lowest CPU priority: keyframes only
-  (`-skip_frame nokey`), one frame per `TRICKPLAY_INTERVAL_SECONDS` (10) taken as the last
-  keyframe at or before each tick (`fps` with `round=up` and `start_time=0`; ffmpeg 6 emits nothing
-  for clips shorter than one interval without it), counted as ffmpeg picks them so a video shorter
-  than its container leaves no black tiles, 320 pixels wide by the display aspect ratio, HDR
-  tone-mapped when ffmpeg has `zscale`, tiled 10 × 10 into JPEG sheets. A two-hour film takes about
-  23 s and 3.8 MB (measured on a 32-thread desktop, Sintel looped to 1 h 58 min). Trickplay jobs
-  have their own worker slots (`TRICKPLAY_CONCURRENCY`, 1).
+- Generation is one ffmpeg run at the lowest CPU priority: keyframes only (`-skip_frame nokey`),
+  decoded and downscaled on a verified hardware decoder when playback is idle (falling back to
+  multi-threaded CPU). One frame per `TRICKPLAY_INTERVAL_SECONDS` (10) is taken as the last
+  keyframe at or before each tick (`fps` with `round=up` and `start_time=0`), counted as ffmpeg
+  picks them so a video shorter than its container leaves no black tiles, 320 pixels wide by the
+  display aspect ratio, HDR tone-mapped when ffmpeg has `zscale`, tiled 10 × 10 into JPEG sheets.
+  Background movie jobs (trickplay and segment analysis) share worker slots (`TRICKPLAY_CONCURRENCY`, 2).
 - Sheets live in `DATA_DIR/trickplay/<fileId>/<version>/` with `manifest.json`; the version is the
   file's size and modification time in base 36, so a replaced file never shows old frames. A new
   version is built in a hidden folder and renamed into place. A job reads the file's size and time

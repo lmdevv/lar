@@ -86,7 +86,8 @@ subtitles, artwork, and music's cached transcodes under `DATA_DIR`, pruned hourl
 used first; music's artwork under `DATA_DIR/music/art`, and the transcodes still being written
 under `DATA_DIR/music/transcoding`, are never pruned), `TRICKPLAY`
 (`on` or `off`: scrub thumbnail jobs), `TRICKPLAY_INTERVAL_SECONDS` (10, from 1 to 600),
-`TRICKPLAY_CONCURRENCY` (1: files given thumbnails at once, besides other jobs), `FFMPEG_PATH`,
+`TRICKPLAY_CONCURRENCY` (2: background movie jobs for thumbnails and segment analysis run at once,
+besides other jobs), `FFMPEG_PATH`,
 `FFPROBE_PATH`,
 `OTEL_EXPORTER_OTLP_ENDPOINT`, `LRCLIB_URL` (`https://lrclib.net`: where music looks up lyrics),
 `LAR_UPDATE_CHECK` (`true`; `false`, `off`, `no`, or `0` stops the server asking GitHub once a day
