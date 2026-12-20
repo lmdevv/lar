@@ -16,18 +16,23 @@ export interface DiagnosedElement {
   };
 }
 
-/** Seconds the element holds from its position to the end of the range around it; 0 when none. */
-export const bufferedAheadSeconds = (element: DiagnosedElement): number => {
-  const { buffered, currentTime } = element;
-
+/** Seconds `buffered` holds from `positionSeconds` to the end of the range around it; 0 when none. */
+export const bufferedAheadAtSeconds = (
+  buffered: TimeRangesLike,
+  positionSeconds: number,
+): number => {
   const ends = Array.from({ length: buffered.length }, (_, index) => index).flatMap((index) =>
-    buffered.start(index) <= currentTime + 0.5 && currentTime <= buffered.end(index)
+    buffered.start(index) <= positionSeconds + 0.5 && positionSeconds <= buffered.end(index)
       ? [buffered.end(index)]
       : [],
   );
 
-  return Math.max(0, ...ends.map((end) => end - currentTime));
+  return Math.max(0, ...ends.map((end) => end - positionSeconds));
 };
+
+/** Seconds the element holds from its position to the end of the range around it; 0 when none. */
+export const bufferedAheadSeconds = (element: DiagnosedElement): number =>
+  bufferedAheadAtSeconds(element.buffered, element.currentTime);
 
 /** The frames the element dropped and decoded so far, where the browser counts them. */
 export const frameCounts = (

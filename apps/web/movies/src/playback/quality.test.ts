@@ -1,4 +1,5 @@
 import { BitsPerSecond } from "@lar-media/contracts/units";
+import { AutoStart } from "@lar-media/sdk/effect";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -38,6 +39,35 @@ describe("quality choice", () => {
         connection: Option.none(),
       });
     }
+  });
+
+  it("applies a startup ceiling bitrate cap on Auto only, and ignores it for manual choices", () => {
+    const capped = AutoStart.StartupCeiling.Capped({
+      maxBitrate: AutoStart.DEFAULT_GUEST_STARTUP_BITRATE,
+    });
+
+    const uncapped = AutoStart.StartupCeiling.Uncapped();
+
+    expect(qualityRequest("auto", "first", capped)).toStrictEqual({
+      quality: Option.some({ maxBitrate: 4_000_000 }),
+      connection: Option.some({ stalled: false }),
+    });
+    expect(qualityRequest("auto", "stalled", capped)).toStrictEqual({
+      quality: Option.some({ maxBitrate: 4_000_000 }),
+      connection: Option.some({ stalled: true }),
+    });
+    expect(qualityRequest("auto", "first", uncapped)).toStrictEqual({
+      quality: Option.none(),
+      connection: Option.some({ stalled: false }),
+    });
+    expect(qualityRequest("original", "first", capped)).toStrictEqual({
+      quality: Option.none(),
+      connection: Option.none(),
+    });
+    expect(qualityRequest("1080p", "first", capped)).toStrictEqual({
+      quality: Option.some({ maxHeight: 1080, maxBitrate: 10_000_000 }),
+      connection: Option.none(),
+    });
   });
 
   it("names Auto for the picture it sends once the service fitted the stream, and only on Auto", () => {

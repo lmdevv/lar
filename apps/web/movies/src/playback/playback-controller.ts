@@ -8,13 +8,24 @@ import type {
 import type { StartedPlayback } from "@lar-media/contracts/models/playback";
 import { Milliseconds } from "@lar-media/contracts/units";
 import type { CallError } from "@lar-media/sdk/effect";
-import { Playback, PlayerDiagnostics, ProgressReport, StallWatchdog } from "@lar-media/sdk/effect";
+import {
+  AutoStart,
+  Playback,
+  PlayerDiagnostics,
+  ProgressReport,
+  StallWatchdog,
+} from "@lar-media/sdk/effect";
 import { Data, Effect, Exit, Option, Predicate, Redacted, Result, Scope, Struct } from "effect";
 
 import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
 
 import { withoutFailedPath } from "./capabilities";
-import { bufferedAheadSeconds, frameCounts, recoveryObservation } from "./diagnostics";
+import {
+  bufferedAheadAtSeconds,
+  bufferedAheadSeconds,
+  frameCounts,
+  recoveryObservation,
+} from "./diagnostics";
 import type { DiagnosedElement } from "./diagnostics";
 import { sampleDrift } from "./drift";
 import type { DriftElement } from "./drift";
@@ -63,9 +74,18 @@ export type StartChoice = Data.TaggedEnum<{
 /** Constructors and matchers for `StartChoice`. */
 export const StartChoice = Data.taggedEnum<StartChoice>();
 
+/** Storage callbacks for the short-lived device connection hint used by Auto startup. */
+export interface ConnectionHintStorage {
+  readonly load: (nowMs: number) => AutoStart.ConnectionHint | null;
+  readonly save: (hint: AutoStart.ConnectionHint) => void;
+  readonly clear: () => void;
+}
+
 export interface PlaybackRequest {
   /** Browser pickers can forward the video and subtitle URLs to a guest's TV. */
-  readonly guest?: boolean;
+  readonly guest?: boolean | undefined;
+  /** Short-lived device connection hint callbacks for Auto startup; omitted disables persistence. */
+  readonly connectionHint?: ConnectionHintStorage | undefined;
   readonly titleId: TitleId;
   readonly episodeId: EpisodeId | null;
   /** The version to play; null for the one the person last played, else the best quality. */
@@ -88,6 +108,9 @@ export interface PlaybackServices {
   readonly sendDiagnostics: (request: ClientDiagnosticsRequest) => Promise<void>;
 }
 
+/** Sub-stage of `PlaybackPhase.Preparing` shown before the first video frame arrives. */
+export type PreparingStage = "starting" | "loading" | "switching";
+
 /** Where playback stands. */
 export type PlaybackPhase = Data.TaggedEnum<{
   /** Starting the playback with `movies.play.start`. */
@@ -95,7 +118,13 @@ export type PlaybackPhase = Data.TaggedEnum<{
   /** Waiting for the viewer to resume or start over. */
   Choosing: { readonly resumeAtMs: number };
   /** Negotiating and loading a stream; `progress` runs from 0 to 1. */
-  Preparing: { readonly startAtMs: number; readonly progress: number };
+  Preparing: {
+    readonly startAtMs: number;
+    readonly progress: number;
+    readonly stage: PreparingStage;
+    readonly slowStartup: boolean;
+    readonly canStepDown: boolean;
+  };
   /** The stream showed its first frame; buffering and pausing are the element's business. */
   Playing: {};
   /** A path failed and another one is being negotiated. */
@@ -167,6 +196,38 @@ const PLAYBACK_MARKS = {
 } as const;
 
 const STOPPED = PlaybackStop.Failed({ message: STOPPED_MESSAGE });
+
+const PLAYHEAD_ADVANCE_MIN_MS = 250;
+
+const PLAYHEAD_GAP_MS = 5 * StallWatchdog.STALL_CHECK_MS;
+
+interface NetworkInformationLike {
+  readonly addEventListener: (type: "change", listener: () => void) => void;
+  readonly removeEventListener: (type: "change", listener: () => void) => void;
+}
+
+const isNetworkInformation = (value: unknown): value is NetworkInformationLike =>
+  Predicate.isObject(value) &&
+  Predicate.hasProperty(value, "addEventListener") &&
+  Predicate.isFunction(value.addEventListener) &&
+  Predicate.hasProperty(value, "removeEventListener") &&
+  Predicate.isFunction(value.removeEventListener);
+
+const networkConnection = (): NetworkInformationLike | null => {
+  const nav: unknown = globalThis.navigator;
+
+  if (!Predicate.isObject(nav) || !Predicate.hasProperty(nav, "connection")) return null;
+
+  return isNetworkInformation(nav.connection) ? nav.connection : null;
+};
+
+interface AutoObservation {
+  readonly stream: NegotiateResponse;
+  saved: boolean;
+  continuousMs: number;
+  lastPositionMs: number | null;
+  lastAtMs: number | null;
+}
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -336,6 +397,10 @@ export class PlaybackController {
   #stallWatch: StallWatchdog.StallWatch = StallWatchdog.watching(0, performance.now());
   /** The element played since the current stream attached or since it last seeked. */
   #playedSinceMove = false;
+  /** Provisional bitrate ceiling applied to local Auto negotiations during this playback. */
+  #startupCeiling: AutoStart.StartupCeiling;
+  readonly #network: NetworkInformationLike | null;
+  #autoObservation: AutoObservation | null = null;
 
   /**
    * @param streams - Plays each negotiated stream in `element` (`elementAttacher`).
@@ -353,6 +418,14 @@ export class PlaybackController {
     this.#streams = streams;
     this.#request = request;
     this.#fileId = request.fileId;
+    const nowMs = Date.now();
+    this.#startupCeiling = AutoStart.initialCeiling({
+      guest: request.guest === true,
+      hint: request.connectionHint?.load(nowMs) ?? null,
+      nowMs,
+    });
+    this.#network = networkConnection();
+    this.#network?.addEventListener("change", this.#onNetworkChange);
     this.#snapshot = { ...this.#snapshot, quality: request.quality };
     this.player = new MediaElementPlayer(element);
     this.output = new SwitchablePlayer(this.player);
@@ -363,6 +436,33 @@ export class PlaybackController {
     element.addEventListener("seeking", this.#onSeeking);
     element.ownerDocument.defaultView?.addEventListener("pagehide", this.#onPageHide);
     element.ownerDocument.defaultView?.addEventListener("pageshow", this.#onPageShow);
+  }
+
+  readonly #onNetworkChange = (): void => {
+    this.#request.connectionHint?.clear();
+  };
+
+  #canStepDownStartup(deliveredHeight = this.#snapshot.stream?.video.height): boolean {
+    return (
+      this.#snapshot.quality === "auto" &&
+      AutoStart.stepDownCeiling(this.#startupCeiling, deliveredHeight) !== null
+    );
+  }
+
+  #preparing(
+    startAtMs: number,
+    progress: number,
+    stage: PreparingStage,
+    slowStartup = false,
+    deliveredHeight = this.#snapshot.stream?.video.height,
+  ): PlaybackPhase {
+    return PlaybackPhase.Preparing({
+      startAtMs,
+      progress,
+      stage,
+      slowStartup,
+      canStepDown: this.#canStepDownStartup(deliveredHeight),
+    });
   }
 
   /**
@@ -399,7 +499,7 @@ export class PlaybackController {
     this.#recoveries = 0;
     this.#stallWatch = StallWatchdog.watching(parked.positionMs, performance.now());
     this.#update({
-      phase: PlaybackPhase.Preparing({ startAtMs: parked.positionMs, progress: 0.2 }),
+      phase: this.#preparing(parked.positionMs, 0.2, "starting"),
     });
     void this.#restart(parked.positionMs, this.#intent(parked.play));
   };
@@ -471,25 +571,64 @@ export class PlaybackController {
 
   #checkStall(): void {
     const auto = this.#snapshot.quality === "auto";
+    const atMs = performance.now();
+    const positionMs = this.player.positionMs();
+
+    const intended =
+      auto &&
+      this.#attached !== null &&
+      !this.#handedOff &&
+      this.player.wantsToPlay() &&
+      !this.#element.ended &&
+      !this.#snapshot.needsGesture &&
+      !PlaybackPhase.$is("Stopped")(this.#snapshot.phase);
+
+    const loading = !this.#playedSinceMove || this.player.settling();
+
+    const startupPositionSeconds =
+      PlaybackPhase.$is("Preparing")(this.#snapshot.phase) &&
+      this.#snapshot.phase.startAtMs > 0 &&
+      this.#element.currentTime === 0
+        ? this.#snapshot.phase.startAtMs / 1000
+        : this.#element.currentTime;
 
     const [watch, verdict] = StallWatchdog.checked(this.#stallWatch, {
-      atMs: performance.now(),
-      positionMs: this.player.positionMs(),
-      intended:
-        auto &&
-        this.#attached !== null &&
-        !this.#handedOff &&
-        this.player.wantsToPlay() &&
-        !this.#element.ended &&
-        !this.#snapshot.needsGesture &&
-        !PlaybackPhase.$is("Stopped")(this.#snapshot.phase),
-      loading: !this.#playedSinceMove || this.player.settling(),
+      atMs,
+      positionMs,
+      intended,
+      loading,
       auto,
       service: this.#service(),
       negotiatingSinceMs: this.#negotiating?.sinceMs ?? null,
+      startup: {
+        bufferedAheadMs: Math.round(
+          bufferedAheadAtSeconds(this.#element.buffered, startupPositionSeconds) * 1000,
+        ),
+        bytesLoaded: this.#attached?.loadedBytes() ?? null,
+      },
     });
 
     this.#stallWatch = watch;
+
+    if (PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
+      const slowStartup = watch.slowStartup;
+      const canStepDown = this.#canStepDownStartup();
+
+      if (
+        this.#snapshot.phase.slowStartup !== slowStartup ||
+        this.#snapshot.phase.canStepDown !== canStepDown
+      ) {
+        this.#update({
+          phase: PlaybackPhase.Preparing({
+            ...this.#snapshot.phase,
+            slowStartup,
+            canStepDown,
+          }),
+        });
+      }
+    }
+
+    this.#observeAutoPlayback(atMs, positionMs, auto && intended && !loading);
 
     StallWatchdog.StallVerdict.$match(verdict, {
       Wait: () => undefined,
@@ -505,6 +644,58 @@ export class PlaybackController {
         this.#stop(STOPPED);
       },
     });
+  }
+
+  #saveConnectionHint(stream: NegotiateResponse): void {
+    const hint = AutoStart.hintFromSession({
+      nowMs: Date.now(),
+      observedBps: this.#attached?.observedBitrateBps() ?? null,
+      deliveredMode: stream.mode,
+      deliveredHeight: stream.video.height,
+      ceiling: this.#startupCeiling,
+      connectionLimitBps: stream.connection?.limit,
+    });
+
+    if (hint !== null) this.#request.connectionHint?.save(hint);
+  }
+
+  #observeAutoPlayback(atMs: number, positionMs: number, active: boolean): void {
+    const observation = this.#autoObservation;
+
+    if (observation === null || observation.saved) return;
+
+    if (!active) {
+      observation.continuousMs = 0;
+      observation.lastPositionMs = null;
+      observation.lastAtMs = null;
+
+      return;
+    }
+
+    if (observation.lastPositionMs === null || observation.lastAtMs === null) {
+      observation.lastPositionMs = positionMs;
+      observation.lastAtMs = atMs;
+      observation.continuousMs = 0;
+
+      return;
+    }
+
+    const deltaAtMs = atMs - observation.lastAtMs;
+    const deltaPosMs = positionMs - observation.lastPositionMs;
+
+    observation.lastPositionMs = positionMs;
+    observation.lastAtMs = atMs;
+
+    if (deltaPosMs >= PLAYHEAD_ADVANCE_MIN_MS && deltaAtMs > 0 && deltaAtMs < PLAYHEAD_GAP_MS) {
+      observation.continuousMs += deltaAtMs;
+
+      if (observation.continuousMs >= AutoStart.OBSERVE_PLAYING_MS) {
+        observation.saved = true;
+        this.#saveConnectionHint(observation.stream);
+      }
+    } else {
+      observation.continuousMs = 0;
+    }
   }
 
   async #begin(): Promise<void> {
@@ -597,11 +788,15 @@ export class PlaybackController {
   async #negotiate(
     play: StartedPlay,
     positionMs: number,
-    options: { readonly autoplay?: PlayIntent; readonly replacing?: Playback.Replacing } = {},
+    options: {
+      readonly autoplay?: PlayIntent;
+      readonly replacing?: Playback.Replacing;
+      readonly stage?: PreparingStage;
+    } = {},
   ): Promise<void> {
-    const { autoplay = this.#intent(true), replacing = "other" } = options;
+    const { autoplay = this.#intent(true), replacing = "other", stage = "starting" } = options;
 
-    this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.35 }) });
+    this.#update({ phase: this.#preparing(positionMs, 0.35, stage) });
 
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
@@ -621,14 +816,20 @@ export class PlaybackController {
         this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
         Option.fromNullishOr(this.#snapshot.audioStreamIndex),
-        this.streamChoices(replacing),
+        this.#localStreamChoices(replacing),
       ),
     );
 
     if (this.#negotiating === negotiating) this.#negotiating = null;
 
-    // A hand-off while negotiating gives the start to another device; this stream is not wanted.
-    if (this.#disposed || this.#handedOff || ticket !== this.#negotiation) return;
+    // A hand-off or newer negotiation makes this answer stale; stop any stream it opened.
+    if (this.#disposed || this.#handedOff || ticket !== this.#negotiation) {
+      if (negotiated !== null && Result.isSuccess(negotiated)) {
+        Playback.stopNow({ started: play.started, stream: negotiated.success });
+      }
+
+      return;
+    }
 
     if (negotiated === null) return this.#stop(STOPPED);
 
@@ -664,7 +865,9 @@ export class PlaybackController {
         ? this.#pickInitialSubtitle(negotiated.success)
         : null;
 
-    this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.7 }) });
+    this.#update({
+      phase: this.#preparing(positionMs, 0.7, "loading", false, negotiated.success.video.height),
+    });
     this.#startReporting(play);
     await this.#load(playback, autoplay, chosen);
 
@@ -848,6 +1051,19 @@ export class PlaybackController {
     }
 
     this.#attached = attached;
+    this.#autoObservation = {
+      stream: playback.stream,
+      saved: false,
+      continuousMs: 0,
+      lastPositionMs: null,
+      lastAtMs: null,
+    };
+
+    if (chosen.quality === "auto" && playback.stream.connection?.limit !== undefined) {
+      this.#autoObservation.saved = true;
+      this.#saveConnectionHint(playback.stream);
+    }
+
     this.#observe(
       PlayerDiagnostics.attached(playback, attached.engine === "hls.js" ? "hls.js" : "html-video"),
     );
@@ -878,6 +1094,7 @@ export class PlaybackController {
   #detach(): void {
     this.#loading = null;
     this.#heldFailure = null;
+    this.#autoObservation = null;
     this.#attached?.detach();
     this.#attached = null;
     this.player.setSeeker(ELEMENT_SEEKER);
@@ -1053,7 +1270,7 @@ export class PlaybackController {
       return;
     }
 
-    this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.5 }) });
+    this.#update({ phase: this.#preparing(positionMs, 0.5, "starting") });
 
     this.#stallWatch = StallWatchdog.watching(positionMs, performance.now());
 
@@ -1396,7 +1613,7 @@ export class PlaybackController {
     this.#update({
       audioStreamIndex: null,
       subtitleId: null,
-      phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.2 }),
+      phase: this.#preparing(positionMs, 0.2, "switching"),
     });
     this.#diagnostics?.recorder.intent();
     void this.#restart(positionMs, play);
@@ -1415,7 +1632,7 @@ export class PlaybackController {
     audioStreamIndex: number | null,
     options: {
       /** Play the new stream, or not; by default as the old one was. */
-      readonly play?: PlayIntent;
+      readonly play?: PlayIntent | undefined;
       /**
        * For a negotiation the viewer asked for (another quality or picture subtitle): undoes the
        * choice when the service cannot honour it, and the current stream plays on.
@@ -1423,16 +1640,24 @@ export class PlaybackController {
       readonly revert?: () => void;
       /** Why the stream is replaced, which a request on Auto reports; `other` by default. */
       readonly replacing?: Playback.Replacing;
+      /** Preparing sub-stage to show if this renegotiation runs before the first frame. */
+      readonly stage?: PreparingStage | undefined;
     } = {},
   ): Promise<void> {
     // The device the start was handed to negotiates its own stream (`casting/`).
     if (this.#handedOff) return;
-    const { replacing = "other" } = options;
+    const { replacing = "other", stage } = options;
     const wasPlaying = this.#intent(this.playing());
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
     const seeks = this.player.seekCount();
     const chosen = this.#chosen();
+
+    if (stage !== undefined && PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
+      this.#update({
+        phase: this.#preparing(this.#snapshot.phase.startAtMs, 0.35, stage, false),
+      });
+    }
 
     const negotiating = { ticket, sinceMs: performance.now() };
 
@@ -1444,7 +1669,7 @@ export class PlaybackController {
         this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
         Option.fromNullishOr(audioStreamIndex),
-        this.streamChoices(replacing),
+        this.#localStreamChoices(replacing),
       ),
     );
 
@@ -1487,6 +1712,13 @@ export class PlaybackController {
     if (Result.isFailure(negotiated) && isUnhonoured(negotiated.failure)) {
       if (options.revert !== undefined) {
         options.revert();
+
+        if (PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
+          this.#update({
+            phase: this.#preparing(this.#snapshot.phase.startAtMs, 0.7, "loading", false),
+          });
+        }
+
         // The service kept the stream, so a failure it had meanwhile was its own.
         this.#followHeldFailure();
 
@@ -1497,6 +1729,7 @@ export class PlaybackController {
         return this.#renegotiate(playback, positionMs, audioStreamIndex, {
           play: options.play ?? wasPlaying,
           replacing,
+          stage,
         });
       }
     }
@@ -1521,6 +1754,18 @@ export class PlaybackController {
         this.#playback.stream,
         negotiated.success,
       );
+    }
+
+    if (PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
+      this.#update({
+        phase: this.#preparing(
+          this.#snapshot.phase.startAtMs,
+          0.7,
+          "loading",
+          false,
+          negotiated.success.video.height,
+        ),
+      });
     }
 
     await this.#load({ started: playback.started, stream: negotiated.success }, resume, chosen);
@@ -1548,13 +1793,73 @@ export class PlaybackController {
   /**
    * The quality cap, burned-in subtitle, and on Auto the report of the stream replaced, for a
    * negotiation that replaces a stream for `replacing`, `other` by default, as a Cast receiver's
-   * does.
+   * does. Leaves out this browser's provisional Auto startup ceiling so another device negotiates
+   * on its own connection.
    */
   streamChoices(replacing: Playback.Replacing = "other"): Playback.StreamChoices {
     return {
       ...qualityRequest(this.#snapshot.quality, replacing),
       burnInSubtitle: Option.fromNullishOr(this.#burnIn),
     };
+  }
+
+  #localStreamChoices(replacing: Playback.Replacing = "other"): Playback.StreamChoices {
+    return {
+      ...qualityRequest(this.#snapshot.quality, replacing, this.#startupCeiling),
+      burnInSubtitle: Option.fromNullishOr(this.#burnIn),
+    };
+  }
+
+  /**
+   * Steps a slow Auto startup down to the lower startup bitrate ceiling (`STEP_DOWN_STARTUP_BITRATE`)
+   * without leaving Auto or reporting a stall. Preserves position, tracks, and play intent.
+   */
+  stepDownStartupQuality(): void {
+    if (this.#disposed || this.#handedOff || this.#snapshot.quality !== "auto") return;
+
+    const next = AutoStart.stepDownCeiling(
+      this.#startupCeiling,
+      this.#snapshot.stream?.video.height,
+    );
+
+    if (next === null) return;
+
+    this.#startupCeiling = next;
+    this.#choicesVersion += 1;
+
+    const { phase } = this.#snapshot;
+
+    if (PlaybackPhase.$is("Preparing")(phase)) {
+      this.#update({
+        phase: this.#preparing(phase.startAtMs, 0.35, "switching", false),
+      });
+    }
+
+    const playback = this.#playback;
+
+    if (playback === null) {
+      const play = this.#current;
+
+      if (play !== null) {
+        const resolved = this.#renegotiateTarget();
+
+        void this.#negotiate(play, resolved.positionMs, {
+          autoplay: resolved.play ?? this.#intent(true),
+          replacing: "other",
+          stage: "switching",
+        });
+      }
+
+      return;
+    }
+
+    const resolved = this.#renegotiateTarget();
+
+    void this.#renegotiate(playback, resolved.positionMs, this.#snapshot.audioStreamIndex, {
+      play: resolved.play,
+      replacing: "other",
+      stage: "switching",
+    });
   }
 
   #chosen(): StreamChoice {
@@ -1568,10 +1873,32 @@ export class PlaybackController {
   }
 
   #dropChoices(): boolean {
+    if (
+      this.#snapshot.quality === "auto" &&
+      AutoStart.StartupCeiling.$is("Capped")(this.#startupCeiling)
+    ) {
+      this.#startupCeiling = AutoStart.StartupCeiling.Uncapped();
+      this.#choicesVersion += 1;
+
+      if (PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
+        this.#update({
+          phase: this.#preparing(
+            this.#snapshot.phase.startAtMs,
+            this.#snapshot.phase.progress,
+            this.#snapshot.phase.stage,
+            this.#snapshot.phase.slowStartup,
+          ),
+        });
+      }
+
+      return true;
+    }
+
     if (this.#snapshot.quality === "auto" && this.#burnIn === null) return false;
 
     const shown = this.#snapshot.subtitleId;
 
+    this.#startupCeiling = AutoStart.StartupCeiling.Uncapped();
     this.#burnIn = null;
     this.#choicesVersion += 1;
     this.#update({ quality: "auto", subtitleId: this.#burnInTrack(shown) === null ? shown : null });
@@ -1646,7 +1973,33 @@ export class PlaybackController {
   selectQuality(quality: QualityChoice): void {
     if (quality === this.#snapshot.quality) return;
 
-    this.#changeChoices(() => this.#update({ quality }), this.#snapshot.subtitleId);
+    this.#changeChoices(
+      () => {
+        const { phase } = this.#snapshot;
+
+        if (PlaybackPhase.$is("Preparing")(phase)) {
+          this.#update({
+            quality,
+            phase: PlaybackPhase.Preparing({
+              ...phase,
+              stage: "switching",
+              slowStartup: false,
+              canStepDown:
+                quality === "auto" &&
+                AutoStart.stepDownCeiling(
+                  this.#startupCeiling,
+                  this.#snapshot.stream?.video.height,
+                ) !== null,
+            }),
+          });
+        } else {
+          this.#update({ quality });
+        }
+      },
+      this.#snapshot.subtitleId,
+      {},
+      "switching",
+    );
   }
 
   /**
@@ -1676,26 +2029,46 @@ export class PlaybackController {
     apply: () => void,
     subtitleBefore: string | null,
     target: RenegotiateTarget = {},
+    preparingStage?: PreparingStage,
   ): void {
+    const qualityBefore = this.#snapshot.quality;
+
     apply();
     this.#choicesVersion += 1;
 
     const playback = this.#playback;
 
-    if (playback === null) return;
+    if (playback === null) {
+      const play = this.#current;
+
+      if (
+        preparingStage !== undefined &&
+        play !== null &&
+        PlaybackPhase.$is("Preparing")(this.#snapshot.phase)
+      ) {
+        const resolved = this.#renegotiateTarget(target);
+
+        void this.#negotiate(play, resolved.positionMs, {
+          autoplay: resolved.play ?? this.#intent(true),
+          replacing: "other",
+          stage: preparingStage,
+        });
+      }
+
+      return;
+    }
 
     const resolved = this.#renegotiateTarget(target);
-    const revert = (): void => this.#revertToLoaded(subtitleBefore);
+    const revert = (): void => this.#revertToLoaded(subtitleBefore, qualityBefore);
 
-    void this.#renegotiate(
-      playback,
-      resolved.positionMs,
-      this.#snapshot.audioStreamIndex,
-      resolved.play === undefined ? { revert } : { play: resolved.play, revert },
-    );
+    void this.#renegotiate(playback, resolved.positionMs, this.#snapshot.audioStreamIndex, {
+      play: resolved.play,
+      revert,
+      stage: preparingStage,
+    });
   }
 
-  #revertToLoaded(subtitleBefore: string | null): void {
+  #revertToLoaded(subtitleBefore: string | null, qualityBefore: QualityChoice): void {
     const burnIn = this.#loadedBurnIn;
     const shown = this.#snapshot.subtitleId;
     const before = this.#burnInTrack(subtitleBefore) === null ? subtitleBefore : null;
@@ -1703,7 +2076,7 @@ export class PlaybackController {
     this.#burnIn = burnIn;
     this.#choicesVersion += 1;
     this.#update({
-      quality: this.#snapshot.loadedQuality ?? this.#snapshot.quality,
+      quality: this.#snapshot.loadedQuality ?? qualityBefore,
       subtitleId: this.#burnInTrack(shown) === burnIn ? shown : (burnIn ?? before),
     });
   }
@@ -1743,6 +2116,17 @@ export class PlaybackController {
   readonly #onPlaying = (): void => {
     this.#recoveries = 0;
     this.#playedSinceMove = true;
+
+    if (
+      this.#autoObservation !== null &&
+      !this.#autoObservation.saved &&
+      this.#autoObservation.lastAtMs === null
+    ) {
+      this.#autoObservation.lastPositionMs = this.player.positionMs();
+      this.#autoObservation.lastAtMs = performance.now();
+      this.#autoObservation.continuousMs = 0;
+    }
+
     this.#onSettled();
     this.#onFirstFrame();
   };
@@ -1753,6 +2137,13 @@ export class PlaybackController {
 
   readonly #onSeeking = (): void => {
     this.#playedSinceMove = false;
+
+    if (this.#autoObservation !== null && !this.#autoObservation.saved) {
+      this.#autoObservation.continuousMs = 0;
+      this.#autoObservation.lastPositionMs = null;
+      this.#autoObservation.lastAtMs = null;
+    }
+
     this.#onSettled();
   };
 
@@ -1830,6 +2221,7 @@ export class PlaybackController {
     this.#disposed = true;
     this.#startupTarget = null;
     clearInterval(this.#stallTimer);
+    this.#network?.removeEventListener("change", this.#onNetworkChange);
     this.#element.removeEventListener("playing", this.#onPlaying);
     this.#element.removeEventListener("loadeddata", this.#onFirstFrame);
     this.#element.removeEventListener("pause", this.#onSettled);

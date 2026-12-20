@@ -1,5 +1,5 @@
 import type { NegotiateResponse, PlaybackQuality } from "@lar-media/contracts/media-playback";
-import { MediaLabels, Playback } from "@lar-media/sdk/effect";
+import { AutoStart, MediaLabels, Playback } from "@lar-media/sdk/effect";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Option, Schema } from "effect";
 
@@ -33,18 +33,26 @@ const CAPS: Readonly<Record<QualityChoice, PlaybackQuality | undefined>> = {
 const qualityCap = (choice: QualityChoice): PlaybackQuality | undefined => CAPS[choice];
 
 /**
- * What a negotiation at `choice` asks for beside its subtitle. On Auto: no cap, and a report of the
- * stream it replaces (`replacing`), so the media service fits the stream to the connection. On
- * Original: neither, so the service sends the best the browser plays. At a chosen height: its cap
- * and no report, so the service sends the best within it.
+ * What a negotiation at `choice` asks for beside its subtitle. On Auto: the bitrate cap of `ceiling`
+ * when one is given (none when uncapped or omitted), and a report of the stream it replaces
+ * (`replacing`), so the media service fits the stream to the connection. On Original: neither, so
+ * the service sends the best the browser plays. At a chosen height: its cap and no report, so the
+ * service sends the best within it.
  */
 export const qualityRequest = (
   choice: QualityChoice,
   replacing: Playback.Replacing,
-): Pick<Playback.StreamChoices, "quality" | "connection"> => ({
-  quality: Option.fromNullishOr(qualityCap(choice)),
-  connection: choice === "auto" ? Option.some(Playback.connectionReport(replacing)) : Option.none(),
-});
+  ceiling?: AutoStart.StartupCeiling,
+): Pick<Playback.StreamChoices, "quality" | "connection"> =>
+  choice === "auto"
+    ? {
+        quality: ceiling === undefined ? Option.none() : AutoStart.qualityForCeiling(ceiling),
+        connection: Option.some(Playback.connectionReport(replacing)),
+      }
+    : {
+        quality: Option.fromNullishOr(qualityCap(choice)),
+        connection: Option.none(),
+      };
 
 /**
  * The menu's choices with Auto named for what it sends once the media service fitted `stream` to

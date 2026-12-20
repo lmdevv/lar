@@ -14,7 +14,7 @@ import {
   sleepPausesPlayback,
   sleepTimerRuns,
 } from "@lar-media/contracts/sleep-timer";
-import { Playback, Versions } from "@lar-media/sdk/effect";
+import { MediaLabels, Playback, Versions } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { ChapterPopover } from "@lar-media/ui/components/chapter-popover";
 import { KeyHint, KeyHintProvider } from "@lar-media/ui/components/key-hint";
@@ -44,6 +44,8 @@ import {
   ListVideoIcon,
   MoonIcon,
   PictureInPicture2Icon,
+  SlidersHorizontalIcon,
+  XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -55,7 +57,13 @@ import { MemberPlayerMenu } from "./member-player-menu";
 import type { PlayerCommands, PlayerTogether } from "@/commands";
 import { artworkUrl } from "@/lib/artwork";
 import type { EpisodeId, MediaFileId, MediaVersion, PlaybackDetail, TitleId } from "@/lib/catalog";
-import { loadQualityChoice, saveQualityChoice } from "@/lib/device-storage";
+import {
+  clearConnectionHint,
+  loadConnectionHint,
+  loadQualityChoice,
+  saveConnectionHint,
+  saveQualityChoice,
+} from "@/lib/device-storage";
 import { episodeCode } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useShortcuts } from "@/lib/use-shortcuts";
@@ -63,9 +71,10 @@ import { audioTrackLabel, subtitleTrackLabels } from "@/lib/media-facts";
 import { useLatest } from "@/lib/use-latest";
 import { volumeIsSettable } from "@/playback/browser-support";
 import { PlaybackPhase, StartChoice } from "@/playback/playback-controller";
-import type { PlaybackRequest } from "@/playback/playback-controller";
+import type { ConnectionHintStorage, PlaybackRequest } from "@/playback/playback-controller";
 import { PlaybackStop } from "@/playback/playback-policy";
 import {
+  QUALITY_OPTIONS,
   parseQualityChoice,
   qualityOfSetting,
   qualityOptions,
@@ -115,6 +124,7 @@ import {
   SubtitleDelayNotice,
   TryingAnotherWay,
 } from "./player-states";
+import { QualityMenu } from "./quality-menu";
 import { SegmentEditor } from "./segment-editor";
 import { SegmentSkip } from "./segment-skip";
 import { CustomSleepTimerDialog, SleepTimerMenu, sleepTimerButtonLabel } from "./sleep-timer-menu";
@@ -179,6 +189,12 @@ const NO_VERSIONS: ReadonlyArray<MediaVersion> = [];
 const STARTING = PlaybackPhase.Starting();
 
 const NO_SEGMENTS: ReadonlyArray<MediaSegment> = [];
+
+const CONNECTION_HINT_STORAGE: ConnectionHintStorage = {
+  load: loadConnectionHint,
+  save: saveConnectionHint,
+  clear: clearConnectionHint,
+};
 
 /** What the player was asked to play. */
 export interface PlayerScreenProps {
@@ -289,6 +305,7 @@ export function PlayerScreen({
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const [customSleepOpen, setCustomSleepOpen] = useState(false);
+  const [startupQualityOpen, setStartupQualityOpen] = useState(false);
 
   const [editing, setEditing] = useState(false);
   const [creditsDismissed, setCreditsDismissed] = useState(false);
@@ -344,6 +361,7 @@ export function PlayerScreen({
 
   const buildRequest = (): PlaybackRequest => ({
     guest: guest !== undefined,
+    connectionHint: guest !== undefined ? CONNECTION_HINT_STORAGE : undefined,
     titleId,
     episodeId: episodeId ?? null,
     fileId: inSession ? null : (version ?? null),
@@ -353,7 +371,12 @@ export function PlayerScreen({
           play: () => sessionStart().play,
         })
       : startChoice(start),
-    quality: deviceQuality === null ? loadQualityChoice() : qualityOfSetting(deviceQuality),
+    quality:
+      guest !== undefined
+        ? "auto"
+        : deviceQuality === null
+          ? loadQualityChoice()
+          : qualityOfSetting(deviceQuality),
     session: () => inSessionNow.current,
     preferences: { audioLanguage, subtitleLanguage },
   });
@@ -800,7 +823,10 @@ export function PlayerScreen({
   const keptQuality = useRef<QualityChoice | null>(null);
 
   useEffect(() => {
-    if (loadedQuality === null || loadedQuality === keptQuality.current) return;
+    if (guest !== undefined || loadedQuality === null || loadedQuality === keptQuality.current) {
+      return;
+    }
+
     keptQuality.current = loadedQuality;
     saveQualityChoice(loadedQuality);
 
@@ -809,7 +835,7 @@ export function PlayerScreen({
     if (deviceQuality !== null && deviceQuality !== setting) {
       void platform.core.settings.set({ streamQuality: setting }).catch(() => undefined);
     }
-  }, [loadedQuality, deviceQuality, platform]);
+  }, [guest, loadedQuality, deviceQuality, platform]);
 
   const shownSubtitle = casting === null ? subtitleId : OFF;
 
@@ -1260,9 +1286,22 @@ export function PlayerScreen({
 
   if (castOpenIn !== null && !castMenuOpen) setCastOpenIn(null);
 
+  const startupLoading =
+    (PlaybackPhase.$is("Starting")(phase) || PlaybackPhase.$is("Preparing")(phase)) &&
+    together.stopped === null &&
+    !(session !== null && !together.hosting);
+
+  if (
+    startupQualityOpen &&
+    (PlaybackPhase.$is("Stopped")(phase) || PlaybackPhase.$is("Choosing")(phase))
+  ) {
+    setStartupQualityOpen(false);
+  }
+
   const hold =
     tv !== null ||
     castMenuOpen ||
+    startupQualityOpen ||
     chromecast.connecting ||
     chromecast.starting ||
     !isPlaying ||
@@ -1639,6 +1678,30 @@ export function PlayerScreen({
     />
   );
 
+  const startupQualityButtonLabel =
+    qualityId === "auto"
+      ? "Auto"
+      : (QUALITY_OPTIONS.find((option) => option.id === qualityId)?.label ?? qualityId);
+
+  const preparingQualityLabel =
+    qualityId === "auto"
+      ? stream === null
+        ? "Auto"
+        : `Auto · ${MediaLabels.pictureLabel(stream.video.width, stream.video.height)}`
+      : startupQualityButtonLabel;
+
+  const startupQualityMenu = (trigger: React.ReactElement) => (
+    <QualityMenu
+      trigger={trigger}
+      container={overlayContainer}
+      open={startupQualityOpen}
+      onOpenChange={setStartupQualityOpen}
+      options={qualityMenu}
+      value={qualityId}
+      onSelect={(choice) => controller?.selectQuality(choice)}
+    />
+  );
+
   const scrubProps = {
     describe: scrubbing.describe,
     chapters: scrubbing.chapterStarts,
@@ -1759,7 +1822,12 @@ export function PlayerScreen({
         <PreparingStream
           titleLabel={heading}
           startAtMs={preparing?.startAtMs ?? 0}
-          progress={preparing?.progress ?? 0.1}
+          stage={preparing?.stage ?? "starting"}
+          slowStartup={preparing?.slowStartup ?? false}
+          canStepDown={preparing?.canStepDown ?? false}
+          qualityLabel={preparingQualityLabel}
+          bufferedAhead={progress.bufferedAhead}
+          onStepDown={() => controller?.stepDownStartupQuality()}
         />
       );
     }
@@ -1846,12 +1914,15 @@ export function PlayerScreen({
       <header
         className={cn(
           "on-media absolute inset-x-0 top-0 flex h-35 items-start justify-between bg-linear-to-b from-dark-bg/60 to-transparent px-10 py-8 transition-opacity duration-300",
+          (startupLoading || startupQualityOpen) && "pointer-events-none z-10",
           !controlsVisible &&
             !PlaybackPhase.$is("Choosing")(phase) &&
+            !startupLoading &&
+            !startupQualityOpen &&
             "pointer-events-none opacity-0",
         )}
       >
-        <div className="flex items-center gap-5">
+        <div className="pointer-events-auto flex items-center gap-5">
           <KeyHint
             hotkey={HOTKEYS["player.exit"].defaultHotkey}
             label="Back to details"
@@ -1871,7 +1942,21 @@ export function PlayerScreen({
             <SessionChip paused={sessionPaused} watching={session.members.length} />
           )}
         </div>
-        <div className="flex items-center gap-6">
+        <div className="pointer-events-auto flex items-center gap-6">
+          {startupLoading || startupQualityOpen
+            ? startupQualityMenu(
+                <PlayerButton
+                  aria-label="Quality"
+                  aria-expanded={startupQualityOpen}
+                  active={startupQualityOpen}
+                >
+                  <SlidersHorizontalIcon strokeWidth={1.75} aria-hidden />
+                  <span className="font-sans text-label/label font-semibold">
+                    {startupQualityButtonLabel}
+                  </span>
+                </PlayerButton>,
+              )
+            : null}
           {segmentEditor}
           {showSleepTimer
             ? sleepMenu(
@@ -2121,6 +2206,35 @@ export function PlayerScreen({
     </div>
   ) : null;
 
+  const phoneStartupBar =
+    !desktop && (startupLoading || startupQualityOpen) ? (
+      <div className="on-media pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 pt-[max(var(--spacing-2),env(safe-area-inset-top))] pr-[max(var(--spacing-4),env(safe-area-inset-right))] pl-[max(var(--spacing-4),env(safe-area-inset-left))] font-sans">
+        {startupLoading ? (
+          <GlassButton
+            aria-label="Close player"
+            onClick={backToDetails}
+            className="pointer-events-auto"
+          >
+            <XIcon strokeWidth={2.25} aria-hidden />
+          </GlassButton>
+        ) : (
+          <span aria-hidden />
+        )}
+        {startupQualityMenu(
+          <GlassButton
+            aria-label="Quality"
+            aria-expanded={startupQualityOpen}
+            className="pointer-events-auto px-3"
+          >
+            <SlidersHorizontalIcon strokeWidth={1.75} aria-hidden />
+            <span className="max-w-24 truncate text-label/caption font-semibold">
+              {startupQualityButtonLabel}
+            </span>
+          </GlassButton>,
+        )}
+      </div>
+    ) : null;
+
   return (
     <div
       ref={setFrame}
@@ -2161,6 +2275,7 @@ export function PlayerScreen({
           phoneControls
         )}
         {center}
+        {phoneStartupBar}
         <SubtitleDelayNotice text={subtitleDelay.notice} />
         {fileId === undefined ||
         duration <= 0 ||
