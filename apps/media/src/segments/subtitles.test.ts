@@ -15,7 +15,7 @@ import type { CheckedMediaFile } from "../playback/file-resolver.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import { parseAss, subtitleCandidates } from "./subtitles-cues.ts";
-import { detectSubtitles } from "./subtitles.ts";
+import { detectSubtitles, readSubtitleTracks } from "./subtitles.ts";
 
 const duration = 600_000;
 
@@ -557,10 +557,14 @@ describe.skipIf(!(await ffmpegAvailable()))("local subtitle extraction", () => {
           const mkv = path.join(folder, "offset.mkv");
           const longMs = 1_800_000;
 
-          // Playback position 1770s lies at source timestamp 1830s (> 1800s duration) with a 60s start offset.
+          // With a 60s start offset, playback 1370s sits inside the tail window (protectStart = 1350s)
+          // and playback 1770s lies at source timestamp 1830s (> 1800s duration).
           yield* fs.writeFileString(
             srt,
-            "1\n00:29:30,000 --> 00:29:33,000\nPost-credits dialogue!\n",
+            [
+              "1\n00:22:50,000 --> 00:22:53,000\nEarly tail dialogue!",
+              "2\n00:29:30,000 --> 00:29:33,000\nPost-credits dialogue!",
+            ].join("\n\n") + "\n",
           );
 
           yield* tools.ffmpeg([
@@ -623,6 +627,13 @@ describe.skipIf(!(await ffmpegAvailable()))("local subtitle extraction", () => {
             confidence: 0.95,
             final: true,
           };
+
+          const tracks = yield* readSubtitleTracks(offsetFile, longMs, false);
+
+          assert.deepEqual(
+            tracks[0]?.map((item) => item.startMs),
+            [1_370_000, 1_770_000],
+          );
 
           const result = yield* detectSubtitles(offsetFile, longMs, false, [lateCredits]);
 

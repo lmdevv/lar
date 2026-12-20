@@ -54,14 +54,31 @@ const isVerified = (inventory: Inventory.Inventory, impl: string, variant: strin
 
 const surfaceName = (depth: number): "p010" | "nv12" => (depth > 8 ? "p010" : "nv12");
 
+const qsvHeight = (
+  width: number,
+  height: number | null,
+  source: Pick<VideoStream, "width" | "height">,
+): string | null => {
+  if (height !== null) return String(height);
+
+  if (source.width > 0 && source.height > 0) {
+    return String(Math.max(2, Math.floor((width * source.height) / source.width / 2) * 2));
+  }
+
+  return null;
+};
+
 const gpuScaleFilter = (
   domain: GpuDomain,
   width: number,
   height: number | null,
   depth: number,
+  source: Pick<VideoStream, "width" | "height">,
 ): ReadonlyArray<string> => {
   const h = height === null ? "-2" : String(height);
   const pixel = surfaceFormat(depth);
+  const qsvH = qsvHeight(width, height, source);
+  const qsvSize = qsvH === null ? `w=${String(width)}` : `w=${String(width)}:h=${qsvH}`;
 
   const filters: Readonly<Record<GpuDomain, ReadonlyArray<string>>> = {
     nvenc: [
@@ -74,11 +91,7 @@ const gpuScaleFilter = (
       "hwdownload",
       `format=${pixel}`,
     ],
-    qsv: [
-      `vpp_qsv=w=${String(width)}:h=${h}:format=${surfaceName(depth)}`,
-      "hwdownload",
-      `format=${pixel}`,
-    ],
+    qsv: [`vpp_qsv=${qsvSize}:format=${surfaceName(depth)}`, "hwdownload", `format=${pixel}`],
   };
 
   return filters[domain];
@@ -153,7 +166,7 @@ export const planBackgroundDecode = Effect.fn("BackgroundVideo.plan")(function* 
       domain,
       inputPrefix: [...spec.deviceArgs(node), ...DECODER_INPUT[domain]],
       preScaleFilters: PRE_SCALE[domain],
-      scaleAndDownload: (width, height) => gpuScaleFilter(domain, width, height, outDepth),
+      scaleAndDownload: (width, height) => gpuScaleFilter(domain, width, height, outDepth, video),
     };
   }
 

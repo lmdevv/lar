@@ -140,8 +140,10 @@ const readEmbeddedText = Effect.fnUntraced(function* (
     ({ startMs, endMs }) => {
       const bounded = startMs > 0 || endMs !== undefined;
 
+      // Input `-ss` is relative to the container's start time by default, while `-to` with
+      // `-copyts` compares against the source timeline.
       const seek = [
-        ...(startMs > 0 ? ["-ss", String(file.probe.startSeconds + startMs / 1000)] : []),
+        ...(startMs > 0 ? ["-ss", String(startMs / 1000)] : []),
         ...(bounded ? ["-copyts"] : []),
       ];
 

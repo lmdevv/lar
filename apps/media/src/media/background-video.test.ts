@@ -197,7 +197,7 @@ describe("background video decode planning", () => {
       assert.strictEqual(qsvPlan.domain, "qsv");
       assert.deepStrictEqual(qsvPlan.preScaleFilters, ["hwmap", "format=qsv"]);
       assert.deepStrictEqual(qsvPlan.scaleAndDownload(320, null), [
-        "vpp_qsv=w=320:h=-2:format=nv12",
+        "vpp_qsv=w=320:h=180:format=nv12",
         "hwdownload",
         "format=nv12",
       ]);
