@@ -166,6 +166,8 @@ export const useCast = (
       if (!disconnected) playing.player.stopReceiver();
     };
 
+    const positionMs = castable.positionMs();
+    const playingOnPage = castable.playing();
     setStarting(true);
 
     const start = async (): Promise<void> => {
@@ -187,7 +189,11 @@ export const useCast = (
       );
 
       if (sessionEnd.signal.aborted) {
-        if (Result.isSuccess(result)) end(result.success);
+        if (Result.isSuccess(result)) {
+          result.success.stop(false);
+
+          if (context?.getCurrentSession() === session) result.success.player.stopReceiver();
+        }
 
         return;
       }
@@ -213,6 +219,11 @@ export const useCast = (
       setPlayback(null);
 
       if (current !== null) end(current);
+      else if (stateRef.current !== "CONNECTED" && castable.isHandedOff()) {
+        // Report the held position before switching to the empty element.
+        castable.takeBack(positionMs, playingOnPage, "pending");
+        castable.output.switchTo(castable.player);
+      }
     };
   }, [connected, sdk, context, castable]);
 

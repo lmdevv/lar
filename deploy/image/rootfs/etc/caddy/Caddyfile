@@ -121,7 +121,7 @@
 		reverse_proxy {$LAR_CORE_CONVEX:127.0.0.1:3210}
 	}
 
-	@guest-api path /api/auth/sign-in /api/playback/negotiate /api/playback/seek /api/playback/stop /api/playback/diagnostics /api/client-errors /api/client-config /api/health
+	@guest-api path /api/auth/sign-in /api/playback/negotiate /api/playback/receiver /api/playback/seek /api/playback/stop /api/playback/diagnostics /api/client-errors /api/client-config /api/health
 	handle @guest-api {
 		import guest-media-service
 	}
