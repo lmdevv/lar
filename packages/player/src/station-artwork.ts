@@ -18,6 +18,19 @@ export const stationArtwork = (server: MediaServer) => {
   let running = 0;
   let playing: string | null = null;
 
+  const retire = (id: string, entry: Entry) => {
+    if (waiting.delete(id) || entry.image === null) entries.delete(id);
+
+    if (entry.image == null) return;
+    idle.add(id);
+    const oldest = idle.values().next().value;
+
+    if (idle.size > MAX_IDLE_LOGOS && oldest !== undefined) {
+      idle.delete(oldest);
+      entries.delete(oldest);
+    }
+  };
+
   const next = async () => {
     if (running >= MAX_LOOKUPS) return;
 
@@ -33,7 +46,7 @@ export const stationArtwork = (server: MediaServer) => {
     entry.image = await server.run("radioDirectory.artwork", { stationuuid }).catch(() => null);
     running--;
 
-    if (entry.listeners.size === 0) entries.delete(stationuuid);
+    if (entry.listeners.size === 0) retire(stationuuid, entry);
     else if (entry.image !== null) {
       for (const notify of entry.listeners) notify();
     }
@@ -59,21 +72,10 @@ export const stationArtwork = (server: MediaServer) => {
       void next();
 
       return () => {
-        if (priority === "player") playing = null;
+        if (priority === "player" && playing === id) playing = null;
         entry.listeners.delete(notify);
 
-        if (entry.listeners.size > 0) return;
-
-        if (waiting.delete(id) || entry.image === null) entries.delete(id);
-        else if (entry.image !== undefined) {
-          idle.add(id);
-          const oldest = idle.values().next().value;
-
-          if (idle.size > MAX_IDLE_LOGOS && oldest !== undefined) {
-            idle.delete(oldest);
-            entries.delete(oldest);
-          }
-        }
+        if (entry.listeners.size === 0) retire(id, entry);
       };
     },
   };

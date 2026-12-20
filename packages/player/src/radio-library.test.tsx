@@ -336,12 +336,21 @@ function Row({
 }
 
 const saved = {
-  id: "saved",
+  id: Brand.nominal<SavedStation["id"]>()("saved"),
+  ownerId: Brand.nominal<SavedStation["ownerId"]>()("owner"),
   stationuuid: station.stationuuid,
   name: station.name,
   artUrl: null,
-  preview: false,
-};
+  shared: false,
+  canEdit: true,
+  favorite: false,
+  lastPlayedAt: null,
+} satisfies SavedStation;
+
+const manual = { ...saved, id: "manual", stationuuid: null, preview: false };
+
+const stationIds = (count: number) =>
+  Array.from({ length: count }, (_, i) => "860eb9e6-0124-40bb-b5c5-" + String(i).padStart(12, "0"));
 
 it.each([true, false])(
   "keeps the device logo during a rename with the row visible: %s",
@@ -349,21 +358,14 @@ it.each([true, false])(
     const lookup = vi.fn(async () => Response.json(logo));
     const client = await mount(lookup, visible && <Row id={saved.stationuuid} />);
 
-    const row = {
-      ...saved,
-      id: Brand.nominal<SavedStation["id"]>()(saved.id),
-      ownerId: Brand.nominal<SavedStation["ownerId"]>()("owner"),
-      shared: false,
-      canEdit: true,
-      favorite: false,
-      lastPlayedAt: null,
-    };
-
-    await act(async () => client.player().tune(row));
+    await act(async () => client.player().tune(saved));
+    await act(async () => {
+      await expect.poll(() => client.covers.at(-1)).toBe(logo);
+    });
     expect(client.live()?.station.artUrl).toBe(logo);
     const before = client.covers.length;
     await act(async () => {
-      expect(await client.player().submit(row, "Renamed", "")).toBe(true);
+      expect(await client.player().submit(saved, "Renamed", "")).toBe(true);
     });
     expect(client.live()?.station).toMatchObject({ name: "Renamed", artUrl: logo });
     expect(client.covers.slice(before)).toEqual([logo]);
@@ -377,39 +379,44 @@ function Library({ ids = libraryIds }: { readonly ids?: readonly string[] }) {
   return useBroadcast() ? null : ids.map((id) => <Row key={id} id={id} />);
 }
 
-it("shows the logo on the first render after returning to the station list", async () => {
-  const lookup = vi.fn(async () => Response.json(logo));
+it.each(["before", "after"])(
+  "reuses a logo that finishes loading %s leaving Radio",
+  async (when) => {
+    const pending = Promise.withResolvers<Response>();
+    const lookup = vi.fn(() => pending.promise);
+    const client = await mount(lookup, <Library />);
+    const finish = () => act(async () => pending.resolve(Response.json(logo)));
 
-  const client = await mount(lookup, <Library />);
-  expect(client.rows()).toBe(logo);
-  await act(async () => client.player().tune({ ...saved, id: "manual", stationuuid: null }));
-  expect(client.rows()).toBeNull();
-  act(() => client.controller.returnToQueue());
-  expect(client.rows()).toBe(logo);
-  expect(lookup).toHaveBeenCalledTimes(1);
-});
+    if (when === "before") await finish();
+    expect(client.rows()).toBe(when === "before" ? logo : "placeholder");
+    await act(async () => client.player().tune(manual));
+    expect(client.rows()).toBeNull();
+
+    if (when === "after") await finish();
+    act(() => client.controller.returnToQueue());
+    expect(client.rows()).toBe(logo);
+    expect(lookup).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("retries a failed logo lookup after leaving and reopening the station list", async () => {
   const lookup = vi.fn(async () => Response.json(logo));
   lookup.mockResolvedValueOnce(new Response(null, { status: 503 }));
   const client = await mount(lookup, <Library />);
   expect(client.rows()).toBe("placeholder");
-  await act(async () => client.player().tune({ ...saved, id: "manual", stationuuid: null }));
+  await act(async () => client.player().tune(manual));
   await act(async () => client.controller.returnToQueue());
   expect(client.rows()).toBe(logo);
   expect(lookup).toHaveBeenCalledTimes(2);
 });
 
 it("evicts only the oldest idle logo when the station list exceeds the session cache", async () => {
-  const ids = Array.from(
-    { length: 129 },
-    (_, index) => "860eb9e6-0124-40bb-b5c5-" + String(index).padStart(12, "0"),
-  );
+  const ids = stationIds(129);
 
   const lookup = vi.fn(async (_request: Request) => Response.json(logo));
   const client = await mount(lookup, <Library ids={ids} />);
   expect(client.rows()).toEqual(ids.map(() => logo));
-  await act(async () => client.player().tune({ ...saved, id: "manual", stationuuid: null }));
+  await act(async () => client.player().tune(manual));
   lookup.mockClear();
   await act(async () => client.controller.returnToQueue());
   expect(client.rows()).toEqual(ids.map(() => logo));
@@ -418,14 +425,10 @@ it("evicts only the oldest idle logo when the station list exceeds the session c
 });
 
 it("shares an existing station’s logo across rows and playback without looking up manual or custom covers", async () => {
-  const requests: string[] = [];
+  const lookup = vi.fn(async (_request: Request) => Response.json(logo));
 
   const client = await mount(
-    async (request) => {
-      requests.push(await request.text());
-
-      return Response.json(logo);
-    },
+    lookup,
     <>
       <Row id={null} />
       <Row id="860eb9e6-0124-40bb-b5c5-8a56c0098f00" custom={logo} />
@@ -438,7 +441,8 @@ it("shares an existing station’s logo across rows and playback without looking
   await act(async () => client.player().tune(saved));
   expect(client.live()?.station.artUrl).toBe(logo);
   expect(client.covers).toEqual([logo]);
-  expect(requests).toEqual([JSON.stringify({ stationuuid: station.stationuuid })]);
+  expect(lookup).toHaveBeenCalledTimes(1);
+  expect(await lookup.mock.calls[0]?.[0].json()).toEqual({ stationuuid: station.stationuuid });
 });
 
 it("ignores a late logo when a different station is playing", async () => {
@@ -446,7 +450,7 @@ it("ignores a late logo when a different station is playing", async () => {
   const client = await mount(() => pending.promise);
 
   await act(async () => client.player().tune(saved));
-  await act(async () => client.player().tune({ ...saved, id: "manual", stationuuid: null }));
+  await act(async () => client.player().tune(manual));
   await act(async () => {
     pending.resolve(Response.json(logo));
   });
@@ -471,10 +475,7 @@ it.each([null, "https://station.example/private", "unavailable"])(
 );
 
 it("prioritizes live artwork when a page of stations is waiting", async () => {
-  const ids = Array.from(
-    { length: 6 },
-    (_, index) => "860eb9e6-0124-40bb-b5c5-8a56c0098f0" + String(index),
-  );
+  const ids = stationIds(6);
 
   const pending = Promise.withResolvers<void>();
   const lookups: string[] = [];

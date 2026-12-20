@@ -1,12 +1,10 @@
-import { createServer } from "node:http";
-
 import { NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Predicate } from "effect";
+import { Effect, FileSystem, Layer } from "effect";
 
 import * as MediaTools from "../../media/media-tools.ts";
 import { testConfigLayer } from "../../testing/test-config.ts";
-import { localUpstream } from "../radio/testing.ts";
+import { localUpstream, serveStation } from "../radio/testing.ts";
 import { decodeRgba } from "../testing/cover-images.ts";
 import { ffmpeg, LAR_TEST_TIMEOUT } from "../testing/music-songs.ts";
 import { make } from "./artwork.ts";
@@ -21,7 +19,7 @@ const fixture = Effect.gen(function* () {
   const requests: Array<string> = [];
   const images = new Map<string, Uint8Array>();
 
-  const server = createServer((request, response) => {
+  const base = yield* serveStation((request, response) => {
     const path = request.url ?? "";
     requests.push(path);
 
@@ -43,22 +41,7 @@ const fixture = Effect.gen(function* () {
     return response.writeHead(200, { "content-type": "application/octet-stream" }).end(bytes);
   });
 
-  yield* Effect.acquireRelease(
-    Effect.callback<void>((resume) => {
-      server.listen(0, "127.0.0.1", () => resume(Effect.void));
-    }),
-    () =>
-      Effect.sync(() => {
-        server.closeAllConnections();
-        server.close();
-      }),
-  );
-  const address = server.address();
-
-  if (address === null || Predicate.isString(address))
-    return yield* Effect.die("Logo fixture failed to bind");
-
-  return { base: "http://station.test:" + String(address.port), requests, images };
+  return { base, requests, images };
 });
 
 const logoImage = Effect.fnUntraced(function* (extension: string) {

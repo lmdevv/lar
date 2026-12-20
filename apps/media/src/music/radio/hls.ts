@@ -227,7 +227,7 @@ const makeStation: Effect.Effect<Station, never, Source.Service> = Effect.gen(fu
     response: Source.Source,
     level: "root" | "variant",
   ) {
-    const lines = parse(yield* readBounded(response, MANIFEST_BYTES), response.url, level);
+    const lines = parse(yield* readBounded(response.body, MANIFEST_BYTES), response.url, level);
 
     if (lines instanceof RadioError) return yield* lines;
 
@@ -278,7 +278,7 @@ const makeStation: Effect.Effect<Station, never, Source.Service> = Effect.gen(fu
     if (target.kind === "manifest")
       return { kind: "manifest" as const, lines: yield* manifest(response, "variant") };
 
-    const bytes = yield* readBounded(response, SEGMENT_BYTES);
+    const bytes = yield* readBounded(response.body, SEGMENT_BYTES);
 
     const content = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 

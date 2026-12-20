@@ -93,14 +93,7 @@ test("previewing and saving a station preserves the paused song and queue", asyn
     await expect(preview).toBeVisible();
     const player = page.getByRole("region", { name: "Player" });
     const image = 'img[src^="data:image/"]';
-    await expect(preview.locator(image)).toHaveJSProperty("complete", true);
-    await expect
-      .poll(() =>
-        preview
-          .locator(image)
-          .evaluate((img) => img instanceof HTMLImageElement && img.naturalWidth > 0),
-      )
-      .toBe(true);
+    await preview.locator(image).evaluate((img: HTMLImageElement) => img.decode());
     const seek = player.getByRole("slider", { name: "Seek" });
     const position = Number(await seek.inputValue());
     expect(position).toBeGreaterThan(1500);

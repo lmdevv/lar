@@ -1,7 +1,5 @@
-import { createServer } from "node:http";
-
 import { assert, describe, it as test, layer } from "@effect/vitest";
-import { Effect, Fiber, Predicate, Redacted, Stream, Tracer } from "effect";
+import { Effect, Fiber, Redacted, Stream, Tracer } from "effect";
 import { TestClock } from "effect/testing";
 
 import * as Feeds from "./feeds.ts";
@@ -10,7 +8,7 @@ import { readBounded } from "./playlists.ts";
 
 import { publicTarget } from "./public-target.ts";
 import { Service } from "./source.ts";
-import { localUpstream } from "./testing.ts";
+import { localUpstream, serveStation } from "./testing.ts";
 import { layer as production } from "./upstream.ts";
 
 const resolveAlias = async () => [{ address: "8.8.8.8", family: 4 }];
@@ -20,7 +18,7 @@ const liveM3u8 = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n";
 const fixture = Effect.gen(function* () {
   const requests: Array<string> = [];
 
-  const server = createServer((request, response) => {
+  const base = yield* serveStation((request, response) => {
     const path = request.url ?? "";
     requests.push(path);
 
@@ -119,22 +117,7 @@ const fixture = Effect.gen(function* () {
     }
   });
 
-  yield* Effect.acquireRelease(
-    Effect.callback<void>((resume) => {
-      server.listen(0, "127.0.0.1", () => resume(Effect.void));
-    }),
-    () =>
-      Effect.sync(() => {
-        server.closeAllConnections();
-        server.close();
-      }),
-  );
-  const address = server.address();
-
-  if (address === null || Predicate.isString(address))
-    return yield* Effect.die("Radio fixture failed to bind");
-
-  return { base: "http://station.test:" + String(address.port), requests };
+  return { base, requests };
 });
 
 describe("radio upstream", () => {
@@ -276,10 +259,7 @@ describe("radio upstream", () => {
     Effect.gen(function* () {
       const body = Stream.make(Buffer.from("#EXTM3U")).pipe(Stream.concat(Stream.never));
 
-      const request = yield* readBounded(
-        { url: "https://station.test", metaint: null, contentType: "audio/mpegurl", body },
-        1024,
-      ).pipe(Effect.flip, Effect.forkChild);
+      const request = yield* readBounded(body, 1024).pipe(Effect.flip, Effect.forkChild);
 
       yield* TestClock.adjust("15 seconds");
       assert.strictEqual((yield* Fiber.join(request)).reason, "timeout");

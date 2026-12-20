@@ -1,7 +1,7 @@
 import { Cache, Effect, Exit, FileSystem, Semaphore } from "effect";
 
 import * as MediaTools from "../../media/media-tools.ts";
-import { runPiped } from "../music-tools.ts";
+import { streamPiped } from "../music-tools.ts";
 import { readBounded } from "../radio/playlists.ts";
 import * as RadioSource from "../radio/source.ts";
 
@@ -65,23 +65,13 @@ export const make = Effect.gen(function* () {
   const load = Effect.fnUntraced(
     function* (url: string) {
       const source = yield* upstream.open(url, "artwork");
-      const bytes = yield* readBounded(source, MAX_INPUT);
+      const bytes = yield* readBounded(source.body, MAX_INPUT);
       const file = yield* fs.makeTempFileScoped();
       yield* fs.writeFile(file, bytes);
-      const image = Buffer.alloc(MAX_JPEG);
-      let size = 0;
 
-      yield* runPiped(tools, thumbnail(file), (chunk) => {
-        if (size + chunk.length > MAX_JPEG)
-          return Effect.fail(new RadioSource.RadioError({ reason: "unsupported" }));
+      const image = yield* readBounded(streamPiped(tools, thumbnail(file)), MAX_JPEG);
 
-        image.set(chunk, size);
-        size += chunk.length;
-
-        return Effect.void;
-      });
-
-      return size === 0 ? null : PREFIX + image.toString("base64", 0, size);
+      return image.length === 0 ? null : PREFIX + Buffer.from(image).toString("base64");
     },
     Effect.scoped,
     Effect.timeout("8 seconds"),
@@ -94,5 +84,5 @@ export const make = Effect.gen(function* () {
     timeToLive: (exit) => (Exit.isFailure(exit) ? 0 : exit.value === null ? "5 minutes" : "1 day"),
   });
 
-  return (url: string) => Cache.get(images, url);
+  return (url: string | null) => (url === null ? Effect.succeed(null) : Cache.get(images, url));
 });

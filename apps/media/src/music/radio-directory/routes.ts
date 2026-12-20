@@ -23,11 +23,7 @@ export const layer = (coreUrl: string, canCreate = canCreateRadioStation) =>
       yield* commandRoute("radioDirectory.artwork", ({ stationuuid }) =>
         directory
           .resolve(stationuuid)
-          .pipe(
-            Effect.flatMap(({ faviconUrl }) =>
-              faviconUrl === null ? Effect.succeed(null) : artwork(faviconUrl),
-            ),
-          ),
+          .pipe(Effect.flatMap(({ faviconUrl }) => artwork(faviconUrl))),
       );
       yield* commandRoute("radioDirectory.search", (args) =>
         directory.search(args).pipe(Effect.map((stations) => stations.map(publicEntry))),
