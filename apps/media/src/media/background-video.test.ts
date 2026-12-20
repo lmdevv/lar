@@ -210,4 +210,52 @@ describe("background video decode planning", () => {
       ]);
     }),
   );
+
+  it.effect("preserves HDR and full-range source colour in QSV background scaling", () =>
+    Effect.gen(function* () {
+      const qsv = inventoryWith("qsv", "/dev/dri/renderD128", [
+        ["decode.qsv", "hevc/yuv420p10le"],
+        ["scale.qsv", "10>10"],
+        ["move.qsv>cpu", "p010le"],
+        ["decode.qsv", "h264/yuv420p"],
+        ["scale.qsv", "8>8"],
+        ["move.qsv>cpu", "nv12"],
+      ]);
+
+      const hdr10 = video({
+        codec: "hevc",
+        pixelFormat: "yuv420p10le",
+        bitDepth: 10,
+        dynamicRange: "hdr10",
+        colour: {
+          matrix: "bt2020nc",
+          primaries: "bt2020",
+          transfer: "smpte2084",
+          range: "limited",
+        },
+      });
+
+      const fullRangeSdr = video({
+        codec: "h264",
+        pixelFormat: "yuv420p",
+        bitDepth: 8,
+        colour: { matrix: "bt709", primaries: "bt709", transfer: "bt709", range: "full" },
+      });
+
+      const hdrPlan = yield* planWith(hdr10, { hdr: true }, qsv);
+      const fullPlan = yield* planWith(fullRangeSdr, { hdr: false }, qsv);
+
+      assert.deepStrictEqual(hdrPlan.scaleAndDownload(320, null), [
+        "vpp_qsv=w=320:h=180:format=p010:out_color_matrix=bt2020nc:out_color_primaries=bt2020:out_color_transfer=smpte2084",
+        "hwdownload",
+        "format=p010le",
+      ]);
+
+      assert.deepStrictEqual(fullPlan.scaleAndDownload(320, null), [
+        "vpp_qsv=w=320:h=180:format=nv12:out_range=full",
+        "hwdownload",
+        "format=nv12",
+      ]);
+    }),
+  );
 });

@@ -68,17 +68,51 @@ const qsvHeight = (
   return null;
 };
 
+/**
+ * Preserves the source stream's colour space and range through `vpp_qsv`: on FFmpeg 7.1, resizing
+ * converts samples to limited-range BT.709 by default while leaving the original frame tags intact.
+ */
+const qsvColourOptions = (
+  source: Pick<VideoStream, "colour" | "pixelFormat">,
+): ReadonlyArray<string> => {
+  const { colour } = source;
+  const full = colour?.range === "full" || (source.pixelFormat ?? "").startsWith("yuvj");
+
+  const stated: ReadonlyArray<readonly [string, string | undefined]> = [
+    ["out_color_matrix", colour?.matrix],
+    ["out_color_primaries", colour?.primaries],
+    ["out_color_transfer", colour?.transfer],
+  ];
+
+  const converted = stated.some(([, value]) => value !== undefined && value !== "bt709");
+
+  if (!converted && !full) return [];
+
+  return [
+    ...stated.flatMap(([option, value]) =>
+      value === undefined || !converted ? [] : [`${option}=${value}`],
+    ),
+    ...(full ? ["out_range=full"] : []),
+  ];
+};
+
 const gpuScaleFilter = (
   domain: GpuDomain,
   width: number,
   height: number | null,
   depth: number,
-  source: Pick<VideoStream, "width" | "height">,
+  source: Pick<VideoStream, "width" | "height" | "colour" | "pixelFormat">,
 ): ReadonlyArray<string> => {
   const h = height === null ? "-2" : String(height);
   const pixel = surfaceFormat(depth);
   const qsvH = qsvHeight(width, height, source);
-  const qsvSize = qsvH === null ? `w=${String(width)}` : `w=${String(width)}:h=${qsvH}`;
+
+  const qsvArgs = [
+    `w=${String(width)}`,
+    ...(qsvH === null ? [] : [`h=${qsvH}`]),
+    `format=${surfaceName(depth)}`,
+    ...qsvColourOptions(source),
+  ].join(":");
 
   const filters: Readonly<Record<GpuDomain, ReadonlyArray<string>>> = {
     nvenc: [
@@ -91,7 +125,7 @@ const gpuScaleFilter = (
       "hwdownload",
       `format=${pixel}`,
     ],
-    qsv: [`vpp_qsv=${qsvSize}:format=${surfaceName(depth)}`, "hwdownload", `format=${pixel}`],
+    qsv: [`vpp_qsv=${qsvArgs}`, "hwdownload", `format=${pixel}`],
   };
 
   return filters[domain];
