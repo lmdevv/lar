@@ -1,5 +1,5 @@
 import type { SavedStation, useRadioLibrary } from "@lar-media/player/radio";
-import { useBroadcast } from "@lar-media/player/radio";
+import { useBroadcast, useStationArtwork } from "@lar-media/player/radio";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import {
   EllipsisIcon,
@@ -11,7 +11,7 @@ import {
   Trash2Icon,
   UsersIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { PlayingBars } from "@/components/library/artwork";
 import { Button, buttonClassName } from "@/components/ui/button";
@@ -30,7 +30,7 @@ import type { StationAction } from "./station-dialog";
 /** Search and the Radio page share the same paginated collection. */
 export const stationsPage = (paginationOpts: PageOpts) => ({ paginationOpts });
 
-/** A custom station image or a local placeholder that never contacts the broadcaster. */
+/** An embedded station image or a local placeholder that never contacts the broadcaster. */
 export function StationArt({
   name,
   artUrl,
@@ -42,6 +42,8 @@ export function StationArt({
   readonly covers?: boolean;
   readonly children?: ReactNode;
 }) {
+  const [failed, setFailed] = useState<string | null>(null);
+
   return (
     <span
       className={cn(
@@ -50,10 +52,16 @@ export function StationArt({
       )}
       style={{ backgroundImage: placeholderGradient(name) }}
     >
-      <RadioIcon aria-hidden className="size-1/2 text-white drop-shadow-sm" />
-      {artUrl !== null ? (
-        <img src={artUrl} alt="" className="absolute inset-0 size-full object-cover" />
-      ) : null}
+      {artUrl === null || artUrl === failed ? (
+        <RadioIcon aria-hidden className="size-1/2 text-white drop-shadow-sm" />
+      ) : (
+        <img
+          src={artUrl}
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+          onError={() => setFailed(artUrl)}
+        />
+      )}
       {children}
     </span>
   );
@@ -62,6 +70,7 @@ export function StationArt({
 /** The whole label and artwork play a station. The menu and favorite are independent controls. */
 export function StationRow({
   name,
+  stationuuid,
   artUrl = null,
   detail,
   active,
@@ -70,6 +79,7 @@ export function StationRow({
   covers = false,
 }: {
   readonly name: string;
+  readonly stationuuid: SavedStation["stationuuid"];
   readonly artUrl?: string | null;
   readonly detail: ReactNode;
   readonly active: boolean;
@@ -81,6 +91,7 @@ export function StationRow({
   readonly children: ReactNode;
   readonly covers?: boolean;
 }) {
+  const cover = useStationArtwork(stationuuid, artUrl);
   const Icon = active ? PauseIcon : PlayIcon;
 
   return (
@@ -100,7 +111,7 @@ export function StationRow({
           covers ? "flex-col gap-2.5" : "items-center gap-3.5",
         )}
       >
-        <StationArt name={name} artUrl={artUrl} covers={covers}>
+        <StationArt name={name} artUrl={cover} covers={covers}>
           <span className="absolute inset-0 grid place-items-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
             <Icon aria-hidden fill="currentColor" className="size-5 text-white" />
           </span>
@@ -149,6 +160,7 @@ export function SavedStations({
           <StationRow
             key={station.id}
             name={station.name}
+            stationuuid={station.stationuuid}
             artUrl={station.artUrl}
             covers={covers}
             detail={

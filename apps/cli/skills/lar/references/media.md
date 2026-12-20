@@ -119,6 +119,18 @@ Search the metadata provider for matches for a title.
 - Arguments: `{ titleId: string; query: string; year?: number }`
 - Result: `Array<{ provider: "tmdb"; providerId: string; kind: "movie" | "show"; name: string; year: number | null; overview: string | null; posterUrl: string | null }>`
 
+## `media.radioDirectory.artwork`
+
+Get a Radio Browser station logo as an embedded image or null if unavailable.
+
+- CLI: `lar call media.radioDirectory.artwork`
+- Kind: action
+- Does: reads
+- Scope: music:read
+- Agent tool: only at the household's address
+- Arguments: `{ stationuuid: string }`
+- Result: `string | null`
+
 ## `media.radioDirectory.facets`
 
 Count stations by country, language, genre, tag, codec, or bitrate in kbps.

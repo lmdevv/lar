@@ -3,10 +3,10 @@ import { mediaCommands } from "@lar-media/contracts/media-commands";
 import type { DirectoryStation } from "@lar-media/contracts/models/radio-directory";
 import { canCreateRadioStation } from "@lar-media/tools/commands";
 import { Effect, Layer, type Redacted, Schema } from "effect";
-import type { HttpRouter } from "effect/http";
 
 import * as CoreCallers from "../../core/core-callers.ts";
 import { commandRoute } from "../../http/command-routes.ts";
+import * as Artwork from "./artwork.ts";
 import * as Directory from "./provider.ts";
 
 const decodeCreated = Schema.decodeUnknownEffect(mediaCommands["radioDirectory.save"].result);
@@ -14,14 +14,21 @@ const decodeCreated = Schema.decodeUnknownEffect(mediaCommands["radioDirectory.s
 const publicEntry = ({ streamUrl: _streamUrl, ...entry }: DirectoryStation) => entry;
 
 /** Search and resolve return metadata. Preview and save create stations as the signed-in listener. */
-export const layer = (
-  coreUrl: string,
-  canCreate = canCreateRadioStation,
-): Layer.Layer<never, never, HttpRouter.HttpRouter | CoreCallers.Service | Directory.Service> =>
+export const layer = (coreUrl: string, canCreate = canCreateRadioStation) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const directory = yield* Directory.Service;
+      const artwork = yield* Artwork.make;
 
+      yield* commandRoute("radioDirectory.artwork", ({ stationuuid }) =>
+        directory
+          .resolve(stationuuid)
+          .pipe(
+            Effect.flatMap(({ faviconUrl }) =>
+              faviconUrl === null ? Effect.succeed(null) : artwork(faviconUrl),
+            ),
+          ),
+      );
       yield* commandRoute("radioDirectory.search", (args) =>
         directory.search(args).pipe(Effect.map((stations) => stations.map(publicEntry))),
       );

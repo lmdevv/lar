@@ -1,3 +1,4 @@
+import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { NotFound } from "@lar-media/contracts/errors";
 import * as FakeConvex from "@lar-media/sdk/testing/fake-convex";
@@ -5,6 +6,9 @@ import { Effect, Layer, type Schema } from "effect";
 import { HttpRouter } from "effect/http";
 
 import * as CoreCallers from "../../core/core-callers.ts";
+import * as MediaTools from "../../media/media-tools.ts";
+import { testConfigLayer } from "../../testing/test-config.ts";
+import { localUpstream } from "../radio/testing.ts";
 import * as Directory from "./provider.ts";
 import * as Routes from "./routes.ts";
 
@@ -56,7 +60,13 @@ const start = Effect.fnUntraced(function* (scopes: ReadonlyArray<string>, canCre
   );
 
   const routes = Routes.layer(core.url, canCreate).pipe(
-    Layer.provide([CoreCallers.layer(core.url), directory]),
+    Layer.provide([
+      CoreCallers.layer(core.url),
+      directory,
+      localUpstream,
+      NodeServices.layer,
+      MediaTools.layer.pipe(Layer.provide(testConfigLayer({}))),
+    ]),
   );
 
   const app = HttpRouter.toWebHandler(routes, { disableLogger: true });
@@ -102,6 +112,24 @@ describe("radio directory commands", () => {
       );
       assert.strictEqual((yield* post("search", { limit: 101 })).status, 400);
       assert.strictEqual((yield* post("facets", { facet: "url" })).status, 400);
+    }),
+  );
+
+  it.effect("serves artwork only for known station IDs and authorized music readers", () =>
+    Effect.gen(function* () {
+      const { post } = yield* start(["music:read"], false);
+      assert.deepStrictEqual(yield* post("artwork", { stationuuid, url: "https://ignored.test" }), {
+        status: 200,
+        body: null,
+      });
+      assert.strictEqual((yield* post("artwork", { stationuuid }, "")).status, 401);
+      assert.strictEqual((yield* post("artwork", { stationuuid: "http://localhost" })).status, 400);
+      assert.strictEqual(
+        (yield* post("artwork", { stationuuid: "ffc0d701-f43b-4232-8be6-f7ff72add8ee" })).status,
+        404,
+      );
+      const viewer = yield* start(["movies:read"], false);
+      assert.strictEqual((yield* viewer.post("artwork", { stationuuid })).status, 403);
     }),
   );
 
