@@ -17,9 +17,17 @@ import { Data } from "effect";
 
 import type { MediaProbe } from "../media/media-probe.ts";
 import { audioBitrate, PEAK_SHARE } from "./hls-variant.ts";
-import { PlaybackPlan, VideoPlan } from "./playback-decision.ts";
-import { tableBitrate } from "./video-pipeline.ts";
+import {
+  effectiveBitrate,
+  PlaybackPlan,
+  RUNG_HEIGHTS,
+  RUNG_SHARE,
+  rungHeightFor,
+  VideoPlan,
+} from "./playback-decision.ts";
 import type { OutputCodec } from "./video-ops.ts";
+
+export { effectiveBitrate, RUNG_HEIGHTS, RUNG_SHARE, rungHeightFor };
 
 /** How much of a stalled stream's demand the session's limit keeps. */
 export const STALL_SHARE = 0.6;
@@ -35,19 +43,6 @@ export const ESTIMATE_BYTES = 1_000_000;
  * segment's files and scheduling take milliseconds.
  */
 export const ENCODER_WAIT_MS = 1000;
-
-/** The shortest picture an answer on Auto asks for, in lines. */
-const LOWEST_HEIGHT = 480;
-
-/** The picture heights an answer on Auto steps down through, tallest first. */
-export const RUNG_HEIGHTS: ReadonlyArray<number> = [2160, 1440, 1080, 720, LOWEST_HEIGHT];
-
-/**
- * The least share of a rung's table bitrate (`tableBitrate`) an encode of that height may run at:
- * a rung fits a bitrate of at least this much of its table rate, and the encoder then runs it at
- * that bitrate.
- */
-export const RUNG_SHARE = 0.75;
 
 /**
  * The least video bitrate an answer on Auto asks for: a connection slower than the lowest rung at
@@ -79,9 +74,7 @@ export const demandOf = (
     );
   }
 
-  const average =
-    probe.bitRate ??
-    (probe.durationSeconds > 0 ? (sizeBytes * 8) / probe.durationSeconds : undefined);
+  const average = effectiveBitrate(probe, sizeBytes);
 
   return average === undefined ? undefined : bitsPerSecond(average * PEAK_SHARE);
 };
@@ -382,12 +375,7 @@ export const qualityWithin = (limit: BitsPerSecond, encoding: Encoding): Playbac
     Math.ceil((limit - encoding.audioBitrate) / PEAK_SHARE) - 1,
   );
 
-  const maxHeight =
-    RUNG_HEIGHTS.find(
-      (height) => tableBitrate(height, encoding.codec) * RUNG_SHARE <= maxBitrate,
-    ) ?? LOWEST_HEIGHT;
-
-  return { maxHeight, maxBitrate };
+  return { maxHeight: rungHeightFor(maxBitrate, encoding.codec), maxBitrate };
 };
 
 /** The tighter of two qualities, field by field; `viewer`, a cap the viewer chose, may be none. */

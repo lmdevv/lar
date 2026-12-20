@@ -23,6 +23,7 @@ import {
   type Instead,
   planVideo,
   sourceOf,
+  tableBitrate,
   type VideoIntent,
   type VideoOutput,
   type VideoPipeline,
@@ -120,7 +121,40 @@ export interface DecisionOptions extends EncodeRequest {
    * encode, such as while the file's keyframes are still being indexed. Direct play is unaffected.
    */
   readonly copyVideo?: boolean;
+  /** The source file's size on disk, used to derive average bitrate when the probe has none. */
+  readonly sizeBytes?: number | undefined;
 }
+
+/** The shortest picture a bitrate-capped encode drops to, in lines. */
+const LOWEST_HEIGHT = 480;
+
+/** The picture heights an encode steps down through, tallest first. */
+export const RUNG_HEIGHTS: ReadonlyArray<number> = [2160, 1440, 1080, 720, LOWEST_HEIGHT];
+
+/**
+ * The least share of a rung's table bitrate (`tableBitrate`) an encode of that height may run at:
+ * a rung fits a bitrate of at least this much of its table rate, and the encoder then runs it at
+ * that bitrate.
+ */
+export const RUNG_SHARE = 0.75;
+
+/**
+ * The file's average bitrate in bits per second: what its probe read, else its `sizeBytes` over
+ * its duration; none when neither gives a positive duration.
+ */
+export const effectiveBitrate = (probe: MediaProbe, sizeBytes?: number): number | undefined =>
+  probe.bitRate ??
+  (sizeBytes !== undefined && probe.durationSeconds > 0
+    ? (sizeBytes * 8) / probe.durationSeconds
+    : undefined);
+
+/**
+ * The tallest of `RUNG_HEIGHTS` whose encode `tableBitrate` gives no more than `maxBitrate` over
+ * `RUNG_SHARE` for `codec`, else the lowest rung (`480`).
+ */
+export const rungHeightFor = (maxBitrate: number, codec: OutputCodec): number =>
+  RUNG_HEIGHTS.find((height) => tableBitrate(height, codec) * RUNG_SHARE <= maxBitrate) ??
+  LOWEST_HEIGHT;
 
 const HLS_VIDEO_CODECS: ReadonlySet<string> = new Set(["h264", "hevc", "av1", "vp9"]);
 
@@ -257,12 +291,22 @@ export const selectAudio = (
   return probe.audio.find((track) => track.default) ?? probe.audio[0];
 };
 
-const exceeds = (probe: MediaProbe, video: VideoStream, quality: PlaybackQuality | undefined) =>
-  quality !== undefined &&
-  ((quality.maxHeight !== undefined && video.height > quality.maxHeight) ||
-    (quality.maxBitrate !== undefined &&
-      probe.bitRate !== undefined &&
-      probe.bitRate > quality.maxBitrate));
+const exceeds = (
+  probe: MediaProbe,
+  video: VideoStream,
+  quality: PlaybackQuality | undefined,
+  sizeBytes: number | undefined,
+): boolean => {
+  if (quality === undefined) return false;
+
+  if (quality.maxHeight !== undefined && video.height > quality.maxHeight) return true;
+
+  if (quality.maxBitrate === undefined) return false;
+
+  const bitrate = effectiveBitrate(probe, sizeBytes);
+
+  return bitrate !== undefined && bitrate > quality.maxBitrate;
+};
 
 /**
  * Whether `request` names a subtitle this file can have drawn in: one of its image tracks, or a
@@ -319,7 +363,9 @@ export const decideWithin = (
 
   const defaultAudio = probe.audio.find((track) => track.default) ?? probe.audio[0];
 
-  const mustEncode = burnSubtitle !== undefined || exceeds(probe, video, options.quality);
+  const mustEncode =
+    burnSubtitle !== undefined || exceeds(probe, video, options.quality, options.sizeBytes);
+
   // A direct play serves the original bytes, a copy remuxes them: the shared check decides each.
   const directOk = decodesVideo(client, video, "stored") && !mustEncode;
   const copyOk = decodesVideo(client, video, "copied") && !mustEncode;
@@ -423,15 +469,22 @@ export const encodeIntent = (
   request: EncodeRequest,
 ): VideoIntent | undefined => {
   const targets = outputTargets(client, keepableRange(video));
+  const [first] = targets;
 
-  if (targets.length === 0) return undefined;
+  if (first === undefined) return undefined;
+
+  const qualityHeight =
+    request.quality?.maxHeight ??
+    (request.quality?.maxBitrate === undefined
+      ? Number.POSITIVE_INFINITY
+      : rungHeightFor(request.quality.maxBitrate, first.codec));
 
   return {
     targets,
     frameRate: video.frameRate,
     bounds: {
       width: client.maxWidth,
-      height: Math.min(client.maxHeight, request.quality?.maxHeight ?? Number.POSITIVE_INFINITY),
+      height: Math.min(client.maxHeight, qualityHeight),
     },
     cpuEncodeBounds: SOFTWARE_MAX,
     maxBitrate: request.quality?.maxBitrate,
