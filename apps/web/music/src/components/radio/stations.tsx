@@ -35,11 +35,13 @@ export function StationArt({
   name,
   artUrl,
   covers = false,
+  className,
   children,
 }: {
   readonly name: string;
   readonly artUrl: string | null;
   readonly covers?: boolean;
+  readonly className?: string;
   readonly children?: ReactNode;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
@@ -49,6 +51,7 @@ export function StationArt({
       className={cn(
         "relative grid shrink-0 place-items-center overflow-hidden rounded-md",
         covers ? "aspect-square w-full" : "size-12",
+        className,
       )}
       style={{ backgroundImage: placeholderGradient(name) }}
     >

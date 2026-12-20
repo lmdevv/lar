@@ -51,6 +51,12 @@ const stationAction = async (
   await page.getByRole("menuitem", { name: action }).click();
 };
 
+const pauseCount = (page: Page): Promise<number> =>
+  page.evaluate(() => window.musicTestPauseCount ?? 0);
+
+const fullscreenActive = (page: Page): Promise<boolean> =>
+  page.evaluate(() => document.fullscreenElement !== null);
+
 const playingStation = (page: Page) =>
   page.evaluate(() => {
     for (const audio of window.musicTestMedia ?? []) {
@@ -448,4 +454,140 @@ test("a delayed preview cannot replace a song selected from another page", async
   await expect(player).toContainText(SECOND_SONG);
   await expect(player.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   expect(await playingStation(page)).toBeNull();
+});
+
+test("desktop radio fullscreen opens, handles controls without interrupting playback, and returns to the restored queue", async ({
+  page,
+}) => {
+  if (stack === null) return;
+  const person = await createPerson(stack, "radio-fullscreen", "member");
+  const platform = await signInClient(stack, person);
+
+  try {
+    await watchMedia(page);
+    await signIn(page, person);
+    await page.goto("/music/albums");
+    await page.getByRole("link", { name: album }).first().click();
+    await page
+      .getByRole("main")
+      .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
+      .dblclick();
+    await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(2);
+    const queue = await platform.music.queue.get({});
+    const player = page.getByRole("region", { name: "Player" });
+    const seek = player.getByRole("slider", { name: "Seek" });
+
+    await openRadio(page);
+    await page.getByRole("link", { name: "Find stations" }).click();
+    await page.getByRole("button", { name: "Ambient" }).click();
+    const preview = page.getByRole("button", { name: "Preview Aurora FM" });
+    await expect(preview).toBeVisible();
+    const position = Number(await seek.inputValue());
+    expect(position).toBeGreaterThan(1500);
+    await preview.click();
+    await expect.poll(() => playingStation(page), { timeout: 30_000 }).toMatch(/\/stream$/u);
+    await expect(player).toContainText("Night Lights", { timeout: 30_000 });
+    await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0.5);
+
+    const beforeOpenPauses = await pauseCount(page);
+    const beforeOpenSeconds = await audioSeconds(page);
+
+    await player.getByRole("button", { name: "Full screen" }).click();
+    const dialog = page.getByRole("dialog", { name: "Radio Now Playing" });
+    const image = 'img[src^="data:image/"]';
+
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => fullscreenActive(page)).toBe(true);
+    await expect(dialog).toContainText("Aurora FM");
+    await expect(dialog).toContainText("Night Lights");
+    await expect(dialog).toContainText(/live/iu);
+    await expect(dialog).toContainText("Preview");
+    await expect(dialog.locator(image)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Save preview" })).toBeVisible();
+    await expect(dialog.getByRole("slider", { name: "Volume" })).toBeVisible();
+    await expect(dialog.getByRole("slider", { name: "Seek" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: /Shuffle|Repeat|Next|Previous/u })).toHaveCount(
+      0,
+    );
+    await expect.poll(() => audioSeconds(page)).toBeGreaterThan(beforeOpenSeconds);
+    expect(await pauseCount(page)).toBe(beforeOpenPauses);
+
+    const sleepTrigger = dialog.getByRole("button", { name: "Sleep timer" });
+    await sleepTrigger.click();
+    await expect(page.getByRole("button", { name: "15 minutes" })).toBeVisible();
+    await sleepTrigger.click();
+    await expect(page.getByRole("button", { name: "15 minutes" })).toBeHidden();
+
+    await page.keyboard.press("Space");
+    await expect(dialog.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+    await expect.poll(() => audioSeconds(page)).toBe(0);
+    await page.keyboard.press("Space");
+    await expect(dialog.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    await expect.poll(() => playingStation(page), { timeout: 30_000 }).toMatch(/\/stream$/u);
+    await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0.3);
+
+    const beforeClosePauses = await pauseCount(page);
+    const beforeCloseSeconds = await audioSeconds(page);
+
+    await dialog.getByRole("button", { name: "Exit full screen" }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => fullscreenActive(page)).toBe(false);
+    await expect.poll(() => audioSeconds(page)).toBeGreaterThan(beforeCloseSeconds);
+    expect(await pauseCount(page)).toBe(beforeClosePauses);
+
+    await page.keyboard.press("f");
+    await expect.poll(() => fullscreenActive(page)).toBe(true);
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(dialog).toBeHidden();
+    expect(await pauseCount(page)).toBe(beforeClosePauses);
+
+    await page.evaluate(() => {
+      document.documentElement.requestFullscreen = () =>
+        Promise.reject(new DOMException("Fullscreen unavailable", "NotAllowedError"));
+    });
+
+    const beforeFallbackPauses = await pauseCount(page);
+    const beforeFallbackSeconds = await audioSeconds(page);
+
+    await page.keyboard.press("f");
+    await expect(dialog).toBeVisible();
+    expect(await fullscreenActive(page)).toBe(false);
+    await expect.poll(() => audioSeconds(page)).toBeGreaterThan(beforeFallbackSeconds);
+    expect(await pauseCount(page)).toBe(beforeFallbackPauses);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect(await pauseCount(page)).toBe(beforeFallbackPauses);
+
+    await player.getByRole("button", { name: "Full screen" }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Save preview" }).click();
+    await expect.poll(() => platform.music.radio.recent({})).toMatchObject([{ name: "Aurora FM" }]);
+    await expect(dialog).not.toContainText("Preview");
+    await expect(dialog.getByRole("button", { name: "Save preview" })).toHaveCount(0);
+    await expect(dialog).toContainText("Night Lights", { timeout: 30_000 });
+
+    await dialog.getByRole("button", { name: "Return to queue" }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => fullscreenActive(page)).toBe(false);
+    await expect(player.getByText(FIRST_SONG)).toBeVisible();
+    await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+    await expect
+      .poll(async () => Math.abs(Number(await seek.inputValue()) - position))
+      .toBeLessThan(1500);
+    expect(await audioSeconds(page)).toBe(0);
+    expect(await platform.music.queue.get({})).toEqual(queue);
+
+    await page.keyboard.press("f");
+    const song = page.getByRole("dialog", { name: "Now Playing", exact: true });
+    await expect(song).toBeVisible();
+    await page.keyboard.press("f");
+    await expect(song).toBeHidden();
+
+    await player.getByRole("button", { name: "Play", exact: true }).click();
+    await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0);
+    await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThan(position);
+  } finally {
+    await platform.dispose();
+  }
 });

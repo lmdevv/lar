@@ -1,7 +1,7 @@
 import { lyricsButton, lyricsOffer } from "@lar-media/player/lyrics";
 import { usePlayer, usePositionReader } from "@lar-media/player/react";
 import { isTypingTarget, shortcutOptions, unlessYielding } from "@lar-media/ui/lib/focus-policy";
-import { useHotkeys } from "@tanstack/react-hotkeys";
+import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { useNavigate } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
 
@@ -120,11 +120,6 @@ export function KeyboardShortcuts() {
         options: { enabled: playable },
       },
       {
-        hotkey: HOTKEYS["now-playing.toggle"],
-        callback: unlessYielding(ui.toggleNowPlaying),
-        options: { enabled: playable },
-      },
-      {
         hotkey: HOTKEYS["queue.toggle"],
         callback: unlessYielding(ui.toggleQueue),
         options: { enabled: playable },
@@ -176,6 +171,13 @@ export function KeyboardShortcuts() {
     ],
     shortcutOptions,
   );
+
+  return playable ? <SongNowPlayingShortcut /> : null;
+}
+
+function SongNowPlayingShortcut() {
+  const { toggleNowPlaying } = useUi();
+  useHotkey(HOTKEYS["now-playing.toggle"], unlessYielding(toggleNowPlaying), shortcutOptions);
 
   return null;
 }

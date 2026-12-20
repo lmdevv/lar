@@ -1,11 +1,36 @@
 import { useEffect, useState } from "react";
 
 import { placeholderColors } from "./art";
-import { smallestArtSrc } from "./art-src";
 
 const SAMPLE = 8;
 
-const averageColor = (image: HTMLImageElement): string | null => {
+/**
+ * Averages non-transparent pixels so station logos with transparent backgrounds tint the backdrop
+ * with the artwork's real colors instead of darkening toward black.
+ */
+export const averageOpaqueColor = (pixels: Uint8ClampedArray): string | null => {
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  let weight = 0;
+
+  for (let offset = 0; offset < pixels.length; offset += 4) {
+    const alpha = pixels[offset + 3] ?? 0;
+
+    if (alpha === 0) continue;
+
+    red += (pixels[offset] ?? 0) * alpha;
+    green += (pixels[offset + 1] ?? 0) * alpha;
+    blue += (pixels[offset + 2] ?? 0) * alpha;
+    weight += alpha;
+  }
+
+  if (weight === 0) return null;
+
+  return `rgb(${Math.round(red / weight)} ${Math.round(green / weight)} ${Math.round(blue / weight)})`;
+};
+
+const sampleArt = (image: HTMLImageElement): string | null => {
   const canvas = document.createElement("canvas");
   canvas.width = SAMPLE;
   canvas.height = SAMPLE;
@@ -16,20 +41,9 @@ const averageColor = (image: HTMLImageElement): string | null => {
 
   try {
     context.drawImage(image, 0, 0, SAMPLE, SAMPLE);
-    const pixels = context.getImageData(0, 0, SAMPLE, SAMPLE).data;
-    let red = 0;
-    let green = 0;
-    let blue = 0;
+    const { data } = context.getImageData(0, 0, SAMPLE, SAMPLE);
 
-    for (let offset = 0; offset < pixels.length; offset += 4) {
-      red += pixels[offset] ?? 0;
-      green += pixels[offset + 1] ?? 0;
-      blue += pixels[offset + 2] ?? 0;
-    }
-
-    const count = pixels.length / 4;
-
-    return `rgb(${Math.round(red / count)} ${Math.round(green / count)} ${Math.round(blue / count)})`;
+    return averageOpaqueColor(data);
   } catch {
     return null;
   }
@@ -49,18 +63,19 @@ export const useArtColors = (url: string | null, seed: string): readonly [string
 
     const image = new Image();
     const loading = new AbortController();
-    image.crossOrigin = "anonymous";
+
+    if (!url.startsWith("data:")) image.crossOrigin = "anonymous";
     image.decoding = "async";
     image.addEventListener(
       "load",
       () => {
-        const color = averageColor(image);
+        const color = sampleArt(image);
 
         if (color !== null) setSampled({ url, color });
       },
       { signal: loading.signal },
     );
-    image.src = smallestArtSrc(url);
+    image.src = url;
 
     return () => loading.abort();
   }, [url]);

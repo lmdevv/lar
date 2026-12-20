@@ -14,6 +14,7 @@ import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
 import type { NowPlayingView } from "@/components/shell/views";
 import { HOTKEYS } from "@/lib/hotkeys";
+import { smallestArtSrc } from "@/lib/art-src";
 import { useArtColors } from "@/lib/use-art-colors";
 
 import { JamButton } from "@/components/jam/jam-band";
@@ -36,7 +37,11 @@ interface NowPlayingContentProps {
 }
 
 export function NowPlayingContent({ track, lyrics, view, onView }: NowPlayingContentProps) {
-  const colors = useArtColors(track.artUrl, track.albumId);
+  const colors = useArtColors(
+    track.artUrl === null ? null : smallestArtSrc(track.artUrl),
+    track.albumId,
+  );
+
   const background = nowPlayingBackground(colors);
   const offer = lyricsOffer(lyrics);
   const beside = view !== "player";
