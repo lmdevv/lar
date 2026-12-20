@@ -82,6 +82,7 @@ const readText = Effect.fnUntraced(function* (
   codec: string,
   durationMs: number,
   outputArgs: ReadonlyArray<string> = [],
+  offsetMs: number = 0,
 ) {
   const tools = yield* MediaTools.Service;
 
@@ -120,7 +121,7 @@ const readText = Effect.fnUntraced(function* (
 
   yield* running.exit;
 
-  return parseAss(script, durationMs);
+  return parseAss(script, durationMs, offsetMs);
 }, Effect.scoped);
 
 const readEmbeddedText = Effect.fnUntraced(function* (
@@ -132,6 +133,7 @@ const readEmbeddedText = Effect.fnUntraced(function* (
 ) {
   const ranges = embeddedTextRanges(durationMs, episode);
   const stream = `0:${String(index)}`;
+  const startOffsetMs = Math.round(file.probe.startSeconds * 1000);
 
   const parts = yield* Effect.forEach(
     ranges,
@@ -146,26 +148,19 @@ const readEmbeddedText = Effect.fnUntraced(function* (
       const limit =
         endMs !== undefined ? ["-to", String(file.probe.startSeconds + endMs / 1000)] : [];
 
-      return readText([...seek, ...CONTAINERS, "-i", file.path], stream, codec, durationMs, limit);
+      return readText(
+        [...seek, ...CONTAINERS, "-i", file.path],
+        stream,
+        codec,
+        durationMs,
+        limit,
+        bounded ? startOffsetMs : 0,
+      );
     },
     { concurrency: 1 },
   );
 
-  const offsetMs = Math.round(file.probe.startSeconds * 1000);
-
-  const adjusted =
-    offsetMs === 0
-      ? parts
-      : parts.map((cues) =>
-          cues.flatMap((cue) => {
-            const startMs = cue.startMs - offsetMs;
-            const endMs = cue.endMs - offsetMs;
-
-            return endMs > startMs && startMs >= 0 ? [{ ...cue, startMs, endMs }] : [];
-          }),
-        );
-
-  return adjusted.length === 1 ? (adjusted[0] ?? []) : mergeCues(adjusted);
+  return parts.length === 1 ? (parts[0] ?? []) : mergeCues(parts);
 });
 
 const readSidecar = Effect.fnUntraced(function* (track: CheckedSidecar, durationMs: number) {

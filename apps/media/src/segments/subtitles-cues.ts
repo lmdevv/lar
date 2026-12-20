@@ -59,17 +59,17 @@ const roleOf = (labels: string, payload: string): Cue["role"] | undefined => {
 };
 
 /** Read the fixed ASS/SSA event order emitted by ffmpeg, including commas in the payload. */
-export const parseAss = (script: string, durationMs: number): ReadonlyArray<Cue> => {
+export const parseAss = (script: string, durationMs: number, offsetMs = 0): ReadonlyArray<Cue> => {
   const cues: Array<Cue> = [];
 
   for (const match of script.matchAll(/^Dialogue:[^\r\n]{1,4096}$/gimu)) {
     const [, start = "", end = "", style = "", name = "", , , , effect = "", ...parts] =
       match[0].split(",");
 
-    const startMs = timestamp(start.trim());
-    const endMs = timestamp(end.trim());
+    const startMs = timestamp(start.trim()) - offsetMs;
+    const endMs = timestamp(end.trim()) - offsetMs;
 
-    if (!(endMs > startMs && startMs < durationMs && parts.length > 0)) continue;
+    if (!(endMs > startMs && startMs >= 0 && startMs < durationMs && parts.length > 0)) continue;
 
     // "Ed" is a common speaker name. Only the style and effect describe a song.
     const role = /insert/iu.test([style, name, effect].join(" "))
