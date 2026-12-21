@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { Internal } from "@lar-media/contracts/errors";
 import { DirectoryStation } from "@lar-media/contracts/models/radio-directory";
-import { Effect, Option, Schema, Stream } from "effect";
+import { Clock, Effect, Fiber, Option, Schema, Scope, Stream } from "effect";
 import type { HttpClientResponse } from "effect/http";
 
 import * as Files from "../music-files.ts";
@@ -15,11 +15,16 @@ const MAX_ROWS = 100_000;
 
 const MAX_ROW_CHARS = 64 * 1024;
 
+const PROGRESS_INTERVAL_MS = 500;
+
+const PROGRESS_BATCH_ROWS = 1_000;
+
 const decodeRows = Schema.decodeOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)));
 
 /** Decode batches of complete rows so an entire mirror response never has to fit in a string. */
 export const readStations = Effect.fnUntraced(function* (
   response: HttpClientResponse.HttpClientResponse,
+  onProgress?: (stations: ReadonlyArray<DirectoryStation>) => Effect.Effect<void>,
 ) {
   const corrupt = new Internal({ message: "Radio Browser sent an unreadable directory" });
 
@@ -90,16 +95,69 @@ export const readStations = Effect.fnUntraced(function* (
     return true;
   };
 
-  yield* bytes.pipe(
-    Stream.timeoutOrElse({ duration: "10 seconds", orElse: () => Stream.fail(corrupt) }),
-    Stream.tap((chunk) => {
-      size += chunk.byteLength;
+  let publishedCount = 0;
+  let lastPublishedAt = Number.NEGATIVE_INFINITY;
 
-      return size <= MAX_BYTES ? Effect.void : Effect.fail(corrupt);
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const progressScope = yield* Scope.Scope;
+      let flushFiber: Fiber.Fiber<void> | undefined;
+
+      const flush = Effect.gen(function* () {
+        if (onProgress === undefined || stations.size === publishedCount) return;
+        publishedCount = stations.size;
+        lastPublishedAt = yield* Clock.currentTimeMillis;
+        yield* onProgress([...stations.values()]);
+      });
+
+      yield* bytes.pipe(
+        Stream.timeoutOrElse({ duration: "10 seconds", orElse: () => Stream.fail(corrupt) }),
+        Stream.tap((chunk) => {
+          size += chunk.byteLength;
+
+          return size <= MAX_BYTES ? Effect.void : Effect.fail(corrupt);
+        }),
+        Stream.decodeText(),
+        Stream.runForEach((text) =>
+          Effect.gen(function* () {
+            if (!consume(text, false)) return yield* corrupt;
+
+            if (onProgress !== undefined && stations.size > publishedCount) {
+              const now = yield* Clock.currentTimeMillis;
+
+              if (
+                publishedCount === 0 ||
+                now - lastPublishedAt >= PROGRESS_INTERVAL_MS ||
+                stations.size - publishedCount >= PROGRESS_BATCH_ROWS
+              ) {
+                if (flushFiber !== undefined) {
+                  yield* Fiber.interrupt(flushFiber);
+                  flushFiber = undefined;
+                }
+
+                yield* flush;
+              } else if (flushFiber === undefined) {
+                const delay = Math.max(1, PROGRESS_INTERVAL_MS - (now - lastPublishedAt));
+
+                flushFiber = yield* Effect.sleep(delay).pipe(
+                  Effect.andThen(
+                    Effect.suspend(() => {
+                      flushFiber = undefined;
+
+                      return flush;
+                    }),
+                  ),
+                  Effect.forkIn(progressScope),
+                );
+              }
+            }
+
+            return undefined;
+          }),
+        ),
+        Effect.mapError(() => corrupt),
+      );
     }),
-    Stream.decodeText(),
-    Stream.runForEach((text) => (consume(text, false) ? Effect.void : Effect.fail(corrupt))),
-    Effect.mapError(() => corrupt),
   );
 
   if (!consume("", true) || stations.size === 0) return yield* corrupt;

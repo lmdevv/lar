@@ -367,6 +367,7 @@ const phone = () => {
     controller,
     connect,
     engine,
+    live,
     events,
     outputs,
     playing,
@@ -407,6 +408,73 @@ it("pauses radio on unplug, resumes by headset and returns to the paused song", 
   run.lockScreen.pause();
   expect(run.controller.getSnapshot().radio?.status).toBe("paused");
   run.controller.returnToQueue();
+  expect(run.controller.getSnapshot()).toMatchObject({
+    engineStatus: "paused",
+    radio: null,
+    current: "1",
+  });
+  expect(run.controller.positionMs()).toBe(12_000);
+});
+
+const observeLockScreenRate = (output: FakeOutput) => {
+  let rate: number | null = output.samplePlayback().control === "playing" ? 1 : 0;
+  const originalShow = output.showOnLockScreen;
+  const originalFinish = output.finish.bind(output);
+
+  output.showOnLockScreen = (info, isLive) => {
+    originalShow(info, isLive);
+    rate = info === null ? null : output.samplePlayback().control === "playing" ? 1 : 0;
+  };
+
+  output.finish = () => {
+    const wasPlaying = output.samplePlayback().control === "playing";
+
+    if (wasPlaying && output.lockScreen?.info !== null) rate = 1;
+    originalFinish();
+  };
+
+  return () => rate;
+};
+
+it("clears the lock screen playback rate after an interrupted live stream, retries from lock screen and restores the queue", async () => {
+  const run = phone();
+  await playingA(run);
+  run.outputOf(songA).advance(12_000);
+
+  expect(run.controller.tuneRadio("studio")).toBe(true);
+  expect(run.controller.getSnapshot().radio?.status).toBe("playing");
+
+  const firstLive = run.outputs.at(-1);
+
+  if (firstLive === undefined) throw new Error("expected first live output");
+  const firstRate = observeLockScreenRate(firstLive);
+
+  firstLive.finish();
+  expect(run.controller.getSnapshot().radio?.status).toBe("error");
+  expect(firstLive.wantsPlay).toBe(false);
+  expect(firstLive.loaded).toBe(false);
+  expect(firstRate()).toBe(0);
+  expect(firstLive.lockScreen).toMatchObject({ live: true, info: { title: "Studio" } });
+
+  run.lockScreen.play();
+  expect(run.controller.getSnapshot().radio?.status).toBe("playing");
+  const retriedLive = run.outputs.at(-1);
+
+  if (retriedLive === undefined) throw new Error("expected retried live output");
+  const retriedRate = observeLockScreenRate(retriedLive);
+  expect(retriedLive).not.toBe(firstLive);
+  expect(firstLive.released).toBe(true);
+  expect(retriedRate()).toBe(1);
+
+  retriedLive.finish();
+  expect(run.controller.getSnapshot().radio?.status).toBe("error");
+  expect(retriedRate()).toBe(0);
+
+  run.controller.returnToQueue();
+  run.live.release();
+  expect(retriedLive.released).toBe(true);
+  expect(retriedRate()).toBeNull();
+  expect(retriedLive.lockScreen).toMatchObject({ live: true, info: null });
   expect(run.controller.getSnapshot()).toMatchObject({
     engineStatus: "paused",
     radio: null,

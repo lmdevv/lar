@@ -136,3 +136,55 @@ it("shows the proxy's regional restriction when the audio player fails first", a
   expect(messages).toEqual(["This station isn’t available in your server’s region."]);
   stream.close();
 });
+
+it("clears a live track title before failing when playback breaks mid-stream", async () => {
+  let reportAudio: ((status: RadioState["status"], message?: string) => void) | undefined;
+  const titles: Array<string | null> = [];
+  const states: string[] = [];
+  let closed = false;
+
+  const device: RadioDevice = {
+    fetch: async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('data: {"title":"Night Lights"}\n\n'));
+          },
+        }),
+      ),
+    start: (_url, _station, _volume, report) => {
+      reportAudio = report;
+      report("playing");
+
+      return {
+        title: (title) => {
+          if (!closed) titles.push(title);
+        },
+        setVolume: () => {},
+        close: () => {
+          closed = true;
+        },
+      };
+    },
+  };
+
+  const stream = radioStream(
+    { play: async () => ticket },
+    base,
+    stationId,
+    station,
+    device,
+    () => {},
+  );
+
+  stream.play(1, (state) => {
+    states.push(state);
+
+    if (state === "error") stream.close();
+  });
+
+  await vi.waitFor(() => expect(titles).toEqual(["Night Lights"]));
+  reportAudio?.("error");
+  expect(states.at(-1)).toBe("error");
+  expect(titles).toEqual(["Night Lights", null]);
+});
