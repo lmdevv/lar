@@ -1,8 +1,7 @@
 /**
  * What an HDR stream's multivariant playlist says of its one variant (Apple's HLS authoring
  * specification, section 9): the codecs as RFC 6381 names them, the picture, the frame rate, the
- * bitrates, and the range Apple's players present it in. An SDR stream has no variant: its
- * playlist is the media playlist alone, as it always was.
+ * bitrates, and the range Apple's players present it in.
  */
 import type { AudioTrack } from "../media/media-probe.ts";
 import type { Variant } from "./hls-plan.ts";
@@ -90,7 +89,7 @@ export const audioBitrate = (audio: AudioPlan, track: AudioTrack | undefined): n
  * states, which every HDR target's does), its size, its bitrate with the audio's, `PQ` for HDR10
  * or `HLG`, and the frame rate the probe read, a ceiling of the encode's, which the playlist
  * replaces with the rate the encode's fragments are timed at (`StreamSessions.playlist`). None for
- * a copy or an SDR encode, whose playlist stays the media playlist alone, and for a source of
+ * a copy or an SDR encode, which need no HDR metadata, and for a source of
  * unknown frame rate, which the decision never keeps HDR of.
  */
 export const variantOf = (

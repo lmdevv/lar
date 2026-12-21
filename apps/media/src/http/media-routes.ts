@@ -45,7 +45,12 @@ import * as MediaConfig from "../media-config.ts";
 import { modifiedAtMs } from "../platform/file-info.ts";
 import * as FileResolver from "../playback/file-resolver.ts";
 import { resolveInsideRoots } from "../playback/file-resolver.ts";
-import { renderMultivariant, renderPlaylist } from "../playback/hls-plan.ts";
+import {
+  hlsWebVtt,
+  renderMultivariant,
+  renderPlaylist,
+  renderSubtitlePlaylist,
+} from "../playback/hls-plan.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import * as StreamSessions from "../playback/stream-sessions.ts";
@@ -138,6 +143,12 @@ const CONTENT_TYPES: Readonly<Record<Container, string>> = {
   ts: "video/mp2t",
   other: "application/octet-stream",
 };
+
+const playlistResponse = (body: string) =>
+  HttpServerResponse.text(body, {
+    contentType: "application/vnd.apple.mpegurl",
+    headers: { "cache-control": "no-store" },
+  });
 
 const SEGMENT_CACHE = "private, max-age=3600";
 
@@ -543,14 +554,7 @@ export const layer: Layer.Layer<
       };
     });
 
-    /**
-     * A generation's playlist: at `index.m3u8`, which negotiation and seeks hand out, the media
-     * playlist of its segments, or for a stream that keeps HDR, a multivariant playlist whose one
-     * variant states it (`renderMultivariant`) and names the media playlist at `video.m3u8`, since
-     * Apple's players present HDR only from such a variant. Every relative URI resolves in the
-     * generation's folder either way.
-     */
-    const playlist = (entry: "index" | "video") =>
+    const playlist = (entry: "index" | "video" | "subtitles" | "vtt") =>
       observed(failures, "playlist", (authorize) =>
         Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest;
@@ -561,18 +565,65 @@ export const layer: Layer.Layer<
           const view = yield* sessions.playlist(streamId, generation, grant);
           const query = `?${failures.tokens.param}=${encodeURIComponent(Redacted.value(token))}`;
 
-          const body =
-            entry === "index" && view.variant !== undefined
-              ? renderMultivariant(view.variant, `video.m3u8${query}`)
-              : renderPlaylist(view.plan, {
-                  init: `init.mp4${query}`,
-                  segment: (index) => `${index}.m4s${query}`,
-                });
+          const params = new URL(request.url, "http://media.invalid").searchParams;
+          const id = params.get("subtitle");
+          const video = `video.m3u8${query}`;
 
-          return HttpServerResponse.text(body, {
-            contentType: "application/vnd.apple.mpegurl",
-            headers: { "cache-control": "no-store" },
-          });
+          if (entry === "video" || (entry === "index" && id === null)) {
+            if (entry === "index" && view.variant !== undefined) {
+              return playlistResponse(renderMultivariant(view.variant, video));
+            }
+
+            return playlistResponse(
+              renderPlaylist(view.plan, {
+                init: `init.mp4${query}`,
+                segment: (index) => `${index}.m4s${query}`,
+              }),
+            );
+          }
+
+          if (grant.resource !== "file") return yield* new MediaAccessDenied();
+
+          const delay = Number(params.get("subtitleDelayMs"));
+
+          if (
+            id === null ||
+            !/^[a-z0-9]{1,64}$/u.test(id) ||
+            !Number.isInteger(delay) ||
+            Math.abs(delay) > 30_000
+          ) {
+            return HttpServerResponse.empty({ status: 400 });
+          }
+
+          const selection = `${query}&subtitle=${id}&subtitleDelayMs=${delay}`;
+
+          if (entry === "subtitles") {
+            return playlistResponse(renderSubtitlePlaylist(view.plan, `subtitles.vtt${selection}`));
+          }
+
+          const currentFile = yield* resolve(grant.fileId, { sidecars: true });
+          const vtt = yield* subtitles.toWebVtt(currentFile, id);
+
+          if (entry === "vtt") {
+            return HttpServerResponse.text(hlsWebVtt(vtt, view.plan, delay), {
+              contentType: "text/vtt; charset=utf-8",
+              headers: { "cache-control": "no-store" },
+            });
+          }
+
+          const track = SubtitleConverter.subtitleTracks(currentFile).find(
+            (candidate) => candidate.id === id,
+          );
+
+          if (track === undefined) return yield* new SubtitleTrackNotFound({ trackId: id });
+
+          return playlistResponse(
+            renderMultivariant(view.variant ?? view, video, {
+              uri: `subtitles.m3u8${selection}`,
+              language: track.language ?? "und",
+              hearingImpaired: track.hearingImpaired,
+            }),
+          );
         }),
       ).pipe(Effect.withSpan("MediaRoutes.playlist"));
 
@@ -680,6 +731,12 @@ export const layer: Layer.Layer<
     yield* router.add("*", "/media/downloads/:fileId/:name", download);
     yield* router.add("GET", "/media/hls/:streamId/:generation/index.m3u8", playlist("index"));
     yield* router.add("GET", "/media/hls/:streamId/:generation/video.m3u8", playlist("video"));
+    yield* router.add(
+      "GET",
+      "/media/hls/:streamId/:generation/subtitles.m3u8",
+      playlist("subtitles"),
+    );
+    yield* router.add("GET", "/media/hls/:streamId/:generation/subtitles.vtt", playlist("vtt"));
     yield* router.add("GET", "/media/hls/:streamId/:generation/:file", hlsFile);
     yield* router.add("GET", "/media/subtitles/:fileId/:track", subtitle);
   }),

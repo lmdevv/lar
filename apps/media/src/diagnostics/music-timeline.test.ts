@@ -40,7 +40,7 @@ import { serve } from "../http/http-server.ts";
 import * as RetainedLogs from "../logging/retained-logs.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as MusicRoutes from "../music/music-routes.ts";
-import { writeSong } from "../music/testing/music-fixtures.ts";
+import { LAR_TEST_TIMEOUT, writeSong } from "../music/testing/music-fixtures.ts";
 import * as TrackSources from "../music/track-sources.ts";
 import * as MusicTranscoder from "../music/transcoder.ts";
 import { redactedLine } from "../observability.ts";
@@ -571,42 +571,45 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
     }),
   );
 
-  it.effect("shows a stream that broke off mid-song and every answer that failed after it", () =>
-    Effect.gen(function* () {
-      const playbackId = PlaybackSessionId.make(crypto.randomUUID());
-      const ticket = yield* ticketFor("usera", playbackId);
+  it.effect(
+    "shows a stream that broke off mid-song and every answer that failed after it",
+    () =>
+      Effect.gen(function* () {
+        const playbackId = PlaybackSessionId.make(crypto.randomUUID());
+        const ticket = yield* ticketFor("usera", playbackId);
 
-      yield* ffmpegMode("break");
-      const live = yield* requestStream(ticket, "fmp4-aac");
+        yield* ffmpegMode("break");
+        const live = yield* requestStream(ticket, "fmp4-aac");
 
-      // The stream stopped where the encoder died, at the stand-in's first 4 KiB.
-      assert.strictEqual(live.status, 200);
-      assert.isAtMost(live.bytes ?? 0, 4096);
+        // The stream stopped where the encoder died, at the stand-in's first 4 KiB.
+        assert.strictEqual(live.status, 200);
+        assert.isAtMost(live.bytes ?? 0, 4096);
 
-      // The player asks for the finished file, as the gapless engine does for exact timing, until
-      // the service stops answering that it is preparing it.
-      let finished = yield* requestStream(ticket, "fmp4-aac", { method: "HEAD" });
+        // The player asks for the finished file, as the gapless engine does for exact timing, until
+        // the service stops answering that it is preparing it.
+        let finished = yield* requestStream(ticket, "fmp4-aac", { method: "HEAD" });
 
-      for (let asked = 1; finished.status === 503 && asked < 30; asked += 1) {
-        yield* Effect.sleep("500 millis");
-        finished = yield* requestStream(ticket, "fmp4-aac", { method: "HEAD" });
-      }
+        for (let asked = 1; finished.status === 503 && asked < 30; asked += 1) {
+          yield* Effect.sleep("500 millis");
+          finished = yield* requestStream(ticket, "fmp4-aac", { method: "HEAD" });
+        }
 
-      yield* ffmpegMode("usual");
-      assert.strictEqual(finished.status, 502);
+        yield* ffmpegMode("usual");
+        assert.strictEqual(finished.status, 502);
 
-      const timeline = decodeTimeline((yield* timelineOf("admin-token", playbackId)).body);
+        const timeline = decodeTimeline((yield* timelineOf("admin-token", playbackId)).body);
 
-      assert.deepStrictEqual(
-        timeline.entries.map((entry) => `${entry.kind}: ${entry.summary}`),
-        [
-          "stream-started: Stream requested: fmp4-aac",
-          "request-failed: Transcode to fmp4-aac failed mid-stream; the stream broke off",
-          "request-failed: Transcode to fmp4-aac failed; answered 502",
-        ],
-      );
-      assert.strictEqual(timeline.counts.failedRequests, 2);
-    }),
+        assert.deepStrictEqual(
+          timeline.entries.map((entry) => `${entry.kind}: ${entry.summary}`),
+          [
+            "stream-started: Stream requested: fmp4-aac",
+            "request-failed: Transcode to fmp4-aac failed mid-stream; the stream broke off",
+            "request-failed: Transcode to fmp4-aac failed; answered 502",
+          ],
+        );
+        assert.strictEqual(timeline.counts.failedRequests, 2);
+      }),
+    LAR_TEST_TIMEOUT,
   );
 
   it.effect("joins the decisions a device made while a playback of the start was loaded", () =>

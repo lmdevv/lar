@@ -3,6 +3,8 @@ import * as fc from "fast-check";
 
 import {
   groupFragments,
+  hlsWebVtt,
+  renderMultivariant,
   planGridSegments,
   planKeyframeSegments,
   reachOf,
@@ -10,6 +12,38 @@ import {
   type SegmentPlan,
   segmentAt,
 } from "./hls-plan.ts";
+
+describe("HLS subtitles", () => {
+  it("keeps HDR video metadata and confines an invalid language to the subtitle group", () => {
+    const master = renderMultivariant(
+      {
+        bandwidth: 4800000,
+        averageBandwidth: 4200000,
+        resolution: { width: 1920, height: 1080 },
+        frameRate: 24,
+        codecs: ["hvc1.2.4.L120.B0", "mp4a.40.2"],
+        videoRange: "PQ",
+      },
+      "video.m3u8",
+      { uri: "subtitles.m3u8", language: 'en"\n#EXT-X-ENDLIST', hearingImpaired: true },
+    );
+
+    expect(master).toContain('LANGUAGE="und"');
+    expect(master).not.toContain("#EXT-X-ENDLIST");
+    expect(master).toContain("public.accessibility.transcribes-spoken-dialog");
+    expect(master).toContain('CODECS="hvc1.2.4.L120.B0,mp4a.40.2"');
+    expect(master).toContain('VIDEO-RANGE=PQ,SUBTITLES="subs"\nvideo.m3u8');
+  });
+
+  it("replaces the map in a sidecar header and wraps negative times on the MPEG clock", () => {
+    const body = "00:01.000 --> 00:02.000\nX-TIMESTAMP-MAP=spoken text";
+    const sidecar = `WEBVTT\r\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:100\r\n\r\n${body}`;
+
+    expect(hlsWebVtt(sidecar, planGridSegments(0, 10), -500)).toBe(
+      `WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:8589889592\n\n${body}`,
+    );
+  });
+});
 
 describe("HLS segment plans", () => {
   it("cuts transcodes on a fixed grid and merges a tiny tail", () => {

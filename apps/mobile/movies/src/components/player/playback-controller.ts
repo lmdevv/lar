@@ -2,9 +2,10 @@ import type { ClientDiagnosticsRequest, PlayerObservation } from "@lar-media/con
 import type { ClientCapabilities, SeekResponse } from "@lar-media/contracts/media-playback";
 import { Milliseconds } from "@lar-media/contracts/units";
 import { Playback, PlayerDiagnostics, ProgressReport, StallWatchdog } from "@lar-media/sdk/effect";
-import { Data, Effect, Exit, Option, Result, Scope } from "effect";
+import { Data, Effect, Exit, Option, Result, Scope, Struct } from "effect";
 import type { VideoMetadata, VideoPlayer, VideoPlayerEvents, VideoSource } from "expo-video";
 
+import { nativeSubtitleUrl, watchNativeSubtitle } from "@/lib/player/airplay-subtitles";
 import { StreamLifecycle } from "@/lib/player/app-state";
 import type { AppStatus, HeldStream, LifecycleStep } from "@/lib/player/app-state";
 import { capabilitiesOn } from "@/lib/player/capabilities";
@@ -72,7 +73,13 @@ export const PlayerPhase = Data.taggedEnum<PlayerPhase>();
 /** The events of expo-video's player the controller and its port follow. */
 type StreamVideoEvents = Pick<
   VideoPlayerEvents,
-  "playingChange" | "statusChange" | "playToEnd" | "timeUpdate" | "sourceLoad"
+  | "playingChange"
+  | "statusChange"
+  | "playToEnd"
+  | "timeUpdate"
+  | "sourceLoad"
+  | "subtitleTrackChange"
+  | "isExternalPlaybackActiveChange"
 >;
 
 /** The parts of expo-video's `VideoPlayer` the controller drives and its port reads. */
@@ -82,6 +89,8 @@ export interface StreamVideo extends NativeVideo {
   staysActiveInBackground: boolean;
   showNowPlayingNotification: boolean;
   allowsExternalPlayback: boolean;
+  readonly isExternalPlaybackActive: boolean;
+  subtitleTrack: VideoPlayer["subtitleTrack"];
   release(): void;
   addListener<Name extends keyof StreamVideoEvents>(
     event: Name,
@@ -99,6 +108,8 @@ export interface PlayerSnapshot<Video extends StreamVideo = VideoPlayer> {
   readonly audioStreamIndex: number | null;
   /** The subtitle track shown, or null for none. */
   readonly subtitleId: string | null;
+  /** Who draws the selected subtitles. Only the overlay uses the app's appearance settings. */
+  readonly subtitleDelivery: "off" | "overlay" | "native" | "burn" | "unavailable";
   /** How much later than their file says text subtitles show, in milliseconds. */
   readonly subtitleDelayMs: number;
   readonly quality: QualityChoice;
@@ -118,6 +129,9 @@ interface SubtitleDelay {
 const RETIRE_AFTER_MS = 1_000;
 
 const TIME_UPDATE_SECONDS = 0.25;
+
+// A new AVPlayer can begin playing locally before the AirPlay route transfers to it.
+const ROUTE_TRANSFER_MS = 5_000;
 
 const STALLED_REASON = "Playback stood still while meant to play";
 
@@ -238,7 +252,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #recoveries = 0;
   #stallTimer: ReturnType<typeof setInterval> | undefined;
   #stallWatch: StallWatchdog.StallWatch = StallWatchdog.watching(0, monotonicNow());
-  #burnIn: string | null = null;
+  #external = false;
   #delay: SubtitleDelay | null = null;
   #volume = 1;
   #seeks = 0;
@@ -253,6 +267,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     video: null,
     audioStreamIndex: null,
     subtitleId: null,
+    subtitleDelivery: "off",
     subtitleDelayMs: 0,
     quality: "auto",
     rate: 1,
@@ -442,6 +457,13 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       },
       Recover: () => {
         this.#update({ recovering: true });
+
+        if (this.#snapshot.subtitleDelivery === "native" && this.#video?.status === "loading") {
+          this.burnAirPlaySubtitle();
+
+          return;
+        }
+
         void this.#follow(
           PlaybackStep.Renegotiate({ afterMs: 0 }),
           this.port.positionMs(),
@@ -526,8 +548,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     this.#heldError = null;
 
+    const { subtitleId, subtitleDelivery, subtitleDelayMs } = this.#snapshot;
+    const native = subtitleDelivery === "native" && subtitleId !== null && stream.mode !== "direct";
+
     const video = this.#options.createVideo({
-      uri: stream.url,
+      uri: native ? nativeSubtitleUrl(stream.url, subtitleId, subtitleDelayMs) : stream.url,
       contentType: stream.mode === "direct" ? "auto" : "hls",
       metadata: this.#metadata,
     });
@@ -553,8 +578,40 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       }
     });
 
+    // Disconnecting between players can leave the replacement local without a route event.
+    let transfer: ReturnType<typeof setTimeout> | undefined;
+
+    const playing = video.addListener("playingChange", ({ isPlaying }) => {
+      clearTimeout(transfer);
+
+      if (!isPlaying || !this.#external || video.isExternalPlaybackActive) return;
+
+      transfer = setTimeout(() => {
+        if (generation === this.#generation && !video.isExternalPlaybackActive)
+          this.#routeChanged(false);
+      }, ROUTE_TRANSFER_MS);
+    });
+
+    const route = video.addListener(
+      "isExternalPlaybackActiveChange",
+      ({ isExternalPlaybackActive }) => {
+        if (generation === this.#generation) this.#routeChanged(isExternalPlaybackActive);
+      },
+    );
+
+    const unwatch = native
+      ? watchNativeSubtitle(video, () => {
+          if (generation === this.#generation && this.#snapshot.subtitleId === subtitleId)
+            this.burnAirPlaySubtitle();
+        })
+      : undefined;
+
     this.#videoSubscriptions.set(video, {
       remove: () => {
+        clearTimeout(transfer);
+        playing.remove();
+        route.remove();
+        unwatch?.();
         statusChanges.remove();
         sourceLoads.remove();
       },
@@ -575,6 +632,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     this.#retire(previous);
     this.#update({ video, playback, audioStreamIndex: stream.audio?.streamIndex ?? null });
     this.#observe(PlayerDiagnostics.attached(playback, "avplayer"));
+
+    if (video.isExternalPlaybackActive) this.#routeChanged(true);
+
+    if (subtitleDelivery === "native" && !native) this.burnAirPlaySubtitle();
   }
 
   #retire(video: Video | null): void {
@@ -614,6 +675,13 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (this.#negotiating !== null) {
       this.#heldError ??= { message };
+
+      return;
+    }
+
+    if (this.#snapshot.subtitleDelivery === "native") {
+      this.#observe(playerErrorObservation(message));
+      this.burnAirPlaySubtitle();
 
       return;
     }
@@ -810,6 +878,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     this.#update({ phase: PlayerPhase.Stopped({ stop }), recovering: false });
   }
 
+  get #burnIn(): string | null {
+    return this.#snapshot.subtitleDelivery === "burn" ? this.#snapshot.subtitleId : null;
+  }
+
   #choices(replacing: Playback.Replacing): Playback.StreamChoices {
     return {
       ...qualityRequest(this.#options.qualityOverride?.() ?? this.#snapshot.quality, replacing),
@@ -850,7 +922,9 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const negotiated = await runSdk(
       Playback.negotiate(
         started,
-        this.#capabilities,
+        this.#snapshot.subtitleDelivery === "native"
+          ? Struct.evolve(this.#capabilities, { containers: () => [] })
+          : this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
         Option.fromNullishOr(this.#snapshot.audioStreamIndex),
         this.#choices(replacing),
@@ -937,8 +1011,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     const shown = this.#burnIn === null ? this.#snapshot.subtitleId : null;
 
-    this.#burnIn = null;
-    this.#update({ quality: "auto", subtitleId: shown });
+    this.#update({
+      quality: "auto",
+      subtitleId: shown,
+      subtitleDelivery: shown === null ? "off" : this.#snapshot.subtitleDelivery,
+    });
 
     return true;
   }
@@ -972,28 +1049,85 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     else if (this.#snapshot.subtitleId === change.remove) this.selectSubtitle(null);
   }
 
-  /**
-   * Shows subtitle track `id`, or none. Entering or leaving a picture or styled subtitle
-   * renegotiates at the current position. Plain text tracks switch in place.
-   */
+  #routeChanged(external: boolean): void {
+    if (
+      this.#external === external ||
+      this.#disposed ||
+      PlayerPhase.$is("Stopped")(this.#snapshot.phase)
+    )
+      return;
+    this.#external = external;
+    this.selectSubtitle(this.#snapshot.subtitleId);
+  }
+
+  /** Applies the viewer's track to the current output, including a newly connected TV. */
   selectSubtitle(id: string | null): void {
-    const track = this.#snapshot.playback?.stream.subtitles.find(
-      (candidate) => candidate.id === id,
-    );
+    const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === id);
 
-    const burnIn = track !== undefined && Playback.needsSubtitleBurnIn(track) ? track.id : null;
-    const before = { subtitleId: this.#snapshot.subtitleId, burnIn: this.#burnIn };
+    if (track === undefined) return this.#deliverSubtitle(null, "off");
 
-    if (id !== null && burnIn === null && id !== this.#delay?.trackId) this.#delay = null;
-    this.#update({ subtitleId: id });
+    if (Playback.needsSubtitleBurnIn(track)) return this.#deliverSubtitle(id, "burn");
 
-    if (burnIn === this.#burnIn) return;
+    if (id !== this.#delay?.trackId) this.#delay = null;
 
-    this.#burnIn = burnIn;
-    void this.#renegotiate(this.#positionNow(), {
+    if (!this.#external) return this.#deliverSubtitle(id, "overlay");
+    this.#deliverSubtitle(id, this.#kept === null ? "native" : "unavailable");
+  }
+
+  /** Also available on demand when the TV hides a track AVPlayer reports as selected. */
+  burnAirPlaySubtitle(): void {
+    const { subtitleId, subtitleDelivery } = this.#snapshot;
+
+    if (subtitleDelivery === "native") this.#deliverSubtitle(subtitleId, "burn");
+  }
+
+  #deliverSubtitle(id: string | null, delivery: PlayerSnapshot["subtitleDelivery"]): void {
+    const playback = this.#playback;
+    const { subtitleId, subtitleDelivery } = this.#snapshot;
+
+    if (playback === null || this.#disposed || this.#parked !== null) return;
+
+    if (id === subtitleId && delivery === subtitleDelivery) return;
+
+    this.#update({ subtitleId: id, subtitleDelivery: delivery });
+
+    const burning = delivery === "burn" || subtitleDelivery === "burn";
+    const native = delivery === "native" || subtitleDelivery === "native";
+
+    if (!burning && !native) return;
+
+    const position = this.#positionNow();
+
+    const canReuseGeneration =
+      !burning &&
+      playback.stream.mode !== "direct" &&
+      this.#negotiating === null &&
+      !this.port.moving;
+
+    if (canReuseGeneration) {
+      this.#load(playback, position);
+
+      return;
+    }
+
+    void this.#renegotiate(position, {
       revert: () => {
-        this.#burnIn = before.burnIn;
-        this.#update({ subtitleId: before.subtitleId });
+        if (delivery === "native") return this.burnAirPlaySubtitle();
+
+        const current = this.#playback;
+
+        if (current === null) return;
+
+        const burned = current.stream.burnedInSubtitle;
+
+        if (burned !== undefined) {
+          this.#update({ subtitleId: burned, subtitleDelivery: "burn" });
+        } else if (delivery === "burn" && id === subtitleId && subtitleDelivery === "native") {
+          this.#update({ subtitleDelivery: "unavailable" });
+          this.#load(current, this.#positionNow());
+        } else {
+          this.#update({ subtitleId, subtitleDelivery });
+        }
       },
     });
   }
@@ -1002,7 +1136,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   setSubtitleDelay(delayMs: number): void {
     const { subtitleId } = this.#snapshot;
 
-    if (subtitleId === null || this.#burnIn !== null) return;
+    if (subtitleId === null || this.#snapshot.subtitleDelivery !== "overlay") return;
 
     this.#delay = { trackId: subtitleId, ms: clampSubtitleDelay(delayMs) };
     this.#update({});

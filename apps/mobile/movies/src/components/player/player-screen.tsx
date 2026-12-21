@@ -126,6 +126,7 @@ const IDLE_SNAPSHOT: PlayerSnapshot = {
   video: null,
   audioStreamIndex: null,
   subtitleId: null,
+  subtitleDelivery: "off",
   subtitleDelayMs: 0,
   quality: "auto",
   rate: 1,
@@ -883,7 +884,7 @@ function PlayerSession({
 
   const subtitleUrl =
     subtitle === undefined ||
-    Playback.needsSubtitleBurnIn(subtitle) ||
+    snapshot.subtitleDelivery !== "overlay" ||
     snapshot.playback?.stream.burnedInSubtitle === subtitle.id
       ? null
       : (subtitle.url ?? null);
@@ -1224,6 +1225,8 @@ function PlayerSession({
           }
           subtitles={snapshot.playback.stream.subtitles}
           subtitleId={snapshot.subtitleId}
+          subtitleDelivery={snapshot.subtitleDelivery}
+          onBurn={() => controller?.burnAirPlaySubtitle()}
           subtitleDelayMs={snapshot.subtitleDelayMs}
           onAudio={(index) => controller?.selectAudio(index)}
           onAppearance={subtitleUrl === null ? null : () => setPanel("appearance")}
