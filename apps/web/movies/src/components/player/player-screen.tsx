@@ -124,11 +124,10 @@ import {
   SubtitleDelayNotice,
   TryingAnotherWay,
 } from "./player-states";
-import { QualityMenu } from "./quality-menu";
+import { PlaybackMenu } from "./playback-menu";
 import { SegmentEditor } from "./segment-editor";
 import { SegmentSkip } from "./segment-skip";
 import { CustomSleepTimerDialog, SleepTimerMenu, sleepTimerButtonLabel } from "./sleep-timer-menu";
-import { SpeedMenu } from "./speed-menu";
 import { StillWatchingDialog } from "./still-watching-dialog";
 import { StreamInfo } from "./stream-info";
 import { useControlsVisible, useFullscreen, usePlayerLayout } from "./use-player-frame";
@@ -1298,6 +1297,8 @@ export function PlayerScreen({
     setStartupQualityOpen(false);
   }
 
+  const showStartupControls = startupLoading || startupQualityOpen;
+
   const hold =
     tv !== null ||
     castMenuOpen ||
@@ -1670,11 +1671,15 @@ export function PlayerScreen({
   );
 
   const speedMenu = (trigger: React.ReactElement) => (
-    <SpeedMenu
+    <PlaybackMenu
+      label="Playback speed"
+      side="top"
+      className="w-48 p-3 tabular-nums"
       trigger={trigger}
       container={overlayContainer}
-      rate={playbackRate}
-      onSelect={(speed) => controller?.setPlaybackRate(speed)}
+      value={String(playbackRate)}
+      options={SPEED_OPTIONS}
+      onSelect={selectSpeed}
     />
   );
 
@@ -1691,14 +1696,17 @@ export function PlayerScreen({
       : startupQualityButtonLabel;
 
   const startupQualityMenu = (trigger: React.ReactElement) => (
-    <QualityMenu
+    <PlaybackMenu
+      label="Quality"
+      side="bottom"
+      className="w-52 p-3"
       trigger={trigger}
       container={overlayContainer}
       open={startupQualityOpen}
       onOpenChange={setStartupQualityOpen}
       options={qualityMenu}
       value={qualityId}
-      onSelect={(choice) => controller?.selectQuality(choice)}
+      onSelect={selectQuality}
     />
   );
 
@@ -1914,15 +1922,14 @@ export function PlayerScreen({
       <header
         className={cn(
           "on-media absolute inset-x-0 top-0 flex h-35 items-start justify-between bg-linear-to-b from-dark-bg/60 to-transparent px-10 py-8 transition-opacity duration-300",
-          (startupLoading || startupQualityOpen) && "pointer-events-none z-10",
+          showStartupControls && "pointer-events-none z-10 *:pointer-events-auto",
           !controlsVisible &&
             !PlaybackPhase.$is("Choosing")(phase) &&
-            !startupLoading &&
-            !startupQualityOpen &&
+            !showStartupControls &&
             "pointer-events-none opacity-0",
         )}
       >
-        <div className="pointer-events-auto flex items-center gap-5">
+        <div className="flex items-center gap-5">
           <KeyHint
             hotkey={HOTKEYS["player.exit"].defaultHotkey}
             label="Back to details"
@@ -1942,8 +1949,8 @@ export function PlayerScreen({
             <SessionChip paused={sessionPaused} watching={session.members.length} />
           )}
         </div>
-        <div className="pointer-events-auto flex items-center gap-6">
-          {startupLoading || startupQualityOpen
+        <div className="flex items-center gap-6">
+          {showStartupControls
             ? startupQualityMenu(
                 <PlayerButton
                   aria-label="Quality"
@@ -2207,7 +2214,7 @@ export function PlayerScreen({
   ) : null;
 
   const phoneStartupBar =
-    !desktop && (startupLoading || startupQualityOpen) ? (
+    !desktop && showStartupControls ? (
       <div className="on-media pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 pt-[max(var(--spacing-2),env(safe-area-inset-top))] pr-[max(var(--spacing-4),env(safe-area-inset-right))] pl-[max(var(--spacing-4),env(safe-area-inset-left))] font-sans">
         {startupLoading ? (
           <GlassButton
