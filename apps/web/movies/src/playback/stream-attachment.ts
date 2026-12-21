@@ -92,10 +92,8 @@ export interface AttachedStream {
 
 const TERMINAL_STATUSES: ReadonlySet<number> = new Set([401, 403, 404, 410]);
 
-/** Minimum non-init fragment size in bytes to include in throughput sampling. */
 const MIN_THROUGHPUT_BYTES = 100_000;
 
-/** Rolling window of recent fragment throughput samples kept for median estimation. */
 const MAX_THROUGHPUT_SAMPLES = 8;
 
 const medianBps = (samples: ReadonlyArray<number>): number | null => {

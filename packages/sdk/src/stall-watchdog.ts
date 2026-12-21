@@ -63,10 +63,7 @@ export interface StallWatch {
   readonly sameAgain: boolean;
   /** Last observed startup buffer/byte progress while loading on Auto; null outside startup. */
   readonly startupProgress: StartupProgress | null;
-  /**
-   * True when startup has remained idle without playable buffer for at least
-   * `SLOW_STARTUP_AFTER_MS` while not waiting on the media service's encoder.
-   */
+  /** Five idle seconds without playable buffer, excluding waits for the encoder. */
   readonly slowStartup: boolean;
 }
 
@@ -138,14 +135,7 @@ export const AUTO_STALL_WINDOW_MS = 16_000;
 /** On Auto, how long a new stream or a seek may take to move, in one stand-still, before a recovery. */
 export const AUTO_LOADING_STALL_AFTER_MS = 12_000;
 
-/** On Auto, how long startup may sit idle without playable buffer before marking `slowStartup`. */
-export const SLOW_STARTUP_AFTER_MS = 5_000;
-
-/**
- * On Auto with a player that reports fragment byte progress (`service === "answering"`), how long
- * startup may sit idle after receiving bytes without playable buffer before recovering early.
- */
-export const STALLED_AFTER_BYTES_MS = 5_000;
+const SLOW_STARTUP_AFTER_MS = 5_000;
 
 /**
  * On Auto, how long a negotiation in flight holds the watch off, from when it began. A recovery
@@ -304,34 +294,21 @@ export const checked = (
     const buffered = nonNegative(check.startup.bufferedAheadMs);
     const bytes = nonNegative(check.startup.bytesLoaded);
 
-    if (watch.startupProgress === null) {
-      startupProgress = { bufferedAheadMs: buffered, bytesLoaded: bytes, atMs: check.atMs };
-    } else if (
-      buffered >= watch.startupProgress.bufferedAheadMs + BUFFER_GROWTH_MS ||
-      bytes > watch.startupProgress.bytesLoaded
-    ) {
-      return [
-        {
-          ...watch,
-          moved: here,
-          checked: here,
-          still: [],
-          startupProgress: { bufferedAheadMs: buffered, bytesLoaded: bytes, atMs: check.atMs },
-          slowStartup: false,
-        },
-        StallVerdict.Wait(),
-      ];
-    } else {
-      startupProgress = watch.startupProgress;
-      const idleMs = check.atMs - watch.startupProgress.atMs;
+    const previous = watch.startupProgress;
+    const sample = { bufferedAheadMs: buffered, bytesLoaded: bytes, atMs: check.atMs };
 
-      slowStartup = idleMs >= SLOW_STARTUP_AFTER_MS && buffered < PLAYABLE_BUFFER_MS;
-      stalledAfterBytes =
-        quick(watch, check) &&
-        check.startup.bytesLoaded !== null &&
-        bytes > 0 &&
-        buffered < PLAYABLE_BUFFER_MS &&
-        idleMs >= STALLED_AFTER_BYTES_MS;
+    if (!previous) {
+      startupProgress = sample;
+    } else if (
+      buffered >= previous.bufferedAheadMs + BUFFER_GROWTH_MS ||
+      bytes > previous.bytesLoaded
+    ) {
+      return [{ ...afresh, startupProgress: sample }, StallVerdict.Wait()];
+    } else {
+      startupProgress = previous;
+      slowStartup =
+        check.atMs - previous.atMs >= SLOW_STARTUP_AFTER_MS && buffered < PLAYABLE_BUFFER_MS;
+      stalledAfterBytes = slowStartup && quick(watch, check) && bytes > 0;
     }
   }
 

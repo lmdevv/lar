@@ -1,5 +1,4 @@
 import { BitsPerSecond } from "@lar-media/contracts/units";
-import { AutoStart } from "@lar-media/sdk/effect";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -42,11 +41,7 @@ describe("quality choice", () => {
   });
 
   it("applies a startup ceiling bitrate cap on Auto only, and ignores it for manual choices", () => {
-    const capped = AutoStart.StartupCeiling.Capped({
-      maxBitrate: AutoStart.DEFAULT_GUEST_STARTUP_BITRATE,
-    });
-
-    const uncapped = AutoStart.StartupCeiling.Uncapped();
+    const capped = { maxBitrate: 4_000_000 };
 
     expect(qualityRequest("auto", "first", capped)).toStrictEqual({
       quality: Option.some({ maxBitrate: 4_000_000 }),
@@ -55,10 +50,6 @@ describe("quality choice", () => {
     expect(qualityRequest("auto", "stalled", capped)).toStrictEqual({
       quality: Option.some({ maxBitrate: 4_000_000 }),
       connection: Option.some({ stalled: true }),
-    });
-    expect(qualityRequest("auto", "first", uncapped)).toStrictEqual({
-      quality: Option.none(),
-      connection: Option.some({ stalled: false }),
     });
     expect(qualityRequest("original", "first", capped)).toStrictEqual({
       quality: Option.none(),

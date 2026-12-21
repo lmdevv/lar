@@ -839,7 +839,6 @@ describe("PlayerController when a stream stands still", () => {
 
       if (video === undefined) throw new Error("expected first video");
 
-      // Advance past AUTO_LOADING_STALL_AFTER_MS (12 s) while buffer grows steadily each second.
       for (let second = 1; second <= 18; second += 1) {
         video.bufferedPosition = second * 0.5;
         vi.advanceTimersByTime(1_000);

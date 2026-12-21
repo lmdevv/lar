@@ -569,12 +569,10 @@ describe("decidePlayback", () => {
     const unratedMp4 = probe("mp4", h264, [aac], 600);
     const cap = { maxBitrate: 4_000_000 } as const;
 
-    // 187.5 MB over 600 s = 2.5 Mb/s: within the 4 Mb/s cap.
     expect(software(unratedMp4, chrome, { quality: cap, sizeBytes: 187_500_000 })).toStrictEqual(
       PlaybackPlan.Direct({ audioIndex: 1 }),
     );
 
-    // 693.75 MB over 600 s = 9.25 Mb/s: above the 4 Mb/s cap, encoded at 720p.
     expect(software(unratedMp4, chrome, { quality: cap, sizeBytes: 693_750_000 })).toMatchObject({
       mode: "transcode-software",
       video: { output: { codec: "h264", width: 1280, height: 720, bitrate: 4_000_000 } },

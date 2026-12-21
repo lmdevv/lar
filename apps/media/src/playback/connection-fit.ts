@@ -17,17 +17,8 @@ import { Data } from "effect";
 
 import type { MediaProbe } from "../media/media-probe.ts";
 import { audioBitrate, PEAK_SHARE } from "./hls-variant.ts";
-import {
-  effectiveBitrate,
-  PlaybackPlan,
-  RUNG_HEIGHTS,
-  RUNG_SHARE,
-  rungHeightFor,
-  VideoPlan,
-} from "./playback-decision.ts";
+import { effectiveBitrate, PlaybackPlan, rungHeightFor, VideoPlan } from "./playback-decision.ts";
 import type { OutputCodec } from "./video-ops.ts";
-
-export { effectiveBitrate, RUNG_HEIGHTS, RUNG_SHARE, rungHeightFor };
 
 /** How much of a stalled stream's demand the session's limit keeps. */
 export const STALL_SHARE = 0.6;

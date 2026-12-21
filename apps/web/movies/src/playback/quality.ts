@@ -1,5 +1,5 @@
 import type { NegotiateResponse, PlaybackQuality } from "@lar-media/contracts/media-playback";
-import { AutoStart, MediaLabels, Playback } from "@lar-media/sdk/effect";
+import { type AutoStart, MediaLabels, Playback } from "@lar-media/sdk/effect";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Option, Schema } from "effect";
 
@@ -46,7 +46,7 @@ export const qualityRequest = (
 ): Pick<Playback.StreamChoices, "quality" | "connection"> =>
   choice === "auto"
     ? {
-        quality: ceiling === undefined ? Option.none() : AutoStart.qualityForCeiling(ceiling),
+        quality: Option.fromNullishOr(ceiling),
         connection: Option.some(Playback.connectionReport(replacing)),
       }
     : {

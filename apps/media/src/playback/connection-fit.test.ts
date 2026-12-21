@@ -7,7 +7,6 @@ import type { AudioTrack, MediaProbe, VideoStream } from "../media/media-probe.t
 import { verifiedFor } from "../testing/capability-snapshots.ts";
 import {
   demandOf,
-  effectiveBitrate,
   ENCODER_WAIT_MS,
   ESTIMATE_BYTES,
   estimateOf,
@@ -25,15 +24,21 @@ import {
   remember,
   type Remembered,
   Report,
-  RUNG_HEIGHTS,
-  rungHeightFor,
-  RUNG_SHARE,
   SPEED_SHARE,
   STALL_SHARE,
   tighter,
 } from "./connection-fit.ts";
 import { audioBitrate } from "./hls-variant.ts";
-import { AudioPlan, decidePlayback, PlaybackPlan, VideoPlan } from "./playback-decision.ts";
+import {
+  AudioPlan,
+  decidePlayback,
+  effectiveBitrate,
+  PlaybackPlan,
+  RUNG_HEIGHTS,
+  RUNG_SHARE,
+  rungHeightFor,
+  VideoPlan,
+} from "./playback-decision.ts";
 import { tableBitrate } from "./video-pipeline.ts";
 
 const bps = (value: number): BitsPerSecond => BitsPerSecond.make(value);

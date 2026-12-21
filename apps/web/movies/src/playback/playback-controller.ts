@@ -117,10 +117,9 @@ export type PlaybackPhase = Data.TaggedEnum<{
   Starting: {};
   /** Waiting for the viewer to resume or start over. */
   Choosing: { readonly resumeAtMs: number };
-  /** Negotiating and loading a stream; `progress` runs from 0 to 1. */
+  /** Negotiating and loading a stream. */
   Preparing: {
     readonly startAtMs: number;
-    readonly progress: number;
     readonly stage: PreparingStage;
     readonly slowStartup: boolean;
     readonly canStepDown: boolean;
@@ -201,32 +200,9 @@ const PLAYHEAD_ADVANCE_MIN_MS = 250;
 
 const PLAYHEAD_GAP_MS = 5 * StallWatchdog.STALL_CHECK_MS;
 
-interface NetworkInformationLike {
-  readonly addEventListener: (type: "change", listener: () => void) => void;
-  readonly removeEventListener: (type: "change", listener: () => void) => void;
-}
-
-const isNetworkInformation = (value: unknown): value is NetworkInformationLike =>
-  Predicate.isObject(value) &&
-  Predicate.hasProperty(value, "addEventListener") &&
-  Predicate.isFunction(value.addEventListener) &&
-  Predicate.hasProperty(value, "removeEventListener") &&
-  Predicate.isFunction(value.removeEventListener);
-
-const networkConnection = (): NetworkInformationLike | null => {
-  const nav: unknown = globalThis.navigator;
-
-  if (!Predicate.isObject(nav) || !Predicate.hasProperty(nav, "connection")) return null;
-
-  return isNetworkInformation(nav.connection) ? nav.connection : null;
-};
-
 interface AutoObservation {
   readonly stream: NegotiateResponse;
-  saved: boolean;
-  continuousMs: number;
-  lastPositionMs: number | null;
-  lastAtMs: number | null;
+  sample: { readonly sinceMs: number; readonly atMs: number; readonly positionMs: number } | null;
 }
 
 const sleep = (ms: number): Promise<void> =>
@@ -397,9 +373,8 @@ export class PlaybackController {
   #stallWatch: StallWatchdog.StallWatch = StallWatchdog.watching(0, performance.now());
   /** The element played since the current stream attached or since it last seeked. */
   #playedSinceMove = false;
-  /** Provisional bitrate ceiling applied to local Auto negotiations during this playback. */
   #startupCeiling: AutoStart.StartupCeiling;
-  readonly #network: NetworkInformationLike | null;
+  readonly #network: EventTarget | null;
   #autoObservation: AutoObservation | null = null;
 
   /**
@@ -424,7 +399,11 @@ export class PlaybackController {
       hint: request.connectionHint?.load(nowMs) ?? null,
       nowMs,
     });
-    this.#network = networkConnection();
+    const nav = globalThis.navigator;
+    this.#network =
+      request.connectionHint && "connection" in nav && nav.connection instanceof EventTarget
+        ? nav.connection
+        : null;
     this.#network?.addEventListener("change", this.#onNetworkChange);
     this.#snapshot = { ...this.#snapshot, quality: request.quality };
     this.player = new MediaElementPlayer(element);
@@ -442,26 +421,18 @@ export class PlaybackController {
     this.#request.connectionHint?.clear();
   };
 
-  #canStepDownStartup(deliveredHeight = this.#snapshot.stream?.video.height): boolean {
-    return (
-      this.#snapshot.quality === "auto" &&
-      AutoStart.stepDownCeiling(this.#startupCeiling, deliveredHeight) !== null
-    );
-  }
-
   #preparing(
     startAtMs: number,
-    progress: number,
     stage: PreparingStage,
-    slowStartup = false,
     deliveredHeight = this.#snapshot.stream?.video.height,
   ): PlaybackPhase {
     return PlaybackPhase.Preparing({
       startAtMs,
-      progress,
       stage,
-      slowStartup,
-      canStepDown: this.#canStepDownStartup(deliveredHeight),
+      slowStartup: false,
+      canStepDown:
+        this.#snapshot.quality === "auto" &&
+        AutoStart.stepDownCeiling(this.#startupCeiling, deliveredHeight) !== null,
     });
   }
 
@@ -499,7 +470,7 @@ export class PlaybackController {
     this.#recoveries = 0;
     this.#stallWatch = StallWatchdog.watching(parked.positionMs, performance.now());
     this.#update({
-      phase: this.#preparing(parked.positionMs, 0.2, "starting"),
+      phase: this.#preparing(parked.positionMs, "starting"),
     });
     void this.#restart(parked.positionMs, this.#intent(parked.play));
   };
@@ -610,25 +581,15 @@ export class PlaybackController {
 
     this.#stallWatch = watch;
 
-    if (PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
-      const slowStartup = watch.slowStartup;
-      const canStepDown = this.#canStepDownStartup();
+    const { phase } = this.#snapshot;
 
-      if (
-        this.#snapshot.phase.slowStartup !== slowStartup ||
-        this.#snapshot.phase.canStepDown !== canStepDown
-      ) {
-        this.#update({
-          phase: PlaybackPhase.Preparing({
-            ...this.#snapshot.phase,
-            slowStartup,
-            canStepDown,
-          }),
-        });
-      }
+    if (PlaybackPhase.$is("Preparing")(phase) && phase.slowStartup !== watch.slowStartup) {
+      this.#update({
+        phase: PlaybackPhase.Preparing({ ...phase, slowStartup: watch.slowStartup }),
+      });
     }
 
-    this.#observeAutoPlayback(atMs, positionMs, auto && intended && !loading);
+    this.#observeAutoPlayback(atMs, positionMs, intended && !loading);
 
     StallWatchdog.StallVerdict.$match(verdict, {
       Wait: () => undefined,
@@ -662,39 +623,28 @@ export class PlaybackController {
   #observeAutoPlayback(atMs: number, positionMs: number, active: boolean): void {
     const observation = this.#autoObservation;
 
-    if (observation === null || observation.saved) return;
+    if (observation === null) return;
 
     if (!active) {
-      observation.continuousMs = 0;
-      observation.lastPositionMs = null;
-      observation.lastAtMs = null;
+      observation.sample = null;
 
       return;
     }
 
-    if (observation.lastPositionMs === null || observation.lastAtMs === null) {
-      observation.lastPositionMs = positionMs;
-      observation.lastAtMs = atMs;
-      observation.continuousMs = 0;
+    const last = observation.sample;
 
-      return;
-    }
+    const advancing =
+      last !== null &&
+      positionMs - last.positionMs >= PLAYHEAD_ADVANCE_MIN_MS &&
+      atMs > last.atMs &&
+      atMs - last.atMs < PLAYHEAD_GAP_MS;
 
-    const deltaAtMs = atMs - observation.lastAtMs;
-    const deltaPosMs = positionMs - observation.lastPositionMs;
+    const sinceMs = advancing ? last.sinceMs : atMs;
+    observation.sample = { sinceMs, atMs, positionMs };
 
-    observation.lastPositionMs = positionMs;
-    observation.lastAtMs = atMs;
-
-    if (deltaPosMs >= PLAYHEAD_ADVANCE_MIN_MS && deltaAtMs > 0 && deltaAtMs < PLAYHEAD_GAP_MS) {
-      observation.continuousMs += deltaAtMs;
-
-      if (observation.continuousMs >= AutoStart.OBSERVE_PLAYING_MS) {
-        observation.saved = true;
-        this.#saveConnectionHint(observation.stream);
-      }
-    } else {
-      observation.continuousMs = 0;
+    if (atMs - sinceMs >= AutoStart.OBSERVE_PLAYING_MS) {
+      this.#autoObservation = null;
+      this.#saveConnectionHint(observation.stream);
     }
   }
 
@@ -796,7 +746,7 @@ export class PlaybackController {
   ): Promise<void> {
     const { autoplay = this.#intent(true), replacing = "other", stage = "starting" } = options;
 
-    this.#update({ phase: this.#preparing(positionMs, 0.35, stage) });
+    this.#update({ phase: this.#preparing(positionMs, stage) });
 
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
@@ -816,13 +766,12 @@ export class PlaybackController {
         this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
         Option.fromNullishOr(this.#snapshot.audioStreamIndex),
-        this.#localStreamChoices(replacing),
+        this.#streamChoices(replacing, this.#startupCeiling),
       ),
     );
 
     if (this.#negotiating === negotiating) this.#negotiating = null;
 
-    // A hand-off or newer negotiation makes this answer stale; stop any stream it opened.
     if (this.#disposed || this.#handedOff || ticket !== this.#negotiation) {
       if (negotiated !== null && Result.isSuccess(negotiated)) {
         Playback.stopNow({ started: play.started, stream: negotiated.success });
@@ -866,7 +815,7 @@ export class PlaybackController {
         : null;
 
     this.#update({
-      phase: this.#preparing(positionMs, 0.7, "loading", false, negotiated.success.video.height),
+      phase: this.#preparing(positionMs, "loading", negotiated.success.video.height),
     });
     this.#startReporting(play);
     await this.#load(playback, autoplay, chosen);
@@ -1051,17 +1000,11 @@ export class PlaybackController {
     }
 
     this.#attached = attached;
-    this.#autoObservation = {
-      stream: playback.stream,
-      saved: false,
-      continuousMs: 0,
-      lastPositionMs: null,
-      lastAtMs: null,
-    };
 
-    if (chosen.quality === "auto" && playback.stream.connection?.limit !== undefined) {
-      this.#autoObservation.saved = true;
-      this.#saveConnectionHint(playback.stream);
+    if (chosen.quality === "auto" && this.#request.connectionHint) {
+      if (playback.stream.connection?.limit !== undefined)
+        this.#saveConnectionHint(playback.stream);
+      else this.#autoObservation = { stream: playback.stream, sample: null };
     }
 
     this.#observe(
@@ -1270,7 +1213,7 @@ export class PlaybackController {
       return;
     }
 
-    this.#update({ phase: this.#preparing(positionMs, 0.5, "starting") });
+    this.#update({ phase: this.#preparing(positionMs, "starting") });
 
     this.#stallWatch = StallWatchdog.watching(positionMs, performance.now());
 
@@ -1613,7 +1556,7 @@ export class PlaybackController {
     this.#update({
       audioStreamIndex: null,
       subtitleId: null,
-      phase: this.#preparing(positionMs, 0.2, "switching"),
+      phase: this.#preparing(positionMs, "switching"),
     });
     this.#diagnostics?.recorder.intent();
     void this.#restart(positionMs, play);
@@ -1637,27 +1580,19 @@ export class PlaybackController {
        * For a negotiation the viewer asked for (another quality or picture subtitle): undoes the
        * choice when the service cannot honour it, and the current stream plays on.
        */
-      readonly revert?: () => void;
+      readonly revert?: (() => void) | undefined;
       /** Why the stream is replaced, which a request on Auto reports; `other` by default. */
       readonly replacing?: Playback.Replacing;
-      /** Preparing sub-stage to show if this renegotiation runs before the first frame. */
-      readonly stage?: PreparingStage | undefined;
     } = {},
   ): Promise<void> {
     // The device the start was handed to negotiates its own stream (`casting/`).
     if (this.#handedOff) return;
-    const { replacing = "other", stage } = options;
+    const { replacing = "other" } = options;
     const wasPlaying = this.#intent(this.playing());
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
     const seeks = this.player.seekCount();
     const chosen = this.#chosen();
-
-    if (stage !== undefined && PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
-      this.#update({
-        phase: this.#preparing(this.#snapshot.phase.startAtMs, 0.35, stage, false),
-      });
-    }
 
     const negotiating = { ticket, sinceMs: performance.now() };
 
@@ -1669,7 +1604,7 @@ export class PlaybackController {
         this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
         Option.fromNullishOr(audioStreamIndex),
-        this.#localStreamChoices(replacing),
+        this.#streamChoices(replacing, this.#startupCeiling),
       ),
     );
 
@@ -1715,7 +1650,7 @@ export class PlaybackController {
 
         if (PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
           this.#update({
-            phase: this.#preparing(this.#snapshot.phase.startAtMs, 0.7, "loading", false),
+            phase: this.#preparing(this.#snapshot.phase.startAtMs, "loading"),
           });
         }
 
@@ -1729,7 +1664,6 @@ export class PlaybackController {
         return this.#renegotiate(playback, positionMs, audioStreamIndex, {
           play: options.play ?? wasPlaying,
           replacing,
-          stage,
         });
       }
     }
@@ -1756,15 +1690,11 @@ export class PlaybackController {
       );
     }
 
-    if (PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
+    const { phase } = this.#snapshot;
+
+    if (PlaybackPhase.$is("Preparing")(phase)) {
       this.#update({
-        phase: this.#preparing(
-          this.#snapshot.phase.startAtMs,
-          0.7,
-          "loading",
-          false,
-          negotiated.success.video.height,
-        ),
+        phase: this.#preparing(phase.startAtMs, "loading", negotiated.success.video.height),
       });
     }
 
@@ -1797,69 +1727,29 @@ export class PlaybackController {
    * on its own connection.
    */
   streamChoices(replacing: Playback.Replacing = "other"): Playback.StreamChoices {
+    return this.#streamChoices(replacing, undefined);
+  }
+
+  #streamChoices(
+    replacing: Playback.Replacing,
+    ceiling: AutoStart.StartupCeiling,
+  ): Playback.StreamChoices {
     return {
-      ...qualityRequest(this.#snapshot.quality, replacing),
+      ...qualityRequest(this.#snapshot.quality, replacing, ceiling),
       burnInSubtitle: Option.fromNullishOr(this.#burnIn),
     };
   }
 
-  #localStreamChoices(replacing: Playback.Replacing = "other"): Playback.StreamChoices {
-    return {
-      ...qualityRequest(this.#snapshot.quality, replacing, this.#startupCeiling),
-      burnInSubtitle: Option.fromNullishOr(this.#burnIn),
-    };
-  }
-
-  /**
-   * Steps a slow Auto startup down to the lower startup bitrate ceiling (`STEP_DOWN_STARTUP_BITRATE`)
-   * without leaving Auto or reporting a stall. Preserves position, tracks, and play intent.
-   */
+  /** Retry a slow start at a lower bitrate without leaving Auto or reporting a stall. */
   stepDownStartupQuality(): void {
     if (this.#disposed || this.#handedOff || this.#snapshot.quality !== "auto") return;
 
-    const next = AutoStart.stepDownCeiling(
+    const ceiling = AutoStart.stepDownCeiling(
       this.#startupCeiling,
       this.#snapshot.stream?.video.height,
     );
 
-    if (next === null) return;
-
-    this.#startupCeiling = next;
-    this.#choicesVersion += 1;
-
-    const { phase } = this.#snapshot;
-
-    if (PlaybackPhase.$is("Preparing")(phase)) {
-      this.#update({
-        phase: this.#preparing(phase.startAtMs, 0.35, "switching", false),
-      });
-    }
-
-    const playback = this.#playback;
-
-    if (playback === null) {
-      const play = this.#current;
-
-      if (play !== null) {
-        const resolved = this.#renegotiateTarget();
-
-        void this.#negotiate(play, resolved.positionMs, {
-          autoplay: resolved.play ?? this.#intent(true),
-          replacing: "other",
-          stage: "switching",
-        });
-      }
-
-      return;
-    }
-
-    const resolved = this.#renegotiateTarget();
-
-    void this.#renegotiate(playback, resolved.positionMs, this.#snapshot.audioStreamIndex, {
-      play: resolved.play,
-      replacing: "other",
-      stage: "switching",
-    });
+    if (ceiling) this.#changeChoices({ ceiling });
   }
 
   #chosen(): StreamChoice {
@@ -1873,23 +1763,9 @@ export class PlaybackController {
   }
 
   #dropChoices(): boolean {
-    if (
-      this.#snapshot.quality === "auto" &&
-      AutoStart.StartupCeiling.$is("Capped")(this.#startupCeiling)
-    ) {
-      this.#startupCeiling = AutoStart.StartupCeiling.Uncapped();
+    if (this.#snapshot.quality === "auto" && this.#startupCeiling) {
+      this.#startupCeiling = undefined;
       this.#choicesVersion += 1;
-
-      if (PlaybackPhase.$is("Preparing")(this.#snapshot.phase)) {
-        this.#update({
-          phase: this.#preparing(
-            this.#snapshot.phase.startAtMs,
-            this.#snapshot.phase.progress,
-            this.#snapshot.phase.stage,
-            this.#snapshot.phase.slowStartup,
-          ),
-        });
-      }
 
       return true;
     }
@@ -1898,7 +1774,7 @@ export class PlaybackController {
 
     const shown = this.#snapshot.subtitleId;
 
-    this.#startupCeiling = AutoStart.StartupCeiling.Uncapped();
+    this.#startupCeiling = undefined;
     this.#burnIn = null;
     this.#choicesVersion += 1;
     this.#update({ quality: "auto", subtitleId: this.#burnInTrack(shown) === null ? shown : null });
@@ -1930,7 +1806,6 @@ export class PlaybackController {
 
   #applySubtitle(id: string | null, target: RenegotiateTarget = {}): void {
     const burnIn = this.#burnInTrack(id);
-    const previous = this.#snapshot.subtitleId;
 
     this.#initialSubtitleApplied = true;
 
@@ -1938,15 +1813,7 @@ export class PlaybackController {
 
     if (burnIn === this.#burnIn) return this.#update({ subtitleId: id });
 
-    this.#changeChoices(
-      () => {
-        // Cast reads the stream choices synchronously when the subtitle changes.
-        this.#burnIn = burnIn;
-        this.#update({ subtitleId: id });
-      },
-      previous,
-      target,
-    );
+    this.#changeChoices({ subtitleId: id, burnIn }, target);
   }
 
   /**
@@ -1973,33 +1840,7 @@ export class PlaybackController {
   selectQuality(quality: QualityChoice): void {
     if (quality === this.#snapshot.quality) return;
 
-    this.#changeChoices(
-      () => {
-        const { phase } = this.#snapshot;
-
-        if (PlaybackPhase.$is("Preparing")(phase)) {
-          this.#update({
-            quality,
-            phase: PlaybackPhase.Preparing({
-              ...phase,
-              stage: "switching",
-              slowStartup: false,
-              canStepDown:
-                quality === "auto" &&
-                AutoStart.stepDownCeiling(
-                  this.#startupCeiling,
-                  this.#snapshot.stream?.video.height,
-                ) !== null,
-            }),
-          });
-        } else {
-          this.#update({ quality });
-        }
-      },
-      this.#snapshot.subtitleId,
-      {},
-      "switching",
-    );
+    this.#changeChoices({ quality });
   }
 
   /**
@@ -2026,45 +1867,46 @@ export class PlaybackController {
   }
 
   #changeChoices(
-    apply: () => void,
-    subtitleBefore: string | null,
+    change:
+      | { readonly quality: QualityChoice }
+      | { readonly subtitleId: string | null; readonly burnIn: string | null }
+      | { readonly ceiling: NonNullable<AutoStart.StartupCeiling> },
     target: RenegotiateTarget = {},
-    preparingStage?: PreparingStage,
   ): void {
-    const qualityBefore = this.#snapshot.quality;
+    const { quality, subtitleId, phase } = this.#snapshot;
 
-    apply();
+    if ("burnIn" in change) {
+      this.#burnIn = change.burnIn;
+      this.#update({ subtitleId: change.subtitleId });
+    } else if ("ceiling" in change) {
+      this.#startupCeiling = change.ceiling;
+    } else {
+      this.#update(change);
+    }
+
     this.#choicesVersion += 1;
 
+    const switching = !("burnIn" in change) && PlaybackPhase.$is("Preparing")(phase);
     const playback = this.#playback;
 
-    if (playback === null) {
-      const play = this.#current;
+    if (!playback && !switching) return;
 
-      if (
-        preparingStage !== undefined &&
-        play !== null &&
-        PlaybackPhase.$is("Preparing")(this.#snapshot.phase)
-      ) {
-        const resolved = this.#renegotiateTarget(target);
+    const resolved = this.#renegotiateTarget(target);
 
-        void this.#negotiate(play, resolved.positionMs, {
-          autoplay: resolved.play ?? this.#intent(true),
-          replacing: "other",
-          stage: preparingStage,
-        });
-      }
+    if (!playback) {
+      if (!this.#current) return;
+      void this.#negotiate(this.#current, resolved.positionMs, {
+        autoplay: resolved.play ?? this.#intent(true),
+        stage: "switching",
+      });
 
       return;
     }
 
-    const resolved = this.#renegotiateTarget(target);
-    const revert = (): void => this.#revertToLoaded(subtitleBefore, qualityBefore);
-
+    if (switching) this.#update({ phase: this.#preparing(phase.startAtMs, "switching") });
     void this.#renegotiate(playback, resolved.positionMs, this.#snapshot.audioStreamIndex, {
       play: resolved.play,
-      revert,
-      stage: preparingStage,
+      revert: "ceiling" in change ? undefined : () => this.#revertToLoaded(subtitleId, quality),
     });
   }
 
@@ -2117,14 +1959,8 @@ export class PlaybackController {
     this.#recoveries = 0;
     this.#playedSinceMove = true;
 
-    if (
-      this.#autoObservation !== null &&
-      !this.#autoObservation.saved &&
-      this.#autoObservation.lastAtMs === null
-    ) {
-      this.#autoObservation.lastPositionMs = this.player.positionMs();
-      this.#autoObservation.lastAtMs = performance.now();
-      this.#autoObservation.continuousMs = 0;
+    if (this.#autoObservation?.sample === null) {
+      this.#observeAutoPlayback(performance.now(), this.player.positionMs(), true);
     }
 
     this.#onSettled();
@@ -2138,12 +1974,7 @@ export class PlaybackController {
   readonly #onSeeking = (): void => {
     this.#playedSinceMove = false;
 
-    if (this.#autoObservation !== null && !this.#autoObservation.saved) {
-      this.#autoObservation.continuousMs = 0;
-      this.#autoObservation.lastPositionMs = null;
-      this.#autoObservation.lastAtMs = null;
-    }
-
+    if (this.#autoObservation) this.#autoObservation.sample = null;
     this.#onSettled();
   };
 

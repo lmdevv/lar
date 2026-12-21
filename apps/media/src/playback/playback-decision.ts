@@ -125,7 +125,6 @@ export interface DecisionOptions extends EncodeRequest {
   readonly sizeBytes?: number | undefined;
 }
 
-/** The shortest picture a bitrate-capped encode drops to, in lines. */
 const LOWEST_HEIGHT = 480;
 
 /** The picture heights an encode steps down through, tallest first. */

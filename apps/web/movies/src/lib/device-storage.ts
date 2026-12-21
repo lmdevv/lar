@@ -17,19 +17,12 @@ const read = (key: string): string | null => {
   }
 };
 
-const write = (key: string, value: string): void => {
+const write = (key: string, value: string | null): void => {
   try {
-    window.localStorage.setItem(key, value);
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
   } catch {
     // Storage can be unavailable (private windows, quotas); the choice then lasts for this visit.
-  }
-};
-
-const remove = (key: string): void => {
-  try {
-    window.localStorage.removeItem(key);
-  } catch {
-    // Storage can be unavailable (private windows, quotas); ignore removal failure.
   }
 };
 
@@ -53,5 +46,5 @@ export const saveConnectionHint = (hint: AutoStart.ConnectionHint): void => {
 
 /** Clears any cached Auto startup connection hint on this browser. */
 export const clearConnectionHint = (): void => {
-  remove(CONNECTION_HINT_KEY);
+  write(CONNECTION_HINT_KEY, null);
 };

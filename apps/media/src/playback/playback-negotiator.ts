@@ -3,14 +3,12 @@ import {
   type ConnectionFit,
   type ConnectionReport,
   type FileResolverUnavailable,
-  type InsufficientTranscodeSpace,
   type MediaFileNotFound,
   type NegotiateRequest,
   type NegotiateResponse,
   type PlaybackQuality,
   type PlaybackSessionEnded,
   PlaybackTokenInvalid,
-  type TranscodeCapacityReached,
   UnsupportedPlayback,
 } from "@lar-media/contracts/media-playback";
 import { Clock, Context, Duration, Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
@@ -327,15 +325,15 @@ const make = Effect.gen(function* () {
       asked === undefined ? Effect.succeed(NOTHING_VERIFIED) : capabilities.resolve(asked),
     );
 
+    const sourceOptions = {
+      audioIndex: request.audioStreamIndex,
+      capabilities: NOTHING_VERIFIED,
+      burnSubtitle,
+      sizeBytes: file.sizeBytes,
+    };
+
     const decide = Effect.fnUntraced(function* (copyVideo: boolean) {
-      const options: DecisionOptions = {
-        audioIndex: request.audioStreamIndex,
-        capabilities: NOTHING_VERIFIED,
-        quality,
-        burnSubtitle,
-        copyVideo,
-        sizeBytes: file.sizeBytes,
-      };
+      const options: DecisionOptions = { ...sourceOptions, quality, copyVideo };
 
       return reachesEncode(decideWithin(file.probe, request.capabilities, options))
         ? decidePlayback(file.probe, request.capabilities, {
@@ -406,7 +404,11 @@ const make = Effect.gen(function* () {
 
     const subtitles = subtitleViews(file, base, request.token, verifier.withToken);
 
-    const commonFor = (chosen: Delivered) => {
+    const startWith = Effect.fnUntraced(function* (
+      chosen: Delivered,
+      known: KeyframeIndex.Keyframes | undefined,
+      planQuality: PlaybackQuality | undefined,
+    ): Effect.fn.Return<NegotiateResponse, StreamSessions.StartError> {
       const audioIndex = PlaybackPlan.$is("Direct")(chosen)
         ? chosen.audioIndex
         : "index" in chosen.audio
@@ -416,7 +418,7 @@ const make = Effect.gen(function* () {
       const sourceAudio = file.probe.audio.find((track) => track.index === audioIndex);
       const transcodedAudio = PlaybackPlan.$is("Hls")(chosen) && AudioPlan.$is("Aac")(chosen.audio);
 
-      return {
+      const common = {
         durationSeconds: file.probe.durationSeconds,
         startSeconds,
         video: {
@@ -437,147 +439,114 @@ const make = Effect.gen(function* () {
         expiresAt: grant.expiresAt,
         connection: fitted?.connection,
       };
-    };
 
-    const respondDirect = Effect.fnUntraced(function* (
-      chosen: Extract<PlaybackPlan, { readonly _tag: "Direct" }>,
-    ) {
-      if (yield* negotiation.direct) {
-        yield* reporter.report(
-          PlaybackReporter.PlaybackEvent.cases.ModeChosen.make({
-            sessionId: grant.sessionId,
-            userId: grant.userId,
-            fileId: grant.fileId,
-            mode: "direct",
-          }),
-        );
+      if (PlaybackPlan.$is("Direct")(chosen)) {
+        if (yield* negotiation.direct) {
+          yield* reporter.report(
+            PlaybackReporter.PlaybackEvent.cases.ModeChosen.make({
+              sessionId: grant.sessionId,
+              userId: grant.userId,
+              fileId: grant.fileId,
+              mode: "direct",
+            }),
+          );
+        }
+
+        return {
+          ...common,
+          mode: "direct",
+          url: verifier.withToken(`${base}/media/direct/${grant.fileId}`, request.token),
+        };
       }
 
-      return {
-        ...commonFor(chosen),
-        mode: "direct",
-        url: verifier.withToken(`${base}/media/direct/${grant.fileId}`, request.token),
-      } satisfies NegotiateResponse;
-    });
-
-    if (PlaybackPlan.$is("Direct")(plan)) {
-      return yield* respondDirect(plan);
-    }
-
-    const startWith = (
-      chosen: typeof plan,
-      known: KeyframeIndex.Keyframes | undefined,
-      planQuality: PlaybackQuality | undefined,
-    ) =>
-      negotiation
-        .start({
-          file,
-          plan: chosen,
-          client: request.capabilities,
-          audioIndex: request.audioStreamIndex,
-          startSeconds,
-          quality: planQuality,
-          burnText: burning?.text,
-          keyframes: known,
-        })
-        .pipe(
-          Effect.map((started): NegotiateResponse => ({
-            ...commonFor(chosen),
-            video: deliveredVideo(started.video, video),
-            transcode: started.transcode,
-            mode: started.mode,
-            burnedInSubtitle: burnSubtitle === undefined ? undefined : request.burnInSubtitle,
-            streamId: started.streamId,
-            generation: started.generation,
-            url: verifier.withToken(
-              `${base}/media/hls/${started.streamId}/${started.generation}/index.m3u8`,
-              request.token,
-            ),
-          })),
-        );
-
-    const fallbackFromProvisionalCap = Effect.fnUntraced(function* (
-      error: TranscodeCapacityReached | InsufficientTranscodeSpace,
-      reason: "TranscodeCapacityReached" | "InsufficientTranscodeSpace",
-    ): Effect.fn.Return<NegotiateResponse, TranscodeCapacityReached | InsufficientTranscodeSpace> {
-      const uncapped = decideWithin(file.probe, request.capabilities, {
+      const started = yield* negotiation.start({
+        file,
+        plan: chosen,
+        client: request.capabilities,
         audioIndex: request.audioStreamIndex,
-        capabilities: NOTHING_VERIFIED,
-        quality: undefined,
-        burnSubtitle,
-        copyVideo: true,
-        sizeBytes: file.sizeBytes,
+        startSeconds,
+        quality: planQuality,
+        burnText: burning?.text,
+        keyframes: known,
       });
 
-      if (PlaybackPlan.$is("Direct")(uncapped)) {
-        const response = yield* respondDirect(uncapped);
-
-        yield* Effect.logInfo("PlaybackNegotiator.auto_cap_fallback").pipe(
-          Effect.annotateLogs({
-            fileId: grant.fileId,
-            sessionId: grant.sessionId,
-            reason,
-            mode: response.mode,
-          }),
-        );
-
-        return response;
-      }
-
-      if (PlaybackPlan.$is("Hls")(uncapped) && VideoPlan.$is("Copy")(uncapped.video)) {
-        const found = yield* keyframes.keyframes(file).pipe(Effect.mapError(() => error));
-
-        if (found.hidesPictures) return yield* error;
-
-        const response = yield* startWith(uncapped, found, undefined).pipe(
-          Effect.mapError(() => error),
-        );
-
-        yield* Effect.logInfo("PlaybackNegotiator.auto_cap_fallback").pipe(
-          Effect.annotateLogs({
-            fileId: grant.fileId,
-            sessionId: grant.sessionId,
-            reason,
-            mode: response.mode,
-          }),
-        );
-
-        return response;
-      }
-
-      return yield* error;
+      return {
+        ...common,
+        video: deliveredVideo(started.video, video),
+        transcode: started.transcode,
+        mode: started.mode,
+        burnedInSubtitle: burnSubtitle === undefined ? undefined : request.burnInSubtitle,
+        streamId: started.streamId,
+        generation: started.generation,
+        url: verifier.withToken(
+          `${base}/media/hls/${started.streamId}/${started.generation}/index.m3u8`,
+          request.token,
+        ),
+      };
     });
 
-    const started = startWith(plan, knownKeyframes, quality).pipe(
-      Effect.catchTag("TranscodeCapacityReached", (full) =>
-        indexing && PlaybackPlan.$is("Hls")(preferred)
-          ? keyframes
-              .keyframes(file)
-              .pipe(
-                Effect.flatMap((found) =>
-                  found.hidesPictures ? Effect.fail(full) : startWith(preferred, found, quality),
-                ),
-              )
-          : Effect.fail(full),
+    const start = startWith(plan, knownKeyframes, quality);
+
+    if (indexing && PlaybackPlan.$is("Hls")(preferred)) {
+      return yield* start.pipe(
+        Effect.catchTag("TranscodeCapacityReached", (full) =>
+          keyframes
+            .keyframes(file)
+            .pipe(
+              Effect.flatMap((found) =>
+                found.hidesPictures ? Effect.fail(full) : startWith(preferred, found, quality),
+              ),
+            ),
+        ),
+      );
+    }
+
+    if (
+      !request.connection ||
+      !request.quality ||
+      !PlaybackPlan.$is("Hls")(plan) ||
+      !VideoPlan.$is("Encode")(plan.video)
+    ) {
+      return yield* start;
+    }
+
+    return yield* start.pipe(
+      Effect.catchTag(
+        ["TranscodeCapacityReached", "InsufficientTranscodeSpace"],
+        Effect.fnUntraced(function* (error) {
+          const uncapped = decideWithin(file.probe, request.capabilities, {
+            ...sourceOptions,
+            copyVideo: true,
+          });
+
+          if (PlaybackPlan.$is("Unsupported")(uncapped)) return yield* error;
+
+          let known: KeyframeIndex.Keyframes | undefined;
+
+          if (PlaybackPlan.$is("Hls")(uncapped)) {
+            if (!VideoPlan.$is("Copy")(uncapped.video)) return yield* error;
+            known = yield* keyframes.keyframes(file).pipe(Effect.mapError(() => error));
+
+            if (known.hidesPictures) return yield* error;
+          }
+
+          const response = yield* startWith(uncapped, known, undefined).pipe(
+            Effect.mapError(() => error),
+          );
+
+          yield* Effect.logInfo("PlaybackNegotiator.auto_cap_fallback").pipe(
+            Effect.annotateLogs({
+              fileId: grant.fileId,
+              sessionId: grant.sessionId,
+              reason: error.name,
+              mode: response.mode,
+            }),
+          );
+
+          return response;
+        }),
       ),
     );
-
-    const provisionalAutoCap =
-      request.connection !== undefined &&
-      request.quality !== undefined &&
-      !indexing &&
-      VideoPlan.$is("Encode")(plan.video);
-
-    return yield* provisionalAutoCap
-      ? started.pipe(
-          Effect.catchTags({
-            TranscodeCapacityReached: (error) =>
-              fallbackFromProvisionalCap(error, "TranscodeCapacityReached"),
-            InsufficientTranscodeSpace: (error) =>
-              fallbackFromProvisionalCap(error, "InsufficientTranscodeSpace"),
-          }),
-        )
-      : started;
   }, Effect.scoped);
 
   return Service.of({ negotiate });
