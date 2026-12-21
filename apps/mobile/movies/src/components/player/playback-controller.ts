@@ -432,11 +432,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       service:
         this.#playback?.stream.mode.startsWith("transcode-") === true ? "unknown" : "answering",
       negotiatingSinceMs: this.#negotiating?.sinceMs ?? null,
-      startup: {
-        bufferedAheadMs:
-          this.#video === null ? null : Math.round(bufferedAheadSeconds(this.#video) * 1000),
-        bytesLoaded: null,
-      },
+      bufferedAheadMs:
+        this.#video === null ? undefined : Math.round(bufferedAheadSeconds(this.#video) * 1000),
     });
 
     this.#stallWatch = watch;

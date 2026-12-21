@@ -406,7 +406,13 @@ export function PlayerScreen({
     playerNow.current = output;
   }, [output]);
   const localMedia = useMediaState(video, player);
-  const localProgress = useMediaProgress(video, player);
+
+  const localProgress = useMediaProgress(
+    video,
+    player,
+    PlaybackPhase.$is("Preparing")(phase) ? phase.startAtMs : 0,
+  );
+
   const stream = snapshot?.stream ?? null;
   // What plays now, here or on a device the start was handed to: what stream info describes.
   const playing = snapshot?.playing ?? null;
@@ -1287,15 +1293,15 @@ export function PlayerScreen({
 
   const startupLoading =
     (PlaybackPhase.$is("Starting")(phase) || PlaybackPhase.$is("Preparing")(phase)) &&
+    tv === null &&
     together.stopped === null &&
     !(session !== null && !together.hosting);
 
   if (
     startupQualityOpen &&
-    (PlaybackPhase.$is("Stopped")(phase) || PlaybackPhase.$is("Choosing")(phase))
-  ) {
+    (tv !== null || together.stopped !== null || (!startupLoading && !isPlaying))
+  )
     setStartupQualityOpen(false);
-  }
 
   const showStartupControls = startupLoading || startupQualityOpen;
 
@@ -1704,7 +1710,9 @@ export function PlayerScreen({
       container={overlayContainer}
       open={startupQualityOpen}
       onOpenChange={setStartupQualityOpen}
-      options={qualityMenu}
+      options={QUALITY_OPTIONS.map((option) =>
+        option.id === qualityId ? { id: option.id, label: preparingQualityLabel } : option,
+      )}
       value={qualityId}
       onSelect={selectQuality}
     />

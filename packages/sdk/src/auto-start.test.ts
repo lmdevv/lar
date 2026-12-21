@@ -117,8 +117,6 @@ describe("Auto startup", () => {
 describe("hintFromSession", () => {
   const session = {
     nowMs: NOW,
-    deliveredMode: "transcode-qsv",
-    deliveredHeight: 1080,
     ceiling: firstVisit,
   } as const;
 
@@ -126,13 +124,10 @@ describe("hintFromSession", () => {
   const uncapped = { kind: "uncapped", expiresAtMs };
   const capped = (maxBitrate: number) => ({ kind: "capped", maxBitrate, expiresAtMs });
 
-  const withLimit = (connectionLimitBps: number) =>
-    hintFromSession({ ...session, connectionLimitBps, observedBps: 20_000_000 });
-
-  it("prefers a server limit to observed throughput, with a 1 Mbps floor", () => {
-    expect(withLimit(6_000_000)).toStrictEqual(capped(6_000_000));
-    expect(withLimit(500_000)).toStrictEqual(capped(1_000_000));
-    expect(withLimit(10_000_000)).toStrictEqual(uncapped);
+  it("keeps the fitted video budget even when the measured transfer was faster", () => {
+    expect(
+      hintFromSession({ ...session, fittedBitrate: 2_400_000, observedBps: 20_000_000 }),
+    ).toStrictEqual(capped(2_400_000));
   });
 
   it("removes the cap at 10 Mbps of observed throughput", () => {
@@ -142,18 +137,11 @@ describe("hintFromSession", () => {
     expect(hintFromSession({ ...session, observedBps: 10_000_000 })).toStrictEqual(uncapped);
   });
 
-  it("keeps an encode budget but infers nothing from a small direct play", () => {
-    const direct = { ...session, deliveredMode: "direct", deliveredHeight: 480 } as const;
-    expect(hintFromSession(direct)).toBeNull();
-    expect(
-      hintFromSession({ ...direct, deliveredHeight: 720, observedBps: 5_000_000 }),
-    ).toStrictEqual(capped(4_000_000));
-    expect(hintFromSession({ ...session, deliveredHeight: 480, ceiling: lower })).toStrictEqual(
-      capped(2_000_000),
-    );
-    expect(hintFromSession({ ...direct, ceiling: undefined })).toBeNull();
-    expect(hintFromSession({ ...direct, ceiling: undefined, deliveredHeight: 1080 })).toStrictEqual(
-      uncapped,
-    );
+  it("does not renew a cap without a measurement or a server limit", () => {
+    for (const observedBps of [null, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(hintFromSession({ ...session, ceiling: lower, observedBps })).toBeNull();
+    }
+
+    expect(hintFromSession({ ...session, ceiling: undefined })).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
 import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 import {
+  InsufficientTranscodeSpace,
   MEDIA_ROUTES,
   NegotiateResponse,
   SeekResponse,
@@ -62,7 +63,6 @@ interface RecordingAttacher extends StreamAttacher {
   readonly failures: Array<(failure: StreamFailure) => void>;
   /** Whether each stream's segment request waits for the media service to answer. */
   waiting: boolean;
-  loadedBytes: number | null;
   observedBitrateBps: number | null;
   /** How the next streams play: through hls.js, or Safari's own HLS in the element. */
   engine: AttachedStream["engine"];
@@ -77,7 +77,6 @@ const recordingAttacher = (element?: TestElement): RecordingAttacher => {
     urls,
     failures,
     waiting: false,
-    loadedBytes: 0,
     observedBitrateBps: null,
     engine: "hls.js",
     preload: () => undefined,
@@ -96,7 +95,6 @@ const recordingAttacher = (element?: TestElement): RecordingAttacher => {
           return Promise.resolve();
         },
         waitingOnService: () => attacher.waiting,
-        loadedBytes: () => (attacher.engine === "hls.js" ? attacher.loadedBytes : null),
         observedBitrateBps: () =>
           attacher.engine === "hls.js" ? attacher.observedBitrateBps : null,
         detach: () => undefined,
@@ -202,14 +200,16 @@ const hls = (base: string, name: string, height: number, startSeconds = 0) =>
 
 /**
  * One answer of the media service to a negotiation, and how long it takes: a stream, or a refusal
- * for want of a free transcode slot.
+ * for lack of capacity or space.
  */
 type Answer = (
   | { readonly stream: NegotiateResponse }
-  | { readonly refused: TranscodeCapacityReached }
+  | { readonly refused: TranscodeCapacityReached | InsufficientTranscodeSpace }
 ) & { readonly delayMs?: number; readonly gate?: Promise<void> };
 
-const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
+const encodeRefusal = Schema.encodeSync(
+  Schema.toCodecJson(Schema.Union([TranscodeCapacityReached, InsufficientTranscodeSpace])),
+);
 
 const bodyOf = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -274,7 +274,11 @@ const mediaService = async (
         if (answer.gate !== undefined) await answer.gate;
 
         if ("refused" in answer) {
-          return reply(response, 503, JSON.stringify(encodeRefusal(answer.refused)));
+          return reply(
+            response,
+            answer.refused instanceof InsufficientTranscodeSpace ? 507 : 503,
+            JSON.stringify(encodeRefusal(answer.refused)),
+          );
         }
 
         return reply(response, 200, JSON.stringify(encodeStream(answer.stream)));
@@ -1030,10 +1034,15 @@ describe("PlaybackController preferred tracks and playback speed", () => {
     await settles(() => streams.urls.length === 1);
     expect(service.negotiations[0]?.audioStreamIndex).toBeUndefined();
 
-    // Switch mid-playback back to version B: carried English (`eng`) matches `eng` and `en` alike.
+    element.currentTime = 120;
+    expect(controller.selectVersion(fileAId)).toBe(true);
     expect(controller.selectVersion(fileBId)).toBe(true);
+    controller.selectQuality("720p");
     await settles(() => streams.urls.length === 2);
+    expect(controller.getSnapshot().coreStart?.file.id).toBe(fileBId);
     expect(service.negotiations[1]?.audioStreamIndex).toBe(1);
+    expect(service.negotiations[1]?.quality?.maxHeight).toBe(720);
+    expect(service.negotiations[1]?.startSeconds).toBe(120);
 
     controller.dispose();
   });
@@ -1111,7 +1120,6 @@ describe("PlaybackController preferred tracks and playback speed", () => {
           engine: "hls.js",
           reloadPlaylist: () => Promise.resolve(),
           waitingOnService: () => false,
-          loadedBytes: () => 0,
           observedBitrateBps: () => null,
           detach: () => undefined,
         };
@@ -1559,41 +1567,25 @@ describe("PlaybackController Auto startup", () => {
     controller.dispose();
   });
 
-  it("does not restart startup while bufferedAhead or loadedBytes keeps growing", async () => {
+  it("waits for playable buffer growth during startup", async () => {
     fakeWatchdogClock();
+    const service = await mediaService((base) => [{ stream: hls(base, "buffer-1", 1080) }]);
 
-    const service = await mediaService((base) => [
-      { stream: hls(base, "buffer-1", 1080) },
-      { stream: hls(base, "bytes-1", 1080) },
-    ]);
+    const { controller, element, urls } = playing(service.base, "auto", "hls.js", {
+      autoEmitPlaying: false,
+    });
 
-    const byBuffer = playing(service.base, "auto", "hls.js", { autoEmitPlaying: false });
-
-    await settles(() => byBuffer.urls.length === 1);
+    await settles(() => urls.length === 1);
 
     for (let second = 1; second <= 18; second += 1) {
-      byBuffer.element.buffered = bufferedRange(second * 0.5);
+      element.buffered = bufferedRange(second * 0.5);
       vi.advanceTimersByTime(1_000);
     }
 
     await shortly();
     expect(service.negotiations).toHaveLength(1);
-    expect(PlaybackPhase.$is("Preparing")(byBuffer.controller.getSnapshot().phase)).toBe(true);
-    byBuffer.controller.dispose();
-
-    const byBytes = playing(service.base, "auto", "hls.js", { autoEmitPlaying: false });
-
-    await settles(() => byBytes.urls.length === 1);
-
-    for (let second = 1; second <= 18; second += 1) {
-      byBytes.streams.loadedBytes = second * 150_000;
-      vi.advanceTimersByTime(1_000);
-    }
-
-    await shortly();
-    expect(service.negotiations).toHaveLength(2);
-    expect(PlaybackPhase.$is("Preparing")(byBytes.controller.getSnapshot().phase)).toBe(true);
-    byBytes.controller.dispose();
+    expect(controller.getSnapshot().phase).toMatchObject({ _tag: "Preparing", slowStartup: false });
+    controller.dispose();
   });
 
   it("exposes slowStartup and canStepDown after 5 s idle and steps down to 2 Mbps without reporting a stall", async () => {
@@ -1602,6 +1594,8 @@ describe("PlaybackController Auto startup", () => {
     const service = await mediaService((base) => [
       { stream: hls(base, "guest-4m", 1080, 90) },
       { stream: hls(base, "guest-2m", 480, 90) },
+      { stream: hls(base, "original", 1080, 90) },
+      { stream: hls(base, "auto", 720, 90) },
     ]);
 
     const { controller, urls } = playing(service.base, "auto", "hls.js", {
@@ -1640,6 +1634,41 @@ describe("PlaybackController Auto startup", () => {
     expect(service.negotiations[1]?.connection).toStrictEqual({ stalled: false });
 
     expect(controller.getSnapshot().phase).toMatchObject({ ...preparing, canStepDown: false });
+    controller.selectQuality("original");
+    await settles(() => urls.length === 3);
+    controller.selectQuality("auto");
+    await settles(() => urls.length === 4);
+    expect(service.negotiations[3]?.quality).toBeUndefined();
+    expect(service.negotiations[3]?.connection).toStrictEqual({ stalled: false });
+    controller.dispose();
+  });
+
+  it("keeps the loading stream when the server refuses a step down", async () => {
+    const service = await mediaService((base) => [
+      { stream: hls(base, "initial", 720) },
+      { refused: new TranscodeCapacityReached({ limit: 1 }) },
+      { stream: hls(base, "unwanted", 1080) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto", "hls.js", {
+      guest: true,
+      autoEmitPlaying: false,
+    });
+
+    await settles(() => urls.length === 1);
+    controller.stepDownStartupQuality();
+    await settles(() => {
+      const { phase } = controller.getSnapshot();
+
+      return (
+        service.negotiations.length >= 2 &&
+        PlaybackPhase.$is("Preparing")(phase) &&
+        phase.stage === "loading"
+      );
+    });
+    expect(service.negotiations).toHaveLength(2);
+    expect(urls).toStrictEqual([playlistOf(service.base, "initial")]);
+    expect(controller.getSnapshot().phase).toMatchObject({ canStepDown: true });
     controller.dispose();
   });
 
@@ -1709,9 +1738,12 @@ describe("PlaybackController Auto startup", () => {
     controller.dispose();
   });
 
-  it("clears the guest startup ceiling before dropping choices when transcode capacity is reached", async () => {
+  it.each([
+    new TranscodeCapacityReached({ limit: 2 }),
+    new InsufficientTranscodeSpace({ freeBytes: 1024, requiredBytes: 2048 }),
+  ])("retries guest Auto without its ceiling after $_tag", async (refused) => {
     const service = await mediaService((base) => [
-      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { refused },
       { stream: hls(base, "uncapped-fallback", 1080) },
     ]);
 
@@ -1723,6 +1755,7 @@ describe("PlaybackController Auto startup", () => {
       { maxBitrate: 4_000_000 },
       undefined,
     ]);
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }, { stalled: false }]);
     expect(controller.getSnapshot().quality).toBe("auto");
 
     controller.dispose();

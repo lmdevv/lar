@@ -461,106 +461,53 @@ describe("checked on Auto", () => {
 const start = (seconds: number, see: (atMs: number) => Seen) =>
   run(watching(STUCK_AT, 0), 0, seconds, see);
 
-describe("startup buffer and byte progress on Auto", () => {
-  const loading = stuck(true, true)();
-  const idle = { ...loading, startup: { bufferedAheadMs: 0, bytesLoaded: 0 } };
+describe("startup progress on Auto", () => {
+  const idle = { ...stuck(true, true)(), bufferedAheadMs: 0 };
 
   it.each(["answering", "unknown"] as const)(
-    "waits for growing buffer when the service is %s",
+    "bounds the wait even with growing buffer when the service is %s",
     (service) => {
-      const { watch, verdicts } = start(45, (atMs) => ({
-        ...loading,
+      const { verdicts } = start(30, (atMs) => ({
+        ...idle,
         service,
-        startup: { bufferedAheadMs: Math.floor(atMs / (2 * SECOND)) * 300, bytesLoaded: null },
+        bufferedAheadMs: Math.floor(atMs / (2 * SECOND)) * 300,
       }));
 
-      expect(acted(verdicts)).toStrictEqual([]);
-      expect(watch.slowStartup).toBe(false);
+      expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 30]]);
     },
   );
 
-  it("waits while bytes arrive before playable buffer", () => {
-    const { watch, verdicts } = start(35, (atMs) => ({
-      ...loading,
-      startup: { bufferedAheadMs: 0, bytesLoaded: (atMs / SECOND) * 16_384 },
-    }));
-
-    expect(acted(verdicts)).toStrictEqual([]);
+  it("warns after five seconds and recovers at twelve without playable buffer", () => {
+    expect(start(4, () => idle).watch.slowStartup).toBe(false);
+    expect(start(5, () => idle).watch.slowStartup).toBe(true);
+    const { watch, verdicts } = start(12, () => idle);
+    expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 12]]);
     expect(watch.slowStartup).toBe(false);
   });
 
-  it("marks five idle seconds as slow and restarts the clock after waiting on the encoder", () => {
-    const before = start(5, () => idle);
-    expect(before.watch.slowStartup).toBe(false);
-    const [slow, verdict] = checked(before.watch, { ...idle, atMs: 6 * SECOND });
-    expect(verdict).toStrictEqual(StallVerdict.Wait());
-    expect(slow.slowStartup).toBe(true);
+  it("discards buffer from a previous generation and counts growth from the new target", () => {
+    const { verdicts } = start(24, (atMs) => ({
+      ...idle,
+      bufferedAheadMs: atMs <= SECOND ? 15_000 : atMs < 10 * SECOND ? 0 : 600,
+    }));
+
+    expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 22]]);
+  });
+
+  it("excludes encoder waits and clears the warning on pause, playback, or a new answer", () => {
+    const slow = start(6, () => idle).watch;
     const waited = run(slow, 6 * SECOND, 10, () => ({ ...idle, service: "waiting" }));
-    expect(waited.watch.slowStartup).toBe(false);
     expect(acted(waited.verdicts)).toStrictEqual([]);
-    const resumed = run(waited.watch, 16 * SECOND, 4, () => idle);
-    expect(resumed.watch.slowStartup).toBe(false);
-    expect(acted(resumed.verdicts)).toStrictEqual([]);
-    expect(checked(resumed.watch, { ...idle, atMs: 21 * SECOND })[0].slowStartup).toBe(true);
-  });
-
-  it("recovers five seconds after the last fragment bytes arrive without playable buffer", () => {
-    const { watch, verdicts } = start(8, (atMs) => ({
-      ...loading,
-      startup: { bufferedAheadMs: 0, bytesLoaded: atMs >= 2 * SECOND ? 32_768 : 0 },
-    }));
-
-    expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 7]]);
-    expect(watch.slowStartup).toBe(false);
-  });
-
-  it("marks native HLS as slow without restarting and clears the warning on buffer growth", () => {
-    const native = {
-      ...loading,
-      service: "unknown",
-      startup: { bufferedAheadMs: 0, bytesLoaded: 65_536 },
-    } as const;
-
-    const { watch, verdicts } = start(10, () => native);
-    expect(acted(verdicts)).toStrictEqual([]);
-    expect(watch.slowStartup).toBe(true);
-
-    const [grew, verdict] = checked(watch, {
-      ...native,
-      atMs: 11 * SECOND,
-      startup: { ...native.startup, bufferedAheadMs: 400 },
-    });
-
-    expect(verdict).toStrictEqual(StallVerdict.Wait());
-    expect(grew.slowStartup).toBe(false);
-  });
-
-  it("resets startup tracking on pause, playback, a new answer or recovery", () => {
-    const native = {
-      ...loading,
-      service: "unknown",
-      startup: { bufferedAheadMs: 0, bytesLoaded: null },
-    } as const;
-
-    const slow = start(6, () => native).watch;
-    expect(slow.slowStartup).toBe(true);
-    expect(slow.startupProgress).not.toBeNull();
-
-    const recovered = start(6, () => ({
-      ...loading,
-      startup: { bufferedAheadMs: 0, bytesLoaded: 10_000 },
-    }));
-
-    expect(acted(recovered.verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 6]]);
+    expect(run(waited.watch, 16 * SECOND, 4, () => idle).watch.slowStartup).toBe(false);
+    expect(run(waited.watch, 16 * SECOND, 5, () => idle).watch.slowStartup).toBe(true);
 
     for (const watch of [
-      checked(slow, { ...native, atMs: 7 * SECOND, intended: false })[0],
-      checked(slow, { ...native, atMs: 7 * SECOND, loading: false })[0],
+      waited.watch,
+      checked(slow, { ...idle, atMs: 7 * SECOND, intended: false })[0],
+      checked(slow, { ...idle, atMs: 7 * SECOND, loading: false })[0],
+      checked(slow, { ...idle, atMs: 7 * SECOND, bufferedAheadMs: 600 })[0],
       answered(slow, answer(1080), answer(720, 4_000_000)),
-      recovered.watch,
-    ]) {
+    ])
       expect(watch.slowStartup).toBe(false);
-      expect(watch.startupProgress).toBeNull();
-    }
   });
 });

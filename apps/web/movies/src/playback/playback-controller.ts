@@ -20,12 +20,7 @@ import { Data, Effect, Exit, Option, Predicate, Redacted, Result, Scope, Struct 
 import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
 
 import { withoutFailedPath } from "./capabilities";
-import {
-  bufferedAheadAtSeconds,
-  bufferedAheadSeconds,
-  frameCounts,
-  recoveryObservation,
-} from "./diagnostics";
+import { bufferedAheadSeconds, frameCounts, recoveryObservation } from "./diagnostics";
 import type { DiagnosedElement } from "./diagnostics";
 import { sampleDrift } from "./drift";
 import type { DriftElement } from "./drift";
@@ -419,6 +414,12 @@ export class PlaybackController {
 
   readonly #onNetworkChange = (): void => {
     this.#request.connectionHint?.clear();
+    this.#autoObservation = null;
+    this.#startupCeiling = AutoStart.initialCeiling({
+      guest: this.#request.guest === true,
+      hint: null,
+      nowMs: Date.now(),
+    });
   };
 
   #preparing(
@@ -556,12 +557,8 @@ export class PlaybackController {
 
     const loading = !this.#playedSinceMove || this.player.settling();
 
-    const startupPositionSeconds =
-      PlaybackPhase.$is("Preparing")(this.#snapshot.phase) &&
-      this.#snapshot.phase.startAtMs > 0 &&
-      this.#element.currentTime === 0
-        ? this.#snapshot.phase.startAtMs / 1000
-        : this.#element.currentTime;
+    const { phase } = this.#snapshot;
+    const startAtMs = PlaybackPhase.$is("Preparing")(phase) ? phase.startAtMs : 0;
 
     const [watch, verdict] = StallWatchdog.checked(this.#stallWatch, {
       atMs,
@@ -571,17 +568,10 @@ export class PlaybackController {
       auto,
       service: this.#service(),
       negotiatingSinceMs: this.#negotiating?.sinceMs ?? null,
-      startup: {
-        bufferedAheadMs: Math.round(
-          bufferedAheadAtSeconds(this.#element.buffered, startupPositionSeconds) * 1000,
-        ),
-        bytesLoaded: this.#attached?.loadedBytes() ?? null,
-      },
+      bufferedAheadMs: Math.round(bufferedAheadSeconds(this.#element, startAtMs) * 1000),
     });
 
     this.#stallWatch = watch;
-
-    const { phase } = this.#snapshot;
 
     if (PlaybackPhase.$is("Preparing")(phase) && phase.slowStartup !== watch.slowStartup) {
       this.#update({
@@ -611,10 +601,8 @@ export class PlaybackController {
     const hint = AutoStart.hintFromSession({
       nowMs: Date.now(),
       observedBps: this.#attached?.observedBitrateBps() ?? null,
-      deliveredMode: stream.mode,
-      deliveredHeight: stream.video.height,
       ceiling: this.#startupCeiling,
-      connectionLimitBps: stream.connection?.limit,
+      fittedBitrate: stream.connection?.maxBitrate,
     });
 
     if (hint !== null) this.#request.connectionHint?.save(hint);
@@ -1618,17 +1606,14 @@ export class PlaybackController {
     // An answer applies only to the start and the position the person is at when it arrives: a
     // later start (another title or version), negotiation, or hand-off drops it, and a seek since
     // the asking asks again from where the seek went.
-    if (this.#disposed) {
-      if (answered !== null) Playback.stopNow(answered);
-
-      return;
-    }
-
     if (
+      this.#disposed ||
       this.isHandedOff() ||
       ticket !== this.#negotiation ||
       this.#playback?.started !== playback.started
     ) {
+      if (answered !== null) Playback.stopNow(answered);
+
       return;
     }
 
@@ -1874,6 +1859,7 @@ export class PlaybackController {
     target: RenegotiateTarget = {},
   ): void {
     const { quality, subtitleId, phase } = this.#snapshot;
+    const previousCeiling = this.#startupCeiling;
 
     if ("burnIn" in change) {
       this.#burnIn = change.burnIn;
@@ -1881,6 +1867,7 @@ export class PlaybackController {
     } else if ("ceiling" in change) {
       this.#startupCeiling = change.ceiling;
     } else {
+      if (change.quality === "auto") this.#startupCeiling = undefined;
       this.#update(change);
     }
 
@@ -1894,7 +1881,7 @@ export class PlaybackController {
     const resolved = this.#renegotiateTarget(target);
 
     if (!playback) {
-      if (!this.#current) return;
+      if (!this.#current || this.#negotiating?.ticket !== this.#negotiation) return;
       void this.#negotiate(this.#current, resolved.positionMs, {
         autoplay: resolved.play ?? this.#intent(true),
         stage: "switching",
@@ -1906,7 +1893,10 @@ export class PlaybackController {
     if (switching) this.#update({ phase: this.#preparing(phase.startAtMs, "switching") });
     void this.#renegotiate(playback, resolved.positionMs, this.#snapshot.audioStreamIndex, {
       play: resolved.play,
-      revert: "ceiling" in change ? undefined : () => this.#revertToLoaded(subtitleId, quality),
+      revert: () => {
+        this.#startupCeiling = previousCeiling;
+        this.#revertToLoaded(subtitleId, quality);
+      },
     });
   }
 

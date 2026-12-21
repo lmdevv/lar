@@ -77,11 +77,6 @@ export interface AttachedStream {
    */
   readonly waitingOnService: () => boolean;
   /**
-   * Cumulative media bytes loaded for the current attachment; null when the engine does not report
-   * transfer progress (native `<video>`).
-   */
-  readonly loadedBytes: () => number | null;
-  /**
    * Observed fragment download throughput in bits per second across recent non-init fragments;
    * null when no sufficient samples exist or the engine does not report them.
    */
@@ -111,9 +106,6 @@ const medianBps = (samples: ReadonlyArray<number>): number | null => {
 
   return lower === undefined ? upper : (lower + upper) / 2;
 };
-
-const nonNegativeBytes = (value: number): number =>
-  Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
 
 /** `MediaError.MEDIA_ERR_NETWORK`. */
 const MEDIA_ERR_NETWORK = 2;
@@ -177,7 +169,6 @@ const attachToElement = (
       return canPlay(element);
     },
     waitingOnService: () => false,
-    loadedBytes: () => null,
     observedBitrateBps: () => null,
     detach: () => {
       element.removeEventListener("error", onError);
@@ -237,10 +228,8 @@ const attachHlsJs = async (
     },
   });
 
-  // The segment loading now: hls.js stamps `loading.first` when the answer's headers arrive
-  // and increments `loading.loaded` as chunks arrive.
+  // hls.js updates this object in place. The encoder can hold a request until the first byte.
   let loading: LoadStats | null = null;
-  let completedBytes = 0;
   const throughputSamples: Array<number> = [];
 
   hls.on(Hls.Events.FRAG_LOADING, (_event, { frag }) => {
@@ -248,15 +237,14 @@ const attachHlsJs = async (
   });
 
   hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
-    const bytes = nonNegativeBytes(data.frag.stats.loaded);
+    const { loaded: bytes, loading: timing } = data.frag.stats;
 
-    completedBytes += bytes;
     loading = null;
 
     if (data.frag.sn !== "initSegment" && bytes >= MIN_THROUGHPUT_BYTES) {
-      const durationMs = data.frag.stats.loading.end - data.frag.stats.loading.start;
+      const durationMs = timing.end - timing.first;
 
-      if (Number.isFinite(durationMs) && durationMs > 0) {
+      if (timing.first > 0 && Number.isFinite(durationMs) && durationMs > 0) {
         throughputSamples.push((bytes * 8 * 1000) / durationMs);
 
         if (throughputSamples.length > MAX_THROUGHPUT_SAMPLES) throughputSamples.shift();
@@ -316,7 +304,6 @@ const attachHlsJs = async (
     reloadPlaylist: (next, from) => {
       hls.stopLoad();
       loading = null;
-      completedBytes = 0;
       throughputSamples.length = 0;
       startFrom = from;
       // A new URL re-creates the MediaSource, which empties the element; loading starts at
@@ -326,9 +313,6 @@ const attachHlsJs = async (
       return canPlay(element);
     },
     waitingOnService: () => loading !== null && loading.loading.first === 0 && !loading.aborted,
-    loadedBytes: () =>
-      completedBytes +
-      (loading !== null && !loading.aborted ? nonNegativeBytes(loading.loaded) : 0),
     observedBitrateBps: () => medianBps(throughputSamples),
     detach: () => {
       hls.destroy();

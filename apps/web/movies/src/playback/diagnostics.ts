@@ -16,11 +16,11 @@ export interface DiagnosedElement {
   };
 }
 
-/** Seconds `buffered` holds from `positionSeconds` to the end of the range around it; 0 when none. */
-export const bufferedAheadAtSeconds = (
-  buffered: TimeRangesLike,
-  positionSeconds: number,
-): number => {
+/** Seconds buffered from the playhead, or the resume target until the initial seek lands. */
+export const bufferedAheadSeconds = (element: DiagnosedElement, startAtMs = 0): number => {
+  const { buffered, currentTime } = element;
+  const positionSeconds = currentTime === 0 ? startAtMs / 1000 : currentTime;
+
   const ends = Array.from({ length: buffered.length }, (_, index) => index).flatMap((index) =>
     buffered.start(index) <= positionSeconds + 0.5 && positionSeconds <= buffered.end(index)
       ? [buffered.end(index)]
@@ -29,10 +29,6 @@ export const bufferedAheadAtSeconds = (
 
   return Math.max(0, ...ends.map((end) => end - positionSeconds));
 };
-
-/** Seconds the element holds from its position to the end of the range around it; 0 when none. */
-export const bufferedAheadSeconds = (element: DiagnosedElement): number =>
-  bufferedAheadAtSeconds(element.buffered, element.currentTime);
 
 /** The frames the element dropped and decoded so far, where the browser counts them. */
 export const frameCounts = (

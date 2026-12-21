@@ -1,4 +1,3 @@
-import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import { Option, Schema } from "effect";
 
 const DEFAULT_GUEST_STARTUP_BITRATE = 4_000_000;
@@ -75,41 +74,35 @@ export const stepDownCeiling = (
   return { maxBitrate: STEP_DOWN_STARTUP_BITRATE };
 };
 
-/** A server limit takes precedence over measured throughput and the negotiated picture. */
+/** A server limit takes precedence over measured throughput. */
 export const hintFromSession = ({
   nowMs,
   observedBps,
-  deliveredMode,
-  deliveredHeight,
   ceiling,
-  connectionLimitBps,
+  fittedBitrate,
 }: {
   readonly nowMs: number;
   readonly observedBps?: number | null;
-  readonly deliveredMode: NegotiateResponse["mode"];
-  readonly deliveredHeight: number;
   readonly ceiling: StartupCeiling;
-  readonly connectionLimitBps?: number | undefined;
+  readonly fittedBitrate?: number | undefined;
 }): ConnectionHint | null => {
   if (!Number.isFinite(nowMs)) return null;
   const expiresAtMs = nowMs + HINT_TTL_MS;
   const uncapped = { kind: "uncapped", expiresAtMs } as const;
 
-  if (connectionLimitBps !== undefined && Number.isFinite(connectionLimitBps)) {
-    return connectionLimitBps >= UNCAPPED_THRESHOLD_BPS
-      ? uncapped
-      : {
-          kind: "capped",
-          maxBitrate: Math.max(1_000_000, Math.round(connectionLimitBps)),
-          expiresAtMs,
-        };
+  if (fittedBitrate !== undefined) {
+    return { kind: "capped", maxBitrate: fittedBitrate, expiresAtMs };
   }
 
-  if (Number.isFinite(observedBps) && (observedBps ?? 0) >= UNCAPPED_THRESHOLD_BPS) return uncapped;
+  if (
+    observedBps === undefined ||
+    observedBps === null ||
+    !Number.isFinite(observedBps) ||
+    observedBps <= 0
+  )
+    return null;
 
-  if (!ceiling) return deliveredHeight >= 720 ? uncapped : null;
+  if (observedBps >= UNCAPPED_THRESHOLD_BPS) return uncapped;
 
-  if (deliveredMode === "direct" && deliveredHeight < 720) return null;
-
-  return { kind: "capped", maxBitrate: ceiling.maxBitrate, expiresAtMs };
+  return ceiling ? { kind: "capped", maxBitrate: ceiling.maxBitrate, expiresAtMs } : null;
 };

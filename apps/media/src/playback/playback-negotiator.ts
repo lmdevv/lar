@@ -21,7 +21,6 @@ import * as FileResolver from "./file-resolver.ts";
 import { resolveInsideRoots } from "./file-resolver.ts";
 import { sourceScope } from "./capability-inventory.ts";
 import {
-  type Delivered,
   demandOf,
   Fetched,
   qualityWithin,
@@ -233,16 +232,15 @@ const make = Effect.gen(function* () {
     const limit = learned.limit;
     const track = selectAudio(file.probe, request.audioStreamIndex);
 
-    const quality =
+    const fitted =
       limit === undefined || track === "missing"
-        ? request.quality
-        : tighter(
-            request.quality,
-            qualityWithin(limit, {
-              audioBitrate: audioBitrate(hlsAudioPlan(request.capabilities, track), track),
-              codec: outputTargets(request.capabilities, undefined)[0]?.codec ?? "h264",
-            }),
-          );
+        ? undefined
+        : qualityWithin(limit, {
+            audioBitrate: audioBitrate(hlsAudioPlan(request.capabilities, track), track),
+            codec: outputTargets(request.capabilities, undefined)[0]?.codec ?? "h264",
+          });
+
+    const quality = fitted === undefined ? request.quality : tighter(request.quality, fitted);
 
     yield* Effect.logInfo("PlaybackNegotiator.connection_fit").pipe(
       Effect.annotateLogs({
@@ -256,7 +254,10 @@ const make = Effect.gen(function* () {
       }),
     );
 
-    return { quality, connection: { limit, estimate: learned.estimate } } satisfies Fitted;
+    return {
+      quality,
+      connection: { limit, estimate: learned.estimate, maxBitrate: fitted?.maxBitrate },
+    } satisfies Fitted;
   });
 
   const negotiate = Effect.fn("PlaybackNegotiator.negotiate")(function* (
@@ -325,15 +326,15 @@ const make = Effect.gen(function* () {
       asked === undefined ? Effect.succeed(NOTHING_VERIFIED) : capabilities.resolve(asked),
     );
 
-    const sourceOptions = {
-      audioIndex: request.audioStreamIndex,
-      capabilities: NOTHING_VERIFIED,
-      burnSubtitle,
-      sizeBytes: file.sizeBytes,
-    };
-
     const decide = Effect.fnUntraced(function* (copyVideo: boolean) {
-      const options: DecisionOptions = { ...sourceOptions, quality, copyVideo };
+      const options: DecisionOptions = {
+        audioIndex: request.audioStreamIndex,
+        capabilities: NOTHING_VERIFIED,
+        quality,
+        burnSubtitle,
+        copyVideo,
+        sizeBytes: file.sizeBytes,
+      };
 
       return reachesEncode(decideWithin(file.probe, request.capabilities, options))
         ? decidePlayback(file.probe, request.capabilities, {
@@ -404,149 +405,97 @@ const make = Effect.gen(function* () {
 
     const subtitles = subtitleViews(file, base, request.token, verifier.withToken);
 
-    const startWith = Effect.fnUntraced(function* (
-      chosen: Delivered,
-      known: KeyframeIndex.Keyframes | undefined,
-      planQuality: PlaybackQuality | undefined,
-    ): Effect.fn.Return<NegotiateResponse, StreamSessions.StartError> {
-      const audioIndex = PlaybackPlan.$is("Direct")(chosen)
-        ? chosen.audioIndex
-        : "index" in chosen.audio
-          ? chosen.audio.index
-          : undefined;
+    const audioIndex = PlaybackPlan.$is("Direct")(plan)
+      ? plan.audioIndex
+      : PlaybackPlan.$is("Hls")(plan) && "index" in plan.audio
+        ? plan.audio.index
+        : undefined;
 
-      const sourceAudio = file.probe.audio.find((track) => track.index === audioIndex);
-      const transcodedAudio = PlaybackPlan.$is("Hls")(chosen) && AudioPlan.$is("Aac")(chosen.audio);
+    const sourceAudio = file.probe.audio.find((track) => track.index === audioIndex);
+    const transcodedAudio = PlaybackPlan.$is("Hls")(plan) && AudioPlan.$is("Aac")(plan.audio);
 
-      const common = {
-        durationSeconds: file.probe.durationSeconds,
-        startSeconds,
-        video: {
-          codec: video.codec,
-          width: video.width,
-          height: video.height,
-          dynamicRange: video.dynamicRange,
-        },
-        audio:
-          sourceAudio === undefined
-            ? undefined
-            : {
-                streamIndex: sourceAudio.index,
-                codec: transcodedAudio ? "aac" : sourceAudio.codec,
-                channels: transcodedAudio ? 2 : sourceAudio.channels,
-              },
-        subtitles,
-        expiresAt: grant.expiresAt,
-        connection: fitted?.connection,
-      };
+    const common = {
+      durationSeconds: file.probe.durationSeconds,
+      startSeconds,
+      video: {
+        codec: video.codec,
+        width: video.width,
+        height: video.height,
+        dynamicRange: video.dynamicRange,
+      },
+      audio:
+        sourceAudio === undefined
+          ? undefined
+          : {
+              streamIndex: sourceAudio.index,
+              codec: transcodedAudio ? "aac" : sourceAudio.codec,
+              channels: transcodedAudio ? 2 : sourceAudio.channels,
+            },
+      subtitles,
+      expiresAt: grant.expiresAt,
+      connection: fitted?.connection,
+    };
 
-      if (PlaybackPlan.$is("Direct")(chosen)) {
-        if (yield* negotiation.direct) {
-          yield* reporter.report(
-            PlaybackReporter.PlaybackEvent.cases.ModeChosen.make({
-              sessionId: grant.sessionId,
-              userId: grant.userId,
-              fileId: grant.fileId,
-              mode: "direct",
-            }),
-          );
-        }
-
-        return {
-          ...common,
-          mode: "direct",
-          url: verifier.withToken(`${base}/media/direct/${grant.fileId}`, request.token),
-        };
+    if (PlaybackPlan.$is("Direct")(plan)) {
+      if (yield* negotiation.direct) {
+        yield* reporter.report(
+          PlaybackReporter.PlaybackEvent.cases.ModeChosen.make({
+            sessionId: grant.sessionId,
+            userId: grant.userId,
+            fileId: grant.fileId,
+            mode: "direct",
+          }),
+        );
       }
-
-      const started = yield* negotiation.start({
-        file,
-        plan: chosen,
-        client: request.capabilities,
-        audioIndex: request.audioStreamIndex,
-        startSeconds,
-        quality: planQuality,
-        burnText: burning?.text,
-        keyframes: known,
-      });
 
       return {
         ...common,
-        video: deliveredVideo(started.video, video),
-        transcode: started.transcode,
-        mode: started.mode,
-        burnedInSubtitle: burnSubtitle === undefined ? undefined : request.burnInSubtitle,
-        streamId: started.streamId,
-        generation: started.generation,
-        url: verifier.withToken(
-          `${base}/media/hls/${started.streamId}/${started.generation}/index.m3u8`,
-          request.token,
-        ),
-      };
-    });
-
-    const start = startWith(plan, knownKeyframes, quality);
-
-    if (indexing && PlaybackPlan.$is("Hls")(preferred)) {
-      return yield* start.pipe(
-        Effect.catchTag("TranscodeCapacityReached", (full) =>
-          keyframes
-            .keyframes(file)
-            .pipe(
-              Effect.flatMap((found) =>
-                found.hidesPictures ? Effect.fail(full) : startWith(preferred, found, quality),
-              ),
-            ),
-        ),
-      );
+        mode: "direct",
+        url: verifier.withToken(`${base}/media/direct/${grant.fileId}`, request.token),
+      } satisfies NegotiateResponse;
     }
 
-    if (
-      !request.connection ||
-      !request.quality ||
-      !PlaybackPlan.$is("Hls")(plan) ||
-      !VideoPlan.$is("Encode")(plan.video)
-    ) {
-      return yield* start;
-    }
+    const startWith = (chosen: typeof plan, known: KeyframeIndex.Keyframes | undefined) =>
+      negotiation
+        .start({
+          file,
+          plan: chosen,
+          client: request.capabilities,
+          audioIndex: request.audioStreamIndex,
+          startSeconds,
+          quality,
+          burnText: burning?.text,
+          keyframes: known,
+        })
+        .pipe(Effect.map((started) => ({ started, chosen })));
 
-    return yield* start.pipe(
-      Effect.catchTag(
-        ["TranscodeCapacityReached", "InsufficientTranscodeSpace"],
-        Effect.fnUntraced(function* (error) {
-          const uncapped = decideWithin(file.probe, request.capabilities, {
-            ...sourceOptions,
-            copyVideo: true,
-          });
-
-          if (PlaybackPlan.$is("Unsupported")(uncapped)) return yield* error;
-
-          let known: KeyframeIndex.Keyframes | undefined;
-
-          if (PlaybackPlan.$is("Hls")(uncapped)) {
-            if (!VideoPlan.$is("Copy")(uncapped.video)) return yield* error;
-            known = yield* keyframes.keyframes(file).pipe(Effect.mapError(() => error));
-
-            if (known.hidesPictures) return yield* error;
-          }
-
-          const response = yield* startWith(uncapped, known, undefined).pipe(
-            Effect.mapError(() => error),
-          );
-
-          yield* Effect.logInfo("PlaybackNegotiator.auto_cap_fallback").pipe(
-            Effect.annotateLogs({
-              fileId: grant.fileId,
-              sessionId: grant.sessionId,
-              reason: error.name,
-              mode: response.mode,
-            }),
-          );
-
-          return response;
-        }),
+    const { started } = yield* startWith(plan, knownKeyframes).pipe(
+      Effect.catchTag("TranscodeCapacityReached", (full) =>
+        indexing && PlaybackPlan.$is("Hls")(preferred)
+          ? keyframes
+              .keyframes(file)
+              .pipe(
+                Effect.flatMap((found) =>
+                  found.hidesPictures ? Effect.fail(full) : startWith(preferred, found),
+                ),
+              )
+          : Effect.fail(full),
       ),
     );
+
+    return {
+      ...common,
+      video: deliveredVideo(started.video, video),
+      transcode: started.transcode,
+      mode: started.mode,
+      burnedInSubtitle: burnSubtitle === undefined ? undefined : request.burnInSubtitle,
+      streamId: started.streamId,
+      generation: started.generation,
+      url: verifier.withToken(
+        `${base}/media/hls/${started.streamId}/${started.generation}/index.m3u8`,
+        request.token,
+      ),
+    } satisfies NegotiateResponse;
   }, Effect.scoped);
 
   return Service.of({ negotiate });
