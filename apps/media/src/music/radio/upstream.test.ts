@@ -182,6 +182,9 @@ describe("radio upstream", () => {
           [privateIp],
           [{ address: "::ffff:127.0.0.1", family: 6 }],
           [{ address: "wrong", family: 4 }],
+          [{ address: "168.63.129.16", family: 4 }],
+          [{ address: "2606:4700:4700::1111", family: 4 }],
+          [{ address: "2606:4700:4700::1111%1", family: 6 }],
         ]) {
           const error = yield* Effect.flip(publicTarget(async () => answers, url));
           assert.strictEqual(error.reason, "blocked");

@@ -1,53 +1,13 @@
 import { lookup, type LookupAddress } from "node:dns";
 import { resolveSrv } from "node:dns/promises";
-import { BlockList, isIP, type LookupFunction } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
 
 import { NodeHttpClient } from "@effect/platform-node";
 import { Internal } from "@lar-media/contracts/errors";
 import { Effect, Layer, Random } from "effect";
 import type { HttpClient } from "effect/http";
 
-const reserved = new BlockList();
-
-for (const [network, prefix] of [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.0.0.0", 24],
-  ["192.0.2.0", 24],
-  ["192.88.99.0", 24],
-  ["192.168.0.0", 16],
-  ["198.18.0.0", 15],
-  ["198.51.100.0", 24],
-  ["203.0.113.0", 24],
-  ["224.0.0.0", 3],
-] as const) {
-  reserved.addSubnet(network, prefix);
-}
-
-for (const [network, prefix] of [
-  ["2001::", 23],
-  ["2001:db8::", 32],
-  ["2002::", 16],
-  ["3fff::", 20],
-] as const) {
-  reserved.addSubnet(network, prefix, "ipv6");
-}
-
-const globalV6 = new BlockList();
-
-globalV6.addSubnet("2000::", 3, "ipv6");
-
-const publicAddress = (address: string): boolean => {
-  const family = isIP(address);
-
-  if (family === 4) return !reserved.check(address);
-
-  return family === 6 && globalV6.check(address, "ipv6") && !reserved.check(address, "ipv6");
-};
+import { isPublicAddress } from "../../http/public-address.ts";
 
 /** Excludes credentials and non-public literals from station metadata. Playback checks DNS independently. */
 export const stationUrl = (text: string): string | null => {
@@ -65,7 +25,9 @@ export const stationUrl = (text: string): string | null => {
 
   const host = url.hostname.replace(/^\[|\]$|\.+$/gu, "");
 
-  if (isIP(host) !== 0) return publicAddress(host) ? url.href : null;
+  const family = isIP(host);
+
+  if (family !== 0) return isPublicAddress({ address: host, family }) ? url.href : null;
 
   return host.includes(".") &&
     !host.endsWith(".localhost") &&
@@ -91,10 +53,7 @@ export const guardedLookup =
     resolve(hostname, { all: true }, (error, records) => {
       if (error !== null) return reject();
 
-      if (
-        records.some(({ address, family }) => isIP(address) !== family || !publicAddress(address))
-      )
-        return reject();
+      if (records.some((record) => !isPublicAddress(record))) return reject();
 
       const matches =
         options.family === 4 || options.family === 6
