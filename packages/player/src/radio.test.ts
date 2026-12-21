@@ -213,6 +213,43 @@ describe("live radio", () => {
     }
   });
 
+  it.each(["error", "paused", "pause", "retune", "return"] as const)(
+    "preserves a return to the queue during stream close on %s",
+    async (action) => {
+      const reports: Array<(status: RadioState["status"]) => void> = [];
+
+      const run = setup({
+        radio: () => ({
+          play: (_, report) => reports.push(report),
+          setVolume: () => {},
+          close: () => run.controller.returnToQueue(),
+        }),
+      });
+
+      const { controller } = run;
+
+      try {
+        controller.sync(queue);
+        controller.tuneRadio("one");
+        reports[0]?.("playing");
+
+        if (action === "pause") await controller.togglePlay();
+        else if (action === "retune") controller.tuneRadio("two");
+        else if (action === "return") controller.returnToQueue();
+        else reports[0]?.(action);
+
+        expect(controller.getSnapshot()).toMatchObject({
+          radio: null,
+          current: "1",
+          engineStatus: "paused",
+        });
+        expect(reports).toHaveLength(1);
+      } finally {
+        run.stop();
+      }
+    },
+  );
+
   it("ignores late callbacks even if the device reuses its player", () => {
     const reports: Array<(status: RadioState["status"]) => void> = [];
 

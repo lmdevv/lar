@@ -712,7 +712,8 @@ export class PlaybackController {
   #receiver: Receiver | null = null;
   /** The volume of this device's own engine, which a receiver's volume never replaces. */
   #localVolume: number;
-  #connection: { readonly stream: RadioStream } | null = null;
+  #connection: { readonly stream: RadioStream; readonly sleep: NativeSleep | undefined } | null =
+    null;
   #suspended: (Pick<LoadedEntry, "entry" | "listen"> & { readonly stoppedAt: number }) | null =
     null;
   #sleepGain = 1;
@@ -1175,7 +1176,8 @@ export class PlaybackController {
       this.#update({ current: null, mediaOnline: true, resumeAfterOutage: false });
     } else {
       this.#env.nowPlaying.commanded();
-      this.#closeRadio();
+
+      if (!this.#closeRadio()) return false;
     }
 
     const current = this.#snapshot.radio;
@@ -1191,7 +1193,14 @@ export class PlaybackController {
     stationId: RadioState["stationId"],
     open: NonNullable<ControllerEnvironment["radio"]>,
   ): void {
-    const connection = Result.getOrNull(Result.try(() => ({ stream: open(stationId) })));
+    const connection = Result.getOrNull(
+      Result.try(() => {
+        const stream = open(stationId);
+
+        // The sleep effect must rearm on every connection, even when the device shares a timer.
+        return { stream, sleep: stream.nativeSleep?.bind(stream) };
+      }),
+    );
 
     const state: RadioState = {
       stationId,
@@ -1208,7 +1217,7 @@ export class PlaybackController {
     const report = (status: RadioState["status"]) => {
       if (this.#connection !== connection) return;
 
-      if (status === "paused" || status === "error") this.#closeRadio();
+      if ((status === "paused" || status === "error") && !this.#closeRadio()) return;
       const asleep = status === "error" && this.#radioSleepDue?.() === true;
       this.#update({ radio: { ...state, status: asleep ? "paused" : status } });
     };
@@ -1231,7 +1240,8 @@ export class PlaybackController {
     if (this.#snapshot.radio === null) return;
     this.#listenerActed();
     this.#env.nowPlaying.commanded();
-    this.#closeRadio();
+
+    if (!this.#closeRadio()) return;
     const current = this.radioReturnId();
 
     this.#update({ radio: null, current, engineStatus: current === null ? "idle" : "paused" });
@@ -1245,7 +1255,7 @@ export class PlaybackController {
 
   /** The active stream's native timer, when it can fade while JavaScript is suspended. */
   get radioSleep(): NativeSleep | undefined {
-    return this.#connection?.stream.nativeSleep;
+    return this.#connection?.sleep;
   }
 
   /** Check at invocation time so a retained shuffle or repeat action cannot write while live. */
@@ -1253,7 +1263,9 @@ export class PlaybackController {
     if (this.#snapshot.radio === null && !this.followsSession) await this.capture(change());
   }
 
-  #closeRadio(): void {
+  /** False when closing the device already moved playback to another station or the queue. */
+  #closeRadio(): boolean {
+    const { radio } = this.#snapshot;
     const connection = this.#connection;
 
     this.#connection = null;
@@ -1263,11 +1275,12 @@ export class PlaybackController {
     } catch {
       // A failed device close must still let the controller restore the queue or shut down.
     }
+
+    return this.#snapshot.radio === radio;
   }
 
   #pauseRadio(radio: RadioState): void {
-    if (this.#connection === null) return;
-    this.#closeRadio();
+    if (this.#connection === null || !this.#closeRadio()) return;
     this.#update({ radio: { ...radio, status: "paused" } });
   }
 
