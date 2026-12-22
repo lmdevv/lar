@@ -3,18 +3,20 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
 import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 import {
+  InsufficientTranscodeSpace,
   MEDIA_ROUTES,
   NegotiateResponse,
   SeekResponse,
   TranscodeCapacityReached,
 } from "@lar-media/contracts/media-playback";
-import { Brand, Schema } from "effect";
+import { AutoStart } from "@lar-media/sdk/effect";
+import { Brand, Option, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TimeRangesLike } from "./media-element-player";
 import type { CoreStart } from "./play-session";
 import { PlaybackController, PlaybackPhase, StartChoice } from "./playback-controller";
-import type { PlaybackElement } from "./playback-controller";
+import type { ConnectionHintStorage, PlaybackElement } from "./playback-controller";
 import type { TrackPreferences } from "./preferred-tracks";
 import type { QualityChoice } from "./quality";
 import type { AttachedStream, StreamAttacher, StreamFailure } from "./stream-attachment";
@@ -33,6 +35,7 @@ class TestElement extends EventTarget implements PlaybackElement {
   seeking = false;
   readyState = 4;
   buffered = NOTHING_BUFFERED;
+  autoEmitPlaying = true;
   readonly textTracks = Object.assign(new EventTarget(), {
     *[Symbol.iterator]() {
       yield* [];
@@ -42,7 +45,8 @@ class TestElement extends EventTarget implements PlaybackElement {
 
   play(): Promise<void> {
     this.paused = false;
-    this.dispatchEvent(new Event("playing"));
+
+    if (this.autoEmitPlaying) this.dispatchEvent(new Event("playing"));
 
     return Promise.resolve();
   }
@@ -59,6 +63,7 @@ interface RecordingAttacher extends StreamAttacher {
   readonly failures: Array<(failure: StreamFailure) => void>;
   /** Whether each stream's segment request waits for the media service to answer. */
   waiting: boolean;
+  observedBitrateBps: number | null;
   /** How the next streams play: through hls.js, or Safari's own HLS in the element. */
   engine: AttachedStream["engine"];
 }
@@ -72,6 +77,7 @@ const recordingAttacher = (element?: TestElement): RecordingAttacher => {
     urls,
     failures,
     waiting: false,
+    observedBitrateBps: null,
     engine: "hls.js",
     preload: () => undefined,
     attach: (stream, _seconds, onFailure) => {
@@ -89,6 +95,8 @@ const recordingAttacher = (element?: TestElement): RecordingAttacher => {
           return Promise.resolve();
         },
         waitingOnService: () => attacher.waiting,
+        observedBitrateBps: () =>
+          attacher.engine === "hls.js" ? attacher.observedBitrateBps : null,
         detach: () => undefined,
       });
     },
@@ -192,14 +200,16 @@ const hls = (base: string, name: string, height: number, startSeconds = 0) =>
 
 /**
  * One answer of the media service to a negotiation, and how long it takes: a stream, or a refusal
- * for want of a free transcode slot.
+ * for lack of capacity or space.
  */
 type Answer = (
   | { readonly stream: NegotiateResponse }
-  | { readonly refused: TranscodeCapacityReached }
+  | { readonly refused: TranscodeCapacityReached | InsufficientTranscodeSpace }
 ) & { readonly delayMs?: number; readonly gate?: Promise<void> };
 
-const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
+const encodeRefusal = Schema.encodeSync(
+  Schema.toCodecJson(Schema.Union([TranscodeCapacityReached, InsufficientTranscodeSpace])),
+);
 
 const bodyOf = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -264,7 +274,11 @@ const mediaService = async (
         if (answer.gate !== undefined) await answer.gate;
 
         if ("refused" in answer) {
-          return reply(response, 503, JSON.stringify(encodeRefusal(answer.refused)));
+          return reply(
+            response,
+            answer.refused instanceof InsufficientTranscodeSpace ? 507 : 503,
+            JSON.stringify(encodeRefusal(answer.refused)),
+          );
         }
 
         return reply(response, 200, JSON.stringify(encodeStream(answer.stream)));
@@ -320,11 +334,18 @@ const playing = (
   engine: AttachedStream["engine"] = "hls.js",
   options: {
     readonly start?: CoreStart;
+    readonly startChoice?: StartChoice;
     readonly session?: () => boolean;
     readonly preferences?: TrackPreferences;
+    readonly guest?: boolean;
+    readonly connectionHint?: ConnectionHintStorage;
+    readonly autoEmitPlaying?: boolean;
   } = {},
 ) => {
   const element = new TestElement();
+
+  if (options.autoEmitPlaying !== undefined) element.autoEmitPlaying = options.autoEmitPlaying;
+
   const streams = recordingAttacher(element);
 
   streams.engine = engine;
@@ -342,10 +363,12 @@ const playing = (
     capabilities,
     streams,
     {
+      guest: options.guest,
+      connectionHint: options.connectionHint,
       titleId,
       episodeId: null,
       fileId: null,
-      start: StartChoice.Beginning(),
+      start: options.startChoice ?? StartChoice.Beginning(),
       quality,
       session: options.session ?? (() => false),
       preferences: options.preferences,
@@ -1011,10 +1034,15 @@ describe("PlaybackController preferred tracks and playback speed", () => {
     await settles(() => streams.urls.length === 1);
     expect(service.negotiations[0]?.audioStreamIndex).toBeUndefined();
 
-    // Switch mid-playback back to version B: carried English (`eng`) matches `eng` and `en` alike.
+    element.currentTime = 120;
+    expect(controller.selectVersion(fileAId)).toBe(true);
     expect(controller.selectVersion(fileBId)).toBe(true);
+    controller.selectQuality("720p");
     await settles(() => streams.urls.length === 2);
+    expect(controller.getSnapshot().coreStart?.file.id).toBe(fileBId);
     expect(service.negotiations[1]?.audioStreamIndex).toBe(1);
+    expect(service.negotiations[1]?.quality?.maxHeight).toBe(720);
+    expect(service.negotiations[1]?.startSeconds).toBe(120);
 
     controller.dispose();
   });
@@ -1092,6 +1120,7 @@ describe("PlaybackController preferred tracks and playback speed", () => {
           engine: "hls.js",
           reloadPlaylist: () => Promise.resolve(),
           waitingOnService: () => false,
+          observedBitrateBps: () => null,
           detach: () => undefined,
         };
       },
@@ -1455,6 +1484,279 @@ describe("PlaybackController preferred tracks and playback speed", () => {
     expect(service.negotiations[1]?.audioStreamIndex).toBe(4);
     expect(controller.getSnapshot().audioStreamIndex).toBe(4);
     expect(controller.getSnapshot().subtitleId).toBe("sub-hant-b");
+
+    controller.dispose();
+  });
+});
+
+const bufferedRange = (endSeconds: number): TimeRangesLike => ({
+  length: endSeconds > 0 ? 1 : 0,
+  start: () => 0,
+  end: () => endSeconds,
+});
+
+const memoryHintStorage = (initialRaw: string | null = null) => {
+  let raw = initialRaw;
+  const saved: Array<AutoStart.ConnectionHint> = [];
+
+  const storage: ConnectionHintStorage = {
+    load: (nowMs) => AutoStart.decodeConnectionHint(raw, nowMs),
+    save: (hint) => {
+      saved.push(hint);
+      raw = AutoStart.encodeConnectionHint(hint);
+    },
+    clear: () => {
+      raw = null;
+    },
+  };
+
+  return { storage, saved };
+};
+
+const uncapped = (expiresAtMs: number) =>
+  AutoStart.encodeConnectionHint({ kind: "uncapped", expiresAtMs });
+
+describe("PlaybackController Auto startup", () => {
+  const future = Date.now() + 1_800_000;
+
+  const capped = AutoStart.encodeConnectionHint({
+    kind: "capped",
+    maxBitrate: 2_500_000,
+    expiresAtMs: future,
+  });
+
+  const defaultCap = { maxBitrate: 4_000_000 };
+
+  it.each([
+    ["new guest", true, null, defaultCap],
+    ["fast guest", true, uncapped(future), undefined],
+    ["capped guest", true, capped, { maxBitrate: 2_500_000 }],
+    ["expired hint", true, uncapped(Date.now() - 1_000), defaultCap],
+    ["malformed hint", true, "{not valid json", defaultCap],
+    ["household", false, capped, undefined],
+  ] as const)("sends the Auto budget for %s", async (_, guest, raw, expected) => {
+    const service = await mediaService((base) => [{ stream: hls(base, "auto", 1080) }]);
+
+    const { controller, urls } = playing(service.base, "auto", "hls.js", {
+      guest,
+      connectionHint: memoryHintStorage(raw).storage,
+    });
+
+    await settles(() => urls.length === 1);
+    expect(service.negotiations.map((request) => request.quality)).toStrictEqual([expected]);
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }]);
+    controller.dispose();
+  });
+
+  it("keeps Cast streamChoices free of the guest phone's provisional startup ceiling", async () => {
+    const service = await mediaService((base) => [{ stream: hls(base, "guest-1", 1080) }]);
+
+    const { controller, urls } = playing(service.base, "auto", "hls.js", { guest: true });
+
+    await settles(() => urls.length === 1);
+
+    expect(service.negotiations[0]?.quality).toStrictEqual({
+      maxBitrate: 4_000_000,
+    });
+    expect(controller.streamChoices("first")).toStrictEqual({
+      quality: Option.none(),
+      connection: Option.some({ stalled: false }),
+      burnInSubtitle: Option.none(),
+    });
+
+    controller.dispose();
+  });
+
+  it("waits for playable buffer growth during startup", async () => {
+    fakeWatchdogClock();
+    const service = await mediaService((base) => [{ stream: hls(base, "buffer-1", 1080) }]);
+
+    const { controller, element, urls } = playing(service.base, "auto", "hls.js", {
+      autoEmitPlaying: false,
+    });
+
+    await settles(() => urls.length === 1);
+
+    for (let second = 1; second <= 18; second += 1) {
+      element.buffered = bufferedRange(second * 0.5);
+      vi.advanceTimersByTime(1_000);
+    }
+
+    await shortly();
+    expect(service.negotiations).toHaveLength(1);
+    expect(controller.getSnapshot().phase).toMatchObject({ _tag: "Preparing", slowStartup: false });
+    controller.dispose();
+  });
+
+  it("exposes slowStartup and canStepDown after 5 s idle and steps down to 2 Mbps without reporting a stall", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "guest-4m", 1080, 90) },
+      { stream: hls(base, "guest-2m", 480, 90) },
+      { stream: hls(base, "original", 1080, 90) },
+      { stream: hls(base, "auto", 720, 90) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto", "hls.js", {
+      guest: true,
+      autoEmitPlaying: false,
+      startChoice: StartChoice.At({ positionMs: () => 90_000, play: () => true }),
+    });
+
+    await settles(() => urls.length === 1);
+
+    const preparing = {
+      _tag: "Preparing",
+      canStepDown: true,
+      slowStartup: false,
+      stage: "loading",
+    };
+
+    expect(controller.getSnapshot().phase).toMatchObject(preparing);
+    vi.advanceTimersByTime(6_000);
+    expect(controller.getSnapshot().phase).toMatchObject({ ...preparing, slowStartup: true });
+    controller.stepDownStartupQuality();
+    expect(controller.getSnapshot().phase).toMatchObject({
+      ...preparing,
+      stage: "switching",
+      canStepDown: false,
+    });
+
+    await settles(() => urls.length === 2);
+
+    expect(controller.getSnapshot().quality).toBe("auto");
+    expect(service.negotiations).toHaveLength(2);
+    expect(service.negotiations[1]?.startSeconds).toBe(90);
+    expect(service.negotiations[1]?.quality).toStrictEqual({
+      maxBitrate: 2_000_000,
+    });
+    expect(service.negotiations[1]?.connection).toStrictEqual({ stalled: false });
+
+    expect(controller.getSnapshot().phase).toMatchObject({ ...preparing, canStepDown: false });
+    controller.selectQuality("original");
+    await settles(() => urls.length === 3);
+    controller.selectQuality("auto");
+    await settles(() => urls.length === 4);
+    expect(service.negotiations[3]?.quality).toBeUndefined();
+    expect(service.negotiations[3]?.connection).toStrictEqual({ stalled: false });
+    controller.dispose();
+  });
+
+  it("keeps the loading stream when the server refuses a step down", async () => {
+    const service = await mediaService((base) => [
+      { stream: hls(base, "initial", 720) },
+      { refused: new TranscodeCapacityReached({ limit: 1 }) },
+      { stream: hls(base, "unwanted", 1080) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto", "hls.js", {
+      guest: true,
+      autoEmitPlaying: false,
+    });
+
+    await settles(() => urls.length === 1);
+    controller.stepDownStartupQuality();
+    await settles(() => {
+      const { phase } = controller.getSnapshot();
+
+      return (
+        service.negotiations.length >= 2 &&
+        PlaybackPhase.$is("Preparing")(phase) &&
+        phase.stage === "loading"
+      );
+    });
+    expect(service.negotiations).toHaveLength(2);
+    expect(urls).toStrictEqual([playlistOf(service.base, "initial")]);
+    expect(controller.getSnapshot().phase).toMatchObject({ canStepDown: true });
+    controller.dispose();
+  });
+
+  it.each([
+    [18_000_000, { kind: "uncapped" }],
+    [5_000_000, { kind: "capped", maxBitrate: 4_000_000 }],
+  ] as const)(
+    "saves a single hint after 30 s of continuous playback at %i bps",
+    async (bps, expected) => {
+      fakeWatchdogClock();
+      const service = await mediaService((base) => [{ stream: hls(base, "guest", 1080) }]);
+      const { storage, saved } = memoryHintStorage();
+
+      const { controller, urls, streams, element } = playing(service.base, "auto", "hls.js", {
+        guest: true,
+        connectionHint: storage,
+      });
+
+      await settles(() => urls.length === 1);
+      streams.observedBitrateBps = bps;
+
+      for (let second = 1; second <= 31; second += 1) {
+        element.currentTime = second;
+        vi.advanceTimersByTime(1_000);
+        expect(saved).toHaveLength(second < 30 ? 0 : 1);
+      }
+
+      expect(saved[0]).toMatchObject(expected);
+      controller.dispose();
+    },
+  );
+
+  it("applies manual selectQuality cleanly during Preparing while negotiation is in flight", async () => {
+    const firstGate = Promise.withResolvers<void>();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "slow-auto", 1080), gate: firstGate.promise },
+      { stream: hls(base, "manual-480", 480) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto", "hls.js", {
+      guest: true,
+      autoEmitPlaying: false,
+    });
+
+    await settles(() => service.negotiations.length === 1);
+    controller.selectQuality("480p");
+
+    expect(controller.getSnapshot().phase).toMatchObject({
+      _tag: "Preparing",
+      stage: "switching",
+      canStepDown: false,
+    });
+
+    await settles(() => urls.length === 1);
+    firstGate.resolve();
+    await settles(() => service.stops.includes(idOf("slow-auto")));
+
+    expect(urls).toStrictEqual([playlistOf(service.base, "manual-480")]);
+    expect(controller.getSnapshot().quality).toBe("480p");
+    expect(service.negotiations[1]?.quality).toStrictEqual({
+      maxHeight: 480,
+      maxBitrate: 2_000_000,
+    });
+    expect(service.negotiations[1]?.connection).toBeUndefined();
+
+    controller.dispose();
+  });
+
+  it.each([
+    new TranscodeCapacityReached({ limit: 2 }),
+    new InsufficientTranscodeSpace({ freeBytes: 1024, requiredBytes: 2048 }),
+  ])("retries guest Auto without its ceiling after $_tag", async (refused) => {
+    const service = await mediaService((base) => [
+      { refused },
+      { stream: hls(base, "uncapped-fallback", 1080) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto", "hls.js", { guest: true });
+
+    await settles(() => urls.length === 1);
+
+    expect(service.negotiations.map((negotiation) => negotiation.quality)).toStrictEqual([
+      { maxBitrate: 4_000_000 },
+      undefined,
+    ]);
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }, { stalled: false }]);
+    expect(controller.getSnapshot().quality).toBe("auto");
 
     controller.dispose();
   });

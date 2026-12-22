@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { CAST_ROUTES, isReceiverCredential } from "@lar-media/contracts/cast";
+import { MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -175,6 +176,49 @@ const play = async (page: Page): Promise<void> => {
   if (await press.isVisible()) await press.click();
   await expectPlayingPast(page, 1);
 };
+
+test("a guest can switch quality before the first picture arrives", async ({ page }) => {
+  const link = await linkFor({ domain: "movies", ref: { type: "title", id: titleId(MOVIE) } });
+  await openGuest(page, link.url);
+  const first = Promise.withResolvers<void>();
+  const negotiating = page.waitForRequest(`**${MEDIA_ROUTES.negotiate}`);
+
+  await page.route(
+    `**${MEDIA_ROUTES.negotiate}`,
+    async (route) => {
+      const response = await route.fetch();
+      await first.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+
+  try {
+    await negotiating;
+    await page.getByRole("button", { name: "Quality", exact: true }).click();
+    await expect(page.getByRole("menuitemradio", { name: "Auto" })).toBeChecked();
+    await page.getByRole("menuitemradio", { name: "480p" }).click();
+    await expectPlayingPast(page, 1);
+  } finally {
+    first.resolve();
+  }
+
+  await expect(page.getByTestId("player").locator("header")).toHaveCSS("opacity", "0");
+  const back = page.getByRole("button", { name: "Back to details" });
+  expect(
+    await back.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }),
+  ).toBe(false);
+
+  await revealControls(page);
+  await page.getByRole("button", { name: "Audio, subtitles, and quality" }).click();
+  await expect(page.getByRole("radio", { name: "480p" })).toBeChecked();
+});
 
 test("a movie guest plays, seeks, resumes once, and stops on revoke", async ({ page }) => {
   test.setTimeout(120_000);

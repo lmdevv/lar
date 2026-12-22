@@ -24,14 +24,21 @@ import {
   remember,
   type Remembered,
   Report,
-  RUNG_HEIGHTS,
-  RUNG_SHARE,
   SPEED_SHARE,
   STALL_SHARE,
   tighter,
 } from "./connection-fit.ts";
 import { audioBitrate } from "./hls-variant.ts";
-import { AudioPlan, decidePlayback, PlaybackPlan, VideoPlan } from "./playback-decision.ts";
+import {
+  AudioPlan,
+  decidePlayback,
+  effectiveBitrate,
+  PlaybackPlan,
+  RUNG_HEIGHTS,
+  RUNG_SHARE,
+  rungHeightFor,
+  VideoPlan,
+} from "./playback-decision.ts";
 import { tableBitrate } from "./video-pipeline.ts";
 
 const bps = (value: number): BitsPerSecond => BitsPerSecond.make(value);
@@ -211,6 +218,26 @@ const avPlayer4 = avPlayer([
   [1, 19_407, 19_411, 13_000_179, 41_076],
   [2, 41_133, 41_136, 100_824_576, 60_193],
 ]);
+
+describe("effectiveBitrate", () => {
+  it("uses the probe bitrate, else derives the average from sizeBytes over duration", () => {
+    assert.strictEqual(effectiveBitrate(film(9_250_000), 100), 9_250_000);
+    assert.strictEqual(effectiveBitrate(film(undefined, 600), 750_000_000), 10_000_000);
+    assert.isUndefined(effectiveBitrate(film(undefined, 600)));
+    assert.isUndefined(effectiveBitrate(film(undefined, 0), 750_000_000));
+  });
+});
+
+describe("rungHeightFor", () => {
+  it("picks the tallest rung whose table bitrate fits within RUNG_SHARE, falling back to 480", () => {
+    assert.strictEqual(rungHeightFor(4_000_000, "h264"), 720);
+    assert.strictEqual(rungHeightFor(6_000_000, "h264"), 1080);
+    assert.strictEqual(rungHeightFor(4_000_000, "hevc"), 720);
+    assert.strictEqual(rungHeightFor(4_500_000, "hevc"), 1080);
+    assert.strictEqual(rungHeightFor(15_000_000, "h264"), 2160);
+    assert.strictEqual(rungHeightFor(1_000_000, "h264"), 480);
+  });
+});
 
 describe("demandOf", () => {
   it("asks a copy's or a direct play's average times the peak share", () => {

@@ -1295,6 +1295,37 @@ describe("PlayerController when a stream stands still", () => {
       }
     },
   );
+
+  it("on Auto, does not restart startup while AVPlayer's buffered position keeps growing", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: copy(base, "4k-1") },
+      { stream: transcode(base, "720-1", "hevc") },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await settles(() => videos.length === 1);
+
+      const video = videos[0];
+
+      if (video === undefined) throw new Error("expected first video");
+
+      for (let second = 1; second <= 18; second += 1) {
+        video.bufferedPosition = second * 0.5;
+        vi.advanceTimersByTime(1_000);
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(service.negotiations).toHaveLength(1);
+      expect(videos).toHaveLength(1);
+    } finally {
+      controller.dispose();
+    }
+  });
 });
 
 describe("PlayerController when a quality change is refused", () => {
