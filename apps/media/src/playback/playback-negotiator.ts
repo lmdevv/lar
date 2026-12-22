@@ -232,15 +232,16 @@ const make = Effect.gen(function* () {
     const limit = learned.limit;
     const track = selectAudio(file.probe, request.audioStreamIndex);
 
-    const fitted =
+    const quality =
       limit === undefined || track === "missing"
-        ? undefined
-        : qualityWithin(limit, {
-            audioBitrate: audioBitrate(hlsAudioPlan(request.capabilities, track), track),
-            codec: outputTargets(request.capabilities, undefined)[0]?.codec ?? "h264",
-          });
-
-    const quality = fitted === undefined ? request.quality : tighter(request.quality, fitted);
+        ? request.quality
+        : tighter(
+            request.quality,
+            qualityWithin(limit, {
+              audioBitrate: audioBitrate(hlsAudioPlan(request.capabilities, track), track),
+              codec: outputTargets(request.capabilities, undefined)[0]?.codec ?? "h264",
+            }),
+          );
 
     yield* Effect.logInfo("PlaybackNegotiator.connection_fit").pipe(
       Effect.annotateLogs({
@@ -254,10 +255,7 @@ const make = Effect.gen(function* () {
       }),
     );
 
-    return {
-      quality,
-      connection: { limit, estimate: learned.estimate, maxBitrate: fitted?.maxBitrate },
-    } satisfies Fitted;
+    return { quality, connection: { limit, estimate: learned.estimate } } satisfies Fitted;
   });
 
   const negotiate = Effect.fn("PlaybackNegotiator.negotiate")(function* (
@@ -333,7 +331,6 @@ const make = Effect.gen(function* () {
         quality,
         burnSubtitle,
         copyVideo,
-        sizeBytes: file.sizeBytes,
       };
 
       return reachesEncode(decideWithin(file.probe, request.capabilities, options))

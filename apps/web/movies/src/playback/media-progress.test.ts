@@ -96,16 +96,6 @@ describe("mediaProgress", () => {
     expect(progress.position.get()).toBe(4);
   });
 
-  it("reads the buffer at the resume target before the initial seek lands", () => {
-    const element = new FakeElement();
-    element.ranges = [[90, 94]];
-
-    const progress = mediaProgress(element, fakePlayer().player, 90_000);
-    expect(progress.bufferedAhead.get()).toBe(4);
-    element.currentTime = 91;
-    expect(progress.bufferedAhead.get()).toBe(3);
-  });
-
   it("keeps one buffer ahead until it moves by half a second", () => {
     const element = new FakeElement();
     const fake = fakePlayer();

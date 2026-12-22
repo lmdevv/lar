@@ -526,14 +526,7 @@ describe("decidePlayback", () => {
 
     expect(vaapi(heavy, chrome, { quality: { maxBitrate: 3_000_000 } })).toMatchObject({
       mode: "transcode-vaapi",
-      video: { output: { width: 1280, height: 720, bitrate: 3_000_000 } },
-    });
-
-    expect(
-      vaapi(heavy, chrome, { quality: { maxHeight: 1080, maxBitrate: 3_000_000 } }),
-    ).toMatchObject({
-      mode: "transcode-vaapi",
-      video: { output: { width: 1920, height: 1080, bitrate: 3_000_000 } },
+      video: { output: { height: 1080, bitrate: 3_000_000 } },
     });
 
     expect(
@@ -541,42 +534,6 @@ describe("decidePlayback", () => {
         quality: { maxHeight: 1080, maxBitrate: 40_000_000 },
       }),
     ).toStrictEqual(PlaybackPlan.Direct({ audioIndex: 1 }));
-  });
-
-  it("preserves direct play and HLS copy under a bitrate-only cap, and steps down to the matching rung when encoding", () => {
-    const lightMp4 = probe("mp4", h264, [aac], 600, { bitRate: 2_500_000 });
-    const lightMkv = probe("mkv", h264, [aac], 600, { bitRate: 2_500_000 });
-    const heavyMp4 = probe("mp4", h264, [aac], 600, { bitRate: 9_250_000 });
-    const cap = { maxBitrate: 4_000_000 } as const;
-
-    expect(software(lightMp4, chrome, { quality: cap })).toStrictEqual(
-      PlaybackPlan.Direct({ audioIndex: 1 }),
-    );
-    expect(software(lightMkv, chrome, { quality: cap })).toStrictEqual(
-      PlaybackPlan.Hls({
-        mode: "remux",
-        video: VideoPlan.Copy({ dolbyVision: "none" }),
-        audio: AudioPlan.Copy({ index: 1 }),
-      }),
-    );
-    expect(software(heavyMp4, chrome, { quality: cap })).toMatchObject({
-      mode: "transcode-software",
-      video: { output: { codec: "h264", width: 1280, height: 720, bitrate: 4_000_000 } },
-    });
-  });
-
-  it("uses sizeBytes over duration to enforce maxBitrate when the probe has no bitRate", () => {
-    const unratedMp4 = probe("mp4", h264, [aac], 600);
-    const cap = { maxBitrate: 4_000_000 } as const;
-
-    expect(software(unratedMp4, chrome, { quality: cap, sizeBytes: 187_500_000 })).toStrictEqual(
-      PlaybackPlan.Direct({ audioIndex: 1 }),
-    );
-
-    expect(software(unratedMp4, chrome, { quality: cap, sizeBytes: 693_750_000 })).toMatchObject({
-      mode: "transcode-software",
-      video: { output: { codec: "h264", width: 1280, height: 720, bitrate: 4_000_000 } },
-    });
   });
 
   it("drops a quality cap it cannot honour, rather than refusing the title", () => {

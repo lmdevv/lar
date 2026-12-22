@@ -411,8 +411,6 @@ export const ConnectionFit = Schema.Struct({
    * sends the best the client plays.
    */
   limit: Schema.optional(BitsPerSecond),
-  /** Video budget fitted to the link after allowing for audio and bitrate peaks. */
-  maxBitrate: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
   /**
    * The connection's speed as the segment requests of the latest stream that stood still in this
    * session and showed one give it. A player that stood still asks for the next segment as soon as

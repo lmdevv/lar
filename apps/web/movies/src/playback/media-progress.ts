@@ -90,18 +90,9 @@ const settledReading = (read: () => number, tolerance: number) => {
  * set of listeners on the element and the player, and each answers the same value between the
  * events that change it; unfollowed, each read takes a new reading.
  */
-export const mediaProgress = (
-  element: ProgressElement,
-  player: ProgressPlayer,
-  startAtMs = 0,
-): MediaProgress => {
+export const mediaProgress = (element: ProgressElement, player: ProgressPlayer): MediaProgress => {
   const position = settledReading(() => player.positionMs() / 1000, POSITION_TOLERANCE_SECONDS);
-
-  const buffered = settledReading(
-    () => bufferedAheadSeconds(element, startAtMs),
-    BUFFERED_TOLERANCE_SECONDS,
-  );
-
+  const buffered = settledReading(() => bufferedAheadSeconds(element), BUFFERED_TOLERANCE_SECONDS);
   const followers = new Set<() => void>();
   let stopListening: (() => void) | null = null;
 
