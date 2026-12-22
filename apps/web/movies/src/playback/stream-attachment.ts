@@ -76,36 +76,11 @@ export interface AttachedStream {
    * encoder runs late; always false for the element, which sees none of its requests.
    */
   readonly waitingOnService: () => boolean;
-  /**
-   * Observed fragment download throughput in bits per second across recent non-init fragments;
-   * null when no sufficient samples exist or the engine does not report them.
-   */
-  readonly observedBitrateBps: () => number | null;
   /** Stops loading and frees the element for the next stream. */
   readonly detach: () => void;
 }
 
 const TERMINAL_STATUSES: ReadonlySet<number> = new Set([401, 403, 404, 410]);
-
-const MIN_THROUGHPUT_BYTES = 100_000;
-
-const MAX_THROUGHPUT_SAMPLES = 8;
-
-const medianBps = (samples: ReadonlyArray<number>): number | null => {
-  if (samples.length === 0) return null;
-
-  const sorted = samples.toSorted((left, right) => left - right);
-  const middle = Math.floor(sorted.length / 2);
-  const upper = sorted[middle];
-
-  if (upper === undefined) return null;
-
-  if (sorted.length % 2 === 1) return upper;
-
-  const lower = sorted[middle - 1];
-
-  return lower === undefined ? upper : (lower + upper) / 2;
-};
 
 /** `MediaError.MEDIA_ERR_NETWORK`. */
 const MEDIA_ERR_NETWORK = 2;
@@ -169,7 +144,6 @@ const attachToElement = (
       return canPlay(element);
     },
     waitingOnService: () => false,
-    observedBitrateBps: () => null,
     detach: () => {
       element.removeEventListener("error", onError);
       element.removeAttribute("src");
@@ -228,28 +202,15 @@ const attachHlsJs = async (
     },
   });
 
-  // hls.js updates this object in place. The encoder can hold a request until the first byte.
+  // The segment loading now: hls.js stamps `loading.first` when the answer's headers arrive.
   let loading: LoadStats | null = null;
-  const throughputSamples: Array<number> = [];
 
   hls.on(Hls.Events.FRAG_LOADING, (_event, { frag }) => {
     loading = frag.stats;
   });
 
   hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
-    const { loaded: bytes, loading: timing } = data.frag.stats;
-
     loading = null;
-
-    if (data.frag.sn !== "initSegment" && bytes >= MIN_THROUGHPUT_BYTES) {
-      const durationMs = timing.end - timing.first;
-
-      if (timing.first > 0 && Number.isFinite(durationMs) && durationMs > 0) {
-        throughputSamples.push((bytes * 8 * 1000) / durationMs);
-
-        if (throughputSamples.length > MAX_THROUGHPUT_SAMPLES) throughputSamples.shift();
-      }
-    }
 
     const loaded = fragmentLoaded(data);
 
@@ -303,8 +264,6 @@ const attachHlsJs = async (
     engine: "hls.js",
     reloadPlaylist: (next, from) => {
       hls.stopLoad();
-      loading = null;
-      throughputSamples.length = 0;
       startFrom = from;
       // A new URL re-creates the MediaSource, which empties the element; loading starts at
       // `from` once the playlist is parsed.
@@ -313,7 +272,6 @@ const attachHlsJs = async (
       return canPlay(element);
     },
     waitingOnService: () => loading !== null && loading.loading.first === 0 && !loading.aborted,
-    observedBitrateBps: () => medianBps(throughputSamples),
     detach: () => {
       hls.destroy();
       element.removeAttribute("src");

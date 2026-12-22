@@ -161,10 +161,8 @@ export const useMediaState = (
 export const useMediaProgress = (
   element: HTMLVideoElement | null,
   player: MediaElementPlayer | null,
-  startAtMs: number,
 ): MediaProgress =>
   useMemo(
-    () =>
-      element === null || player === null ? NO_PROGRESS : mediaProgress(element, player, startAtMs),
-    [element, player, startAtMs],
+    () => (element === null || player === null ? NO_PROGRESS : mediaProgress(element, player)),
+    [element, player],
   );

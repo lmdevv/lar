@@ -7,7 +7,6 @@ import { LibraryId } from "@lar-media/contracts/ids";
 import { RequestId } from "@lar-media/contracts/request-id";
 import {
   type ClientCapabilities,
-  type ConnectionReport,
   NegotiateResponse,
   type PlaybackQuality,
   SeekResponse,
@@ -158,7 +157,6 @@ const negotiate = Effect.fn(function* (body: {
   readonly startSeconds?: number;
   readonly audioStreamIndex?: number;
   readonly quality?: PlaybackQuality;
-  readonly connection?: ConnectionReport;
 }) {
   const server = yield* MediaTestServer.Service;
   const response = yield* post(`${server.baseUrl}/api/playback/negotiate`, body);
@@ -1196,16 +1194,6 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
 
           assert.strictEqual(second.status, 503);
           assert.deepStrictEqual(second.body, { _tag: "TranscodeCapacityReached", limit: 1 });
-
-          const capped = yield* negotiate({
-            token: two,
-            capabilities: browser,
-            quality: { maxHeight: 120 },
-            connection: { stalled: false },
-          });
-
-          assert.strictEqual(capped.status, 503);
-          assert.deepStrictEqual(capped.body, second.body);
 
           yield* released(first.streamId);
 

@@ -2,14 +2,10 @@ import { Button } from "@lar-media/ui/components/button";
 import { PlayGlyph } from "@lar-media/ui/components/icons";
 import { ProgressRing } from "@lar-media/ui/components/progress-ring";
 import { Spinner } from "@lar-media/ui/components/spinner";
-import { useLiveValue } from "@lar-media/ui/lib/live-value";
-import type { LiveValue } from "@lar-media/ui/lib/live-value";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { cn } from "@lar-media/ui/lib/utils";
 import { CaptionsIcon, FileXIcon, FlagIcon, RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
-
-import type { PreparingStage } from "@/playback/playback-controller";
 
 const timecode = (ms: number): string => formatTimecode(ms / 1000);
 
@@ -92,83 +88,39 @@ export function ResumePrompt({
   );
 }
 
-function BufferedAheadText({ bufferedAhead }: { readonly bufferedAhead: LiveValue<number> }) {
-  const tenths = useLiveValue(bufferedAhead, (seconds) =>
-    seconds > 0 ? Math.round(seconds * 10) : 0,
-  );
-
-  if (tenths <= 0) return null;
-
-  return (
-    <p className="font-mono text-caption/caption text-text-muted tabular-nums">
-      {(tenths / 10).toFixed(1)} s buffered
-    </p>
-  );
-}
-
-const preparingHeading = (stage: PreparingStage, slowStartup: boolean): string => {
-  if (stage === "switching") return "Changing quality";
-
-  if (slowStartup) return "Still loading";
-
-  return stage === "loading" ? "Loading video" : "Starting video";
-};
-
-/** Negotiating and loading a stream, showing stage, quality, real buffer, and a slow-start step-down. */
+/** Negotiating and loading a stream, with where it will start. */
 export function PreparingStream({
   titleLabel,
   startAtMs,
-  stage,
-  slowStartup,
-  canStepDown,
-  qualityLabel,
-  bufferedAhead,
-  onStepDown,
+  progress,
 }: {
   readonly titleLabel: string;
   readonly startAtMs: number;
-  readonly stage: PreparingStage;
-  readonly slowStartup: boolean;
-  readonly canStepDown: boolean;
-  readonly qualityLabel: string;
-  readonly bufferedAhead: LiveValue<number>;
-  readonly onStepDown?: () => void;
+  readonly progress: number;
 }) {
-  const heading = preparingHeading(stage, slowStartup);
-
   return (
-    <Layer className="gap-6 bg-dark-bg/78 motion-safe:animate-in motion-safe:fade-in motion-safe:delay-200 motion-safe:fill-mode-backwards">
-      <Spinner className="size-10 text-text" />
-      <div className="flex max-w-md flex-col items-center gap-2 px-4 text-center">
-        {titleLabel === "" ? null : (
-          <p className="font-sans text-label/label font-semibold tracking-caps text-text-muted uppercase">
-            {titleLabel}
-          </p>
-        )}
-        <h2
-          aria-live="polite"
-          aria-atomic="true"
-          className="font-sans text-title/title font-heavy tracking-tight text-text"
-        >
-          {heading}
-        </h2>
-        <p className="rounded-pill border border-text/15 bg-text/8 px-3 py-1 font-sans text-caption/caption font-semibold text-text-muted">
-          {qualityLabel}
+    <Layer className="gap-8 bg-dark-bg/78 motion-safe:animate-in motion-safe:fade-in motion-safe:delay-200 motion-safe:fill-mode-backwards">
+      <div className="flex flex-col items-center gap-2 px-6 text-center">
+        <p className="font-sans text-label/label font-semibold tracking-caps text-text-muted uppercase">
+          {titleLabel}
         </p>
+        <h2 className="font-sans text-title/title font-heavy tracking-tight text-text">
+          Preparing your stream
+        </h2>
       </div>
-      <div className="flex flex-col items-center gap-2 text-center">
-        <BufferedAheadText bufferedAhead={bufferedAhead} />
+      <div className="flex w-90 max-w-full flex-col gap-3">
+        <progress
+          aria-label="Preparing your stream"
+          value={progress}
+          max={1}
+          className="h-0.75 w-full shrink-0 appearance-none overflow-hidden rounded-bar bg-text/15 [&::-moz-progress-bar]:rounded-bar [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:rounded-bar [&::-webkit-progress-value]:bg-accent [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-700 [&::-webkit-progress-value]:ease-out"
+        />
         {startAtMs <= 0 ? null : (
-          <p className="font-mono text-caption/caption text-text-muted tabular-nums">
+          <p className="text-center font-mono text-caption/caption text-text-muted">
             Starting at {timecode(startAtMs)}
           </p>
         )}
       </div>
-      {slowStartup && canStepDown && onStepDown !== undefined ? (
-        <Button variant="secondary" size="md" className="text-body/label" onClick={onStepDown}>
-          Try 480p
-        </Button>
-      ) : null}
     </Layer>
   );
 }

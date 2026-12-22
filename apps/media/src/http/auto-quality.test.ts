@@ -238,11 +238,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
           const first = yield* negotiated(fileId, "auto", { stalled: false });
 
           assert.strictEqual(first.mode, "remux");
-          assert.deepStrictEqual(first.connection, {
-            limit: undefined,
-            estimate: undefined,
-            maxBitrate: undefined,
-          });
+          assert.deepStrictEqual(first.connection, { limit: undefined, estimate: undefined });
 
           yield* fetchInOrder(first.url, ["init.mp4", "0.m4s", "1.m4s", "2.m4s"]);
           const lowered = yield* negotiated(fileId, "auto", { stalled: true });
@@ -253,8 +249,6 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
           assert.strictEqual(lowered.mode, "transcode-software");
           assert.approximately(limit, bitRate * 1.5 * 0.6, 2);
           assert.isAbove(lowered.connection?.estimate ?? 0, limit);
-          assert.isAbove(lowered.connection?.maxBitrate ?? 0, 1_000_000);
-          assert.isBelow(lowered.connection?.maxBitrate ?? Infinity, limit / 1.5);
           assert.strictEqual(lowered.video.height, 360);
 
           // A software encode of 360 lines is far ahead by the time the later segments are asked
@@ -378,11 +372,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
           const stalled = yield* negotiated(fileId, "starved", { stalled: true });
 
           assert.strictEqual(stalled.mode, "remux");
-          assert.deepStrictEqual(stalled.connection, {
-            limit: undefined,
-            estimate: undefined,
-            maxBitrate: undefined,
-          });
+          assert.deepStrictEqual(stalled.connection, { limit: undefined, estimate: undefined });
         }).pipe(Effect.ensuring(openGate)),
       60_000,
     );
