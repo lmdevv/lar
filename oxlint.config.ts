@@ -152,7 +152,7 @@ export default defineConfig({
     },
     {
       files: ["apps/media/**"],
-      rules: { "media/no-privileged-fs": "error" },
+      rules: { "media/no-privileged-fs": "error", "media/single-address-policy": "error" },
     },
     {
       files: ["packages/platform/convex/auth.ts", "packages/platform/convex/core/auth/**"],

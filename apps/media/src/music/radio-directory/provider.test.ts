@@ -10,7 +10,7 @@ import { TestClock } from "effect/testing";
 
 import * as CachePruner from "../../cache-pruner.ts";
 import { RELEASE } from "../../release.ts";
-import { guardedLookup } from "./network.ts";
+import { guardedLookup, stationUrl } from "./network.ts";
 import { make } from "./provider.ts";
 
 const jazz = {
@@ -761,7 +761,9 @@ describe("Radio Browser", () => {
       "172.16.0.1",
       "192.168.42.3",
       "100.64.0.1",
+      "168.63.129.16",
       "::1",
+      "2606:4700:4700::1111%1",
       "fd00::1",
       "fe80::1",
       "::ffff:1.1.1.1",
@@ -769,6 +771,18 @@ describe("Radio Browser", () => {
       "invalid",
     ]) {
       assert.isFalse(connect([...safe, bad]), bad);
+    }
+  });
+  it("drops station links to special address literals", () => {
+    assert.strictEqual(stationUrl("https://1.1.1.1/"), "https://1.1.1.1/");
+
+    for (const url of [
+      "http://168.63.129.16/",
+      "http://10.0.0.1/",
+      "http://192.168.1.1/",
+      "http://[fd00::1]/",
+    ]) {
+      assert.isNull(stationUrl(url), url);
     }
   });
 });
