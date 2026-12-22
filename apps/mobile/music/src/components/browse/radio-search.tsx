@@ -3,6 +3,7 @@ import { useBroadcast, useRadioLibrary, type SavedStation } from "@lar-media/pla
 import { AudioLines, CirclePlus, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Modal, Pressable, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 
 import { StationArt } from "@/components/playback/live-radio";
@@ -199,7 +200,9 @@ export function RadioSearch({ query }: { readonly query: string }) {
       ) : null}
       {edit !== null && canManage ? (
         <Modal animationType="slide" onRequestClose={() => setEdit(null)}>
-          <StationEditor library={library} station={edit} close={() => setEdit(null)} />
+          <SafeAreaProvider>
+            <StationEditor library={library} station={edit} close={() => setEdit(null)} />
+          </SafeAreaProvider>
         </Modal>
       ) : null}
     </>

@@ -227,6 +227,10 @@ export default defineConfig({
       rules: { "media/no-duplicate-shared-ui": "off" },
     },
     {
+      files: ["apps/mobile/**"],
+      rules: { "media/no-bare-modal": "error" },
+    },
+    {
       files: ["apps/mobile/*/src/**"],
       rules: {
         "no-restricted-imports": [
