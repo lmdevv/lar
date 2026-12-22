@@ -36,7 +36,7 @@ const readArtwork = async (file: File) => {
       if (context === null) return null;
       const edge = Math.min(image.width, image.height);
 
-      for (const size of [256, 160, 96]) {
+      for (const size of [512, 384, 256, 160, 96]) {
         canvas.width = size;
         canvas.height = size;
         context.drawImage(
