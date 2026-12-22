@@ -42,7 +42,7 @@ const DECODER_GUARDS = [
   "png,mjpeg,webp,bmp,gif",
 ] as const;
 
-const ALPHA_PIX_FMT = /(?:rgba|bgra|argb|abgr|yuva|ya8|ya16|gbrap)/iu;
+const ALPHA_PIX_FMT = /(?:rgba|bgra|argb|abgr|yuva|ya8|ya16|gbrap|pal8)/iu;
 
 const ProbeStream = Schema.Struct({
   index: Schema.Int,
@@ -420,23 +420,32 @@ export const make = Effect.gen(function* () {
       let best = faviconUrl === null ? null : yield* downloadImage(faviconUrl);
 
       if ((best === null || largestEdge(best) < MIN_CRISP_EDGE) && homepageUrl !== null) {
-        const candidates = (yield* readHomepageCandidates(homepageUrl))
-          .filter((candidate) => candidate.url !== faviconUrl)
-          .slice(0, MAX_HOMEPAGE_CANDIDATES);
+        let upgraded = best;
 
-        for (const candidate of candidates) {
-          const probed = yield* downloadImage(candidate.url);
+        yield* Effect.gen(function* () {
+          const candidates = (yield* readHomepageCandidates(homepageUrl))
+            .filter((candidate) => candidate.url !== faviconUrl)
+            .slice(0, MAX_HOMEPAGE_CANDIDATES);
 
-          if (probed === null) continue;
+          for (const candidate of candidates) {
+            const probed = yield* downloadImage(candidate.url);
 
-          if (candidate.kind === "og" && aspectRatio(probed) > MAX_OG_ASPECT) continue;
+            if (probed === null) continue;
 
-          if (best === null || largestEdge(probed) > largestEdge(best)) {
-            best = probed;
+            if (candidate.kind === "og" && aspectRatio(probed) > MAX_OG_ASPECT) continue;
+
+            if (upgraded === null || largestEdge(probed) > largestEdge(upgraded)) {
+              upgraded = probed;
+            }
+
+            if (largestEdge(upgraded) >= MIN_CRISP_EDGE) break;
           }
+        }).pipe(
+          Effect.timeout("5 seconds"),
+          Effect.orElseSucceed(() => undefined),
+        );
 
-          if (largestEdge(best) >= MIN_CRISP_EDGE) break;
-        }
+        best = upgraded;
       }
 
       if (best === null) return null;

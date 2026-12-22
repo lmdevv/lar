@@ -42,7 +42,7 @@ function Stations() {
   const paged = useAllPages(useMusic().radio.list, (paginationOpts) => ({ paginationOpts }), 100);
   const stations = paged.status === "ready" ? paged.rows : [];
   const [editing, setEditing] = useState<SavedStation | null | undefined>();
-  const [grid, setGrid] = useState(() => readValue(RADIO_VIEW_KEY) === "covers");
+  const [grid, setGrid] = useState(() => readValue(RADIO_VIEW_KEY) !== "list");
   const openPlace = useOpenPlace();
   const request = useRequestSearch();
   const [filter, setFilter] = useState<(typeof filters)[number]["value"]>("all");

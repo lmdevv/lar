@@ -14,19 +14,19 @@ const memoryStorage = () => {
 };
 
 describe("radio view preference", () => {
-  it("defaults to list when unset or unrecognized", () => {
-    expect(parseRadioView(null)).toBe("list");
-    expect(parseRadioView("")).toBe("list");
-    expect(parseRadioView("grid")).toBe("list");
-    expect(readRadioView(memoryStorage())).toBe("list");
+  it("defaults to covers when unset or unrecognized", () => {
+    expect(parseRadioView(null)).toBe("covers");
+    expect(parseRadioView("")).toBe("covers");
+    expect(parseRadioView("grid")).toBe("covers");
+    expect(readRadioView(memoryStorage())).toBe("covers");
   });
 
-  it("remembers covers and list across reads", () => {
+  it("remembers list and covers across reads", () => {
     const storage = memoryStorage();
-    writeRadioView("covers", storage);
-    expect(readRadioView(storage)).toBe("covers");
     writeRadioView("list", storage);
     expect(readRadioView(storage)).toBe("list");
+    writeRadioView("covers", storage);
+    expect(readRadioView(storage)).toBe("covers");
   });
 
   it("falls back safely when storage throws", () => {
@@ -39,7 +39,7 @@ describe("radio view preference", () => {
       },
     };
 
-    expect(readRadioView(broken)).toBe("list");
-    expect(() => writeRadioView("covers", broken)).not.toThrow();
+    expect(readRadioView(broken)).toBe("covers");
+    expect(() => writeRadioView("list", broken)).not.toThrow();
   });
 });

@@ -3,9 +3,9 @@ const RADIO_VIEW_STORAGE_KEY = "lar-music:radio-view";
 /** The saved station layout on the Radio page. */
 export type RadioView = "list" | "covers";
 
-/** Parses a stored Radio layout value, defaulting to list view when absent or invalid. */
+/** Parses a stored Radio layout value, defaulting to covers view when absent or invalid. */
 export const parseRadioView = (stored: string | null): RadioView =>
-  stored === "covers" ? "covers" : "list";
+  stored === "list" ? "list" : "covers";
 
 const browserStorage = (): Storage | null => {
   try {
@@ -19,12 +19,12 @@ const browserStorage = (): Storage | null => {
 export const readRadioView = (
   storage: Pick<Storage, "getItem"> | null = browserStorage(),
 ): RadioView => {
-  if (storage === null) return "list";
+  if (storage === null) return "covers";
 
   try {
     return parseRadioView(storage.getItem(RADIO_VIEW_STORAGE_KEY));
   } catch {
-    return "list";
+    return "covers";
   }
 };
 

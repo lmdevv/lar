@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer } from "effect";
@@ -18,27 +20,40 @@ const services = Layer.mergeAll(
 const fixture = Effect.gen(function* () {
   const requests: Array<string> = [];
   const bodies = new Map<string, { readonly contentType: string; readonly bytes: Uint8Array }>();
+  const stalled = new Set<string>();
 
   const base = yield* serveStation((request, response) => {
     const path = request.url ?? "";
     requests.push(path);
 
-    if (path === "/blocked")
-      return response
+    if (stalled.has(path)) return;
+
+    if (path === "/blocked") {
+      response
         .writeHead(302, {
           location:
             "http://127.0.0.1:" + new URL("http://" + request.headers.host).port + "/private",
         })
         .end();
 
-    if (path === "/playlist")
-      return response.writeHead(200, { "content-type": "audio/x-mpegurl" }).end("/private");
+      return;
+    }
+
+    if (path === "/playlist") {
+      response.writeHead(200, { "content-type": "audio/x-mpegurl" }).end("/private");
+
+      return;
+    }
 
     const entry = bodies.get(path);
 
-    if (entry === undefined) return response.writeHead(404).end();
+    if (entry === undefined) {
+      response.writeHead(404).end();
 
-    return response.writeHead(200, { "content-type": entry.contentType }).end(entry.bytes);
+      return;
+    }
+
+    response.writeHead(200, { "content-type": entry.contentType }).end(entry.bytes);
   });
 
   const setImage = (path: string, bytes: Uint8Array) =>
@@ -47,7 +62,7 @@ const fixture = Effect.gen(function* () {
   const setHtml = (path: string, html: string) =>
     bodies.set(path, { contentType: "text/html; charset=utf-8", bytes: Buffer.from(html) });
 
-  return { base, requests, setImage, setHtml };
+  return { base, requests, setImage, setHtml, stall: (path: string) => stalled.add(path) };
 });
 
 const solidImage = Effect.fnUntraced(function* (
@@ -235,6 +250,64 @@ layer(services, { excludeTestServices: true })((it) => {
         const touch = yield* decodeDataUrl(fromHomeOnly);
         assert.strictEqual(touch.width, 180);
         assert.strictEqual(touch.height, 180);
+      }),
+    LAR_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "preserves transparency for palette-indexed PNGs with tRNS alpha",
+    () =>
+      Effect.gen(function* () {
+        const { base, setImage } = yield* fixture;
+        const fs = yield* FileSystem.FileSystem;
+        const logo = yield* make;
+
+        const paletteBytes = yield* fs.readFile(
+          join(import.meta.dirname, "../../testing/fixtures/covers/palette.png"),
+        );
+
+        setImage("/palette.png", paletteBytes);
+        const encoded = yield* logo({ faviconUrl: base + "/palette.png", homepageUrl: null });
+
+        if (encoded === null) assert.fail("Expected encoded palette PNG");
+        assert.match(encoded, /^data:image\/png;base64,iVBORw0KGgo/u);
+        const image = yield* decodeDataUrl(encoded);
+        assert.strictEqual(image.width, 320);
+        assert.strictEqual(image.height, 320);
+        assert.strictEqual(image.data[3] ?? 255, 0);
+        const center = ((image.height / 2) * image.width + image.width / 2) * 4;
+        assert.isBelow(image.data[center] ?? 255, 40);
+        assert.isAbove(image.data[center + 1] ?? 0, 200);
+        assert.strictEqual(image.data[center + 3] ?? 0, 255);
+      }),
+    LAR_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "falls back to the downloaded favicon when homepage icon candidates stall",
+    () =>
+      Effect.gen(function* () {
+        const { base, setImage, setHtml, stall } = yield* fixture;
+        const logo = yield* make;
+
+        setImage("/tiny-stall.ico", yield* solidImage("ico", "32x32", "red"));
+        stall("/slow-1.png");
+        stall("/slow-2.png");
+        stall("/slow-3.png");
+        setHtml(
+          "/slow-home",
+          '<html><head><link rel="apple-touch-icon" sizes="180x180" href="/slow-1.png"><link rel="apple-touch-icon" sizes="152x152" href="/slow-2.png"><meta property="og:image" content="/slow-3.png"></head></html>',
+        );
+
+        const encoded = yield* logo({
+          faviconUrl: base + "/tiny-stall.ico",
+          homepageUrl: base + "/slow-home",
+        });
+
+        if (encoded === null) assert.fail("Expected favicon fallback after homepage timeout");
+        const image = yield* decodeDataUrl(encoded);
+        assert.strictEqual(image.width, 32);
+        assert.strictEqual(image.height, 32);
       }),
     LAR_TEST_TIMEOUT,
   );
