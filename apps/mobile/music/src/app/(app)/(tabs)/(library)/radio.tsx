@@ -12,7 +12,10 @@ import { Page } from "@/components/ui/page";
 import { Text } from "@/components/ui/text";
 import { useMaybeMe } from "@/session/me";
 import { useMusic } from "@/lib/platform";
+import { readValue, writeValue } from "@/lib/secure-storage";
 import { DESTINATIONS } from "@/lib/shell-layout";
+
+const RADIO_VIEW_KEY = "music.radio-view";
 
 const filters = [
   { label: "All stations", value: "all" },
@@ -39,7 +42,7 @@ function Stations() {
   const paged = useAllPages(useMusic().radio.list, (paginationOpts) => ({ paginationOpts }), 100);
   const stations = paged.status === "ready" ? paged.rows : [];
   const [editing, setEditing] = useState<SavedStation | null | undefined>();
-  const [grid, setGrid] = useState(false);
+  const [grid, setGrid] = useState(() => readValue(RADIO_VIEW_KEY) === "covers");
   const openPlace = useOpenPlace();
   const request = useRequestSearch();
   const [filter, setFilter] = useState<(typeof filters)[number]["value"]>("all");
@@ -90,7 +93,14 @@ function Stations() {
           size="inline"
           tone="muted"
           icon={grid ? List : Grid2X2}
-          onPress={() => setGrid(!grid)}
+          onPress={() =>
+            setGrid((current) => {
+              const next = !current;
+              writeValue(RADIO_VIEW_KEY, next ? "covers" : "list");
+
+              return next;
+            })
+          }
         />
       </View>
       {library.error !== null ? (

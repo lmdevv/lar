@@ -338,6 +338,12 @@ test("keyboard navigation, custom artwork and household access follow the statio
 
     await page.getByRole("button", { name: "Show covers" }).click();
     await expect(play.locator("img")).toBeVisible();
+    await page.getByRole("link", { name: "Albums", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/music\/albums$/u);
+    await openRadio(page);
+    await expect(page.getByRole("button", { name: "Show list" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Show list" })).toBeVisible();
     const more = page.getByRole("button", { name: "More actions for " + name });
     await more.focus();
     await page.keyboard.press("Enter");
