@@ -1,4 +1,5 @@
 import { type useRadioLibrary, useBroadcast, type SavedStation } from "@lar-media/player/radio";
+import { requireNativeModule } from "expo";
 import { File } from "expo-file-system";
 import { AudioLines, Ellipsis, Heart } from "lucide-react-native";
 import { useState } from "react";
@@ -70,27 +71,27 @@ export function StationEditor({
   const [name, setName] = useState(station?.name ?? "");
   const [url, setUrl] = useState("");
   const [artwork, setArtwork] = useState<string | null | undefined>();
+  const [upload, setUpload] = useState<"idle" | "reading" | "invalid">("idle");
   const cover = artwork === undefined ? (station?.artUrl ?? null) : artwork;
+  const reading = upload === "reading";
 
   const pickArtwork = async () => {
+    setUpload("reading");
+
     try {
       const picked = await File.pickFileAsync({ mimeTypes: ["image/jpeg", "image/png"] });
 
-      if (picked.canceled) return;
-      const image = picked.result;
+      if (!picked.canceled) {
+        const processor = requireNativeModule<{ dataURL: (uri: string) => Promise<string> }>(
+          "StationArtwork",
+        );
 
-      // The station stores at most 32 KiB including the base64 expansion and data URL prefix.
-      if (image.size > 24_000) {
-        Alert.alert("Artwork is too large", "Choose a PNG or JPEG up to 24 KB.");
-
-        return;
+        setArtwork(await processor.dataURL(picked.result.uri));
       }
 
-      const data = await image.base64();
-      const format = data.startsWith("iVBORw0KGgo") ? "png" : "jpeg";
-      setArtwork("data:image/" + format + ";base64," + data);
+      setUpload("idle");
     } catch {
-      Alert.alert("Couldn’t open artwork", "Choose a PNG or JPEG from Files.");
+      setUpload("invalid");
     }
   };
 
@@ -121,14 +122,31 @@ export function StationEditor({
             className="flex-1"
             label="Choose artwork"
             variant="secondary"
+            pending={reading}
+            pendingLabel="Preparing artwork…"
+            disabled={library.busy}
             onPress={() => void pickArtwork()}
           />
         </View>
-        <Text variant="secondary" tone="muted">
-          PNG or JPEG up to 24 KB.
-        </Text>
+        {upload === "invalid" ? (
+          <Text accessibilityRole="alert" tone="danger">
+            Couldn’t open artwork. Choose a readable PNG or JPEG.
+          </Text>
+        ) : (
+          <Text variant="secondary" tone="muted">
+            PNG or JPEG. We’ll crop and resize it to a square.
+          </Text>
+        )}
         {cover !== null ? (
-          <Button variant="secondary" label="Remove artwork" onPress={() => setArtwork(null)} />
+          <Button
+            variant="secondary"
+            label="Remove artwork"
+            disabled={reading || library.busy}
+            onPress={() => {
+              setArtwork(null);
+              setUpload("idle");
+            }}
+          />
         ) : null}
         {library.error !== null ? (
           <Text accessibilityRole="alert" tone="danger">
@@ -138,7 +156,7 @@ export function StationEditor({
         <Button
           label="Save station"
           pending={library.busy}
-          disabled={!name.trim() || (!station && !url.trim())}
+          disabled={reading || !name.trim() || (!station && !url.trim())}
           onPress={() =>
             void library.submit(station, name, url, artwork).then((saved) => {
               if (saved) close();
