@@ -382,6 +382,23 @@ const fakeWatchdogClock = (): void => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
 };
 
+it("stops an initial stream that arrives after the player closes", async () => {
+  const gate = Promise.withResolvers<void>();
+
+  const service = await mediaService((base) => [
+    { stream: hls(base, "late", 1080), gate: gate.promise },
+  ]);
+
+  const { controller, urls } = playing(service.base, "auto");
+
+  await settles(() => service.negotiations.length === 1);
+  controller.dispose();
+  gate.resolve();
+
+  await settles(() => service.stops.includes(idOf("late")));
+  expect(urls).toEqual([]);
+});
+
 describe("PlaybackController when a stream stands still", () => {
   it("on Auto, reports the stream it replaces after a stall as stalled, and the first and a seek's as not", async () => {
     fakeWatchdogClock();

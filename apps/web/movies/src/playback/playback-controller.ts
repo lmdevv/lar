@@ -627,8 +627,13 @@ export class PlaybackController {
 
     if (this.#negotiating === negotiating) this.#negotiating = null;
 
-    // A hand-off while negotiating gives the start to another device; this stream is not wanted.
-    if (this.#disposed || this.#handedOff || ticket !== this.#negotiation) return;
+    if (this.#disposed || this.#handedOff || ticket !== this.#negotiation) {
+      if (negotiated !== null && Result.isSuccess(negotiated)) {
+        Playback.stopNow({ started: play.started, stream: negotiated.success });
+      }
+
+      return;
+    }
 
     if (negotiated === null) return this.#stop(STOPPED);
 
