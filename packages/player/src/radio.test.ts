@@ -213,6 +213,124 @@ describe("live radio", () => {
     }
   });
 
+  it.each(["error", "paused", "pause", "retune", "return"] as const)(
+    "preserves a return to the queue during stream close on %s",
+    async (action) => {
+      const reports: Array<(status: RadioState["status"]) => void> = [];
+
+      const run = setup({
+        radio: () => ({
+          play: (_, report) => reports.push(report),
+          setVolume: () => {},
+          close: () => run.controller.returnToQueue(),
+        }),
+      });
+
+      const { controller } = run;
+
+      try {
+        controller.sync(queue);
+        controller.tuneRadio("one");
+        reports[0]?.("playing");
+
+        let tuned: boolean | undefined;
+
+        if (action === "pause") await controller.togglePlay();
+        else if (action === "retune") tuned = controller.tuneRadio("two");
+        else if (action === "return") controller.returnToQueue();
+        else reports[0]?.(action);
+
+        if (action === "retune") expect(tuned).toBe(false);
+        expect(controller.getSnapshot()).toMatchObject({
+          radio: null,
+          current: "1",
+          engineStatus: "paused",
+        });
+        expect(reports).toHaveLength(1);
+      } finally {
+        run.stop();
+      }
+    },
+  );
+
+  it("preserves a station change started during stream close", () => {
+    const opened: string[] = [];
+
+    const run = setup({
+      radio: (stationId) => ({
+        play: (_, report) => {
+          opened.push(stationId);
+          report("playing");
+        },
+        setVolume: () => {},
+        close: () => {
+          if (stationId === "one") run.controller.tuneRadio("three");
+        },
+      }),
+    });
+
+    const { controller } = run;
+
+    try {
+      controller.tuneRadio("one");
+      expect(controller.tuneRadio("two")).toBe(false);
+      expect(controller.getSnapshot().radio).toMatchObject({
+        stationId: "three",
+        status: "playing",
+      });
+      expect(opened).toEqual(["one", "three"]);
+    } finally {
+      run.stop();
+    }
+  });
+
+  it.each(["stop", "session"] as const)(
+    "blocks a station change started during stream close on %s",
+    (action) => {
+      const opened: string[] = [];
+      const closed: string[] = [];
+
+      const run = setup({
+        radio: (stationId) => ({
+          play: (_, report) => {
+            opened.push(stationId);
+            report("playing");
+          },
+          setVolume: () => {},
+          close: () => {
+            closed.push(stationId);
+
+            if (stationId === "one") run.controller.tuneRadio("two");
+          },
+        }),
+      });
+
+      const { controller, systemControls } = run;
+
+      try {
+        controller.tuneRadio("one");
+
+        if (action === "stop") {
+          run.stop();
+        } else {
+          const controls = systemControls.handlers;
+
+          if (controls === null) throw new Error("Missing system controls");
+          controller.followSession({
+            controls,
+            startAt: () => ({ playing: false, positionMs: 0 }),
+          });
+        }
+
+        expect(controller.getSnapshot().radio).toBeNull();
+        expect(opened).toEqual(["one"]);
+        expect(closed).toEqual(["one"]);
+      } finally {
+        run.stop();
+      }
+    },
+  );
+
   it("ignores late callbacks even if the device reuses its player", () => {
     const reports: Array<(status: RadioState["status"]) => void> = [];
 
