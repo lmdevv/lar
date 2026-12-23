@@ -1,10 +1,25 @@
 # Lar
 
 Lar is an MIT-licensed, self-hosted media platform: movies, TV, and music streamed from the
-user's own folders, with one server
+user's own folders, with one server.
 
 Read before planning: `docs/architecture.md`, `docs/decisions/` (ADRs), and `docs/development.md`
 for the dev stack, stack suites, and CI.
+
+## Surfaces and scope
+
+Surfaces: web (account, movies, and music, desktop and mobile browsers, Chromium and Safari),
+iOS (movies and music), CLI and MCP, media server, Convex backend, deploy, and docs.
+
+- **Evaluate all surfaces first.** State the inferred scope in one line before designing or
+  editing, naming included and excluded clients.
+- **Default to sibling parity.** Movies and music features cover web (desktop and mobile) and iOS
+  unless platform-specific. Core capabilities cover every relevant client, CLI, and MCP.
+- **Clarify ambiguous scope up front.** Ask one short question when target clients are unclear and
+  change the design (web-only vs. web and iOS, movies-only vs. movies and music, per-device vs.
+  synced setting, or CLI and MCP exposure).
+- **Pin down runtime on bugs and propagate scope.** Confirm client, browser or OS, and output path
+  before generalizing. Carry the agreed scope into plans, subagent briefs, and PRs.
 
 ## Rules
 
@@ -49,5 +64,5 @@ Route loaders build on the SDK's kept queries:
 - Add a `Refs:` trailer for known PRs and issues, then `Co-authored-by` trailers for the model
   and tool that contributed (`noreply@anthropic.com` / `noreply@openai.com`). Keep them through
   rebases and squashes.
-- PR descriptions lead with the problem and resulting behavior, then validation. Re-check the
-  title and description against the final diff before merging.
+- Structure every PR description using `.github/pull_request_template.md`, and re-check the title
+  and description against the final diff before merging.

@@ -18,38 +18,19 @@ kinds, and a command group. The core has no generic machinery for them (ADR 0002
 The install is one all-in-one image with Convex, the server, and Caddy under s6, on one port and
 one address (ADR 0015). Media mounts are read-only. A new install scans them in full.
 
-## Layout
+## Product surfaces
 
-The repo holds the clients, the server, the CLI, and the one Convex project.
+Inspect the workspace folders directly for the current file layout. At the boundary level, the
+product spans six surfaces over one backend:
 
-```text
-apps/
-  web/
-    account/          account client at /: sign in, picker, invites, device approval, admin
-    movies/           movies web client at /movies, Netflix look
-    music/            music web client at /music, Apple Music light, Spotify dark
-  mobile/
-    movies/           movies iOS app over @lar-media/mobile-core
-    music/            music iOS app over @lar-media/mobile-core
-  media/              @lar-media/server: Effect HttpApi, worker pools, ffmpeg children
-  cli/                the `lar` binary and the agent skill, one reference file per domain
-packages/
-  platform/convex/
-    core/             identity, permissions, devices, guests, jobs, libraries, settings,
-                      downloads, together, connect
-    movies/           titles, files, metadata, the Jellyfin and Plex importer
-    music/            tracks, albums, playlists, lyrics
-  platform/commands/  generated command contracts that each Convex module registers
-  commands/           the command list and its generator
-  contracts/          Effect Schema DTOs, errors, the server's HttpApi
-  tools/              every command as a tool run by name: lar call and the MCP servers (ADR 0030)
-  sdk/                Effect core with /effect, /react, /promise entry points
-  mobile-core/        shared iOS app code: connection, keychains, sign-in, users and invites
-  ui/                 shared shadcn base and type scale
-  config/             shared strict tsconfig
-deploy/               the all-in-one image; Compose adds optional sidecars
-nix/                  NixOS module with hardened native units
-```
+| Surface         | Owners and entry points                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web clients     | `apps/web/account` (`/` and invite, device, reset, guest flows), `apps/web/movies` (`/movies`), `apps/web/music` (`/music`), across desktop and mobile browsers |
+| iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`                                                                                        |
+| CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                       |
+| Backend         | `packages/platform/convex` (`core`, `movies`, `music` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg)       |
+| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/config`                            |
+| Deploy and docs | `deploy/` (all-in-one image and Compose), `nix/` (NixOS module), and `apps/docs` (public Astro Starlight docs site)                                             |
 
 The server keeps its folder, `apps/media`, under the package name `@lar-media/server`. Moving it to
 `apps/server` would only rewrite the paths that the Dockerfile, the Nix packages, CI, the scripts,

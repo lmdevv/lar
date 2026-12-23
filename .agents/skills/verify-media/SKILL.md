@@ -10,7 +10,7 @@ This skill runs the real products on one demo library, mounted read-only:
 - **Lar.** `deploy/compose/compose.yaml`, which runs the all-in-one image as one `lar`
   container on one port: the account client at `/` with the core's Convex at `/convex`, the
   movies client at `/movies`, which uses the sign-in the account client keeps, and the media
-  service, with the library at `/media/library` (ADR 0026). Movies' data lives in the core.
+  service, with the library at `/media/library` (ADR 0027). Movies' data lives in the core.
 - **Music.** The image serves the music client (`/app/music`) at `/music` on the same port and
   session as movies, with its data in the core: `up` records `music_core`. An image without
   `/app/music`, `--library fixtures`, or `up --no-music` runs movies alone.

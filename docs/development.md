@@ -1,8 +1,8 @@
 # Development
 
 Working on Lar from a checkout: the per-worktree stack, the test suites that need it, the checks
-for deploy and sandbox changes, and how CI is laid out. `AGENTS.md` has the rules and the daily
-commands.
+for deploy and sandbox changes, and how CI is laid out. `AGENTS.md` has the repo rules, surface
+scoping policy, and PR standards.
 
 ## The worktree stack
 
