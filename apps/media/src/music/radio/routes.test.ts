@@ -66,6 +66,8 @@ const block = (audio: string, title: string) => {
   return Buffer.concat([Buffer.from(audio), Buffer.of(2), metadata]);
 };
 
+const playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5,\naudio.aac?key=secret\n";
+
 const setup = async (path = "/live") => {
   const seen: Array<string> = [];
   const open = new Set<ServerResponse>();
@@ -77,7 +79,12 @@ const setup = async (path = "/live") => {
 
     if (url === "/list.m3u8") {
       response.writeHead(200, { "content-type": "application/vnd.apple.mpegurl" });
-      response.end("#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5,\naudio.aac?key=secret\n");
+      response.end(playlist);
+    } else if (url === "/split-hls") {
+      const bytes = Buffer.from(`\uFEFF  ${playlist}`);
+      response.writeHead(200, { "content-type": "audio/mpeg" });
+      response.write(bytes.subarray(0, 1));
+      setImmediate(() => response.end(bytes.subarray(1)));
     } else if (url === "/audio.aac?key=secret") {
       response.writeHead(200, { "content-type": "audio/aac" });
       response.end("segment");
@@ -310,26 +317,31 @@ describe("signed radio routes", () => {
     expect(await response.text()).toBe("geo-blocked");
   });
 
-  it("only serves HLS links under the same station admission and rechecks revocation", async () => {
-    const { get, link, seen, access, token } = await setup("/list.m3u8");
-    const manifest = await get(link());
+  it.each(["/list.m3u8", "/split-hls"])(
+    "rewrites %s and enforces HLS admission and revocation",
+    async (path) => {
+      const { get, link, seen, access, token } = await setup(path);
+      const manifest = await get(link());
 
-    expect(manifest.headers.get("content-type")).toContain("application/vnd.apple.mpegurl");
-    const text = await manifest.text();
-    expect(text).not.toContain("secret");
-    expect(text).not.toContain("station.test");
-    const child = text.split("\n").find((line) => line.startsWith("/media/radio/"));
+      expect(manifest.status).toBe(200);
+      expect(manifest.headers.get("content-type")).toContain("application/vnd.apple.mpegurl");
+      const text = await manifest.text();
+      expect(text.startsWith("#EXTM3U\n")).toBe(true);
+      expect(text).not.toContain("secret");
+      expect(text).not.toContain("station.test");
+      const child = text.split("\n").find((line) => line.startsWith("/media/radio/"));
 
-    if (child === undefined) throw new Error("Missing segment");
+      if (child === undefined) throw new Error("Missing segment");
 
-    expect((await get(child.replace(token, await issue("user2")))).status).toBe(410);
-    const segment = await get(child);
-    expect(segment.status).toBe(200);
-    expect(await segment.text()).toBe("segment");
-    expect(seen).toEqual(["/list.m3u8", "/audio.aac?key=secret"]);
-    await run(SubscriptionRef.set(access, { state: "ended" }));
-    expect((await get(child)).status).toBe(410);
-  });
+      expect((await get(child.replace(token, await issue("user2")))).status).toBe(410);
+      const segment = await get(child);
+      expect(segment.status).toBe(200);
+      expect(await segment.text()).toBe("segment");
+      expect(seen).toEqual([path, "/audio.aac?key=secret"]);
+      await run(SubscriptionRef.set(access, { state: "ended" }));
+      expect((await get(child)).status).toBe(410);
+    },
+  );
 
   it("frees idle HLS slots on revocation and never revives the old admission", async () => {
     const { get, link, access } = await setup("/list.m3u8");

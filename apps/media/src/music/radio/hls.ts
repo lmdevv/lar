@@ -139,8 +139,9 @@ const parse = (
   if (!isUtf8(bytes)) return invalid();
 
   const lines = new TextDecoder().decode(bytes).split(/\r?\n/u);
+  const [header = ""] = lines;
 
-  if (lines[0] !== "#EXTM3U" || lines.length > 4096) return invalid();
+  if (header.length > 4096 || !/^ *#EXTM3U$/u.test(header) || lines.length > 4096) return invalid();
 
   const output: Array<string | Link> = ["#EXTM3U"];
   let next: Kind | undefined;
