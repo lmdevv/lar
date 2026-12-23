@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/library/cards";
 import { StationDialog } from "@/components/radio/station-dialog";
 import type { StationAction } from "@/components/radio/station-dialog";
 import { SavedStations, stationsPage } from "@/components/radio/stations";
+import { readRadioView, writeRadioView, type RadioView } from "@/components/radio/view-preference";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,8 +54,18 @@ function Stations() {
   const library = useRadioLibrary();
   const stations = useAllRows(useMusic().radio.list, stationsPage);
   const [filter, setFilter] = useState<(typeof filters)[number]["value"]>("all");
-  const [covers, setCovers] = useState(false);
+  const [view, setView] = useState<RadioView>(readRadioView);
   const [action, setAction] = useState<StationAction | null>(null);
+  const covers = view === "covers";
+
+  const toggleView = () => {
+    setView((current) => {
+      const next: RadioView = current === "covers" ? "list" : "covers";
+      writeRadioView(next);
+
+      return next;
+    });
+  };
 
   if (!stations)
     return (
@@ -129,7 +140,7 @@ function Stations() {
               size="icon"
               variant="icon"
               aria-label={covers ? "Show list" : "Show covers"}
-              onClick={() => setCovers(!covers)}
+              onClick={toggleView}
             >
               {covers ? <ListIcon /> : <Grid2X2Icon />}
             </Button>

@@ -2,8 +2,30 @@ import type { MediaServer } from "@lar-media/sdk/promise";
 
 const MAX_LOOKUPS = 4;
 
-// At most 4 MiB of encoded artwork at the command's 32 KiB limit per logo.
+// Keep idle encoded logos bounded in memory across browsing sessions.
 const MAX_IDLE_LOGOS = 128;
+
+const MAX_IDLE_BYTES = 8 * 1024 * 1024;
+
+/** How a station image fills a square frame. */
+export type StationArtFit = "cover" | "contain" | "emblem";
+
+/**
+ * Picks how a station image fills a square frame. Tiny favicons stay centered as a crisp emblem
+ * instead of stretching across large cover cards or full-screen Now Playing; wide wordmarks stay
+ * unclipped.
+ */
+export const stationArtFit = (large: boolean, width: number, height: number): StationArtFit => {
+  if (!large || width <= 0 || height <= 0) return "cover";
+  const longest = Math.max(width, height);
+  const shortest = Math.min(width, height);
+
+  if (longest < 96) return "emblem";
+
+  if (longest / shortest > 2.2) return "contain";
+
+  return "cover";
+};
 
 interface Entry {
   readonly listeners: Set<() => void>;
@@ -14,7 +36,8 @@ interface Entry {
 export const stationArtwork = (server: MediaServer) => {
   const entries = new Map<string, Entry>();
   const waiting = new Set<string>();
-  const idle = new Set<string>();
+  const idle = new Map<string, number>();
+  let idleBytes = 0;
   let running = 0;
   let playing: string | null = null;
 
@@ -22,12 +45,21 @@ export const stationArtwork = (server: MediaServer) => {
     if (waiting.delete(id) || entry.image === null) entries.delete(id);
 
     if (entry.image == null) return;
-    idle.add(id);
-    const oldest = idle.values().next().value;
+    const size = entry.image.length;
+    const prior = idle.get(id);
 
-    if (idle.size > MAX_IDLE_LOGOS && oldest !== undefined) {
-      idle.delete(oldest);
-      entries.delete(oldest);
+    if (prior !== undefined) idleBytes -= prior;
+    idle.set(id, size);
+    idleBytes += size;
+
+    while (idle.size > MAX_IDLE_LOGOS || (idleBytes > MAX_IDLE_BYTES && idle.size > 1)) {
+      const oldest = idle.entries().next().value;
+
+      if (oldest === undefined) break;
+      const [oldestId, oldestSize] = oldest;
+      idle.delete(oldestId);
+      idleBytes -= oldestSize;
+      entries.delete(oldestId);
     }
   };
 
@@ -65,7 +97,12 @@ export const stationArtwork = (server: MediaServer) => {
         waiting.add(id);
       }
 
-      idle.delete(id);
+      const prior = idle.get(id);
+
+      if (prior !== undefined) {
+        idle.delete(id);
+        idleBytes -= prior;
+      }
 
       if (priority === "player") playing = id;
       entry.listeners.add(notify);

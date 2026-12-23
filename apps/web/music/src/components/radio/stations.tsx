@@ -1,5 +1,5 @@
 import type { SavedStation, useRadioLibrary } from "@lar-media/player/radio";
-import { useBroadcast, useStationArtwork } from "@lar-media/player/radio";
+import { stationArtFit, useBroadcast, useStationArtwork } from "@lar-media/player/radio";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import {
   EllipsisIcon,
@@ -30,6 +30,12 @@ import type { StationAction } from "./station-dialog";
 /** Search and the Radio page share the same paginated collection. */
 export const stationsPage = (paginationOpts: PageOpts) => ({ paginationOpts });
 
+const STATION_ART_CLASS = {
+  emblem: "size-[42%] max-h-24 max-w-24 rounded-lg object-contain shadow-sm",
+  contain: "absolute inset-0 size-full object-contain p-3",
+  cover: "absolute inset-0 size-full object-cover",
+} as const;
+
 /** An embedded station image or a local placeholder that never contacts the broadcaster. */
 export function StationArt({
   name,
@@ -46,6 +52,19 @@ export function StationArt({
 }) {
   const [failed, setFailed] = useState<string | null>(null);
 
+  const [natural, setNatural] = useState<{
+    readonly url: string;
+    readonly width: number;
+    readonly height: number;
+  } | null>(null);
+
+  const fit =
+    natural !== null && natural.url === artUrl
+      ? stationArtFit(covers, natural.width, natural.height)
+      : "cover";
+
+  const imageClassName = STATION_ART_CLASS[fit];
+
   return (
     <span
       className={cn(
@@ -61,7 +80,14 @@ export function StationArt({
         <img
           src={artUrl}
           alt=""
-          className="absolute inset-0 size-full object-cover"
+          className={imageClassName}
+          onLoad={(event) =>
+            setNatural({
+              url: artUrl,
+              width: event.currentTarget.naturalWidth,
+              height: event.currentTarget.naturalHeight,
+            })
+          }
           onError={() => setFailed(artUrl)}
         />
       )}

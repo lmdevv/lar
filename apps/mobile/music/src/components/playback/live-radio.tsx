@@ -1,4 +1,9 @@
-import { useBroadcast, useRadioLibrary, useStationArtwork } from "@lar-media/player/radio";
+import {
+  stationArtFit,
+  useBroadcast,
+  useRadioLibrary,
+  useStationArtwork,
+} from "@lar-media/player/radio";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import {
@@ -48,6 +53,29 @@ const artSizes = {
   large: { frame: "aspect-square w-full rounded-mobile-card", icon: 116 },
 };
 
+const stationArtImageStyle = StyleSheet.create({
+  emblem: {
+    width: "42%",
+    height: "42%",
+    maxWidth: 96,
+    maxHeight: 96,
+    borderRadius: 8,
+  },
+  contain: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    bottom: 12,
+    left: 12,
+  },
+});
+
+const stationArtImageStyles = {
+  emblem: stationArtImageStyle.emblem,
+  contain: stationArtImageStyle.contain,
+  cover: StyleSheet.absoluteFill,
+} as const;
+
 /** Station artwork is an embedded image. A radio glyph stands in for missing covers. */
 export function StationArt({
   url: artwork = null,
@@ -62,11 +90,26 @@ export function StationArt({
 }) {
   const white = useThemeColor("--color-dark-text");
   const [failed, setFailed] = useState<string | null>(null);
+
+  const [natural, setNatural] = useState<{
+    readonly url: string;
+    readonly width: number;
+    readonly height: number;
+  } | null>(null);
+
   const url = useStationArtwork(stationuuid, artwork);
   const { frame, icon } = artSizes[size];
   const fallback = url === null || url === failed;
+  const large = size === "grid" || size === "large";
+
+  const fit =
+    natural !== null && natural.url === url
+      ? stationArtFit(large, natural.width, natural.height)
+      : "cover";
 
   if (size === "mini" && fallback) return <Icon icon={Radio} tone="accent" size="inline" />;
+
+  const imageStyle = stationArtImageStyles[fit];
 
   return (
     <View
@@ -79,7 +122,12 @@ export function StationArt({
       ) : (
         <Image
           source={{ uri: url }}
-          style={StyleSheet.absoluteFill}
+          resizeMode={fit === "cover" ? "cover" : "contain"}
+          style={imageStyle}
+          onLoad={(event) => {
+            const { width, height } = event.nativeEvent.source;
+            setNatural({ url, width, height });
+          }}
           onError={() => setFailed(url)}
         />
       )}

@@ -56,7 +56,7 @@ export const mediaCommands = {
     args: directoryId,
     result: Schema.NullOr(
       Schema.String.check(
-        Schema.isMaxLength(32 * 1024),
+        Schema.isMaxLength(256 * 1024),
         Schema.isPattern(
           /^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[A-Za-z0-9+/]+={0,2}$/u,
         ),
