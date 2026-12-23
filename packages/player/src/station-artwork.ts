@@ -7,6 +7,26 @@ const MAX_IDLE_LOGOS = 128;
 
 const MAX_IDLE_BYTES = 8 * 1024 * 1024;
 
+/** How a station image fills a square frame. */
+export type StationArtFit = "cover" | "contain" | "emblem";
+
+/**
+ * Picks how a station image fills a square frame. Tiny favicons stay centered as a crisp emblem
+ * instead of stretching across large cover cards or full-screen Now Playing; wide wordmarks stay
+ * unclipped.
+ */
+export const stationArtFit = (large: boolean, width: number, height: number): StationArtFit => {
+  if (!large || width <= 0 || height <= 0) return "cover";
+  const longest = Math.max(width, height);
+  const shortest = Math.min(width, height);
+
+  if (longest < 96) return "emblem";
+
+  if (longest / shortest > 2.2) return "contain";
+
+  return "cover";
+};
+
 interface Entry {
   readonly listeners: Set<() => void>;
   image?: string | null;

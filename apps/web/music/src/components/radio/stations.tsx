@@ -1,5 +1,5 @@
 import type { SavedStation, useRadioLibrary } from "@lar-media/player/radio";
-import { useBroadcast, useStationArtwork } from "@lar-media/player/radio";
+import { stationArtFit, useBroadcast, useStationArtwork } from "@lar-media/player/radio";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import {
   EllipsisIcon,
@@ -29,27 +29,6 @@ import type { StationAction } from "./station-dialog";
 
 /** Search and the Radio page share the same paginated collection. */
 export const stationsPage = (paginationOpts: PageOpts) => ({ paginationOpts });
-
-/**
- * Picks how a station image fills a square frame. Tiny favicons stay centered as a crisp emblem
- * instead of stretching across large cover cards or full-screen Now Playing; wide wordmarks stay
- * unclipped.
- */
-export const stationArtFit = (
-  covers: boolean,
-  width: number,
-  height: number,
-): "cover" | "contain" | "emblem" => {
-  if (!covers || width <= 0 || height <= 0) return "cover";
-  const longest = Math.max(width, height);
-  const shortest = Math.min(width, height);
-
-  if (longest < 96) return "emblem";
-
-  if (longest / shortest > 2.2) return "contain";
-
-  return "cover";
-};
 
 const STATION_ART_CLASS = {
   emblem: "size-[42%] max-h-24 max-w-24 rounded-lg object-contain shadow-sm",

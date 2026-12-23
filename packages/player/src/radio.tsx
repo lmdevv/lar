@@ -17,7 +17,9 @@ import {
 import type { PlayerStatus } from "./react";
 import type { RadioState, RadioStream } from "./playback-controller";
 import { radioStream, type RadioDevice, type Station } from "./radio-stream";
-import { stationArtwork } from "./station-artwork";
+import { stationArtFit, stationArtwork } from "./station-artwork";
+
+export { stationArtFit };
 
 export type { RadioDevice, Station } from "./radio-stream";
 

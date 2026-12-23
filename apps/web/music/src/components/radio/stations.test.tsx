@@ -22,12 +22,7 @@ it("replaces the radio glyph so it cannot show through a transparent station log
 });
 
 it("keeps tiny favicons as centered emblems in cover views and avoids cropping wide wordmarks", async () => {
-  vi.stubEnv("VITE_PLATFORM_URL", "https://core.example");
-  vi.stubEnv("VITE_MEDIA_BASE_URL", "https://media.example");
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
-  const { stationArtFit } = await import("./stations");
+  const { stationArtFit } = await import("@lar-media/player/radio");
 
   expect(stationArtFit(true, 32, 32)).toBe("emblem");
   expect(stationArtFit(true, 48, 48)).toBe("emblem");
