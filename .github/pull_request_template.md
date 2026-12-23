@@ -27,8 +27,12 @@ Bare "N/A" or blank lines do not count. Delete this section only when the PR tou
 
 ## Agents used
 
-<!-- Models and tools that authored or reviewed this PR (for example: Gemini Neon, Claude Opus, Codex).
-Optional: note whether Poteto mode was active and which pstack skills were used. -->
+<!-- Delete lines that do not apply. -->
+
+- **Authoring:** <!-- model(s) and harness that wrote the code -->
+- **Review:** <!-- model(s) or bots that reviewed the diff, plus number of passes -->
+- **Swarm / panels:** <!-- worker or panel models, worker count, shape (slices, race, arena, interrogate), and passes -->
+- **Workflow / skills:** <!-- Poteto mode (yes/no), pstack skills or playbooks used, and pstack budget if configured -->
 
 ## Verifiable evidence
 
