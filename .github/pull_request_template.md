@@ -32,7 +32,7 @@ Bare "N/A" or blank lines do not count. Delete this section only when the PR tou
 - **Authoring:** <!-- model(s) and harness that wrote the code -->
 - **Review:** <!-- model(s) or bots that reviewed the diff, plus number of passes -->
 - **Swarm / panels:** <!-- worker or panel models, worker count, shape (slices, race, arena, interrogate), and passes -->
-- **Skills and references:** <!-- Poteto mode (yes/no), pstack or other skills used, pstack budget, and reference repos or docs used for inspiration -->
+- **Skills and references:** <!-- Poteto mode (yes/no), pstack or other skills used, and reference repos or docs used for inspiration -->
 
 ## Verifiable evidence
 
