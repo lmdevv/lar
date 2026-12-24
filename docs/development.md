@@ -97,9 +97,10 @@ fetch saves nothing unless the host lets the page stay fresh for a while.
 
 ## CI
 
-The pre-commit hook and pull request CI run typecheck, lint, and test only over the packages a
-diff affects and their dependents, and everything when a root config file changes;
-`scripts/changed-packages.sh` prints that set. CI on `main` runs everything.
+The pre-commit hook runs typecheck and lint on packages affected by staged changes and their
+dependents. Pull request CI runs typecheck, lint, and tests on the packages affected by the PR
+and their dependents. A root config change selects every package. `scripts/changed-packages.sh`
+prints the selected packages. CI on `main` runs everything.
 
 - `check`, and the unit tests of everything but the media service (`--project other` in
   `vitest.config.ts`).
