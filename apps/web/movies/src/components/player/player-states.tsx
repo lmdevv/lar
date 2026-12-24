@@ -262,7 +262,7 @@ export function SubtitleDelayNotice({ text }: { readonly text: string | null }) 
  */
 export function SubtitleBurnErrorNotice({ text }: { readonly text: string | null }) {
   return (
-    <div role="alert">
+    <div role="alert" aria-live="assertive">
       {text === null ? null : (
         <span className="flex h-10 items-center gap-2 rounded-pill border border-danger/35 bg-glass px-4 font-sans text-label/label font-medium text-text shadow-glass backdrop-blur-xl">
           {text}

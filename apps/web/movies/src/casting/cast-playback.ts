@@ -261,6 +261,7 @@ export class CastPlayback {
   #loadedQuality: QualityChoice;
   #queuedRevert: HandedOffRevert | null = null;
   #retryRevert: HandedOffRevert | null = null;
+  #retryRevertOnRefusal = false;
   #reverting = false;
   /**
    * The stream changes asked for (reloads, and seeks the media server moves), run one at a time:
@@ -536,26 +537,23 @@ export class CastPlayback {
    * Negotiates the receiver's stream again where it is (another audio track, quality, or picture
    * subtitle) and loads it, once the stream changes before it ran.
    */
-  #reload(revertOnRefusal = false, retryRevert: HandedOffRevert | null = null): Promise<void> {
+  #reload(revertOnRefusal = false): Promise<void> {
     clearTimeout(this.#retryTimer);
 
-    if (this.#retryRevert !== null && retryRevert === null) {
+    const shouldRevert = revertOnRefusal || this.#retryRevertOnRefusal;
+
+    if (this.#retryRevert !== null) {
       this.#queuedRevert = mergeHandedOffRevert(this.#retryRevert, this.#queuedRevert);
     }
 
     this.#retryRevert = null;
+    this.#retryRevertOnRefusal = false;
 
     const ticket = ++this.#reloadTicket;
 
     return this.#serially(async () => {
       if (!this.#stopped && ticket === this.#reloadTicket) {
-        await this.#renegotiate(
-          this.player.positionMs(),
-          false,
-          revertOnRefusal,
-          retryRevert,
-          ticket,
-        );
+        await this.#renegotiate(this.player.positionMs(), false, shouldRevert, ticket);
       }
     });
   }
@@ -572,9 +570,12 @@ export class CastPlayback {
     positionMs: number,
     newStart = false,
     revertOnRefusal = false,
-    retryRevert: HandedOffRevert | null = null,
     ticket?: number,
+    carriedRevert: HandedOffRevert | null = null,
   ): Promise<void> {
+    const effectiveTicket = ticket ?? this.#reloadTicket;
+    const shouldRevert = revertOnRefusal || this.#retryRevertOnRefusal;
+
     const started = newStart
       ? await this.#controller.startHandedOff()
       : this.#receiver.playback.started;
@@ -587,9 +588,18 @@ export class CastPlayback {
       return;
     }
 
-    const revert = revertOnRefusal ? mergeHandedOffRevert(retryRevert, this.#queuedRevert) : null;
+    const revert = shouldRevert
+      ? mergeHandedOffRevert(
+          mergeHandedOffRevert(carriedRevert, this.#retryRevert),
+          this.#queuedRevert,
+        )
+      : null;
 
-    if (revertOnRefusal) this.#queuedRevert = null;
+    if (shouldRevert) {
+      this.#queuedRevert = null;
+      this.#retryRevert = null;
+      this.#retryRevertOnRefusal = false;
+    }
 
     const requestedSnapshot = this.#controller.getSnapshot();
     const requestedQuality = requestedSnapshot.quality;
@@ -616,16 +626,22 @@ export class CastPlayback {
 
     if (renewed !== null && Result.isFailure(renewed) && !newStart) {
       if (needsNewStart(renewed.failure)) {
-        return this.#renegotiate(positionMs, true, revertOnRefusal, revert, ticket);
+        return this.#renegotiate(positionMs, true, shouldRevert, effectiveTicket, revert);
       }
     }
 
     if (
       renewed !== null &&
       Result.isFailure(renewed) &&
-      revertOnRefusal &&
+      shouldRevert &&
       isUnhonoured(renewed.failure)
     ) {
+      if (effectiveTicket === this.#reloadTicket) {
+        clearTimeout(this.#retryTimer);
+        this.#retryRevert = null;
+        this.#retryRevertOnRefusal = false;
+      }
+
       this.#reverting = true;
 
       try {
@@ -662,25 +678,28 @@ export class CastPlayback {
         return;
       }
 
-      if (ticket !== undefined && ticket !== this.#reloadTicket) {
-        this.#queuedRevert = mergeHandedOffRevert(revert, this.#queuedRevert);
+      if (effectiveTicket !== this.#reloadTicket) {
+        if (revert !== null) this.#queuedRevert = mergeHandedOffRevert(revert, this.#queuedRevert);
 
         return;
       }
 
       clearTimeout(this.#retryTimer);
+      this.#retryRevertOnRefusal = shouldRevert;
       this.#retryRevert = revert;
       this.#retryTimer = setTimeout(() => {
-        const pending = this.#retryRevert;
-
-        this.#retryRevert = null;
-
-        if (!this.#stopped && (ticket === undefined || ticket === this.#reloadTicket)) {
-          void this.#reload(revertOnRefusal, pending);
+        if (!this.#stopped && effectiveTicket === this.#reloadTicket) {
+          void this.#reload(this.#retryRevertOnRefusal);
         }
       }, RETRY_MS);
 
       return;
+    }
+
+    if (effectiveTicket === this.#reloadTicket) {
+      clearTimeout(this.#retryTimer);
+      this.#retryRevert = null;
+      this.#retryRevertOnRefusal = false;
     }
 
     this.#loadedQuality = requestedQuality;
@@ -719,6 +738,8 @@ export class CastPlayback {
     if (failure === undefined) {
       this.#loadedSubtitleId = subtitleId;
       this.#report(load, stream);
+
+      if (this.#subtitleId !== subtitleId) this.#showSubtitle(this.#subtitleId);
     } else if (!this.#stopped) {
       this.#onLost(LOST.refused);
     }

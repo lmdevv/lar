@@ -938,4 +938,133 @@ describe("CastPlayback manual subtitle burn-in", () => {
     sessionEnd.abort();
     controller.dispose();
   });
+
+  it("preserves burn-in rollback across a failed seek during retry and reconciles Off selected while loadMedia is in flight", async () => {
+    const service = await castMediaService((base) => [
+      streamFor(base, "local"),
+      streamFor(base, "cast-vtt"),
+      { unavailable: new FileResolverUnavailable({ cause: "try again" }) },
+      { unavailable: new FileResolverUnavailable({ cause: "still busy" }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      streamFor(base, "cast-burn", "e5"),
+      streamFor(base, "cast-unburn"),
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher();
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+      },
+    );
+
+    await controller.start();
+    await settles(() => streams.urls.length === 1);
+    controller.selectSubtitle("e5");
+
+    const { sdk, session, loads } = fakeCastEnvironment();
+    const trackEdits: Array<ReadonlyArray<number>> = [];
+
+    session.getMediaSession = () => ({
+      idleReason: null,
+      editTracksInfo: (request, onSuccess) => {
+        trackEdits.push([...request.activeTrackIds]);
+        onSuccess();
+      },
+    });
+
+    const pendingUnburnLoads: Array<() => void> = [];
+    const baseLoadMedia = session.loadMedia.bind(session);
+
+    session.loadMedia = (request) => {
+      if (loads.length === 2) {
+        return new Promise<string | undefined>((resolve) => {
+          pendingUnburnLoads.push(() => {
+            void baseLoadMedia(request).then(resolve);
+          });
+        });
+      }
+
+      return baseLoadMedia(request);
+    };
+
+    const lost: Array<string> = [];
+    const sessionEnd = new AbortController();
+
+    const started = await CastPlayback.start(
+      sdk,
+      session,
+      controller,
+      { title: "Harbour Lights", episode: null, imageUrl: null },
+      (message) => {
+        lost.push(message);
+      },
+      () => undefined,
+      sessionEnd.signal,
+    );
+
+    if (Result.isFailure(started)) {
+      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
+    }
+
+    const cast = started.success;
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    try {
+      // Burn ON hits transient error and schedules retry; far seek fails seekStream and hits transient error too.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await settles(() => service.negotiations.length === 3);
+
+      cast.player.seek(600_000);
+      await settles(() => service.negotiations.length === 4);
+
+      // Next retry hits capacity refusal: cast stays alive, burn reverts, and burn error still surfaces.
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+
+      expect(lost).toStrictEqual([]);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: "e5",
+        subtitleBurnIn: false,
+        subtitleBurnError: "Couldn’t burn subtitles into the video",
+      });
+
+      // Burn ON loads, then Unburn starts loadMedia; selecting Off before loadMedia acks clears TV tracks on ack.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await settles(() => loads.length === 2);
+
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      await settles(() => pendingUnburnLoads.length === 1);
+      controller.selectSubtitle(null);
+      pendingUnburnLoads.shift()?.();
+      await settles(() => trackEdits.length > 0);
+
+      expect(lost).toStrictEqual([]);
+      expect(controller.getSnapshot().subtitleId).toBeNull();
+      expect(trackEdits.at(-1)).toStrictEqual([]);
+    } finally {
+      vi.useRealTimers();
+      cast.stop(false);
+      sessionEnd.abort();
+      controller.dispose();
+    }
+  });
 });
