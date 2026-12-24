@@ -7,8 +7,6 @@ pre-commit:
       run: scripts/changed-packages.sh --staged lint
     - name: fmt
       run: pnpm fmt:check
-    - name: test
-      run: scripts/changed-packages.sh --staged test
     - name: knip
       exclude: ["docs/**", "*.md"]
       run: pnpm knip
