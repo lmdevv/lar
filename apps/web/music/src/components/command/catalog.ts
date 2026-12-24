@@ -43,7 +43,7 @@ interface Screen {
   readonly icon: LucideIcon;
   /** Who is offered it: anyone, anyone but guests, or admins. */
   readonly offered: "user" | "share" | "admin";
-  /** The key that opens it too, drawn on its row. */
+  /** The shortcut shown when hovering the command icon. */
   readonly shortcut?: HotkeyId;
 }
 

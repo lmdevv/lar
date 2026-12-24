@@ -609,10 +609,12 @@ artboards stays open (`docs/architecture.md`, "Open").
   client's admin at `/admin/jobs`, over `core.jobs.list` (ADR 0012): the server's jobs of every
   kind, newest first, with their progress, attempts, and errors, Cancel and Retry on a library's
   scan, and the failed ones counted.
-- ⌘K searches only songs, albums, artists, and your playlists (D38), opens screens, and runs the
-  player's actions. Old music's menu also ran any registry command from a form generated from
-  its command schemas; the core declares commands as Convex validators that the client does not
-  carry, so those forms stay out until the SDK exposes the command list to clients.
+- ⌘K searches songs, albums, artists, your playlists, and radio stations in one list (D38).
+  Guests see no stations. Restricted listeners see only saved stations they can access.
+  Listeners who can add stations also get results from the radio directory.
+- The menu opens screens and runs player actions. On desktop, the action bar shows what you
+  can do with the selected result. Press ⌘/ on macOS or Ctrl+/ elsewhere to see its shortcuts.
+  The menu leaves out forms for registry commands because the SDK does not expose their schemas.
 
 - The share dialog picks people from `core.accounts.directory.list` (ADR 0005), for members and
   admins alike, as old music's picked from `people.directory`.

@@ -99,6 +99,130 @@ const playingStation = (page: Page) =>
     return null;
   });
 
+const commandMenu = async (page: Page) => {
+  await expect(page.getByRole("button", { name: "Open the command menu" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.keyboard.press("ControlOrMeta+k");
+  const dialog = page.getByRole("dialog", { name: "Command menu" });
+  const input = dialog.getByRole("combobox");
+  await expect(input).toBeFocused();
+
+  return { dialog, input };
+};
+
+test("the command menu keeps shortcuts behind the keyboard button and leaves Tab for focus", async ({
+  page,
+}) => {
+  if (stack === null) return;
+  const query = album.slice(-6);
+  await signIn(page, await createPerson(stack, "command-keys", "member"));
+  await page.goto("/music/");
+  const { dialog, input } = await commandMenu(page);
+  await input.fill(query);
+  await expect(
+    dialog.getByRole("option", { selected: true }).getByText(album, { exact: true }),
+  ).toBeVisible();
+  await expect(control(dialog, "Open")).toBeVisible();
+  await expect(dialog.getByRole("heading")).toHaveCount(0);
+  const shortcuts = dialog.getByRole("button", { name: /shortcuts/iu });
+  await expect(shortcuts).toBeVisible();
+  await input.press("Tab");
+  await expect(input).not.toBeFocused();
+  await expect(shortcuts).not.toHaveAttribute("aria-expanded", "true");
+  await input.focus();
+  await input.press("ControlOrMeta+/");
+  await expect(shortcuts).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(shortcuts).not.toHaveAttribute("aria-expanded", "true");
+  await expect(input).toHaveValue(query);
+  await shortcuts.click();
+  await expect(shortcuts).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(shortcuts).not.toHaveAttribute("aria-expanded", "true");
+  await input.fill("AC");
+  await input.press("/");
+  await expect(input).toHaveValue("AC/");
+  await input.fill("Shuffle liked songs");
+  await expect(dialog.getByRole("option")).toHaveCount(1);
+  await expect(dialog.getByText("Shuffle liked songs", { exact: true })).toHaveCount(1);
+  await expect(shortcuts).toHaveCount(0);
+  await input.fill(query);
+  const open = control(dialog, "Open");
+  await expect(open).toBeVisible();
+  await dialog.getByRole("option").first().hover();
+  const button = await open.boundingBox();
+
+  if (!button) throw new Error("Missing Open button");
+  await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2, { steps: 10 });
+  await open.click();
+  await expect(page.getByRole("heading", { name: album })).toBeVisible();
+});
+
+test("opening shortcuts with Tab and Enter lets the keyboard select Save", async ({ page }) => {
+  if (stack === null) return;
+  await signIn(page, await createPerson(stack, "command-save", "member"));
+  await page.goto("/music/");
+  const { dialog, input } = await commandMenu(page);
+  await input.fill("Ambient");
+  await expect(control(dialog, "Save")).toBeEnabled();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const shortcuts = dialog.getByRole("button", { name: "Keyboard shortcuts" });
+  await expect(shortcuts).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(shortcuts).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(control(dialog, "Favorite")).toBeVisible();
+});
+
+test("the command menu mixes playlists and stations and saves a preview once", async ({ page }) => {
+  if (stack === null) return;
+  const person = await createPerson(stack, "command-mix", "member");
+  const platform = await signInClient(stack, person);
+
+  try {
+    await platform.music.playlists.create({ name: "Aurora", trackIds: [] });
+    await watchMedia(page);
+    await signIn(page, person);
+    await page.goto("/music/");
+    const { dialog, input } = await commandMenu(page);
+    await input.fill("Ambient");
+    await expect(dialog.getByRole("option").filter({ hasText: "Aurora FM" })).toBeVisible();
+    await input.fill("Aurora");
+
+    const playlist = dialog
+      .getByRole("option")
+      .filter({ has: page.getByText("Aurora", { exact: true }) });
+
+    const station = dialog.getByRole("option").filter({ hasText: "Aurora FM" });
+    await expect(playlist).toBeVisible();
+    await expect(station).toBeVisible();
+    await expect(playlist).toHaveAttribute("aria-selected", "true");
+    await input.press("ArrowDown");
+    await expect(station).toHaveAttribute("aria-selected", "true");
+    await input.press("Enter");
+    await expect.poll(() => playingStation(page), { timeout: 30_000 }).toMatch(/\/stream$/u);
+    await expect(dialog).toBeVisible();
+    await input.fill("Aurora FM");
+    await expect(control(dialog, "Save")).toBeEnabled();
+    await input.press("ControlOrMeta+Enter");
+    await expect.poll(() => platform.music.radio.recent({})).toMatchObject([{ name: "Aurora FM" }]);
+    await expect(control(dialog, "Favorite")).toBeVisible();
+    await expect(station).toHaveCount(1);
+    await control(dialog, "Favorite").click();
+    await expect.poll(() => platform.music.radio.recent({})).toMatchObject([{ favorite: true }]);
+    await input.clear();
+    await expect(station).toHaveCount(1);
+    await expect(station).toHaveAttribute("aria-selected", "true");
+    await control(dialog, "Pause").click();
+    await expect.poll(() => playingStation(page)).toBeNull();
+  } finally {
+    await platform.dispose();
+  }
+});
+
 test("previewing and saving a station preserves the paused song and queue", async ({ page }) => {
   if (stack === null) return;
   const person = await createPerson(stack, "radio", "member");
@@ -286,31 +410,40 @@ test("a household listener can retry a repaired station but loses access when sh
 test("restricted accounts cannot add arbitrary stations", async ({ page }) => {
   if (stack === null) return;
   const admin = await signInClient(stack, await createPerson(stack, "radio-admin", "admin"));
+  const shared = "Family radio " + randomUUID().slice(0, 8);
   const kid = { username: `radio-kid-${randomUUID().slice(0, 8)}`, password: randomUUID() };
 
   try {
+    await admin.music.radio.create({ name: shared, url: "http://station.test/live", shared: true });
     const { userId } = await admin.core.accounts.users.create(kid);
-    await admin.core.restrictions.set({
-      userId,
-      restrictions: {
-        maxMovieAge: null,
-        hideUnrated: false,
-        hideExplicitMusic: true,
-        libraries: null,
-      },
-    });
+
+    const restrict = (hideExplicitMusic: boolean) =>
+      admin.core.restrictions.set({
+        userId,
+        restrictions: { maxMovieAge: 10, hideUnrated: false, hideExplicitMusic, libraries: null },
+      });
+
+    await restrict(false);
+    await signIn(page, kid);
+    await page.goto("/music/");
+    await openRadio(page);
+    await expect(page.getByRole("button", { name: "Add station" })).toHaveCount(0);
+    await expect(page.getByLabel("Stream URL")).toHaveCount(0);
+    await page.getByRole("link", { name: "Find stations" }).click();
+    await expect(page.getByRole("searchbox", { name: "Search stations" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Explore stations" })).toHaveCount(0);
+
+    const { dialog, input } = await commandMenu(page);
+    await input.fill(shared);
+    await expect(dialog.getByRole("option").getByText(shared, { exact: true })).toBeVisible();
+    await restrict(true);
+    await expect(dialog.getByText(/Nothing matches/iu)).toBeVisible();
+    await input.fill("Aurora");
+    await expect(dialog.getByText(/Nothing matches .*Aurora/iu)).toBeVisible();
+    await expect(dialog.getByRole("option")).toHaveCount(0);
   } finally {
     await admin.dispose();
   }
-
-  await signIn(page, kid);
-  await page.goto("/music/");
-  await openRadio(page);
-  await expect(page.getByRole("button", { name: "Add station" })).toHaveCount(0);
-  await expect(page.getByLabel("Stream URL")).toHaveCount(0);
-  await page.getByRole("link", { name: "Find stations" }).click();
-  await expect(page.getByRole("searchbox", { name: "Search stations" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Explore stations" })).toHaveCount(0);
 });
 
 test("keyboard navigation, custom artwork and household access follow the station", async ({
@@ -413,7 +546,7 @@ test("keyboard navigation, custom artwork and household access follow the statio
   }
 });
 
-const hold = async (page: Page, action: "preview" | "save") => {
+const hold = async (page: Page, action: "preview" | "save" | "search") => {
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
 
@@ -429,6 +562,47 @@ const hold = async (page: Page, action: "preview" | "save") => {
 
   return { started: started.promise, release: () => release.resolve() };
 };
+
+test("the command menu keeps a local selection when the directory responds late", async ({
+  page,
+}) => {
+  if (stack === null) return;
+  const person = await createPerson(stack, "command-delay", "member");
+  const platform = await signInClient(stack, person);
+
+  try {
+    await platform.music.playlists.create({ name: "Aurora FM mix", trackIds: [] });
+    await platform.music.playlists.create({ name: "Aurora FM nights", trackIds: [] });
+  } finally {
+    await platform.dispose();
+  }
+
+  await signIn(page, person);
+  await page.goto("/music/");
+  const { dialog, input } = await commandMenu(page);
+  const pending = await hold(page, "search");
+
+  try {
+    await input.fill("Aurora FM");
+    await expect(
+      dialog.getByRole("option").filter({ hasText: /Aurora FM (mix|nights)/u }),
+    ).toHaveCount(2);
+    await pending.started;
+    await input.press("ArrowDown");
+    await expect(dialog.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+    const selected = dialog.getByRole("option", { selected: true });
+    const title = await selected.getByText(/^Aurora FM (mix|nights)$/u).innerText();
+    pending.release();
+    await expect(
+      dialog.getByRole("option").first().getByText("Aurora FM", { exact: true }),
+    ).toBeVisible();
+    await expect(selected).toContainText(title);
+    await input.press("Enter");
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  } finally {
+    pending.release();
+  }
+});
 
 test("a late preview respects pause and saving continues after leaving Search", async ({
   page,
