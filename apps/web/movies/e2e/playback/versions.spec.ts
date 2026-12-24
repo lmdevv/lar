@@ -567,9 +567,10 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
         .evaluate(
           (video) =>
             video instanceof HTMLVideoElement &&
-            Array.from(video.textTracks).every((track) => track.mode !== "showing"),
+            Array.from(video.textTracks).every((track) => track.mode === "disabled"),
         ),
     ).toBe(true);
+    await expect(other.getByTestId("subtitle-cue")).toHaveCount(0);
     const saved = await owner.media.run("subtitles.download", match);
     expect(provider.requests).toHaveLength(4);
     expect((await list()).tracks).toEqual([saved]);

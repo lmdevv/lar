@@ -445,10 +445,11 @@ test("a Chromecast on the network gets a cast button, and casting loads the star
       .getByTestId("player-video")
       .evaluate((element) =>
         element instanceof HTMLVideoElement
-          ? Array.from(element.textTracks).filter((track) => track.mode === "showing").length
+          ? Array.from(element.textTracks).filter((track) => track.mode !== "disabled").length
           : -1,
       ),
   ).toBe(0);
+  await expect(page.getByTestId("subtitle-cue")).toHaveCount(0);
   await capture(page, "casting");
 
   // The TV loads its own copy of the subtitles, which this page cannot retime.

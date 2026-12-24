@@ -84,6 +84,7 @@ import {
   speedButtonLabel,
 } from "@/playback/speed";
 import { allowsRemotePlayback } from "@/playback/stream-attachment";
+import { bindSubtitleTrackModes } from "@/playback/subtitle-cues";
 import { DEFAULT_SUBTITLE_STYLE, subtitleStyleAttributes } from "@/playback/subtitle-style";
 import { useMediaSession } from "@/playback/use-media-session";
 import { usePictureInPicture } from "@/playback/use-picture-in-picture";
@@ -125,7 +126,12 @@ import { CustomSleepTimerDialog, SleepTimerMenu, sleepTimerButtonLabel } from ".
 import { SpeedMenu } from "./speed-menu";
 import { StillWatchingDialog } from "./still-watching-dialog";
 import { StreamInfo } from "./stream-info";
-import { useControlsVisible, useFullscreen, usePlayerLayout } from "./use-player-frame";
+import {
+  useControlsVisible,
+  useFullscreen,
+  useNativeVideoFullscreen,
+  usePlayerLayout,
+} from "./use-player-frame";
 import type { PlayerLayout } from "./use-player-frame";
 import { useSeasonEpisodes } from "./use-season-episodes";
 import { SubtitleSearch } from "../subtitle-search";
@@ -135,9 +141,9 @@ import {
   useTrackDetail,
 } from "./subtitle-appearance";
 import { SubtitleBurnInControl, subtitleBurnInState } from "./subtitle-burn-in";
+import { SubtitleOverlay } from "./subtitle-overlay";
 import { formatSubtitleDelay } from "@/playback/subtitle-timing";
 import { useSubtitleDelay } from "./use-subtitle-delay";
-import { useSubtitlePlacement } from "./use-subtitle-placement";
 import type { SleepTimerControl } from "./use-sleep-timer";
 import type { StillWatchingControl } from "./use-still-watching";
 
@@ -858,40 +864,39 @@ export function PlayerScreen({
     }
   }, [loadedQuality, deviceQuality, platform]);
 
-  const shownSubtitle = casting === null ? subtitleId : OFF;
+  const nativeFullscreen = useNativeVideoFullscreen(video);
 
-  // A new stream's subtitles arrive as new tracks, which take the shown subtitle as they are added.
-  useEffect(() => {
-    if (video === null) return undefined;
+  const nativeSubtitles =
+    pip?.active === true ||
+    airplay?.active === true ||
+    remotePlayback?.active === true ||
+    nativeFullscreen;
 
-    const tracks = video.textTracks;
+  const selectedSubtitleId = snapshot?.subtitleId ?? null;
 
-    const show = (): void => {
-      for (const track of Array.from(tracks)) {
-        track.mode = track.id === shownSubtitle ? "showing" : "disabled";
-      }
-    };
+  const loadedSubtitleBurnIn =
+    selectedSubtitleId !== null && playing?.burnedInSubtitle === selectedSubtitleId;
 
-    show();
-    tracks.addEventListener("addtrack", show);
+  const shownSubtitle =
+    casting === null && !loadedSubtitleBurnIn && subtitleId !== OFF ? subtitleId : null;
 
-    return () => tracks.removeEventListener("addtrack", show);
-  }, [video, shownSubtitle]);
+  // Keep the selected track hidden in-page so SubtitleOverlay paints it, and hand off to showing
+  // only when the video leaves the DOM (PiP, AirPlay, Remote Playback, or Safari native fullscreen).
+  useEffect(
+    () =>
+      video === null ? undefined : bindSubtitleTrackModes(video, shownSubtitle, nativeSubtitles),
+    [video, shownSubtitle, nativeSubtitles],
+  );
 
   // Where menus, popovers, and dialogs render: always inside the player, so they show in full
   // screen, where nothing outside the player does, and stay put when full screen ends. Popovers
   // open only from controls, after the layer has mounted.
   const overlayContainer = overlays ?? undefined;
 
-  const selectedSubtitleId = snapshot?.subtitleId ?? null;
-
   const activeSubtitleTrack =
     selectedSubtitleId === null
       ? null
       : (stream?.subtitles.find((candidate) => candidate.id === selectedSubtitleId) ?? null);
-
-  const loadedSubtitleBurnIn =
-    selectedSubtitleId !== null && playing?.burnedInSubtitle === selectedSubtitleId;
 
   const subtitleBurnedIn = (snapshot?.subtitleBurnIn ?? false) || loadedSubtitleBurnIn;
 
@@ -1626,18 +1631,6 @@ export function PlayerScreen({
     scrub !== null;
 
   const controlsVisible = useControlsVisible(frame, hold);
-
-  useSubtitlePlacement({
-    video,
-    controls: skipButton ?? undoButton ?? controlsTop,
-    raised:
-      (skipButton !== null || undoButton !== null || controlsVisible || timingPreview.open) &&
-      casting === null &&
-      pip?.active !== true &&
-      airplay?.active !== true &&
-      remotePlayback?.active !== true,
-    subtitleSize: appearance.style.size,
-  });
 
   useShortcuts([
     {
@@ -2452,6 +2445,22 @@ export function PlayerScreen({
       >
         <div className="absolute inset-0">
           {videoElement}
+          <SubtitleOverlay
+            video={video}
+            trackId={shownSubtitle}
+            style={appearance.style}
+            delayMs={snapshot?.subtitleDelayMs ?? 0}
+            controls={skipButton ?? undoButton ?? controlsTop}
+            raised={
+              (skipButton !== null ||
+                undoButton !== null ||
+                controlsVisible ||
+                timingPreview.open) &&
+              casting === null &&
+              !nativeSubtitles
+            }
+            native={nativeSubtitles}
+          />
           {casting === null || tv !== null ? null : (
             <CastingState deviceName={casting.deviceName} />
           )}

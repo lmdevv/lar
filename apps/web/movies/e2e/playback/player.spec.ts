@@ -93,7 +93,7 @@ const showingSubtitle = () =>
   page.getByTestId("player-video").evaluate((element) => {
     if (!(element instanceof HTMLVideoElement)) return null;
 
-    const track = Array.from(element.textTracks).find((each) => each.mode === "showing");
+    const track = Array.from(element.textTracks).find((each) => each.mode !== "disabled");
 
     return track === undefined ? null : { label: track.label, cues: track.cues?.length ?? 0 };
   });

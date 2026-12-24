@@ -296,6 +296,46 @@
     background-color: var(--color-subtitle-box);
     text-shadow: none;
   }
+  [data-slot="subtitle-cue"] {
+    font-family: var(--font-sans);
+    line-height: 1.35;
+    unicode-bidi: plaintext;
+    overflow-wrap: anywhere;
+    color: var(--color-dark-text);
+    background-color: transparent;
+    text-shadow:
+      0 1px 3px var(--color-dark-bg),
+      0 0 4px var(--color-scrim);
+  }
+  [data-slot="subtitle-overlay"][data-subtitle-size="small"] [data-slot="subtitle-cue"] {
+    font-size: var(--subtitle-font-size-small);
+  }
+  [data-slot="subtitle-overlay"][data-subtitle-size="medium"] [data-slot="subtitle-cue"] {
+    font-size: var(--subtitle-font-size-medium);
+  }
+  [data-slot="subtitle-overlay"][data-subtitle-size="large"] [data-slot="subtitle-cue"] {
+    font-size: var(--subtitle-font-size-large);
+  }
+  [data-slot="subtitle-overlay"][data-subtitle-color="white"] [data-slot="subtitle-cue"] {
+    color: var(--color-dark-text);
+  }
+  [data-slot="subtitle-overlay"][data-subtitle-color="yellow"] [data-slot="subtitle-cue"] {
+    color: var(--color-subtitle-yellow);
+  }
+  [data-slot="subtitle-overlay"][data-subtitle-backdrop="none"] [data-slot="subtitle-cue"] {
+    background-color: transparent;
+    text-shadow: none;
+  }
+  [data-slot="subtitle-overlay"][data-subtitle-backdrop="shadow"] [data-slot="subtitle-cue"] {
+    background-color: transparent;
+    text-shadow:
+      0 1px 3px var(--color-dark-bg),
+      0 0 4px var(--color-scrim);
+  }
+  [data-slot="subtitle-overlay"][data-subtitle-backdrop="box"] [data-slot="subtitle-cue"] {
+    background-color: var(--color-subtitle-box);
+    text-shadow: none;
+  }
   :focus-visible {
     outline: 2px solid var(--focus-ring, var(--color-text));
     outline-offset: 2px;
