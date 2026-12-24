@@ -12,6 +12,17 @@ sign-in boundary alone in a second container, and writes the `.env.local` files.
 stack's settings, `down` stops it, and `destroy` removes it. Commit the regenerated
 `convex/_generated/`.
 
+`up` links to its worktree from the stack's state directory, under `XDG_STATE_HOME`. `prune` destroys
+every stack whose linked worktrees are all gone from disk, and `prune --dry-run` lists them. A
+worktree that was moved without leaving a symbolic link, or whose disk is not mounted, counts as gone
+until its next `up`. `prune` leaves a stack with no links alone. Remove one with
+`LAR_STACK=<name> scripts/dev-stack.sh destroy`. `prune` reads only the links under its own
+`XDG_STATE_HOME`, so do not start one stack name under two of them.
+
+`up` creates the containers with memory caps: `LAR_CONVEX_MEMORY` (default `4g`) for the backend and
+`LAR_BOUNDARY_MEMORY` (default `512m`) for the sign-in boundary. `0` removes a cap. An existing
+backend keeps its cap until `down`.
+
 Ports, the data volume, and the temporary output directory derive from the worktree name. A
 backend published on other ports is recreated on `up`, keeping its data. From the base port:
 
