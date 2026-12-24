@@ -5,6 +5,8 @@ import { cn } from "@lar-media/ui/lib/utils";
 import { useRef, useState } from "react";
 import type { ReactElement, Ref } from "react";
 
+import { KeyHint } from "./key-hint";
+import type { KeyHintSpec } from "./key-hint";
 import { SpriteThumbnail } from "./sprite-thumbnail";
 import type { SpriteTile } from "./sprite-thumbnail";
 
@@ -80,34 +82,54 @@ export function ChapterList({
  *
  * @param trigger - The button that opens it.
  * @param container - Where it renders; pass the full-screen element so it stays visible there.
+ * @param hint - Optional shortcut tooltip shown on the trigger while the popover is closed.
  */
 export function ChapterPopover({
   trigger,
   container,
+  open,
+  onOpenChange,
+  hint,
   chapters,
   currentId,
   onSelect,
 }: {
   readonly trigger: ReactElement;
   readonly container?: HTMLElement | null | undefined;
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
+  readonly hint?: KeyHintSpec | undefined;
   readonly chapters: ReadonlyArray<ChapterOption>;
   readonly currentId: string | null;
   readonly onSelect: (chapter: ChapterOption) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = open ?? internalOpen;
   const current = useRef<HTMLButtonElement>(null);
 
   const focusReturn = useKeyboardFocusReturn();
+  const popoverTrigger = <Popover.Trigger render={trigger} />;
+
+  const changeOpen = (next: boolean): void => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
 
   return (
     <Popover.Root
-      open={open}
-      onOpenChange={setOpen}
+      open={isOpen}
+      onOpenChange={changeOpen}
       onOpenChangeComplete={(opened) => {
         if (opened) current.current?.scrollIntoView({ block: "nearest" });
       }}
     >
-      <Popover.Trigger render={trigger} />
+      {hint === undefined ? (
+        popoverTrigger
+      ) : (
+        <KeyHint {...hint} container={container} disabled={isOpen}>
+          {popoverTrigger}
+        </KeyHint>
+      )}
       <Popover.Portal container={container}>
         <Popover.Positioner
           side="top"
@@ -131,7 +153,7 @@ export function ChapterPopover({
               currentRef={current}
               className="max-h-[min(calc(var(--available-height)-env(safe-area-inset-top)),var(--spacing-chapter-list))] max-w-(--available-width)"
               onSelect={(chapter) => {
-                setOpen(false);
+                changeOpen(false);
                 onSelect(chapter);
               }}
             />

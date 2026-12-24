@@ -1,47 +1,58 @@
 import { cn } from "@lar-media/ui/lib/utils";
 import type { Hotkey } from "@tanstack/hotkeys";
-import { MinusIcon, PlusIcon } from "lucide-react";
+import { MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
-import { Keys, ariaKeyShortcuts } from "./keys";
+import { KeyHint } from "./key-hint";
 
 function StepButton({
   label,
   hotkey,
   disabled,
+  tooltipContainer,
   onClick,
   children,
 }: {
   readonly label: string;
   readonly hotkey: Hotkey | undefined;
   readonly disabled: boolean;
+  readonly tooltipContainer: HTMLElement | null | undefined;
   readonly onClick: () => void;
   readonly children: ReactNode;
 }) {
-  return (
+  const button = (
     <button
       type="button"
       aria-label={label}
-      aria-keyshortcuts={hotkey === undefined ? undefined : ariaKeyShortcuts(hotkey)}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-inner bg-text/6 px-1.5 text-text transition-colors hover:bg-text/10 disabled:cursor-default disabled:opacity-disabled disabled:hover:bg-text/6 [&_svg]:size-4"
+      className="flex size-6.5 shrink-0 cursor-pointer items-center justify-center rounded-inner text-text transition-colors hover:bg-text/10 disabled:cursor-default disabled:opacity-disabled disabled:hover:bg-transparent [&_svg]:size-3.5"
     >
       {children}
-      {hotkey === undefined ? null : <Keys hotkey={hotkey} />}
     </button>
+  );
+
+  if (hotkey === undefined) return button;
+
+  return (
+    <KeyHint
+      hotkey={hotkey}
+      label={label}
+      side="top"
+      className="dark"
+      container={tooltipContainer}
+      disabled={disabled}
+    >
+      {button}
+    </KeyHint>
   );
 }
 
 /**
- * The subtitle delay under the subtitle choices: Earlier and Later (with their keys), the delay in
- * seconds, which takes a typed entry, and Reset. Where the delay cannot apply, every control is
- * disabled and `unavailable` says why. Presentational: the player owns the delay and its steps.
- *
- * @param value - The delay as shown, such as `+0.5` or `0.0`.
- * @param onEntry - A typed entry, on Enter or leaving the field; one the player cannot read leaves
- *   `value` as it was.
+ * Compact subtitle delay stepper: Earlier and Later (with optional hover shortcut tooltips), a
+ * numeric seconds input, and an icon-only Reset button. When `unavailable` is set, every control
+ * is disabled and the reason renders beside it.
  */
 export function SubtitleDelay({
   value,
@@ -49,23 +60,27 @@ export function SubtitleDelay({
   resettable,
   earlierHotkey,
   laterHotkey,
+  tooltipContainer,
   onEarlier,
   onLater,
   onReset,
   onEntry,
   className,
 }: {
+  /** Formatted delay in seconds, such as `+0.5` or `0.0`. */
   readonly value: string;
   /** Why the delay cannot apply now, such as `Subtitles are off`; adjustable when undefined. */
   readonly unavailable?: string | undefined;
   /** Whether Reset has a delay to clear. */
   readonly resettable: boolean;
-  /** The shortcuts drawn on Earlier and Later. */
   readonly earlierHotkey?: Hotkey | undefined;
   readonly laterHotkey?: Hotkey | undefined;
+  /** Portal container for hover tooltips, such as a full-screen player container. */
+  readonly tooltipContainer?: HTMLElement | null | undefined;
   readonly onEarlier: () => void;
   readonly onLater: () => void;
   readonly onReset: () => void;
+  /** Called with typed input on Enter or blur; unparseable text leaves `value` unchanged. */
   readonly onEntry: (text: string) => void;
   readonly className?: string;
 }) {
@@ -99,32 +114,19 @@ export function SubtitleDelay({
       aria-label="Subtitle delay"
       aria-describedby={disabled ? reasonId : undefined}
       data-slot="subtitle-delay"
-      className={cn(
-        "flex min-w-0 shrink-0 flex-col gap-2 border-t border-hairline px-5 pt-3 pb-5",
-        className,
-      )}
+      className={cn("flex min-w-0 flex-wrap items-center gap-1.5", className)}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span
-          aria-hidden
-          className="font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
+      <div className="inline-flex items-center gap-0.5 rounded-control border border-hairline bg-text/6 p-0.5">
+        <StepButton
+          label="Earlier"
+          hotkey={earlierHotkey}
+          disabled={disabled}
+          tooltipContainer={tooltipContainer}
+          onClick={onEarlier}
         >
-          Delay
-        </span>
-        <button
-          type="button"
-          disabled={disabled || !resettable}
-          onClick={onReset}
-          className="cursor-pointer font-sans text-caption/caption font-medium text-text-muted transition-colors hover:text-text disabled:cursor-default disabled:opacity-disabled disabled:hover:text-text-muted"
-        >
-          Reset
-        </button>
-      </div>
-      <div className="flex items-center gap-2">
-        <StepButton label="Earlier" hotkey={earlierHotkey} disabled={disabled} onClick={onEarlier}>
           <MinusIcon strokeWidth={2} aria-hidden />
         </StepButton>
-        <label className="flex h-8 min-w-0 flex-1 items-center justify-center gap-0.5 rounded-inner bg-text/6 px-2 font-mono text-label/label text-text has-disabled:opacity-disabled has-focus-visible:ring-2 has-focus-visible:ring-accent">
+        <label className="flex h-6.5 w-14 items-center justify-center gap-0.5 rounded-inner px-0.5 font-mono text-label/label text-text has-disabled:opacity-disabled has-focus-visible:ring-2 has-focus-visible:ring-accent">
           <input
             type="text"
             inputMode="decimal"
@@ -141,10 +143,26 @@ export function SubtitleDelay({
             s
           </span>
         </label>
-        <StepButton label="Later" hotkey={laterHotkey} disabled={disabled} onClick={onLater}>
+        <StepButton
+          label="Later"
+          hotkey={laterHotkey}
+          disabled={disabled}
+          tooltipContainer={tooltipContainer}
+          onClick={onLater}
+        >
           <PlusIcon strokeWidth={2} aria-hidden />
         </StepButton>
       </div>
+      <button
+        type="button"
+        aria-label="Reset"
+        title="Reset delay"
+        disabled={disabled || !resettable}
+        onClick={onReset}
+        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/10 hover:text-text disabled:cursor-default disabled:opacity-disabled disabled:hover:bg-transparent disabled:hover:text-text-muted [&_svg]:size-3.5"
+      >
+        <RotateCcwIcon strokeWidth={2} aria-hidden />
+      </button>
       {disabled ? (
         <p id={reasonId} className="font-sans text-caption/caption text-text-muted">
           {unavailable}

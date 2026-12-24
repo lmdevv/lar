@@ -101,8 +101,8 @@ const started = Schema.decodeUnknownSync(StartedPlayback)({
   resumePositionMs: 0,
 });
 
-/** What the panel reads for `stream`, its lines one after another. */
-const panelText = (stream: NegotiateResponse): ReadonlyArray<string> =>
+/** The rendered HTML for `stream`. */
+const panelHtml = (stream: NegotiateResponse): string =>
   renderToStaticMarkup(
     <StreamInfo
       file={Schema.decodeUnknownSync(MediaFile)(file)}
@@ -110,13 +110,44 @@ const panelText = (stream: NegotiateResponse): ReadonlyArray<string> =>
       bufferedAhead={fixedValue(12)}
       onClose={() => undefined}
     />,
-  )
+  );
+
+/** What the panel reads for `stream`, its lines one after another. */
+const panelText = (stream: NegotiateResponse): ReadonlyArray<string> =>
+  panelHtml(stream)
     .replaceAll(/<[^>]+>/gu, "\n")
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
 
 describe("StreamInfo", () => {
+  it.each([
+    { mode: "direct", label: "Direct", hidden: ["Remux", "Transcode"] },
+    { mode: "remux", label: "Remux", hidden: ["Direct", "Transcode"] },
+    { mode: "audio-transcode", label: "Remux", hidden: ["Direct", "Transcode"] },
+    { mode: "transcode-qsv", label: "Transcode", hidden: ["Direct", "Remux"] },
+  ] as const)(
+    "shows only the active playback mode ($label for $mode) beside the title without a segmented list",
+    ({ mode, label, hidden }) => {
+      const stream = Schema.decodeSync(NegotiateResponse)({
+        ...Schema.encodeSync(NegotiateResponse)(onGpu),
+        mode,
+      });
+
+      const html = panelHtml(stream);
+      const lines = panelText(stream);
+
+      expect(html).not.toContain("<ul");
+      expect(html).toContain('role="status"');
+      expect(html).toContain('aria-label="Playback mode"');
+      expect(lines.slice(0, 2)).toEqual(["Stream info", label]);
+
+      for (const other of hidden) {
+        expect(lines).not.toContain(other);
+      }
+    },
+  );
+
   it("shows the picture size and stages of the generation a replacement moved the player to", () => {
     const before = panelText(onGpu);
     const after = panelText(Playback.inGeneration({ started, stream: onGpu }, replaced).stream);

@@ -132,7 +132,7 @@ export const mediaCommands = {
     summary: "Find OpenSubtitles tracks for a movie or episode file, optionally by language code",
     group: "subtitles",
     does: "reads",
-    scope: "read",
+    scope: "manage",
     args: Schema.Struct({
       ...subtitleSearch,
     }),

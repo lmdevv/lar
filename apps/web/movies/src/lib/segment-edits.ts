@@ -7,7 +7,6 @@ import {
 } from "@lar-media/contracts/segments";
 import type { MediaSegment, SegmentKind } from "@lar-media/contracts/segments";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
-import { formatTimecode } from "@lar-media/ui/lib/timecode";
 
 type Commands = PlatformSdk["movies"]["segments"];
 
@@ -17,10 +16,8 @@ type Interval = Edit["suppressed"][number];
 
 type Manual = Edit["segments"][number];
 
-/** The file revision on which an editor bases one change. */
 export type SegmentFile = Awaited<ReturnType<Commands["get"]>>;
 
-/** A range entered in seconds. Only the credits and intro controls set final and seed. */
 export interface SegmentDraft {
   readonly kind: SegmentKind;
   readonly start: string;
@@ -42,15 +39,34 @@ type Plan =
   | { readonly error: string }
   | { readonly changes: Pick<Edit, "segments" | "suppressed" | "seed"> };
 
-/** A position with the precision used by manual edits. */
-export const segmentTime = (ms: number): string =>
-  `${formatTimecode(ms / 1000)}.${String(ms % 1000).padStart(3, "0")}`;
+export const sameRange = (left: Interval, right: Interval): boolean =>
+  left.kind === right.kind && left.startMs === right.startMs && left.endMs === right.endMs;
 
-/** A range for both the season audit and the player. */
-export const segmentRange = (segment: Interval): string =>
-  `${segmentTime(segment.startMs)} – ${segmentTime(segment.endMs)}`;
+export const segmentKindLabel = (
+  segment: Pick<MediaSegment, "kind"> & { readonly final?: boolean },
+): string =>
+  segment.kind === "credits" && segment.final === true
+    ? "Final credits"
+    : `${segment.kind.charAt(0).toUpperCase()}${segment.kind.slice(1)}`;
 
-/** Distinguishes corrections, season examples and detections in the audit and player. */
+export const segmentDotClass = (kind: SegmentKind): string => {
+  if (kind === "intro") return "bg-segment-intro";
+
+  if (kind === "credits") return "bg-segment-credits";
+
+  return "bg-text/60";
+};
+
+export const kindPillTone = (kind: SegmentKind): string => {
+  if (kind === "intro") return "bg-segment-intro/18 text-segment-intro hover:bg-segment-intro/25";
+
+  if (kind === "credits") {
+    return "bg-segment-credits/18 text-segment-credits hover:bg-segment-credits/25";
+  }
+
+  return "bg-text/12 text-text hover:bg-text/18";
+};
+
 export const segmentOrigin = (segment: MediaSegment, seed: boolean): string => {
   if (segment.source === "manual") {
     return seed && segment.kind === "intro" ? "Manual · Season example" : "Manual";
@@ -69,11 +85,59 @@ const manual = (segment: MediaSegment): Manual => {
     : { kind, startMs, endMs };
 };
 
-const sameRange = (left: Interval, right: Interval): boolean =>
-  left.kind === right.kind && left.startMs === right.startMs && left.endMs === right.endMs;
+const parseFracMs = (frac: string | undefined): number =>
+  frac === undefined ? 0 : Number(frac.padEnd(3, "0"));
 
-const millis = (value: string): number =>
-  /^\d+(?:\.\d{1,3})?$/u.test(value) ? Math.round(Number(value) * 1000) : Number.NaN;
+export const parseSegmentMs = (value: string): number | null => {
+  const trimmed = value.trim();
+
+  if (trimmed === "") return null;
+
+  const hms = /^(\d+):([0-5]\d):([0-5]\d)(?:\.(\d{1,3}))?$/u.exec(trimmed);
+
+  if (hms !== null) {
+    return (
+      (Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3])) * 1000 + parseFracMs(hms[4])
+    );
+  }
+
+  const msMatch = /^(\d+):([0-5]\d)(?:\.(\d{1,3}))?$/u.exec(trimmed);
+
+  if (msMatch !== null) {
+    return (Number(msMatch[1]) * 60 + Number(msMatch[2])) * 1000 + parseFracMs(msMatch[3]);
+  }
+
+  const sec = /^(\d+)(?:\.(\d{1,3}))?$/u.exec(trimmed);
+
+  if (sec !== null) return Number(sec[1]) * 1000 + parseFracMs(sec[2]);
+
+  return null;
+};
+
+export const formatSegmentInput = (ms: number): string => {
+  const clamped = Math.max(0, Math.round(ms));
+  const totalSeconds = Math.floor(clamped / 1000);
+  const remainderMs = clamped % 1000;
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  const base =
+    hours > 0
+      ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+      : `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+  if (remainderMs === 0) return base;
+
+  const frac = String(remainderMs).padStart(3, "0").replace(/0+$/u, "");
+
+  return `${base}.${frac}`;
+};
+
+export const segmentRange = (segment: Pick<Interval, "startMs" | "endMs">): string =>
+  `${formatSegmentInput(segment.startMs)} – ${formatSegmentInput(segment.endMs)}`;
+
+const millis = (value: string): number => parseSegmentMs(value) ?? Number.NaN;
 
 /**
  * Make one revision-checked replacement from the editor's snapshot. Correcting an automatic

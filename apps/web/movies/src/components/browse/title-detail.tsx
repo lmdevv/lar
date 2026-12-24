@@ -67,6 +67,9 @@ export function TitleDetailView({
   readonly canManage: boolean;
   readonly mayShareGuests: boolean;
 }) {
+  const platform = usePlatform();
+  const editPermission = usePlatformQuery(platform.movies.segments.canEdit, { titleId: title.id });
+  const canEdit = editPermission.status === "success" && editPermission.data;
   const guests = useGuestLinkDialog(mayShareGuests);
   const myList = useMyListToggle(title.id, title.inMyList, title.name);
   const versions = usePlayVersions(title);
@@ -121,9 +124,9 @@ export function TitleDetailView({
         badges={file === undefined ? [] : fileBadges(file)}
         actions={
           <TitleActions {...choices}>
-            {versionChoice.chosen === null ? null : (
-              <SubtitleButton fileId={versionChoice.chosen.id} />
-            )}
+            {canEdit && versionChoice.chosen !== null ? (
+              <SubtitleButton fileId={versionChoice.chosen.id} contextLabel={title.name} />
+            ) : null}
             <VersionSelect versions={versions} choice={versionChoice} />
           </TitleActions>
         }
@@ -131,7 +134,7 @@ export function TitleDetailView({
         file={file}
         episodes={
           title.kind === "show" ? (
-            <MemberEpisodes show={title} />
+            <MemberEpisodes show={title} canEdit={canEdit} />
           ) : (
             <LocalExtras titleId={title.id} />
           )

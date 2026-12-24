@@ -101,6 +101,7 @@ describe("playbackCommands", () => {
       "Stream info",
       "Full screen",
     ]);
+    expect(items(player).find((item) => item.id === "player:next")?.hotkey).toBe("Control+]");
   });
 
   it("lists each track with the current one checked, and chooses through the player", () => {

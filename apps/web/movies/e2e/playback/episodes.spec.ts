@@ -691,22 +691,30 @@ test("edit a segment in the player and review it on the season", async () => {
   const drawer = page.getByRole("dialog", { name: "Edit segments" });
 
   await drawer.getByRole("button", { name: "Add segment" }).click();
-  await drawer.getByLabel("Start (seconds)").fill("3.251");
-  await drawer.getByLabel("End (seconds)").fill("4");
+  await drawer.getByLabel("Start", { exact: true }).fill("3.251");
+  await drawer.getByLabel("End", { exact: true }).fill("4");
   await expect(drawer.getByRole("button", { name: "Save segment" })).toBeDisabled();
-  await drawer.getByLabel("End (seconds)").fill("12");
+  await drawer.getByLabel("End", { exact: true }).fill("12");
   await drawer.getByRole("button", { name: "Save segment" }).click();
-  await expect(drawer.getByText("0:03.251 – 0:12.000")).toBeVisible();
-  await drawer.getByRole("button", { name: "Edit", exact: true }).click();
-  await drawer.getByLabel("End (seconds)").fill("13");
+  await expect(drawer.getByLabel("Start", { exact: true })).toHaveValue("00:03.251");
+  await expect(drawer.getByLabel("End", { exact: true })).toHaveValue("00:12");
+  await drawer.getByRole("button", { name: "Intro" }).click();
+
+  const segmentsMenu = page.getByRole("dialog", { name: "Segments" });
+
+  await expect(segmentsMenu.getByText("00:03.251 – 00:12")).toBeVisible();
+  await segmentsMenu.getByRole("button", { name: /00:03\.251 – 00:12/u }).click();
+  await drawer.getByLabel("End", { exact: true }).fill("00:13");
   await drawer.getByRole("button", { name: "Save segment" }).click();
-  await expect(drawer.getByText("0:03.251 – 0:13.000")).toBeVisible();
+  await expect(drawer.getByLabel("End", { exact: true })).toHaveValue("00:13");
+  await drawer.getByRole("button", { name: "Intro" }).click();
+  await expect(segmentsMenu.getByText("00:03.251 – 00:13")).toBeVisible();
 
   await page.goto(moviesPath(`/title/${show}`));
   await page.getByRole("button", { name: "Review segments" }).click();
 
   const audit = page.getByRole("dialog", { name: "Season 1 segments" });
 
-  await expect(audit.getByText("0:03.251 – 0:13.000", { exact: false })).toBeVisible();
+  await expect(audit.getByText("00:03.251 – 00:13", { exact: false })).toBeVisible();
   await expect(audit.getByRole("link").first()).toHaveAttribute("href", /version=/u);
 });

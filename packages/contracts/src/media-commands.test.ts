@@ -7,7 +7,7 @@ const entries: ReadonlyArray<readonly [string, AnyCommand]> = Object.entries(med
 
 const ADMIN_GROUPS: ReadonlySet<CommandGroup> = new Set(["backups", "libraries", "migration"]);
 
-const MANAGE_GROUPS: ReadonlySet<CommandGroup> = new Set(["metadata"]);
+const MANAGE_GROUPS: ReadonlySet<CommandGroup> = new Set(["metadata", "subtitles"]);
 
 describe("media commands", () => {
   it("gives every media command its own route under /api", () => {
@@ -25,8 +25,8 @@ describe("media commands", () => {
     }
   });
 
-  it("lets viewers search for subtitles and reserves writes for editors", () => {
-    assert.strictEqual(mediaCommands["subtitles.search"].scope, "read");
+  it("reserves subtitle search, download, and removal for editors", () => {
+    assert.strictEqual(mediaCommands["subtitles.search"].scope, "manage");
     assert.strictEqual(mediaCommands["subtitles.download"].scope, "manage");
     assert.strictEqual(mediaCommands["subtitles.remove"].scope, "manage");
   });

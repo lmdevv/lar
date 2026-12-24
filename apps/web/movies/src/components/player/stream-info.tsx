@@ -14,13 +14,9 @@ const { channelLabel, codecLabel, dolbyVisionProfile } = MediaLabels;
 
 const { reasonLabel, stageLabel } = TranscodeLabels;
 
-const RUNGS = [
-  { id: "direct", label: "Direct" },
-  { id: "remux", label: "Remux" },
-  { id: "transcode", label: "Transcode" },
-] as const;
+type Rung = "direct" | "remux" | "transcode";
 
-const rungOf = (mode: NegotiateResponse["mode"]): (typeof RUNGS)[number]["id"] => {
+const rungOf = (mode: NegotiateResponse["mode"]): Rung => {
   if (mode === "direct") return "direct";
 
   return mode === "remux" || mode === "audio-transcode" ? "remux" : "transcode";
@@ -41,11 +37,14 @@ const RANGE_LABELS = {
   "dolby-vision": "Dolby Vision",
 } as const satisfies Record<DynamicRange, string>;
 
-const RUNG_TONES = {
-  direct: "text-success",
-  remux: "text-text",
-  transcode: "text-warning",
-} as const;
+const RUNG_DISPLAY = {
+  direct: { label: "Direct", text: "text-success", dot: "bg-success" },
+  remux: { label: "Remux", text: "text-text", dot: "bg-text-muted" },
+  transcode: { label: "Transcode", text: "text-warning", dot: "bg-warning" },
+} as const satisfies Record<
+  Rung,
+  { readonly label: string; readonly text: string; readonly dot: string }
+>;
 
 const sizeLabel = (width: number, height: number): string => {
   if (width >= 3200 || height >= 2000) return "4K";
@@ -223,56 +222,54 @@ export function StreamInfo({
   readonly className?: string;
 }) {
   const rung = rungOf(stream.mode);
+  const rungDisplay = RUNG_DISPLAY[rung];
   const bufferedAheadSeconds = useLiveValue(bufferedAhead, Math.round);
 
   return (
     <section
       aria-label="Stream info"
       className={cn(
-        "on-media flex w-110 max-w-full flex-col gap-5 rounded-card border border-hairline bg-dark-surface-raised px-6 pt-5 pb-6 font-sans shadow-overlay",
+        "on-media flex w-80 max-w-full flex-col rounded-card border border-text/12 bg-dark-surface/90 px-3.5 pt-3 pb-3.5 font-sans shadow-overlay backdrop-blur-xl",
         className,
       )}
     >
-      <header className="flex items-center justify-between">
-        <h2 className="text-body/body font-bold text-text">Stream info</h2>
+      <header className="mb-1 flex items-center justify-between gap-3 border-b border-hairline pb-2.5">
+        <div className="flex items-center gap-2">
+          <h2 className="text-label/label font-semibold text-text">Stream info</h2>
+          <span
+            role="status"
+            aria-label="Playback mode"
+            className={cn(
+              "inline-flex items-center gap-1.5 text-caption/caption font-medium",
+              rungDisplay.text,
+            )}
+          >
+            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-pill", rungDisplay.dot)} />
+            {rungDisplay.label}
+          </span>
+        </div>
         <button
           type="button"
           aria-label="Close stream info"
           onClick={onClose}
-          className="flex size-6 cursor-pointer items-center justify-center rounded-bar text-text-muted transition-colors hover:text-text"
+          className="flex size-6 cursor-pointer items-center justify-center rounded-inner text-text-muted transition-colors hover:bg-text/8 hover:text-text"
         >
-          <XIcon className="size-5" strokeWidth={1.75} aria-hidden />
+          <XIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
         </button>
       </header>
-      <ul className="flex gap-0.5 rounded-control bg-dark-bg p-0.75" aria-label="Playback mode">
-        {RUNGS.map((each) => (
-          <li
-            key={each.id}
-            aria-current={each.id === rung || undefined}
-            className={cn(
-              "flex h-7.5 grow basis-0 items-center justify-center rounded-inner font-mono text-caption/caption tracking-caps uppercase",
-              each.id === rung
-                ? cn(
-                    "border border-hairline bg-dark-surface-raised font-semibold",
-                    RUNG_TONES[rung],
-                  )
-                : "text-text-muted",
-            )}
-          >
-            {each.label}
-          </li>
-        ))}
-      </ul>
-      <dl className="flex flex-col gap-1">
+      <dl className="flex flex-col">
         {streamInfoRows(file, stream, bufferedAheadSeconds).map((row) => (
-          <div key={row.label} className="flex gap-4 py-2">
-            <dt className="w-21 shrink-0 text-label/5 text-text-muted">{row.label}</dt>
-            <dd className="flex grow basis-0 flex-col gap-0.5">
+          <div
+            key={row.label}
+            className="flex items-baseline justify-between gap-3 py-1.5 text-caption/caption"
+          >
+            <dt className="shrink-0 text-text-muted">{row.label}</dt>
+            <dd className="flex min-w-0 flex-col items-end gap-0.5 text-right">
               {row.lines.map((line, index) => (
                 <span
                   key={line.key}
                   className={cn(
-                    "font-mono text-label/5",
+                    "font-mono text-caption/caption tabular-nums",
                     row.fromFirst === true && index === 0 ? "text-text-muted" : "text-text",
                   )}
                 >

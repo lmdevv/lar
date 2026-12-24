@@ -9,7 +9,10 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@lar-media/ui/components/dropdown-menu";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
+import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { keepsShortcutsProps } from "@lar-media/ui/lib/focus-policy";
+import { useState } from "react";
 import type { ReactElement } from "react";
 
 import { PLAYBACK_SPEEDS, formatSpeed, parsePlaybackSpeed } from "@/playback/speed";
@@ -24,23 +27,46 @@ const ITEM_CLASS = "rounded-bar py-2 pr-8 pl-2 text-body/label text-text focus:b
  * closes the menu.
  *
  * @param container - Where it renders; pass the full-screen element so it stays visible there.
+ * @param hint - Optional shortcut tooltip shown on the trigger while the menu is closed.
  * @param rate - The current playback speed multiplier.
  * @param onSelect - Applies the chosen playback speed.
  */
 export function SpeedMenu({
   trigger,
   container,
+  open,
+  onOpenChange,
+  hint,
   rate,
   onSelect,
 }: {
   readonly trigger: ReactElement;
   readonly container?: HTMLElement | null | undefined;
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
+  readonly hint?: KeyHintSpec | undefined;
   readonly rate: number;
   readonly onSelect: (speed: PlaybackSpeed) => void;
 }) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = open ?? internalOpen;
+
+  const changeOpen = (next: boolean): void => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
+
+  const menuTrigger = <DropdownMenuTrigger render={trigger} />;
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={trigger} />
+    <DropdownMenu open={isOpen} onOpenChange={changeOpen}>
+      {hint === undefined ? (
+        menuTrigger
+      ) : (
+        <KeyHint {...hint} container={container} disabled={isOpen}>
+          {menuTrigger}
+        </KeyHint>
+      )}
       <DropdownMenuContent
         {...keepsShortcutsProps}
         container={container}

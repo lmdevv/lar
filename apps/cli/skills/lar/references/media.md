@@ -220,6 +220,6 @@ Find OpenSubtitles tracks for a movie or episode file, optionally by language co
 - CLI: `lar call media.subtitles.search`
 - Kind: action
 - Does: reads
-- Scope: movies:read
+- Scope: movies:edit
 - Arguments: `{ fileId: string; language?: string }`
 - Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>`

@@ -6,7 +6,7 @@ import { EpisodeRow } from "@lar-media/ui/components/media-card";
 import { retryOf, useAllPages } from "@lar-media/ui/lib/pages";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { Dialog, DialogBody, DialogContent } from "@lar-media/ui/components/dialog";
+import { Dialog, DialogContent } from "@lar-media/ui/components/dialog";
 import { EpisodeSubtitles } from "../subtitle-search";
 import { CaptionsIcon, ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
@@ -145,7 +145,13 @@ const openingSeasonOf = (show: TitleDetail): number =>
  * A member's episodes of a show, with their progress and links to play each. Starts on the season
  * of the next episode, else the first regular season, and stays on the season it opened on.
  */
-export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
+export function MemberEpisodes({
+  show,
+  canEdit = false,
+}: {
+  readonly show: TitleDetail;
+  readonly canEdit?: boolean | undefined;
+}) {
   const platform = usePlatform();
   const opening = openingSeasonOf(show);
   const [selected, setSelected] = useState<SeasonEpisode | null>(null);
@@ -168,6 +174,9 @@ export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
   const list = ofSeason ? episodes.rows : NO_EPISODES;
   const watched = list.filter((episode) => episode.progress?.watched === true).length;
   const nextId = show.nextEpisode?.id;
+  const activeEpisode = canEdit ? selected : null;
+
+  if (!canEdit && selected !== null) setSelected(null);
 
   return (
     <>
@@ -179,19 +188,32 @@ export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
         retry={retryOf(episodes)}
         summary={ofSeason && list.length > 0 ? `${watched} of ${list.length} watched` : undefined}
         actions={
-          ofSeason && list.length > 0 ? (
-            <SeasonSegments titleId={show.id} seasonNumber={seasonNumber} />
+          canEdit && ofSeason && list.length > 0 ? (
+            <>
+              <span
+                aria-hidden
+                className="hidden h-4 w-px bg-hairline md:block pointer-coarse:hidden short:hidden"
+              />
+              <SeasonSegments titleId={show.id} seasonNumber={seasonNumber} />
+            </>
           ) : null
         }
       >
         {(episode) => (
-          <div className="flex items-center gap-2">
+          <div
+            className={cn(
+              "group/episode relative flex items-center rounded-control transition-colors hover:bg-text/6",
+              episode.id === nextId && "bg-surface-raised hover:bg-surface-raised",
+              !episode.available && "opacity-(--opacity-muted)",
+            )}
+          >
             <div className="min-w-0 flex-1">
               <EpisodeMenu show={show} episode={episode}>
                 <EpisodeItem
                   episode={episode}
                   progress={episode.progress}
                   next={episode.id === nextId}
+                  contained
                   render={
                     <Link
                       to="/watch/$titleId"
@@ -202,33 +224,40 @@ export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
                 />
               </EpisodeMenu>
             </div>
-            {episode.available ? (
-              <Button
-                variant="icon"
-                size="icon"
-                className="size-11"
+            {canEdit && episode.available ? (
+              <button
+                type="button"
+                title="Find subtitles"
                 aria-label={`Find subtitles for ${episode.name}`}
                 onClick={() => setSelected(episode)}
+                className="mr-3 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/10 hover:text-text sm:mr-4 [&_svg]:size-4.5"
               >
-                <CaptionsIcon aria-hidden />
-              </Button>
+                <CaptionsIcon strokeWidth={1.75} aria-hidden />
+              </button>
             ) : null}
           </div>
         )}
       </Episodes>
       <LocalExtras titleId={show.id} season={seasonNumber} />
       <Dialog
-        open={selected !== null}
+        open={activeEpisode !== null}
         onOpenChange={(open) => {
           if (!open) setSelected(null);
         }}
       >
-        <DialogContent title={`OpenSubtitles · ${selected?.name ?? ""}`}>
-          <DialogBody>
-            {selected === null ? null : (
-              <EpisodeSubtitles titleId={show.id} episodeId={selected.id} />
-            )}
-          </DialogBody>
+        <DialogContent
+          headless
+          title="Find subtitles"
+          className="max-h-[min(78dvh,var(--spacing-subtitle-dialog))] overflow-hidden border-text/15 bg-surface/92 backdrop-blur-xl"
+        >
+          {activeEpisode === null ? null : (
+            <EpisodeSubtitles
+              titleId={show.id}
+              episodeId={activeEpisode.id}
+              contextLabel={`S${activeEpisode.seasonNumber}·E${activeEpisode.episodeNumber} ${activeEpisode.name}`}
+              onClose={() => setSelected(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </>
@@ -298,11 +327,14 @@ export function EpisodeItem({
   episode,
   progress,
   next,
+  contained = false,
   render,
 }: {
   readonly episode: EpisodeFacts;
   readonly progress: Progress | null;
   readonly next: boolean;
+  /** When true, the surrounding row owns the hover background and unavailable opacity. */
+  readonly contained?: boolean | undefined;
   readonly render: ReactElement;
 }) {
   return (
@@ -317,9 +349,10 @@ export function EpisodeItem({
       progress={progressFraction(progress) ?? undefined}
       aria-current={next ? "true" : undefined}
       className={cn(
-        "max-w-none gap-4 bg-transparent hover:bg-text/6 sm:gap-6",
-        next && "bg-surface-raised hover:bg-surface-raised",
-        !episode.available && "opacity-(--opacity-muted)",
+        "max-w-none gap-4 bg-transparent sm:gap-6",
+        contained ? "hover:bg-transparent" : "hover:bg-text/6",
+        !contained && next && "bg-surface-raised hover:bg-surface-raised",
+        !contained && !episode.available && "opacity-(--opacity-muted)",
       )}
       render={render}
     />

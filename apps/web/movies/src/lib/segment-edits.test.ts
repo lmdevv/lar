@@ -1,7 +1,17 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { planSegmentEdit, segmentOrigin, segmentRange } from "./segment-edits";
+import {
+  formatSegmentInput,
+  kindPillTone,
+  parseSegmentMs,
+  planSegmentEdit,
+  sameRange,
+  segmentDotClass,
+  segmentKindLabel,
+  segmentOrigin,
+  segmentRange,
+} from "./segment-edits";
 import type { SegmentDraft } from "./segment-edits";
 
 const empty = { durationMs: 3_700_000, segments: [], suppressed: [], seed: false };
@@ -49,7 +59,22 @@ describe("file segment edits", () => {
       },
     });
     expect(segmentOrigin(detected, false)).toBe("audio · 95%");
-    expect(segmentRange(credits)).toBe("1:00:50.000 – 1:01:40.000");
+    expect(segmentRange(credits)).toBe("1:00:50 – 1:01:40");
+    expect(segmentRange({ startMs: 3_251, endMs: 46_000 })).toBe("00:03.251 – 00:46");
+  });
+
+  it("formats segment labels, tones, and interval equality consistently", () => {
+    expect(sameRange(intro, { ...intro })).toBe(true);
+    expect(sameRange(intro, credits)).toBe(false);
+    expect(segmentKindLabel(intro)).toBe("Intro");
+    expect(segmentKindLabel({ kind: "credits", final: false })).toBe("Credits");
+    expect(segmentKindLabel(credits)).toBe("Final credits");
+    expect(segmentDotClass("intro")).toBe("bg-segment-intro");
+    expect(segmentDotClass("credits")).toBe("bg-segment-credits");
+    expect(segmentDotClass("recap")).toBe("bg-text/60");
+    expect(kindPillTone("intro")).toContain("text-segment-intro");
+    expect(kindPillTone("credits")).toContain("text-segment-credits");
+    expect(kindPillTone("preview")).toContain("text-text");
   });
 
   it("hides and allows a detection independently of the season example", () => {
@@ -96,6 +121,41 @@ describe("file segment edits", () => {
     expect(saveCredits(false, "3690")).toEqual({
       changes: {
         segments: [{ ...credits, final: false, endMs: 3_690_000 }],
+        suppressed: [],
+        seed: false,
+      },
+    });
+  });
+
+  it("parses both mm:ss / h:mm:ss timecodes and decimal seconds", () => {
+    expect(parseSegmentMs("06:08")).toBe(368_000);
+    expect(parseSegmentMs("6:08")).toBe(368_000);
+    expect(parseSegmentMs("29:04.500")).toBe(1_744_500);
+    expect(parseSegmentMs("1:02:15")).toBe(3_735_000);
+    expect(parseSegmentMs("0:03.251")).toBe(3_251);
+    expect(parseSegmentMs("3.251")).toBe(3_251);
+    expect(parseSegmentMs("12")).toBe(12_000);
+    expect(parseSegmentMs("1744")).toBe(1_744_000);
+    expect(parseSegmentMs("06:60")).toBeNull();
+    expect(parseSegmentMs("1:60:00")).toBeNull();
+    expect(parseSegmentMs("06:08.1234")).toBeNull();
+
+    expect(formatSegmentInput(0)).toBe("00:00");
+    expect(formatSegmentInput(3_251)).toBe("00:03.251");
+    expect(formatSegmentInput(368_000)).toBe("06:08");
+    expect(formatSegmentInput(1_744_000)).toBe("29:04");
+    expect(formatSegmentInput(3_725_000)).toBe("1:02:05");
+    expect(formatSegmentInput(3_725_250)).toBe("1:02:05.25");
+
+    expect(
+      planSegmentEdit(empty, {
+        action: "save",
+        original: null,
+        draft: { ...draft, start: "06:08", end: "06:47.5" },
+      }),
+    ).toEqual({
+      changes: {
+        segments: [{ kind: "intro", startMs: 368_000, endMs: 407_500 }],
         suppressed: [],
         seed: false,
       },

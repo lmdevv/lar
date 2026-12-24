@@ -172,8 +172,7 @@ const latestWebTimeline = async () => {
   return owner.media.run("diagnostics.playback", { sessionId: session.sessionId });
 };
 
-const activeRung = (target: Page) =>
-  target.getByRole("list", { name: "Playback mode" }).locator('[aria-current="true"]');
+const activeRung = (target: Page) => target.getByRole("status", { name: "Playback mode" });
 
 test("a direct file plays, answers the keyboard, and lands in Continue watching", async () => {
   await playFromStart(MOVIES.direct, "direct");
@@ -257,7 +256,7 @@ test("the resume prompt resumes where the person stopped, or starts over", async
   expect((await videoState(page)).currentTime).toBeLessThan(10);
 });
 
-test("subtitles show from the track popover and toggle with c; another audio track renegotiates", async () => {
+test("subtitles show from the track popover, c opens tracks, Shift+C toggles subtitles, and another audio track renegotiates", async () => {
   await playFromStart(MOVIES.direct, "direct");
   await revealControls(page);
   await page.getByRole("button", { name: TRACKS }).click();
@@ -268,10 +267,14 @@ test("subtitles show from the track popover and toggle with c; another audio tra
   await expect.poll(showingSubtitle).toEqual({ label: "English", cues: 2 });
   await capture(page, "07-02b-subtitles");
   await page.keyboard.press("Escape");
-  await page.getByTestId("player").press("c");
+  await page.getByTestId("player").press("Shift+C");
   await expect.poll(showingSubtitle).toBeNull();
-  await page.getByTestId("player").press("c");
+  await page.getByTestId("player").press("Shift+C");
   await expect.poll(showingSubtitle).toEqual({ label: "English", cues: 2 });
+  await page.getByTestId("player").press("c");
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(panel).toBeHidden();
 
   await chooseSpeed(page, 1.5);
 
@@ -1441,7 +1444,7 @@ test("s, p, and i toggle sleep timer, picture in picture, and stream info, and h
     { button: "Back 10 seconds", label: "Back 10 seconds", keys: ["J"], aria: "J" },
     { button: "Forward 10 seconds", label: "Forward 10 seconds", keys: ["L"], aria: "L" },
     { button: "Mute", label: "Mute", keys: ["M"], aria: "M" },
-    { button: TRACKS, label: "Subtitles", keys: ["C"], aria: "C" },
+    { button: TRACKS, label: "Audio & subtitles", keys: ["C"], aria: "C" },
     { button: "Full screen", label: "Full screen", keys: ["F"], aria: "F" },
   ];
 

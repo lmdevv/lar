@@ -30,6 +30,7 @@ const LABELS = {
   subtitleLanguage: "Subtitles",
   audioLanguage: "Audio language",
   subtitleStyle: "Subtitle style",
+  recentSubtitleLanguages: "Recent subtitle languages",
   autoplay: "Autoplay",
   skipIntros: "Skip intros",
   skipRecaps: "Skip recaps",

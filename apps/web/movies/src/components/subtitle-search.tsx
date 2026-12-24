@@ -1,86 +1,37 @@
 import { usePlatform, usePlatformQuery, useSubtitleSearch } from "@lar-media/sdk/react";
 import type { Playback } from "@lar-media/sdk/effect";
-import { useMediaServer } from "@lar-media/ui/components/error-reporting";
 import { Button } from "@lar-media/ui/components/button";
-import { Dialog, DialogContent, DialogBody } from "@lar-media/ui/components/dialog";
-import { Input } from "@lar-media/ui/components/input";
+import { Dialog, DialogContent } from "@lar-media/ui/components/dialog";
+import { useMediaServer } from "@lar-media/ui/components/error-reporting";
 import { CaptionsIcon } from "lucide-react";
 import { useState } from "react";
-import type { MediaFileId, TitleId, EpisodeId } from "@/lib/catalog";
+import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
 import { useVersionChoice } from "@/playback/use-version-choice";
 import { VersionSelect } from "./browse/title-extras";
+import { SubtitleCloseButton, SubtitleSearchView } from "./subtitle-search-view";
 
-/** Shared by the player and the edition chosen on the title page. */
 export function SubtitleSearch({
   fileId,
+  compact = false,
   onChange,
+  contextLabel,
+  onClose,
 }: {
   readonly fileId: MediaFileId;
+  readonly compact?: boolean | undefined;
   readonly onChange?: (change: Playback.SubtitleChange) => void;
+  readonly contextLabel?: string | undefined;
+  readonly onClose?: (() => void) | undefined;
 }) {
   const state = useSubtitleSearch(useMediaServer(), fileId, onChange);
 
   return (
-    <div className="flex flex-col gap-3">
-      <form
-        className="flex items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-
-          if (!state.busy) void state.search();
-        }}
-      >
-        <Input
-          aria-label="Language code"
-          placeholder="Language (en, fr…)"
-          value={state.language}
-          onChange={(event) => state.setLanguage(event.target.value)}
-          maxLength={6}
-          disabled={state.busy}
-        />
-        <Button type="submit" disabled={state.busy}>
-          Search
-        </Button>
-      </form>
-      {state.error === null ? null : <p role="alert">{state.error}</p>}
-      {state.busy ? (
-        <p role="status">Working…</p>
-      ) : state.empty ? (
-        <p role="status">No matches found.</p>
-      ) : null}
-      {state.rows.map((track) => (
-        <div
-          key={track.providerId}
-          className="flex items-center justify-between gap-3 border-t border-hairline pt-2 text-label/label"
-        >
-          <span className="min-w-0 wrap-anywhere">
-            {track.language.toUpperCase()} · {track.title}
-            {track.hearingImpaired ? " · SDH" : ""}
-          </span>
-          {track.id !== null ? (
-            state.canEdit ? (
-              <Button
-                variant="secondary"
-                disabled={state.busy}
-                onClick={() => void state.remove(track.id)}
-              >
-                Remove
-              </Button>
-            ) : (
-              <span>Saved</span>
-            )
-          ) : state.canEdit ? (
-            <Button
-              variant="secondary"
-              disabled={state.busy}
-              onClick={() => void state.download(track.providerId)}
-            >
-              Download
-            </Button>
-          ) : null}
-        </div>
-      ))}
-    </div>
+    <SubtitleSearchView
+      state={state}
+      compact={compact}
+      contextLabel={contextLabel}
+      onClose={onClose}
+    />
   );
 }
 
@@ -88,31 +39,57 @@ export function SubtitleSearch({
 export function EpisodeSubtitles({
   titleId,
   episodeId,
+  contextLabel,
+  onClose,
 }: {
   readonly titleId: TitleId;
   readonly episodeId: EpisodeId;
+  readonly contextLabel?: string | undefined;
+  readonly onClose?: (() => void) | undefined;
 }) {
   const platform = usePlatform();
   const versions = usePlatformQuery(platform.movies.titles.versions, { titleId, episodeId });
   const choice = useVersionChoice(versions.status === "success" ? versions.data : []);
 
-  return versions.status === "success" && choice.chosen !== null ? (
-    <>
-      <VersionSelect versions={versions.data} choice={choice} />
-      <SubtitleSearch key={choice.chosen.id} fileId={choice.chosen.id} />
-    </>
-  ) : (
-    <p>{versions.status === "loading" ? "Loading…" : "No file available."}</p>
+  if (versions.status !== "success" || choice.chosen === null) {
+    return (
+      <div className="flex items-center justify-between gap-3 px-4 py-3 text-label/label text-text-muted">
+        <span>{versions.status === "loading" ? "Loading…" : "No file available."}</span>
+        {onClose === undefined ? null : <SubtitleCloseButton onClose={onClose} />}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {versions.data.length > 1 ? (
+        <div className="shrink-0 border-b border-hairline bg-text/3 px-4 py-2.5">
+          <VersionSelect versions={versions.data} choice={choice} />
+        </div>
+      ) : null}
+      <SubtitleSearch
+        key={choice.chosen.id}
+        fileId={choice.chosen.id}
+        contextLabel={contextLabel}
+        onClose={onClose}
+      />
+    </div>
   );
 }
 
-/** Search and manage the selected edition beside Play. */
-export function SubtitleButton({ fileId }: { readonly fileId: MediaFileId }) {
+export function SubtitleButton({
+  fileId,
+  contextLabel,
+}: {
+  readonly fileId: MediaFileId;
+  readonly contextLabel?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
     <>
       <Button
+        title="Find subtitles"
         aria-label="Find subtitles"
         variant="icon"
         size="icon"
@@ -122,8 +99,19 @@ export function SubtitleButton({ fileId }: { readonly fileId: MediaFileId }) {
         <CaptionsIcon aria-hidden />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent title="OpenSubtitles">
-          <DialogBody>{open ? <SubtitleSearch fileId={fileId} key={fileId} /> : null}</DialogBody>
+        <DialogContent
+          headless
+          title="Find subtitles"
+          className="max-h-[min(78dvh,var(--spacing-subtitle-dialog))] overflow-hidden border-text/15 bg-surface/92 backdrop-blur-xl"
+        >
+          {open ? (
+            <SubtitleSearch
+              fileId={fileId}
+              key={fileId}
+              contextLabel={contextLabel}
+              onClose={() => setOpen(false)}
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
     </>

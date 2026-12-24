@@ -13,11 +13,13 @@ export type SettingScope = (typeof settingScopes)[number];
 
 /**
  * What a value must satisfy beyond its validator. `language`: an ISO 639-1 code, two lowercase
- * letters, or null. `range`: a number from `min` to `max`, and a whole one when `whole`.
+ * letters, or null. `languages`: up to `max` unique ISO 639-1/2 language codes, with an optional
+ * two-letter region. `range`: a number from `min` to `max`, and a whole one when `whole`.
  */
 type SettingCheck =
   | { readonly kind: "none" }
   | { readonly kind: "language" }
+  | { readonly kind: "languages"; readonly max: number }
   | { readonly kind: "range"; readonly min: number; readonly max: number; readonly whole: boolean };
 
 export interface Setting<V extends GenericValidator = GenericValidator> {
@@ -90,6 +92,14 @@ const settings = {
     }),
     default: { size: "medium", color: "white", backdrop: "shadow" },
     check: NONE,
+  }),
+  /** Up to eight recently downloaded subtitle search language codes, most recent first. */
+  recentSubtitleLanguages: setting({
+    scope: "user",
+    domains: ["movies"],
+    value: v.array(v.string()),
+    default: [],
+    check: { kind: "languages", max: 8 },
   }),
   /** Movies play the next episode; music keeps playing when the queue ends. */
   autoplay: setting({

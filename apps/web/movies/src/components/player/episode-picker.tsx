@@ -1,5 +1,6 @@
 import { EpisodePopover } from "@lar-media/ui/components/episode-popover";
 import type { EpisodeOption } from "@lar-media/ui/components/episode-popover";
+import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { useMemo, useState } from "react";
 import type { ReactElement } from "react";
 
@@ -36,6 +37,7 @@ const episodeOption = (episode: SeasonEpisode): EpisodeOption<EpisodeId> => ({
 export function EpisodePicker({
   trigger,
   container,
+  hint,
   open,
   onOpenChange,
   titleId,
@@ -46,6 +48,7 @@ export function EpisodePicker({
 }: {
   readonly trigger: ReactElement;
   readonly container: HTMLElement | undefined;
+  readonly hint?: KeyHintSpec | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly titleId: TitleId;
@@ -67,6 +70,7 @@ export function EpisodePicker({
     <EpisodePopover
       trigger={trigger}
       container={container}
+      hint={hint}
       open={open}
       onOpenChange={onOpenChange}
       onClosed={() => setBrowsing(null)}

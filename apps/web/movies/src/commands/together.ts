@@ -4,6 +4,7 @@ import type { CommandItem } from "@lar-media/ui/lib/command-menu";
 import { LinkIcon, LogOutIcon, SquareXIcon, UsersIcon } from "lucide-react";
 import { useMemo } from "react";
 
+import { HOTKEYS } from "@/lib/hotkeys";
 import { useCurrentSession } from "@/together/current-session";
 import { MOVIES, parseSessionLink } from "@/together/session";
 
@@ -18,6 +19,7 @@ const inPlayer = (together: PlayerTogether): ReadonlyArray<CommandItem> => {
         title: "Watch together",
         keywords: ["session", "party", "invite", "start", "room"],
         leading: { kind: "icon", icon: UsersIcon },
+        hotkey: HOTKEYS["player.watch-together"].defaultHotkey,
         perform: together.start,
       },
     ];

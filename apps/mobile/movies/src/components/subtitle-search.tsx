@@ -1,7 +1,14 @@
 import { Versions, type Playback } from "@lar-media/sdk/effect";
-import { useSubtitleSearch } from "@lar-media/sdk/react";
+import {
+  personalizedSubtitleLanguagePills,
+  resolveSubtitleLanguage,
+  subtitleLanguageName,
+  usePlatform,
+  usePlatformQuery,
+  useSubtitleSearch,
+} from "@lar-media/sdk/react";
 import { useState } from "react";
-import { Modal, ScrollView, View } from "react-native";
+import { Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { MediaFileId, MediaVersion } from "@/lib/catalog";
 import { useThemeColor } from "@/lib/theme-color";
@@ -17,6 +24,7 @@ type Target =
 
 /** Lets the viewer pick an edition on a detail page. The player always uses its active file. */
 export function SubtitleSearch(target: Target) {
+  const platform = usePlatform();
   const backgroundColor = useThemeColor("--color-bg");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<MediaFileId | null>(null);
@@ -27,7 +35,12 @@ export function SubtitleSearch(target: Target) {
       ? target.fileId
       : (versions.find((v) => v.id === selected) ?? defaultVersion(versions))?.id;
 
-  if (fileId === undefined) return null;
+  const list = usePlatformQuery(
+    platform.movies.files.subtitles,
+    ...(fileId === undefined ? (["skip"] as const) : ([{ fileId }] as const)),
+  );
+
+  if (fileId === undefined || list.status !== "success" || !list.data.canEdit) return null;
 
   return (
     <>
@@ -44,7 +57,7 @@ export function SubtitleSearch(target: Target) {
         <SafeAreaProvider style={{ backgroundColor }}>
           <SafeAreaView style={{ flex: 1 }}>
             <View className="flex-row items-center justify-between px-5">
-              <Text variant="heading">OpenSubtitles</Text>
+              <Text variant="heading">Find subtitles</Text>
               <Button label="Done" variant="plain" onPress={() => setOpen(false)} />
             </View>
             <ScrollView contentContainerClassName="gap-4 p-5" keyboardShouldPersistTaps="handled">
@@ -88,23 +101,67 @@ function SearchResults({
 }) {
   const state = useSubtitleSearch(useMediaServer(), fileId, onChange);
 
+  const pills = personalizedSubtitleLanguagePills({
+    recent: state.recentLanguages,
+    saved: state.savedRows.map((row) => row.language),
+    query: state.language,
+    limit: 6,
+  });
+
+  const pendingResolved =
+    state.pending?.kind === "search" ? resolveSubtitleLanguage(state.language) : null;
+
+  const activeCode = state.searched
+    ? state.searchedLanguage
+    : pendingResolved?.ok === true
+      ? pendingResolved.code
+      : null;
+
   return (
     <>
       <TextField
-        label="Language code (optional)"
-        placeholder="en, fr…"
+        label="Language (optional)"
+        placeholder="English, Spanish, en…"
         value={state.language}
-        maxLength={6}
         autoCapitalize="none"
         onChangeText={state.setLanguage}
         error={state.error}
       />
+      {pills.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerClassName="gap-2"
+        >
+          {pills.map((pill) => {
+            const active = activeCode === pill.code;
+
+            return (
+              <Pressable
+                key={pill.code || "all"}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active, disabled: state.busy }}
+                disabled={state.busy}
+                onPress={() => void state.search(pill.code)}
+                className={`rounded-pill border px-3.5 py-2 ${
+                  active ? "border-text bg-surface-raised" : "border-hairline bg-surface"
+                } ${state.busy ? "opacity-40" : ""}`}
+              >
+                <Text variant="label" tone={active ? "default" : "muted"}>
+                  {pill.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
       <Button label="Search" busy={state.busy} onPress={() => void state.search()} />
       {state.empty ? <Text>No matches found.</Text> : null}
       {state.rows.map((track) => (
         <View key={track.providerId} className="gap-2">
           <Text>
-            {track.language.toUpperCase()} · {track.title}
+            {subtitleLanguageName(track.language)} · {track.title}
             {track.hearingImpaired ? " · SDH" : ""}
           </Text>
           {track.id !== null ? (

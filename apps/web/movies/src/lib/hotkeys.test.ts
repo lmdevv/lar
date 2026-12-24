@@ -22,6 +22,18 @@ describe("HOTKEYS", () => {
     expect(labels("player.picture-in-picture")).toEqual(["P"]);
     expect(labels("player.stream-info")).toEqual(["I"]);
   });
+
+  it("maps the player's track, episode, chapter, speed, room, segment, and cast keys", () => {
+    expect(labels("player.subtitles")).toEqual(["C"]);
+    expect(labels("player.subtitles-toggle")).toEqual(["Shift", "C"]);
+    expect(labels("player.next-episode")).toEqual(["Ctrl", "]"]);
+    expect(labels("player.episodes")).toEqual(["E"]);
+    expect(labels("player.chapters")).toEqual(["B"]);
+    expect(labels("player.speed")).toEqual(["V"]);
+    expect(labels("player.watch-together")).toEqual(["W"]);
+    expect(labels("player.edit-segments")).toEqual(["X"]);
+    expect(labels("player.cast")).toEqual(["D"]);
+  });
 });
 
 const SCREEN_NAMES = ["browsing", "title page", "player", "command menu"] as const;

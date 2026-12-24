@@ -35,7 +35,10 @@ interface SettingsView {
   readonly device: DeviceSettings | null;
 }
 
-const USER_DEFAULTS: UserSettings = userSettingDefaults;
+const USER_DEFAULTS: UserSettings = {
+  ...userSettingDefaults,
+  recentSubtitleLanguages: [...userSettingDefaults.recentSubtitleLanguages],
+};
 
 const DEVICE_DEFAULTS: DeviceSettings = deviceSettingDefaults;
 
@@ -46,6 +49,8 @@ const DEVICE_NAMES: ReadonlyArray<keyof DeviceChanges> = deviceSettingNames;
 const NAMES: ReadonlyArray<SettingName> = [...USER_NAMES, ...DEVICE_NAMES];
 
 const LANGUAGE = /^[a-z]{2}$/u;
+
+const LANGUAGE_TAG = /^[a-z]{2,3}(-[a-z]{2})?$/u;
 
 const picked = <T extends object, K extends keyof T>(
   source: T,
@@ -62,6 +67,10 @@ const picked = <T extends object, K extends keyof T>(
 
 type Changes = UserChanges & DeviceChanges;
 
+type ReadonlyValue<T> = T extends ReadonlyArray<infer Item> ? ReadonlyArray<Item> : T;
+
+type ChangesInput = { readonly [K in keyof Changes]?: ReadonlyValue<Changes[K]> };
+
 type Table = typeof settingTable;
 
 type CheckedBy<K extends Table[SettingName]["check"]["kind"]> = {
@@ -71,17 +80,32 @@ type CheckedBy<K extends Table[SettingName]["check"]["kind"]> = {
 const takesLanguage = (name: SettingName): name is CheckedBy<"language"> =>
   settingTable[name].check.kind === "language";
 
+const takesLanguages = (name: SettingName): name is CheckedBy<"languages"> =>
+  settingTable[name].check.kind === "languages";
+
 const takesRange = (name: SettingName): name is CheckedBy<"range"> =>
   settingTable[name].check.kind === "range";
 
 /** Why the value `changes` gives setting `name` breaks its check, or null when it keeps it. */
-export const refusalOf = (name: SettingName, changes: Changes): string | null => {
+export const refusalOf = (name: SettingName, changes: ChangesInput): string | null => {
   if (takesLanguage(name)) {
     const value = changes[name];
 
     return value === undefined || value === null || LANGUAGE.test(value)
       ? null
       : `${name} takes a two-letter language code, such as "en", or null`;
+  }
+
+  if (takesLanguages(name)) {
+    const value = changes[name];
+    const { max } = settingTable[name].check;
+
+    return value === undefined ||
+      (value.length <= max &&
+        value.every((code) => LANGUAGE_TAG.test(code)) &&
+        new Set(value).size === value.length)
+      ? null
+      : `${name} takes up to ${max} unique language codes`;
   }
 
   if (!takesRange(name)) return null;

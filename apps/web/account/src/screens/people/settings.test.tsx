@@ -28,6 +28,7 @@ const SETTINGS: Settings = {
     subtitleLanguage: "fr",
     audioLanguage: null,
     subtitleStyle: { size: "large", color: "yellow", backdrop: "box" },
+    recentSubtitleLanguages: [],
     autoplay: true,
     skipIntros: true,
     skipRecaps: false,

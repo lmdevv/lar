@@ -15,6 +15,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -27,11 +28,29 @@ import * as QueryWatch from "./query-watch";
 import type { QueryState } from "./query-watch";
 import type { SaveAnswers } from "./platform/saved-answers";
 import type { SharedStore } from "./shared-store";
+import {
+  ALL_SUBTITLE_LANGUAGES_CODE,
+  friendlySubtitleError,
+  personalizedSubtitleLanguagePills,
+  recordRecentSubtitleLanguage,
+  resolveSubtitleLanguage,
+  subtitleLanguageName,
+} from "./subtitle-languages";
+import type { SubtitleLanguage, SubtitleLanguagePill } from "./subtitle-languages";
 import type { KeyValueStore } from "./token-storage";
 
 export type { QueryState } from "./query-watch";
 
 export type { SaveAnswers, SavedAnswersFile } from "./platform/saved-answers";
+
+export {
+  ALL_SUBTITLE_LANGUAGES_CODE,
+  personalizedSubtitleLanguagePills,
+  resolveSubtitleLanguage,
+  subtitleLanguageName,
+};
+
+export type { SubtitleLanguage, SubtitleLanguagePill };
 
 /** The session's status, read by every `usePlatformStatus` from one subscription. */
 interface StatusStore {
@@ -220,86 +239,206 @@ export const usePlatformStatus = (): AuthStatus => {
   return useSyncExternalStore(status.subscribe, status.read, status.read);
 };
 
+export type SubtitleSearchPending =
+  | { readonly kind: "search" }
+  | { readonly kind: "download"; readonly providerId: number }
+  | { readonly kind: "remove"; readonly id: string };
+
+export type SubtitleSearchRow =
+  | MediaCommandResult<"subtitles.download">
+  | (MediaCommandResult<"subtitles.search">[number] & { readonly id: null });
+
+const EMPTY_RECENT_LANGUAGES: ReadonlyArray<string> = [];
+
+const sameLanguageList = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
+  left.length === right.length && left.every((code, index) => code === right[index]);
+
+export interface SubtitleSearchState {
+  readonly language: string;
+  readonly setLanguage: (language: string) => void;
+  readonly recentLanguages: ReadonlyArray<string>;
+  readonly busy: boolean;
+  readonly pending: SubtitleSearchPending | null;
+  readonly search: (overrideLanguage?: string) => Promise<void>;
+  readonly download: (providerId: number) => Promise<void>;
+  readonly remove: (id: string) => Promise<void>;
+  readonly error: string | null;
+  readonly canEdit: boolean;
+  readonly empty: boolean;
+  readonly searched: boolean;
+  readonly searchedLanguage: string | null;
+  readonly savedRows: ReadonlyArray<MediaCommandResult<"subtitles.download">>;
+  readonly resultRows: ReadonlyArray<MediaCommandResult<"subtitles.search">[number]>;
+  readonly rows: ReadonlyArray<SubtitleSearchRow>;
+}
+
 /** Subtitle controls for one mounted edition. A search only runs on an explicit request. */
 export function useSubtitleSearch(
   media: MediaServer,
   fileId: Id<"mediaFiles">,
   onChange?: (change: SubtitleChange) => void,
-) {
+): SubtitleSearchState {
   const platform = usePlatform();
   const list = usePlatformQuery(platform.movies.files.subtitles, { fileId });
-  const [language, setLanguage] = useState("");
+  const settings = usePlatformQuery(platform.core.settings.get, {});
+  const [language, setLanguageState] = useState(ALL_SUBTITLE_LANGUAGES_CODE);
 
-  const [results, setResults] = useState<{
-    filter: string;
-    matches: MediaCommandResult<"subtitles.search">;
+  const [optimisticRecent, setOptimisticRecent] = useState<{
+    readonly base: ReadonlyArray<string>;
+    readonly value: ReadonlyArray<string>;
+    readonly inFlight: boolean;
   } | null>(null);
 
-  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<{
+    readonly filter: string;
+    readonly matches: MediaCommandResult<"subtitles.search">;
+  } | null>(null);
+
+  const [pending, setPending] = useState<SubtitleSearchPending | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const saved = list.status === "success" ? list.data.tracks : [];
+  const savedRows = list.status === "success" ? list.data.tracks : [];
+  const settingsReady = settings.status === "success";
+
+  const syncedRecent = settingsReady
+    ? settings.data.user.recentSubtitleLanguages
+    : EMPTY_RECENT_LANGUAGES;
+
+  const syncedRecentRef = useRef(syncedRecent);
+  syncedRecentRef.current = syncedRecent;
+  const settingsReadyRef = useRef(settingsReady);
+  settingsReadyRef.current = settingsReady;
+
+  const showOptimistic =
+    optimisticRecent !== null &&
+    !sameLanguageList(syncedRecent, optimisticRecent.value) &&
+    (optimisticRecent.inFlight || sameLanguageList(syncedRecent, optimisticRecent.base));
+
+  const recentLanguages = showOptimistic ? optimisticRecent.value : syncedRecent;
+
+  const recentLanguagesRef = useRef(recentLanguages);
+  recentLanguagesRef.current = recentLanguages;
+  const recentWriteChainRef = useRef<Promise<void>>(Promise.resolve());
+  const inFlightWritesRef = useRef(0);
+
+  const setLanguage = (next: string): void => {
+    setLanguageState(next);
+
+    if (next === ALL_SUBTITLE_LANGUAGES_CODE) setError(null);
+  };
+
   const target = { fileId: MediaFileId.make(fileId) };
 
-  const run = async (operation: () => Promise<void>) => {
-    setBusy(true);
+  const run = async (action: SubtitleSearchPending, operation: () => Promise<void>) => {
+    setPending(action);
     setError(null);
 
     try {
       await operation();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not update subtitles.");
+      setError(friendlySubtitleError(cause));
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
-  const search = () =>
-    run(async () => {
-      const filter = language.trim().toLowerCase();
+  const search = async (overrideLanguage?: string): Promise<void> => {
+    const resolved = resolveSubtitleLanguage(overrideLanguage ?? language);
+
+    if (!resolved.ok) {
+      setError(resolved.message);
+
+      return;
+    }
+
+    const filter = resolved.code;
+
+    if (overrideLanguage !== undefined) setLanguageState(filter);
+
+    await run({ kind: "search" }, async () => {
       setResults(null);
 
       const matches = await media.run(
         "subtitles.search",
-        filter === "" ? target : { ...target, language: filter },
+        filter === ALL_SUBTITLE_LANGUAGES_CODE ? target : { ...target, language: filter },
       );
 
       setResults({ filter, matches });
     });
+  };
 
-  const download = (providerId: number) =>
-    run(async () => {
-      const filter = results?.filter ?? "";
+  const download = (providerId: number): Promise<void> =>
+    run({ kind: "download", providerId }, async () => {
+      const filter = results?.filter ?? ALL_SUBTITLE_LANGUAGES_CODE;
       const params = { ...target, providerId };
 
       const track = await media.run(
         "subtitles.download",
-        filter === "" ? params : { ...params, language: filter },
+        filter === ALL_SUBTITLE_LANGUAGES_CODE ? params : { ...params, language: filter },
       );
+
+      const current = recentLanguagesRef.current;
+      const next = recordRecentSubtitleLanguage(current, track.language);
+
+      if (!sameLanguageList(current, next)) {
+        recentLanguagesRef.current = next;
+
+        if (settingsReadyRef.current) {
+          inFlightWritesRef.current += 1;
+          setOptimisticRecent({ base: syncedRecentRef.current, value: next, inFlight: true });
+          recentWriteChainRef.current = recentWriteChainRef.current
+            .catch(() => undefined)
+            .then(() => platform.core.settings.set({ recentSubtitleLanguages: [...next] }))
+            .then(() => {
+              inFlightWritesRef.current -= 1;
+
+              if (inFlightWritesRef.current === 0) {
+                setOptimisticRecent((cur) =>
+                  cur?.value === next
+                    ? { base: syncedRecentRef.current, value: next, inFlight: false }
+                    : cur,
+                );
+              }
+
+              return undefined;
+            })
+            .catch(() => {
+              inFlightWritesRef.current -= 1;
+              setOptimisticRecent((cur) => (cur?.value === next ? null : cur));
+            });
+        } else {
+          setOptimisticRecent({ base: syncedRecentRef.current, value: next, inFlight: false });
+        }
+      }
 
       onChange?.({ fileId, track });
     });
 
-  const remove = (id: string) =>
-    run(async () => {
+  const remove = (id: string): Promise<void> =>
+    run({ kind: "remove", id }, async () => {
       await media.run("subtitles.remove", { ...target, id });
       onChange?.({ fileId, remove: id });
     });
 
+  const resultRows = (results?.matches ?? []).filter(
+    (match) => !savedRows.some((track) => track.providerId === match.providerId),
+  );
+
   return {
     language,
     setLanguage,
-    busy,
+    recentLanguages,
+    busy: pending !== null,
+    pending,
     search,
     download,
     remove,
     error: list.status === "error" ? "Could not read subtitles." : error,
     canEdit: list.status === "success" && list.data.canEdit,
     empty: results?.matches.length === 0,
-    rows: [
-      ...saved,
-      ...(results?.matches ?? [])
-        .filter((match) => !saved.some((track) => track.providerId === match.providerId))
-        .map((match) => Struct.assign(match, { id: null })),
-    ],
+    searched: results !== null,
+    searchedLanguage: results?.filter ?? null,
+    savedRows,
+    resultRows,
+    rows: [...savedRows, ...resultRows.map((match) => Struct.assign(match, { id: null }))],
   };
 }

@@ -6,7 +6,7 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import { cn } from "@lar-media/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
 import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { Dialog, DialogContent } from "./dialog";
 import { KeyHint } from "./key-hint";
@@ -71,11 +71,9 @@ function keepCheckedInView(list: HTMLElement | null): (() => void) | undefined {
 
 function TrackColumn({
   label,
-  headingAction,
   options,
   value,
   onValueChange,
-  footer,
   stacked = false,
 }: {
   readonly stacked?: boolean;
@@ -83,8 +81,6 @@ function TrackColumn({
   readonly options: ReadonlyArray<TrackOption>;
   readonly value: string;
   readonly onValueChange: (id: string) => void;
-  readonly headingAction?: ReactElement | undefined;
-  readonly footer?: ReactElement | undefined;
 }) {
   const labelId = useId();
 
@@ -112,27 +108,24 @@ function TrackColumn({
   }, [checkedAt]);
 
   return (
-    <div className={cn("flex flex-col gap-0.5 pt-5", stacked ? "shrink-0" : "min-w-50 flex-1")}>
-      <div className="relative flex shrink-0 items-center pb-1.5">
-        <span
-          id={labelId}
-          className="flex-1 px-5 font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
-        >
-          {label}
-        </span>
-        {headingAction === undefined ? null : (
-          <div className="absolute right-2">{headingAction}</div>
-        )}
-      </div>
+    <div
+      className={cn("flex flex-col gap-0.5 pt-5", stacked ? "shrink-0" : "min-h-0 min-w-50 flex-1")}
+    >
+      <span
+        id={labelId}
+        data-slot="track-column-heading"
+        className="shrink-0 px-5 pb-1.5 font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
+      >
+        {label}
+      </span>
       <RadioGroup
         ref={attachList}
         aria-labelledby={labelId}
         value={value}
         onValueChange={(next) => onValueChange(next)}
         className={cn(
-          "relative flex min-h-0 scroll-py-1 flex-col gap-0.5 overflow-y-auto overscroll-y-contain px-5 pt-1",
+          "relative flex min-h-0 scroll-py-1 flex-col gap-0.5 overflow-y-auto overscroll-y-contain px-5 pt-1 pb-5",
           stacked && "overflow-y-visible",
-          footer === undefined ? "pb-5" : "pb-3",
         )}
       >
         {options.map((option) => (
@@ -164,7 +157,6 @@ function TrackColumn({
           </Radio.Root>
         ))}
       </RadioGroup>
-      {footer}
     </div>
   );
 }
@@ -177,10 +169,6 @@ export type TrackChoice = {
   readonly options: ReadonlyArray<TrackOption>;
   readonly value: string;
   readonly onValueChange: (id: string) => void;
-  /** An action beside the heading, such as finding more subtitle tracks. */
-  readonly headingAction?: ReactElement | undefined;
-  /** What sits under the options, outside their scrolling, such as the subtitle delay. */
-  readonly footer?: ReactElement | undefined;
 };
 
 /** The columns of choices, left to right. */
@@ -192,37 +180,52 @@ const PANEL_WIDTHS = ["w-60", "w-60", "w-115", "w-170", "w-225"] as const;
 
 /**
  * The player's chooser: one column per choice (the version when a title has several, audio,
- * subtitles, and quality in the player).
+ * subtitles, and quality in the player), with an optional full-width footer pinned beneath them.
  * Each column is a radio group: arrow keys move the choice, Tab moves between columns. Given a
- * `max-h-*`, each column's options scroll under its heading; given a `max-w-*`, the columns scroll
- * sideways.
+ * `max-h-*`, each column's options scroll under its heading while the footer stays visible; given a
+ * `max-w-*`, the columns scroll sideways.
  */
 export function TrackPanel({
   className,
   choices,
-}: TrackSelection & { readonly className?: string }) {
+  footer,
+}: TrackSelection & {
+  readonly className?: string;
+  /** Full-width controls pinned beneath the track columns, outside their scrolling. */
+  readonly footer?: ReactNode | undefined;
+}) {
+  const hasFooter = footer !== undefined && footer !== null && footer !== false;
+
   return (
     <div
       data-slot="track-panel"
       className={cn(
-        "flex overflow-hidden rounded-control border border-hairline bg-surface-raised",
+        "flex flex-col overflow-hidden rounded-control border border-hairline bg-surface-raised",
         PANEL_WIDTHS[Math.min(choices.length, PANEL_WIDTHS.length - 1)],
         className,
       )}
     >
-      {choices.map((choice, index) => (
-        <Fragment key={choice.id}>
-          {index > 0 ? <div aria-hidden className="w-px shrink-0 bg-hairline" /> : null}
-          <TrackColumn
-            label={choice.label}
-            headingAction={choice.headingAction}
-            options={choice.options}
-            value={choice.value}
-            onValueChange={choice.onValueChange}
-            footer={choice.footer}
-          />
-        </Fragment>
-      ))}
+      <div className="flex min-h-0 flex-1 overflow-x-auto overscroll-x-contain">
+        {choices.map((choice, index) => (
+          <Fragment key={choice.id}>
+            {index > 0 ? <div aria-hidden className="w-px shrink-0 bg-hairline" /> : null}
+            <TrackColumn
+              label={choice.label}
+              options={choice.options}
+              value={choice.value}
+              onValueChange={choice.onValueChange}
+            />
+          </Fragment>
+        ))}
+      </div>
+      {hasFooter ? (
+        <div
+          data-slot="track-panel-footer"
+          className="shrink-0 border-t border-hairline bg-surface/40 px-5 py-3"
+        >
+          {footer}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -239,8 +242,11 @@ export function TrackPopover({
   sheet = false,
   trigger,
   container,
+  open,
+  onOpenChange,
   hint,
   detail,
+  footer,
   onClose,
   label,
   choices,
@@ -249,27 +255,34 @@ export function TrackPopover({
   readonly sheet?: boolean;
   /** A choice's detail view replaces the track columns until the viewer goes back. */
   readonly detail?: ReactElement | null;
+  /** Full-width controls pinned beneath the track columns when `detail` is not active. */
+  readonly footer?: ReactNode | undefined;
   readonly onClose?: () => void;
   /** The popover's accessible name, matching its trigger's, such as `Audio and subtitles`. */
   readonly label: string;
   readonly trigger: ReactElement;
   /** Where the popover renders, such as the player while it is full screen; the body otherwise. */
   readonly container?: HTMLElement | null | undefined;
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
   readonly hint?: KeyHintSpec | undefined;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = open ?? internalOpen;
   const focusReturn = useKeyboardFocusReturn();
   const popoverTrigger = <Popover.Trigger render={trigger} />;
+  const hasFooter = footer !== undefined && footer !== null && footer !== false;
 
-  const changeOpen = (next: boolean) => {
-    setOpen(next);
+  const changeOpen = (next: boolean): void => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
 
     if (!next) onClose?.();
   };
 
   if (sheet) {
     return (
-      <Dialog open={open} onOpenChange={changeOpen}>
+      <Dialog open={isOpen} onOpenChange={changeOpen}>
         <DialogPrimitive.Trigger render={trigger} />
         <DialogContent
           {...keepsShortcutsProps}
@@ -277,20 +290,28 @@ export function TrackPopover({
           title={label}
           className="top-auto bottom-0 max-h-[92dvh] w-full max-w-lg -translate-y-0 rounded-b-none bg-surface-raised pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="min-h-0 divide-y divide-hairline overflow-y-auto overscroll-contain">
+          <div className="min-h-0 flex-1 divide-y divide-hairline overflow-y-auto overscroll-contain">
             {detail ?? choices.map((choice) => <TrackColumn key={choice.id} {...choice} stacked />)}
           </div>
+          {(detail === undefined || detail === null) && hasFooter ? (
+            <div
+              data-slot="track-panel-footer"
+              className="shrink-0 border-t border-hairline px-5 py-4"
+            >
+              {footer}
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     );
   }
 
   return (
-    <Popover.Root open={open} onOpenChange={changeOpen}>
+    <Popover.Root open={isOpen} onOpenChange={changeOpen}>
       {hint === undefined ? (
         popoverTrigger
       ) : (
-        <KeyHint {...hint} container={container} disabled={open}>
+        <KeyHint {...hint} container={container} disabled={isOpen}>
           {popoverTrigger}
         </KeyHint>
       )}
@@ -313,7 +334,8 @@ export function TrackPopover({
             {detail ?? (
               <TrackPanel
                 choices={choices}
-                className="max-h-[min(var(--available-height),var(--spacing-track-panel))] max-w-(--available-width) overflow-x-auto overscroll-x-contain"
+                footer={footer}
+                className="max-h-[min(var(--available-height),var(--spacing-track-panel))] max-w-(--available-width)"
               />
             )}
           </Popover.Popup>

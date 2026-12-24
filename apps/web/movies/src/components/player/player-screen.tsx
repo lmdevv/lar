@@ -36,6 +36,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Effect, Fiber, Stream } from "effect";
 import {
   ArrowLeftIcon,
+  CaptionsIcon,
   CastIcon,
   ChevronLeftIcon,
   SearchIcon,
@@ -60,6 +61,7 @@ import { episodeCode } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { audioTrackLabel, subtitleTrackLabels } from "@/lib/media-facts";
+import { sameRange } from "@/lib/segment-edits";
 import { useLatest } from "@/lib/use-latest";
 import { volumeIsSettable } from "@/playback/browser-support";
 import { PlaybackPhase, StartChoice } from "@/playback/playback-controller";
@@ -105,7 +107,7 @@ import { AutoplayNext, CreditsActions } from "./autoplay-next";
 import { CastMenu, CastingState } from "./cast-menu";
 import { EpisodePicker } from "./episode-picker";
 import { LeaveDialog } from "./leave-dialog";
-import { GlassButton, PhoneControls, PhoneSessionVideoChrome, TrackPill } from "./phone-player";
+import { PhoneControls, PhoneSessionVideoChrome, TrackPill } from "./phone-player";
 import {
   Buffering,
   PlaybackStopped,
@@ -115,7 +117,7 @@ import {
   SubtitleDelayNotice,
   TryingAnotherWay,
 } from "./player-states";
-import { SegmentEditor } from "./segment-editor";
+import { useSegmentEditor } from "./segment-editor";
 import { SegmentSkip } from "./segment-skip";
 import { CustomSleepTimerDialog, SleepTimerMenu, sleepTimerButtonLabel } from "./sleep-timer-menu";
 import { SpeedMenu } from "./speed-menu";
@@ -125,7 +127,11 @@ import { useControlsVisible, useFullscreen, usePlayerLayout } from "./use-player
 import type { PlayerLayout } from "./use-player-frame";
 import { useSeasonEpisodes } from "./use-season-episodes";
 import { SubtitleSearch } from "../subtitle-search";
-import { useSubtitleAppearance, useTrackDetail } from "./subtitle-appearance";
+import {
+  SubtitleUtilityButton,
+  useSubtitleAppearance,
+  useTrackDetail,
+} from "./subtitle-appearance";
 import { useSubtitleDelay } from "./use-subtitle-delay";
 import { useSubtitlePlacement } from "./use-subtitle-placement";
 import type { SleepTimerControl } from "./use-sleep-timer";
@@ -157,22 +163,60 @@ const PLAYER_CONTROL_HOTKEYS: PlayerControlHotkeys = {
   back: HOTKEYS["player.back-10"].defaultHotkey,
   forward: HOTKEYS["player.forward-10"].defaultHotkey,
   mute: HOTKEYS["player.mute"].defaultHotkey,
+  next: HOTKEYS["player.next-episode"].defaultHotkey,
+  room: HOTKEYS["player.watch-together"].defaultHotkey,
   fullscreen: HOTKEYS["player.fullscreen"].defaultHotkey,
 };
 
-const SUBTITLES_HINT: KeyHintSpec = {
-  hotkey: HOTKEYS["player.subtitles"].defaultHotkey,
-  label: "Subtitles",
-  side: "top",
+const playerHint = (
+  action: keyof typeof HOTKEYS,
+  label: string,
+  side: KeyHintSpec["side"],
+): KeyHintSpec => ({
+  hotkey: HOTKEYS[action].defaultHotkey,
+  label,
+  side,
   className: "dark",
-};
+});
 
-const SLEEP_TIMER_HINT: KeyHintSpec = {
-  hotkey: HOTKEYS["player.skip-or-sleep"].defaultHotkey,
-  label: "Sleep timer",
-  side: "bottom",
-  className: "dark",
-};
+const HINTS = {
+  back: playerHint("player.exit", "Back to details", "bottom"),
+  subtitles: playerHint("player.subtitles", "Audio & subtitles", "top"),
+  episodes: playerHint("player.episodes", "Episodes", "top"),
+  chapters: playerHint("player.chapters", "Chapters", "top"),
+  speed: playerHint("player.speed", "Playback speed", "top"),
+  editSegments: playerHint("player.edit-segments", "Edit segments", "bottom"),
+  cast: playerHint("player.cast", "Cast", "bottom"),
+  watchOnTv: playerHint("player.cast", "Watch on TV", "bottom"),
+  sleepTimer: playerHint("player.skip-or-sleep", "Sleep timer", "bottom"),
+  pip: playerHint("player.picture-in-picture", "Picture in picture", "bottom"),
+  streamInfo: playerHint("player.stream-info", "Stream info", "bottom"),
+} as const;
+
+type PlayerPopover = "tracks" | "episodes" | "chapters" | "speed" | "cast";
+
+interface OpenPopoverState {
+  readonly kind: PlayerPopover;
+  readonly layout: PlayerLayout;
+}
+
+interface EditingState {
+  readonly open: boolean;
+  readonly keyboard: boolean;
+}
+
+interface DesktopMenuOptions {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly hint: KeyHintSpec;
+}
+
+const playerShortcut = (action: keyof typeof HOTKEYS, handler: (event: KeyboardEvent) => void) => ({
+  hotkey: HOTKEYS[action],
+  callback: unlessYielding(handler),
+});
+
+const EDITING_CLOSED: EditingState = { open: false, keyboard: false };
 
 const NO_VERSIONS: ReadonlyArray<MediaVersion> = [];
 
@@ -284,13 +328,12 @@ export function PlayerScreen({
 
   const [menu, setMenu] = useState(false);
   const [info, setInfo] = useState(false);
-  const [castOpenIn, setCastOpenIn] = useState<PlayerLayout | null>(null);
-  const [episodesOpenIn, setEpisodesOpenIn] = useState<PlayerLayout | null>(null);
+  const [openPopover, setOpenPopover] = useState<OpenPopoverState | null>(null);
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const [customSleepOpen, setCustomSleepOpen] = useState(false);
-
-  const [editing, setEditing] = useState(false);
+  const [editingState, setEditingState] = useState<EditingState>(EDITING_CLOSED);
+  const editing = editingState.open;
   const [creditsDismissed, setCreditsDismissed] = useState(false);
 
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -405,9 +448,9 @@ export function PlayerScreen({
       : null;
 
   const segments = markers?.segments ?? coreStart?.file.segments ?? NO_SEGMENTS;
-  const canEdit = markers?.canEdit === true && !inSession && isPlaying;
+  const canEdit = layout === "desktop" && markers?.canEdit === true && !inSession && isPlaying;
 
-  if (!canEdit && editing) setEditing(false);
+  if (!canEdit && editing) setEditingState(EDITING_CLOSED);
 
   const artworkKey = episode?.still ?? detail?.artwork.poster ?? null;
   const pip = usePictureInPicture(video);
@@ -831,6 +874,11 @@ export function PlayerScreen({
     return () => tracks.removeEventListener("addtrack", show);
   }, [video, shownSubtitle]);
 
+  // Where menus, popovers, and dialogs render: always inside the player, so they show in full
+  // screen, where nothing outside the player does, and stay put when full screen ends. Popovers
+  // open only from controls, after the layer has mounted.
+  const overlayContainer = overlays ?? undefined;
+
   const subtitleDelay = useSubtitleDelay({
     controller,
     stream,
@@ -839,13 +887,53 @@ export function PlayerScreen({
     casting: casting !== null,
     otherScreen: airplay?.active === true || remotePlayback?.active === true,
     keycaps: layout === "desktop" && tv === null,
+    tooltipContainer: overlayContainer,
   });
 
   const subtitleSearch = useTrackDetail();
 
+  const canFindSubtitles =
+    markers?.canEdit === true &&
+    guest === undefined &&
+    coreStart !== null &&
+    coreStart.file.extraTitle === undefined &&
+    casting === null;
+
+  if (!canFindSubtitles && subtitleSearch.open) subtitleSearch.close();
+
   const appearance = useSubtitleAppearance({
     saved: userSettings?.subtitleStyle ?? DEFAULT_SUBTITLE_STYLE,
     enabled: userSettings !== null && subtitleDelay.timing.adjustable,
+    tooltipContainer: overlayContainer,
+  });
+
+  const closeTrackDetails = (): void => {
+    subtitleSearch.close();
+    appearance.close();
+  };
+
+  const closePlayerPopovers = (): void => {
+    closeTrackDetails();
+    setOpenPopover(null);
+    setSleepOpen(false);
+    setEditingState(EDITING_CLOSED);
+  };
+
+  const setEditingOpen = (open: boolean, byKeyboard = false): void => {
+    if (open) closePlayerPopovers();
+    setEditingState(open ? { open: true, keyboard: byKeyboard } : EDITING_CLOSED);
+  };
+
+  const segmentEditor = useSegmentEditor({
+    file: canEdit ? markers : null,
+    isEpisode: episode !== null,
+    position: progress.position,
+    seekTo,
+    open: editing,
+    openedByKeyboard: editingState.keyboard,
+    onOpenChange: setEditingOpen,
+    container: overlayContainer,
+    hint: HINTS.editSegments,
   });
 
   const askToLeave = useCallback(() => {
@@ -1085,12 +1173,6 @@ export function PlayerScreen({
 
   const canPick = picking !== null && (!inSession || picksForSession);
 
-  if (episodesOpenIn !== null && (!canPick || episodesOpenIn !== layout)) {
-    setEpisodesOpenIn(null);
-  }
-
-  const episodesShown = episodesOpenIn === layout && canPick;
-
   const episodeOptions = useMemo(
     (): ReadonlyArray<TrackOption> =>
       !canPick || seasonEpisodes === null
@@ -1213,174 +1295,6 @@ export function PlayerScreen({
 
   const sleepMenuOpen = sleepOpen && sleepMenuAvailable;
 
-  const toggleSleepMenu = () => {
-    if (sleepMenuAvailable) setSleepOpen((open) => !open);
-  };
-
-  const pipAvailable = isPlaying && pip !== null && casting === null;
-
-  const castTargets = {
-    chromecast: chromecast.available
-      ? {
-          connecting: chromecast.connecting,
-          starting: chromecast.starting,
-          deviceName: casting?.deviceName ?? null,
-          unreachable: started !== null && localOnly(started.mediaBaseUrl),
-          onConnect: chromecast.connect,
-          onDisconnect: chromecast.disconnect,
-        }
-      : null,
-    airplay:
-      airplay === null || (guest === undefined && !airplay.available)
-        ? null
-        : {
-            active: airplay.active,
-            onChoose: airplay.choose,
-            openPlayer:
-              guest !== undefined && nativeVideo?.webkitEnterFullscreen !== undefined
-                ? () => nativeVideo.webkitEnterFullscreen?.()
-                : undefined,
-          },
-    otherDevices:
-      chromecast.available ||
-      airplay !== null ||
-      remotePlayback === null ||
-      !remotePlayback.available
-        ? null
-        : { active: remotePlayback.active, onChoose: remotePlayback.choose },
-  };
-
-  const canCast =
-    guest !== undefined ||
-    castTargets.chromecast !== null ||
-    castTargets.airplay !== null ||
-    castTargets.otherDevices !== null;
-
-  const castMenuOpen = castOpenIn === layout && canCast && isPlaying && tv === null;
-
-  if (castOpenIn !== null && !castMenuOpen) setCastOpenIn(null);
-
-  const hold =
-    tv !== null ||
-    castMenuOpen ||
-    chromecast.connecting ||
-    chromecast.starting ||
-    !isPlaying ||
-    media.paused ||
-    infoShown ||
-    editing ||
-    menu ||
-    episodesShown ||
-    (volumeOpen && volumeSettable) ||
-    sleepMenuOpen ||
-    customSleepOpen ||
-    leaving !== null ||
-    showNext ||
-    showClose ||
-    sessionCard !== null ||
-    together.starting !== undefined ||
-    scrub !== null;
-
-  const controlsVisible = useControlsVisible(frame, hold);
-
-  useSubtitlePlacement({
-    video,
-    controls: skipButton ?? undoButton ?? controlsTop,
-    raised:
-      (skipButton !== null || undoButton !== null || controlsVisible) &&
-      casting === null &&
-      pip?.active !== true &&
-      airplay?.active !== true &&
-      remotePlayback?.active !== true,
-    subtitleSize: appearance.style.size,
-  });
-
-  useShortcuts([
-    {
-      hotkey: HOTKEYS["command-menu.toggle"],
-      callback: (event) => {
-        event.preventDefault();
-
-        if (guest !== undefined) return;
-
-        if (menu) setMenu(false);
-        else if (
-          leaving === null &&
-          !asking &&
-          together.starting === undefined &&
-          !customSleepOpen
-        ) {
-          setMenu(true);
-        }
-      },
-    },
-    { hotkey: HOTKEYS["player.toggle"], callback: unlessYielding(togglePlay) },
-    { hotkey: HOTKEYS["player.toggle-k"], callback: unlessYielding(togglePlay) },
-    { hotkey: HOTKEYS["player.back-10"], callback: unlessYielding(() => skipByKey(-10)) },
-    { hotkey: HOTKEYS["player.forward-10"], callback: unlessYielding(() => skipByKey(10)) },
-    { hotkey: HOTKEYS["player.back-5"], callback: unlessYielding(() => skipByKey(-5)) },
-    { hotkey: HOTKEYS["player.forward-5"], callback: unlessYielding(() => skipByKey(5)) },
-    {
-      hotkey: HOTKEYS["player.volume-up"],
-      callback: unlessYielding(() => {
-        if (volumeSettable) commitVolume(media.volume + VOLUME_STEP);
-        else if (media.muted) setMuted(false);
-      }),
-    },
-    {
-      hotkey: HOTKEYS["player.volume-down"],
-      callback: unlessYielding(() => {
-        if (volumeSettable) commitVolume(media.volume - VOLUME_STEP);
-      }),
-    },
-    { hotkey: HOTKEYS["player.fullscreen"], callback: unlessYielding(toggleFullscreen) },
-    {
-      hotkey: HOTKEYS["player.mute"],
-      callback: unlessYielding(() => setMuted(!(media.muted || silent))),
-    },
-    { hotkey: HOTKEYS["player.subtitles"], callback: unlessYielding(toggleSubtitles) },
-    {
-      hotkey: HOTKEYS["player.subtitles-earlier"],
-      callback: unlessYielding(() => subtitleDelay.stepWithNotice(-1)),
-    },
-    {
-      hotkey: HOTKEYS["player.subtitles-later"],
-      callback: unlessYielding(() => subtitleDelay.stepWithNotice(1)),
-    },
-    {
-      hotkey: HOTKEYS["player.skip-or-sleep"],
-      callback: unlessYielding(() => {
-        if (skipButton !== null) skipButton.click();
-        else toggleSleepMenu();
-      }),
-    },
-    { hotkey: HOTKEYS["player.undo-skip"], callback: unlessYielding(() => undoButton?.click()) },
-    { hotkey: HOTKEYS["player.sleep-timer"], callback: unlessYielding(toggleSleepMenu) },
-    {
-      hotkey: HOTKEYS["player.picture-in-picture"],
-      callback: unlessYielding(() => {
-        if (pipAvailable) pip.toggle();
-      }),
-    },
-    {
-      hotkey: HOTKEYS["player.stream-info"],
-      callback: unlessYielding(() => {
-        if (infoShown) setInfo(false);
-        else if (isPlaying && streamInfoAvailable) setInfo(true);
-      }),
-    },
-    {
-      hotkey: HOTKEYS["player.exit"],
-      callback: unlessYielding((event) => {
-        if (takeEscape(event)) return;
-
-        if (editing) setEditing(false);
-        else if (infoShown) setInfo(false);
-        else askToLeave();
-      }),
-    },
-  ]);
-
   const canStart =
     participates &&
     isPlaying &&
@@ -1388,264 +1302,12 @@ export function PlayerScreen({
     together.mode === "solo" &&
     !together.elsewhere;
 
-  const startSession = together.actions.start;
-  const copySessionLink = together.actions.copyLink;
-  const leaveSession = together.actions.leave;
-
-  const playerTogether = useMemo(
-    (): PlayerTogether => ({
-      start: canStart ? startSession : null,
-      copyLink: inSession ? copySessionLink : null,
-      leave: inSession ? leaveSession : null,
-      hosting: together.hosting,
-    }),
-    [canStart, startSession, inSession, copySessionLink, leaveSession, together.hosting],
-  );
-
-  const commands = useMemo(
-    (): PlayerCommands => ({
-      playing: !media.paused,
-      togglePlay,
-      skip,
-      toggleFullscreen,
-      showStreamInfo: streamInfoAvailable ? () => setInfo(true) : null,
-      subtitles: subtitleOptions,
-      subtitleId,
-      selectSubtitle,
-      subtitleDelay: subtitleDelay.timing.adjustable
-        ? { delayMs: subtitleDelay.delayMs, step: subtitleDelay.stepWithNotice }
-        : null,
-      audio: audioOptions,
-      audioId,
-      selectAudio,
-      quality: qualityMenu,
-      qualityId,
-      selectQuality,
-      speed: canChangeSpeed ? SPEED_OPTIONS : [],
-      speedId: String(playbackRate),
-      selectSpeed,
-      versions: versionOptions,
-      versionId,
-      selectVersion,
-      nextLabel,
-      nextEpisode: nextAction,
-      episodes: episodeOptions,
-      episodeId: episode?.id ?? "",
-      selectEpisode,
-      together: playerTogether,
-    }),
-    [
-      media.paused,
-      togglePlay,
-      skip,
-      toggleFullscreen,
-      subtitleOptions,
-      subtitleId,
-      selectSubtitle,
-      subtitleDelay.timing.adjustable,
-      subtitleDelay.delayMs,
-      subtitleDelay.stepWithNotice,
-      audioOptions,
-      audioId,
-      selectAudio,
-      qualityMenu,
-      qualityId,
-      selectQuality,
-      canChangeSpeed,
-      playbackRate,
-      selectSpeed,
-      versionOptions,
-      versionId,
-      selectVersion,
-      nextAction,
-      nextLabel,
-      episodeOptions,
-      episode?.id,
-      selectEpisode,
-      streamInfoAvailable,
-      playerTogether,
-    ],
-  );
-
-  const backdrop = artworkUrl(detail?.artwork.backdrop ?? null, "backdrop");
-
-  // Where menus, popovers, and dialogs render: always inside the player, so they show in full
-  // screen, where nothing outside the player does, and stay put when full screen ends. Popovers
-  // open only from controls, after the layer has mounted.
-  const overlayContainer = overlays ?? undefined;
-
-  const tracks = (trigger: React.ReactElement, hint?: KeyHintSpec) => (
-    <TrackPopover
-      trigger={trigger}
-      container={overlayContainer}
-      hint={hint}
-      sheet={guest !== undefined && (layout !== "desktop" || tv !== null)}
-      label={TRACKS_LABEL}
-      detail={
-        subtitleSearch.open && coreStart !== null ? (
-          <div className="flex max-h-(--available-height) w-96 max-w-(--available-width) flex-col gap-3 overflow-y-auto rounded-control border border-hairline bg-surface-raised p-4 text-text">
-            <button
-              type="button"
-              aria-label="Back to tracks"
-              className="flex cursor-pointer items-center gap-2 text-body/label font-semibold"
-              {...subtitleSearch.navigation}
-            >
-              <ChevronLeftIcon className="size-4" aria-hidden /> OpenSubtitles
-            </button>
-            <SubtitleSearch
-              key={coreStart.file.id}
-              fileId={coreStart.file.id}
-              onChange={(change) => {
-                controller?.updateSubtitle(change);
-
-                if ("track" in change) subtitleSearch.close();
-              }}
-            />
-          </div>
-        ) : (
-          appearance.panel
-        )
-      }
-      onClose={() => {
-        subtitleSearch.close();
-        appearance.close();
-      }}
-      choices={[
-        ...(versionOptions.length === 0
-          ? []
-          : [
-              {
-                id: "version",
-                label: "Version",
-                options: versionOptions,
-                value: versionId,
-                onValueChange: selectVersion,
-              },
-            ]),
-        {
-          id: "audio",
-          label: "Audio",
-          options: audioOptions,
-          value: audioId,
-          onValueChange: selectAudio,
-        },
-        {
-          id: "subtitles",
-          label: "Subtitles",
-          options: subtitleOptions,
-          value: subtitleId,
-          onValueChange: selectSubtitle,
-          headingAction:
-            guest === undefined &&
-            coreStart !== null &&
-            coreStart.file.extraTitle === undefined &&
-            casting === null ? (
-              <button
-                type="button"
-                aria-label="Find subtitles"
-                {...subtitleSearch.navigation}
-                className="flex min-h-10 cursor-pointer items-center gap-1 px-3 text-label/label text-text-muted hover:text-text"
-              >
-                <SearchIcon className="size-4" aria-hidden /> Find
-              </button>
-            ) : undefined,
-          footer: (
-            <>
-              {appearance.trigger}
-              {subtitleDelay.control}
-            </>
-          ),
-        },
-        {
-          id: "quality",
-          label: "Quality",
-          options: qualityMenu,
-          value: qualityId,
-          onValueChange: selectQuality,
-        },
-      ]}
-    />
-  );
-
-  const chapterMenu = (trigger: React.ReactElement) => (
-    <ChapterPopover
-      trigger={trigger}
-      container={overlayContainer}
-      chapters={scrubbing.chapters}
-      currentId={currentChapter?.id ?? null}
-      onSelect={(chapter) => seekTo(chapter.startSeconds)}
-    />
-  );
-
-  const episodePicker = (trigger: React.ReactElement) =>
-    picking === null || !canPick ? null : (
-      <EpisodePicker
-        trigger={trigger}
-        container={overlayContainer}
-        open={episodesShown}
-        onOpenChange={(open) => setEpisodesOpenIn(open ? layout : null)}
-        titleId={titleId}
-        seasons={picking.seasons}
-        current={picking.current}
-        currentSeason={picking.currentSeason}
-        onPlay={playEpisode}
-      />
-    );
-
-  const castMenu = (trigger: React.ReactElement) => (
-    <CastMenu
-      trigger={trigger}
-      open={castMenuOpen}
-      onOpenChange={(open) => {
-        setCastOpenIn(open ? layout : null);
-
-        if (open) guest?.requestTv();
-      }}
-      container={overlayContainer}
-      {...castTargets}
-    />
-  );
-
-  const sleepTimeLeft = sleepTimer.leftMs === null ? null : formatSleepTimeLeft(sleepTimer.leftMs);
-
-  const sleepMenu = (
-    trigger: React.ReactElement,
-    options?: {
-      readonly open: boolean;
-      readonly onOpenChange: (open: boolean) => void;
-      readonly hint: KeyHintSpec;
-    },
-  ) => (
-    <SleepTimerMenu
-      trigger={trigger}
-      container={overlayContainer}
-      open={options?.open}
-      onOpenChange={options?.onOpenChange}
-      hint={options?.hint}
-      timeLeft={sleepTimeLeft}
-      itemKey={episodeId === undefined ? null : sleepKey}
-      onChoose={sleepTimer.set}
-      onCustom={() => setCustomSleepOpen(true)}
-      onCancel={sleepTimerRuns(sleepTimer.timer) ? cancelSleepTimer : null}
-    />
-  );
-
-  const speedMenu = (trigger: React.ReactElement) => (
-    <SpeedMenu
-      trigger={trigger}
-      container={overlayContainer}
-      rate={playbackRate}
-      onSelect={(speed) => controller?.setPlaybackRate(speed)}
-    />
-  );
-
-  const scrubProps = {
-    describe: scrubbing.describe,
-    chapters: scrubbing.chapterStarts,
-    segments: segments.filter(visibleSegment),
-    preview: keyPreview,
-    onPreviewStart: scrubbing.preload,
-  };
+  const onRoom =
+    session !== null
+      ? () => setPanel((open) => !open)
+      : canStart
+        ? together.actions.start
+        : undefined;
 
   const center = (() => {
     const stopped = PlaybackPhase.$is("Stopped")(phase) ? phase.stop : null;
@@ -1777,8 +1439,497 @@ export function PlayerScreen({
 
   const showChrome =
     isPlaying && (center === null || editing) && !showNext && !showClose && sessionCard === null;
-  // Undo remains available while the skipped-to frame buffers.
 
+  const pipAvailable = isPlaying && pip !== null && casting === null;
+
+  const castTargets = {
+    chromecast: chromecast.available
+      ? {
+          connecting: chromecast.connecting,
+          starting: chromecast.starting,
+          deviceName: casting?.deviceName ?? null,
+          unreachable: started !== null && localOnly(started.mediaBaseUrl),
+          onConnect: chromecast.connect,
+          onDisconnect: chromecast.disconnect,
+        }
+      : null,
+    airplay:
+      airplay === null || (guest === undefined && !airplay.available)
+        ? null
+        : {
+            active: airplay.active,
+            onChoose: airplay.choose,
+            openPlayer:
+              guest !== undefined && nativeVideo?.webkitEnterFullscreen !== undefined
+                ? () => nativeVideo.webkitEnterFullscreen?.()
+                : undefined,
+          },
+    otherDevices:
+      chromecast.available ||
+      airplay !== null ||
+      remotePlayback === null ||
+      !remotePlayback.available
+        ? null
+        : { active: remotePlayback.active, onChoose: remotePlayback.choose },
+  };
+
+  const canCast =
+    guest !== undefined ||
+    castTargets.chromecast !== null ||
+    castTargets.airplay !== null ||
+    castTargets.otherDevices !== null;
+
+  const popoverAvailable: Record<PlayerPopover, boolean> = {
+    tracks: desktop && showChrome,
+    episodes: showChrome && canPick,
+    chapters: desktop && showChrome && scrubbing.chapters.length > 0,
+    speed: desktop && showChrome && canChangeSpeed,
+    cast: canCast && isPlaying && tv === null,
+  };
+
+  if (
+    openPopover !== null &&
+    (openPopover.layout !== layout || !popoverAvailable[openPopover.kind])
+  ) {
+    if (openPopover.kind === "tracks") closeTrackDetails();
+    setOpenPopover(null);
+  }
+
+  const isPopoverOpen = (kind: PlayerPopover): boolean =>
+    openPopover?.kind === kind && openPopover.layout === layout && popoverAvailable[kind];
+
+  const tracksOpen = isPopoverOpen("tracks");
+  const episodesShown = isPopoverOpen("episodes");
+  const castMenuOpen = isPopoverOpen("cast");
+
+  const setPopoverOpen = (kind: PlayerPopover, open: boolean): void => {
+    if (open) {
+      if (openPopover?.kind === "tracks" && kind !== "tracks") closeTrackDetails();
+      setSleepOpen(false);
+      setEditingState(EDITING_CLOSED);
+      setOpenPopover({ kind, layout });
+
+      return;
+    }
+
+    if (kind === "tracks") closeTrackDetails();
+    setOpenPopover((current) => (current?.kind === kind ? null : current));
+  };
+
+  const togglePopover = (kind: PlayerPopover): void => {
+    if (isPopoverOpen(kind)) setPopoverOpen(kind, false);
+    else if (popoverAvailable[kind]) setPopoverOpen(kind, true);
+  };
+
+  const setSleepMenuOpen = (open: boolean): void => {
+    if (open) closePlayerPopovers();
+    setSleepOpen(open);
+  };
+
+  const toggleSleepMenu = () => {
+    if (sleepMenuOpen) setSleepOpen(false);
+    else if (sleepMenuAvailable) setSleepMenuOpen(true);
+  };
+
+  const anyPopoverOpen =
+    openPopover !== null && openPopover.layout === layout && popoverAvailable[openPopover.kind];
+
+  const hold =
+    tv !== null ||
+    anyPopoverOpen ||
+    chromecast.connecting ||
+    chromecast.starting ||
+    !isPlaying ||
+    media.paused ||
+    infoShown ||
+    editing ||
+    menu ||
+    (volumeOpen && volumeSettable) ||
+    sleepMenuOpen ||
+    customSleepOpen ||
+    leaving !== null ||
+    showNext ||
+    showClose ||
+    sessionCard !== null ||
+    together.starting !== undefined ||
+    scrub !== null;
+
+  const controlsVisible = useControlsVisible(frame, hold);
+
+  useSubtitlePlacement({
+    video,
+    controls: skipButton ?? undoButton ?? controlsTop,
+    raised:
+      (skipButton !== null || undoButton !== null || controlsVisible) &&
+      casting === null &&
+      pip?.active !== true &&
+      airplay?.active !== true &&
+      remotePlayback?.active !== true,
+    subtitleSize: appearance.style.size,
+  });
+
+  useShortcuts([
+    {
+      hotkey: HOTKEYS["command-menu.toggle"],
+      callback: (event) => {
+        event.preventDefault();
+
+        if (guest !== undefined) return;
+
+        if (menu) setMenu(false);
+        else if (
+          leaving === null &&
+          !asking &&
+          together.starting === undefined &&
+          !customSleepOpen
+        ) {
+          setMenu(true);
+        }
+      },
+    },
+    playerShortcut("player.toggle", togglePlay),
+    playerShortcut("player.toggle-k", togglePlay),
+    playerShortcut("player.back-10", () => skipByKey(-10)),
+    playerShortcut("player.forward-10", () => skipByKey(10)),
+    playerShortcut("player.back-5", () => skipByKey(-5)),
+    playerShortcut("player.forward-5", () => skipByKey(5)),
+    playerShortcut("player.volume-up", () => {
+      if (volumeSettable) commitVolume(media.volume + VOLUME_STEP);
+      else if (media.muted) setMuted(false);
+    }),
+    playerShortcut("player.volume-down", () => {
+      if (volumeSettable) commitVolume(media.volume - VOLUME_STEP);
+    }),
+    playerShortcut("player.fullscreen", toggleFullscreen),
+    playerShortcut("player.mute", () => setMuted(!(media.muted || silent))),
+    playerShortcut("player.subtitles", () => {
+      if (tracksOpen) setPopoverOpen("tracks", false);
+      else if (popoverAvailable.tracks) setPopoverOpen("tracks", true);
+      else toggleSubtitles();
+    }),
+    playerShortcut("player.subtitles-toggle", toggleSubtitles),
+    playerShortcut("player.subtitles-earlier", () => subtitleDelay.stepWithNotice(-1)),
+    playerShortcut("player.subtitles-later", () => subtitleDelay.stepWithNotice(1)),
+    playerShortcut("player.next-episode", () => {
+      if (isPlaying) nextAction?.();
+    }),
+    playerShortcut("player.episodes", () => togglePopover("episodes")),
+    playerShortcut("player.chapters", () => togglePopover("chapters")),
+    playerShortcut("player.speed", () => togglePopover("speed")),
+    playerShortcut("player.watch-together", () => onRoom?.()),
+    playerShortcut("player.edit-segments", () => {
+      if (editing) setEditingOpen(false);
+      else if (canEdit) setEditingOpen(true, true);
+    }),
+    playerShortcut("player.cast", () => {
+      if (castMenuOpen) setPopoverOpen("cast", false);
+      else if (popoverAvailable.cast) {
+        setPopoverOpen("cast", true);
+        guest?.requestTv();
+      }
+    }),
+    playerShortcut("player.skip-or-sleep", () => {
+      if (skipButton !== null) skipButton.click();
+      else toggleSleepMenu();
+    }),
+    playerShortcut("player.undo-skip", () => undoButton?.click()),
+    playerShortcut("player.sleep-timer", toggleSleepMenu),
+    playerShortcut("player.picture-in-picture", () => {
+      if (pipAvailable) pip.toggle();
+    }),
+    playerShortcut("player.stream-info", () => {
+      if (infoShown) setInfo(false);
+      else if (isPlaying && streamInfoAvailable) setInfo(true);
+    }),
+    playerShortcut("player.exit", (event) => {
+      if (takeEscape(event)) return;
+
+      if (editing) setEditingOpen(false);
+      else if (infoShown) setInfo(false);
+      else askToLeave();
+    }),
+  ]);
+
+  const startSession = together.actions.start;
+  const copySessionLink = together.actions.copyLink;
+  const leaveSession = together.actions.leave;
+
+  const playerTogether = useMemo(
+    (): PlayerTogether => ({
+      start: canStart ? startSession : null,
+      copyLink: inSession ? copySessionLink : null,
+      leave: inSession ? leaveSession : null,
+      hosting: together.hosting,
+    }),
+    [canStart, startSession, inSession, copySessionLink, leaveSession, together.hosting],
+  );
+
+  const commands = useMemo(
+    (): PlayerCommands => ({
+      playing: !media.paused,
+      togglePlay,
+      skip,
+      toggleFullscreen,
+      showStreamInfo: streamInfoAvailable ? () => setInfo(true) : null,
+      subtitles: subtitleOptions,
+      subtitleId,
+      selectSubtitle,
+      subtitleDelay: subtitleDelay.timing.adjustable
+        ? { delayMs: subtitleDelay.delayMs, step: subtitleDelay.stepWithNotice }
+        : null,
+      audio: audioOptions,
+      audioId,
+      selectAudio,
+      quality: qualityMenu,
+      qualityId,
+      selectQuality,
+      speed: canChangeSpeed ? SPEED_OPTIONS : [],
+      speedId: String(playbackRate),
+      selectSpeed,
+      versions: versionOptions,
+      versionId,
+      selectVersion,
+      nextLabel,
+      nextEpisode: nextAction,
+      episodes: episodeOptions,
+      episodeId: episode?.id ?? "",
+      selectEpisode,
+      together: playerTogether,
+    }),
+    [
+      media.paused,
+      togglePlay,
+      skip,
+      toggleFullscreen,
+      subtitleOptions,
+      subtitleId,
+      selectSubtitle,
+      subtitleDelay.timing.adjustable,
+      subtitleDelay.delayMs,
+      subtitleDelay.stepWithNotice,
+      audioOptions,
+      audioId,
+      selectAudio,
+      qualityMenu,
+      qualityId,
+      selectQuality,
+      canChangeSpeed,
+      playbackRate,
+      selectSpeed,
+      versionOptions,
+      versionId,
+      selectVersion,
+      nextAction,
+      nextLabel,
+      episodeOptions,
+      episode?.id,
+      selectEpisode,
+      streamInfoAvailable,
+      playerTogether,
+    ],
+  );
+
+  const backdrop = artworkUrl(detail?.artwork.backdrop ?? null, "backdrop");
+
+  const popoverOptions = (kind: PlayerPopover, hint: KeyHintSpec): DesktopMenuOptions => ({
+    open: isPopoverOpen(kind),
+    onOpenChange: (open) => setPopoverOpen(kind, open),
+    hint,
+  });
+
+  const tracks = (trigger: React.ReactElement, options?: DesktopMenuOptions) => (
+    <TrackPopover
+      trigger={trigger}
+      container={overlayContainer}
+      open={options?.open}
+      onOpenChange={options?.onOpenChange}
+      hint={options?.hint}
+      sheet={guest !== undefined && (layout !== "desktop" || tv !== null)}
+      label={TRACKS_LABEL}
+      detail={
+        canFindSubtitles && subtitleSearch.open ? (
+          <div className="flex max-h-[min(var(--available-height),var(--spacing-track-panel))] w-105 max-w-(--available-width) flex-col gap-3 overflow-hidden rounded-control border border-hairline bg-surface-raised p-4 text-text">
+            <button
+              type="button"
+              aria-label="Back to tracks"
+              className="flex w-fit shrink-0 cursor-pointer items-center gap-1.5 text-body/label font-semibold text-text hover:text-text-muted"
+              {...subtitleSearch.navigation}
+            >
+              <ChevronLeftIcon className="size-4" aria-hidden /> Find subtitles
+            </button>
+            <SubtitleSearch
+              key={coreStart.file.id}
+              fileId={coreStart.file.id}
+              compact
+              onChange={(change) => {
+                controller?.updateSubtitle(change);
+
+                if ("track" in change) subtitleSearch.close();
+              }}
+            />
+          </div>
+        ) : (
+          appearance.panel
+        )
+      }
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
+              <CaptionsIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
+              Subtitles
+            </span>
+            <span aria-hidden className="h-3.5 w-px shrink-0 bg-hairline" />
+            {subtitleDelay.control}
+          </div>
+          {appearance.trigger !== null || canFindSubtitles ? (
+            <div className="flex items-center gap-1">
+              {appearance.trigger}
+              {canFindSubtitles ? (
+                <SubtitleUtilityButton
+                  label="Find subtitles"
+                  tooltip="Find subtitles"
+                  tooltipContainer={overlayContainer}
+                  tooltipDisabled={subtitleSearch.open}
+                  buttonRef={subtitleSearch.navigation.ref}
+                  onClick={subtitleSearch.navigation.onClick}
+                >
+                  <SearchIcon strokeWidth={1.75} aria-hidden />
+                </SubtitleUtilityButton>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      }
+      onClose={closeTrackDetails}
+      choices={[
+        ...(versionOptions.length === 0
+          ? []
+          : [
+              {
+                id: "version",
+                label: "Version",
+                options: versionOptions,
+                value: versionId,
+                onValueChange: selectVersion,
+              },
+            ]),
+        {
+          id: "audio",
+          label: "Audio",
+          options: audioOptions,
+          value: audioId,
+          onValueChange: selectAudio,
+        },
+        {
+          id: "subtitles",
+          label: "Subtitles",
+          options: subtitleOptions,
+          value: subtitleId,
+          onValueChange: selectSubtitle,
+        },
+        {
+          id: "quality",
+          label: "Quality",
+          options: qualityMenu,
+          value: qualityId,
+          onValueChange: selectQuality,
+        },
+      ]}
+    />
+  );
+
+  const chapterMenu = (trigger: React.ReactElement, options?: DesktopMenuOptions) => (
+    <ChapterPopover
+      trigger={trigger}
+      container={overlayContainer}
+      open={options?.open}
+      onOpenChange={options?.onOpenChange}
+      hint={options?.hint}
+      chapters={scrubbing.chapters}
+      currentId={currentChapter?.id ?? null}
+      onSelect={(chapter) => seekTo(chapter.startSeconds)}
+    />
+  );
+
+  const episodePicker = (trigger: React.ReactElement, hint?: KeyHintSpec) =>
+    picking === null || !canPick ? null : (
+      <EpisodePicker
+        trigger={trigger}
+        container={overlayContainer}
+        hint={hint}
+        open={episodesShown}
+        onOpenChange={(open) => setPopoverOpen("episodes", open)}
+        titleId={titleId}
+        seasons={picking.seasons}
+        current={picking.current}
+        currentSeason={picking.currentSeason}
+        onPlay={playEpisode}
+      />
+    );
+
+  const castMenu = (trigger: React.ReactElement, hint?: KeyHintSpec) => (
+    <CastMenu
+      trigger={trigger}
+      open={castMenuOpen}
+      onOpenChange={(open) => {
+        setPopoverOpen("cast", open);
+
+        if (open) guest?.requestTv();
+      }}
+      container={overlayContainer}
+      hint={hint}
+      {...castTargets}
+    />
+  );
+
+  const sleepTimeLeft = sleepTimer.leftMs === null ? null : formatSleepTimeLeft(sleepTimer.leftMs);
+
+  const sleepMenu = (trigger: React.ReactElement, options?: DesktopMenuOptions) => (
+    <SleepTimerMenu
+      trigger={trigger}
+      container={overlayContainer}
+      open={options?.open}
+      onOpenChange={options?.onOpenChange}
+      hint={options?.hint}
+      timeLeft={sleepTimeLeft}
+      itemKey={episodeId === undefined ? null : sleepKey}
+      onChoose={sleepTimer.set}
+      onCustom={() => setCustomSleepOpen(true)}
+      onCancel={sleepTimerRuns(sleepTimer.timer) ? cancelSleepTimer : null}
+    />
+  );
+
+  const speedMenu = (trigger: React.ReactElement, options?: DesktopMenuOptions) => (
+    <SpeedMenu
+      trigger={trigger}
+      container={overlayContainer}
+      open={options?.open}
+      onOpenChange={options?.onOpenChange}
+      hint={options?.hint}
+      rate={playbackRate}
+      onSelect={(speed) => controller?.setPlaybackRate(speed)}
+    />
+  );
+
+  const scrubSegments = segments
+    .filter(
+      (segment) =>
+        visibleSegment(segment) &&
+        (segmentEditor.activeSegment === null || !sameRange(segment, segmentEditor.activeSegment)),
+    )
+    .map(({ startMs, endMs, kind }) => ({ startMs, endMs, kind }));
+
+  const scrubProps = {
+    describe: scrubbing.describe,
+    chapters: scrubbing.chapterStarts,
+    segments: scrubSegments,
+    trim: segmentEditor.trim,
+    preview: keyPreview,
+    onPreviewStart: scrubbing.preload,
+  };
+
+  // Undo remains available while the skipped-to frame buffers.
   const bufferingSolo =
     stalled && !inSession && together.stopped === null && !showNext && !showClose;
 
@@ -1789,13 +1940,6 @@ export function PlayerScreen({
     session !== null && !together.mayControl
       ? `Only ${together.hostName} can pause or seek`
       : undefined;
-
-  const onRoom =
-    session !== null
-      ? () => setPanel((open) => !open)
-      : canStart
-        ? together.actions.start
-        : undefined;
 
   const videoElement = (
     <video
@@ -1827,20 +1971,6 @@ export function PlayerScreen({
     </video>
   );
 
-  const segmentEditor = canEdit ? (
-    <SegmentEditor
-      key={markers.fileId}
-      triggerButton={layout === "desktop" ? PlayerButton : GlassButton}
-      file={markers}
-      isEpisode={episode !== null}
-      position={progress.position}
-      seekTo={seekTo}
-      container={overlayContainer}
-      open={editing}
-      onOpenChange={setEditing}
-    />
-  ) : null;
-
   const desktopControls = (
     <KeyHintProvider>
       <header
@@ -1852,13 +1982,7 @@ export function PlayerScreen({
         )}
       >
         <div className="flex items-center gap-5">
-          <KeyHint
-            hotkey={HOTKEYS["player.exit"].defaultHotkey}
-            label="Back to details"
-            side="bottom"
-            container={overlayContainer}
-            className="dark"
-          >
+          <KeyHint {...HINTS.back} container={overlayContainer}>
             <PlayerButton
               aria-label="Back to details"
               onClick={backToDetails}
@@ -1872,7 +1996,8 @@ export function PlayerScreen({
           )}
         </div>
         <div className="flex items-center gap-6">
-          {segmentEditor}
+          {segmentEditor.desktopStatus}
+          {segmentEditor.trigger}
           {showSleepTimer
             ? sleepMenu(
                 <PlayerButton
@@ -1888,25 +2013,19 @@ export function PlayerScreen({
                 </PlayerButton>,
                 {
                   open: sleepMenuOpen,
-                  onOpenChange: setSleepOpen,
+                  onOpenChange: setSleepMenuOpen,
                   hint:
                     skipButton === null
-                      ? SLEEP_TIMER_HINT
+                      ? HINTS.sleepTimer
                       : {
-                          ...SLEEP_TIMER_HINT,
+                          ...HINTS.sleepTimer,
                           hotkey: HOTKEYS["player.sleep-timer"].defaultHotkey,
                         },
                 },
               )
             : null}
           {isPlaying && pip !== null && casting === null ? (
-            <KeyHint
-              hotkey={HOTKEYS["player.picture-in-picture"].defaultHotkey}
-              label="Picture in picture"
-              side="bottom"
-              container={overlayContainer}
-              className="dark"
-            >
+            <KeyHint {...HINTS.pip} container={overlayContainer}>
               <PlayerButton
                 aria-label="Picture in picture"
                 aria-pressed={pip.active}
@@ -1926,17 +2045,11 @@ export function PlayerScreen({
                   <CastIcon strokeWidth={1.75} aria-hidden />
                   {guest === undefined ? null : "Watch on TV"}
                 </PlayerButton>,
+                guest === undefined ? HINTS.cast : HINTS.watchOnTv,
               )
             : null}
           {isPlaying && playing !== null && started !== null ? (
-            <KeyHint
-              hotkey={HOTKEYS["player.stream-info"].defaultHotkey}
-              label="Stream info"
-              side="bottom"
-              container={overlayContainer}
-              disabled={infoShown}
-              className="dark"
-            >
+            <KeyHint {...HINTS.streamInfo} container={overlayContainer} disabled={infoShown}>
               <PlayerButton
                 aria-label="Stream info"
                 aria-pressed={infoShown}
@@ -1959,72 +2072,78 @@ export function PlayerScreen({
         />
       ) : null}
       {showChrome ? (
-        <PlayerControls
-          className={cn(
-            "absolute inset-x-0 bottom-0 transition-opacity duration-300",
-            !controlsVisible && "pointer-events-none opacity-0",
-          )}
-          title={heading}
-          playing={!media.paused}
-          position={position}
-          duration={duration}
-          muted={media.muted}
-          volume={volumeSettable ? media.volume : null}
-          hotkeys={PLAYER_CONTROL_HOTKEYS}
-          tooltipContainer={overlayContainer}
-          tracks={tracks(
-            <PlayerButton aria-label={TRACKS_LABEL}>
-              <TracksGlyph />
-            </PlayerButton>,
-            SUBTITLES_HINT,
-          )}
-          speed={
-            canChangeSpeed
-              ? speedMenu(
-                  <PlayerButton
-                    aria-label={speedButtonLabel(playbackRate)}
-                    active={playbackRate !== NORMAL_SPEED}
-                  >
-                    <GaugeIcon strokeWidth={1.75} aria-hidden />
-                    {playbackRate === NORMAL_SPEED ? null : (
-                      <span className="relative font-sans text-label/label font-semibold tabular-nums">
-                        {formatSpeed(playbackRate)}
-                      </span>
-                    )}
-                  </PlayerButton>,
-                )
-              : undefined
-          }
-          episodes={episodePicker(
-            <PlayerButton aria-label="Episodes">
-              <EpisodesGlyph />
-            </PlayerButton>,
-          )}
-          chapterList={
-            scrubbing.chapters.length === 0
-              ? undefined
-              : chapterMenu(
-                  <PlayerButton aria-label="Chapters">
-                    <ListVideoIcon strokeWidth={1.75} aria-hidden />
-                  </PlayerButton>,
-                )
-          }
-          scrub={scrubProps}
-          locked={locked}
-          roomActive={sidePanel}
-          onRoom={onRoom}
-          onPlayPause={togglePlay}
-          onSeek={(seconds) => setScrub(seconds)}
-          onSeekCommit={seekTo}
-          onMuteChange={setMuted}
-          onVolumeChange={followVolume}
-          onVolumeCommit={commitVolume}
-          onVolumeOpenChange={setVolumeOpen}
-          nextLabel={nextLabel}
-          onNext={nextAction ?? undefined}
-          onFullscreen={toggleFullscreen}
-          topRowRef={setControlsTop}
-        />
+        <>
+          <PlayerControls
+            className={cn(
+              "absolute inset-x-0 bottom-0 transition-opacity duration-300",
+              !controlsVisible && "pointer-events-none opacity-0",
+            )}
+            title={heading}
+            playing={!media.paused}
+            position={position}
+            duration={duration}
+            muted={media.muted}
+            volume={volumeSettable ? media.volume : null}
+            hotkeys={PLAYER_CONTROL_HOTKEYS}
+            tooltipContainer={overlayContainer}
+            tracks={tracks(
+              <PlayerButton aria-label={TRACKS_LABEL}>
+                <TracksGlyph />
+              </PlayerButton>,
+              popoverOptions("tracks", HINTS.subtitles),
+            )}
+            speed={
+              canChangeSpeed
+                ? speedMenu(
+                    <PlayerButton
+                      aria-label={speedButtonLabel(playbackRate)}
+                      active={playbackRate !== NORMAL_SPEED}
+                    >
+                      <GaugeIcon strokeWidth={1.75} aria-hidden />
+                      {playbackRate === NORMAL_SPEED ? null : (
+                        <span className="relative font-sans text-label/label font-semibold tabular-nums">
+                          {formatSpeed(playbackRate)}
+                        </span>
+                      )}
+                    </PlayerButton>,
+                    popoverOptions("speed", HINTS.speed),
+                  )
+                : undefined
+            }
+            episodes={episodePicker(
+              <PlayerButton aria-label="Episodes">
+                <EpisodesGlyph />
+              </PlayerButton>,
+              HINTS.episodes,
+            )}
+            chapterList={
+              scrubbing.chapters.length === 0
+                ? undefined
+                : chapterMenu(
+                    <PlayerButton aria-label="Chapters">
+                      <ListVideoIcon strokeWidth={1.75} aria-hidden />
+                    </PlayerButton>,
+                    popoverOptions("chapters", HINTS.chapters),
+                  )
+            }
+            scrub={scrubProps}
+            locked={locked}
+            roomActive={sidePanel}
+            onRoom={onRoom}
+            onPlayPause={togglePlay}
+            onSeek={(seconds) => setScrub(seconds)}
+            onSeekCommit={seekTo}
+            onMuteChange={setMuted}
+            onVolumeChange={followVolume}
+            onVolumeCommit={commitVolume}
+            onVolumeOpenChange={setVolumeOpen}
+            nextLabel={nextLabel}
+            onNext={nextAction ?? undefined}
+            onFullscreen={toggleFullscreen}
+            topRowRef={setControlsTop}
+          />
+          {segmentEditor.desktopBar}
+        </>
       ) : null}
     </KeyHintProvider>
   );
@@ -2114,7 +2233,6 @@ export function PlayerScreen({
         locked={locked}
         onRoom={session === null ? onRoom : undefined}
         castMenu={canCast ? castMenu : undefined}
-        segmentEditor={segmentEditor}
         sleepTimer={showSleepTimer ? { menu: sleepMenu, timeLeft: sleepTimeLeft } : undefined}
         bottomBarRef={setControlsTop}
       />

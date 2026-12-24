@@ -403,7 +403,9 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
 
     await Promise.all(
       ["Version", "Audio", "Subtitles", "Quality"].map(async (heading) =>
-        expect(menu.getByText(heading, { exact: true })).toBeInViewport({ ratio: 1 }),
+        expect(
+          menu.locator('[data-slot="track-column-heading"]', { hasText: heading }),
+        ).toBeInViewport({ ratio: 1 }),
       ),
     );
 
@@ -414,10 +416,12 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
     await expect(subtitles.last()).toBeFocused();
     await expect(subtitles.last()).toBeChecked();
     await expect(subtitles.last()).toBeInViewport({ ratio: 1 });
-    await expect(menu.getByText("Subtitles", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(
+      menu.locator('[data-slot="track-column-heading"]', { hasText: "Subtitles" }),
+    ).toBeInViewport({ ratio: 1 });
     await capture(page, "07-02d-many-subtitles");
 
-    await page.keyboard.press("c");
+    await page.keyboard.press("Shift+C");
     await expect(subtitles.first()).toBeChecked();
     await expect(subtitles.first()).toBeInViewport({ ratio: 1 });
 
@@ -458,7 +462,7 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
       .toBeGreaterThanOrEqual(0);
     await expectAboveTrigger(handset, phoneMenu, pill);
     await phoneMenu.getByRole("button", { name: "Find subtitles" }).tap();
-    await expect(phoneMenu.getByRole("button", { name: "Search", exact: true })).toBeVisible();
+    await expect(phoneMenu.getByRole("textbox", { name: "Language", exact: true })).toBeVisible();
     await capture(handset, "subtitle-player-phone");
     await phoneMenu.getByRole("button", { name: "Back to tracks" }).tap();
     await expect(phoneMenu.getByRole("radiogroup", { name: "Subtitles" })).toBeVisible();
@@ -509,7 +513,7 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
   await version.click();
   await page.getByRole("menuitemradio", { name: /^Remastered/u }).click();
   await page.getByRole("button", { name: "Find subtitles" }).click();
-  await expect(page.getByRole("dialog", { name: "OpenSubtitles" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Find subtitles" })).toBeVisible();
   expect(provider.requests).toEqual([]);
   await page.keyboard.press("Escape");
   await page.goto(moviesPath(`/watch/${movieId}?version=${edition}&start=0`));
@@ -540,11 +544,12 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await page.keyboard.press("Enter");
     await expect(back).toBeFocused();
     expect(provider.requests).toEqual([]);
-    await page.getByLabel("Language code").fill("en");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    const language = page.getByRole("textbox", { name: "Language", exact: true });
+    await language.fill("en");
+    await language.press("Enter");
     await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
     await capture(page, "subtitle-results");
-    await page.getByRole("button", { name: "Download", exact: true }).click();
+    await page.getByRole("button", { name: /Shoreline\.srt/u }).click();
     await expectCue(page);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: TRACKS })).toHaveCount(0);
@@ -583,20 +588,22 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     ).rejects.toHaveProperty("_tag", "Forbidden");
     await expect(
       viewer.media.run("subtitles.search", { fileId, language: "zz" }),
+    ).rejects.toHaveProperty("_tag", "Forbidden");
+    await expect(
+      owner.media.run("subtitles.search", { fileId, language: "zz" }),
     ).rejects.toHaveProperty("_tag", "RateLimited");
     await other.reload();
     await expectPlayingPast(other, 0.5);
     await revealControls(other);
     await other.getByRole("button", { name: TRACKS }).click();
+    await expect(other.getByRole("button", { name: "Find subtitles" })).toHaveCount(0);
+    await expect(other.getByRole("button", { name: "Edit segments" })).toHaveCount(0);
     const group = other.getByRole("radiogroup", { name: "Subtitles" });
     await group.getByRole("radio").last().click();
     await expectCue(other);
     await capture(other, "subtitle-viewer");
     await other.goto(moviesPath(`/title/${movieId}`));
-    await other.getByRole("button", { name: "Find subtitles" }).click();
-    await other.getByRole("button", { name: "Search", exact: true }).click();
-    await expect(other.getByText(/Shoreline.srt/u)).toBeVisible();
-    await expect(other.getByRole("button", { name: /^(Remove|Download)$/u })).toHaveCount(0);
+    await expect(other.getByRole("button", { name: "Find subtitles" })).toHaveCount(0);
     await owner.platform.core.permissions.grants.remove(grant);
     await expect(viewer.media.run("subtitles.search", search)).rejects.toHaveProperty(
       "_tag",
@@ -606,7 +613,7 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     const episodeButton = page.getByRole("button", { name: "Find subtitles for Neap" });
     await episodeButton.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("button", { name: "All languages", exact: true }).click();
     await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
     expect(provider.requests.at(-1)).toBe(
       "episode_number=1&query=ebb+tide&season_number=1&type=episode",
@@ -620,7 +627,7 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     try {
       await phone.goto(moviesPath(`/title/${showId}`));
       await phone.getByRole("button", { name: "Find subtitles for Neap" }).tap();
-      await phone.getByRole("button", { name: "Search", exact: true }).tap();
+      await phone.getByRole("button", { name: "All languages", exact: true }).tap();
       await expect(phone.getByText(/Shoreline.srt/u)).toBeVisible();
       await expect(phone).toHaveURL(new RegExp(`/title/${showId}`, "u"));
       await capture(phone, "subtitle-phone");
