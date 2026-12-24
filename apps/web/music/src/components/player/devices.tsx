@@ -255,7 +255,7 @@ export function DeviceList() {
       ref={list}
       role="menu"
       aria-label="Play on"
-      className="flex max-h-dvh-device-list flex-col gap-0.5 overflow-y-auto overscroll-contain"
+      className="flex max-h-dvh-device-list flex-col gap-0.5 overflow-y-auto overscroll-y-contain"
     >
       <DeviceRow
         name="This browser"

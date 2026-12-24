@@ -3,9 +3,10 @@ import { PlayerProvider, usePlayer } from "@lar-media/player/react";
 import { shortcutOptions, unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { Maximize2Icon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { StationArt } from "@/components/radio/stations";
+import { useUi } from "@/components/shell/ui-state";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MEDIA_BASE_URL } from "@/env";
 import { HOTKEYS } from "@/lib/hotkeys";
@@ -18,7 +19,6 @@ import {
   RadioTransportControl,
   type RadioBroadcast,
 } from "./radio-controls";
-import { useRadioFullscreen } from "./radio-fullscreen";
 import { RadioNowPlaying } from "./radio-now-playing";
 import { SleepTimerButton } from "./sleep-timer";
 
@@ -54,34 +54,15 @@ export function RadioBar() {
 
 function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
   const { station, title, error, status, leave } = broadcast;
-  const [expanded, setExpanded] = useState(false);
+  const { nowPlaying, setNowPlaying } = useUi();
+  const expanded = nowPlaying !== null;
   const toggleMute = useToggleMute();
-
-  const fullscreen = useRadioFullscreen(() => setExpanded(false));
-
-  const openFullscreen = () => {
-    setExpanded(true);
-    fullscreen.enter();
-  };
-
-  const closeFullscreen = () => {
-    setExpanded(false);
-    fullscreen.exit();
-  };
+  const openNowPlaying = () => setNowPlaying("player");
 
   const handleLeave = () => {
-    closeFullscreen();
+    setNowPlaying(null);
     leave();
   };
-
-  useHotkey(
-    HOTKEYS["now-playing.toggle"],
-    unlessYielding(() => {
-      if (expanded) closeFullscreen();
-      else openFullscreen();
-    }),
-    shortcutOptions,
-  );
 
   useHotkey(HOTKEYS["radio.mute"], unlessYielding(toggleMute), {
     ...shortcutOptions,
@@ -104,7 +85,7 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
             <button
               type="button"
               aria-label="Open Radio Now Playing"
-              onClick={openFullscreen}
+              onClick={openNowPlaying}
               className="shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <StationArt
@@ -122,7 +103,7 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
             >
               <button
                 type="button"
-                onClick={openFullscreen}
+                onClick={openNowPlaying}
                 className="max-w-full self-start truncate text-left font-sans text-base/sm font-semibold text-text outline-none hover:underline focus-visible:rounded-xs focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 {title ?? station.name}
@@ -161,7 +142,7 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
               type="button"
               aria-label="Full screen"
               aria-expanded={expanded}
-              onClick={openFullscreen}
+              onClick={openNowPlaying}
               className="flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors outline-none hover:bg-surface hover:text-text focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <Maximize2Icon aria-hidden className="size-4.5" />
@@ -173,7 +154,7 @@ function RadioPlayer({ broadcast }: { readonly broadcast: RadioBroadcast }) {
       <RadioNowPlaying
         broadcast={broadcast}
         open={expanded}
-        onClose={closeFullscreen}
+        onClose={() => setNowPlaying(null)}
         onLeave={handleLeave}
         onToggleMute={toggleMute}
       />
