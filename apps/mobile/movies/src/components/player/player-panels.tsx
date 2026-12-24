@@ -140,6 +140,7 @@ export function SubtitleTimingOverlay({
           <View className="flex-row items-center gap-1 rounded-control border border-dark-hairline bg-dark-text/6 p-0.5">
             <Pressable
               onPress={() => onDelay(delayMs - SUBTITLE_DELAY.stepMs)}
+              hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel="Subtitles earlier"
               className="size-8 items-center justify-center rounded-control active:opacity-60"
@@ -153,6 +154,7 @@ export function SubtitleTimingOverlay({
             </View>
             <Pressable
               onPress={() => onDelay(delayMs + SUBTITLE_DELAY.stepMs)}
+              hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel="Subtitles later"
               className="size-8 items-center justify-center rounded-control active:opacity-60"
@@ -163,6 +165,7 @@ export function SubtitleTimingOverlay({
           <Pressable
             disabled={delayMs === 0}
             onPress={() => onDelay(0)}
+            hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel="Reset delay"
             className={`size-8 items-center justify-center rounded-control active:opacity-60 ${delayMs === 0 ? "opacity-35" : ""}`}
@@ -197,8 +200,11 @@ const burnChipLabel = (
   return subtitleDelivery === "burn" ? "Burned" : "Burn";
 };
 
-const burnChipHint = (subtitleDelivery: PlayerSnapshot["subtitleDelivery"]): string | null => {
-  if (subtitleDelivery === "unavailable")
+const burnChipHint = (
+  subtitleDelivery: PlayerSnapshot["subtitleDelivery"],
+  canBurnIn: boolean,
+): string | null => {
+  if (subtitleDelivery === "unavailable" && canBurnIn)
     return "Unavailable on AirPlay · tap Burn to render in video";
 
   return null;
@@ -251,7 +257,9 @@ export function AudioSubtitlesPanel({
   const isBurned = subtitleDelivery === "burn";
   const hasSelectedSubtitle = selectedTrack !== null && subtitleDelivery !== "off";
   const requiredBurn = hasSelectedSubtitle && Playback.needsSubtitleBurnIn(selectedTrack);
-  const airPlayHint = hasSelectedSubtitle && !requiredBurn ? burnChipHint(subtitleDelivery) : null;
+
+  const airPlayHint =
+    hasSelectedSubtitle && !requiredBurn ? burnChipHint(subtitleDelivery, canBurnIn) : null;
 
   const headerTabs = (
     <View className="flex-row items-center gap-6" accessibilityRole="tablist">
@@ -311,7 +319,7 @@ export function AudioSubtitlesPanel({
           </ScrollView>
           {showSubtitleFooter ? (
             <View className="gap-2 border-t border-dark-hairline pt-3">
-              <View className="flex-row items-center gap-2">
+              <View className="flex-row items-center gap-1.5">
                 {requiredBurn ? (
                   <View className="h-9 flex-1 flex-row items-center gap-1.5 rounded-control border border-accent/25 bg-accent/10 px-2.5">
                     <Icon icon={Flame} tone="accent" size="caption" />
@@ -322,17 +330,23 @@ export function AudioSubtitlesPanel({
                 ) : hasSelectedSubtitle && canBurnIn ? (
                   <Pressable
                     onPress={() => onBurnIn(!isBurned)}
+                    hitSlop={4}
                     accessibilityRole="button"
                     accessibilityLabel="Burn into video"
                     accessibilityState={{ selected: isBurned }}
-                    className={`h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-control border px-2 active:opacity-70 ${
+                    className={`h-9 flex-1 flex-row items-center justify-center gap-1 rounded-control border px-1.5 active:opacity-70 ${
                       isBurned
                         ? "border-accent/40 bg-accent/18"
                         : "border-dark-hairline bg-dark-text/6"
                     }`}
                   >
                     <Icon icon={Flame} tone={isBurned ? "accent" : "onMedia"} size="caption" />
-                    <Text variant="label" tone={isBurned ? "accent" : "onMedia"} numberOfLines={1}>
+                    <Text
+                      variant="label"
+                      tone={isBurned ? "accent" : "onMedia"}
+                      numberOfLines={1}
+                      className="shrink"
+                    >
                       {burnChipLabel(selectedTrack.id, subtitleDelivery, burnedInSubtitle)}
                     </Text>
                   </Pressable>
@@ -340,12 +354,13 @@ export function AudioSubtitlesPanel({
                 {onAppearance !== null ? (
                   <Pressable
                     onPress={onAppearance}
+                    hitSlop={4}
                     accessibilityRole="button"
                     accessibilityLabel="Appearance"
-                    className="h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-control border border-dark-hairline bg-dark-text/6 px-2 active:opacity-70"
+                    className="h-9 flex-1 flex-row items-center justify-center gap-1 rounded-control border border-dark-hairline bg-dark-text/6 px-1.5 active:opacity-70"
                   >
                     <Icon icon={Type} tone="onMedia" size="caption" />
-                    <Text variant="label" tone="onMedia" numberOfLines={1}>
+                    <Text variant="label" tone="onMedia" numberOfLines={1} className="shrink">
                       Style
                     </Text>
                   </Pressable>
@@ -353,12 +368,13 @@ export function AudioSubtitlesPanel({
                 {onTiming !== null ? (
                   <Pressable
                     onPress={onTiming}
+                    hitSlop={4}
                     accessibilityRole="button"
                     accessibilityLabel={`Subtitle timing ${formatSubtitleDelay(subtitleDelayMs)}`}
-                    className="h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-control border border-dark-hairline bg-dark-text/6 px-2 active:opacity-70"
+                    className="h-9 flex-1 flex-row items-center justify-center gap-1 rounded-control border border-dark-hairline bg-dark-text/6 px-1.5 active:opacity-70"
                   >
                     <Icon icon={Clock} tone="onMedia" size="caption" />
-                    <Text variant="mono" tone="onMedia" numberOfLines={1}>
+                    <Text variant="mono" tone="onMedia" numberOfLines={1} className="shrink">
                       {formatSubtitleDelay(subtitleDelayMs).replace(" ", "")}
                     </Text>
                   </Pressable>

@@ -194,11 +194,18 @@ interface PendingStart {
   readonly seeks: number;
 }
 
-interface HandedOffRevert {
+export interface HandedOffRevert {
   readonly subtitleBefore: string | null;
   readonly delayBefore: SubtitleDelay | null;
   readonly burnError: string | null;
   readonly nextBurnIn: string | null;
+}
+
+export interface HandedOffRequest {
+  readonly quality: QualityChoice;
+  readonly audioStreamIndex: number | null;
+  readonly burnIn: string | null;
+  readonly revert: HandedOffRevert | null;
 }
 
 interface StreamChoice {
@@ -795,11 +802,7 @@ export class PlaybackController {
     const pending = this.#pendingStart;
 
     if (pending !== null) {
-      if (
-        pending.seeks !== this.player.seekCount() ||
-        this.#element.readyState > 0 ||
-        this.#element.currentTime > 0
-      ) {
+      if (pending.seeks !== this.player.seekCount() || this.#element.currentTime > 0) {
         this.#pendingStart = null;
       } else {
         return pending.atMs;
@@ -1036,50 +1039,78 @@ export class PlaybackController {
   playsElsewhere(stream: NegotiateResponse): void {
     if (!this.#handedOff || this.#disposed) return;
     this.#elsewhere = stream;
-    this.#handedOffRevert = null;
     this.#loadedBurnIn = stream.burnedInSubtitle ?? null;
     this.#update({});
   }
 
-  /**
-   * Undoes stream choices the handed-off device could not negotiate, restoring the choices of
-   * `loaded` (the stream still playing there) and surfacing any refused manual burn-in error.
-   */
-  revertHandedOffChoices(loaded: NegotiateResponse, loadedQuality: QualityChoice): void {
-    if (!this.#handedOff || this.#disposed) return;
-
-    const burned = loaded.burnedInSubtitle ?? null;
-    const audioStreamIndex = loaded.audio?.streamIndex ?? null;
+  /** Takes ownership of the pending rollback metadata for a handed-off choice change. */
+  takeHandedOffRevert(): HandedOffRevert | null {
     const revert = this.#handedOffRevert;
 
     this.#handedOffRevert = null;
 
+    return revert;
+  }
+
+  /**
+   * Undoes stream choices the handed-off device could not negotiate, restoring the choices of
+   * `loaded` (the stream still playing there) for fields still matching `requested` and surfacing
+   * any refused manual burn-in error.
+   */
+  revertHandedOffChoices(
+    loaded: NegotiateResponse,
+    loadedQuality: QualityChoice,
+    requested?: HandedOffRequest,
+  ): void {
+    if (!this.#handedOff || this.#disposed) return;
+
+    const burned = loaded.burnedInSubtitle ?? null;
+    const loadedAudio = loaded.audio?.streamIndex ?? null;
+    const revert = requested !== undefined ? requested.revert : this.takeHandedOffRevert();
+
+    const quality =
+      requested === undefined || this.#snapshot.quality === requested.quality
+        ? loadedQuality
+        : this.#snapshot.quality;
+
+    const audioStreamIndex =
+      requested === undefined || this.#snapshot.audioStreamIndex === requested.audioStreamIndex
+        ? loadedAudio
+        : this.#snapshot.audioStreamIndex;
+
+    const burnMatches = requested === undefined || this.#burnIn === requested.burnIn;
     const shown = this.#snapshot.subtitleId;
+    let subtitleId = shown;
 
-    const before =
-      revert !== null && this.#burnInTrack(revert.subtitleBefore) === null
-        ? revert.subtitleBefore
-        : null;
+    if (burnMatches) {
+      const before =
+        revert !== null && this.#burnInTrack(revert.subtitleBefore) === null
+          ? revert.subtitleBefore
+          : null;
 
-    const subtitleId = this.#burnInTrack(shown) === burned ? shown : (burned ?? before);
+      subtitleId = this.#burnInTrack(shown) === burned ? shown : (burned ?? before);
 
-    if (
-      this.#delay === null &&
-      revert?.delayBefore !== null &&
-      revert?.delayBefore !== undefined &&
-      subtitleId === revert.delayBefore.trackId
-    ) {
-      this.#delay = revert.delayBefore;
+      if (
+        revert?.delayBefore !== null &&
+        revert?.delayBefore !== undefined &&
+        subtitleId === revert.delayBefore.trackId &&
+        this.#delay?.trackId !== revert.delayBefore.trackId
+      ) {
+        this.#delay = revert.delayBefore;
+      }
+
+      this.#subtitleBurnError =
+        revert?.burnError !== null &&
+        revert?.burnError !== undefined &&
+        burned !== revert.nextBurnIn
+          ? revert.burnError
+          : null;
+      this.#burnIn = burned;
     }
 
-    this.#subtitleBurnError =
-      revert?.burnError !== null && revert?.burnError !== undefined && burned !== revert.nextBurnIn
-        ? revert.burnError
-        : null;
-    this.#burnIn = burned;
     this.#loadedBurnIn = burned;
     this.#choicesVersion += 1;
-    this.#update({ quality: loadedQuality, audioStreamIndex, subtitleId });
+    this.#update({ quality, audioStreamIndex, subtitleId });
   }
 
   /** Whether another device plays the start now (`handOff`). */
@@ -1633,18 +1664,11 @@ export class PlaybackController {
 
   /** Switches to another audio track by renegotiating with it. */
   selectAudio(streamIndex: number): void {
-    const playback = this.#playback;
+    if (this.#playback === null || streamIndex === this.#snapshot.audioStreamIndex) return;
 
-    if (playback === null || streamIndex === this.#snapshot.audioStreamIndex) return;
-
-    const resolved = this.#renegotiateTarget();
-
-    this.#update({ audioStreamIndex: streamIndex });
-    void this.#renegotiate(
-      playback,
-      resolved.positionMs,
-      streamIndex,
-      resolved.play !== undefined ? { play: resolved.play } : {},
+    this.#changeChoices(
+      () => this.#update({ audioStreamIndex: streamIndex }),
+      this.#snapshot.subtitleId,
     );
   }
 
@@ -1893,13 +1917,19 @@ export class PlaybackController {
     const before = this.#burnInTrack(subtitleBefore) === null ? subtitleBefore : null;
     const subtitleId = this.#burnInTrack(shown) === burnIn ? shown : (burnIn ?? before);
 
-    if (this.#delay === null && delayBefore !== null && subtitleId === delayBefore.trackId) {
+    if (
+      delayBefore !== null &&
+      subtitleId === delayBefore.trackId &&
+      this.#delay?.trackId !== delayBefore.trackId
+    ) {
       this.#delay = delayBefore;
     }
 
     this.#burnIn = burnIn;
     this.#choicesVersion += 1;
     this.#update({
+      audioStreamIndex:
+        this.#playback?.stream.audio?.streamIndex ?? this.#snapshot.audioStreamIndex,
       quality: this.#snapshot.loadedQuality ?? this.#snapshot.quality,
       subtitleId,
     });
@@ -1930,7 +1960,8 @@ export class PlaybackController {
     this.#diagnostics?.recorder.reached("firstFrame");
     this.#applyPlaybackRate();
     this.#startupTarget = null;
-    this.#pendingStart = null;
+
+    if (this.#element.currentTime > 0) this.#pendingStart = null;
 
     if (isPlaying(this.#snapshot.phase)) return;
 
@@ -1941,6 +1972,7 @@ export class PlaybackController {
   readonly #onPlaying = (): void => {
     this.#recoveries = 0;
     this.#playedSinceMove = true;
+    this.#pendingStart = null;
     this.#onSettled();
     this.#onFirstFrame();
   };

@@ -115,6 +115,7 @@ import {
   PreparingStream,
   PressPlay,
   ResumePrompt,
+  SubtitleBurnErrorNotice,
   SubtitleDelayNotice,
   TryingAnotherWay,
 } from "./player-states";
@@ -905,18 +906,26 @@ export function PlayerScreen({
   );
 
   const subtitleBurnError = snapshot?.subtitleBurnError ?? null;
+  const [burnErrorNotice, setBurnErrorNotice] = useState<string | null>(null);
   const shownBurnError = useRef<string | null>(null);
 
   useEffect(() => {
     if (subtitleBurnError === null) {
       shownBurnError.current = null;
+      setBurnErrorNotice(null);
 
-      return;
+      return undefined;
     }
 
-    if (subtitleBurnError === shownBurnError.current) return;
+    if (subtitleBurnError === shownBurnError.current) return undefined;
     shownBurnError.current = subtitleBurnError;
-    toast.error(subtitleBurnError);
+    setBurnErrorNotice(subtitleBurnError);
+
+    const timer = setTimeout(() => {
+      setBurnErrorNotice((current) => (current === subtitleBurnError ? null : current));
+    }, 4_500);
+
+    return () => clearTimeout(timer);
   }, [subtitleBurnError]);
 
   const subtitleDelay = useSubtitleDelay({
@@ -932,13 +941,13 @@ export function PlayerScreen({
   });
 
   const subtitleSearch = useTrackDetail();
-  const [timingPreviewOpen, setTimingPreviewOpen] = useState(false);
+  const timingPreview = useTrackDetail();
 
   const mobileSheet = layout !== "desktop" || tv !== null;
   const sheetPosition = layout === "phone-landscape" ? "right" : "bottom";
 
-  if ((!mobileSheet || !subtitleDelay.timing.adjustable) && timingPreviewOpen) {
-    setTimingPreviewOpen(false);
+  if ((!mobileSheet || !subtitleDelay.timing.adjustable) && timingPreview.open) {
+    timingPreview.close();
   }
 
   const canFindSubtitles =
@@ -960,7 +969,7 @@ export function PlayerScreen({
   const closeTrackDetails = (): void => {
     subtitleSearch.close();
     appearance.close();
-    setTimingPreviewOpen(false);
+    timingPreview.close();
   };
 
   const closePlayerPopovers = (): void => {
@@ -1491,6 +1500,10 @@ export function PlayerScreen({
   const showChrome =
     isPlaying && (center === null || editing) && !showNext && !showClose && sessionCard === null;
 
+  if (!showChrome && (subtitleSearch.open || appearance.open || timingPreview.open)) {
+    closeTrackDetails();
+  }
+
   const pipAvailable = isPlaying && pip !== null && casting === null;
 
   const castTargets = {
@@ -1611,7 +1624,7 @@ export function PlayerScreen({
     video,
     controls: skipButton ?? undoButton ?? controlsTop,
     raised:
-      (skipButton !== null || undoButton !== null || controlsVisible) &&
+      (skipButton !== null || undoButton !== null || controlsVisible || timingPreview.open) &&
       casting === null &&
       pip?.active !== true &&
       airplay?.active !== true &&
@@ -1804,52 +1817,65 @@ export function PlayerScreen({
   });
 
   const mobileSubtitleFooter =
-    burnInState.kind === "hidden" && !canFindSubtitles ? null : (
-      <div className="flex items-center gap-1.5">
-        <SubtitleBurnInControl
-          variant="chip"
-          state={burnInState}
-          onToggle={(burn) => {
-            controller?.setSubtitleBurnIn(burn);
-          }}
-        />
-        {appearance.chipTrigger}
-        {subtitleDelay.timing.adjustable ? (
-          <button
-            type="button"
-            aria-label={`Subtitle timing, ${formatSubtitleDelay(subtitleDelay.delayMs)} s`}
-            onClick={() => setTimingPreviewOpen(true)}
-            className="flex h-8.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-hairline bg-text/6 px-2 font-mono text-caption/caption font-semibold whitespace-nowrap text-text tabular-nums transition-colors hover:bg-text/12 [&_svg]:size-3.5"
-          >
-            <ClockIcon strokeWidth={1.75} aria-hidden className="shrink-0" />
-            <span>{formatSubtitleDelay(subtitleDelay.delayMs)}s</span>
-          </button>
-        ) : null}
-        {canFindSubtitles ? (
-          <button
-            ref={subtitleSearch.navigation.ref}
-            type="button"
-            aria-label="Find subtitles"
-            onClick={subtitleSearch.navigation.onClick}
-            className={cn(
-              "flex h-8.5 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-hairline bg-text/6 px-2.5 font-sans text-caption/caption font-semibold whitespace-nowrap text-text transition-colors hover:bg-text/12 [&_svg]:size-3.5",
-              burnInState.kind === "required" ? "shrink-0" : "flex-1",
-            )}
-          >
-            <SearchIcon strokeWidth={1.75} aria-hidden className="shrink-0" />
-            <span>{burnInState.kind === "hidden" ? "Find subtitles" : "Find"}</span>
-          </button>
-        ) : null}
+    burnInState.kind === "hidden" && !canFindSubtitles && subtitleBurnError === null ? null : (
+      <div className="flex flex-col gap-2">
+        {burnInState.kind === "hidden" && !canFindSubtitles ? null : (
+          <div className="flex items-center gap-1.5">
+            <SubtitleBurnInControl
+              variant="chip"
+              state={burnInState}
+              onToggle={(burn) => {
+                controller?.setSubtitleBurnIn(burn);
+              }}
+            />
+            {appearance.chipTrigger}
+            {subtitleDelay.timing.adjustable ? (
+              <button
+                ref={timingPreview.navigation.ref}
+                type="button"
+                aria-label={`Subtitle timing, ${formatSubtitleDelay(subtitleDelay.delayMs)} s`}
+                onClick={timingPreview.navigation.onClick}
+                className="flex h-8.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-control border border-hairline bg-text/6 px-2 font-mono text-caption/caption font-semibold whitespace-nowrap text-text tabular-nums transition-colors hover:bg-text/12 [&_svg]:size-3.5"
+              >
+                <ClockIcon strokeWidth={1.75} aria-hidden className="shrink-0" />
+                <span className="truncate">{formatSubtitleDelay(subtitleDelay.delayMs)}s</span>
+              </button>
+            ) : null}
+            {canFindSubtitles ? (
+              <button
+                ref={subtitleSearch.navigation.ref}
+                type="button"
+                aria-label="Find subtitles"
+                onClick={subtitleSearch.navigation.onClick}
+                className={cn(
+                  "flex h-8.5 min-w-0 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-control border border-hairline bg-text/6 px-2.5 font-sans text-caption/caption font-semibold whitespace-nowrap text-text transition-colors hover:bg-text/12 [&_svg]:size-3.5",
+                  burnInState.kind === "required" ? "shrink-0" : "flex-1",
+                )}
+              >
+                <SearchIcon strokeWidth={1.75} aria-hidden className="shrink-0" />
+                <span className="truncate">
+                  {burnInState.kind === "hidden" ? "Find subtitles" : "Find"}
+                </span>
+              </button>
+            ) : null}
+          </div>
+        )}
+        {subtitleBurnError === null ? null : (
+          <p role="alert" className="font-sans text-caption/caption text-danger">
+            {subtitleBurnError}
+          </p>
+        )}
       </div>
     );
 
   const mobileTimingBar =
-    mobileSheet && timingPreviewOpen && subtitleDelay.timing.adjustable ? (
+    mobileSheet && timingPreview.open && subtitleDelay.timing.adjustable ? (
       <div className="flex items-center justify-between gap-2 px-3 py-2.5">
         {subtitleDelay.control}
         <button
+          ref={timingPreview.navigation.ref}
           type="button"
-          onClick={() => setTimingPreviewOpen(false)}
+          onClick={timingPreview.navigation.onClick}
           className="h-8 shrink-0 cursor-pointer rounded-control bg-accent px-3 font-sans text-label/label font-semibold text-on-accent transition-colors hover:bg-accent-pressed"
         >
           Done
@@ -1911,39 +1937,46 @@ export function PlayerScreen({
         mobileSheet ? (
           mobileSubtitleFooter
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex shrink-0 items-center gap-1.5 text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
-                <CaptionsIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
-                Subtitles
-              </span>
-              <span aria-hidden className="h-3.5 w-px shrink-0 bg-hairline" />
-              {subtitleDelay.control}
-            </div>
-            {appearance.trigger !== null || burnInState.kind !== "hidden" || canFindSubtitles ? (
-              <div className="flex items-center gap-1">
-                {appearance.trigger}
-                <SubtitleBurnInControl
-                  state={burnInState}
-                  tooltipContainer={overlayContainer}
-                  onToggle={(burn) => {
-                    controller?.setSubtitleBurnIn(burn);
-                  }}
-                />
-                {canFindSubtitles ? (
-                  <SubtitleUtilityButton
-                    label="Find subtitles"
-                    tooltip="Find subtitles"
-                    tooltipContainer={overlayContainer}
-                    tooltipDisabled={subtitleSearch.open}
-                    buttonRef={subtitleSearch.navigation.ref}
-                    onClick={subtitleSearch.navigation.onClick}
-                  >
-                    <SearchIcon strokeWidth={1.75} aria-hidden />
-                  </SubtitleUtilityButton>
-                ) : null}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
+                  <CaptionsIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
+                  Subtitles
+                </span>
+                <span aria-hidden className="h-3.5 w-px shrink-0 bg-hairline" />
+                {subtitleDelay.control}
               </div>
-            ) : null}
+              {appearance.trigger !== null || burnInState.kind !== "hidden" || canFindSubtitles ? (
+                <div className="flex items-center gap-1">
+                  {appearance.trigger}
+                  <SubtitleBurnInControl
+                    state={burnInState}
+                    tooltipContainer={overlayContainer}
+                    onToggle={(burn) => {
+                      controller?.setSubtitleBurnIn(burn);
+                    }}
+                  />
+                  {canFindSubtitles ? (
+                    <SubtitleUtilityButton
+                      label="Find subtitles"
+                      tooltip="Find subtitles"
+                      tooltipContainer={overlayContainer}
+                      tooltipDisabled={subtitleSearch.open}
+                      buttonRef={subtitleSearch.navigation.ref}
+                      onClick={subtitleSearch.navigation.onClick}
+                    >
+                      <SearchIcon strokeWidth={1.75} aria-hidden />
+                    </SubtitleUtilityButton>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            {subtitleBurnError === null ? null : (
+              <p role="alert" className="font-sans text-caption/caption text-danger">
+                {subtitleBurnError}
+              </p>
+            )}
           </div>
         )
       }
@@ -2294,11 +2327,13 @@ export function PlayerScreen({
     </KeyHintProvider>
   );
 
+  const mobileLivePreview = mobileSheet && tv === null && (timingPreview.open || appearance.open);
+
   const phoneControls = showChrome ? (
     <div
       className={cn(
         "transition-opacity duration-300",
-        !controlsVisible && "pointer-events-none opacity-0",
+        (!controlsVisible || mobileLivePreview) && "pointer-events-none opacity-0",
       )}
     >
       <PhoneControls
@@ -2429,6 +2464,7 @@ export function PlayerScreen({
         )}
         {center}
         <SubtitleDelayNotice text={subtitleDelay.notice} />
+        <SubtitleBurnErrorNotice text={burnErrorNotice} />
         {fileId === undefined ||
         duration <= 0 ||
         segments.length === 0 ||

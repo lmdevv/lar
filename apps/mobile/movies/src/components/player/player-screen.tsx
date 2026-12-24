@@ -906,6 +906,29 @@ function PlayerSession({
       ? null
       : (subtitle.url ?? null);
 
+  const subtitleSearchFileId =
+    download === null && !offlineMode && started !== null && started.file.extraTitle === undefined
+      ? asMediaFileId(started.file.id)
+      : undefined;
+
+  const subtitleFileQuery = usePlatformQuery(
+    platform.movies.files.subtitles,
+    ...(subtitleSearchFileId === undefined
+      ? (["skip"] as const)
+      : ([{ fileId: subtitleSearchFileId }] as const)),
+  );
+
+  const canFindSubtitles =
+    subtitleSearchFileId !== undefined &&
+    subtitleFileQuery.status === "success" &&
+    subtitleFileQuery.data.canEdit;
+
+  useEffect(() => {
+    if (subtitleUrl === null && (panel === "timing" || panel === "appearance")) {
+      setPanel("audio");
+    }
+  }, [subtitleUrl, panel]);
+
   const name = started?.file.extraTitle ?? title?.name ?? currentDownload?.titleName ?? "";
 
   const detailLine = episode === null ? null : episodeLine(episode);
@@ -1054,7 +1077,11 @@ function PlayerSession({
           </View>
         ) : null}
 
-        {transport !== null && (visible || loading) && !covered && panel !== "appearance" ? (
+        {transport !== null &&
+        (visible || loading) &&
+        !covered &&
+        panel !== "appearance" &&
+        panel !== "timing" ? (
           <Animated.View
             entering={FadeIn}
             exiting={FadeOut}
@@ -1229,10 +1256,11 @@ function PlayerSession({
           audio={started.file.probe.audio}
           audioStreamIndex={snapshot.audioStreamIndex}
           search={
-            download === null && !offlineMode && started.file.extraTitle === undefined ? (
+            canFindSubtitles ? (
               <SubtitleSearch
-                fileId={asMediaFileId(started.file.id)}
+                fileId={subtitleSearchFileId}
                 compact
+                compactFill={subtitle === undefined || !Playback.needsSubtitleBurnIn(subtitle)}
                 label={snapshot.subtitleId === null ? "Find subtitles" : "Find"}
                 onChange={(change) => {
                   controller?.updateSubtitle(change);
@@ -1260,9 +1288,11 @@ function PlayerSession({
         />
       ) : null}
 
-      {panel === "appearance" ? <SubtitleAppearancePanel onClose={() => setPanel(null)} /> : null}
+      {panel === "appearance" && subtitleUrl !== null ? (
+        <SubtitleAppearancePanel onClose={() => setPanel(null)} />
+      ) : null}
 
-      {panel === "timing" ? (
+      {panel === "timing" && subtitleUrl !== null ? (
         <SubtitleTimingOverlay
           delayMs={snapshot.subtitleDelayMs}
           onDelay={(ms) => controller?.setSubtitleDelay(ms)}

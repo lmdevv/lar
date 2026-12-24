@@ -256,6 +256,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #stallWatch: StallWatchdog.StallWatch = StallWatchdog.watching(0, monotonicNow());
   #external = false;
   #delay: SubtitleDelay | null = null;
+  #loadedNative: { readonly id: string; readonly delayMs: number } | null = null;
+  #subtitleSelectionRevision = 0;
   #loadedQuality: QualityChoice = "auto";
   #volume = 1;
   #seeks = 0;
@@ -566,6 +568,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     const { subtitleId, subtitleDelivery, subtitleDelayMs } = this.#snapshot;
     const native = subtitleDelivery === "native" && subtitleId !== null && stream.mode !== "direct";
+
+    this.#loadedNative = native ? { id: subtitleId, delayMs: subtitleDelayMs } : null;
 
     const video = this.#options.createVideo({
       uri: native ? nativeSubtitleUrl(stream.url, subtitleId, subtitleDelayMs) : stream.url,
@@ -1098,10 +1102,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (burned !== null) {
       if (
-        this.#delay === null &&
         options.delayBefore !== null &&
         options.delayBefore !== undefined &&
-        burned === options.delayBefore.trackId
+        burned === options.delayBefore.trackId &&
+        this.#delay?.trackId !== options.delayBefore.trackId
       ) {
         this.#delay = options.delayBefore;
       }
@@ -1130,10 +1134,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const nextId = track !== undefined && !Playback.needsSubtitleBurnIn(track) ? track.id : null;
 
     if (
-      this.#delay === null &&
       options.delayBefore !== null &&
       options.delayBefore !== undefined &&
-      nextId === options.delayBefore.trackId
+      nextId === options.delayBefore.trackId &&
+      this.#delay?.trackId !== options.delayBefore.trackId
     ) {
       this.#delay = options.delayBefore;
     }
@@ -1157,6 +1161,13 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (delivery === "native") {
       if (current.stream.mode !== "direct") {
+        const delayMs = this.#delay?.trackId === nextId ? this.#delay.ms : 0;
+
+        const alreadyLoaded =
+          this.#loadedNative !== null &&
+          this.#loadedNative.id === nextId &&
+          this.#loadedNative.delayMs === delayMs;
+
         this.#update({
           audioStreamIndex,
           quality,
@@ -1165,7 +1176,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
           subtitleBurnError: burnError,
         });
 
-        if (options.fallbackDelivery !== "native") {
+        if (!alreadyLoaded) {
           this.#load(current, this.#positionNow(), { keepBurnError: burnError !== null });
         }
 
@@ -1311,10 +1322,12 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     return true;
   }
 
-  #burnAirPlayFallback(): void {
+  #burnAirPlayFallback(delayBefore: SubtitleDelay | null = null): void {
     const { subtitleId, subtitleDelivery } = this.#snapshot;
 
-    if (subtitleDelivery === "native") this.#deliverSubtitle(subtitleId, "burn", { manual: false });
+    if (subtitleDelivery === "native") {
+      this.#deliverSubtitle(subtitleId, "burn", { manual: false, delayBefore });
+    }
   }
 
   #deliverSubtitle(
@@ -1339,13 +1352,19 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       return;
     }
 
+    const selectionRevision = ++this.#subtitleSelectionRevision;
+
     this.#update({
       subtitleId: id,
       subtitleDelivery: delivery,
       subtitleBurnError: options?.keepBurnError === true ? this.#snapshot.subtitleBurnError : null,
     });
 
-    const burning = delivery === "burn" || subtitleDelivery === "burn";
+    const burning =
+      delivery === "burn" ||
+      subtitleDelivery === "burn" ||
+      playback.stream.burnedInSubtitle !== undefined;
+
     const native = delivery === "native" || subtitleDelivery === "native";
 
     if (!burning && !native) return;
@@ -1377,6 +1396,22 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
         const burned = current.stream.burnedInSubtitle ?? null;
 
+        if (this.#subtitleSelectionRevision !== selectionRevision) {
+          if (burned === null) {
+            this.#update({
+              audioStreamIndex: current.stream.audio?.streamIndex ?? null,
+              quality: this.#loadedQuality,
+              subtitleBurnError: null,
+            });
+
+            return;
+          }
+
+          this.#reconcileLoadedChoices({ delayBefore });
+
+          return;
+        }
+
         if (delivery === "native") {
           if (burned === id || manual) {
             this.#reconcileLoadedChoices({
@@ -1390,13 +1425,14 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
             return;
           }
 
-          return this.#burnAirPlayFallback();
+          return this.#burnAirPlayFallback(delayBefore);
         }
 
         if (burned !== null) {
           this.#reconcileLoadedChoices({
             delayBefore,
-            burnError: manual ? "Couldn’t switch back to player subtitles" : null,
+            burnError:
+              manual && delivery !== "burn" ? "Couldn’t switch back to player subtitles" : null,
           });
 
           return;

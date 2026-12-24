@@ -233,6 +233,11 @@ describe("TrackPanel", () => {
     expect(html).toContain('role="tablist"');
     expect(html).toContain('role="tab"');
     expect(html).toContain('aria-selected="true"');
+    expect(html).toContain('aria-controls="');
+    expect(html).toContain('role="tabpanel"');
+    expect(html).toContain('aria-labelledby="');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('tabindex="-1"');
     expect(html).toContain('aria-label="Subtitles"');
     expect(html).toContain("Subtitle actions");
 

@@ -1779,7 +1779,7 @@ describe("PlaybackController manual subtitle burn-in", () => {
         }),
       },
       { refused: new TranscodeCapacityReached({ limit: 2 }) },
-      { stream: mixedSubtitleStream(base, "recovered", { audioStreamIndex: 2 }) },
+      { stream: mixedSubtitleStream(base, "recovered", { audioStreamIndex: 1 }) },
     ]);
 
     const { controller, urls } = playing(service.base, "1080p");
@@ -1790,17 +1790,47 @@ describe("PlaybackController manual subtitle burn-in", () => {
     await settles(() => urls.length === 2);
     expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
 
-    // An audio switch runs a non-revertable negotiation; refusal triggers #dropChoices().
-    controller.selectAudio(2);
+    // Retry runs a non-revertable negotiation; capacity refusal triggers #dropChoices().
+    controller.retry();
     await settles(() => urls.length === 3);
 
-    expect(service.negotiations[2]?.audioStreamIndex).toBe(2);
     expect(service.negotiations[2]?.burnInSubtitle).toBe("e5");
-    expect(service.negotiations[3]?.audioStreamIndex).toBe(2);
     expect(service.negotiations[3]?.burnInSubtitle).toBeUndefined();
     expect(controller.getSnapshot().subtitleId).toBe("e5");
     expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
     expect(controller.getSnapshot().subtitleBurnError).toBeNull();
+
+    controller.dispose();
+  });
+
+  it("keeps explicit quality and reverts audio when an overlapping audio switch hits capacity", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init", { audioStreamIndex: 1 }) },
+      {
+        stream: mixedSubtitleStream(base, "burned", {
+          audioStreamIndex: 1,
+          burnedInSubtitle: "e5",
+        }),
+        delayMs: 120,
+      },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    controller.selectSubtitle("e5");
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    controller.selectAudio(2);
+    await settles(() => service.negotiations.length === 3);
+    await shortly();
+
+    expect(controller.getSnapshot()).toMatchObject({
+      audioStreamIndex: 1,
+      quality: "1080p",
+      subtitleId: "e5",
+      subtitleBurnIn: false,
+    });
 
     controller.dispose();
   });
@@ -1850,8 +1880,9 @@ describe("PlaybackController manual subtitle burn-in", () => {
     await settles(() => urls.length === 2);
     expect(controller.getSnapshot().subtitleDelayMs).toBe(0);
 
-    // Switching to another text track fails; rollback keeps e5 and preserves its 1200 ms delay.
+    // Switching to another text track fails even if delay is edited on the prospective track first.
     controller.selectSubtitle("e6");
+    expect(controller.setSubtitleDelay(400)).toBe(true);
     await settles(() => service.negotiations.length === 3);
     await shortly();
     expect(controller.getSnapshot().subtitleId).toBe("e5");
@@ -1866,7 +1897,7 @@ describe("PlaybackController manual subtitle burn-in", () => {
     controller.dispose();
   });
 
-  it("preserves playback position across rapid paused burn-in and unburn when the element resets before metadata loads", async () => {
+  it("preserves playback position across rapid paused burn-in and unburn even after HAVE_METADATA arrives at currentTime 0", async () => {
     const service = await mediaService((base) => [
       { stream: mixedSubtitleStream(base, "init") },
       {
@@ -1888,7 +1919,7 @@ describe("PlaybackController manual subtitle burn-in", () => {
 
         if (urls.length === 2) {
           element.currentTime = 0;
-          element.readyState = 0;
+          element.readyState = 1;
         }
 
         return Promise.resolve({
@@ -1932,7 +1963,7 @@ describe("PlaybackController manual subtitle burn-in", () => {
     expect(controller.setSubtitleBurnIn(true)).toBe(true);
     await settles(() => urls.length === 2);
 
-    // Element reset to 0 with readyState 0 before metadata loaded; unburning still negotiates at 72s.
+    // Element reached HAVE_METADATA at 0 before hls.js seeked; unburning still negotiates at 72s.
     expect(controller.setSubtitleBurnIn(false)).toBe(true);
     await settles(() => urls.length === 3);
 

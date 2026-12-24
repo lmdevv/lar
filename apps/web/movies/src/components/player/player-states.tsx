@@ -254,3 +254,23 @@ export function SubtitleDelayNotice({ text }: { readonly text: string | null }) 
     </output>
   );
 }
+
+/**
+ * An in-player status alert at the top of the frame when a manual subtitle burn-in or unburn
+ * request is refused by the server. Renders inside the fullscreen element so refusals remain
+ * visible in fullscreen and when triggered from the Command Menu.
+ */
+export function SubtitleBurnErrorNotice({ text }: { readonly text: string | null }) {
+  return (
+    <div
+      role="alert"
+      className="on-media pointer-events-none absolute top-8 left-1/2 z-40 -translate-x-1/2"
+    >
+      {text === null ? null : (
+        <span className="flex h-10 items-center gap-2 rounded-pill border border-danger/35 bg-glass px-4 font-sans text-label/label font-medium text-text shadow-glass backdrop-blur-xl">
+          {text}
+        </span>
+      )}
+    </div>
+  );
+}

@@ -173,6 +173,8 @@ export function useSubtitleAppearance({
   const [pending, setPending] = useState<SubtitleStyle | null>(null);
   const style = pending ?? saved;
 
+  if (!enabled && open) close();
+
   const save = (next: SubtitleStyle): void => {
     setPending(next);
     void platform.core.settings
@@ -202,10 +204,10 @@ export function useSubtitleAppearance({
       type="button"
       aria-label="Appearance"
       onClick={navigation.onClick}
-      className="flex h-8.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-hairline bg-text/6 px-2 font-sans text-caption/caption font-semibold whitespace-nowrap text-text transition-colors hover:bg-text/12 [&_svg]:size-3.5"
+      className="flex h-8.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-control border border-hairline bg-text/6 px-2 font-sans text-caption/caption font-semibold whitespace-nowrap text-text transition-colors hover:bg-text/12 [&_svg]:size-3.5"
     >
       <TypeIcon strokeWidth={1.75} aria-hidden className="shrink-0" />
-      <span>Style</span>
+      <span className="truncate">Style</span>
     </button>
   ) : null;
 

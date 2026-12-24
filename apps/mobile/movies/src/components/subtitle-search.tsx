@@ -25,6 +25,7 @@ type Target =
   | {
       readonly fileId: MediaFileId;
       readonly compact?: boolean | undefined;
+      readonly compactFill?: boolean | undefined;
       readonly label?: string | undefined;
       readonly onChange: (change: Playback.SubtitleChange) => void;
     };
@@ -50,6 +51,7 @@ export function SubtitleSearch(target: Target) {
   if (fileId === undefined || list.status !== "success" || !list.data.canEdit) return null;
 
   const compact = "compact" in target && target.compact === true;
+  const compactFill = "compactFill" in target ? target.compactFill !== false : true;
   const triggerLabel = "label" in target && target.label !== undefined ? target.label : "Find";
 
   return (
@@ -57,12 +59,15 @@ export function SubtitleSearch(target: Target) {
       {compact ? (
         <Pressable
           onPress={() => setOpen(true)}
+          hitSlop={4}
           accessibilityRole="button"
           accessibilityLabel="Find subtitles"
-          className="h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-control border border-dark-hairline bg-dark-text/6 px-2.5 active:opacity-70"
+          className={`h-9 flex-row items-center justify-center gap-1 rounded-control border border-dark-hairline bg-dark-text/6 px-2 active:opacity-70 ${
+            compactFill ? "flex-1" : "shrink-0"
+          }`}
         >
           <Icon icon={Search} tone="onMedia" size="caption" />
-          <Text variant="label" tone="onMedia" numberOfLines={1}>
+          <Text variant="label" tone="onMedia" numberOfLines={1} className="shrink">
             {triggerLabel}
           </Text>
         </Pressable>

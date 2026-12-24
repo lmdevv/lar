@@ -6,7 +6,7 @@ import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/f
 import { cn } from "@lar-media/ui/lib/utils";
 import { CheckIcon, XIcon } from "lucide-react";
 import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 
 import { Dialog, DialogContent } from "./dialog";
 import { KeyHint } from "./key-hint";
@@ -264,9 +264,39 @@ export function TrackSheetPanel({
   readonly closeButton?: ReactNode | undefined;
   readonly drawer?: boolean | undefined;
 }) {
+  const tabsId = useId();
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const activeChoice = choices.find((choice) => choice.id === activeTabId) ?? choices[0];
   const hasFooter = footer !== undefined && footer !== null && footer !== false;
   const showFooter = hasFooter && (footerTab === undefined || activeChoice?.id === footerTab);
+
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (choices.length <= 1) return;
+
+    const currentIndex = Math.max(
+      0,
+      choices.findIndex((choice) => choice.id === activeChoice?.id),
+    );
+
+    let nextIndex: number | null = null;
+
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % choices.length;
+    else if (event.key === "ArrowLeft")
+      nextIndex = (currentIndex - 1 + choices.length) % choices.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = choices.length - 1;
+
+    if (nextIndex === null) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const nextChoice = choices[nextIndex];
+
+    if (nextChoice === undefined) return;
+    onSelectTab(nextChoice.id);
+    tabRefs.current[nextIndex]?.focus();
+  };
 
   return (
     <>
@@ -282,15 +312,22 @@ export function TrackSheetPanel({
           aria-label={label}
           className="flex min-w-0 items-center gap-5 overflow-x-auto"
         >
-          {choices.map((choice) => {
+          {choices.map((choice, index) => {
             const selected = choice.id === activeChoice?.id;
 
             return (
               <button
                 key={choice.id}
+                ref={(node) => {
+                  tabRefs.current[index] = node;
+                }}
+                id={`${tabsId}-tab-${choice.id}`}
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                aria-controls={`${tabsId}-panel-${choice.id}`}
+                tabIndex={selected ? 0 : -1}
+                onKeyDown={onTabKeyDown}
                 onClick={() => onSelectTab(choice.id)}
                 className={cn(
                   "relative shrink-0 cursor-pointer py-3 font-sans text-label/label font-semibold whitespace-nowrap transition-colors",
@@ -307,7 +344,14 @@ export function TrackSheetPanel({
         {closeButton}
       </div>
       {activeChoice === undefined ? null : (
-        <TrackColumn key={activeChoice.id} {...activeChoice} tabbed />
+        <div
+          role="tabpanel"
+          id={`${tabsId}-panel-${activeChoice.id}`}
+          aria-labelledby={`${tabsId}-tab-${activeChoice.id}`}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          <TrackColumn key={activeChoice.id} {...activeChoice} tabbed />
+        </div>
       )}
       {showFooter ? (
         <div
@@ -428,7 +472,7 @@ export function TrackPopover({
             hasFloating
               ? "top-auto bottom-4 left-1/2 max-h-none w-[calc(100vw-var(--spacing-6))] max-w-96 -translate-x-1/2 translate-y-0 rounded-card border border-hairline bg-surface-raised shadow-overlay"
               : sheetPosition === "right"
-                ? "top-0 right-0 bottom-0 left-auto h-full max-h-none w-84 max-w-[85vw] translate-0 rounded-none border-y-0 border-r-0 border-l border-hairline pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]"
+                ? "top-0 right-0 bottom-0 left-auto h-full max-h-none w-96 max-w-[85vw] translate-0 rounded-none border-y-0 border-r-0 border-l border-hairline pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]"
                 : "top-auto bottom-0 left-1/2 max-h-[82dvh] w-full max-w-lg -translate-x-1/2 translate-y-0 rounded-t-card rounded-b-none border-b-0 pb-[env(safe-area-inset-bottom)]",
           )}
         >
@@ -455,7 +499,7 @@ export function TrackPopover({
                   closeButton={
                     <DialogPrimitive.Close
                       aria-label="Close"
-                      className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-pill text-text-muted transition-colors hover:bg-text/8 hover:text-text"
+                      className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-pill text-text-muted transition-colors hover:bg-text/8 hover:text-text"
                     >
                       <XIcon className="size-4.5" strokeWidth={1.75} aria-hidden />
                     </DialogPrimitive.Close>

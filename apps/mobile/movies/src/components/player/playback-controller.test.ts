@@ -1679,6 +1679,140 @@ describe("PlayerController's manual subtitle burn-in", () => {
       controller.dispose();
     }
   });
+
+  it("keeps explicit Off selection when an earlier unburn negotiation is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base), delayMs: 250 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 120 },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      controller.selectSubtitle(null);
+      await eventually(() => service.negotiations.length === 3);
+      await new Promise((resolve) => setTimeout(resolve, 180));
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: null,
+        subtitleDelivery: "off",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("reloads the rolled-back AirPlay native rendition when overlapping burn, subtitle, and audio requests are refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base, [secondText]) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      videos[0]?.fireAirPlay(true);
+      controller.selectSubtitle(text.id);
+      await eventually(() => videos.length === 2);
+      expect(videos[1]?.uri).toContain(`subtitle=${text.id}`);
+
+      // Start burn-in, switch to secondText while burn is in flight, then supersede with a refused audio switch.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      controller.selectSubtitle(secondText.id);
+      controller.selectAudio(2);
+      await eventually(() => service.negotiations.length === 4);
+      await eventually(() => videos.length === 3);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: secondText.id,
+        subtitleDelivery: "native",
+      });
+      expect(videos[2]?.uri).toContain(`subtitle=${secondText.id}`);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("preserves saved subtitle delay across an automatic AirPlay fallback when switching tracks from a burned subtitle is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base, [secondText]) },
+      { stream: burned(base, text.id, 0, [secondText]) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { stream: movie(base, [secondText]) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      controller.setSubtitleDelay(1_200);
+      expect(controller.getSnapshot().subtitleDelayMs).toBe(1_200);
+
+      // Burn text locally, then connect AirPlay.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 2);
+      videos[1]?.fireAirPlay(true);
+
+      // Switch to secondText on AirPlay: native is refused -> automatic burn fallback -> also refused -> restores text + 1200ms delay.
+      controller.selectSubtitle(secondText.id);
+      await eventually(() => service.negotiations.length === 4);
+      await eventually(() => controller.getSnapshot().subtitleId === text.id);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+
+      // Disconnect AirPlay and unburn: returns to local overlay with the preserved 1200 ms delay.
+      videos[1]?.fireAirPlay(false);
+      await eventually(() => videos.length === 3);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleDelayMs: 1_200,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("does not emit an unburn error when rapid burn off then on is refused while the burned stream is still loaded", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base) },
+      { stream: movie(base), delayMs: 200 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 2);
+
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => service.negotiations.length === 4);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "burn",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
 });
 
 describe("PlayerController's screen", () => {

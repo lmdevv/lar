@@ -102,7 +102,7 @@ export function SubtitleBurnInControl({
           aria-disabled="true"
           onClick={(event) => event.preventDefault()}
           className={cn(
-            "flex h-8.5 min-w-0 flex-1 cursor-default items-center gap-1.5 rounded-control border border-accent/25 bg-accent/10 px-2.5 font-sans text-caption/caption font-semibold text-accent/80 [&_svg]:size-3.5",
+            "flex h-8.5 min-w-0 flex-1 cursor-default items-center gap-1.5 overflow-hidden rounded-control border border-accent/25 bg-accent/10 px-2.5 font-sans text-caption/caption font-semibold text-accent/80 [&_svg]:size-3.5",
             className,
           )}
         >
@@ -143,7 +143,7 @@ export function SubtitleBurnInControl({
         aria-pressed={state.checked}
         onClick={() => onToggle(!state.checked)}
         className={cn(
-          "flex h-8.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-control border px-2 font-sans text-caption/caption font-semibold whitespace-nowrap transition-colors [&_svg]:size-3.5",
+          "flex h-8.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-control border px-2 font-sans text-caption/caption font-semibold whitespace-nowrap transition-colors [&_svg]:size-3.5",
           state.checked
             ? "border-accent/40 bg-accent/18 text-accent hover:bg-accent/25"
             : "border-hairline bg-text/6 text-text hover:bg-text/12",
@@ -155,7 +155,7 @@ export function SubtitleBurnInControl({
           aria-hidden
           className={state.pending === null ? "shrink-0" : "shrink-0 animate-pulse"}
         />
-        <span>{chipStatusLabel(state)}</span>
+        <span className="truncate">{chipStatusLabel(state)}</span>
       </button>
     );
   }
