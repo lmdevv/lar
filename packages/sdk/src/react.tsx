@@ -286,6 +286,7 @@ export function useSubtitleSearch(
   const [optimisticRecent, setOptimisticRecent] = useState<{
     readonly base: ReadonlyArray<string>;
     readonly value: ReadonlyArray<string>;
+    readonly inFlight: boolean;
   } | null>(null);
 
   const [results, setResults] = useState<{
@@ -307,14 +308,17 @@ export function useSubtitleSearch(
   const settingsReadyRef = useRef(settingsReady);
   settingsReadyRef.current = settingsReady;
 
-  const recentLanguages =
-    optimisticRecent !== null && sameLanguageList(syncedRecent, optimisticRecent.base)
-      ? optimisticRecent.value
-      : syncedRecent;
+  const showOptimistic =
+    optimisticRecent !== null &&
+    !sameLanguageList(syncedRecent, optimisticRecent.value) &&
+    (optimisticRecent.inFlight || sameLanguageList(syncedRecent, optimisticRecent.base));
+
+  const recentLanguages = showOptimistic ? optimisticRecent.value : syncedRecent;
 
   const recentLanguagesRef = useRef(recentLanguages);
   recentLanguagesRef.current = recentLanguages;
   const recentWriteChainRef = useRef<Promise<void>>(Promise.resolve());
+  const inFlightWritesRef = useRef(0);
 
   const setLanguage = (next: string): void => {
     setLanguageState(next);
@@ -377,16 +381,32 @@ export function useSubtitleSearch(
 
       if (!sameLanguageList(current, next)) {
         recentLanguagesRef.current = next;
-        setOptimisticRecent({ base: syncedRecentRef.current, value: next });
 
         if (settingsReadyRef.current) {
+          inFlightWritesRef.current += 1;
+          setOptimisticRecent({ base: syncedRecentRef.current, value: next, inFlight: true });
           recentWriteChainRef.current = recentWriteChainRef.current
             .catch(() => undefined)
             .then(() => platform.core.settings.set({ recentSubtitleLanguages: [...next] }))
-            .then(() => undefined)
+            .then(() => {
+              inFlightWritesRef.current -= 1;
+
+              if (inFlightWritesRef.current === 0) {
+                setOptimisticRecent((cur) =>
+                  cur?.value === next
+                    ? { base: syncedRecentRef.current, value: next, inFlight: false }
+                    : cur,
+                );
+              }
+
+              return undefined;
+            })
             .catch(() => {
+              inFlightWritesRef.current -= 1;
               setOptimisticRecent((cur) => (cur?.value === next ? null : cur));
             });
+        } else {
+          setOptimisticRecent({ base: syncedRecentRef.current, value: next, inFlight: false });
         }
       }
 
