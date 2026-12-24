@@ -47,9 +47,26 @@ describe("SubtitleCueGroup", () => {
     expect(html).toContain('data-subtitle-backdrop="box"');
     expect(html).toContain('data-region="top"');
     expect(html).toContain('data-region="bottom"');
+    expect(html).toContain('dir="auto"');
     expect(html).toContain('<i class="italic">Chapter One</i>');
     expect(html).toContain('<b class="font-bold">world</b><br/><u class="underline">again</u>');
     expect(html).toContain("left:40px;right:40px");
     expect(html).toContain("max(120px, calc(10px + var(--spacing-6)))");
+  });
+
+  it("marks both top and bottom cues with dir=auto for RTL punctuation", () => {
+    const html = renderToStaticMarkup(
+      <SubtitleCueGroup
+        cues={[
+          { key: "top:0:1:0", region: "top", nodes: [{ kind: "text", text: "مرحبا!" }] },
+          { key: "bottom:0:1:1", region: "bottom", nodes: [{ kind: "text", text: "שלום!" }] },
+        ]}
+        style={{ size: "medium", color: "white", backdrop: "shadow" }}
+      />,
+    );
+
+    expect(html.match(/dir="auto"/gu)).toHaveLength(2);
+    expect(html).toContain("مرحبا!");
+    expect(html).toContain("שלום!");
   });
 });

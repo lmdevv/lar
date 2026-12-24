@@ -84,6 +84,7 @@ import {
   speedButtonLabel,
 } from "@/playback/speed";
 import { allowsRemotePlayback } from "@/playback/stream-attachment";
+import { bindSubtitleTrackModes } from "@/playback/subtitle-cues";
 import { DEFAULT_SUBTITLE_STYLE, subtitleStyleAttributes } from "@/playback/subtitle-style";
 import { useMediaSession } from "@/playback/use-media-session";
 import { usePictureInPicture } from "@/playback/use-picture-in-picture";
@@ -871,42 +872,31 @@ export function PlayerScreen({
     remotePlayback?.active === true ||
     nativeFullscreen;
 
-  const shownSubtitle = casting === null ? subtitleId : OFF;
+  const selectedSubtitleId = snapshot?.subtitleId ?? null;
+
+  const loadedSubtitleBurnIn =
+    selectedSubtitleId !== null && playing?.burnedInSubtitle === selectedSubtitleId;
+
+  const shownSubtitle =
+    casting === null && !loadedSubtitleBurnIn && subtitleId !== OFF ? subtitleId : null;
 
   // Keep the selected track hidden in-page so SubtitleOverlay paints it, and hand off to showing
-  // only when the video leaves the DOM (PiP, AirPlay, Remote Playback, or iOS native fullscreen).
-  useEffect(() => {
-    if (video === null) return undefined;
-
-    const tracks = video.textTracks;
-    const activeMode: TextTrackMode = nativeSubtitles ? "showing" : "hidden";
-
-    const show = (): void => {
-      for (const track of Array.from(tracks)) {
-        track.mode = track.id === shownSubtitle ? activeMode : "disabled";
-      }
-    };
-
-    show();
-    tracks.addEventListener("addtrack", show);
-
-    return () => tracks.removeEventListener("addtrack", show);
-  }, [video, shownSubtitle, nativeSubtitles]);
+  // only when the video leaves the DOM (PiP, AirPlay, Remote Playback, or Safari native fullscreen).
+  useEffect(
+    () =>
+      video === null ? undefined : bindSubtitleTrackModes(video, shownSubtitle, nativeSubtitles),
+    [video, shownSubtitle, nativeSubtitles],
+  );
 
   // Where menus, popovers, and dialogs render: always inside the player, so they show in full
   // screen, where nothing outside the player does, and stay put when full screen ends. Popovers
   // open only from controls, after the layer has mounted.
   const overlayContainer = overlays ?? undefined;
 
-  const selectedSubtitleId = snapshot?.subtitleId ?? null;
-
   const activeSubtitleTrack =
     selectedSubtitleId === null
       ? null
       : (stream?.subtitles.find((candidate) => candidate.id === selectedSubtitleId) ?? null);
-
-  const loadedSubtitleBurnIn =
-    selectedSubtitleId !== null && playing?.burnedInSubtitle === selectedSubtitleId;
 
   const subtitleBurnedIn = (snapshot?.subtitleBurnIn ?? false) || loadedSubtitleBurnIn;
 
@@ -2455,6 +2445,22 @@ export function PlayerScreen({
       >
         <div className="absolute inset-0">
           {videoElement}
+          <SubtitleOverlay
+            video={video}
+            trackId={shownSubtitle}
+            style={appearance.style}
+            delayMs={snapshot?.subtitleDelayMs ?? 0}
+            controls={skipButton ?? undoButton ?? controlsTop}
+            raised={
+              (skipButton !== null ||
+                undoButton !== null ||
+                controlsVisible ||
+                timingPreview.open) &&
+              casting === null &&
+              !nativeSubtitles
+            }
+            native={nativeSubtitles}
+          />
           {casting === null || tv !== null ? null : (
             <CastingState deviceName={casting.deviceName} />
           )}
@@ -2473,19 +2479,6 @@ export function PlayerScreen({
         ) : (
           phoneControls
         )}
-        <SubtitleOverlay
-          video={video}
-          trackId={shownSubtitle}
-          style={appearance.style}
-          delayMs={snapshot?.subtitleDelayMs ?? 0}
-          controls={skipButton ?? undoButton ?? controlsTop}
-          raised={
-            (skipButton !== null || undoButton !== null || controlsVisible || timingPreview.open) &&
-            casting === null &&
-            !nativeSubtitles
-          }
-          native={nativeSubtitles}
-        />
         {center}
         <div className="on-media pointer-events-none absolute top-8 left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2">
           <SubtitleDelayNotice text={subtitleDelay.notice} />

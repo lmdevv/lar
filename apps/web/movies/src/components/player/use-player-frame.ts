@@ -94,7 +94,51 @@ export const useFullscreen = (
   return { toggle, takeEscape };
 };
 
-/** Whether iOS Safari is currently playing `video` in its own native fullscreen player. */
+/** Minimal `<video>` shape needed to track Safari's native fullscreen player. */
+export interface NativeFullscreenHost {
+  readonly webkitDisplayingFullscreen?: boolean;
+  readonly webkitPresentationMode?: string;
+  readonly addEventListener: EventTarget["addEventListener"];
+  readonly removeEventListener: EventTarget["removeEventListener"];
+}
+
+const readNativeVideoFullscreen = (video: NativeFullscreenHost): boolean =>
+  video.webkitPresentationMode === "fullscreen" || video.webkitDisplayingFullscreen === true;
+
+/**
+ * Tracks whether Safari is presenting `video` in its own native fullscreen player, including
+ * transitions from Picture in Picture via `webkitpresentationmodechanged`.
+ */
+export const observeNativeVideoFullscreen = (
+  video: NativeFullscreenHost,
+  onChange: (active: boolean) => void,
+): (() => void) => {
+  const onBegin = (): void => onChange(true);
+  const onEnd = (): void => onChange(false);
+
+  const onPresentationMode = (): void => {
+    if (video.webkitPresentationMode !== undefined) {
+      onChange(video.webkitPresentationMode === "fullscreen");
+
+      return;
+    }
+
+    onChange(video.webkitDisplayingFullscreen === true);
+  };
+
+  onChange(readNativeVideoFullscreen(video));
+  video.addEventListener("webkitbeginfullscreen", onBegin);
+  video.addEventListener("webkitendfullscreen", onEnd);
+  video.addEventListener("webkitpresentationmodechanged", onPresentationMode);
+
+  return () => {
+    video.removeEventListener("webkitbeginfullscreen", onBegin);
+    video.removeEventListener("webkitendfullscreen", onEnd);
+    video.removeEventListener("webkitpresentationmodechanged", onPresentationMode);
+  };
+};
+
+/** Whether Safari is currently playing `video` in its own native fullscreen player. */
 export const useNativeVideoFullscreen = (video: HTMLVideoElement | null): boolean => {
   const [active, setActive] = useState(false);
 
@@ -105,16 +149,7 @@ export const useNativeVideoFullscreen = (video: HTMLVideoElement | null): boolea
       return undefined;
     }
 
-    const sync = (): void => setActive(video.webkitDisplayingFullscreen === true);
-
-    sync();
-    video.addEventListener("webkitbeginfullscreen", sync);
-    video.addEventListener("webkitendfullscreen", sync);
-
-    return () => {
-      video.removeEventListener("webkitbeginfullscreen", sync);
-      video.removeEventListener("webkitendfullscreen", sync);
-    };
+    return observeNativeVideoFullscreen(video, setActive);
   }, [video]);
 
   return active;

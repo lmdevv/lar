@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 import {
   INITIAL_SUBTITLE_LIFT,
   activeRenderedCues,
+  bindSubtitleTrackModes,
   cueNodesFromFragment,
   cueNodesFromText,
   cueRegion,
   pictureInsets,
   resolveSubtitleLift,
 } from "./subtitle-cues";
-import type { CueDomNode } from "./subtitle-cues";
+import type { CueDomNode, SubtitleTrackHost } from "./subtitle-cues";
 
 const textNode = (text: string): CueDomNode => ({
   nodeType: 3,
@@ -226,5 +227,130 @@ describe("resolveSubtitleLift", () => {
 
     expect(raisedEmpty.liftPx).toBe(100);
     expect(resolveSubtitleLift(raisedEmpty, 0, [])).toBe(INITIAL_SUBTITLE_LIFT);
+  });
+});
+
+interface FakeTrack {
+  readonly id: string;
+  mode: TextTrackMode;
+  writes: number;
+}
+
+const makeTrack = (id: string, initial: TextTrackMode = "disabled"): FakeTrack => {
+  let current = initial;
+
+  const track: FakeTrack = {
+    id,
+    writes: 0,
+    get mode() {
+      return current;
+    },
+    set mode(next: TextTrackMode) {
+      track.writes += 1;
+      current = next;
+    },
+  };
+
+  return track;
+};
+
+class FakeTrackList extends EventTarget implements ArrayLike<FakeTrack> {
+  [index: number]: FakeTrack;
+  length = 0;
+
+  constructor(initial: ReadonlyArray<FakeTrack>) {
+    super();
+
+    for (const track of initial) this.add(track);
+  }
+
+  add(track: FakeTrack): void {
+    this[this.length] = track;
+    this.length += 1;
+  }
+}
+
+class FakeVideoHost extends EventTarget implements SubtitleTrackHost {
+  readonly textTracks: FakeTrackList;
+
+  constructor(tracks: ReadonlyArray<FakeTrack>) {
+    super();
+    this.textTracks = new FakeTrackList(tracks);
+  }
+}
+
+describe("bindSubtitleTrackModes", () => {
+  it("keeps the selected track hidden in-page and reconciles change and loadedmetadata flips", () => {
+    const en = makeTrack("en", "showing");
+    const fr = makeTrack("fr", "disabled");
+    const video = new FakeVideoHost([en, fr]);
+
+    const stop = bindSubtitleTrackModes(video, "en", false);
+
+    expect(en.mode).toBe("hidden");
+    expect(fr.mode).toBe("disabled");
+    expect(en.writes).toBe(1);
+    expect(fr.writes).toBe(0);
+
+    // A second reconcile with no mode change writes nothing.
+    video.textTracks.dispatchEvent(new Event("change"));
+    expect(en.writes).toBe(1);
+    expect(fr.writes).toBe(0);
+
+    // Browser native caption menu flips a track back to showing.
+    en.mode = "showing";
+    fr.mode = "showing";
+    video.textTracks.dispatchEvent(new Event("change"));
+    expect(en.mode).toBe("hidden");
+    expect(fr.mode).toBe("disabled");
+
+    // Safari OS Accessibility auto-selection runs on loadedmetadata.
+    en.mode = "showing";
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(en.mode).toBe("hidden");
+
+    // Late-added track gets disabled unless selected.
+    const es = makeTrack("es", "showing");
+    video.textTracks.add(es);
+    video.textTracks.dispatchEvent(new Event("addtrack"));
+    expect(es.mode).toBe("disabled");
+
+    stop();
+
+    en.mode = "showing";
+    video.textTracks.dispatchEvent(new Event("change"));
+    expect(en.mode).toBe("showing");
+  });
+
+  it("disables every track when selectedTrackId is null", () => {
+    const en = makeTrack("en", "showing");
+    const video = new FakeVideoHost([en]);
+
+    const stop = bindSubtitleTrackModes(video, null, false);
+
+    expect(en.mode).toBe("disabled");
+    stop();
+  });
+
+  it("shows the selected track in native mode without overriding native picker changes", () => {
+    const en = makeTrack("en", "hidden");
+    const fr = makeTrack("fr", "disabled");
+    const video = new FakeVideoHost([en, fr]);
+
+    const stop = bindSubtitleTrackModes(video, "en", true);
+
+    expect(en.mode).toBe("showing");
+    expect(fr.mode).toBe("disabled");
+
+    // User switches caption track inside iOS fullscreen or AirPlay picker.
+    en.mode = "disabled";
+    fr.mode = "showing";
+    video.textTracks.dispatchEvent(new Event("change"));
+    video.dispatchEvent(new Event("loadedmetadata"));
+
+    expect(en.mode).toBe("disabled");
+    expect(fr.mode).toBe("showing");
+
+    stop();
   });
 });

@@ -299,6 +299,8 @@
   [data-slot="subtitle-cue"] {
     font-family: var(--font-sans);
     line-height: 1.35;
+    unicode-bidi: plaintext;
+    overflow-wrap: anywhere;
     color: var(--color-dark-text);
     background-color: transparent;
     text-shadow:

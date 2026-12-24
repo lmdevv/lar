@@ -213,3 +213,51 @@ export const resolveSubtitleLift = (
 
   return previous.liftPx === 0 && previous.heldCues.size === 0 ? previous : INITIAL_SUBTITLE_LIFT;
 };
+
+/** Minimal `<video>` shape needed to keep native text track modes in sync with the overlay. */
+export interface SubtitleTrackHost {
+  readonly textTracks: ArrayLike<Pick<TextTrack, "id" | "mode">> &
+    Pick<EventTarget, "addEventListener" | "removeEventListener">;
+  readonly addEventListener: EventTarget["addEventListener"];
+  readonly removeEventListener: EventTarget["removeEventListener"];
+}
+
+/**
+ * Keeps the selected text track `"hidden"` in-page so `SubtitleOverlay` paints it, and hands off
+ * to `"showing"` only when the video leaves the DOM (PiP, AirPlay, Remote Playback, or Safari
+ * native fullscreen). While in-page, reconciles browser-driven `"change"` and `"loadedmetadata"`
+ * flips back to `"hidden"` or `"disabled"`.
+ */
+export const bindSubtitleTrackModes = (
+  video: SubtitleTrackHost,
+  selectedTrackId: string | null,
+  nativeSubtitles: boolean,
+): (() => void) => {
+  const tracks = video.textTracks;
+  const activeMode: TextTrackMode = nativeSubtitles ? "showing" : "hidden";
+
+  const reconcile = (): void => {
+    for (const track of Array.from(tracks)) {
+      const desired: TextTrackMode = track.id === selectedTrackId ? activeMode : "disabled";
+
+      if (track.mode !== desired) track.mode = desired;
+    }
+  };
+
+  reconcile();
+  tracks.addEventListener("addtrack", reconcile);
+
+  if (!nativeSubtitles) {
+    tracks.addEventListener("change", reconcile);
+    video.addEventListener("loadedmetadata", reconcile);
+  }
+
+  return () => {
+    tracks.removeEventListener("addtrack", reconcile);
+
+    if (!nativeSubtitles) {
+      tracks.removeEventListener("change", reconcile);
+      video.removeEventListener("loadedmetadata", reconcile);
+    }
+  };
+};

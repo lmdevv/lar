@@ -27,7 +27,7 @@ const ZERO_INSETS: PictureInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 export interface SubtitleOverlayProps {
   /** The `<video>` element whose hidden text track supplies active cues. */
   readonly video: HTMLVideoElement | null;
-  /** The selected subtitle track ID, or null when subtitles are off or casting. */
+  /** The selected subtitle track ID, or null when subtitles are off, casting, or burned in. */
   readonly trackId: string | null;
   /** Active subtitle appearance settings. */
   readonly style: SubtitleStyle;
@@ -133,6 +133,7 @@ export function SubtitleCueGroup({
           {topCues.map((cue) => (
             <div
               key={cue.key}
+              dir="auto"
               data-slot="subtitle-cue"
               data-testid="subtitle-cue"
               className="max-w-full rounded-control px-2.5 py-1 text-center font-semibold whitespace-pre-line"
@@ -159,6 +160,7 @@ export function SubtitleCueGroup({
           {bottomCues.map((cue) => (
             <div
               key={cue.key}
+              dir="auto"
               data-slot="subtitle-cue"
               data-testid="subtitle-cue"
               className="max-w-full rounded-control px-2.5 py-1 text-center font-semibold whitespace-pre-line"
@@ -242,7 +244,7 @@ export function SubtitleOverlay({
   }, [video, trackId, native, delayMs]);
 
   useEffect(() => {
-    if (video === null || native) {
+    if (video === null || trackId === null || native) {
       targetLiftRef.current = 0;
       setInsets(ZERO_INSETS);
       setLift(INITIAL_SUBTITLE_LIFT);
@@ -292,7 +294,7 @@ export function SubtitleOverlay({
       video.removeEventListener("loadedmetadata", measure);
       video.ownerDocument.defaultView?.removeEventListener("resize", measure);
     };
-  }, [video, controls, raised, native]);
+  }, [video, trackId, controls, raised, native]);
 
   if (native || trackId === null) return null;
 
