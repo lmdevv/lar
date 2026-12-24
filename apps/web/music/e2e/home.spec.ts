@@ -347,6 +347,10 @@ test("Home shows a person's shelves in order: their songs, artists, mixes, and a
 
   const main = page.getByRole("main");
 
+  // Let the browser handle horizontal history swipes while keeping vertical scroll inside Home.
+  await expect(main).toHaveCSS("overscroll-behavior-x", "auto");
+  await expect(main).toHaveCSS("overscroll-behavior-y", "contain");
+
   await expect(
     main.getByRole("region", { name: "Top artists" }).getByRole("link", { name: ROTATION.artist }),
   ).toBeVisible();

@@ -186,6 +186,30 @@ test("previewing and saving a station preserves the paused song and queue", asyn
   }
 });
 
+test("browsing keeps radio playing until a song is played directly", async ({ page }) => {
+  if (stack === null) return;
+  await watchMedia(page);
+  await signIn(page, await createPerson(stack, "radio-song", "member"));
+  await page.goto("/music/radio");
+  await page.getByRole("link", { name: "Find stations" }).click();
+  await page.getByRole("button", { name: "Ambient" }).click();
+  await page.getByRole("button", { name: "Preview Aurora FM" }).click();
+  await expect.poll(() => playingStation(page), { timeout: 30_000 }).toMatch(/\/stream$/u);
+
+  await page.getByRole("link", { name: "Albums", exact: true }).click();
+  await page.getByRole("link", { name: album }).first().click();
+  const row = page.getByRole("row", { name: new RegExp(SECOND_SONG, "u") });
+  await row.hover();
+  expect(await playingStation(page)).toMatch(/\/stream$/u);
+  await row.getByRole("button", { name: "Play " + SECOND_SONG }).click();
+
+  const player = page.getByRole("region", { name: "Player" });
+  await expect(player).toContainText(SECOND_SONG);
+  await expect(control(player, "Pause")).toBeVisible();
+  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0);
+  expect(await playingStation(page)).toBeNull();
+});
+
 test("a listener adds a playlist URL, renames the station, plays it and removes it", async ({
   page,
 }) => {
@@ -310,7 +334,7 @@ test("keyboard navigation, custom artwork and household access follow the statio
     await page.goto("/music/");
     await expect(page.getByRole("link", { name: "Radio", exact: true })).toBeVisible();
     await page.keyboard.press("g");
-    await page.keyboard.press("i");
+    await page.keyboard.press("r");
     await expect(page).toHaveURL(/\/music\/radio$/u);
     const add = page.getByRole("button", { name: "Add station" });
     await add.focus();
@@ -560,7 +584,7 @@ test("radio tooltips teach the shortcuts for the active player", async ({ page }
   await expect.poll(() => fullscreenActive(page)).toBe(false);
 });
 
-test("desktop radio fullscreen opens, handles controls without interrupting playback, and returns to the restored queue", async ({
+test("Radio Now Playing stays in the tab, keeps playing, and returns to the restored queue", async ({
   page,
 }) => {
   if (stack === null) return;
@@ -601,7 +625,7 @@ test("desktop radio fullscreen opens, handles controls without interrupting play
     const image = 'img[src^="data:image/"]';
 
     await expect(dialog).toBeVisible();
-    await expect.poll(() => fullscreenActive(page)).toBe(true);
+    expect(await fullscreenActive(page)).toBe(false);
     await expect(dialog).toContainText("Aurora FM");
     await expect(dialog).toContainText("Night Lights");
     await expect(dialog).toContainText(/live/iu);
@@ -644,30 +668,29 @@ test("desktop radio fullscreen opens, handles controls without interrupting play
     expect(await pauseCount(page)).toBe(beforeClosePauses);
 
     await page.keyboard.press("f");
-    await expect.poll(() => fullscreenActive(page)).toBe(true);
-    await page.evaluate(() => document.exitFullscreen());
-    await expect(dialog).toBeHidden();
-    expect(await pauseCount(page)).toBe(beforeClosePauses);
-
-    await page.evaluate(() => {
-      document.documentElement.requestFullscreen = () =>
-        Promise.reject(new DOMException("Fullscreen unavailable", "NotAllowedError"));
-    });
-
-    const beforeFallbackPauses = await pauseCount(page);
-    const beforeFallbackSeconds = await audioSeconds(page);
-
-    await page.keyboard.press("f");
     await expect(dialog).toBeVisible();
     expect(await fullscreenActive(page)).toBe(false);
-    await expect.poll(() => audioSeconds(page)).toBeGreaterThan(beforeFallbackSeconds);
-    expect(await pauseCount(page)).toBe(beforeFallbackPauses);
+    await page.keyboard.press("f");
+    await expect(dialog).toBeHidden();
 
+    await player.getByRole("button", { name: "Night Lights" }).click();
+    await expect(dialog).toBeVisible();
+    expect(await fullscreenActive(page)).toBe(false);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    expect(await pauseCount(page)).toBe(beforeFallbackPauses);
+    await expect.poll(() => audioSeconds(page)).toBeGreaterThan(beforeCloseSeconds);
+    expect(await pauseCount(page)).toBe(beforeClosePauses);
 
-    await player.getByRole("button", { name: "Full screen" }).click();
+    await player.getByRole("button", { name: "Open Radio Now Playing" }).click();
+    await expect(dialog).toBeVisible();
+    expect(await fullscreenActive(page)).toBe(false);
+    await page.keyboard.press("g");
+    await page.keyboard.press("b");
+    await expect(page).toHaveURL(/\/music\/albums$/u);
+    await expect(dialog).toBeHidden();
+    await expect(player).toContainText("Night Lights");
+
+    await page.keyboard.press("f");
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Save preview" }).click();
     await expect.poll(() => platform.music.radio.recent({})).toMatchObject([{ name: "Aurora FM" }]);

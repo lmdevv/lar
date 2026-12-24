@@ -336,10 +336,10 @@ test("G keys open each page and fire neither S nor L; typing in search fires not
   const shuffled = String(await shuffle.getAttribute("aria-pressed"));
   const view = nowPlaying(page);
 
-  await pressSequence(page, "g", "a");
+  await pressSequence(page, "g", "b");
   await expect(page).toHaveURL(/\/music\/albums$/u);
   await expect(page.getByRole("heading", { name: "Albums", level: 1 })).toBeVisible();
-  await pressSequence(page, "g", "r");
+  await pressSequence(page, "g", "a");
   await expect(page).toHaveURL(/\/music\/artists$/u);
   await expect(page.getByRole("heading", { name: "Artists", level: 1 })).toBeVisible();
   await pressSequence(page, "g", "s");
