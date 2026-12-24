@@ -144,7 +144,6 @@ describe("SubtitleBurnInControl", () => {
   it.each<{
     readonly label: string;
     readonly state: Extract<SubtitleBurnInState, { readonly kind: "toggle" }>;
-    readonly expectedAriaLabel: string;
     readonly expectedTooltip: string;
     readonly expectedPressed: "true" | "false";
     readonly expectedPulse: boolean;
@@ -152,7 +151,6 @@ describe("SubtitleBurnInControl", () => {
     {
       label: "toggle off",
       state: { kind: "toggle", checked: false, pending: null },
-      expectedAriaLabel: "Burn subtitles into video",
       expectedTooltip: "Burn into video",
       expectedPressed: "false",
       expectedPulse: false,
@@ -160,7 +158,6 @@ describe("SubtitleBurnInControl", () => {
     {
       label: "burning pending",
       state: { kind: "toggle", checked: true, pending: "burning" },
-      expectedAriaLabel: "Stop burning subtitles into video",
       expectedTooltip: "Burning into video…",
       expectedPressed: "true",
       expectedPulse: true,
@@ -168,7 +165,6 @@ describe("SubtitleBurnInControl", () => {
     {
       label: "burned active",
       state: { kind: "toggle", checked: true, pending: null },
-      expectedAriaLabel: "Stop burning subtitles into video",
       expectedTooltip: "Stop burning into video",
       expectedPressed: "true",
       expectedPulse: false,
@@ -176,19 +172,18 @@ describe("SubtitleBurnInControl", () => {
     {
       label: "unburning pending",
       state: { kind: "toggle", checked: false, pending: "unburning" },
-      expectedAriaLabel: "Burn subtitles into video",
       expectedTooltip: "Switching back…",
       expectedPressed: "false",
       expectedPulse: true,
     },
   ])(
-    "renders $label with pressed state, accessible label, and tooltip",
-    ({ state, expectedAriaLabel, expectedTooltip, expectedPressed, expectedPulse }) => {
+    "renders $label with pressed state, stable accessible label, and tooltip",
+    ({ state, expectedTooltip, expectedPressed, expectedPulse }) => {
       const element = SubtitleBurnInControl({ state, onToggle: () => undefined });
       const html = renderToStaticMarkup(element);
 
       expect(html).toContain('data-slot="subtitle-burn-in"');
-      expect(html).toContain(`aria-label="${expectedAriaLabel}"`);
+      expect(html).toContain('aria-label="Burn subtitles into video"');
       expect(html).toContain(`aria-pressed="${expectedPressed}"`);
       expect(html).not.toContain('aria-disabled="true"');
       expect(findTooltipLabel(element)).toBe(expectedTooltip);

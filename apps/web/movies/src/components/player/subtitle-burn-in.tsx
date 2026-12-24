@@ -99,14 +99,12 @@ export function SubtitleBurnInControl({
     );
   }
 
-  const label = state.checked ? "Stop burning subtitles into video" : "Burn subtitles into video";
-
   return (
     <KeyHint label={toggleTooltip(state)} side="top" className="dark" container={tooltipContainer}>
       <button
         type="button"
         data-slot="subtitle-burn-in"
-        aria-label={label}
+        aria-label="Burn subtitles into video"
         aria-pressed={state.checked}
         onClick={() => onToggle(!state.checked)}
         className={cn(

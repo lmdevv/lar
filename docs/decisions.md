@@ -689,9 +689,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   the WebVTT on the server was rejected: it would need a new URL and a reload for every step and
   would leak a per-viewer setting into the media service.
 - Where it cannot apply, the control is disabled and says why: "Subtitles are off", "Subtitles are
-  loading" for a track the playing stream does not list yet, and "Burned into the video" for
-  picture subtitles (PGS, VobSub, DVB), which the media service burns into a transcode. ASS and SSA
-  convert to WebVTT text and do get the delay.
+  loading" for a track the playing stream does not list yet, and "Burned into the video. Appearance
+  and delay are fixed." for subtitles burned into a transcode by the media service (picture PGS,
+  VobSub, and DVB, styled ASS/SSA, and manually burned-in text tracks).
 
 ## Group sessions
 

@@ -65,7 +65,7 @@ export const useSubtitleDelay = ({
   const track =
     subtitleId === null
       ? null
-      : burnedIn || stream?.burnedInSubtitle === subtitleId
+      : burnedIn
         ? "burnedIn"
         : (stream?.subtitles.find((candidate) => candidate.id === subtitleId) ?? "loading");
 

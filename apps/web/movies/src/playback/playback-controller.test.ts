@@ -1804,4 +1804,141 @@ describe("PlaybackController manual subtitle burn-in", () => {
 
     controller.dispose();
   });
+
+  it("does not surface an unburn error when rapidly toggling burn-in on then off and the off request is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init") },
+      { stream: mixedSubtitleStream(base, "burned", { burnedInSubtitle: "e5" }), delayMs: 250 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    controller.selectSubtitle("e5");
+
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    expect(controller.setSubtitleBurnIn(false)).toBe(true);
+    await settles(() => service.negotiations.length === 3);
+    await shortly();
+
+    expect(controller.getSnapshot()).toMatchObject({
+      subtitleId: "e5",
+      subtitleBurnIn: false,
+      subtitleBurnError: null,
+    });
+
+    controller.dispose();
+  });
+
+  it("restores saved subtitle delay when a track switch from a burned-in subtitle is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init") },
+      { stream: mixedSubtitleStream(base, "burned", { burnedInSubtitle: "e5" }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { stream: mixedSubtitleStream(base, "unburned") },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    controller.selectSubtitle("e5");
+    expect(controller.setSubtitleDelay(1_200)).toBe(true);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(1_200);
+
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => urls.length === 2);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(0);
+
+    // Switching to another text track fails; rollback keeps e5 and preserves its 1200 ms delay.
+    controller.selectSubtitle("e6");
+    await settles(() => service.negotiations.length === 3);
+    await shortly();
+    expect(controller.getSnapshot().subtitleId).toBe("e5");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+
+    // Unburning e5 restores the preserved 1200 ms delay.
+    expect(controller.setSubtitleBurnIn(false)).toBe(true);
+    await settles(() => urls.length === 3);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(1_200);
+
+    controller.dispose();
+  });
+
+  it("preserves playback position across rapid paused burn-in and unburn when the element resets before metadata loads", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init") },
+      {
+        stream: {
+          ...mixedSubtitleStream(base, "burned", { burnedInSubtitle: "e5" }),
+          startSeconds: 72,
+        },
+      },
+      { stream: { ...mixedSubtitleStream(base, "unburned"), startSeconds: 72 } },
+    ]);
+
+    const element = new TestElement();
+    const urls: Array<string> = [];
+
+    const streams: StreamAttacher = {
+      preload: () => undefined,
+      attach: (stream) => {
+        urls.push(stream.url);
+
+        if (urls.length === 2) {
+          element.currentTime = 0;
+          element.readyState = 0;
+        }
+
+        return Promise.resolve({
+          engine: "hls.js",
+          reloadPlaylist: () => Promise.resolve(),
+          waitingOnService: () => false,
+          detach: () => undefined,
+        });
+      },
+    };
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+      },
+    );
+
+    void controller.start();
+    await settles(() => urls.length === 1);
+
+    controller.player.pause();
+    element.currentTime = 72;
+    controller.selectSubtitle("e5");
+
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => urls.length === 2);
+
+    // Element reset to 0 with readyState 0 before metadata loaded; unburning still negotiates at 72s.
+    expect(controller.setSubtitleBurnIn(false)).toBe(true);
+    await settles(() => urls.length === 3);
+
+    expect(service.negotiations.map((request) => request.startSeconds)).toEqual([0, 72, 72]);
+    expect(element.paused).toBe(true);
+
+    controller.dispose();
+  });
 });

@@ -3,7 +3,12 @@ import type { IncomingMessage, Server } from "node:http";
 
 import { CAST_ROUTES } from "@lar-media/contracts/cast";
 import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
-import { MEDIA_ROUTES, NegotiateResponse } from "@lar-media/contracts/media-playback";
+import {
+  MEDIA_ROUTES,
+  NegotiateResponse,
+  TranscodeCapacityReached,
+  UnsupportedPlayback,
+} from "@lar-media/contracts/media-playback";
 import { Brand, Result, Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -184,9 +189,18 @@ afterEach(async () => {
   );
 });
 
-const castMediaService = async (answers: (base: string) => ReadonlyArray<NegotiateResponse>) => {
+type CastAnswer =
+  | NegotiateResponse
+  | { readonly refused: TranscodeCapacityReached }
+  | { readonly unsupported: UnsupportedPlayback };
+
+const encodeRefused = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
+
+const encodeUnsupported = Schema.encodeSync(Schema.toCodecJson(UnsupportedPlayback));
+
+const castMediaService = async (answers: (base: string) => ReadonlyArray<CastAnswer>) => {
   const negotiations: Array<typeof NegotiateBody.Type> = [];
-  let script: ReadonlyArray<NegotiateResponse> = [];
+  let script: ReadonlyArray<CastAnswer> = [];
 
   const server = createServer((request, response) => {
     void bodyOf(request).then((body) => {
@@ -198,6 +212,20 @@ const castMediaService = async (answers: (base: string) => ReadonlyArray<Negotia
         if (answer === undefined) {
           response.writeHead(500, { "content-type": "application/json" });
           response.end('{"message":"no more streams"}');
+
+          return undefined;
+        }
+
+        if ("refused" in answer) {
+          response.writeHead(503, { "content-type": "application/json" });
+          response.end(JSON.stringify(encodeRefused(answer.refused)));
+
+          return undefined;
+        }
+
+        if ("unsupported" in answer) {
+          response.writeHead(422, { "content-type": "application/json" });
+          response.end(JSON.stringify(encodeUnsupported(answer.unsupported)));
 
           return undefined;
         }
@@ -479,6 +507,109 @@ describe("CastPlayback manual subtitle burn-in", () => {
     expect(loads[2]?.activeTrackIds).toEqual([1]);
     expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
     expect(controller.getSnapshot().playing?.burnedInSubtitle).toBeUndefined();
+
+    cast.stop(false);
+    sessionEnd.abort();
+    controller.dispose();
+  });
+
+  it("keeps the cast alive, reverts burn-in, and reports subtitleBurnError when burn or unburn is refused", async () => {
+    const service = await castMediaService((base) => [
+      streamFor(base, "local"),
+      streamFor(base, "cast-vtt"),
+      { unsupported: new UnsupportedPlayback({ reason: "no-transcode-target" }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      streamFor(base, "cast-burn", "e5"),
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher();
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+      },
+    );
+
+    await controller.start();
+    await settles(() => streams.urls.length === 1);
+    controller.selectSubtitle("e5");
+
+    const { sdk, session, loads } = fakeCastEnvironment();
+    const lost: Array<string> = [];
+    const sessionEnd = new AbortController();
+
+    const started = await CastPlayback.start(
+      sdk,
+      session,
+      controller,
+      { title: "Harbour Lights", episode: null, imageUrl: null },
+      (message) => {
+        lost.push(message);
+      },
+      () => undefined,
+      sessionEnd.signal,
+    );
+
+    if (Result.isFailure(started)) {
+      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
+    }
+
+    const cast = started.success;
+
+    // UnsupportedPlayback refusal on manual burn-in keeps the cast alive and reverts the toggle.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+
+    expect(lost).toStrictEqual([]);
+    expect(loads).toHaveLength(1);
+    expect(controller.getSnapshot()).toMatchObject({
+      subtitleId: "e5",
+      subtitleBurnIn: false,
+      subtitleBurnError: "Couldn’t burn subtitles into the video",
+    });
+
+    // TranscodeCapacityReached refusal on manual burn-in also reverts cleanly without dropping the cast.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+
+    expect(lost).toStrictEqual([]);
+    expect(loads).toHaveLength(1);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+
+    // Succeed in burning on TV, then refuse unburn: keeps burned stream and reports error.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => loads.length === 2);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(controller.getSnapshot().subtitleBurnError).toBeNull();
+
+    expect(controller.setSubtitleBurnIn(false)).toBe(true);
+    await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+
+    expect(lost).toStrictEqual([]);
+    expect(loads).toHaveLength(2);
+    expect(controller.getSnapshot()).toMatchObject({
+      subtitleId: "e5",
+      subtitleBurnIn: true,
+      subtitleBurnError: "Couldn’t switch back to player subtitles",
+    });
 
     cast.stop(false);
     sessionEnd.abort();

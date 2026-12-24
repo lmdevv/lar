@@ -36,7 +36,9 @@ import { Playback } from "@lar-media/sdk/effect";
 import type { PlaybackCallError } from "@lar-media/sdk/effect";
 import { Option, Predicate, Redacted, Result } from "effect";
 
+import { isUnhonoured } from "@/playback/playback-controller";
 import type { PlaybackController } from "@/playback/playback-controller";
+import type { QualityChoice } from "@/playback/quality";
 import { runSdk } from "@/playback/sdk-calls";
 import { heldPlayer } from "@/playback/switchable-player";
 
@@ -236,6 +238,8 @@ export class CastPlayback {
   #audioStreamIndex: number | null;
   /** The page's quality and burned-in subtitle the receiver's stream was asked with. */
   #choices: string;
+  #loadedQuality: QualityChoice;
+  #reverting = false;
   /**
    * The stream changes asked for (reloads, and seeks the media server moves), run one at a time:
    * the media server keeps only the newest stream of a start, so two at once could leave the
@@ -269,6 +273,7 @@ export class CastPlayback {
       readonly audioStreamIndex: number | null;
       readonly subtitleId: string | null;
       readonly choices: string;
+      readonly quality: QualityChoice;
       readonly autoplay: boolean;
     },
     onLost: (message: string) => void,
@@ -289,6 +294,7 @@ export class CastPlayback {
     this.#subtitleId = playing.subtitleId;
     this.#audioStreamIndex = playing.audioStreamIndex;
     this.#choices = playing.choices;
+    this.#loadedQuality = playing.quality;
     this.player = new CastPlayer(
       sdk.framework,
       playing.plan.contentUrl,
@@ -414,6 +420,7 @@ export class CastPlayback {
         audioStreamIndex,
         subtitleId,
         choices,
+        quality: snapshot.quality,
         autoplay: playing,
       },
       onLost,
@@ -452,7 +459,7 @@ export class CastPlayback {
   readonly #onSnapshot = (): void => {
     const { subtitleId, audioStreamIndex } = this.#controller.getSnapshot();
 
-    if (this.#stopped) return;
+    if (this.#stopped || this.#reverting) return;
 
     const subtitleChanged = subtitleId !== this.#subtitleId;
     const choices = choicesKey(this.#controller);
@@ -462,7 +469,7 @@ export class CastPlayback {
     if (audioStreamIndex !== this.#audioStreamIndex || choices !== this.#choices) {
       this.#audioStreamIndex = audioStreamIndex;
       this.#choices = choices;
-      void this.#reload();
+      void this.#reload(true);
     } else if (subtitleChanged) {
       this.#showSubtitle(subtitleId);
     }
@@ -501,23 +508,26 @@ export class CastPlayback {
    * Negotiates the receiver's stream again where it is (another audio track, quality, or picture
    * subtitle) and loads it, once the stream changes before it ran.
    */
-  #reload(): Promise<void> {
+  #reload(revertOnRefusal = false): Promise<void> {
     const ticket = ++this.#reloadTicket;
 
     return this.#serially(async () => {
       if (!this.#stopped && ticket === this.#reloadTicket) {
-        await this.#renegotiate(this.player.positionMs());
+        await this.#renegotiate(this.player.positionMs(), false, revertOnRefusal);
       }
     });
   }
 
   /**
    * Negotiates the receiver's stream again at `positionMs` and loads it, keeping play or pause.
-   * A ticket that expired, or a session the server lost, takes a new start first. While the media
-   * server cannot answer it tries again every half minute; a start that can no longer play ends
-   * the cast. Runs as a stream change.
+   * A ticket that expired, or a session the server lost, takes a new start first. When a viewer
+   * choice change is refused (`isUnhonoured`), the controller reverts to the stream still playing
+   * on the receiver without ending the cast. While the media server cannot answer it tries again
+   * every half minute; a start that can no longer play ends the cast. Runs as a stream change.
    */
-  async #renegotiate(positionMs: number, newStart = false): Promise<void> {
+  async #renegotiate(positionMs: number, newStart = false, revertOnRefusal = false): Promise<void> {
+    const requestedQuality = this.#controller.getSnapshot().quality;
+
     const started = newStart
       ? await this.#controller.startHandedOff()
       : this.#receiver.playback.started;
@@ -547,7 +557,38 @@ export class CastPlayback {
     }
 
     if (renewed !== null && Result.isFailure(renewed) && !newStart) {
-      if (needsNewStart(renewed.failure)) return this.#renegotiate(positionMs, true);
+      if (needsNewStart(renewed.failure)) {
+        return this.#renegotiate(positionMs, true, revertOnRefusal);
+      }
+    }
+
+    if (
+      renewed !== null &&
+      Result.isFailure(renewed) &&
+      revertOnRefusal &&
+      isUnhonoured(renewed.failure)
+    ) {
+      this.#reverting = true;
+
+      try {
+        this.#controller.revertHandedOffChoices(
+          this.#receiver.playback.stream,
+          this.#loadedQuality,
+        );
+      } finally {
+        this.#reverting = false;
+      }
+
+      const reverted = this.#controller.getSnapshot();
+      const subtitleChanged = reverted.subtitleId !== this.#subtitleId;
+
+      this.#audioStreamIndex = reverted.audioStreamIndex;
+      this.#choices = choicesKey(this.#controller);
+      this.#subtitleId = reverted.subtitleId;
+
+      if (subtitleChanged) this.#showSubtitle(reverted.subtitleId);
+
+      return;
     }
 
     if (renewed === null || Result.isFailure(renewed)) {
@@ -565,6 +606,7 @@ export class CastPlayback {
       return;
     }
 
+    this.#loadedQuality = requestedQuality;
     this.#receiver = renewed.success;
     await this.#loadAt(positionMs);
   }
