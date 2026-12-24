@@ -677,7 +677,18 @@ describe("audio/video drift", () => {
       }),
     ]);
 
+    const tvos = timelineWith([
+      player(LogEvent.playerAttached, 5000, 100, {
+        streamId: "s1",
+        mode: "remux",
+        engine: "avplayer",
+        platform: "tvos",
+      }),
+    ]);
+
     assert.include(reasonOf(ios), "AVPlayer");
+    assert.include(reasonOf(tvos), "AVPlayer");
+    assert.strictEqual(tvos.platform, "tvos");
     assert.include(reasonOf(timelineWith([attached])), "browser sent no drift samples");
     assert.include(reasonOf(timelineWith([])), "player sent no diagnostics");
     assert.include(reasonOf(timelineWith([], "Warn")), "LOG_LEVEL=warn");

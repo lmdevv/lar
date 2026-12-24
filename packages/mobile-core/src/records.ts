@@ -60,6 +60,8 @@ const PHONE_KEY = "lar.phone";
 
 const CONNECTION_KEY = "lar.server";
 
+const SHARED_SERVER_KEY = "lar.server.shared";
+
 /**
  * The keychain key for `parts`, such as a server's address and a user id, under the fixed `name`.
  * expo-secure-store refuses a key with anything but letters, digits, `.`, `-` and `_`, on reads and
@@ -127,4 +129,15 @@ export const writeConnection = (own: Keychain, connection: ServerConnection | nu
     CONNECTION_KEY,
     connection === null ? null : Schema.encodeSync(ConnectionJson)(connection),
   );
+};
+
+/**
+ * The server address another Lar app on this device connected to, or null when none recorded one.
+ * Used when an app connects or signs in by device code, which cannot issue a cross-app grant.
+ */
+export const readSharedServer = (shared: Keychain): string | null => shared.read(SHARED_SERVER_KEY);
+
+/** Records the server address in the device's shared keychain group, or clears it with null. */
+export const writeSharedServer = (shared: Keychain, serverUrl: string | null): void => {
+  shared.write(SHARED_SERVER_KEY, serverUrl);
 };

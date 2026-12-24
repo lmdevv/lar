@@ -6,6 +6,7 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./connection": "./src/connection.tsx",
     "./qr-code": "./src/qr-code.tsx",
     "./*": "./src/*.ts"
   },

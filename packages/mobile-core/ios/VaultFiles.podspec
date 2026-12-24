@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.license        = 'MIT'
   s.author         = 'Lar'
   s.homepage       = 'https://github.com/lmdevv/lar'
-  s.platforms      = { :ios => '17.0' }
+  s.platforms      = { :ios => '17.0', :tvos => '17.0' }
   s.swift_version  = '5.9'
   s.source         = { git: '' }
   s.static_framework = true

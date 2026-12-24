@@ -364,7 +364,7 @@ export interface ClientDiagnosticEvent extends Schema.Schema.Type<typeof ClientD
 export const MAX_CLIENT_EVENTS = 100;
 
 /** The platform a player runs on. */
-export const ClientPlatform = Schema.Literals(["web", "ios"]);
+export const ClientPlatform = Schema.Literals(["web", "ios", "tvos"]);
 
 /** The platform a player runs on. */
 export type ClientPlatform = typeof ClientPlatform.Type;

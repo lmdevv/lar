@@ -25,7 +25,7 @@ Read your own devices' Connect and Jam decisions from the retained logs, oldest 
 - Does: reads
 - Scope: movies:read
 - Arguments: `{ deviceId?: string; since?: number; until?: number }`
-- Result: `{ entries: Array<{ at: number; deviceId: string | null; platform: "web" | "ios"; playbackId: string | null; kind: "stream-started" | "stream-moved" | "stream-ended" | "mode-changed" | "encoder-failed" | "slow-segment" | "request-failed" | "player-attached" | "startup" | "buffering-started" | "buffering-ended" | "player-error" | "dropped-frames" | "slow-fragment" | "recovery" | "ticket-renewal" | "unplayable" | "events-dropped" | "connect-request" | "connect-state" | "connect-move" | "jam-state" | "jam-corrections" | "lock-screen" | "device-dropped"; level: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL"; summary: string; details: Record<string, Json> }>; truncated: boolean }`
+- Result: `{ entries: Array<{ at: number; deviceId: string | null; platform: "web" | "ios" | "tvos"; playbackId: string | null; kind: "stream-started" | "stream-moved" | "stream-ended" | "mode-changed" | "encoder-failed" | "slow-segment" | "request-failed" | "player-attached" | "startup" | "buffering-started" | "buffering-ended" | "player-error" | "dropped-frames" | "slow-fragment" | "recovery" | "ticket-renewal" | "unplayable" | "events-dropped" | "connect-request" | "connect-state" | "connect-move" | "jam-state" | "jam-corrections" | "lock-screen" | "device-dropped"; level: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL"; summary: string; details: Record<string, Json> }>; truncated: boolean }`
 
 ## `media.diagnostics.logs`
 
@@ -47,7 +47,7 @@ Build the timeline of a playback session from the retained logs: a movie's strea
 - Does: reads
 - Scope: movies:read
 - Arguments: `{ sessionId: string }`
-- Result: `{ sessionId: string; app: "movies" | "music"; firstSeenAt: number; lastSeenAt: number; platform: "web" | "ios" | null; counts: { streams: number; stalls: number; stalledMs: number; slowSegments: number; failedRequests: number; playerErrors: number; recoveries: number; slowFragments: number; droppedFrames: number }; drift: { status: "not-measured"; reason: string } | { status: "measured"; method: "video-frame-vs-media-clock"; samples: number; medianMs: number; worstMs: number }; missing: Array<string>; truncated: boolean; entries: Array<{ at: number; sessionId: string; source: "server" | "player" | "device"; kind: "stream-started" | "stream-moved" | "stream-ended" | "mode-changed" | "encoder-failed" | "slow-segment" | "request-failed" | "player-attached" | "startup" | "buffering-started" | "buffering-ended" | "player-error" | "dropped-frames" | "slow-fragment" | "recovery" | "ticket-renewal" | "unplayable" | "events-dropped" | "connect-request" | "connect-state" | "connect-move" | "jam-state" | "jam-corrections" | "lock-screen" | "device-dropped"; level: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL"; streamId: string | null; summary: string; details: Record<string, Json> }> }`
+- Result: `{ sessionId: string; app: "movies" | "music"; firstSeenAt: number; lastSeenAt: number; platform: "web" | "ios" | "tvos" | null; counts: { streams: number; stalls: number; stalledMs: number; slowSegments: number; failedRequests: number; playerErrors: number; recoveries: number; slowFragments: number; droppedFrames: number }; drift: { status: "not-measured"; reason: string } | { status: "measured"; method: "video-frame-vs-media-clock"; samples: number; medianMs: number; worstMs: number }; missing: Array<string>; truncated: boolean; entries: Array<{ at: number; sessionId: string; source: "server" | "player" | "device"; kind: "stream-started" | "stream-moved" | "stream-ended" | "mode-changed" | "encoder-failed" | "slow-segment" | "request-failed" | "player-attached" | "startup" | "buffering-started" | "buffering-ended" | "player-error" | "dropped-frames" | "slow-fragment" | "recovery" | "ticket-renewal" | "unplayable" | "events-dropped" | "connect-request" | "connect-state" | "connect-move" | "jam-state" | "jam-corrections" | "lock-screen" | "device-dropped"; level: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL"; streamId: string | null; summary: string; details: Record<string, Json> }> }`
 
 ## `media.diagnostics.sessions`
 
@@ -58,7 +58,7 @@ List playback sessions the retained logs mention, newest first.
 - Does: reads
 - Scope: movies:read
 - Arguments: `{ since?: number }`
-- Result: `Array<{ sessionId: string; userId: string | null; firstSeenAt: number; lastSeenAt: number; platform: "web" | "ios" | null; warnings: number }>`
+- Result: `Array<{ sessionId: string; userId: string | null; firstSeenAt: number; lastSeenAt: number; platform: "web" | "ios" | "tvos" | null; warnings: number }>`
 
 ## `media.imports.connect`
 
