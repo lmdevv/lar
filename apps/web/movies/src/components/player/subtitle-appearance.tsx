@@ -1,8 +1,8 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { Tooltip } from "@base-ui/react/tooltip";
 import { Playback } from "@lar-media/sdk/effect";
 import { usePlatform } from "@lar-media/sdk/react";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
 import { cn } from "@lar-media/ui/lib/utils";
 import { ChevronLeftIcon, TypeIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -18,7 +18,6 @@ interface SubtitleAppearance {
   readonly close: () => void;
 }
 
-/** Compact icon-only utility button with a dark hover tooltip for the tracks popover footer. */
 export function SubtitleUtilityButton({
   label,
   tooltip,
@@ -36,57 +35,24 @@ export function SubtitleUtilityButton({
   readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   readonly children: ReactNode;
 }): ReactElement {
-  const [open, setOpen] = useState(false);
-
-  if (tooltipDisabled && open) setOpen(false);
-
-  const onOpenChange: Tooltip.Root.Props["onOpenChange"] = (next, details) => {
-    if (!next && details.reason === "escape-key") {
-      details.cancel();
-      details.allowPropagation();
-    }
-
-    setOpen(next);
-  };
-
   return (
-    <Tooltip.Root
-      open={tooltipDisabled ? false : open}
-      onOpenChange={onOpenChange}
+    <KeyHint
+      label={tooltip}
+      side="top"
+      className="dark"
+      container={tooltipContainer}
       disabled={tooltipDisabled}
-      disableHoverablePopup
     >
-      <Tooltip.Trigger
-        delay={300}
-        closeDelay={0}
-        render={
-          <button
-            ref={buttonRef}
-            type="button"
-            aria-label={label}
-            onClick={onClick}
-            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/10 hover:text-text [&_svg]:size-3.5"
-          >
-            {children}
-          </button>
-        }
-      />
-      <Tooltip.Portal container={tooltipContainer}>
-        <Tooltip.Positioner
-          side="top"
-          sideOffset={10}
-          collisionPadding={12}
-          className="pointer-events-none z-50"
-        >
-          <Tooltip.Popup
-            data-slot="subtitle-utility-tooltip"
-            className="dark flex items-center rounded-control border border-hairline bg-surface-raised px-2.5 py-1.5 font-sans text-label/label font-semibold text-text shadow-overlay transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-coarse:hidden"
-          >
-            {tooltip}
-          </Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/10 hover:text-text [&_svg]:size-3.5"
+      >
+        {children}
+      </button>
+    </KeyHint>
   );
 }
 
@@ -120,7 +86,6 @@ export function useTrackDetail() {
   };
 }
 
-/** The Appearance detail panel inside the player's track popover. */
 export function SubtitleAppearancePanel({
   style,
   backRef,
@@ -181,7 +146,6 @@ export function SubtitleAppearancePanel({
   );
 }
 
-/** The active style and the Appearance view inside the player's track popover. */
 export function useSubtitleAppearance({
   saved,
   enabled,

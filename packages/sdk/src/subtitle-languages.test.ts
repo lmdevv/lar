@@ -6,7 +6,6 @@ import {
   DEFAULT_SUBTITLE_PILL_LANGUAGES,
   MAX_RECENT_SUBTITLE_LANGUAGES,
   SUBTITLE_LANGUAGES,
-  filterSubtitleLanguages,
   friendlySubtitleError,
   personalizedSubtitleLanguagePills,
   recordRecentSubtitleLanguage,
@@ -42,44 +41,37 @@ describe("SUBTITLE_LANGUAGES", () => {
 });
 
 describe("subtitleLanguageName", () => {
-  it("returns English names for known codes, All languages for blank, and upper-case fallback", () => {
-    expect(subtitleLanguageName(ALL_SUBTITLE_LANGUAGES_CODE)).toBe("All languages");
-    expect(subtitleLanguageName("   ")).toBe("All languages");
-    expect(subtitleLanguageName("en")).toBe("English");
-    expect(subtitleLanguageName("ES")).toBe("Spanish");
-    expect(subtitleLanguageName("pt-br")).toBe("Brazilian Portuguese");
-    expect(subtitleLanguageName("zz")).toBe("ZZ");
-    expect(subtitleLanguageName("not_valid")).toBe("NOT_VALID");
-  });
-});
+  it("returns static English names, All languages for blank, and upper-case fallback without Intl.DisplayNames", () => {
+    const originalDisplayNames = Object.getOwnPropertyDescriptor(Intl, "DisplayNames");
 
-describe("filterSubtitleLanguages", () => {
-  it("returns all languages for blank queries", () => {
-    expect(filterSubtitleLanguages("")).toStrictEqual(SUBTITLE_LANGUAGES);
-    expect(filterSubtitleLanguages("   ")).toStrictEqual(SUBTITLE_LANGUAGES);
-  });
+    Object.defineProperty(Intl, "DisplayNames", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
 
-  it("matches case- and accent-insensitively and ranks exact, then prefix, then substring", () => {
-    const english = filterSubtitleLanguages("en");
-
-    expect(english[0]?.code).toBe("en");
-
-    const spanish = filterSubtitleLanguages("espanol");
-
-    expect(spanish[0]?.code).toBe("es");
-
-    const french = filterSubtitleLanguages("francais");
-
-    expect(french[0]?.code).toBe("fr");
-
-    const brazil = filterSubtitleLanguages("pt-br");
-
-    expect(brazil[0]?.code).toBe("pt-br");
+    try {
+      expect(subtitleLanguageName(ALL_SUBTITLE_LANGUAGES_CODE)).toBe("All languages");
+      expect(subtitleLanguageName("   ")).toBe("All languages");
+      expect(subtitleLanguageName("en")).toBe("English");
+      expect(subtitleLanguageName("ES")).toBe("Spanish");
+      expect(subtitleLanguageName("ja")).toBe("Japanese");
+      expect(subtitleLanguageName("pt-br")).toBe("Brazilian Portuguese");
+      expect(subtitleLanguageName("zh-tw")).toBe("Chinese (Taiwan)");
+      expect(subtitleLanguageName("zz")).toBe("ZZ");
+      expect(subtitleLanguageName("fr-ca")).toBe("FR-CA");
+      expect(subtitleLanguageName("not_valid")).toBe("NOT_VALID");
+      expect(resolveSubtitleLanguage("spanish")).toStrictEqual({ ok: true, code: "es" });
+    } finally {
+      if (originalDisplayNames !== undefined) {
+        Object.defineProperty(Intl, "DisplayNames", originalDisplayNames);
+      }
+    }
   });
 });
 
 describe("resolveSubtitleLanguage", () => {
-  it("resolves blank, all, names, native names, codes, and unambiguous prefixes", () => {
+  it("resolves blank, all, names, native names, exact ISO codes, and ranked name matches", () => {
     expect(resolveSubtitleLanguage("")).toStrictEqual({ ok: true, code: "" });
     expect(resolveSubtitleLanguage("   ")).toStrictEqual({ ok: true, code: "" });
     expect(resolveSubtitleLanguage("all")).toStrictEqual({ ok: true, code: "" });
@@ -88,13 +80,23 @@ describe("resolveSubtitleLanguage", () => {
     expect(resolveSubtitleLanguage("español")).toStrictEqual({ ok: true, code: "es" });
     expect(resolveSubtitleLanguage("espanol")).toStrictEqual({ ok: true, code: "es" });
     expect(resolveSubtitleLanguage("PT-BR")).toStrictEqual({ ok: true, code: "pt-br" });
+    expect(resolveSubtitleLanguage("fr-CA")).toStrictEqual({ ok: true, code: "fr-ca" });
     expect(resolveSubtitleLanguage("engl")).toStrictEqual({ ok: true, code: "en" });
     expect(resolveSubtitleLanguage("span")).toStrictEqual({ ok: true, code: "es" });
-    expect(resolveSubtitleLanguage("fr-CA")).toStrictEqual({ ok: true, code: "fr-ca" });
+    expect(resolveSubtitleLanguage("japa")).toStrictEqual({ ok: true, code: "ja" });
+    expect(resolveSubtitleLanguage("franc")).toStrictEqual({ ok: true, code: "fr" });
+    expect(resolveSubtitleLanguage("chin")).toStrictEqual({ ok: true, code: "zh" });
+    expect(resolveSubtitleLanguage("日本")).toStrictEqual({ ok: true, code: "ja" });
   });
 
-  it("rejects ambiguous prefixes and invalid strings with a friendly message", () => {
-    for (const invalid of ["e", "chin", "klingon", "123", "en-us-extra", "not a language"]) {
+  it("keeps uncataloged ISO codes verbatim instead of matching substrings of other languages", () => {
+    for (const code of ["ta", "ur", "pa", "sw", "eng", "jap"]) {
+      expect(resolveSubtitleLanguage(code)).toStrictEqual({ ok: true, code });
+    }
+  });
+
+  it("rejects single-letter and invalid strings with a friendly message", () => {
+    for (const invalid of ["e", "klingon", "123", "en-us-extra", "not a language"]) {
       expect(resolveSubtitleLanguage(invalid)).toStrictEqual({
         ok: false,
         message: EXPECTED_INVALID_MESSAGE,
@@ -131,34 +133,7 @@ describe("resolveSubtitleLanguage", () => {
   });
 
   it("normalizes casing and surrounding whitespace on valid ISO codes", () => {
-    const letter = fc.constantFrom(
-      "a",
-      "b",
-      "c",
-      "d",
-      "e",
-      "f",
-      "g",
-      "h",
-      "i",
-      "j",
-      "k",
-      "l",
-      "m",
-      "n",
-      "o",
-      "p",
-      "q",
-      "r",
-      "s",
-      "t",
-      "u",
-      "v",
-      "w",
-      "x",
-      "y",
-      "z",
-    );
+    const letter = fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz".split(""));
 
     const asciiCode = fc
       .tuple(
@@ -220,10 +195,9 @@ describe("recordRecentSubtitleLanguage", () => {
   });
 
   it("ignores empty or invalid codes", () => {
-    expect(recordRecentSubtitleLanguage(["en", "es"], "")).toStrictEqual(["en", "es"]);
-    expect(recordRecentSubtitleLanguage(["en", "es"], "   ")).toStrictEqual(["en", "es"]);
-    expect(recordRecentSubtitleLanguage(["en", "es"], "english")).toStrictEqual(["en", "es"]);
-    expect(recordRecentSubtitleLanguage(["en", "es"], "en-us-extra")).toStrictEqual(["en", "es"]);
+    for (const invalid of ["", "   ", "english", "en-us-extra"]) {
+      expect(recordRecentSubtitleLanguage(["en", "es"], invalid)).toStrictEqual(["en", "es"]);
+    }
   });
 
   it("always produces unique, valid lowercase ISO codes within max and is idempotent", () => {
@@ -262,7 +236,7 @@ describe("personalizedSubtitleLanguagePills", () => {
       nativeName: null,
     });
     expect(pills[0]).toStrictEqual({ code: "en", name: "English", nativeName: null });
-    expect(pills[1]?.nativeName).not.toBeNull();
+    expect(pills[1]?.nativeName).toBe("español");
   });
 
   it("orders recent, then saved, then defaults, deduplicating and capping with All languages last", () => {
@@ -276,13 +250,13 @@ describe("personalizedSubtitleLanguagePills", () => {
   });
 
   it("keeps All languages reachable within custom caps", () => {
-    const capped = personalizedSubtitleLanguagePills({
-      recent: ["de", "ko", "it", "nl", "pl", "ru"],
-      query: "",
-      limit: 4,
-    });
-
-    expect(capped.map((pill) => pill.code)).toStrictEqual(["de", "ko", "it", ""]);
+    expect(
+      personalizedSubtitleLanguagePills({
+        recent: ["de", "ko", "it", "nl", "pl", "ru"],
+        query: "",
+        limit: 4,
+      }).map((pill) => pill.code),
+    ).toStrictEqual(["de", "ko", "it", ""]);
 
     expect(
       personalizedSubtitleLanguagePills({ recent: ["en"], query: "", limit: 1 }).map(
@@ -295,7 +269,7 @@ describe("personalizedSubtitleLanguagePills", () => {
     ).toStrictEqual([]);
   });
 
-  it("includes unknown valid ISO codes from recent or saved with fallback display names", () => {
+  it("includes uncataloged valid ISO codes from recent or saved with upper-case fallback names", () => {
     const pills = personalizedSubtitleLanguagePills({
       recent: ["zz"],
       saved: ["fr-ca"],
@@ -304,8 +278,7 @@ describe("personalizedSubtitleLanguagePills", () => {
     });
 
     expect(pills[0]).toStrictEqual({ code: "zz", name: "ZZ", nativeName: null });
-    expect(pills[1]?.code).toBe("fr-ca");
-    expect(pills[1]?.name).toBe("Canadian French");
+    expect(pills[1]).toStrictEqual({ code: "fr-ca", name: "FR-CA", nativeName: null });
     expect(pills.at(-1)?.code).toBe("");
   });
 
@@ -314,14 +287,8 @@ describe("personalizedSubtitleLanguagePills", () => {
 
     expect(spanish.length).toBeLessThanOrEqual(6);
     expect(spanish[0]?.code).toBe("es");
-
-    const allExact = personalizedSubtitleLanguagePills({ recent: [], query: "all" });
-
-    expect(allExact[0]?.code).toBe("");
-
-    const allSubstring = personalizedSubtitleLanguagePills({ recent: [], query: "lang" });
-
-    expect(allSubstring).toStrictEqual([
+    expect(personalizedSubtitleLanguagePills({ recent: [], query: "all" })[0]?.code).toBe("");
+    expect(personalizedSubtitleLanguagePills({ recent: [], query: "lang" })).toStrictEqual([
       { code: ALL_SUBTITLE_LANGUAGES_CODE, name: "All languages", nativeName: null },
     ]);
 
@@ -329,7 +296,6 @@ describe("personalizedSubtitleLanguagePills", () => {
 
     expect(brazil[0]?.code).toBe("pt-br");
     expect(brazil.length).toBeLessThanOrEqual(3);
-
     expect(personalizedSubtitleLanguagePills({ recent: [], query: "klingon" })).toStrictEqual([]);
   });
 

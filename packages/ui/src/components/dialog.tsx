@@ -37,12 +37,10 @@ export function DialogContent({
 }: Omit<DialogPrimitive.Popup.Props, "title" | "children"> & {
   readonly title: string;
   readonly description?: string | undefined;
-  /** Optional content aligned on the header row between the title and close button. */
   readonly headerAside?: ReactNode;
   readonly size?: "sm" | "md";
   /** Set false for a nonmodal panel that leaves the underlying screen interactive. */
   readonly backdrop?: boolean;
-  /** Render the title screen-reader-only and omit the visible header row and close button. */
   readonly headless?: boolean | undefined;
   readonly container?: HTMLElement | undefined;
   readonly children: ReactNode;
@@ -71,24 +69,15 @@ export function DialogContent({
             <DialogPrimitive.Title className="text-heading/heading font-bold tracking-tight text-text">
               {title}
             </DialogPrimitive.Title>
-            {headerAside === undefined ? (
+            <div className="flex items-center gap-4">
+              {headerAside}
               <DialogPrimitive.Close
                 aria-label="Close"
                 className="-m-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/6 hover:text-text"
               >
                 <XIcon className="size-5" strokeWidth={1.75} aria-hidden />
               </DialogPrimitive.Close>
-            ) : (
-              <div className="flex items-center gap-4">
-                {headerAside}
-                <DialogPrimitive.Close
-                  aria-label="Close"
-                  className="-m-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/6 hover:text-text"
-                >
-                  <XIcon className="size-5" strokeWidth={1.75} aria-hidden />
-                </DialogPrimitive.Close>
-              </div>
-            )}
+            </div>
           </div>
         )}
         {description === undefined ? null : (

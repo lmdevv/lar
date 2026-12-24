@@ -3,25 +3,22 @@ import type { Playback } from "@lar-media/sdk/effect";
 import { Button } from "@lar-media/ui/components/button";
 import { Dialog, DialogContent } from "@lar-media/ui/components/dialog";
 import { useMediaServer } from "@lar-media/ui/components/error-reporting";
-import { CaptionsIcon, XIcon } from "lucide-react";
+import { CaptionsIcon } from "lucide-react";
 import { useState } from "react";
 import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
 import { useVersionChoice } from "@/playback/use-version-choice";
 import { VersionSelect } from "./browse/title-extras";
-import { SubtitleSearchView } from "./subtitle-search-view";
+import { SubtitleCloseButton, SubtitleSearchView } from "./subtitle-search-view";
 
-/** Shared by the player and the edition chosen on the title page. */
 export function SubtitleSearch({
   fileId,
   compact = false,
-  container,
   onChange,
   contextLabel,
   onClose,
 }: {
   readonly fileId: MediaFileId;
   readonly compact?: boolean | undefined;
-  readonly container?: HTMLElement | undefined;
   readonly onChange?: (change: Playback.SubtitleChange) => void;
   readonly contextLabel?: string | undefined;
   readonly onClose?: (() => void) | undefined;
@@ -32,7 +29,6 @@ export function SubtitleSearch({
     <SubtitleSearchView
       state={state}
       compact={compact}
-      container={container}
       contextLabel={contextLabel}
       onClose={onClose}
     />
@@ -59,16 +55,7 @@ export function EpisodeSubtitles({
     return (
       <div className="flex items-center justify-between gap-3 px-4 py-3 text-label/label text-text-muted">
         <span>{versions.status === "loading" ? "Loading…" : "No file available."}</span>
-        {onClose === undefined ? null : (
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-inner text-text-muted transition-colors hover:bg-text/8 hover:text-text"
-          >
-            <XIcon className="size-4" strokeWidth={1.75} aria-hidden />
-          </button>
-        )}
+        {onClose === undefined ? null : <SubtitleCloseButton onClose={onClose} />}
       </div>
     );
   }
@@ -90,7 +77,6 @@ export function EpisodeSubtitles({
   );
 }
 
-/** Search and manage the selected edition beside Play. */
 export function SubtitleButton({
   fileId,
   contextLabel,

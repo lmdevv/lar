@@ -7,7 +7,7 @@ import type { ReactElement, ReactNode } from "react";
 
 /** What a {@link KeyHint} names and where its tooltip sits relative to its trigger. */
 export interface KeyHintSpec {
-  readonly hotkey: Hotkey;
+  readonly hotkey?: Hotkey | undefined;
   /** Alternative shortcuts for the same action, drawn after `/` separators. */
   readonly alternatives?: ReadonlyArray<Hotkey> | undefined;
   readonly label: string;
@@ -25,8 +25,9 @@ export function KeyHintProvider({ children }: { readonly children: ReactNode }) 
 }
 
 /**
- * Names an action and draws its shortcut in a tooltip beside it: after a short hover, at once on
- * keyboard focus, and never for a touch. The action carries `aria-keyshortcuts`.
+ * Names an action and optionally draws its shortcut in a tooltip beside it: after a short hover,
+ * at once on keyboard focus, and never for a touch. When `hotkey` is given, the action carries
+ * `aria-keyshortcuts`.
  *
  * @param children - The action, a single element; it becomes the trigger.
  */
@@ -44,11 +45,14 @@ export function KeyHint({
   readonly disabled?: boolean | undefined;
   readonly children: ReactElement;
 }) {
-  const shortcuts = [hotkey, ...(alternatives ?? [])].flatMap((candidate) => {
-    const shortcut = ariaKeyShortcuts(candidate);
+  const shortcuts =
+    hotkey === undefined
+      ? []
+      : [hotkey, ...(alternatives ?? [])].flatMap((candidate) => {
+          const shortcut = ariaKeyShortcuts(candidate);
 
-    return shortcut === undefined ? [] : [shortcut];
-  });
+          return shortcut === undefined ? [] : [shortcut];
+        });
 
   const keyShortcuts = shortcuts.length === 0 ? undefined : shortcuts.join(" ");
 
@@ -90,12 +94,13 @@ export function KeyHint({
           <Tooltip.Popup
             data-slot="key-hint"
             className={cn(
-              "flex items-center gap-2 rounded-control border border-hairline bg-surface-raised py-1.5 pr-1.5 pl-2.5 font-sans text-label/label font-semibold text-text shadow-overlay transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-coarse:hidden",
+              "flex items-center gap-2 rounded-control border border-hairline bg-surface-raised py-1.5 font-sans text-label/label font-semibold text-text shadow-overlay transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-coarse:hidden",
+              hotkey === undefined ? "px-2.5" : "pr-1.5 pl-2.5",
               className,
             )}
           >
             {label}
-            {alternatives !== undefined && alternatives.length > 0 ? (
+            {hotkey === undefined ? null : alternatives !== undefined && alternatives.length > 0 ? (
               <span className="inline-flex items-center gap-1">
                 <Keys hotkey={hotkey} />
                 {alternatives.map((alt, index) => (

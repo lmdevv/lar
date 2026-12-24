@@ -1,6 +1,7 @@
 import { Versions, type Playback } from "@lar-media/sdk/effect";
 import {
   personalizedSubtitleLanguagePills,
+  resolveSubtitleLanguage,
   subtitleLanguageName,
   usePlatform,
   usePlatformQuery,
@@ -107,10 +108,13 @@ function SearchResults({
     limit: 6,
   });
 
+  const pendingResolved =
+    state.pending?.kind === "search" ? resolveSubtitleLanguage(state.language) : null;
+
   const activeCode = state.searched
     ? state.searchedLanguage
-    : state.pending?.kind === "search"
-      ? state.language
+    : pendingResolved?.ok === true
+      ? pendingResolved.code
       : null;
 
   return (

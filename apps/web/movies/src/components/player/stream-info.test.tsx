@@ -138,6 +138,7 @@ describe("StreamInfo", () => {
       const lines = panelText(stream);
 
       expect(html).not.toContain("<ul");
+      expect(html).toContain('role="status"');
       expect(html).toContain('aria-label="Playback mode"');
       expect(lines.slice(0, 2)).toEqual(["Stream info", label]);
 

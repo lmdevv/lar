@@ -151,10 +151,8 @@ export function Scrubber({
         readonly startMs: number;
         readonly endMs: number;
         readonly kind?: string | undefined;
-        readonly manual?: boolean | undefined;
       }>
     | undefined;
-  /** Interactive segment trim range and handles drawn directly on the timeline. */
   readonly trim?: ScrubberTrim | undefined;
   readonly preview?: number | null | undefined;
   readonly onPreviewStart?: (() => void) | undefined;
@@ -192,6 +190,8 @@ export function Scrubber({
   }, [dragging]);
 
   const track = (event: PointerEvent<HTMLDivElement>): void => {
+    if (trimDragRef.current !== null) return;
+
     const box = event.currentTarget.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
 
@@ -316,32 +316,23 @@ export function Scrubber({
             }
             className="size-3.5 rounded-pill bg-accent"
           />
-          {trim === undefined ? null : (
-            <>
-              <div
-                {...buildTrimHandleProps({
-                  edge: "start",
-                  trim,
-                  duration,
-                  trackRef,
-                  dragRef: trimDragRef,
-                })}
-                className={trimHandleClass}
-                style={{ left: `${String(trimStartPct)}%` }}
-              />
-              <div
-                {...buildTrimHandleProps({
-                  edge: "end",
-                  trim,
-                  duration,
-                  trackRef,
-                  dragRef: trimDragRef,
-                })}
-                className={trimHandleClass}
-                style={{ left: `${String(trimEndPct)}%` }}
-              />
-            </>
-          )}
+          {trim === undefined
+            ? null
+            : (["start", "end"] as const).map((edge) => (
+                <div
+                  key={edge}
+                  {...buildTrimHandleProps({
+                    edge,
+                    trim,
+                    duration,
+                    trackRef,
+                    dragRef: trimDragRef,
+                    onDragStart: () => setHover(null),
+                  })}
+                  className={trimHandleClass}
+                  style={{ left: `${String(edge === "start" ? trimStartPct : trimEndPct)}%` }}
+                />
+              ))}
         </Slider.Track>
       </Slider.Control>
     </Slider.Root>

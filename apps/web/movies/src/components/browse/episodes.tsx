@@ -174,6 +174,9 @@ export function MemberEpisodes({
   const list = ofSeason ? episodes.rows : NO_EPISODES;
   const watched = list.filter((episode) => episode.progress?.watched === true).length;
   const nextId = show.nextEpisode?.id;
+  const activeEpisode = canEdit ? selected : null;
+
+  if (!canEdit && selected !== null) setSelected(null);
 
   return (
     <>
@@ -187,7 +190,10 @@ export function MemberEpisodes({
         actions={
           canEdit && ofSeason && list.length > 0 ? (
             <>
-              <span aria-hidden className="hidden h-4 w-px bg-hairline md:block" />
+              <span
+                aria-hidden
+                className="hidden h-4 w-px bg-hairline md:block pointer-coarse:hidden short:hidden"
+              />
               <SeasonSegments titleId={show.id} seasonNumber={seasonNumber} />
             </>
           ) : null
@@ -234,7 +240,7 @@ export function MemberEpisodes({
       </Episodes>
       <LocalExtras titleId={show.id} season={seasonNumber} />
       <Dialog
-        open={selected !== null}
+        open={activeEpisode !== null}
         onOpenChange={(open) => {
           if (!open) setSelected(null);
         }}
@@ -244,11 +250,11 @@ export function MemberEpisodes({
           title="Find subtitles"
           className="max-h-[min(78dvh,var(--spacing-subtitle-dialog))] overflow-hidden border-text/15 bg-surface/92 backdrop-blur-xl"
         >
-          {selected === null ? null : (
+          {activeEpisode === null ? null : (
             <EpisodeSubtitles
               titleId={show.id}
-              episodeId={selected.id}
-              contextLabel={`S${selected.seasonNumber}·E${selected.episodeNumber} ${selected.name}`}
+              episodeId={activeEpisode.id}
+              contextLabel={`S${activeEpisode.seasonNumber}·E${activeEpisode.episodeNumber} ${activeEpisode.name}`}
               onClose={() => setSelected(null)}
             />
           )}

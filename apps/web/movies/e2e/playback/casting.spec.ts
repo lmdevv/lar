@@ -141,9 +141,8 @@ const titleId = (name: string): TitleId => {
   return id;
 };
 
-/** The rung of stream info's ladder the stream plays at: `Direct`, `Remux`, or `Transcode`. */
-const activeRung = (target: Page) =>
-  target.getByRole("list", { name: "Playback mode" }).locator('[aria-current="true"]');
+/** The active playback mode shown in stream info: `Direct`, `Remux`, or `Transcode`. */
+const activeRung = (target: Page) => target.getByRole("status", { name: "Playback mode" });
 
 const negotiateJson = Schema.toCodecJson(NegotiateResponse);
 

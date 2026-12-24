@@ -1,15 +1,7 @@
-/**
- * Curated subtitle language catalog, search filtering, free-form input resolution, and
- * user-facing error formatting for OpenSubtitles searches and downloads.
- */
-
-/** Empty filter code meaning "search across all subtitle languages". */
 export const ALL_SUBTITLE_LANGUAGES_CODE = "";
 
-/** Maximum number of recently used subtitle search languages kept per person. */
 export const MAX_RECENT_SUBTITLE_LANGUAGES = 8;
 
-/** Default subtitle language codes shown as quick pills when a viewer has no recent history. */
 export const DEFAULT_SUBTITLE_PILL_LANGUAGES: ReadonlyArray<string> = [
   "en",
   "es",
@@ -18,33 +10,25 @@ export const DEFAULT_SUBTITLE_PILL_LANGUAGES: ReadonlyArray<string> = [
   "ja",
 ];
 
-/** A subtitle language option with its ISO code, English name, and native display name. */
 export interface SubtitleLanguage {
   readonly code: string;
   readonly name: string;
   readonly nativeName: string;
 }
 
-/** A selectable subtitle language pill with its ISO code (`""` for all), English name, and optional native name. */
 export interface SubtitleLanguagePill {
   readonly code: string;
   readonly name: string;
   readonly nativeName: string | null;
 }
 
-/** Inputs used to build personalized subtitle search language pills. */
 export interface PersonalizedSubtitleLanguagePillsParams {
-  /** Recently used subtitle language codes, most recent first. */
   readonly recent: ReadonlyArray<string>;
-  /** Subtitle language codes already saved on the current media file. */
   readonly saved?: ReadonlyArray<string>;
-  /** Current search query typed into the language filter input. */
   readonly query: string;
-  /** Maximum number of pills to return (defaults to 6). */
   readonly limit?: number;
 }
 
-/** Result of resolving a free-form subtitle language query or code. */
 export type ResolvedSubtitleLanguage =
   | { readonly ok: true; readonly code: string }
   | { readonly ok: false; readonly message: string };
@@ -54,83 +38,62 @@ const INVALID_LANGUAGE_MESSAGE =
 
 const ISO_LANGUAGE_CODE = /^[a-z]{2,3}(-[a-z]{2})?$/u;
 
-const CURATED_LANGUAGE_CODES: ReadonlyArray<string> = [
-  "ar",
-  "bg",
-  "ca",
-  "cs",
-  "da",
-  "de",
-  "el",
-  "en",
-  "es",
-  "et",
-  "fa",
-  "fi",
-  "fr",
-  "he",
-  "hi",
-  "hr",
-  "hu",
-  "id",
-  "is",
-  "it",
-  "ja",
-  "ko",
-  "lt",
-  "lv",
-  "ms",
-  "nb",
-  "nl",
-  "no",
-  "pl",
-  "pt",
-  "pt-br",
-  "pt-pt",
-  "ro",
-  "ru",
-  "sk",
-  "sl",
-  "sr",
-  "sv",
-  "th",
-  "tr",
-  "uk",
-  "vi",
-  "zh",
-  "zh-cn",
-  "zh-tw",
+const DEFAULT_PILL_LIMIT = 6;
+
+const ALL_LANGUAGES_PILL: SubtitleLanguagePill = {
+  code: ALL_SUBTITLE_LANGUAGES_CODE,
+  name: "All languages",
+  nativeName: null,
+};
+
+/** Static catalog sorted by English name; Hermes on iOS has no `Intl.DisplayNames`. */
+export const SUBTITLE_LANGUAGES: ReadonlyArray<SubtitleLanguage> = [
+  { code: "ar", name: "Arabic", nativeName: "العربية" },
+  { code: "pt-br", name: "Brazilian Portuguese", nativeName: "português (Brasil)" },
+  { code: "bg", name: "Bulgarian", nativeName: "български" },
+  { code: "ca", name: "Catalan", nativeName: "català" },
+  { code: "zh", name: "Chinese", nativeName: "中文" },
+  { code: "zh-cn", name: "Chinese (China)", nativeName: "中文（中国）" },
+  { code: "zh-tw", name: "Chinese (Taiwan)", nativeName: "中文（台灣）" },
+  { code: "hr", name: "Croatian", nativeName: "hrvatski" },
+  { code: "cs", name: "Czech", nativeName: "čeština" },
+  { code: "da", name: "Danish", nativeName: "dansk" },
+  { code: "nl", name: "Dutch", nativeName: "Nederlands" },
+  { code: "en", name: "English", nativeName: "English" },
+  { code: "et", name: "Estonian", nativeName: "eesti" },
+  { code: "pt-pt", name: "European Portuguese", nativeName: "português europeu" },
+  { code: "fi", name: "Finnish", nativeName: "suomi" },
+  { code: "fr", name: "French", nativeName: "français" },
+  { code: "de", name: "German", nativeName: "Deutsch" },
+  { code: "el", name: "Greek", nativeName: "Ελληνικά" },
+  { code: "he", name: "Hebrew", nativeName: "עברית" },
+  { code: "hi", name: "Hindi", nativeName: "हिन्दी" },
+  { code: "hu", name: "Hungarian", nativeName: "magyar" },
+  { code: "is", name: "Icelandic", nativeName: "íslenska" },
+  { code: "id", name: "Indonesian", nativeName: "Indonesia" },
+  { code: "it", name: "Italian", nativeName: "italiano" },
+  { code: "ja", name: "Japanese", nativeName: "日本語" },
+  { code: "ko", name: "Korean", nativeName: "한국어" },
+  { code: "lv", name: "Latvian", nativeName: "latviešu" },
+  { code: "lt", name: "Lithuanian", nativeName: "lietuvių" },
+  { code: "ms", name: "Malay", nativeName: "Melayu" },
+  { code: "no", name: "Norwegian", nativeName: "norsk" },
+  { code: "nb", name: "Norwegian Bokmål", nativeName: "norsk bokmål" },
+  { code: "fa", name: "Persian", nativeName: "فارسی" },
+  { code: "pl", name: "Polish", nativeName: "polski" },
+  { code: "pt", name: "Portuguese", nativeName: "português" },
+  { code: "ro", name: "Romanian", nativeName: "română" },
+  { code: "ru", name: "Russian", nativeName: "русский" },
+  { code: "sr", name: "Serbian", nativeName: "српски" },
+  { code: "sk", name: "Slovak", nativeName: "slovenčina" },
+  { code: "sl", name: "Slovenian", nativeName: "slovenščina" },
+  { code: "es", name: "Spanish", nativeName: "español" },
+  { code: "sv", name: "Swedish", nativeName: "svenska" },
+  { code: "th", name: "Thai", nativeName: "ไทย" },
+  { code: "tr", name: "Turkish", nativeName: "Türkçe" },
+  { code: "uk", name: "Ukrainian", nativeName: "українська" },
+  { code: "vi", name: "Vietnamese", nativeName: "Tiếng Việt" },
 ];
-
-const displayNameFor = (locale: string, code: string): string | undefined => {
-  try {
-    const value = new Intl.DisplayNames([locale], { type: "language", fallback: "none" }).of(code);
-
-    return value !== undefined && value.trim() !== "" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-const englishDisplayNames = (() => {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
-  } catch {
-    return null;
-  }
-})();
-
-const englishNameFor = (code: string): string | undefined => {
-  if (englishDisplayNames === null) return undefined;
-
-  try {
-    const value = englishDisplayNames.of(code);
-
-    return value !== undefined && value.trim() !== "" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-};
 
 const normalizeText = (value: string): string =>
   value
@@ -142,27 +105,17 @@ const normalizeText = (value: string): string =>
 
 interface IndexedSubtitleLanguage {
   readonly language: SubtitleLanguage;
-  readonly normalizedCode: string;
-  readonly normalizedName: string;
-  readonly normalizedNativeName: string;
+  readonly fields: readonly [code: string, name: string, nativeName: string];
 }
-
-const buildSubtitleLanguages = (): ReadonlyArray<SubtitleLanguage> =>
-  CURATED_LANGUAGE_CODES.map((code): SubtitleLanguage => ({
-    code,
-    name: englishNameFor(code) ?? code,
-    nativeName: displayNameFor(code, code) ?? code,
-  })).toSorted((a, b) => a.name.localeCompare(b.name, "en") || a.code.localeCompare(b.code, "en"));
-
-/** Common subtitle languages sorted alphabetically by English display name. */
-export const SUBTITLE_LANGUAGES: ReadonlyArray<SubtitleLanguage> = buildSubtitleLanguages();
 
 const INDEXED_LANGUAGES: ReadonlyArray<IndexedSubtitleLanguage> = SUBTITLE_LANGUAGES.map(
   (language) => ({
     language,
-    normalizedCode: normalizeText(language.code),
-    normalizedName: normalizeText(language.name),
-    normalizedNativeName: normalizeText(language.nativeName),
+    fields: [
+      normalizeText(language.code),
+      normalizeText(language.name),
+      normalizeText(language.nativeName),
+    ],
   }),
 );
 
@@ -170,35 +123,43 @@ const LANGUAGE_BY_CODE: ReadonlyMap<string, SubtitleLanguage> = new Map(
   SUBTITLE_LANGUAGES.map((language) => [language.code, language]),
 );
 
-/**
- * Return the English display name for a subtitle language code, `"All languages"` for an empty
- * code, or the upper-cased code when unknown.
- */
+const normalizeLanguageCode = (code: string): string | null => {
+  const normalized = code.trim().toLowerCase();
+
+  return ISO_LANGUAGE_CODE.test(normalized) ? normalized : null;
+};
+
+const collectUniqueLanguageCodes = (
+  sources: ReadonlyArray<ReadonlyArray<string>>,
+  limit: number,
+): ReadonlyArray<string> => {
+  if (limit <= 0) return [];
+
+  const result: Array<string> = [];
+  const seen = new Set<string>();
+
+  for (const source of sources) {
+    for (const candidate of source) {
+      if (result.length >= limit) return result;
+
+      const normalized = normalizeLanguageCode(candidate);
+
+      if (normalized === null || seen.has(normalized)) continue;
+
+      seen.add(normalized);
+      result.push(normalized);
+    }
+  }
+
+  return result;
+};
+
 export const subtitleLanguageName = (code: string): string => {
   const trimmed = code.trim();
 
   if (trimmed === "") return "All languages";
 
-  const normalized = trimmed.toLowerCase();
-  const known = LANGUAGE_BY_CODE.get(normalized);
-
-  if (known !== undefined) return known.name;
-
-  return englishNameFor(normalized) ?? trimmed.toUpperCase();
-};
-
-const DEFAULT_PILL_LIMIT = 6;
-
-const ALL_LANGUAGES_PILL: SubtitleLanguagePill = {
-  code: ALL_SUBTITLE_LANGUAGES_CODE,
-  name: "All languages",
-  nativeName: null,
-};
-
-const normalizeLanguageCode = (code: string): string | null => {
-  const normalized = code.trim().toLowerCase();
-
-  return ISO_LANGUAGE_CODE.test(normalized) ? normalized : null;
+  return LANGUAGE_BY_CODE.get(trimmed.toLowerCase())?.name ?? trimmed.toUpperCase();
 };
 
 const pillFromLanguage = (language: SubtitleLanguage): SubtitleLanguagePill => ({
@@ -211,16 +172,9 @@ const pillFromLanguage = (language: SubtitleLanguage): SubtitleLanguagePill => (
 const pillForCode = (code: string): SubtitleLanguagePill => {
   const known = LANGUAGE_BY_CODE.get(code);
 
-  if (known !== undefined) return pillFromLanguage(known);
-
-  const name = subtitleLanguageName(code);
-  const native = displayNameFor(code, code);
-
-  return {
-    code,
-    name,
-    nativeName: native === undefined || native.toLowerCase() === name.toLowerCase() ? null : native,
-  };
+  return known !== undefined
+    ? pillFromLanguage(known)
+    : { code, name: subtitleLanguageName(code), nativeName: null };
 };
 
 const rankSubtitleLanguages = (normalized: string) => {
@@ -228,90 +182,27 @@ const rankSubtitleLanguages = (normalized: string) => {
   const prefix: Array<SubtitleLanguage> = [];
   const substring: Array<SubtitleLanguage> = [];
 
-  for (const entry of INDEXED_LANGUAGES) {
-    if (
-      entry.normalizedCode === normalized ||
-      entry.normalizedName === normalized ||
-      entry.normalizedNativeName === normalized
-    ) {
-      exact.push(entry.language);
-    } else if (
-      entry.normalizedCode.startsWith(normalized) ||
-      entry.normalizedName.startsWith(normalized) ||
-      entry.normalizedNativeName.startsWith(normalized)
-    ) {
-      prefix.push(entry.language);
-    } else if (
-      entry.normalizedCode.includes(normalized) ||
-      entry.normalizedName.includes(normalized) ||
-      entry.normalizedNativeName.includes(normalized)
-    ) {
-      substring.push(entry.language);
+  for (const { language, fields } of INDEXED_LANGUAGES) {
+    if (fields.some((field) => field === normalized)) {
+      exact.push(language);
+    } else if (fields.some((field) => field.startsWith(normalized))) {
+      prefix.push(language);
+    } else if (fields.some((field) => field.includes(normalized))) {
+      substring.push(language);
     }
   }
 
   return { exact, prefix, substring };
 };
 
-/**
- * Filter `SUBTITLE_LANGUAGES` using accent- and case-insensitive matching against code, English
- * name, and native name, ranked by exact matches, then prefix matches, then substring matches.
- */
-export const filterSubtitleLanguages = (query: string): ReadonlyArray<SubtitleLanguage> => {
-  const normalized = normalizeText(query);
-
-  if (normalized === "") return SUBTITLE_LANGUAGES;
-
-  const { exact, prefix, substring } = rankSubtitleLanguages(normalized);
-
-  return [...exact, ...prefix, ...substring];
-};
-
-/**
- * Record `code` as the most recently used subtitle language: trims and lowercases valid ISO codes,
- * places `code` at index 0, deduplicates case-insensitively, and caps the list at `max` entries.
- * Empty or invalid codes are ignored.
- */
 export const recordRecentSubtitleLanguage = (
   recent: ReadonlyArray<string>,
   code: string,
   max: number = MAX_RECENT_SUBTITLE_LANGUAGES,
-): ReadonlyArray<string> => {
-  const limit = Math.max(0, Math.floor(max));
+): ReadonlyArray<string> =>
+  collectUniqueLanguageCodes([[code], recent], Math.max(0, Math.floor(max)));
 
-  if (limit === 0) return [];
-
-  const ordered: Array<string> = [];
-  const seen = new Set<string>();
-
-  const push = (candidate: string): void => {
-    const normalized = normalizeLanguageCode(candidate);
-
-    if (normalized === null || seen.has(normalized)) return;
-
-    seen.add(normalized);
-    ordered.push(normalized);
-  };
-
-  push(code);
-
-  for (const existing of recent) {
-    if (ordered.length >= limit) break;
-    push(existing);
-  }
-
-  return ordered.slice(0, limit);
-};
-
-/**
- * Build personalized subtitle search language pills.
- *
- * When `query` is blank, returns up to `limit` (default 6) pills ordered by recent languages,
- * languages already saved on the file, and `DEFAULT_SUBTITLE_PILL_LANGUAGES`, ending with
- * `"All languages"` (`code: ""`) inside the cap so it is always reachable. When `query` is
- * non-empty, returns up to `limit` matching languages ranked by exact, prefix, and substring
- * matches, including `"All languages"` when `"all languages"` matches the normalized query.
- */
+/** Blank queries end with `"All languages"` inside `limit` so it stays reachable. */
 export const personalizedSubtitleLanguagePills = (
   params: PersonalizedSubtitleLanguagePillsParams,
 ): ReadonlyArray<SubtitleLanguagePill> => {
@@ -324,30 +215,12 @@ export const personalizedSubtitleLanguagePills = (
   if (normalizedQuery === "") {
     if (limit === 1) return [ALL_LANGUAGES_PILL];
 
-    const languageCap = limit - 1;
-    const pills: Array<SubtitleLanguagePill> = [];
-    const seen = new Set<string>();
+    const codes = collectUniqueLanguageCodes(
+      [params.recent, params.saved ?? [], DEFAULT_SUBTITLE_PILL_LANGUAGES],
+      limit - 1,
+    );
 
-    const addCodes = (codes: ReadonlyArray<string>): void => {
-      for (const candidate of codes) {
-        if (pills.length >= languageCap) return;
-
-        const normalized = normalizeLanguageCode(candidate);
-
-        if (normalized === null || seen.has(normalized)) continue;
-
-        seen.add(normalized);
-        pills.push(pillForCode(normalized));
-      }
-    };
-
-    addCodes(params.recent);
-
-    if (params.saved !== undefined) addCodes(params.saved);
-
-    addCodes(DEFAULT_SUBTITLE_PILL_LANGUAGES);
-
-    return [...pills, ALL_LANGUAGES_PILL];
+    return [...codes.map(pillForCode), ALL_LANGUAGES_PILL];
   }
 
   const { exact, prefix, substring } = rankSubtitleLanguages(normalizedQuery);
@@ -366,10 +239,7 @@ export const personalizedSubtitleLanguagePills = (
   return [...exactPills, ...prefixPills, ...substringPills].slice(0, limit);
 };
 
-/**
- * Resolve a free-form language name, native name, or ISO code into a normalized subtitle filter
- * code (`""` for all languages), or a user-facing validation message.
- */
+/** Exact catalog codes, exact names, and valid ISO codes take priority over ranked name matches. */
 export const resolveSubtitleLanguage = (input: string): ResolvedSubtitleLanguage => {
   const trimmedLower = input.trim().toLowerCase();
   const normalized = normalizeText(input);
@@ -383,7 +253,7 @@ export const resolveSubtitleLanguage = (input: string): ResolvedSubtitleLanguage
   if (byCode !== undefined) return { ok: true, code: byCode.code };
 
   const exactName = INDEXED_LANGUAGES.find(
-    (entry) => entry.normalizedName === normalized || entry.normalizedNativeName === normalized,
+    ({ fields }) => fields[1] === normalized || fields[2] === normalized,
   );
 
   if (exactName !== undefined) return { ok: true, code: exactName.language.code };
@@ -391,24 +261,16 @@ export const resolveSubtitleLanguage = (input: string): ResolvedSubtitleLanguage
   if (ISO_LANGUAGE_CODE.test(trimmedLower)) return { ok: true, code: trimmedLower };
 
   if (normalized.length >= 2) {
-    const prefixMatches = INDEXED_LANGUAGES.filter(
-      (entry) =>
-        entry.normalizedName.startsWith(normalized) ||
-        entry.normalizedNativeName.startsWith(normalized),
-    );
+    const { exact, prefix, substring } = rankSubtitleLanguages(normalized);
+    const match = exact[0] ?? prefix[0] ?? substring[0];
 
-    if (prefixMatches.length === 1 && prefixMatches[0] !== undefined) {
-      return { ok: true, code: prefixMatches[0].language.code };
-    }
+    if (match !== undefined) return { ok: true, code: match.code };
   }
 
   return { ok: false, message: INVALID_LANGUAGE_MESSAGE };
 };
 
-/**
- * Format an error thrown while searching, downloading, or removing subtitles without leaking
- * low-level schema or regular-expression validation text.
- */
+/** Hides low-level schema and regex validation text behind a user-facing language prompt. */
 export const friendlySubtitleError = (cause: unknown): string => {
   const message = cause instanceof Error ? cause.message.trim() : "";
 

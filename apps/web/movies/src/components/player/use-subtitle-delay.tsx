@@ -15,12 +15,10 @@ import type { SubtitleTiming } from "@/playback/subtitle-timing";
 
 const NOTICE_MS = 1_500;
 
-/** The subtitle delay as the player screen uses it. */
 export interface PlayerSubtitleDelay {
   /** Whether the delay applies to what shows now, or why not. */
   readonly timing: SubtitleTiming;
   readonly delayMs: number;
-  /** The delay control in the tracks panel footer. */
   readonly control: ReactElement;
   /**
    * A step from the keyboard or the command menu (`-1` earlier, `1` later, `0` back to none),
@@ -34,14 +32,6 @@ export interface PlayerSubtitleDelay {
 const noticeFor = (delayMs: number | null, reason: string | null): string | null =>
   delayMs === null ? reason : `${formatSubtitleDelay(delayMs)} s`;
 
-/**
- * The subtitle delay of `controller`'s playback.
- *
- * @param casting - A Chromecast plays the start.
- * @param otherScreen - AirPlay or the Remote Playback API plays the element elsewhere.
- * @param keycaps - Draw hover G and H shortcut tooltips on the buttons; not on touch layouts.
- * @param tooltipContainer - Where hover tooltips render, such as the full-screen player container.
- */
 export const useSubtitleDelay = ({
   controller,
   stream,
@@ -114,7 +104,6 @@ export const useSubtitleDelay = ({
 
   const control = (
     <SubtitleDelay
-      layout="inline"
       tooltipContainer={tooltipContainer}
       value={formatSubtitleDelay(shownMs)}
       unavailable={reason ?? undefined}

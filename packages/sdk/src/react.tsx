@@ -15,6 +15,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -29,22 +30,13 @@ import type { SaveAnswers } from "./platform/saved-answers";
 import type { SharedStore } from "./shared-store";
 import {
   ALL_SUBTITLE_LANGUAGES_CODE,
-  DEFAULT_SUBTITLE_PILL_LANGUAGES,
-  MAX_RECENT_SUBTITLE_LANGUAGES,
-  SUBTITLE_LANGUAGES,
-  filterSubtitleLanguages,
   friendlySubtitleError,
   personalizedSubtitleLanguagePills,
   recordRecentSubtitleLanguage,
   resolveSubtitleLanguage,
   subtitleLanguageName,
 } from "./subtitle-languages";
-import type {
-  PersonalizedSubtitleLanguagePillsParams,
-  ResolvedSubtitleLanguage,
-  SubtitleLanguage,
-  SubtitleLanguagePill,
-} from "./subtitle-languages";
+import type { SubtitleLanguage, SubtitleLanguagePill } from "./subtitle-languages";
 import type { KeyValueStore } from "./token-storage";
 
 export type { QueryState } from "./query-watch";
@@ -53,23 +45,12 @@ export type { SaveAnswers, SavedAnswersFile } from "./platform/saved-answers";
 
 export {
   ALL_SUBTITLE_LANGUAGES_CODE,
-  DEFAULT_SUBTITLE_PILL_LANGUAGES,
-  MAX_RECENT_SUBTITLE_LANGUAGES,
-  SUBTITLE_LANGUAGES,
-  filterSubtitleLanguages,
-  friendlySubtitleError,
   personalizedSubtitleLanguagePills,
-  recordRecentSubtitleLanguage,
   resolveSubtitleLanguage,
   subtitleLanguageName,
 };
 
-export type {
-  PersonalizedSubtitleLanguagePillsParams,
-  ResolvedSubtitleLanguage,
-  SubtitleLanguage,
-  SubtitleLanguagePill,
-};
+export type { SubtitleLanguage, SubtitleLanguagePill };
 
 /** The session's status, read by every `usePlatformStatus` from one subscription. */
 interface StatusStore {
@@ -258,13 +239,11 @@ export const usePlatformStatus = (): AuthStatus => {
   return useSyncExternalStore(status.subscribe, status.read, status.read);
 };
 
-/** In-flight subtitle search, download, or removal action. */
 export type SubtitleSearchPending =
   | { readonly kind: "search" }
   | { readonly kind: "download"; readonly providerId: number }
   | { readonly kind: "remove"; readonly id: string };
 
-/** A saved subtitle track from Convex or an unsaved OpenSubtitles match (`id: null`). */
 export type SubtitleSearchRow =
   | MediaCommandResult<"subtitles.download">
   | (MediaCommandResult<"subtitles.search">[number] & { readonly id: null });
@@ -274,7 +253,6 @@ const EMPTY_RECENT_LANGUAGES: ReadonlyArray<string> = [];
 const sameLanguageList = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
   left.length === right.length && left.every((code, index) => code === right[index]);
 
-/** State and actions returned by `useSubtitleSearch`. */
 export interface SubtitleSearchState {
   readonly language: string;
   readonly setLanguage: (language: string) => void;
@@ -303,7 +281,7 @@ export function useSubtitleSearch(
   const platform = usePlatform();
   const list = usePlatformQuery(platform.movies.files.subtitles, { fileId });
   const settings = usePlatformQuery(platform.core.settings.get, {});
-  const [language, setLanguage] = useState(ALL_SUBTITLE_LANGUAGES_CODE);
+  const [language, setLanguageState] = useState(ALL_SUBTITLE_LANGUAGES_CODE);
 
   const [optimisticRecent, setOptimisticRecent] = useState<{
     readonly base: ReadonlyArray<string>;
@@ -318,16 +296,27 @@ export function useSubtitleSearch(
   const [pending, setPending] = useState<SubtitleSearchPending | null>(null);
   const [error, setError] = useState<string | null>(null);
   const savedRows = list.status === "success" ? list.data.tracks : [];
+  const settingsReady = settings.status === "success";
 
-  const syncedRecent =
-    settings.status === "success"
-      ? settings.data.user.recentSubtitleLanguages
-      : EMPTY_RECENT_LANGUAGES;
+  const syncedRecent = settingsReady
+    ? settings.data.user.recentSubtitleLanguages
+    : EMPTY_RECENT_LANGUAGES;
+
+  const syncedRecentRef = useRef(syncedRecent);
+  syncedRecentRef.current = syncedRecent;
+  const settingsReadyRef = useRef(settingsReady);
+  settingsReadyRef.current = settingsReady;
 
   const recentLanguages =
     optimisticRecent !== null && sameLanguageList(syncedRecent, optimisticRecent.base)
       ? optimisticRecent.value
       : syncedRecent;
+
+  const setLanguage = (next: string): void => {
+    setLanguageState(next);
+
+    if (next === ALL_SUBTITLE_LANGUAGES_CODE) setError(null);
+  };
 
   const target = { fileId: MediaFileId.make(fileId) };
 
@@ -355,7 +344,7 @@ export function useSubtitleSearch(
 
     const filter = resolved.code;
 
-    if (overrideLanguage !== undefined) setLanguage(filter);
+    if (overrideLanguage !== undefined) setLanguageState(filter);
 
     await run({ kind: "search" }, async () => {
       setResults(null);
@@ -379,13 +368,17 @@ export function useSubtitleSearch(
         filter === ALL_SUBTITLE_LANGUAGES_CODE ? params : { ...params, language: filter },
       );
 
-      const next = recordRecentSubtitleLanguage(recentLanguages, track.language);
+      const base = syncedRecentRef.current;
+      const next = recordRecentSubtitleLanguage(base, track.language);
 
-      if (!sameLanguageList(recentLanguages, next)) {
-        setOptimisticRecent({ base: syncedRecent, value: next });
-        void platform.core.settings
-          .set({ recentSubtitleLanguages: [...next] })
-          .catch(() => undefined);
+      if (!sameLanguageList(base, next)) {
+        setOptimisticRecent({ base, value: next });
+
+        if (settingsReadyRef.current) {
+          void platform.core.settings.set({ recentSubtitleLanguages: [...next] }).catch(() => {
+            setOptimisticRecent((cur) => (cur?.value === next ? null : cur));
+          });
+        }
       }
 
       onChange?.({ fileId, track });

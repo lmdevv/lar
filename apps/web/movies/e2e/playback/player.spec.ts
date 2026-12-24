@@ -172,8 +172,7 @@ const latestWebTimeline = async () => {
   return owner.media.run("diagnostics.playback", { sessionId: session.sessionId });
 };
 
-const activeRung = (target: Page) =>
-  target.getByRole("list", { name: "Playback mode" }).locator('[aria-current="true"]');
+const activeRung = (target: Page) => target.getByRole("status", { name: "Playback mode" });
 
 test("a direct file plays, answers the keyboard, and lands in Continue watching", async () => {
   await playFromStart(MOVIES.direct, "direct");
@@ -1445,7 +1444,7 @@ test("s, p, and i toggle sleep timer, picture in picture, and stream info, and h
     { button: "Back 10 seconds", label: "Back 10 seconds", keys: ["J"], aria: "J" },
     { button: "Forward 10 seconds", label: "Forward 10 seconds", keys: ["L"], aria: "L" },
     { button: "Mute", label: "Mute", keys: ["M"], aria: "M" },
-    { button: TRACKS, label: "Subtitles", keys: ["C"], aria: "C" },
+    { button: TRACKS, label: "Audio & subtitles", keys: ["C"], aria: "C" },
     { button: "Full screen", label: "Full screen", keys: ["F"], aria: "F" },
   ];
 

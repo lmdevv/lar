@@ -237,6 +237,7 @@ export function StreamInfo({
         <div className="flex items-center gap-2">
           <h2 className="text-label/label font-semibold text-text">Stream info</h2>
           <span
+            role="status"
             aria-label="Playback mode"
             className={cn(
               "inline-flex items-center gap-1.5 text-caption/caption font-medium",

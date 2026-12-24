@@ -403,7 +403,9 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
 
     await Promise.all(
       ["Version", "Audio", "Subtitles", "Quality"].map(async (heading) =>
-        expect(menu.getByText(heading, { exact: true })).toBeInViewport({ ratio: 1 }),
+        expect(
+          menu.locator('[data-slot="track-column-heading"]', { hasText: heading }),
+        ).toBeInViewport({ ratio: 1 }),
       ),
     );
 
@@ -414,7 +416,9 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
     await expect(subtitles.last()).toBeFocused();
     await expect(subtitles.last()).toBeChecked();
     await expect(subtitles.last()).toBeInViewport({ ratio: 1 });
-    await expect(menu.getByText("Subtitles", { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(
+      menu.locator('[data-slot="track-column-heading"]', { hasText: "Subtitles" }),
+    ).toBeInViewport({ ratio: 1 });
     await capture(page, "07-02d-many-subtitles");
 
     await page.keyboard.press("Shift+C");
