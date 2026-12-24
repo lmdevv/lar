@@ -45,7 +45,7 @@
     "build:sea": "node scripts/build-sea.ts",
     "prepack": "node scripts/build.ts",
     "typecheck": "tsc --noEmit",
-    "test:stack": "LAR_STACK_TESTS=1 vitest run --root ../.. apps/cli/src/stack"
+    "test:stack": "node ../../scripts/test-stack.ts apps/cli/src/stack --"
   },
   "devDependencies": {
     "@effect/platform-node": "4.0.3",
