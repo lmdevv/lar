@@ -31,7 +31,17 @@ export interface FixtureLibrary {
 
 const encode = async (args: ReadonlyArray<string>, output: string): Promise<void> => {
   await mkdir(dirname(output), { recursive: true });
-  await run(ffmpegPath, ["-hide_banner", "-nostdin", "-v", "error", "-y", ...args, output]);
+  await run(ffmpegPath, [
+    "-hide_banner",
+    "-nostdin",
+    "-v",
+    "error",
+    "-y",
+    "-threads",
+    "2",
+    ...args,
+    output,
+  ]);
 };
 
 const testVideo = (seconds: number, size: string): ReadonlyArray<string> => [
@@ -225,7 +235,7 @@ export const generateFixtureLibrary = async (root: string): Promise<FixtureLibra
         "-pix_fmt",
         "yuv420p10le",
         "-x265-params",
-        "log-level=error:keyint=48:hdr10=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400",
+        "log-level=error:pools=2:frame-threads=2:keyint=48:hdr10=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400",
         "-c:a",
         "aac",
       ],

@@ -1,4 +1,4 @@
-import { networkInterfaces } from "node:os";
+import { availableParallelism, networkInterfaces } from "node:os";
 
 import { defineConfig, devices } from "@playwright/test";
 import type { LaunchOptions } from "@playwright/test";
@@ -51,12 +51,32 @@ const SERVER_SPEC = /e2e\/server\.spec\.ts$/u;
 // A failed test's error context holds the page's text, such as an admin page's invite link.
 process.env["PLAYWRIGHT_NO_COPY_PROMPT"] = "1";
 
-export default defineConfig({
+const ci = Boolean(process.env["CI"]);
+
+const parseWorkers = (raw: string | undefined): number | string | undefined => {
+  if (raw === undefined) return undefined;
+
+  const trimmed = raw.trim();
+
+  if (trimmed === "") return undefined;
+
+  if (/^(?:[1-9]\d?|100)%$/u.test(trimmed)) return trimmed;
+
+  if (/^[1-9]\d*$/u.test(trimmed)) return Number(trimmed);
+
+  return undefined;
+};
+
+const workers =
+  parseWorkers(process.env["PLAYWRIGHT_WORKERS"]) ??
+  (ci ? undefined : Math.max(1, Math.min(4, Math.floor(availableParallelism() / 4))));
+
+const baseConfig = defineConfig({
   testDir: "./e2e",
   outputDir: "./test-results",
   globalTeardown: "./e2e/global-teardown.ts",
   fullyParallel: true,
-  forbidOnly: Boolean(process.env["CI"]),
+  forbidOnly: ci,
   timeout: 60_000,
   // Pages and requests carry passwords, tokens, and link codes, so a failure keeps only text.
   use: {
@@ -106,3 +126,5 @@ export default defineConfig({
         ]),
   ],
 });
+
+export default workers === undefined ? baseConfig : defineConfig(baseConfig, { workers });
