@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import type { HOTKEYS } from "@/lib/hotkeys";
 
 /**
- * The `HOTKEYS` ids of the key combinations that run the selected row's actions, in the order a
- * preview lays out its buttons: Enter, or Enter with ⌘ (Ctrl elsewhere), Shift, or Alt.
+ * The `HOTKEYS` ids of the key combinations that run the selected row's actions, in priority
+ * order: Enter is the primary action; Mod, Shift, and Alt with Enter are secondary actions.
  */
 export const CHORDS = [
   "command-menu.enter",
@@ -15,8 +15,8 @@ export const CHORDS = [
 
 export type Chord = (typeof CHORDS)[number];
 
-/** One button in a preview, run by clicking it or by pressing its chord in the search field. */
-export interface PreviewAction {
+/** One action for the selected row, run from the footer, shortcuts popup, or its chord. */
+export interface MenuAction {
   readonly label: string;
   readonly icon?: ReactNode;
   readonly disabled?: boolean;
@@ -26,13 +26,32 @@ export interface PreviewAction {
 }
 
 /**
- * A preview's actions by the chord that runs them, so no two share a chord. The Enter action is
- * the preview's main one: its button is solid, the footer names it, and clicking the row runs it.
+ * The selected row's actions by the chord that runs them, so buttons, chords, and the shortcuts
+ * popup share one registry. Enter is the primary action, and clicking the row runs it.
  */
-export type ChordActions = Readonly<Partial<Record<Chord, PreviewAction>>>;
+export type ChordActions = Readonly<Partial<Record<Chord, MenuAction>>>;
+
+/** An ordered chord/action pair present on a {@link ChordActions} registry. */
+export interface ChordActionEntry {
+  readonly chord: Chord;
+  readonly action: MenuAction;
+}
+
+/** Every declared action in {@link CHORDS} order. */
+export const chordEntries = (actions: ChordActions): ReadonlyArray<ChordActionEntry> => {
+  const entries: Array<ChordActionEntry> = [];
+
+  for (const chord of CHORDS) {
+    const action = actions[chord];
+
+    if (action !== undefined) entries.push({ chord, action });
+  }
+
+  return entries;
+};
 
 /** The action `chord` runs, or null when there is none or it is disabled or still running. */
-export const runnableAction = (actions: ChordActions, chord: Chord): PreviewAction | null => {
+export const runnableAction = (actions: ChordActions, chord: Chord): MenuAction | null => {
   const action = actions[chord];
 
   return action === undefined || action.disabled === true || action.pending === true

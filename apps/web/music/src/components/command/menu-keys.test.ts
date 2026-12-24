@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { runnableAction } from "./menu-keys";
+import { chordEntries, runnableAction } from "./menu-keys";
 import type { ChordActions } from "./menu-keys";
 
 describe("runnableAction", () => {
@@ -30,5 +30,23 @@ describe("runnableAction", () => {
     expect(runnableAction({ "command-menu.enter": open }, "command-menu.mod-enter")).toBeNull();
     expect(runnableAction(actions, "command-menu.shift-enter")).toBeNull();
     expect(runnableAction(actions, "command-menu.alt-enter")).toBeNull();
+  });
+});
+
+const noop = () => undefined;
+
+describe("chordEntries", () => {
+  it("returns declared actions in CHORDS order, skipping empty slots", () => {
+    const actions: ChordActions = {
+      "command-menu.alt-enter": { label: "Play next", run: noop },
+      "command-menu.enter": { label: "Play", run: noop },
+      "command-menu.shift-enter": { label: "Add to queue", run: noop },
+    };
+
+    expect(chordEntries(actions).map(({ chord, action }) => [chord, action.label])).toEqual([
+      ["command-menu.enter", "Play"],
+      ["command-menu.shift-enter", "Add to queue"],
+      ["command-menu.alt-enter", "Play next"],
+    ]);
   });
 });

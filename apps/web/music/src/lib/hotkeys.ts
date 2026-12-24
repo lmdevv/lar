@@ -93,6 +93,10 @@ export const HOTKEYS = defineAppHotkeys({
     hotkey: "Alt+Enter",
     meta: { name: "Run the selected row's fourth action", group: COMMAND_MENU },
   },
+  "command-menu.shortcuts": {
+    hotkey: "Mod+/",
+    meta: { name: "Show shortcuts for the selected row", group: COMMAND_MENU },
+  },
   "track-menu.play-next": {
     hotkey: "Shift+Enter",
     meta: { name: "Play the song next", group: TRACK_MENU },
