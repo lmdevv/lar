@@ -16,14 +16,22 @@ Keep this concise and focused on one underlying problem.
 
 ## Surfaces
 
-<!-- For each line, write "done" or give a concrete reason it was left out (platform-specific, feature absent on client, or explicitly scoped out for this PR).
-Bare "N/A" or blank lines do not count. Delete this section only when the PR touches no client, contract, or user-triggered capability. -->
+<!-- Set one status and write a concrete note for each row. Bare "N/A" and blank notes do not count.
+- ✅ Implemented in this PR
+- ⬜ Not implemented (unchanged, platform-specific, or absent on this client)
+- ⏭️ Scoped out for this PR (deferred to a follow-up)
+Delete this section only when the PR touches no client, contract, or user-triggered capability. -->
 
-- Account web:
-- Movies (web / iOS):
-- Music (web / iOS):
-- CLI and MCP:
-- Server, Convex, and shared packages:
+| Surface           | Status | Notes |
+| ----------------- | :----: | ----- |
+| Account web       |        |       |
+| Movies web        |        |       |
+| Movies iOS        |        |       |
+| Music web         |        |       |
+| Music iOS         |        |       |
+| CLI and MCP       |        |       |
+| Server and Convex |        |       |
+| Shared packages   |        |       |
 
 ## Agents used
 
