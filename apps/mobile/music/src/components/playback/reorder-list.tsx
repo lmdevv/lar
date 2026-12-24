@@ -19,7 +19,7 @@ import { Artwork } from "@/components/ui/artwork";
 import { Icon } from "@/components/ui/icon";
 import { SwipeToRemove } from "@/components/ui/swipe-to-remove";
 import { Text } from "@/components/ui/text";
-import { clock } from "@/lib/playback-format";
+import { clock } from "@lar-media/music-core/playback-format";
 import { dropIndex, edgeScroll, moved, shiftOf } from "@/lib/reorder";
 import type { QueueItem } from "@/player";
 

@@ -14,6 +14,7 @@
     "@expo/ui": "~58.0.22",
     "@lar-media/contracts": "workspace:*",
     "@lar-media/mobile-core": "workspace:*",
+    "@lar-media/music-core": "workspace:*",
     "@lar-media/player": "workspace:*",
     "@lar-media/sdk": "workspace:*",
     "@shopify/flash-list": "2.3.2",

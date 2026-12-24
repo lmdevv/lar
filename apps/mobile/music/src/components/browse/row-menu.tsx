@@ -17,7 +17,7 @@ import { Artwork } from "@/components/ui/artwork";
 import { Text } from "@/components/ui/text";
 import { useAlbumDetail, useArtistDetail } from "@/lib/details";
 import type { AlbumLine, ArtistLine } from "@/lib/handoff";
-import type { Playlist } from "@/lib/models";
+import type { Playlist } from "@lar-media/music-core/models";
 import { albumMenu, artistMenu, playlistMenu, settleEntries, songMenu } from "@/lib/row-actions";
 import type { MenuEntry } from "@/lib/row-actions";
 import { artistOpsOf, playableTrackIds } from "@/lib/row-ops";

@@ -1,4 +1,4 @@
-import type { TrackId } from "@/lib/models";
+import type { TrackId } from "@lar-media/music-core/models";
 import * as Haptics from "expo-haptics";
 import { Heart } from "lucide-react-native";
 import { useState } from "react";

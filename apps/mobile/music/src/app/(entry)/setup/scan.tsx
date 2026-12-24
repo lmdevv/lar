@@ -1,4 +1,4 @@
-import type { AlbumCard, Home } from "@/lib/models";
+import type { AlbumCard, Home } from "@lar-media/music-core/models";
 import { Check, Folder, Info, Music, Play, RotateCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -14,10 +14,10 @@ import { Text } from "@/components/ui/text";
 import { accountFailureLine } from "@/lib/account-form";
 import { firstScan } from "@/lib/first-scan";
 import type { FirstScan, LibraryId } from "@/lib/first-scan";
-import { LibraryId as LibraryIdSchema } from "@/lib/ids";
+import { LibraryId as LibraryIdSchema } from "@lar-media/music-core/ids";
 import { LIBRARY_HOME } from "@/lib/details";
 import { useCore, useMusic, useRead } from "@/lib/platform";
-import { countOf, formatCount } from "@/lib/format";
+import { countOf, formatCount } from "@lar-media/music-core/format";
 import { useSetupProgress } from "@/session/session-phase";
 
 const TICK_MS = 5000;

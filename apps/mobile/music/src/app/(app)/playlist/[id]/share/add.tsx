@@ -1,4 +1,4 @@
-import { PlaylistId } from "@/lib/ids";
+import { PlaylistId } from "@lar-media/music-core/ids";
 import { roleLabel } from "@/lib/capabilities";
 import { useLocalSearchParams } from "expo-router";
 import type { ErrorBoundaryProps } from "expo-router";

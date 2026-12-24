@@ -1,6 +1,6 @@
 import type { Callout } from "./callout";
 import type { LibraryView } from "./first-scan";
-import { countOf } from "./format";
+import { countOf } from "@lar-media/music-core/format";
 
 /**
  * Who can listen to a library you manage, as its grants say (ADR 0024): everyone on the server

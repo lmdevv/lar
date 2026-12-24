@@ -4,7 +4,7 @@ import { PixelRatio, View } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
 import { withUniwind } from "uniwind";
 
-import { artSource } from "@/lib/media-url";
+import { artSource } from "@lar-media/music-core/media-url";
 import { useServer } from "@/session/connection";
 import { coverFailed } from "@/session/media-requests";
 

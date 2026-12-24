@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { artKey, blurhashAverage, parseHex, playerTint } from "@/lib/art-tint";
 import type { Rgb } from "@/lib/art-tint";
-import { artSource } from "@/lib/media-url";
+import { artSource } from "@lar-media/music-core/media-url";
 import { useThemeColor } from "@/lib/theme-color";
 import { useServer } from "@/session/connection";
 import { coverUnread } from "@/session/media-requests";

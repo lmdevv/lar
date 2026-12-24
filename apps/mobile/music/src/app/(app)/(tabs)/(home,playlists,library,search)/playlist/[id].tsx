@@ -1,7 +1,7 @@
-import { PlaylistId } from "@/lib/ids";
-import type { Playlist, PlaylistEntry } from "@/lib/models";
+import { PlaylistId } from "@lar-media/music-core/ids";
+import type { Playlist, PlaylistEntry } from "@lar-media/music-core/models";
 import { can, canEditPlaylistItems } from "@/lib/capabilities";
-import { creditText } from "@/lib/credits";
+import { creditText } from "@lar-media/music-core/credits";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ellipsis, ListMusic, Plus } from "lucide-react-native";
 

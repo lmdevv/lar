@@ -40,7 +40,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
-import { creditText } from "@/lib/credits";
+import { creditText } from "@lar-media/music-core/credits";
 import { isInJam } from "@/lib/jam";
 import { CLOSED, layoutOf, partsOf, pressedPanel } from "@/lib/now-playing-layout";
 import type { NowPlayingLayout, NowPlayingParts, Panel, StageView } from "@/lib/now-playing-layout";

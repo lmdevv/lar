@@ -1,5 +1,5 @@
-import type { AlbumId, PlaylistId } from "./models";
-import type { AlbumCard } from "./models";
+import type { AlbumId, PlaylistId } from "@lar-media/music-core/models";
+import type { AlbumCard } from "@lar-media/music-core/models";
 import type { LocalCopy, OfflineAlbum, OfflineLibrary } from "@/downloads/sync";
 
 /** An album as a card draws it. */

@@ -13,7 +13,7 @@ import { Text } from "@/components/ui/text";
 import { useDownloadSettings } from "@/downloads";
 import type { DownloadQuality } from "@/downloads";
 import { storageLine } from "@/lib/downloaded";
-import { formatBytes } from "@/lib/format";
+import { formatBytes } from "@lar-media/music-core/format";
 import { DEVICE_FAMILY } from "@/lib/this-device";
 
 const QUALITIES = [

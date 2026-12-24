@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { asArtistId } from "./models";
+import { asArtistId } from "@lar-media/music-core/models";
 import { parseSongSheet, songSheetParams } from "./song-sheet";
-import { trackOf } from "./test-fixtures";
+import { trackOf } from "@lar-media/music-core/test-fixtures";
 
 describe("song sheet params", () => {
   it("carry a song through the route and back, defaulting to a row origin", () => {

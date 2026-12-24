@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { albumMeta } from "./album-meta";
-import { albumOf, trackOf } from "./test-fixtures";
+import { albumOf, trackOf } from "@lar-media/music-core/test-fixtures";
 
 const tracks = Array.from({ length: 9 }, (_, index) => trackOf(`Song ${String(index)}`));
 

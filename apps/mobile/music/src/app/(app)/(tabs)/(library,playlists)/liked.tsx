@@ -10,8 +10,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { Page } from "@/components/ui/page";
 import { Text } from "@/components/ui/text";
-import { countOf } from "@/lib/format";
-import { creditText } from "@/lib/credits";
+import { countOf } from "@lar-media/music-core/format";
+import { creditText } from "@lar-media/music-core/credits";
 import { usePlayerActions } from "@/player";
 
 export default function LikedSongs() {

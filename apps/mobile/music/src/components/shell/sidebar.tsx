@@ -1,4 +1,4 @@
-import type { Playlist } from "@/lib/models";
+import type { Playlist } from "@lar-media/music-core/models";
 import { router } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
 import {
@@ -25,7 +25,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
-import { sidebarLine } from "@/lib/playlist-format";
+import { sidebarLine } from "@lar-media/music-core/playlist-format";
 import {
   DESTINATIONS,
   LIBRARY_ROWS,

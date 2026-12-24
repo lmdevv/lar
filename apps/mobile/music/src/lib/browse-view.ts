@@ -1,5 +1,5 @@
-import type { AlbumCard, Track } from "./models";
-import { foldSearchText } from "./search-text";
+import type { AlbumCard, Track } from "@lar-media/music-core/models";
+import { foldSearchText } from "@lar-media/music-core/search-text";
 import { compareText } from "./text-order";
 import { Option, Schema } from "effect";
 

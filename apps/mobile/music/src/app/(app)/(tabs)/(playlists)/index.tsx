@@ -1,4 +1,4 @@
-import type { Playlist } from "@/lib/models";
+import type { Playlist } from "@lar-media/music-core/models";
 import { router } from "expo-router";
 import { Heart, ListMusic, Plus, Users } from "lucide-react-native";
 import { useState } from "react";
@@ -11,8 +11,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Row, RowChevron } from "@/components/ui/row";
 import { TabRoot } from "@/components/ui/tab-root";
-import { countOf } from "@/lib/format";
-import { playlistLine } from "@/lib/playlist-format";
+import { countOf } from "@lar-media/music-core/format";
+import { playlistLine } from "@lar-media/music-core/playlist-format";
 import { useServerReach } from "@/session/server-reach";
 import { useMyPlaylists, useSharedPlaylists } from "@/components/playlists/use-playlists";
 import { useFirstOf } from "@/lib/details";

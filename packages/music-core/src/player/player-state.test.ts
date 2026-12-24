@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { creditText } from "@/lib/credits";
-import { asArtistId } from "@/lib/models";
-import { trackOf } from "@/lib/test-fixtures";
+import { creditText } from "../credits";
+import { asArtistId } from "../models";
+import { trackOf } from "../test-fixtures";
 
 import { nowPlayingOf, queueItemOf, sameSong } from "./player-state";
 

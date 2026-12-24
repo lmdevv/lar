@@ -9,9 +9,9 @@ import {
   distinctTracks,
   hasMoreSongs,
 } from "./artists";
-import { creditText } from "./credits";
-import { asArtistId, asTrackId } from "./models";
-import { albumOf, artistOf, trackOf } from "./test-fixtures";
+import { creditText } from "@lar-media/music-core/credits";
+import { asArtistId, asTrackId } from "@lar-media/music-core/models";
+import { albumOf, artistOf, trackOf } from "@lar-media/music-core/test-fixtures";
 
 const songs = (count: number) =>
   Array.from({ length: count }, (_, index) => trackOf(`Song ${String(index)}`));

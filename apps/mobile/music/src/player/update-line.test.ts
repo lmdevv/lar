@@ -9,8 +9,8 @@ import { TransportError } from "@lar-media/sdk/effect";
 import type { CallError } from "@lar-media/sdk/effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Track } from "@/lib/models";
-import { trackOf } from "@/lib/test-fixtures";
+import type { Track } from "@lar-media/music-core/models";
+import { trackOf } from "@lar-media/music-core/test-fixtures";
 import {
   followRelease,
   GENERIC_LINE,
@@ -19,7 +19,7 @@ import {
   UPDATE_LINE,
 } from "@/lib/test-release";
 
-import { instantEngine } from "./test-engine";
+import { instantEngine } from "@lar-media/music-core/player/test-engine";
 
 const song = trackOf("Safe from Harm");
 

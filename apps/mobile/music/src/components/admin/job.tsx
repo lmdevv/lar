@@ -11,7 +11,7 @@ import { Row } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
 import type { LibraryView } from "@/lib/first-scan";
-import type { JobId } from "@/lib/ids";
+import type { JobId } from "@lar-media/music-core/ids";
 import {
   jobEta,
   jobName,

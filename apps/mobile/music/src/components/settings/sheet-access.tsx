@@ -1,6 +1,6 @@
 import { can, forbiddenMessage } from "@/lib/capabilities";
 import type { Capability } from "@/lib/capabilities";
-import type { Me } from "@/lib/models";
+import type { Me } from "@lar-media/music-core/models";
 import type { ReactNode } from "react";
 
 import { useMe } from "./access";

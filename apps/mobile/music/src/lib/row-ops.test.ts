@@ -5,8 +5,8 @@ import { Effect } from "effect";
 import type { Href } from "expo-router";
 import { describe, expect, it } from "vitest";
 
-import { asAlbumId, asArtistId, asPlaylistId, asTrackId } from "./models";
-import type { TrackId } from "./models";
+import { asAlbumId, asArtistId, asPlaylistId, asTrackId } from "@lar-media/music-core/models";
+import type { TrackId } from "@lar-media/music-core/models";
 import { artistMenu, loadingActions } from "./row-actions";
 import type { DownloadPress } from "./row-actions";
 import { albumOpsOf, artistOpsOf, playlistOpsOf, songOpsOf } from "./row-ops";

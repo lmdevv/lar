@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { downloadRows } from "./download-row";
-import { formatBytes } from "./format";
+import { formatBytes } from "@lar-media/music-core/format";
 
 const cancel = (subtitle: string) => ({
   action: "remove",

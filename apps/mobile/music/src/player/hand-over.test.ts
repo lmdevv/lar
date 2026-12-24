@@ -6,15 +6,20 @@ import { ticketSources } from "@lar-media/player/source-resolver";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DownloadedCopies } from "@/downloads";
-import type { Track } from "@/lib/models";
-import { trackOf } from "@/lib/test-fixtures";
+import type { Track } from "@lar-media/music-core/models";
+import { trackOf } from "@lar-media/music-core/test-fixtures";
 
-import { handOver } from "./hand-over";
-import { handBack, jumpLocal, playingView, seedLocal } from "./local-queue";
-import type { HandBackStep, LocalQueue } from "./local-queue";
+import { handOver } from "@lar-media/music-core/player/hand-over";
+import {
+  handBack,
+  jumpLocal,
+  playingView,
+  seedLocal,
+} from "@lar-media/music-core/player/local-queue";
+import type { HandBackStep, LocalQueue } from "@lar-media/music-core/player/local-queue";
 import { phoneSources } from "./phone-sources";
-import { instantEngine, settle } from "./test-engine";
-import type { Load } from "./test-engine";
+import { instantEngine, settle } from "@lar-media/music-core/player/test-engine";
+import type { Load } from "@lar-media/music-core/player/test-engine";
 
 const BASE = "http://media.test";
 

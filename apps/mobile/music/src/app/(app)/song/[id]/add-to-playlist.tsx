@@ -1,5 +1,5 @@
-import { TrackId } from "@/lib/ids";
-import type { Playlist } from "@/lib/models";
+import { TrackId } from "@lar-media/music-core/ids";
+import type { Playlist } from "@lar-media/music-core/models";
 import { canEditPlaylistItems } from "@/lib/capabilities";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import * as Haptics from "expo-haptics";
@@ -14,7 +14,7 @@ import { Row, RowChevron } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { useMusic, useRead } from "@/lib/platform";
-import { addTargetLine } from "@/lib/playlist-format";
+import { addTargetLine } from "@lar-media/music-core/playlist-format";
 
 /** Where a tap is: adding to one playlist, or added to it and about to close. */
 type Progress =

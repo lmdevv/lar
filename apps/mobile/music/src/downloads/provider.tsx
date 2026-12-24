@@ -22,11 +22,11 @@ import {
 import type { ReactNode } from "react";
 
 import { appKeychains } from "@/lib/keychains";
-import { resolveMediaUrl } from "@/lib/media-url";
-import { asTrackId } from "@/lib/models";
-import type { UserId } from "@/lib/models";
+import { resolveMediaUrl } from "@lar-media/music-core/media-url";
+import { asTrackId } from "@lar-media/music-core/models";
+import type { UserId } from "@lar-media/music-core/models";
 import { useQueryState, useReadSettled } from "@/lib/platform";
-import { playsOnIos } from "@/player/player-state";
+import { playsOnIos } from "@lar-media/music-core/player/player-state";
 import { useServer } from "@/session/connection";
 import { mediaRequest } from "@/session/media-requests";
 

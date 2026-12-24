@@ -1,5 +1,5 @@
-import type { AlbumCard, ArtistCard, SearchResults, Track } from "./models";
-import { foldSearchText } from "./search-text";
+import type { AlbumCard, ArtistCard, SearchResults, Track } from "@lar-media/music-core/models";
+import { foldSearchText } from "@lar-media/music-core/search-text";
 
 /** The chips over the results. */
 export const SEARCH_FILTERS = [

@@ -1,8 +1,8 @@
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Struct } from "effect";
 
-import { creditText } from "@/lib/credits";
-import type { AlbumCard, Playlist, PlaylistEntry, Track } from "@/lib/models";
+import { creditText } from "@lar-media/music-core/credits";
+import type { AlbumCard, Playlist, PlaylistEntry, Track } from "@lar-media/music-core/models";
 
 import type { DownloadManifest, DownloadPin, ManifestEntry, OfflineTrack } from "./sync/models";
 import { artHashOf, UNKNOWN_REVISION } from "./sync/plan";

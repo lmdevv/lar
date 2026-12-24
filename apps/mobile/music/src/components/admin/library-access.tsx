@@ -12,8 +12,8 @@ import { Row } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
 import type { LibraryView } from "@/lib/first-scan";
-import type { LibraryId, UserId } from "@/lib/ids";
-import type { Me } from "@/lib/models";
+import type { LibraryId, UserId } from "@lar-media/music-core/ids";
+import type { Me } from "@lar-media/music-core/models";
 import { personName } from "@/lib/people";
 import { useCore } from "@/lib/platform";
 

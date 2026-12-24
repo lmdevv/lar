@@ -1,7 +1,7 @@
-import { PlaylistId } from "@/lib/ids";
-import type { TrackId } from "@/lib/models";
-import type { PlaylistDetail, Track } from "@/lib/models";
-import { creditText } from "@/lib/credits";
+import { PlaylistId } from "@lar-media/music-core/ids";
+import type { TrackId } from "@lar-media/music-core/models";
+import type { PlaylistDetail, Track } from "@lar-media/music-core/models";
+import { creditText } from "@lar-media/music-core/credits";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { FlashList } from "@shopify/flash-list";
 import { useLocalSearchParams } from "expo-router";

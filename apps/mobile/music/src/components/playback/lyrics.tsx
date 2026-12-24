@@ -22,7 +22,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { anchorTop, followLines, lineDirection, LINES_WAITING } from "@/lib/lyrics-follow";
 import type { LineBox, LineDirection, LineFollow, LineFollowEvent } from "@/lib/lyrics-follow";
-import { clock } from "@/lib/playback-format";
+import { clock } from "@lar-media/music-core/playback-format";
 import { useThemeColor } from "@/lib/theme-color";
 import { usePlayerActions, usePositionReader } from "@/player";
 

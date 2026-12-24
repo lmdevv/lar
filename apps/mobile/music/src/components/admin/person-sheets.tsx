@@ -3,7 +3,7 @@ import { router } from "expo-router";
 
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { SheetLayout } from "@/components/ui/sheet-layout";
-import type { UserId } from "@/lib/ids";
+import type { UserId } from "@lar-media/music-core/ids";
 import { useCore } from "@/lib/platform";
 import { personName } from "@/lib/people";
 
