@@ -34,6 +34,7 @@ export const usePlayTracks = (): ((source: PlaySource, options?: PlayOptions) =>
   return useCallback(
     async (source, options) => {
       try {
+        latestPlayer().returnToQueue();
         await startPlay(latestPlayer, source, options);
       } catch (cause) {
         toastFailure(cause);

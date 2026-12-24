@@ -262,7 +262,7 @@ function UpNext() {
           </button>
         ) : null}
       </div>
-      <div className="flex min-h-0 flex-col gap-6 overflow-y-auto overscroll-contain">
+      <div className="flex min-h-0 flex-col gap-6 overflow-y-auto overscroll-y-contain">
         <UpcomingQueue
           tone="glass"
           heading={

@@ -189,7 +189,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
           <SidebarBar />
           <ConnectionBanners />
           <JamBand />
-          <main id="main" className="relative min-h-0 grow overflow-y-auto overscroll-contain">
+          <main id="main" className="relative min-h-0 grow overflow-y-auto overscroll-y-contain">
             {children}
           </main>
         </div>

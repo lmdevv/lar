@@ -114,7 +114,7 @@ function PlainLyrics({
 }) {
   return (
     <>
-      <div className="flex min-h-0 grow flex-col overflow-y-auto overscroll-contain [scrollbar-width:none]">
+      <div className="flex min-h-0 grow flex-col overflow-y-auto overscroll-y-contain [scrollbar-width:none]">
         <div aria-hidden className="h-12 shrink-0" />
         <p className="shrink-0 font-sans text-lg/lg font-heavy tracking-tight whitespace-pre-line text-text md:text-xl/xl">
           {text}
@@ -298,7 +298,7 @@ function SyncedLyrics({ lines }: { readonly lines: ReadonlyArray<LyricLine> }) {
     <div className="relative flex min-h-0 grow flex-col">
       <div
         ref={scroller}
-        className="relative flex min-h-0 grow flex-col overflow-y-auto overscroll-contain [scrollbar-width:none]"
+        className="relative flex min-h-0 grow flex-col overflow-y-auto overscroll-y-contain [scrollbar-width:none]"
         onFocus={(event) => {
           if (event.target !== event.currentTarget && event.target.matches(":focus-visible")) {
             release();
