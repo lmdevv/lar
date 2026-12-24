@@ -9,8 +9,13 @@ scoping policy, and PR standards.
 `scripts/dev-stack.sh up` starts the core's self-hosted Convex backend in Docker, deploys and
 configures it, creates the media service's service principal and key, runs the media service's
 sign-in boundary alone in a second container, and writes the `.env.local` files. `env` prints the
-stack's settings, `down` stops it, and `destroy` removes it. Commit the regenerated
+stack's settings, `down` stops it, `destroy` removes it, and `prune [--dry-run]` removes
+containers and volumes left behind by deleted worktrees. Commit the regenerated
 `convex/_generated/`.
+
+Each container starts with a memory cap (`LAR_CONVEX_MEMORY`, default `4g`; `LAR_BOUNDARY_MEMORY`,
+default `512m`; set `0` to disable) and the production image's idle-memory settings
+(`MALLOC_ARENA_MAX=2`, `ISOLATE_IDLE_TIMEOUT_SECONDS=60`).
 
 Ports, the data volume, and the temporary output directory derive from the worktree name. A
 backend published on other ports is recreated on `up`, keeping its data. From the base port:
