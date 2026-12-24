@@ -1,0 +1,487 @@
+import { createServer } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
+
+import { CAST_ROUTES } from "@lar-media/contracts/cast";
+import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
+import { MEDIA_ROUTES, NegotiateResponse } from "@lar-media/contracts/media-playback";
+import { Brand, Result, Schema } from "effect";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { TimeRangesLike } from "@/playback/media-element-player";
+import type { CoreStart } from "@/playback/play-session";
+import { PlaybackController, StartChoice } from "@/playback/playback-controller";
+import type { PlaybackElement } from "@/playback/playback-controller";
+import type { AttachedStream, StreamAttacher } from "@/playback/stream-attachment";
+
+import type {
+  CastLoadRequest,
+  CastSession,
+  RemotePlayer,
+  RemotePlayerChange,
+  RemotePlayerController,
+} from "./cast-api";
+import { CastPlayback } from "./cast-playback";
+import type { CastSdk } from "./cast-sdk";
+
+const CREDENTIAL = `r1.${"c".repeat(43)}`;
+
+const NOTHING_BUFFERED: TimeRangesLike = { length: 0, start: () => 0, end: () => 0 };
+
+class TestElement extends EventTarget implements PlaybackElement {
+  currentTime = 0;
+  playbackRate = 1;
+  paused = true;
+  ended = false;
+  seeking = false;
+  readyState = 4;
+  buffered = NOTHING_BUFFERED;
+  readonly textTracks = Object.assign(new EventTarget(), {
+    *[Symbol.iterator]() {
+      yield* [];
+    },
+  });
+  readonly ownerDocument = { defaultView: new EventTarget() };
+
+  play(): Promise<void> {
+    this.paused = false;
+    this.dispatchEvent(new Event("playing"));
+
+    return Promise.resolve();
+  }
+
+  pause(): void {
+    this.paused = true;
+    this.dispatchEvent(new Event("pause"));
+  }
+}
+
+const recordingAttacher = (): StreamAttacher & { readonly urls: Array<string> } => {
+  const urls: Array<string> = [];
+
+  return {
+    urls,
+    preload: () => undefined,
+    attach: (stream) => {
+      urls.push(stream.url);
+
+      return Promise.resolve<AttachedStream>({
+        engine: "hls.js",
+        reloadPlaylist: () => Promise.resolve(),
+        waitingOnService: () => false,
+        detach: () => undefined,
+      });
+    },
+  };
+};
+
+const titleId = Brand.nominal<CoreStart["titleId"]>()("cast-title");
+
+const fileId = Brand.nominal<CoreStart["file"]["id"]>()("cast-file");
+
+const coreStart: CoreStart = {
+  titleId,
+  episodeId: null,
+  episode: null,
+  file: {
+    id: fileId,
+    titleId,
+    episodeId: null,
+    versionName: null,
+    sizeBytes: 1_000,
+    probe: {
+      container: "mkv",
+      durationMs: 1_500_000,
+      bitRate: null,
+      video: [],
+      audio: [],
+      subtitles: [],
+      chapters: [],
+    },
+    externalSubtitles: [],
+    hdr: false,
+    trickplay: null,
+  },
+  resumePositionMs: 0,
+  playbackId: "4d1c2a52-0b5e-4f7e-9d6c-8b2f1e3a7c91",
+  startedAt: 1_762_000_000_000,
+  ticket: "t1.cast-ticket",
+  expiresAt: 4_102_444_800_000,
+};
+
+const capabilities: ClientCapabilities = {
+  containers: ["mp4"],
+  videoCodecs: [{ codec: "h264" }],
+  audioCodecs: [{ codec: "aac", maxChannels: 2 }],
+  maxWidth: 1920,
+  maxHeight: 1080,
+  hls: false,
+  mse: true,
+};
+
+const NegotiateBody = Schema.Struct({
+  startSeconds: Schema.Finite,
+  audioStreamIndex: Schema.optional(Schema.Int),
+  burnInSubtitle: Schema.optional(Schema.String),
+});
+
+const decodeNegotiation = Schema.decodeUnknownSync(Schema.fromJsonString(NegotiateBody));
+
+const encodeStream = Schema.encodeSync(Schema.toCodecJson(NegotiateResponse));
+
+const decodeStream = Schema.decodeUnknownSync(NegotiateResponse);
+
+const decodeAddress = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Int }));
+
+const idOf = (name: string): string => name.padEnd(22, "0");
+
+const streamFor = (base: string, name: string, burnedInSubtitle?: string) =>
+  decodeStream({
+    mode: "transcode-qsv",
+    url: `${base}/media/hls/${idOf(name)}/1/index.m3u8?ticket=t1.cast-ticket`,
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds: 0,
+    durationSeconds: 1500,
+    video: { codec: "h264", width: 1920, height: 1080, dynamicRange: "sdr" },
+    audio: { streamIndex: 1, codec: "aac", channels: 2 },
+    transcode: { stages: [], changes: [] },
+    burnedInSubtitle,
+    subtitles: [
+      {
+        id: "e5",
+        source: "embedded",
+        codec: "subrip",
+        kind: "text",
+        language: "eng",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: `${base}/media/subtitles/f1/e5.vtt?ticket=t1.cast-ticket`,
+      },
+    ],
+    expiresAt: 4_102_444_800_000,
+  });
+
+const bodyOf = (request: IncomingMessage): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const chunks: Array<Buffer> = [];
+
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    request.on("error", reject);
+  });
+
+const servers: Array<Server> = [];
+
+afterEach(async () => {
+  await Promise.all(
+    servers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve());
+        }),
+    ),
+  );
+});
+
+const castMediaService = async (answers: (base: string) => ReadonlyArray<NegotiateResponse>) => {
+  const negotiations: Array<typeof NegotiateBody.Type> = [];
+  let script: ReadonlyArray<NegotiateResponse> = [];
+
+  const server = createServer((request, response) => {
+    void bodyOf(request).then((body) => {
+      if (request.url === MEDIA_ROUTES.negotiate) {
+        const answer = script[negotiations.length];
+
+        negotiations.push(decodeNegotiation(body));
+
+        if (answer === undefined) {
+          response.writeHead(500, { "content-type": "application/json" });
+          response.end('{"message":"no more streams"}');
+
+          return undefined;
+        }
+
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify(encodeStream(answer)));
+
+        return undefined;
+      }
+
+      if (request.url === CAST_ROUTES.receiver) {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ credential: CREDENTIAL }));
+
+        return undefined;
+      }
+
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end("null");
+
+      return undefined;
+    });
+  });
+
+  servers.push(server);
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+
+  const base = `http://127.0.0.1:${String(decodeAddress(server.address()).port)}`;
+
+  script = answers(base);
+
+  return { base, negotiations };
+};
+
+interface RecordedLoad {
+  readonly contentUrl: string;
+  readonly trackIds: ReadonlyArray<string>;
+  readonly activeTrackIds: ReadonlyArray<number>;
+}
+
+const fakeCastEnvironment = () => {
+  const loads: Array<RecordedLoad> = [];
+  const handlers = new Set<(event: RemotePlayerChange) => void>();
+  let currentContentUrl: string | null = null;
+
+  class FakeTrack {
+    readonly trackId: number;
+    readonly trackType: string;
+    trackContentId = "";
+    trackContentType = "";
+    subtype = "";
+    name = "";
+    language = "";
+
+    constructor(trackId: number, trackType: string) {
+      this.trackId = trackId;
+      this.trackType = trackType;
+    }
+  }
+
+  type SdkMediaInfo = InstanceType<CastSdk["cast"]["media"]["MediaInfo"]>;
+
+  class FakeMediaInfo {
+    contentUrl: string;
+    streamType = "BUFFERED";
+    duration = 0;
+    metadata: SdkMediaInfo["metadata"] = { title: "", images: [] };
+    tracks: Array<FakeTrack> = [];
+    hlsSegmentFormat?: string;
+    hlsVideoSegmentFormat?: string;
+
+    constructor(contentId: string, _contentType: string) {
+      this.contentUrl = contentId;
+    }
+  }
+
+  class FakeLoadRequest implements CastLoadRequest {
+    readonly mediaInfo: SdkMediaInfo;
+    autoplay = true;
+    currentTime = 0;
+    activeTrackIds: Array<number> = [];
+
+    constructor(mediaInfo: SdkMediaInfo) {
+      this.mediaInfo = mediaInfo;
+    }
+  }
+
+  class FakeRemotePlayer implements RemotePlayer {
+    readonly isConnected = true;
+    get mediaInfo() {
+      return currentContentUrl === null ? null : { contentId: currentContentUrl };
+    }
+    readonly isPaused = false;
+    readonly isMuted = false;
+    readonly canControlVolume = true;
+    readonly duration = 1500;
+    readonly playerState = "PLAYING";
+    currentTime = 30;
+    volumeLevel = 1;
+  }
+
+  class FakeRemoteController implements RemotePlayerController {
+    playOrPause(): void {}
+    seek(): void {}
+    stop(): void {}
+    muteOrUnmute(): void {}
+    setVolumeLevel(): void {}
+    addEventListener(_type: string, handler: (event: RemotePlayerChange) => void): void {
+      handlers.add(handler);
+    }
+    removeEventListener(_type: string, handler: (event: RemotePlayerChange) => void): void {
+      handlers.delete(handler);
+    }
+  }
+
+  const sdk: CastSdk = {
+    framework: {
+      CastContext: {
+        getInstance: () => {
+          throw new Error("not used");
+        },
+      },
+      CastContextEventType: { CAST_STATE_CHANGED: "cast", SESSION_STATE_CHANGED: "session" },
+      RemotePlayer: FakeRemotePlayer,
+      RemotePlayerController: FakeRemoteController,
+      RemotePlayerEventType: { ANY_CHANGE: "anyChanged" },
+    },
+    cast: {
+      AutoJoinPolicy: { TAB_AND_ORIGIN_SCOPED: "tab_and_origin_scoped" },
+      Image: class {
+        readonly url: string;
+        constructor(url: string) {
+          this.url = url;
+        }
+      },
+      media: {
+        DEFAULT_MEDIA_RECEIVER_APP_ID: "CC1AD845",
+        MediaInfo: FakeMediaInfo,
+        MovieMediaMetadata: class {
+          title = "";
+          images = [];
+        },
+        TvShowMediaMetadata: class {
+          title = "";
+          images = [];
+        },
+        Track: FakeTrack,
+        LoadRequest: FakeLoadRequest,
+        EditTracksInfoRequest: class {
+          readonly activeTrackIds: ReadonlyArray<number>;
+          constructor(activeTrackIds: Array<number>) {
+            this.activeTrackIds = activeTrackIds;
+          }
+        },
+      },
+    },
+  };
+
+  const session: CastSession = {
+    getCastDevice: () => ({ friendlyName: "Living Room TV" }),
+    loadMedia: (request) => {
+      if (!(request instanceof FakeLoadRequest)) {
+        throw new Error("Expected FakeLoadRequest");
+      }
+
+      currentContentUrl = request.mediaInfo.contentUrl;
+      loads.push({
+        contentUrl: request.mediaInfo.contentUrl,
+        trackIds: request.mediaInfo.tracks.map((track) => track.trackContentId),
+        activeTrackIds: [...request.activeTrackIds],
+      });
+
+      for (const handler of handlers) {
+        handler({ field: "mediaInfo", value: { contentId: currentContentUrl } });
+      }
+
+      return Promise.resolve(undefined);
+    },
+    getMediaSession: () => null,
+  };
+
+  return { sdk, session, loads };
+};
+
+const settles = async (check: () => boolean, tries = 200): Promise<void> => {
+  if (check() || tries === 0) {
+    expect(check()).toBe(true);
+
+    return;
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  return settles(check, tries - 1);
+};
+
+describe("CastPlayback manual subtitle burn-in", () => {
+  it("reloads the Chromecast receiver with and without burnInSubtitle when toggled during casting", async () => {
+    const service = await castMediaService((base) => [
+      streamFor(base, "local"),
+      streamFor(base, "cast-vtt"),
+      streamFor(base, "cast-burn", "e5"),
+      streamFor(base, "cast-unburn"),
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher();
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+      },
+    );
+
+    await controller.start();
+    await settles(() => streams.urls.length === 1);
+    controller.selectSubtitle("e5");
+
+    const { sdk, session, loads } = fakeCastEnvironment();
+    const sessionEnd = new AbortController();
+
+    const started = await CastPlayback.start(
+      sdk,
+      session,
+      controller,
+      { title: "Harbour Lights", episode: null, imageUrl: null },
+      () => undefined,
+      () => undefined,
+      sessionEnd.signal,
+    );
+
+    if (Result.isFailure(started)) {
+      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
+    }
+
+    const cast = started.success;
+
+    expect(loads).toHaveLength(1);
+    expect(service.negotiations[1]?.burnInSubtitle).toBeUndefined();
+    expect(loads[0]?.trackIds).toHaveLength(1);
+    expect(loads[0]?.activeTrackIds).toEqual([1]);
+
+    // Turn manual burn-in ON while casting: receiver reloads with burnInSubtitle and no WebVTT track.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => loads.length === 2);
+
+    expect(streams.urls).toHaveLength(1);
+    expect(service.negotiations[2]?.burnInSubtitle).toBe("e5");
+    expect(loads[1]?.trackIds).toEqual([]);
+    expect(loads[1]?.activeTrackIds).toEqual([]);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(controller.getSnapshot().playing?.burnedInSubtitle).toBe("e5");
+
+    // Turn manual burn-in OFF while casting: receiver reloads without burnInSubtitle and restores WebVTT track.
+    expect(controller.setSubtitleBurnIn(false)).toBe(true);
+    await settles(() => loads.length === 3);
+
+    expect(streams.urls).toHaveLength(1);
+    expect(service.negotiations[3]?.burnInSubtitle).toBeUndefined();
+    expect(loads[2]?.trackIds).toHaveLength(1);
+    expect(loads[2]?.activeTrackIds).toEqual([1]);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+    expect(controller.getSnapshot().playing?.burnedInSubtitle).toBeUndefined();
+
+    cast.stop(false);
+    sessionEnd.abort();
+    controller.dispose();
+  });
+});

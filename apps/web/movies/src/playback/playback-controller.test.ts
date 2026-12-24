@@ -7,6 +7,7 @@ import {
   NegotiateResponse,
   SeekResponse,
   TranscodeCapacityReached,
+  UnsupportedPlayback,
 } from "@lar-media/contracts/media-playback";
 import { Brand, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -191,15 +192,18 @@ const hls = (base: string, name: string, height: number, startSeconds = 0) =>
   });
 
 /**
- * One answer of the media service to a negotiation, and how long it takes: a stream, or a refusal
- * for want of a free transcode slot.
+ * One answer of the media service to a negotiation, and how long it takes: a stream, a refusal for
+ * want of a free transcode slot, or an unsupported playback refusal.
  */
 type Answer = (
   | { readonly stream: NegotiateResponse }
   | { readonly refused: TranscodeCapacityReached }
+  | { readonly unsupported: UnsupportedPlayback }
 ) & { readonly delayMs?: number; readonly gate?: Promise<void> };
 
 const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
+
+const encodeUnsupported = Schema.encodeSync(Schema.toCodecJson(UnsupportedPlayback));
 
 const bodyOf = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -265,6 +269,10 @@ const mediaService = async (
 
         if ("refused" in answer) {
           return reply(response, 503, JSON.stringify(encodeRefusal(answer.refused)));
+        }
+
+        if ("unsupported" in answer) {
+          return reply(response, 422, JSON.stringify(encodeUnsupported(answer.unsupported)));
         }
 
         return reply(response, 200, JSON.stringify(encodeStream(answer.stream)));
@@ -1472,6 +1480,327 @@ describe("PlaybackController preferred tracks and playback speed", () => {
     expect(service.negotiations[1]?.audioStreamIndex).toBe(4);
     expect(controller.getSnapshot().audioStreamIndex).toBe(4);
     expect(controller.getSnapshot().subtitleId).toBe("sub-hant-b");
+
+    controller.dispose();
+  });
+});
+
+const mixedSubtitleStream = (
+  base: string,
+  name: string,
+  options: {
+    readonly startSeconds?: number;
+    readonly audioStreamIndex?: number;
+    readonly burnedInSubtitle?: string;
+  } = {},
+) =>
+  decodeStream({
+    mode: "transcode-qsv",
+    url: playlistOf(base, name),
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds: options.startSeconds ?? 0,
+    durationSeconds: 1500,
+    video: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "sdr" },
+    audio: { streamIndex: options.audioStreamIndex ?? 1, codec: "aac", channels: 2 },
+    transcode: { stages: [], changes: [] },
+    burnedInSubtitle: options.burnedInSubtitle,
+    subtitles: [
+      {
+        id: "e5",
+        source: "embedded",
+        codec: "subrip",
+        kind: "text",
+        language: "eng",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: `${base}/sub/e5.vtt`,
+      },
+      {
+        id: "e6",
+        source: "embedded",
+        codec: "subrip",
+        kind: "text",
+        language: "spa",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: `${base}/sub/e6.vtt`,
+      },
+      {
+        id: "b7",
+        source: "embedded",
+        codec: "hdmv_pgs_subtitle",
+        kind: "bitmap",
+        language: "eng",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+      },
+      {
+        id: "a8",
+        source: "embedded",
+        codec: "ass",
+        kind: "text",
+        language: "jpn",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: `${base}/sub/a8.vtt`,
+      },
+    ],
+    expiresAt: 4_102_444_800_000,
+  });
+
+describe("PlaybackController manual subtitle burn-in", () => {
+  it("burns in and unburns a plain text subtitle at the current position, preserving play/pause intent and subtitle delay", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init") },
+      {
+        stream: mixedSubtitleStream(base, "burn-playing", {
+          startSeconds: 45,
+          burnedInSubtitle: "e5",
+        }),
+      },
+      { stream: mixedSubtitleStream(base, "unburn-paused", { startSeconds: 72 }) },
+      {
+        stream: mixedSubtitleStream(base, "burn-paused", {
+          startSeconds: 90,
+          burnedInSubtitle: "e5",
+        }),
+      },
+      { stream: mixedSubtitleStream(base, "unburn-playing", { startSeconds: 110 }) },
+    ]);
+
+    const { controller, element, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    expect(controller.setSubtitleBurnIn(true)).toBe(false);
+
+    controller.selectSubtitle("e5");
+    expect(controller.getSnapshot().subtitleId).toBe("e5");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+    expect(controller.setSubtitleDelay(600)).toBe(true);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(600);
+
+    // Burn in while playing at 45s.
+    element.currentTime = 45;
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    expect(controller.setSubtitleBurnIn(true)).toBe(false);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(0);
+    expect(controller.setSubtitleDelay(200)).toBe(false);
+
+    await settles(() => urls.length === 2);
+    expect(service.negotiations[1]?.burnInSubtitle).toBe("e5");
+    expect(service.negotiations[1]?.startSeconds).toBe(45);
+    expect(element.paused).toBe(false);
+    expect(controller.getSnapshot().stream?.burnedInSubtitle).toBe("e5");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(0);
+
+    // Pause, then unburn at 72s: stays paused and restores stored subtitle delay.
+    controller.player.pause();
+    element.currentTime = 72;
+    expect(controller.setSubtitleBurnIn(false)).toBe(true);
+    expect(controller.setSubtitleBurnIn(false)).toBe(false);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(600);
+
+    await settles(() => urls.length === 3);
+    expect(service.negotiations[2]?.burnInSubtitle).toBeUndefined();
+    expect(service.negotiations[2]?.startSeconds).toBe(72);
+    expect(element.paused).toBe(true);
+    expect(controller.getSnapshot().stream?.burnedInSubtitle).toBeUndefined();
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(600);
+    expect(controller.setSubtitleDelay(-300)).toBe(true);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(-300);
+
+    // Burn in while paused at 90s: stays paused.
+    element.currentTime = 90;
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => urls.length === 4);
+    expect(service.negotiations[3]?.burnInSubtitle).toBe("e5");
+    expect(service.negotiations[3]?.startSeconds).toBe(90);
+    expect(element.paused).toBe(true);
+
+    // Resume, then unburn while playing at 110s: stays playing and restores -300ms delay.
+    await controller.player.play();
+    element.currentTime = 110;
+    expect(controller.setSubtitleBurnIn(false)).toBe(true);
+    await settles(() => urls.length === 5);
+    expect(service.negotiations[4]?.burnInSubtitle).toBeUndefined();
+    expect(service.negotiations[4]?.startSeconds).toBe(110);
+    expect(element.paused).toBe(false);
+    expect(controller.getSnapshot().subtitleDelayMs).toBe(-300);
+
+    controller.dispose();
+  });
+
+  it("rejects unburning mandatory bitmap and styled ASS subtitle tracks without negotiating", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init") },
+      { stream: mixedSubtitleStream(base, "pgs", { burnedInSubtitle: "b7" }) },
+      { stream: mixedSubtitleStream(base, "ass", { burnedInSubtitle: "a8" }) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+
+    controller.selectSubtitle("b7");
+    await settles(() => urls.length === 2);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(controller.setSubtitleBurnIn(false)).toBe(false);
+    expect(controller.setSubtitleBurnIn(true)).toBe(false);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(service.negotiations).toHaveLength(2);
+
+    controller.selectSubtitle("a8");
+    await settles(() => urls.length === 3);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(controller.setSubtitleBurnIn(false)).toBe(false);
+    expect(controller.setSubtitleBurnIn(true)).toBe(false);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(service.negotiations).toHaveLength(3);
+
+    controller.dispose();
+  });
+
+  it("keeps manual burn-in when re-selecting the same track, and unburns when switching to another text track or Off", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init") },
+      { stream: mixedSubtitleStream(base, "burn-e5", { burnedInSubtitle: "e5" }) },
+      { stream: mixedSubtitleStream(base, "switch-e6") },
+      { stream: mixedSubtitleStream(base, "burn-e6", { burnedInSubtitle: "e6" }) },
+      { stream: mixedSubtitleStream(base, "off") },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+
+    controller.selectSubtitle("e5");
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => urls.length === 2);
+
+    // Re-selecting the same track is a no-op and preserves burn-in.
+    controller.selectSubtitle("e5");
+    await shortly();
+    expect(service.negotiations).toHaveLength(2);
+    expect(controller.getSnapshot().subtitleId).toBe("e5");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+
+    // Switching to another plain text track negotiates unburned.
+    controller.selectSubtitle("e6");
+    await settles(() => urls.length === 3);
+    expect(service.negotiations[2]?.burnInSubtitle).toBeUndefined();
+    expect(controller.getSnapshot().subtitleId).toBe("e6");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+
+    // Burn in e6, then switch to Off: negotiates unburned.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => urls.length === 4);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+
+    controller.selectSubtitle(null);
+    await settles(() => urls.length === 5);
+    expect(service.negotiations[4]?.burnInSubtitle).toBeUndefined();
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+
+    controller.dispose();
+  });
+
+  it("reverts and reports subtitleBurnError when manual burn-in or unburn is refused by the server", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init") },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { unsupported: new UnsupportedPlayback({ reason: "no-transcode-target" }) },
+      { stream: mixedSubtitleStream(base, "burned", { burnedInSubtitle: "e5" }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    controller.selectSubtitle("e5");
+
+    // Refused with TranscodeCapacityReached on manual burn-in.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+    expect(controller.getSnapshot().subtitleId).toBe("e5");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+    expect(controller.getSnapshot().subtitleBurnError).toBe(
+      "Couldn’t burn subtitles into the video",
+    );
+
+    // Next action clears subtitleBurnError, then UnsupportedPlayback refusal sets it again.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    expect(controller.getSnapshot().subtitleBurnError).toBeNull();
+    await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+    expect(controller.getSnapshot().subtitleId).toBe("e5");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+    expect(controller.getSnapshot().subtitleBurnError).toBe(
+      "Couldn’t burn subtitles into the video",
+    );
+
+    // Selecting another track clears subtitleBurnError.
+    controller.selectSubtitle("e6");
+    expect(controller.getSnapshot().subtitleBurnError).toBeNull();
+    controller.selectSubtitle("e5");
+
+    // Succeed in burning in e5, then refuse manual unburn.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => urls.length === 2);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(controller.getSnapshot().subtitleBurnError).toBeNull();
+
+    expect(controller.setSubtitleBurnIn(false)).toBe(true);
+    await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+    expect(controller.getSnapshot().subtitleId).toBe("e5");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+    expect(controller.getSnapshot().subtitleBurnError).toBe(
+      "Couldn’t switch back to player subtitles",
+    );
+
+    controller.dispose();
+  });
+
+  it("drops manual burn-in back to client-rendered subtitles during recovery without unselecting the track", async () => {
+    const service = await mediaService((base) => [
+      { stream: mixedSubtitleStream(base, "init", { audioStreamIndex: 1 }) },
+      {
+        stream: mixedSubtitleStream(base, "burned", {
+          audioStreamIndex: 1,
+          burnedInSubtitle: "e5",
+        }),
+      },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { stream: mixedSubtitleStream(base, "recovered", { audioStreamIndex: 2 }) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    controller.selectSubtitle("e5");
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => urls.length === 2);
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(true);
+
+    // An audio switch runs a non-revertable negotiation; refusal triggers #dropChoices().
+    controller.selectAudio(2);
+    await settles(() => urls.length === 3);
+
+    expect(service.negotiations[2]?.audioStreamIndex).toBe(2);
+    expect(service.negotiations[2]?.burnInSubtitle).toBe("e5");
+    expect(service.negotiations[3]?.audioStreamIndex).toBe(2);
+    expect(service.negotiations[3]?.burnInSubtitle).toBeUndefined();
+    expect(controller.getSnapshot().subtitleId).toBe("e5");
+    expect(controller.getSnapshot().subtitleBurnIn).toBe(false);
+    expect(controller.getSnapshot().subtitleBurnError).toBeNull();
 
     controller.dispose();
   });

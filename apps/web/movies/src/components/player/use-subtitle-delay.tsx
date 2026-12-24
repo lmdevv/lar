@@ -32,10 +32,19 @@ export interface PlayerSubtitleDelay {
 const noticeFor = (delayMs: number | null, reason: string | null): string | null =>
   delayMs === null ? reason : `${formatSubtitleDelay(delayMs)} s`;
 
+/**
+ * The subtitle delay of `controller`'s playback.
+ *
+ * @param burnedIn - Burn-in is requested or active on the playing stream for the selected subtitle.
+ * @param casting - A Chromecast plays the start.
+ * @param otherScreen - AirPlay or the Remote Playback API plays the element elsewhere.
+ * @param keycaps - Draw the G and H keycaps on the buttons; not on touch layouts.
+ */
 export const useSubtitleDelay = ({
   controller,
   stream,
   subtitleId,
+  burnedIn,
   delayMs,
   casting,
   otherScreen,
@@ -45,6 +54,7 @@ export const useSubtitleDelay = ({
   readonly controller: PlaybackController | null;
   readonly stream: NegotiateResponse | null;
   readonly subtitleId: string | null;
+  readonly burnedIn: boolean;
   readonly delayMs: number;
   readonly casting: boolean;
   readonly otherScreen: boolean;
@@ -54,7 +64,7 @@ export const useSubtitleDelay = ({
   const track =
     subtitleId === null
       ? null
-      : stream?.burnedInSubtitle === subtitleId
+      : burnedIn || stream?.burnedInSubtitle === subtitleId
         ? "burnedIn"
         : (stream?.subtitles.find((candidate) => candidate.id === subtitleId) ?? "loading");
 

@@ -132,6 +132,7 @@ import {
   useSubtitleAppearance,
   useTrackDetail,
 } from "./subtitle-appearance";
+import { SubtitleBurnInControl, subtitleBurnInState } from "./subtitle-burn-in";
 import { useSubtitleDelay } from "./use-subtitle-delay";
 import { useSubtitlePlacement } from "./use-subtitle-placement";
 import type { SleepTimerControl } from "./use-sleep-timer";
@@ -879,10 +880,49 @@ export function PlayerScreen({
   // open only from controls, after the layer has mounted.
   const overlayContainer = overlays ?? undefined;
 
+  const selectedSubtitleId = snapshot?.subtitleId ?? null;
+
+  const activeSubtitleTrack =
+    selectedSubtitleId === null
+      ? null
+      : (stream?.subtitles.find((candidate) => candidate.id === selectedSubtitleId) ?? null);
+
+  const loadedSubtitleBurnIn =
+    selectedSubtitleId !== null && playing?.burnedInSubtitle === selectedSubtitleId;
+
+  const subtitleBurnedIn = (snapshot?.subtitleBurnIn ?? false) || loadedSubtitleBurnIn;
+
+  const burnInState = useMemo(
+    () =>
+      subtitleBurnInState({
+        track: activeSubtitleTrack,
+        requested: snapshot?.subtitleBurnIn ?? false,
+        loadedBurnedIn: loadedSubtitleBurnIn,
+        casting: casting !== null,
+      }),
+    [activeSubtitleTrack, snapshot?.subtitleBurnIn, loadedSubtitleBurnIn, casting],
+  );
+
+  const subtitleBurnError = snapshot?.subtitleBurnError ?? null;
+  const shownBurnError = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (subtitleBurnError === null) {
+      shownBurnError.current = null;
+
+      return;
+    }
+
+    if (subtitleBurnError === shownBurnError.current) return;
+    shownBurnError.current = subtitleBurnError;
+    toast.error(subtitleBurnError);
+  }, [subtitleBurnError]);
+
   const subtitleDelay = useSubtitleDelay({
     controller,
     stream,
-    subtitleId: snapshot?.subtitleId ?? null,
+    subtitleId: selectedSubtitleId,
+    burnedIn: subtitleBurnedIn,
     delayMs: snapshot?.subtitleDelayMs ?? 0,
     casting: casting !== null,
     otherScreen: airplay?.active === true || remotePlayback?.active === true,
@@ -1664,6 +1704,19 @@ export function PlayerScreen({
     [canStart, startSession, inSession, copySessionLink, leaveSession, together.hosting],
   );
 
+  const subtitleBurnInCommand = useMemo(
+    () =>
+      burnInState.kind === "toggle"
+        ? {
+            burned: burnInState.checked,
+            toggle: () => {
+              controller?.setSubtitleBurnIn(!burnInState.checked);
+            },
+          }
+        : null,
+    [burnInState, controller],
+  );
+
   const commands = useMemo(
     (): PlayerCommands => ({
       playing: !media.paused,
@@ -1674,6 +1727,7 @@ export function PlayerScreen({
       subtitles: subtitleOptions,
       subtitleId,
       selectSubtitle,
+      subtitleBurnIn: subtitleBurnInCommand,
       subtitleDelay: subtitleDelay.timing.adjustable
         ? { delayMs: subtitleDelay.delayMs, step: subtitleDelay.stepWithNotice }
         : null,
@@ -1704,6 +1758,7 @@ export function PlayerScreen({
       subtitleOptions,
       subtitleId,
       selectSubtitle,
+      subtitleBurnInCommand,
       subtitleDelay.timing.adjustable,
       subtitleDelay.delayMs,
       subtitleDelay.stepWithNotice,
@@ -1773,32 +1828,40 @@ export function PlayerScreen({
         )
       }
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
-              <CaptionsIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
-              Subtitles
-            </span>
-            <span aria-hidden className="h-3.5 w-px shrink-0 bg-hairline" />
-            {subtitleDelay.control}
-          </div>
-          {appearance.trigger !== null || canFindSubtitles ? (
-            <div className="flex items-center gap-1">
-              {appearance.trigger}
-              {canFindSubtitles ? (
-                <SubtitleUtilityButton
-                  label="Find subtitles"
-                  tooltip="Find subtitles"
-                  tooltipContainer={overlayContainer}
-                  tooltipDisabled={subtitleSearch.open}
-                  buttonRef={subtitleSearch.navigation.ref}
-                  onClick={subtitleSearch.navigation.onClick}
-                >
-                  <SearchIcon strokeWidth={1.75} aria-hidden />
-                </SubtitleUtilityButton>
-              ) : null}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
+                <CaptionsIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
+                Subtitles
+              </span>
+              <span aria-hidden className="h-3.5 w-px shrink-0 bg-hairline" />
+              {subtitleDelay.control}
             </div>
-          ) : null}
+            {appearance.trigger !== null || canFindSubtitles ? (
+              <div className="flex items-center gap-1">
+                {appearance.trigger}
+                {canFindSubtitles ? (
+                  <SubtitleUtilityButton
+                    label="Find subtitles"
+                    tooltip="Find subtitles"
+                    tooltipContainer={overlayContainer}
+                    tooltipDisabled={subtitleSearch.open}
+                    buttonRef={subtitleSearch.navigation.ref}
+                    onClick={subtitleSearch.navigation.onClick}
+                  >
+                    <SearchIcon strokeWidth={1.75} aria-hidden />
+                  </SubtitleUtilityButton>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <SubtitleBurnInControl
+            state={burnInState}
+            onToggle={(burn) => {
+              controller?.setSubtitleBurnIn(burn);
+            }}
+          />
         </div>
       }
       onClose={closeTrackDetails}

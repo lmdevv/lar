@@ -127,6 +127,10 @@ export interface PlaybackSnapshot {
    * it in has loaded; the stream's `burnedInSubtitle` says which one is in the video.
    */
   readonly subtitleId: string | null;
+  /** Whether the selected subtitle track is requested or active as burned into the video. */
+  readonly subtitleBurnIn: boolean;
+  /** Failure message when the last manual subtitle burn-in or unburn request was refused. */
+  readonly subtitleBurnError: string | null;
   /**
    * How much later than their file says the text subtitles show, in milliseconds; negative is
    * earlier. It belongs to the text track and file it was set for, and reads 0 while anything else
@@ -234,9 +238,10 @@ interface SubtitleDelay {
 
 const delayShown = (
   delay: SubtitleDelay | null,
-  snapshot: Pick<PlaybackSnapshot, "started" | "subtitleId">,
+  snapshot: Pick<PlaybackSnapshot, "started" | "subtitleId" | "subtitleBurnIn">,
 ): number =>
   delay !== null &&
+  !snapshot.subtitleBurnIn &&
   delay.trackId === snapshot.subtitleId &&
   delay.fileId === snapshot.started?.file.id
     ? delay.ms
@@ -276,6 +281,7 @@ export class PlaybackController {
   #switching: VersionSwitch | null = null;
   #burnIn: string | null = null;
   #loadedBurnIn: string | null = null;
+  #subtitleBurnError: string | null = null;
   #initialSubtitleApplied = false;
   #subtitleSelectionRevision = 0;
   #choicesVersion = 0;
@@ -304,6 +310,8 @@ export class PlaybackController {
     playing: null,
     audioStreamIndex: null,
     subtitleId: null,
+    subtitleBurnIn: false,
+    subtitleBurnError: null,
     subtitleDelayMs: 0,
     quality: "auto",
     loadedQuality: null,
@@ -420,11 +428,13 @@ export class PlaybackController {
     if (this.#disposed) return;
 
     const next = { ...this.#snapshot, ...change };
-    const delayMs = delayShown(this.#delay, next);
+    const subtitleBurnIn = this.#burnIn !== null && this.#burnIn === next.subtitleId;
+    const withBurnIn = { ...next, subtitleBurnIn, subtitleBurnError: this.#subtitleBurnError };
+    const delayMs = delayShown(this.#delay, withBurnIn);
 
     if (delayMs !== this.#snapshot.subtitleDelayMs) this.#retimer.set(delayMs);
     this.#snapshot = {
-      ...next,
+      ...withBurnIn,
       subtitleDelayMs: delayMs,
       playing: this.#handedOff ? this.#elsewhere : next.stream,
     };
@@ -824,6 +834,7 @@ export class PlaybackController {
     const stream = this.#elementStream(playback.stream);
     this.#playedSinceMove = false;
     this.#switching = null;
+    this.#subtitleBurnError = null;
     this.#update({
       stream,
       started: playback.started,
@@ -1365,6 +1376,7 @@ export class PlaybackController {
 
     if (PlaybackPhase.$is("Choosing")(phase) || PlaybackPhase.$is("Starting")(phase)) {
       this.#fileId = fileId;
+      this.#subtitleBurnError = null;
       this.#update({ audioStreamIndex: null });
       void this.start();
 
@@ -1395,6 +1407,7 @@ export class PlaybackController {
     this.#fileId = fileId;
     this.#burnIn = null;
     this.#loadedBurnIn = null;
+    this.#subtitleBurnError = null;
     this.#initialSubtitleApplied = true;
     this.#choicesVersion += 1;
     this.#recoveries = 0;
@@ -1578,6 +1591,7 @@ export class PlaybackController {
     const shown = this.#snapshot.subtitleId;
 
     this.#burnIn = null;
+    this.#subtitleBurnError = null;
     this.#choicesVersion += 1;
     this.#update({ quality: "auto", subtitleId: this.#burnInTrack(shown) === null ? shown : null });
 
@@ -1598,11 +1612,24 @@ export class PlaybackController {
   }
 
   /**
-   * Shows the subtitle track `id`, or none. Entering or leaving a picture or styled subtitle
-   * renegotiates at the current position. Plain text tracks switch in place.
+   * Shows the subtitle track `id`, or none. Entering or leaving a burned-in subtitle renegotiates
+   * at the current position. Plain text tracks switch in place when neither track is burned in.
    */
   selectSubtitle(id: string | null): void {
+    if (this.#disposed) return;
     this.#subtitleSelectionRevision += 1;
+
+    if (id === this.#snapshot.subtitleId) {
+      this.#initialSubtitleApplied = true;
+
+      if (this.#subtitleBurnError !== null) {
+        this.#subtitleBurnError = null;
+        this.#update({});
+      }
+
+      return;
+    }
+
     this.#applySubtitle(id);
   }
 
@@ -1611,6 +1638,7 @@ export class PlaybackController {
     const previous = this.#snapshot.subtitleId;
 
     this.#initialSubtitleApplied = true;
+    this.#subtitleBurnError = null;
 
     if (id !== null && burnIn === null && id !== this.#delay?.trackId) this.#delay = null;
 
@@ -1628,16 +1656,65 @@ export class PlaybackController {
   }
 
   /**
+   * Burns the selected plain-text subtitle into the video (`true`) or switches it back to
+   * player-rendered subtitles (`false`), renegotiating at the current position.
+   *
+   * @returns Whether a change started; false when disposed, no subtitle is selected, the track
+   *   requires server burn-in, or the requested burn-in state is already active.
+   */
+  setSubtitleBurnIn(burn: boolean): boolean {
+    if (this.#disposed) return false;
+
+    const { subtitleId, stream } = this.#snapshot;
+
+    if (subtitleId === null || stream === null) return false;
+
+    const track = stream.subtitles.find((candidate) => candidate.id === subtitleId);
+
+    if (track === undefined || Playback.needsSubtitleBurnIn(track)) return false;
+
+    const nextBurnIn = burn ? track.id : null;
+
+    if (nextBurnIn === this.#burnIn) return false;
+
+    const errorMessage = burn
+      ? "Couldn’t burn subtitles into the video"
+      : "Couldn’t switch back to player subtitles";
+
+    this.#subtitleBurnError = null;
+    this.#changeChoices(
+      () => {
+        // Cast reads the stream choices synchronously when burn-in changes.
+        this.#burnIn = nextBurnIn;
+        this.#update({});
+      },
+      subtitleId,
+      {},
+      () => {
+        this.#subtitleBurnError = errorMessage;
+      },
+    );
+
+    return true;
+  }
+
+  /**
    * Shows the text subtitles `delayMs` later than their file says (earlier when negative), held
    * to `SUBTITLE_DELAY`'s range, until another track or version is chosen. Only the cues in this
    * element move: nothing reaches the media service.
    *
-   * @returns Whether the delay was set; false without a start or a text subtitle chosen.
+   * @returns Whether the delay was set; false without a start or a client-rendered text subtitle
+   *   chosen.
    */
   setSubtitleDelay(delayMs: number): boolean {
     const { started, subtitleId } = this.#snapshot;
 
-    if (started === null || subtitleId === null || this.#burnInTrack(subtitleId) !== null) {
+    if (
+      started === null ||
+      subtitleId === null ||
+      this.#burnIn === subtitleId ||
+      this.#burnInTrack(subtitleId) !== null
+    ) {
       return false;
     }
 
@@ -1681,6 +1758,7 @@ export class PlaybackController {
     apply: () => void,
     subtitleBefore: string | null,
     target: RenegotiateTarget = {},
+    onRevert?: () => void,
   ): void {
     apply();
     this.#choicesVersion += 1;
@@ -1690,7 +1768,11 @@ export class PlaybackController {
     if (playback === null) return;
 
     const resolved = this.#renegotiateTarget(target);
-    const revert = (): void => this.#revertToLoaded(subtitleBefore);
+
+    const revert = (): void => {
+      onRevert?.();
+      this.#revertToLoaded(subtitleBefore);
+    };
 
     void this.#renegotiate(
       playback,
