@@ -8,7 +8,7 @@ import { CalmState } from "@/components/ui/calm-state";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { discoverServer, normalizeServerUrl } from "@lar-media/mobile-core/server";
-import { displayHost, isLocalNetworkUrl } from "@/lib/local-network";
+import { displayHost, isLocalNetworkUrl } from "@lar-media/movies-core/local-network";
 import { useConnectAttempt } from "@/session/connect-attempt";
 import { usePendingInvite } from "@/session/pending-invite";
 

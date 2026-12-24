@@ -11,7 +11,7 @@ import { Search } from "lucide-react-native";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import type { MediaFileId, MediaVersion } from "@/lib/catalog";
+import type { MediaFileId, MediaVersion } from "@lar-media/movies-core/catalog";
 import { useThemeColor } from "@/lib/theme-color";
 import { useMediaServer } from "@/session/media-server";
 import { Button } from "./ui/button";

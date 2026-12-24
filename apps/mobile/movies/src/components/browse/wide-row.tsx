@@ -1,4 +1,4 @@
-import type { TitleCard } from "@/lib/catalog";
+import type { TitleCard } from "@lar-media/movies-core/catalog";
 import { Link, router } from "expo-router";
 import { Ellipsis, Play } from "lucide-react-native";
 import { Pressable, View } from "react-native";
@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { kindFacts } from "@/lib/browse";
 import { useTitlePress } from "@/lib/title-press";
 import { watchHref } from "@/lib/routes";

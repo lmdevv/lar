@@ -1,7 +1,7 @@
 import { Data } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { PlaybackStop } from "@/lib/player/policy";
+import { PlaybackStop } from "./policy";
 
 import type { PlayerPhase } from "./playback-controller";
 import { transportOf } from "./transport";

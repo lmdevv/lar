@@ -11,7 +11,7 @@ import { defaultVersion } from "@/components/title/title-model";
 import { Button } from "@/components/ui/button";
 import { ListRow } from "@/components/ui/list-row";
 import { Text } from "@/components/ui/text";
-import type { MediaFileId } from "@/lib/catalog";
+import type { MediaFileId } from "@lar-media/movies-core/catalog";
 import { watchHref } from "@/lib/routes";
 
 export default function ChooseVersion() {

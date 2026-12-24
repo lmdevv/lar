@@ -29,7 +29,7 @@ import { CalmState } from "@/components/ui/calm-state";
 import { HomeLaunchMarks } from "@/lib/app-events";
 import { homeScreen } from "@/lib/browse";
 import type { HomeScreen } from "@/lib/browse";
-import type { Home as HomeRows } from "@/lib/catalog";
+import type { Home as HomeRows } from "@lar-media/movies-core/catalog";
 import type { Library } from "@/lib/owner";
 import { useWidthClass } from "@/lib/use-width-class";
 import { useMe } from "@/session/me";

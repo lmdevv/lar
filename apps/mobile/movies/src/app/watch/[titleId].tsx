@@ -9,7 +9,7 @@ import { useSleepTimer } from "@/components/player/use-sleep-timer";
 import { useStillWatching } from "@/components/player/use-still-watching";
 import { Button } from "@/components/ui/button";
 import { CalmState } from "@/components/ui/calm-state";
-import type { EpisodeId } from "@/lib/catalog";
+import type { EpisodeId } from "@lar-media/movies-core/catalog";
 import { parseWatchParams } from "@/lib/routes";
 
 /**

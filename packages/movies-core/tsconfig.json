@@ -1,0 +1,9 @@
+{
+  "extends": "@lar-media/config/tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ESNext", "DOM"],
+    "customConditions": ["react-native"]
+  },
+  "include": ["src"]
+}

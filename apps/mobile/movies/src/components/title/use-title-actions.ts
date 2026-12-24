@@ -3,7 +3,7 @@ import { usePlatform } from "@lar-media/sdk/react";
 import * as Haptics from "expo-haptics";
 import { useRef, useState } from "react";
 
-import type { TitleId } from "@/lib/catalog";
+import type { TitleId } from "@lar-media/movies-core/catalog";
 
 import { optimisticValue } from "./title-model";
 import type { Pending } from "./title-model";

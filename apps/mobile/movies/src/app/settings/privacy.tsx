@@ -1,5 +1,5 @@
 import { Sheet } from "@/components/title/sheet";
-import { displayHost } from "@/lib/local-network";
+import { displayHost } from "@lar-media/movies-core/local-network";
 import { useServer } from "@/session/connection";
 
 export default function Privacy() {

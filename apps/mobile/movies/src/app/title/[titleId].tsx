@@ -33,7 +33,12 @@ import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { useScreenOpenMark } from "@/lib/app-events";
-import type { SeasonEpisode, TitleCard, TitleDetail, TitleId } from "@/lib/catalog";
+import type {
+  SeasonEpisode,
+  TitleCard,
+  TitleDetail,
+  TitleId,
+} from "@lar-media/movies-core/catalog";
 import { useHandedCard } from "@/lib/title-press";
 import { episodeLayout, heroHeight, rowsOf, topBarFade } from "@/lib/title-layout";
 import { useWidthClass } from "@/lib/use-width-class";

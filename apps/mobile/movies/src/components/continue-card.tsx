@@ -1,10 +1,10 @@
-import type { ContinueWatchingItem } from "@/lib/catalog";
+import type { ContinueWatchingItem } from "@lar-media/movies-core/catalog";
 import { Link, router } from "expo-router";
 import { Info, Play } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
-import { artworkUrl } from "@/lib/artwork";
-import { episodeCode, facts, progressFraction, progressLabel } from "@/lib/format";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
+import { episodeCode, facts, progressFraction, progressLabel } from "@lar-media/movies-core/format";
 import { useTitlePress } from "@/lib/title-press";
 import { watchHref } from "@/lib/routes";
 import { useServer } from "@/session/connection";

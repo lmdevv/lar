@@ -4,7 +4,13 @@ import { ClientCapabilities } from "@lar-media/contracts/media-playback";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { capabilitiesOn, IOS_CAPABILITIES } from "./capabilities";
+import {
+  capabilitiesOn,
+  IOS_CAPABILITIES,
+  isAppleTv4K,
+  TVOS_4K_CAPABILITIES,
+  TVOS_HD_CAPABILITIES,
+} from "./capabilities";
 
 const video = {
   codec: "h264",
@@ -54,6 +60,31 @@ describe("capabilitiesOn", () => {
     expect(onHdr.videoCodecs).toStrictEqual(IOS_CAPABILITIES.videoCodecs);
     expect(capabilitiesOn(false)).toStrictEqual(IOS_CAPABILITIES);
     expect(capabilitiesOn(false)).not.toHaveProperty("hdrScreen");
+
+    expect(capabilitiesOn(true, "tvos", false)).toStrictEqual(TVOS_HD_CAPABILITIES);
+    expect(capabilitiesOn(true, "tvos", false)).not.toHaveProperty("hdrScreen");
+    expect(capabilitiesOn(true, "tvos", true).hdrScreen).toStrictEqual(["hdr10", "hlg"]);
+    expect(capabilitiesOn(false, "tvos", true)).toStrictEqual(TVOS_4K_CAPABILITIES);
+  });
+
+  it("classifies Apple TV HD vs Apple TV 4K models and rejects 4K H.264 level 5.2 on Apple TV HD", () => {
+    expect(isAppleTv4K("AppleTV5,3")).toBe(false);
+    expect(isAppleTv4K(null)).toBe(false);
+    expect(isAppleTv4K("AppleTV6,2")).toBe(true);
+    expect(isAppleTv4K("AppleTV14,1")).toBe(true);
+
+    expect(Schema.decodeSync(ClientCapabilities)(TVOS_HD_CAPABILITIES)).toStrictEqual(
+      TVOS_HD_CAPABILITIES,
+    );
+    expect(playsDirectly(TVOS_HD_CAPABILITIES, h264Mp4)).toBe(true);
+    expect(
+      playsDirectly(TVOS_HD_CAPABILITIES, {
+        ...h264Mp4,
+        video: { ...video, level: 52, width: 3840, height: 2160 },
+      }),
+    ).toBe(false);
+    expect(playsDirectly(TVOS_HD_CAPABILITIES, uhd("hdr10"))).toBe(false);
+    expect(playsDirectly(TVOS_4K_CAPABILITIES, uhd("hdr10"))).toBe(true);
   });
 });
 

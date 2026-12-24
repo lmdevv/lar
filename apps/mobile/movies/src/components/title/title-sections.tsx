@@ -8,8 +8,8 @@ import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { ListRow } from "@/components/ui/list-row";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
-import type { TitleCard, TitleDetail, TitleId } from "@/lib/catalog";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
+import type { TitleCard, TitleDetail, TitleId } from "@lar-media/movies-core/catalog";
 import { useTitlePress } from "@/lib/title-press";
 import { useServer } from "@/session/connection";
 

@@ -12,10 +12,10 @@ import { Image } from "@/components/ui/image";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { creditedTitles } from "@/lib/browse";
-import { asPersonId } from "@/lib/catalog";
-import type { PersonId } from "@/lib/catalog";
+import { asPersonId } from "@lar-media/movies-core/catalog";
+import type { PersonId } from "@lar-media/movies-core/catalog";
 import { useServer } from "@/session/connection";
 
 export default function PersonPage() {

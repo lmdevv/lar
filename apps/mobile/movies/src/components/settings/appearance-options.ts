@@ -1,5 +1,5 @@
 import type { Appearance } from "@/lib/appearance";
-import type { PreferenceOption } from "@/lib/preferences";
+import type { PreferenceOption } from "@lar-media/movies-core/preferences";
 
 /** System, Light, and Dark. */
 export const APPEARANCE_OPTIONS: ReadonlyArray<PreferenceOption<Appearance>> = [
