@@ -1,8 +1,8 @@
-import { PlaylistId } from "@/lib/ids";
-import type { PlaylistItemId } from "@/lib/models";
-import type { PlaylistDetail, PlaylistEntry } from "@/lib/models";
+import { PlaylistId } from "@lar-media/music-core/ids";
+import type { PlaylistItemId } from "@lar-media/music-core/models";
+import type { PlaylistDetail, PlaylistEntry } from "@lar-media/music-core/models";
 import { canEditPlaylistItems, canManagePlaylist } from "@/lib/capabilities";
-import { creditText } from "@/lib/credits";
+import { creditText } from "@lar-media/music-core/credits";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";

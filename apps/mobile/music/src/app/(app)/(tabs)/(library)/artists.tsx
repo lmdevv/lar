@@ -6,7 +6,7 @@ import { ArtistRow } from "@/components/browse/rows";
 import { useArtistPages } from "@/components/browse/use-pages";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Text } from "@/components/ui/text";
-import { countOf } from "@/lib/format";
+import { countOf } from "@lar-media/music-core/format";
 import { artistSummary } from "@/lib/artists";
 import { LIBRARY_HOME } from "@/lib/details";
 import { useMusic, useRead } from "@/lib/platform";

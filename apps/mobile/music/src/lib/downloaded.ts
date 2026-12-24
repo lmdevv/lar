@@ -1,4 +1,4 @@
-import type { TrackId } from "@/lib/models";
+import type { TrackId } from "@lar-media/music-core/models";
 import type {
   DownloadedEntry,
   DownloadedItem,
@@ -11,7 +11,7 @@ import type {
 import { Match } from "effect";
 
 import type { DeviceFamily } from "./device-family";
-import { countOf, formatBytes } from "./format";
+import { countOf, formatBytes } from "@lar-media/music-core/format";
 
 /** The page's filter chips. */
 export const DOWNLOADED_FILTERS = [

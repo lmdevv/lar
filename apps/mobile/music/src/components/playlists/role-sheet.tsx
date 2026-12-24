@@ -1,5 +1,5 @@
-import type { PlaylistId, UserId } from "@/lib/models";
-import type { PlaylistRole } from "@/lib/models";
+import type { PlaylistId, UserId } from "@lar-media/music-core/models";
+import type { PlaylistRole } from "@lar-media/music-core/models";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -12,7 +12,7 @@ import { Row, RowCheck } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { useMusic } from "@/lib/platform";
-import { roleName } from "@/lib/playlist-format";
+import { roleName } from "@lar-media/music-core/playlist-format";
 
 const ROLES: ReadonlyArray<{
   readonly role: PlaylistRole;

@@ -1,6 +1,6 @@
-import { ArtistId } from "@/lib/ids";
-import type { AlbumId } from "@/lib/models";
-import type { ArtistDetail, Track } from "@/lib/models";
+import { ArtistId } from "@lar-media/music-core/ids";
+import type { AlbumId } from "@lar-media/music-core/models";
+import type { ArtistDetail, Track } from "@lar-media/music-core/models";
 import { useArtistDetail } from "@/lib/details";
 import { Option, Schema } from "effect";
 import { LinearGradient } from "expo-linear-gradient";

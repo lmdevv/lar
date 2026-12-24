@@ -1,4 +1,4 @@
-import type { AlbumCard, ArtistCard, Playlist } from "@/lib/models";
+import type { AlbumCard, ArtistCard, Playlist } from "@lar-media/music-core/models";
 import { router, useNavigation } from "expo-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { ReactElement } from "react";
@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { useSongDownloadLine } from "@/components/downloads/song-download";
 import { Row, RowChevron, RowMore } from "@/components/ui/row";
 import type { AccessibilityAction } from "@/components/ui/row";
-import { creditText } from "@/lib/credits";
+import { creditText } from "@lar-media/music-core/credits";
 import type { AlbumLine, ArtistLine, PressedCards, PressedKind } from "@/lib/handoff";
 import { showsPageOf } from "@/lib/page-route";
 import { useMusic } from "@/lib/platform";

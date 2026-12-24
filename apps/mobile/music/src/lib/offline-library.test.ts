@@ -3,7 +3,7 @@ import type { LocalCopy, OfflineLibrary } from "@/downloads/sync";
 import { describe, expect, it } from "vitest";
 
 import { offlineAlbum, offlinePlaylist } from "./offline-library";
-import { trackOf } from "./test-fixtures";
+import { trackOf } from "@lar-media/music-core/test-fixtures";
 
 const copyOf = (title: string, artUri: string | null): LocalCopy => ({
   track: trackOf(title, "Massive Attack", "Blue Lines"),

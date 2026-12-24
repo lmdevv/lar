@@ -22,7 +22,7 @@ import { TabRoot } from "@/components/ui/tab-root";
 import { Text } from "@/components/ui/text";
 import { useDownloadSettings } from "@/downloads";
 import { downloadedDetail, onThisDevice } from "@/lib/downloaded";
-import { librarySummary } from "@/lib/format";
+import { librarySummary } from "@lar-media/music-core/format";
 import { LIBRARY_HOME } from "@/lib/details";
 import { useMusic, useRead } from "@/lib/platform";
 import { useMusicLibraries } from "@/lib/use-libraries";

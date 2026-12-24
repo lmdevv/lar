@@ -10,10 +10,17 @@ import { detailStateOf, unavailableFrom } from "./detail-state";
 import type { DetailState } from "./detail-state";
 import { createMusicHandoffs, pageContent } from "./handoff";
 import type { AlbumLine, MusicHandoffs, PageContent } from "./handoff";
-import { asAlbumId, asArtistId, asPlaylistId } from "./models";
-import type { AlbumDetail, AlbumId, ArtistDetail, ArtistId, Playlist, PlaylistId } from "./models";
+import { asAlbumId, asArtistId, asPlaylistId } from "@lar-media/music-core/models";
+import type {
+  AlbumDetail,
+  AlbumId,
+  ArtistDetail,
+  ArtistId,
+  Playlist,
+  PlaylistId,
+} from "@lar-media/music-core/models";
 import { settledOf } from "./platform";
-import { albumOf, artistOf } from "./test-fixtures";
+import { albumOf, artistOf } from "@lar-media/music-core/test-fixtures";
 
 type Music = PlatformSdk["music"];
 

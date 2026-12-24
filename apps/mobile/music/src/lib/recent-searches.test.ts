@@ -10,8 +10,8 @@ import {
   recentTrack,
   rememberRecent,
 } from "./recent-searches";
-import { asArtistId } from "./models";
-import { albumOf, artistOf, trackOf } from "./test-fixtures";
+import { asArtistId } from "@lar-media/music-core/models";
+import { albumOf, artistOf, trackOf } from "@lar-media/music-core/test-fixtures";
 
 const long = (index: number) =>
   recentTrack(trackOf(`${"Long title ".repeat(12)}${String(index)}`, "Somebody", "x".repeat(80)));

@@ -4,7 +4,7 @@ import { Music, Repeat, Settings } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
 import { Row } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
-import { codecName, fileDetails, qualityName } from "@/lib/playback-format";
+import { codecName, fileDetails, qualityName } from "@lar-media/music-core/playback-format";
 import { usePlayer } from "@/player";
 import type { NowPlaying } from "@/player";
 

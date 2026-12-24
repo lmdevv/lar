@@ -1,0 +1,38 @@
+{
+  "name": "@lar-media/music-core",
+  "version": "0.22.0",
+  "private": true,
+  "description": "Headless Music domain, queue, formatters, expo-audio playback engine, and RemoteCommands/AudioRoute Swift modules shared by Lar Music iOS and tvOS apps.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./player/*": "./src/player/*.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project other packages/music-core"
+  },
+  "dependencies": {
+    "@lar-media/contracts": "workspace:*",
+    "@lar-media/mobile-core": "workspace:*",
+    "@lar-media/player": "workspace:*",
+    "@lar-media/sdk": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@lar-media/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "expo": "~58.0.17",
+    "expo-audio": "~58.0.10",
+    "fast-check": "4.10.2",
+    "react": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "5.0.3"
+  },
+  "peerDependencies": {
+    "expo": "~58.0.17",
+    "expo-audio": "~58.0.10"
+  }
+}

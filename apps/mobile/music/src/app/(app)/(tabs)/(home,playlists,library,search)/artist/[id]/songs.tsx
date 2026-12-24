@@ -1,4 +1,4 @@
-import { ArtistId } from "@/lib/ids";
+import { ArtistId } from "@lar-media/music-core/ids";
 import { Option, Schema } from "effect";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -12,7 +12,7 @@ import { useArtistSongPages } from "@/components/browse/use-pages";
 import { Text } from "@/components/ui/text";
 import { artistSongLine, distinctTracks } from "@/lib/artists";
 import { readPages } from "@/lib/details";
-import { countOf } from "@/lib/format";
+import { countOf } from "@lar-media/music-core/format";
 import { useMusic, useReadSettled } from "@/lib/platform";
 import { useNowPlaying } from "@/player";
 

@@ -1,4 +1,4 @@
-import type { Track } from "@/lib/models";
+import type { Track } from "@lar-media/music-core/models";
 import { View } from "react-native";
 
 import { SectionHeader } from "@/components/ui/section-header";

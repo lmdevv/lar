@@ -11,8 +11,8 @@ import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
-import type { UserId } from "@/lib/ids";
-import type { Me } from "@/lib/models";
+import type { UserId } from "@lar-media/music-core/ids";
+import type { Me } from "@lar-media/music-core/models";
 import { useCore } from "@/lib/platform";
 import { ROLE_OPTIONS, assignedRole, manageNote, personName } from "@/lib/people";
 

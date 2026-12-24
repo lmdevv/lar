@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import type { Href } from "expo-router";
 
-import type { AlbumCard, ArtistCard } from "@/lib/models";
+import type { AlbumCard, ArtistCard } from "@lar-media/music-core/models";
 import { pressedOpen } from "@/lib/app-events";
 import type { PressedCards, PressedKind } from "@/lib/handoff";
 

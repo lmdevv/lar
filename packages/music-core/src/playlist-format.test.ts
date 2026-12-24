@@ -1,5 +1,5 @@
-import { PlaylistId, UserId } from "@/lib/ids";
-import type { Playlist } from "@/lib/models";
+import { PlaylistId, UserId } from "./ids";
+import type { Playlist } from "./models";
 import { describe, expect, it } from "vitest";
 
 import {

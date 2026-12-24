@@ -6,8 +6,8 @@ import { Pressable, View } from "react-native";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { Artwork } from "@/components/ui/artwork";
-import { creditText } from "@/lib/credits";
-import { playsOn, progressOf } from "@/lib/playback-format";
+import { creditText } from "@lar-media/music-core/credits";
+import { playsOn, progressOf } from "@lar-media/music-core/playback-format";
 import { useNowPlaying, usePlaybackPosition, usePlayerActions } from "@/player";
 import type { NowPlaying } from "@/player";
 

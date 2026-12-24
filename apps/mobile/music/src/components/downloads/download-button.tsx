@@ -1,4 +1,4 @@
-import type { AlbumId, PlaylistId } from "@/lib/models";
+import type { AlbumId, PlaylistId } from "@lar-media/music-core/models";
 import * as Haptics from "expo-haptics";
 import { Pressable } from "react-native";
 

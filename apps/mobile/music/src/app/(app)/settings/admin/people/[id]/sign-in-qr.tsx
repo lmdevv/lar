@@ -6,7 +6,7 @@ import { RequireAccess } from "@/components/settings/access";
 import { NavGlyph } from "@/components/settings/nav-glyph";
 import { SignInQr } from "@/components/settings/sign-in-qr";
 import { Page } from "@/components/ui/page";
-import type { UserId } from "@/lib/ids";
+import type { UserId } from "@lar-media/music-core/ids";
 import { personName } from "@/lib/people";
 
 /** A person's sign-in QR code, which signs a phone in as them once within 15 minutes. */

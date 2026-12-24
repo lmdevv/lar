@@ -4,9 +4,9 @@ import type { RepeatMode } from "@lar-media/player/queue-order";
 import type { StreamQuality } from "@lar-media/player/stream-quality";
 import { Struct } from "effect";
 
-import { creditText } from "../lib/credits";
-import { asQueueItemId } from "../lib/models";
-import type { AlbumId, ArtistId, QueueItemId, Track, TrackId } from "../lib/models";
+import { creditText } from "../credits";
+import { asQueueItemId } from "../models";
+import type { AlbumId, ArtistId, QueueItemId, Track, TrackId } from "../models";
 
 /** What the player is doing, including waiting for the server before it can resume. */
 export type PlayerStatus =

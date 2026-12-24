@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { asArtistId, asPlaylistId, asTrackId } from "./models";
-import type { ArtistId, Playlist, PlaylistAccess, TrackId } from "./models";
+import { asArtistId, asPlaylistId, asTrackId } from "@lar-media/music-core/models";
+import type { ArtistId, Playlist, PlaylistAccess, TrackId } from "@lar-media/music-core/models";
 import {
   albumMenu,
   artistMenu,

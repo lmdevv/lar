@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { SERVER_AWAY } from "@/player/phone-sources";
 
 import { EMPTY_MIX, tapMix } from "./mix-play";
-import { asTrackId } from "./models";
+import { asTrackId } from "@lar-media/music-core/models";
 
 const SONGS = [asTrackId("t3"), asTrackId("t1"), asTrackId("t2")];
 

@@ -5,7 +5,7 @@ import type { ConnectOutput } from "@lar-media/player/connect-player";
 import { HERE } from "./transfer";
 import type { MoveEnd, MoveTarget, Transfer } from "./transfer";
 import type { DeviceFamily } from "./device-family";
-import { sortedBy } from "./sorted-by";
+import { sortedBy } from "@lar-media/music-core/sorted-by";
 
 /** A device row in the sheet. */
 export interface DeviceRow {

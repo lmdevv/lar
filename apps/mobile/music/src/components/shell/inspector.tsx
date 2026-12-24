@@ -24,7 +24,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Icon } from "@/components/ui/icon";
 import { Row } from "@/components/ui/row";
 import { Text } from "@/components/ui/text";
-import { creditArtists, creditText } from "@/lib/credits";
+import { creditArtists, creditText } from "@lar-media/music-core/credits";
 import type { InspectorTab } from "@/lib/inspector";
 import { useThemeColor, useThemeLength } from "@/lib/theme-color";
 import { useWindowLayout } from "@/lib/window-layout";

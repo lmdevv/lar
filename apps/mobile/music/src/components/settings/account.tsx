@@ -1,8 +1,8 @@
 import { roleLabel } from "@/lib/capabilities";
-import { nameOf } from "@/lib/models";
-import type { Me } from "@/lib/models";
+import { nameOf } from "@lar-media/music-core/models";
+import type { Me } from "@lar-media/music-core/models";
 import { useCore } from "@/lib/platform";
-import { isBlank } from "@/lib/text";
+import { isBlank } from "@lar-media/music-core/text";
 import { Check, Users } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";

@@ -13,7 +13,7 @@ import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { deviceSheet } from "@/lib/device-sheet";
 import type { DeviceRow, DeviceSheet as DeviceSheetState } from "@/lib/device-sheet";
-import { clock } from "@/lib/playback-format";
+import { clock } from "@lar-media/music-core/playback-format";
 import { useThemeColor } from "@/lib/theme-color";
 import { DEVICE_FAMILY } from "@/lib/this-device";
 import { useDevices, useNowPlaying, usePlaybackPosition } from "@/player";

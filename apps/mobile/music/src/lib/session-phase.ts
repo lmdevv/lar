@@ -2,7 +2,7 @@ import { describeFailure } from "@lar-media/mobile-core/failure";
 import type { AppRecord } from "@lar-media/mobile-core/records";
 import { Predicate } from "effect";
 
-import type { Me } from "./models";
+import type { Me } from "@lar-media/music-core/models";
 
 /** The phases the root stack switches between. */
 export type SessionPhase =

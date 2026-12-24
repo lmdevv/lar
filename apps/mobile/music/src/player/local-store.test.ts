@@ -2,7 +2,7 @@ import { openKeychains } from "@lar-media/mobile-core/keychains";
 import type { SecureStoreModule, StoreOptions } from "@lar-media/mobile-core/keychains";
 import { describe, expect, it } from "vitest";
 
-import { recordPlay } from "./local-queue";
+import { recordPlay } from "@lar-media/music-core/player/local-queue";
 import { LocalStore, offlinePlaysKey } from "./local-store";
 
 /** The keys expo-secure-store 58 takes (`isValidKey` in its `SecureStore.ts`); it throws on any other. */

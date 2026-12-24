@@ -11,8 +11,8 @@ import { Result } from "effect";
 import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Track } from "@/lib/models";
-import { trackOf } from "@/lib/test-fixtures";
+import type { Track } from "../models";
+import { trackOf } from "../test-fixtures";
 
 import { liveOutput } from "./live-output";
 import { FakeOutput } from "./fake-output";

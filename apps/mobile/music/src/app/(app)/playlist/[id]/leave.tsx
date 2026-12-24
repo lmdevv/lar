@@ -1,4 +1,4 @@
-import { PlaylistId } from "@/lib/ids";
+import { PlaylistId } from "@lar-media/music-core/ids";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { useSharedPlaylists } from "@/components/playlists/use-playlists";

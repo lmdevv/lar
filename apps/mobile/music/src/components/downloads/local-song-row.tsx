@@ -2,8 +2,8 @@ import type { LocalCopy } from "@/downloads/sync";
 import { View } from "react-native";
 
 import { Row } from "@/components/ui/row";
-import { creditText } from "@/lib/credits";
-import { formatBytes } from "@/lib/format";
+import { creditText } from "@lar-media/music-core/credits";
+import { formatBytes } from "@lar-media/music-core/format";
 
 import { TrackDownloadGlyph } from "./download-glyphs";
 import { RemovableRow } from "./removable-row";

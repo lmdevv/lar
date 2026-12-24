@@ -3,7 +3,7 @@ import { TransportError } from "@lar-media/sdk/effect";
 import { Brand } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Me } from "./models";
+import type { Me } from "@lar-media/music-core/models";
 import { sameScreens, sessionPhase, settle } from "./session-phase";
 import type { PhaseInputs, SettledPhase } from "./session-phase";
 import {

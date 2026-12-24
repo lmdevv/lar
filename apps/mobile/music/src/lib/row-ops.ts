@@ -2,8 +2,14 @@ import type { Href } from "expo-router";
 
 import type { LinkKind } from "@/components/playlists/copy-link";
 
-import { creditArtists } from "./credits";
-import type { AlbumId, ArtistId, PlaylistEntry, PlaylistId, TrackId } from "./models";
+import { creditArtists } from "@lar-media/music-core/credits";
+import type {
+  AlbumId,
+  ArtistId,
+  PlaylistEntry,
+  PlaylistId,
+  TrackId,
+} from "@lar-media/music-core/models";
 import type {
   AlbumOps,
   ArtistOps,

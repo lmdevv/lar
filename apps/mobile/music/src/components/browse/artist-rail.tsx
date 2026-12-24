@@ -1,4 +1,4 @@
-import type { ArtistCard } from "@/lib/models";
+import type { ArtistCard } from "@lar-media/music-core/models";
 import { FlatList, Pressable, View } from "react-native";
 
 import { Artwork } from "@/components/ui/artwork";

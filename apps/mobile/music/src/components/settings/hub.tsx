@@ -22,7 +22,7 @@ import { Text } from "@/components/ui/text";
 import { useDownloadSettings } from "@/downloads";
 import { downloadsSettingsLine } from "@/lib/downloaded";
 import { hostOf } from "@/lib/links";
-import { nameOf } from "@/lib/models";
+import { nameOf } from "@lar-media/music-core/models";
 import { accountLine } from "@/lib/people";
 import { useConnection } from "@/session/connection";
 
