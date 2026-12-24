@@ -533,6 +533,16 @@ describe("deriveTvSessionPhase", () => {
         ...base,
         authStatus: "signedIn",
         activeUser: { userId: aikoId, username: "aiko" },
+        deviceCode: "dv_removed.secret",
+        pickerStatus: "notFound",
+      }),
+    ).toEqual({ kind: "signedOut", server: SERVER });
+
+    expect(
+      deriveTvSessionPhase({
+        ...base,
+        authStatus: "signedIn",
+        activeUser: { userId: aikoId, username: "aiko" },
         deviceCode: "dv_tv.secret",
         pickerStatus: "error",
       }),

@@ -284,6 +284,10 @@ export const deriveTvSessionPhase = (inputs: TvSessionInputs): TvSessionPhase =>
     return { kind: "loading", server: inputs.connection };
   }
 
+  if (inputs.deviceCode !== null && inputs.pickerStatus === "notFound") {
+    return { kind: "signedOut", server: inputs.connection };
+  }
+
   if (inputs.authStatus === "signedIn") {
     if (inputs.activeUser === null) return { kind: "loading", server: inputs.connection };
 
@@ -300,10 +304,6 @@ export const deriveTvSessionPhase = (inputs: TvSessionInputs): TvSessionPhase =>
       mode,
       user: inputs.activeUser,
     };
-  }
-
-  if (inputs.deviceCode !== null && inputs.pickerStatus === "notFound") {
-    return { kind: "signedOut", server: inputs.connection };
   }
 
   if (inputs.deviceCode !== null && inputs.pickerStatus === "error") {

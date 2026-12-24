@@ -77,6 +77,7 @@ export const useSharedDevicePicker = (deviceCode: string | null): SharedDevicePi
   const [expiryTick, setExpiryTick] = useState(0);
   const deviceGenRef = useRef(0);
   const autoAttemptedRef = useRef<string | null>(null);
+  const openQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     deviceGenRef.current += 1;
@@ -117,31 +118,41 @@ export const useSharedDevicePicker = (deviceCode: string | null): SharedDevicePi
 
       const gen = deviceGenRef.current;
 
-      setBusy(true);
-      setError(null);
-
-      try {
-        await openSharedTile(platform, deviceCode, userId, proof);
-
-        if (deviceGenRef.current !== gen) {
-          void platform.session.signOut();
-
-          return false;
-        }
-
-        autoAttemptedRef.current = null;
-        setPendingApproval(null);
-
-        return true;
-      } catch (cause) {
+      const run = async (): Promise<boolean> => {
         if (deviceGenRef.current !== gen) return false;
 
-        setError(describeFailure(cause));
+        setBusy(true);
+        setError(null);
 
-        return false;
-      } finally {
-        if (deviceGenRef.current === gen) setBusy(false);
-      }
+        try {
+          await openSharedTile(platform, deviceCode, userId, proof);
+
+          if (deviceGenRef.current !== gen) {
+            await platform.session.signOut().catch(() => undefined);
+
+            return false;
+          }
+
+          autoAttemptedRef.current = null;
+          setPendingApproval(null);
+
+          return true;
+        } catch (cause) {
+          if (deviceGenRef.current !== gen) return false;
+
+          setError(describeFailure(cause));
+
+          return false;
+        } finally {
+          if (deviceGenRef.current === gen) setBusy(false);
+        }
+      };
+
+      const next = openQueueRef.current.then(run, run);
+
+      openQueueRef.current = next;
+
+      return next;
     },
     [platform, deviceCode],
   );
