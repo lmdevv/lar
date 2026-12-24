@@ -257,7 +257,7 @@ test("the resume prompt resumes where the person stopped, or starts over", async
   expect((await videoState(page)).currentTime).toBeLessThan(10);
 });
 
-test("subtitles show from the track popover and toggle with c; another audio track renegotiates", async () => {
+test("subtitles show from the track popover, c opens tracks, Shift+C toggles subtitles, and another audio track renegotiates", async () => {
   await playFromStart(MOVIES.direct, "direct");
   await revealControls(page);
   await page.getByRole("button", { name: TRACKS }).click();
@@ -268,10 +268,14 @@ test("subtitles show from the track popover and toggle with c; another audio tra
   await expect.poll(showingSubtitle).toEqual({ label: "English", cues: 2 });
   await capture(page, "07-02b-subtitles");
   await page.keyboard.press("Escape");
-  await page.getByTestId("player").press("c");
+  await page.getByTestId("player").press("Shift+C");
   await expect.poll(showingSubtitle).toBeNull();
-  await page.getByTestId("player").press("c");
+  await page.getByTestId("player").press("Shift+C");
   await expect.poll(showingSubtitle).toEqual({ label: "English", cues: 2 });
+  await page.getByTestId("player").press("c");
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(panel).toBeHidden();
 
   await chooseSpeed(page, 1.5);
 

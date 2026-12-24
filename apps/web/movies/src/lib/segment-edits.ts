@@ -20,7 +20,7 @@ type Manual = Edit["segments"][number];
 /** The file revision on which an editor bases one change. */
 export type SegmentFile = Awaited<ReturnType<Commands["get"]>>;
 
-/** A range entered in seconds. Only the credits and intro controls set final and seed. */
+/** A range entered as a timecode (`mm:ss` / `h:mm:ss`) or decimal seconds. Only credits and intro set final and seed. */
 export interface SegmentDraft {
   readonly kind: SegmentKind;
   readonly start: string;
@@ -43,7 +43,7 @@ type Plan =
   | { readonly changes: Pick<Edit, "segments" | "suppressed" | "seed"> };
 
 /** A position with the precision used by manual edits. */
-export const segmentTime = (ms: number): string =>
+const segmentTime = (ms: number): string =>
   `${formatTimecode(ms / 1000)}.${String(ms % 1000).padStart(3, "0")}`;
 
 /** A range for both the season audit and the player. */
@@ -72,8 +72,64 @@ const manual = (segment: MediaSegment): Manual => {
 const sameRange = (left: Interval, right: Interval): boolean =>
   left.kind === right.kind && left.startMs === right.startMs && left.endMs === right.endMs;
 
-const millis = (value: string): number =>
-  /^\d+(?:\.\d{1,3})?$/u.test(value) ? Math.round(Number(value) * 1000) : Number.NaN;
+const parseFracMs = (frac: string | undefined): number =>
+  frac === undefined ? 0 : Number(frac.padEnd(3, "0"));
+
+/**
+ * Parse a segment boundary entered as `mm:ss`, `m:ss`, `h:mm:ss` (with optional `.SSS`) or plain
+ * decimal seconds (up to three decimal places) into milliseconds, or null when invalid.
+ */
+export const parseSegmentMs = (value: string): number | null => {
+  const trimmed = value.trim();
+
+  if (trimmed === "") return null;
+
+  const hms = /^(\d+):([0-5]\d):([0-5]\d)(?:\.(\d{1,3}))?$/u.exec(trimmed);
+
+  if (hms !== null) {
+    return (
+      (Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3])) * 1000 + parseFracMs(hms[4])
+    );
+  }
+
+  const msMatch = /^(\d+):([0-5]\d)(?:\.(\d{1,3}))?$/u.exec(trimmed);
+
+  if (msMatch !== null) {
+    return (Number(msMatch[1]) * 60 + Number(msMatch[2])) * 1000 + parseFracMs(msMatch[3]);
+  }
+
+  const sec = /^(\d+)(?:\.(\d{1,3}))?$/u.exec(trimmed);
+
+  if (sec !== null) return Number(sec[1]) * 1000 + parseFracMs(sec[2]);
+
+  return null;
+};
+
+/**
+ * Format milliseconds as `mm:ss` (or `h:mm:ss` from one hour) for editable segment inputs,
+ * appending trimmed sub-second decimals only when `ms` has a millisecond remainder.
+ */
+export const formatSegmentInput = (ms: number): string => {
+  const clamped = Math.max(0, Math.round(ms));
+  const totalSeconds = Math.floor(clamped / 1000);
+  const remainderMs = clamped % 1000;
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  const base =
+    hours > 0
+      ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+      : `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+  if (remainderMs === 0) return base;
+
+  const frac = String(remainderMs).padStart(3, "0").replace(/0+$/u, "");
+
+  return `${base}.${frac}`;
+};
+
+const millis = (value: string): number => parseSegmentMs(value) ?? Number.NaN;
 
 /**
  * Make one revision-checked replacement from the editor's snapshot. Correcting an automatic

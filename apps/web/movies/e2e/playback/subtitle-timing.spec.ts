@@ -341,8 +341,14 @@ test("Earlier, Later, a typed delay, and Reset move the cues both ways while pau
 
   await expect(field).toHaveValue("0.0");
   await expect(control.getByRole("button", { name: "Reset" })).toBeDisabled();
-  await expect(control.getByRole("button", { name: "Earlier" })).toHaveText("G");
-  await expect(control.getByRole("button", { name: "Later" })).toHaveText("H");
+  await expect(control.getByRole("button", { name: "Earlier" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "G",
+  );
+  await expect(control.getByRole("button", { name: "Later" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "H",
+  );
 
   await seekElement(page, 9);
   await expect.poll(() => showing(page)).toMatchObject({ active: [] });

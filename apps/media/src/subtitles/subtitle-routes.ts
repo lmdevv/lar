@@ -15,7 +15,7 @@ const storageFailure = () =>
 
 const signedIn = () => new Unauthenticated({ message: "Sign in again." });
 
-/** Only explicit searches and editor downloads can contact OpenSubtitles. */
+/** Only explicit editor searches and downloads can contact OpenSubtitles. */
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const core = yield* CoreSession.Service;
@@ -41,7 +41,7 @@ export const layer = Layer.effectDiscard(
         const target = yield* core.call(serverFunctions.subtitleTarget, {
           sessionId,
           fileId,
-          edit: false,
+          edit: true,
         });
 
         return yield* OpenSubtitles.search(yield* key, target, language);

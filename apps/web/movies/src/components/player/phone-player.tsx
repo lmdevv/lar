@@ -26,7 +26,7 @@ import type { ComponentProps, ReactElement, ReactNode, Ref } from "react";
 import { sleepTimerButtonLabel } from "./sleep-timer-menu";
 
 /** A circular action over the video on phones. */
-export function GlassButton({
+function GlassButton({
   className,
   ...props
 }: ComponentProps<"button"> & { readonly "aria-label": string }) {
@@ -212,7 +212,6 @@ export function PhoneControls({
   onRoom,
   castMenu,
   sleepTimer,
-  segmentEditor,
   bottomBarRef,
 }: {
   readonly guest: boolean;
@@ -231,7 +230,6 @@ export function PhoneControls({
   readonly position: LiveValue<number>;
   readonly duration: number;
   readonly tracks: ReactNode;
-  readonly segmentEditor?: ReactNode;
   readonly onClose: () => void;
   readonly onPlayPause: () => void;
   readonly onSkip: (seconds: number) => void;
@@ -292,7 +290,6 @@ export function PhoneControls({
               <UsersIcon strokeWidth={1.75} aria-hidden />
             </GlassButton>
           )}
-          {segmentEditor}
           {sleepTimer?.menu(
             <GlassButton
               aria-label={sleepTimerButtonLabel(sleepTimer.timeLeft)}

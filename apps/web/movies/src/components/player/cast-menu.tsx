@@ -3,6 +3,8 @@
  * device picker, whichever this browser offers) and what the player shows while a TV plays.
  */
 import { Popover } from "@base-ui/react/popover";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
+import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { cn } from "@lar-media/ui/lib/utils";
 import { AirplayIcon, CastIcon, MaximizeIcon, MonitorSmartphoneIcon } from "lucide-react";
@@ -109,12 +111,14 @@ function ChromecastRow({
  * Guest AirPlay keeps the menu open until Safari confirms video playback on another screen.
  *
  * @param container - Where it renders; pass the full-screen element so it stays visible there.
+ * @param hint - Optional shortcut tooltip shown on the trigger while the menu is closed.
  */
 export function CastMenu({
   trigger,
   open,
   onOpenChange,
   container,
+  hint,
   chromecast,
   airplay,
   otherDevices,
@@ -123,6 +127,7 @@ export function CastMenu({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly container?: HTMLElement | null | undefined;
+  readonly hint?: KeyHintSpec | undefined;
   readonly chromecast: ChromecastOption | null;
   readonly airplay: (PickerOption & { readonly openPlayer: (() => void) | undefined }) | null;
   readonly otherDevices: PickerOption | null;
@@ -133,10 +138,17 @@ export function CastMenu({
   };
 
   const focusReturn = useKeyboardFocusReturn();
+  const popoverTrigger = <Popover.Trigger render={trigger} />;
 
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <Popover.Trigger render={trigger} />
+      {hint === undefined ? (
+        popoverTrigger
+      ) : (
+        <KeyHint {...hint} container={container} disabled={open}>
+          {popoverTrigger}
+        </KeyHint>
+      )}
       <Popover.Portal container={container}>
         <Popover.Positioner
           side="bottom"

@@ -16,13 +16,18 @@ export const DialogClose = DialogPrimitive.Close;
  *
  * @param size - `md` is the 560px dialog (Create API key); `sm` is the 480px confirmation.
  * @param description - Read by assistive technology with the title; render visible copy in the body.
+ * @param headerAside - Optional content aligned on the header row between the title and close button.
+ * @param headless - Render the title screen-reader-only and omit the visible header row and close
+ *   button so command-palette dialogs can own their top bar.
  * @param container - Where the dialog renders, such as a full-screen player; the body when undefined.
  */
 export function DialogContent({
   title,
   description,
+  headerAside,
   size = "md",
   backdrop = true,
+  headless = false,
   container,
   className,
   children,
@@ -32,9 +37,13 @@ export function DialogContent({
 }: Omit<DialogPrimitive.Popup.Props, "title" | "children"> & {
   readonly title: string;
   readonly description?: string | undefined;
+  /** Optional content aligned on the header row between the title and close button. */
+  readonly headerAside?: ReactNode;
   readonly size?: "sm" | "md";
   /** Set false for a nonmodal panel that leaves the underlying screen interactive. */
   readonly backdrop?: boolean;
+  /** Render the title screen-reader-only and omit the visible header row and close button. */
+  readonly headless?: boolean | undefined;
   readonly container?: HTMLElement | undefined;
   readonly children: ReactNode;
 }) {
@@ -55,17 +64,33 @@ export function DialogContent({
         {...props}
         {...focusReturn}
       >
-        <div className="flex items-center justify-between gap-4 px-6 pt-6 pb-2">
-          <DialogPrimitive.Title className="text-heading/heading font-bold tracking-tight text-text">
-            {title}
-          </DialogPrimitive.Title>
-          <DialogPrimitive.Close
-            aria-label="Close"
-            className="-m-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/6 hover:text-text"
-          >
-            <XIcon className="size-5" strokeWidth={1.75} aria-hidden />
-          </DialogPrimitive.Close>
-        </div>
+        {headless ? (
+          <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
+        ) : (
+          <div className="flex items-center justify-between gap-4 px-6 pt-6 pb-2">
+            <DialogPrimitive.Title className="text-heading/heading font-bold tracking-tight text-text">
+              {title}
+            </DialogPrimitive.Title>
+            {headerAside === undefined ? (
+              <DialogPrimitive.Close
+                aria-label="Close"
+                className="-m-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/6 hover:text-text"
+              >
+                <XIcon className="size-5" strokeWidth={1.75} aria-hidden />
+              </DialogPrimitive.Close>
+            ) : (
+              <div className="flex items-center gap-4">
+                {headerAside}
+                <DialogPrimitive.Close
+                  aria-label="Close"
+                  className="-m-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-text-muted transition-colors hover:bg-text/6 hover:text-text"
+                >
+                  <XIcon className="size-5" strokeWidth={1.75} aria-hidden />
+                </DialogPrimitive.Close>
+              </div>
+            )}
+          </div>
+        )}
         {description === undefined ? null : (
           <DialogPrimitive.Description className="sr-only">
             {description}

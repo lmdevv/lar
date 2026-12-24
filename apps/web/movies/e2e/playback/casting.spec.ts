@@ -395,7 +395,7 @@ test("a Chromecast on the network gets a cast button, and casting loads the star
   await expect(page.getByRole("button", { name: "Cast" })).toBeHidden();
 
   await chooseSpeed(page, 1.5);
-  await page.getByTestId("player").press("c");
+  await page.getByTestId("player").press("Shift+C");
   await castFake(page, "devicesAppear");
   await revealControls(page);
   await page.getByRole("button", { name: "Cast" }).click();
@@ -476,7 +476,7 @@ test("the controls drive the receiver, and progress follows it", async () => {
 
   await page.getByTestId("player").press("ArrowDown");
   await page.getByTestId("player").press("m");
-  await page.getByTestId("player").press("c");
+  await page.getByTestId("player").press("Shift+C");
 
   const seen = await receiver(page);
 

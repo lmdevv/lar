@@ -28,6 +28,7 @@ export const Route = createFileRoute("/_app/title/$titleId")({
     );
     void platform.movies.titles.similar.preload({ titleId });
     void platform.movies.collections.ofTitle.preload({ titleId });
+    void platform.movies.segments.canEdit.preload({ titleId });
     await platform.movies.titles.get.preload({ titleId });
   },
   pendingComponent: TitleSkeleton,

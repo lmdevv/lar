@@ -108,6 +108,7 @@ const settings = (device: CoreSettings["device"]): CoreSettings => ({
     subtitleLanguage: "fr",
     audioLanguage: null,
     subtitleStyle: { size: "medium", color: "white", backdrop: "shadow" },
+    recentSubtitleLanguages: [],
     autoplay: false,
     skipIntros: true,
     skipRecaps: false,

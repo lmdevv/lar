@@ -696,11 +696,19 @@ test("edit a segment in the player and review it on the season", async () => {
   await expect(drawer.getByRole("button", { name: "Save segment" })).toBeDisabled();
   await drawer.getByLabel("End (seconds)").fill("12");
   await drawer.getByRole("button", { name: "Save segment" }).click();
-  await expect(drawer.getByText("0:03.251 – 0:12.000")).toBeVisible();
-  await drawer.getByRole("button", { name: "Edit", exact: true }).click();
-  await drawer.getByLabel("End (seconds)").fill("13");
+  await expect(drawer.getByLabel("Start (seconds)")).toHaveValue("00:03.251");
+  await expect(drawer.getByLabel("End (seconds)")).toHaveValue("00:12");
+  await drawer.getByRole("button", { name: "Intro" }).click();
+
+  const segmentsMenu = page.getByRole("dialog", { name: "Segments" });
+
+  await expect(segmentsMenu.getByText("0:03.251 – 0:12.000")).toBeVisible();
+  await segmentsMenu.getByRole("button", { name: /0:03\.251 – 0:12\.000/u }).click();
+  await drawer.getByLabel("End (seconds)").fill("00:13");
   await drawer.getByRole("button", { name: "Save segment" }).click();
-  await expect(drawer.getByText("0:03.251 – 0:13.000")).toBeVisible();
+  await expect(drawer.getByLabel("End (seconds)")).toHaveValue("00:13");
+  await drawer.getByRole("button", { name: "Intro" }).click();
+  await expect(segmentsMenu.getByText("0:03.251 – 0:13.000")).toBeVisible();
 
   await page.goto(moviesPath(`/title/${show}`));
   await page.getByRole("button", { name: "Review segments" }).click();

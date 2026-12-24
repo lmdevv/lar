@@ -34,6 +34,7 @@ const ADR_0019 = {
     "subtitleLanguage",
     "audioLanguage",
     "subtitleStyle",
+    "recentSubtitleLanguages",
     "autoplay",
     "skipIntros",
     "skipRecaps",
@@ -49,6 +50,7 @@ const SAMPLES = {
   subtitleLanguage: { subtitleLanguage: "fr" },
   audioLanguage: { audioLanguage: "ja" },
   subtitleStyle: { subtitleStyle: { size: "large", color: "yellow", backdrop: "box" } },
+  recentSubtitleLanguages: { recentSubtitleLanguages: ["en", "es", "pt-br"] },
   autoplay: { autoplay: false },
   skipIntros: { skipIntros: true },
   skipRecaps: { skipRecaps: true },
@@ -59,7 +61,7 @@ const SAMPLES = {
   streamQuality: { streamQuality: "low" },
   downloadQuality: { downloadQuality: "high" },
   volume: { volume: 0.25 },
-} as const satisfies { readonly [N in SettingName]: Required<Pick<Changes, N>> };
+} satisfies { readonly [N in SettingName]: Required<Pick<Changes, N>> };
 
 const names = Object.keys(settingTable).filter((name): name is SettingName => name in SAMPLES);
 
@@ -148,6 +150,37 @@ describe("the settings table", () => {
 
     expect(names.map((name) => refusalOf(name, defaults))).toEqual(names.map(() => null));
   });
+
+  it("refuses invalid, duplicate, or too many recentSubtitleLanguages codes", () => {
+    const expectedRefusal = "recentSubtitleLanguages takes up to 8 unique language codes";
+
+    expect(refusalOf("recentSubtitleLanguages", { recentSubtitleLanguages: [] })).toBeNull();
+    expect(
+      refusalOf("recentSubtitleLanguages", {
+        recentSubtitleLanguages: ["en", "es", "pt-br", "zh-cn", "fra", "de", "it", "ja"],
+      }),
+    ).toBeNull();
+    expect(refusalOf("recentSubtitleLanguages", { recentSubtitleLanguages: ["en", "EN"] })).toBe(
+      expectedRefusal,
+    );
+    expect(refusalOf("recentSubtitleLanguages", { recentSubtitleLanguages: ["en", "en"] })).toBe(
+      expectedRefusal,
+    );
+    expect(refusalOf("recentSubtitleLanguages", { recentSubtitleLanguages: ["english"] })).toBe(
+      expectedRefusal,
+    );
+    expect(refusalOf("recentSubtitleLanguages", { recentSubtitleLanguages: ["en-us-extra"] })).toBe(
+      expectedRefusal,
+    );
+    expect(refusalOf("recentSubtitleLanguages", { recentSubtitleLanguages: [""] })).toBe(
+      expectedRefusal,
+    );
+    expect(
+      refusalOf("recentSubtitleLanguages", {
+        recentSubtitleLanguages: ["en", "es", "fr", "de", "it", "ja", "ko", "pt", "ru"],
+      }),
+    ).toBe(expectedRefusal);
+  });
 });
 
 describe.skipIf(stack === undefined)("settings", { timeout: 120_000 }, () => {
@@ -223,6 +256,19 @@ describe.skipIf(stack === undefined)("settings", { timeout: 120_000 }, () => {
     expect(await refusal(set(phone.client, { volume: 1.5 }))).toBe("invalid_args");
     expect(await refusal(set(phone.client, { crossfade: 2.5 }))).toBe("invalid_args");
     expect(await refusal(set(phone.client, { subtitleLanguage: "eng" }))).toBe("invalid_args");
+    expect(await refusal(set(phone.client, { recentSubtitleLanguages: ["en", "en"] }))).toBe(
+      "invalid_args",
+    );
+    expect(await refusal(set(phone.client, { recentSubtitleLanguages: ["english"] }))).toBe(
+      "invalid_args",
+    );
+    expect(
+      await refusal(
+        set(phone.client, {
+          recentSubtitleLanguages: ["en", "es", "fr", "de", "it", "ja", "ko", "pt", "ru"],
+        }),
+      ),
+    ).toBe("invalid_args");
     expect(await refusal(set(phone.client, { subtitleLanguage: "fr", volume: -1 }))).toBe(
       "invalid_args",
     );

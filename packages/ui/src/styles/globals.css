@@ -82,6 +82,8 @@
   --color-glass: rgb(44 44 46 / 62%);
   --color-subtitle-yellow: #fde047;
   --color-subtitle-box: rgb(0 0 0 / 75%);
+  --color-segment-intro: #7c8cf8;
+  --color-segment-credits: #e06c75;
   --text-micro: 11px;
   --text-wordmark: 28px;
   --text-lead: 17px;
@@ -108,6 +110,7 @@
   --font-weight-tagline: 300;
   --spacing-chapter-list: 28rem;
   --spacing-track-panel: 28rem;
+  --spacing-subtitle-dialog: 38rem;
   --spacing-episode-panel: 28rem;
   --spacing-command-list: 30rem;
   --spacing-next-card: 26rem;

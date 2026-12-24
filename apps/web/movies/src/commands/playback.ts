@@ -126,6 +126,7 @@ export const playbackCommands = (player: PlayerCommands | null): CommandContribu
             id: "player:next",
             title: player.nextLabel ?? "Next episode",
             leading: { kind: "icon" as const, icon: SkipForwardIcon },
+            hotkey: HOTKEYS["player.next-episode"].defaultHotkey,
             perform: player.nextEpisode,
           },
         ]),

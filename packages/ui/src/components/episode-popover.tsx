@@ -5,6 +5,8 @@ import { useCallback, useRef } from "react";
 import type { KeyboardEvent, ReactElement, Ref } from "react";
 
 import { Chip } from "./chip";
+import { KeyHint } from "./key-hint";
+import type { KeyHintSpec } from "./key-hint";
 import { ProgressBar } from "./progress-bar";
 
 /** One season to browse, such as `Season 2`. */
@@ -220,10 +222,12 @@ function EpisodeList<Id extends string>({
  *
  * @param trigger - The button that opens it.
  * @param container - Where it renders; pass the player's overlay layer so it shows in full screen.
+ * @param hint - Optional shortcut tooltip shown on the trigger while the popover is closed.
  */
 export function EpisodePopover<Id extends string>({
   trigger,
   container,
+  hint,
   open,
   onOpenChange,
   onClosed,
@@ -231,6 +235,7 @@ export function EpisodePopover<Id extends string>({
 }: EpisodeBrowser<Id> & {
   readonly trigger: ReactElement;
   readonly container?: HTMLElement | null | undefined;
+  readonly hint?: KeyHintSpec | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /** The popover has finished closing, its exit animation included. */
@@ -248,6 +253,7 @@ export function EpisodePopover<Id extends string>({
   }, []);
 
   const focusReturn = useKeyboardFocusReturn();
+  const popoverTrigger = <Popover.Trigger render={trigger} />;
 
   return (
     <Popover.Root
@@ -257,7 +263,13 @@ export function EpisodePopover<Id extends string>({
         if (!next) onClosed?.();
       }}
     >
-      <Popover.Trigger render={trigger} />
+      {hint === undefined ? (
+        popoverTrigger
+      ) : (
+        <KeyHint {...hint} container={container} disabled={open}>
+          {popoverTrigger}
+        </KeyHint>
+      )}
       <Popover.Portal container={container}>
         <Popover.Positioner
           side="top"

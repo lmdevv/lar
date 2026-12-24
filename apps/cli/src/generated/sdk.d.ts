@@ -1649,6 +1649,7 @@ export type Lar = { media: Media } & {
               color: "white" | "yellow";
               backdrop: "none" | "shadow" | "box";
             };
+            recentSubtitleLanguages: Array<string>;
             autoplay: boolean;
             skipIntros: boolean;
             skipRecaps: boolean;
@@ -1674,6 +1675,7 @@ export type Lar = { media: Media } & {
             color: "white" | "yellow";
             backdrop: "none" | "shadow" | "box";
           };
+          recentSubtitleLanguages?: Array<string>;
           autoplay?: boolean;
           skipIntros?: boolean;
           skipRecaps?: boolean;
@@ -1694,6 +1696,7 @@ export type Lar = { media: Media } & {
               color: "white" | "yellow";
               backdrop: "none" | "shadow" | "box";
             };
+            recentSubtitleLanguages: Array<string>;
             autoplay: boolean;
             skipIntros: boolean;
             skipRecaps: boolean;

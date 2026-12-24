@@ -20,7 +20,7 @@ export interface PlayerSubtitleDelay {
   /** Whether the delay applies to what shows now, or why not. */
   readonly timing: SubtitleTiming;
   readonly delayMs: number;
-  /** The control under the subtitle choices. */
+  /** The delay control in the tracks panel footer. */
   readonly control: ReactElement;
   /**
    * A step from the keyboard or the command menu (`-1` earlier, `1` later, `0` back to none),
@@ -39,7 +39,8 @@ const noticeFor = (delayMs: number | null, reason: string | null): string | null
  *
  * @param casting - A Chromecast plays the start.
  * @param otherScreen - AirPlay or the Remote Playback API plays the element elsewhere.
- * @param keycaps - Draw the G and H keycaps on the buttons; not on touch layouts.
+ * @param keycaps - Draw hover G and H shortcut tooltips on the buttons; not on touch layouts.
+ * @param tooltipContainer - Where hover tooltips render, such as the full-screen player container.
  */
 export const useSubtitleDelay = ({
   controller,
@@ -49,6 +50,7 @@ export const useSubtitleDelay = ({
   casting,
   otherScreen,
   keycaps,
+  tooltipContainer,
 }: {
   readonly controller: PlaybackController | null;
   readonly stream: NegotiateResponse | null;
@@ -57,6 +59,7 @@ export const useSubtitleDelay = ({
   readonly casting: boolean;
   readonly otherScreen: boolean;
   readonly keycaps: boolean;
+  readonly tooltipContainer?: HTMLElement | null | undefined;
 }): PlayerSubtitleDelay => {
   const track =
     subtitleId === null
@@ -111,6 +114,8 @@ export const useSubtitleDelay = ({
 
   const control = (
     <SubtitleDelay
+      layout="inline"
+      tooltipContainer={tooltipContainer}
       value={formatSubtitleDelay(shownMs)}
       unavailable={reason ?? undefined}
       resettable={shownMs !== 0}
