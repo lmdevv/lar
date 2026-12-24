@@ -312,6 +312,10 @@ export function useSubtitleSearch(
       ? optimisticRecent.value
       : syncedRecent;
 
+  const recentLanguagesRef = useRef(recentLanguages);
+  recentLanguagesRef.current = recentLanguages;
+  const recentWriteChainRef = useRef<Promise<void>>(Promise.resolve());
+
   const setLanguage = (next: string): void => {
     setLanguageState(next);
 
@@ -368,16 +372,21 @@ export function useSubtitleSearch(
         filter === ALL_SUBTITLE_LANGUAGES_CODE ? params : { ...params, language: filter },
       );
 
-      const base = syncedRecentRef.current;
-      const next = recordRecentSubtitleLanguage(base, track.language);
+      const current = recentLanguagesRef.current;
+      const next = recordRecentSubtitleLanguage(current, track.language);
 
-      if (!sameLanguageList(base, next)) {
-        setOptimisticRecent({ base, value: next });
+      if (!sameLanguageList(current, next)) {
+        recentLanguagesRef.current = next;
+        setOptimisticRecent({ base: syncedRecentRef.current, value: next });
 
         if (settingsReadyRef.current) {
-          void platform.core.settings.set({ recentSubtitleLanguages: [...next] }).catch(() => {
-            setOptimisticRecent((cur) => (cur?.value === next ? null : cur));
-          });
+          recentWriteChainRef.current = recentWriteChainRef.current
+            .catch(() => undefined)
+            .then(() => platform.core.settings.set({ recentSubtitleLanguages: [...next] }))
+            .then(() => undefined)
+            .catch(() => {
+              setOptimisticRecent((cur) => (cur?.value === next ? null : cur));
+            });
         }
       }
 

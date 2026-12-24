@@ -507,6 +507,35 @@ describe("Scrubber trim", () => {
     expect(dragRef.current).toBeNull();
     expect(changes.at(-1)).toEqual({ startMs: 10_000, endMs: 40_000 });
     expect(commits).toEqual([]);
+
+    // When onCancel is provided, cancellation delegates full state restore instead of calling onChange.
+    const started = vi.fn();
+    const cancelled: Array<TrimRange> = [];
+    const customChanges: Array<TrimRange> = [];
+
+    const endProps = buildTrimHandleProps({
+      edge: "end",
+      trim: {
+        startMs: 80_000,
+        endMs: 100_000,
+        kind: "credits",
+        onDragStart: started,
+        onChange: (range) => customChanges.push(range),
+        onCancel: (initial) => cancelled.push(initial),
+      },
+      duration: 100,
+      trackRef,
+      dragRef,
+    });
+
+    const cancelCapture = { held: false };
+
+    endProps.onPointerDown(makePointer(300, 5, cancelCapture));
+    endProps.onPointerMove(makePointer(280, 5, cancelCapture));
+    endProps.onPointerCancel(makePointer(280, 5, cancelCapture));
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(customChanges).toEqual([{ startMs: 80_000, endMs: 90_000 }]);
+    expect(cancelled).toEqual([{ startMs: 80_000, endMs: 100_000 }]);
   });
 
   it("keeps trimmed ranges within bounds and separated by at least default or custom minMs", () => {

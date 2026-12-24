@@ -500,6 +500,13 @@ export function useSegmentEditor({
   const edit = useAction(platform.movies.segments.edit, { quiet: true });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const preDragRef = useRef<{
+    readonly draft: SegmentDraft;
+    readonly fallbackRange: TrimRange;
+    readonly dirty: boolean;
+  } | null>(null);
+
   const wasActive = useRef(false);
   const returnFocus = useRef(false);
 
@@ -686,8 +693,12 @@ export function useSegmentEditor({
     endMs: trimRange.endMs,
     kind: draft.kind,
     minMs: MIN_SEGMENT_MS,
+    onDragStart: () => {
+      if (locked) return;
+      preDragRef.current = { draft, fallbackRange, dirty };
+    },
     onChange: (next) => {
-      if (busy) return;
+      if (locked) return;
       updateDraft(
         {
           ...draft,
@@ -699,8 +710,29 @@ export function useSegmentEditor({
       );
     },
     onCommit: (range, edge) => {
-      if (busy) return;
+      preDragRef.current = null;
+
+      if (locked) return;
       seekTo((edge === "start" ? range.startMs : range.endMs) / 1000);
+    },
+    onCancel: () => {
+      const prior = preDragRef.current;
+
+      preDragRef.current = null;
+
+      if (prior === null) return;
+      setLocalError(undefined);
+      edit.reset();
+      setSession((current) =>
+        current === null
+          ? null
+          : {
+              ...current,
+              draft: prior.draft,
+              fallbackRange: prior.fallbackRange,
+              dirty: prior.dirty,
+            },
+      );
     },
   };
 
@@ -790,7 +822,7 @@ export function useSegmentEditor({
         <EdgeField
           edge="start"
           value={draft.start}
-          disabled={busy}
+          disabled={locked}
           onChange={(start) => updateDraft({ ...draft, start })}
           onHere={() => setEdgeHere("start")}
         />
@@ -802,7 +834,7 @@ export function useSegmentEditor({
           <EdgeField
             edge="end"
             value={draft.end}
-            disabled={busy}
+            disabled={locked}
             onChange={(end) => updateDraft({ ...draft, end })}
             onHere={() => setEdgeHere("end")}
           />

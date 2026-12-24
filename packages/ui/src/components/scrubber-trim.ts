@@ -26,10 +26,14 @@ export interface ScrubberTrim {
   readonly kind: string;
   /** Minimum allowed gap between start and end in milliseconds; defaults to {@link TRIM_MIN_GAP_MS}. */
   readonly minMs?: number | undefined;
+  /** Called when a pointer drag begins on either handle. */
+  readonly onDragStart?: (() => void) | undefined;
   /** Called live while dragging either handle, on keyboard adjustment, and on cancel restore. */
   readonly onChange: (range: TrimRange) => void;
   /** Called with the committed range and adjusted edge on drag release or keyboard nudge. */
   readonly onCommit?: ((range: TrimRange, edge: TrimEdge) => void) | undefined;
+  /** Called with the initial range when a drag is cancelled or loses pointer capture; falls back to `onChange`. */
+  readonly onCancel?: ((initial: TrimRange) => void) | undefined;
 }
 
 /** Active pointer drag state shared between the two trim handles. */
@@ -157,7 +161,9 @@ export function buildTrimHandleProps({
     event.stopPropagation();
     dragRef.current = null;
     releaseCapture(event);
-    trim.onChange(active.initial);
+
+    if (trim.onCancel !== undefined) trim.onCancel(active.initial);
+    else trim.onChange(active.initial);
   };
 
   return {
@@ -205,6 +211,7 @@ export function buildTrimHandleProps({
         latest: initial,
       };
       onDragStart?.();
+      trim.onDragStart?.();
     },
     onPointerMove: (event: HandlePointerEvent) => {
       const active = dragRef.current;

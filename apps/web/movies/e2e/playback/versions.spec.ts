@@ -462,7 +462,7 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
       .toBeGreaterThanOrEqual(0);
     await expectAboveTrigger(handset, phoneMenu, pill);
     await phoneMenu.getByRole("button", { name: "Find subtitles" }).tap();
-    await expect(phoneMenu.getByLabel("Language")).toBeVisible();
+    await expect(phoneMenu.getByRole("textbox", { name: "Language", exact: true })).toBeVisible();
     await capture(handset, "subtitle-player-phone");
     await phoneMenu.getByRole("button", { name: "Back to tracks" }).tap();
     await expect(phoneMenu.getByRole("radiogroup", { name: "Subtitles" })).toBeVisible();
@@ -544,7 +544,7 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await page.keyboard.press("Enter");
     await expect(back).toBeFocused();
     expect(provider.requests).toEqual([]);
-    const language = page.getByLabel("Language");
+    const language = page.getByRole("textbox", { name: "Language", exact: true });
     await language.fill("en");
     await language.press("Enter");
     await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
