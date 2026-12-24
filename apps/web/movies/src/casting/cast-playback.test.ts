@@ -7,6 +7,7 @@ import {
   FileResolverUnavailable,
   MEDIA_ROUTES,
   NegotiateResponse,
+  PlaybackTokenInvalid,
   TranscodeCapacityReached,
   UnsupportedPlayback,
 } from "@lar-media/contracts/media-playback";
@@ -201,13 +202,16 @@ type CastAnswer =
   | { readonly stream: NegotiateResponse; readonly delayMs?: number }
   | { readonly refused: TranscodeCapacityReached; readonly delayMs?: number }
   | { readonly unsupported: UnsupportedPlayback; readonly delayMs?: number }
-  | { readonly unavailable: FileResolverUnavailable; readonly delayMs?: number };
+  | { readonly unavailable: FileResolverUnavailable; readonly delayMs?: number }
+  | { readonly expired: PlaybackTokenInvalid; readonly delayMs?: number };
 
 const encodeRefused = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
 
 const encodeUnsupported = Schema.encodeSync(Schema.toCodecJson(UnsupportedPlayback));
 
 const encodeUnavailable = Schema.encodeSync(Schema.toCodecJson(FileResolverUnavailable));
+
+const encodeExpired = Schema.encodeSync(Schema.toCodecJson(PlaybackTokenInvalid));
 
 const castMediaService = async (answers: (base: string) => ReadonlyArray<CastAnswer>) => {
   const negotiations: Array<typeof NegotiateBody.Type> = [];
@@ -248,6 +252,13 @@ const castMediaService = async (answers: (base: string) => ReadonlyArray<CastAns
         if ("unavailable" in answer) {
           response.writeHead(503, { "content-type": "application/json" });
           response.end(JSON.stringify(encodeUnavailable(answer.unavailable)));
+
+          return undefined;
+        }
+
+        if ("expired" in answer) {
+          response.writeHead(401, { "content-type": "application/json" });
+          response.end(JSON.stringify(encodeExpired(answer.expired)));
 
           return undefined;
         }
@@ -1089,5 +1100,102 @@ describe("CastPlayback manual subtitle burn-in", () => {
       sessionEnd.abort();
       controller.dispose();
     }
+  });
+
+  it("supersedes a burn-in reload queued during startHandedOff so capacity refusal keeps subtitleBurnError", async () => {
+    const service = await castMediaService((base) => [
+      streamFor(base, "local"),
+      streamFor(base, "cast-vtt"),
+      { expired: new PlaybackTokenInvalid({ reason: "expired", message: "Ticket expired" }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher();
+    let starts = 0;
+    const pendingStarts: Array<() => void> = [];
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => {
+            starts += 1;
+
+            if (starts === 2) {
+              return new Promise<CoreStart>((resolve) => {
+                pendingStarts.push(() => resolve(coreStart));
+              });
+            }
+
+            return Promise.resolve(coreStart);
+          },
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+      },
+    );
+
+    await controller.start();
+    await settles(() => streams.urls.length === 1);
+    controller.selectSubtitle("e5");
+
+    const { sdk, session } = fakeCastEnvironment();
+    const lost: Array<string> = [];
+    const sessionEnd = new AbortController();
+
+    const started = await CastPlayback.start(
+      sdk,
+      session,
+      controller,
+      { title: "Harbour Lights", episode: null, imageUrl: null },
+      (message) => {
+        lost.push(message);
+      },
+      () => undefined,
+      sessionEnd.signal,
+    );
+
+    if (Result.isFailure(started)) {
+      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
+    }
+
+    const cast = started.success;
+
+    // Trigger a quality reload whose ticket expired -> enters startHandedOff().
+    controller.selectQuality("720p");
+    await settles(() => pendingStarts.length === 1);
+
+    // Queue burn-in while startHandedOff() is awaiting, then release startHandedOff().
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    pendingStarts.shift()?.();
+
+    await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(lost).toStrictEqual([]);
+    expect(starts).toBe(2);
+    expect(service.negotiations).toHaveLength(4);
+    expect(controller.getSnapshot()).toMatchObject({
+      quality: "1080p",
+      subtitleId: "e5",
+      subtitleBurnIn: false,
+      subtitleBurnError: "Couldn’t burn subtitles into the video",
+    });
+
+    cast.stop(false);
+    sessionEnd.abort();
+    controller.dispose();
   });
 });

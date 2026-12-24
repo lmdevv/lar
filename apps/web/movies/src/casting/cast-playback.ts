@@ -578,8 +578,6 @@ export class CastPlayback {
   ): Promise<void> {
     clearTimeout(this.#retryTimer);
 
-    const effectiveTicket = ticket ?? ++this.#reloadTicket;
-
     const started = newStart
       ? await this.#controller.startHandedOff()
       : this.#receiver.playback.started;
@@ -591,6 +589,10 @@ export class CastPlayback {
 
       return;
     }
+
+    // Supersede any reload queued before this negotiation reads the latest choices.
+    const effectiveTicket =
+      ticket === undefined || ticket !== this.#reloadTicket ? ++this.#reloadTicket : ticket;
 
     const shouldRevert =
       revertOnRefusal || this.#retryRevertOnRefusal || this.#queuedRevertOnRefusal;
