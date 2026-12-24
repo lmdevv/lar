@@ -1,144 +1,168 @@
-import { usePlayer, usePlayerPosition } from "@lar-media/player/react";
-import { Keys } from "@lar-media/ui/components/keys";
-import { cn } from "@/lib/utils";
+import { useStationArtwork } from "@lar-media/player/radio";
+import { AudioLinesIcon, PauseIcon, StarIcon } from "lucide-react";
 import { memo } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import type { PointerEvent } from "react";
 
 import { Artwork } from "@/components/library/artwork";
-import { artistCount, formatDuration, plural } from "@/lib/format";
-import { HOTKEYS } from "@/lib/hotkeys";
+import { Tooltip } from "@/components/ui/tooltip";
+import { StationArt } from "@/components/radio/stations";
+import { formatDuration } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { titleOf } from "./items";
-import type { Item } from "./items";
+import type { Item, StationSource } from "./items";
 
-function Thumb({ item }: { readonly item: Item }) {
+/** Whether a row represents the currently playing or paused item. */
+export type RowLiveState = "playing" | "paused" | null;
+
+function StationThumb({
+  source,
+  live,
+}: {
+  readonly source: StationSource;
+  readonly live: boolean;
+}) {
+  const stationuuid =
+    source.kind === "directory"
+      ? source.entry.faviconUrl === null
+        ? null
+        : source.entry.stationuuid
+      : source.station.stationuuid;
+
+  const artUrl = source.kind === "directory" ? null : source.station.artUrl;
+  const name = source.kind === "directory" ? source.entry.name : source.station.name;
+  const cover = useStationArtwork(stationuuid, artUrl);
+
+  return (
+    <StationArt
+      name={name}
+      artUrl={cover}
+      className={cn("size-7.5 rounded-[5px]", live && "ring-1 ring-inset ring-accent/80")}
+    />
+  );
+}
+
+function Thumb({ item, live }: { readonly item: Item; readonly live: boolean }) {
   switch (item.kind) {
     case "now":
     case "track":
       return (
-        <Artwork url={item.track.artUrl} seed={item.track.albumId} className="size-8 rounded-xs" />
+        <Artwork
+          url={item.track.artUrl}
+          seed={item.track.albumId}
+          className={cn("size-7.5 rounded-[5px]", live && "ring-1 ring-inset ring-accent/80")}
+        />
       );
     case "album":
-      return <Artwork url={item.album.artUrl} seed={item.album.id} className="size-8 rounded-xs" />;
+      return (
+        <Artwork url={item.album.artUrl} seed={item.album.id} className="size-7.5 rounded-[5px]" />
+      );
     case "artist":
-      return <Artwork url={item.artist.artUrl} seed={item.artist.id} round className="size-8" />;
+      return <Artwork url={item.artist.artUrl} seed={item.artist.id} round className="size-7.5" />;
     case "playlist":
       return (
         <Artwork
           url={item.playlist.artUrls[0] ?? null}
           seed={item.playlist.id}
-          className="size-8 rounded-xs"
+          className="size-7.5 rounded-[5px]"
         />
       );
-    case "action":
-      return (
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface">
-          <item.icon aria-hidden className="size-4" />
+    case "station":
+      return <StationThumb source={item.source} live={live} />;
+    case "action": {
+      const icon = (
+        <span className="flex size-7.5 shrink-0 items-center justify-center text-text-muted">
+          <item.icon aria-hidden className="size-4.5" />
         </span>
       );
+
+      return item.shortcut === undefined ? (
+        icon
+      ) : (
+        <Tooltip label={item.title} shortcut={item.shortcut}>
+          {icon}
+        </Tooltip>
+      );
+    }
+
     default:
       return null;
   }
 }
 
-function NowSubtitle({ artist }: { readonly artist: string }) {
-  const player = usePlayer();
-  const position = usePlayerPosition();
-
-  return `${player.status === "playing" ? "Playing" : "Paused"} at ${formatDuration(position)} · ${artist}`;
-}
-
-/**
- * One option in the menu's list, with its section header when it starts a section. The row's
- * element ID is `command-<item id>`, which the search field names as its active descendant.
- * Memoized, so typing re-renders only the rows whose item or selection changed.
- *
- * @param index - Position in the list, written to `data-index` so the list can scroll to it.
- * @param header - The section name to show above the row, or null inside a section.
- * @param onHover - Called with the row's index when the pointer moves over it.
- * @param onSelect - Called with the row's index when it is clicked, or on Enter while it has focus.
- */
+/** An option identified by the search field's active descendant and scrolled into view by index. */
 export const ItemRow = memo(function ItemRow({
   item,
   index,
   active,
-  header,
-  onHover,
+  detail,
+  divider,
+  liveState,
+  onPointerMove,
   onSelect,
 }: {
   readonly item: Item;
   readonly index: number;
   readonly active: boolean;
-  readonly header: string | null;
-  readonly onHover: (index: number, event: MouseEvent<HTMLDivElement>) => void;
+  readonly detail: string | null;
+  readonly divider: boolean;
+  readonly liveState: RowLiveState;
+  readonly onPointerMove: (index: number, event: PointerEvent<HTMLDivElement>) => void;
   readonly onSelect: (index: number) => void;
 }) {
-  const subtitle = ((): ReactNode => {
-    switch (item.kind) {
-      case "now":
-        return <NowSubtitle artist={item.track.artist} />;
-      case "album":
-        return `Album · ${item.album.artist}${item.album.year === null ? "" : ` · ${item.album.year}`}`;
-      case "artist":
-        return `Artist · ${artistCount(item.artist)}`;
-      case "track":
-        return `Song · ${item.track.album} · ${formatDuration(item.track.durationMs)}`;
-      case "playlist":
-        return `Playlist · ${plural(item.playlist.trackCount, "song")}`;
-      case "action":
-        return null;
-    }
+  const duration = item.kind === "track" ? formatDuration(item.track.durationMs) : null;
 
-    return null;
-  })();
+  const favorite =
+    item.kind === "station" && item.source.kind === "saved" && item.source.station.favorite;
 
   return (
     <>
-      {header === null ? null : (
-        <span
-          className={cn(
-            "px-2.5 pb-1.5 font-sans text-xs/xs font-semibold text-text-muted",
-            index === 0 ? "pt-2" : "pt-3",
-          )}
-        >
-          {header}
-        </span>
-      )}
+      {divider ? <div aria-hidden className="mx-2.5 my-1.25 h-px shrink-0 bg-border" /> : null}
       <div
         id={`command-${item.id}`}
         role="option"
         aria-selected={active}
         data-index={index}
         tabIndex={-1}
-        onMouseMove={(event) => onHover(index, event)}
+        onPointerMove={(event) => onPointerMove(index, event)}
         onClick={() => onSelect(index)}
         onKeyDown={(event) => {
           if (event.key === "Enter") onSelect(index);
         }}
         className={cn(
-          "flex shrink-0 cursor-pointer items-center gap-3 rounded-md px-2.5",
-          subtitle === null ? "h-11" : "h-12",
-          active && "bg-surface",
+          "flex min-h-10.75 shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          active ? "bg-text/10" : "hover:bg-text/5",
         )}
       >
-        <Thumb item={item} />
-        <span className="flex min-w-0 grow flex-col gap-px">
-          <span
-            className={cn(
-              "truncate font-sans text-base/sm text-text",
-              subtitle !== null && "font-medium",
-            )}
-          >
-            {titleOf(item)}
-          </span>
-          {subtitle === null ? null : (
-            <span className="truncate font-sans text-xs/xs text-text-muted">{subtitle}</span>
-          )}
+        <span className="sr-only">
+          {item.section === "Now playing" ? "Now playing" : item.kind}
         </span>
-        {item.kind === "action" && item.shortcut !== undefined ? (
-          <Keys hotkey={item.shortcut} />
-        ) : active ? (
-          <Keys hotkey={HOTKEYS["command-menu.enter"].defaultHotkey} />
+        <Thumb item={item} live={liveState === "playing"} />
+        <span
+          className={cn(
+            "truncate font-sans text-base/sm font-medium text-text",
+            detail !== null && "max-w-[63%] shrink-0",
+          )}
+        >
+          {titleOf(item)}
+        </span>
+        {detail === null ? null : (
+          <span className="min-w-0 shrink truncate font-sans text-xs/xs text-text-muted">
+            {detail}
+          </span>
+        )}
+        <span className="grow" />
+        {duration === null ? null : (
+          <span className="shrink-0 font-mono text-xs/xs tabular-nums text-text-muted">
+            {duration}
+          </span>
+        )}
+        {liveState === "playing" ? (
+          <AudioLinesIcon aria-hidden className="size-4 shrink-0 text-accent" />
+        ) : liveState === "paused" ? (
+          <PauseIcon aria-hidden className="size-3.5 shrink-0 text-text-muted" />
+        ) : favorite ? (
+          <StarIcon aria-hidden className="size-3.5 shrink-0 fill-accent text-accent" />
         ) : null}
       </div>
     </>
