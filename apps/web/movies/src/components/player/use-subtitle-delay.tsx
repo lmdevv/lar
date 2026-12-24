@@ -1,4 +1,5 @@
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
+import { Playback } from "@lar-media/sdk/effect";
 import { SubtitleDelay } from "@lar-media/ui/components/subtitle-delay";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
@@ -68,6 +69,10 @@ export const useSubtitleDelay = ({
         ? "burnedIn"
         : (stream?.subtitles.find((candidate) => candidate.id === subtitleId) ?? "loading");
 
+  const isBurnedIn =
+    track === "burnedIn" ||
+    (track !== null && track !== "loading" && Playback.needsSubtitleBurnIn(track));
+
   const timing = subtitleTiming({ track, casting, otherScreen });
   const adjustable = timing.adjustable;
   const reason = timing.adjustable ? null : timing.reason;
@@ -117,6 +122,7 @@ export const useSubtitleDelay = ({
       tooltipContainer={tooltipContainer}
       value={formatSubtitleDelay(shownMs)}
       unavailable={reason ?? undefined}
+      hideReason={isBurnedIn}
       resettable={shownMs !== 0}
       earlierHotkey={keycaps ? HOTKEYS["player.subtitles-earlier"].defaultHotkey : undefined}
       laterHotkey={keycaps ? HOTKEYS["player.subtitles-later"].defaultHotkey : undefined}

@@ -1,4 +1,4 @@
-import { Switch } from "@lar-media/ui/components/switch";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
 import { Children, isValidElement } from "react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,25 +7,32 @@ import { describe, expect, it } from "vitest";
 import { SubtitleBurnInControl, subtitleBurnInState } from "./subtitle-burn-in";
 import type { SubtitleBurnInState } from "./subtitle-burn-in";
 
-interface SwitchElementProps {
-  readonly checked?: boolean;
-  readonly onCheckedChange?: (checked: boolean) => void;
+interface ButtonProps {
+  readonly onClick?: (event: { readonly preventDefault: () => void }) => void;
 }
 
-const findSwitchProps = (node: ReactNode): SwitchElementProps | null => {
-  if (isValidElement<SwitchElementProps>(node) && node.type === Switch) {
-    return node.props;
-  }
+interface KeyHintProps {
+  readonly label?: string;
+}
+
+const findButtonProps = (node: ReactNode): ButtonProps | null => {
+  if (isValidElement<ButtonProps>(node) && node.type === "button") return node.props;
 
   if (!isValidElement<{ readonly children?: ReactNode }>(node)) return null;
 
   for (const child of Children.toArray(node.props.children)) {
-    const found = findSwitchProps(child);
+    const found = findButtonProps(child);
 
     if (found !== null) return found;
   }
 
   return null;
+};
+
+const findTooltipLabel = (node: ReactNode): string | undefined => {
+  if (isValidElement<KeyHintProps>(node) && node.type === KeyHint) return node.props.label;
+
+  return undefined;
 };
 
 describe("subtitleBurnInState", () => {
@@ -35,7 +42,6 @@ describe("subtitleBurnInState", () => {
         track: null,
         requested: false,
         loadedBurnedIn: false,
-        casting: false,
       }),
     ).toStrictEqual({ kind: "hidden" });
   });
@@ -46,7 +52,6 @@ describe("subtitleBurnInState", () => {
         track: { kind: "bitmap", codec: "hdmv_pgs_subtitle" },
         requested: true,
         loadedBurnedIn: true,
-        casting: false,
       }),
     ).toStrictEqual({ kind: "required", reason: "image" });
 
@@ -55,7 +60,6 @@ describe("subtitleBurnInState", () => {
         track: { kind: "text", codec: "ass" },
         requested: true,
         loadedBurnedIn: true,
-        casting: false,
       }),
     ).toStrictEqual({ kind: "required", reason: "styled" });
 
@@ -64,33 +68,28 @@ describe("subtitleBurnInState", () => {
         track: { kind: "text", codec: "ssa" },
         requested: true,
         loadedBurnedIn: false,
-        casting: false,
       }),
     ).toStrictEqual({ kind: "required", reason: "styled" });
   });
 
-  it("derives toggle checked, pending, and casting states for plain text tracks", () => {
+  it("derives toggle checked and pending states for plain text tracks", () => {
     const srt = { kind: "text", codec: "subrip" } as const;
 
     expect(
-      subtitleBurnInState({ track: srt, requested: false, loadedBurnedIn: false, casting: false }),
-    ).toStrictEqual({ kind: "toggle", checked: false, pending: null, casting: false });
+      subtitleBurnInState({ track: srt, requested: false, loadedBurnedIn: false }),
+    ).toStrictEqual({ kind: "toggle", checked: false, pending: null });
 
     expect(
-      subtitleBurnInState({ track: srt, requested: true, loadedBurnedIn: false, casting: false }),
-    ).toStrictEqual({ kind: "toggle", checked: true, pending: "burning", casting: false });
+      subtitleBurnInState({ track: srt, requested: true, loadedBurnedIn: false }),
+    ).toStrictEqual({ kind: "toggle", checked: true, pending: "burning" });
 
     expect(
-      subtitleBurnInState({ track: srt, requested: true, loadedBurnedIn: true, casting: false }),
-    ).toStrictEqual({ kind: "toggle", checked: true, pending: null, casting: false });
+      subtitleBurnInState({ track: srt, requested: true, loadedBurnedIn: true }),
+    ).toStrictEqual({ kind: "toggle", checked: true, pending: null });
 
     expect(
-      subtitleBurnInState({ track: srt, requested: false, loadedBurnedIn: true, casting: false }),
-    ).toStrictEqual({ kind: "toggle", checked: false, pending: "unburning", casting: false });
-
-    expect(
-      subtitleBurnInState({ track: srt, requested: false, loadedBurnedIn: false, casting: true }),
-    ).toStrictEqual({ kind: "toggle", checked: false, pending: null, casting: true });
+      subtitleBurnInState({ track: srt, requested: false, loadedBurnedIn: true }),
+    ).toStrictEqual({ kind: "toggle", checked: false, pending: "unburning" });
   });
 });
 
@@ -103,106 +102,121 @@ describe("SubtitleBurnInControl", () => {
     ).toBe("");
   });
 
-  it("renders read-only notices without a switch for required bitmap and styled tracks", () => {
-    const bitmapHtml = renderToStaticMarkup(
-      <SubtitleBurnInControl
-        state={{ kind: "required", reason: "image" }}
-        onToggle={() => undefined}
-      />,
+  it("renders non-toggleable indicator buttons for required bitmap and styled tracks", () => {
+    const toggled: Array<boolean> = [];
+
+    const bitmapElement = SubtitleBurnInControl({
+      state: { kind: "required", reason: "image" },
+      onToggle: (burn) => {
+        toggled.push(burn);
+      },
+    });
+
+    const bitmapHtml = renderToStaticMarkup(bitmapElement);
+
+    expect(bitmapHtml).toContain('data-slot="subtitle-burn-in"');
+    expect(bitmapHtml).toContain('aria-disabled="true"');
+    expect(bitmapHtml).toContain('aria-pressed="true"');
+    expect(bitmapHtml).toContain('aria-label="Burned into video · required for image subtitles"');
+    expect(findTooltipLabel(bitmapElement)).toBe(
+      "Burned into video · required for image subtitles",
     );
 
-    expect(bitmapHtml).toContain("Burned into video");
-    expect(bitmapHtml).toContain("Required for image subtitles");
-    expect(bitmapHtml).not.toContain('role="switch"');
+    const styledElement = SubtitleBurnInControl({
+      state: { kind: "required", reason: "styled" },
+      onToggle: (burn) => {
+        toggled.push(burn);
+      },
+    });
 
-    const styledHtml = renderToStaticMarkup(
-      <SubtitleBurnInControl
-        state={{ kind: "required", reason: "styled" }}
-        onToggle={() => undefined}
-      />,
+    const styledHtml = renderToStaticMarkup(styledElement);
+
+    expect(styledHtml).toContain('aria-disabled="true"');
+    expect(styledHtml).toContain('aria-label="Burned into video · required for styled subtitles"');
+    expect(findTooltipLabel(styledElement)).toBe(
+      "Burned into video · required for styled subtitles",
     );
 
-    expect(styledHtml).toContain("Burned into video");
-    expect(styledHtml).toContain("Required for styled subtitles");
-    expect(styledHtml).not.toContain('role="switch"');
+    findButtonProps(bitmapElement)?.onClick?.({ preventDefault: () => undefined });
+    expect(toggled).toStrictEqual([]);
   });
 
   it.each<{
     readonly label: string;
     readonly state: Extract<SubtitleBurnInState, { readonly kind: "toggle" }>;
-    readonly expectedDetail: string;
-    readonly expectedChecked: "true" | "false";
+    readonly expectedAriaLabel: string;
+    readonly expectedTooltip: string;
+    readonly expectedPressed: "true" | "false";
+    readonly expectedPulse: boolean;
   }>([
     {
       label: "toggle off",
-      state: { kind: "toggle", checked: false, pending: null, casting: false },
-      expectedDetail: "Rendered by player",
-      expectedChecked: "false",
+      state: { kind: "toggle", checked: false, pending: null },
+      expectedAriaLabel: "Burn subtitles into video",
+      expectedTooltip: "Burn into video",
+      expectedPressed: "false",
+      expectedPulse: false,
     },
     {
       label: "burning pending",
-      state: { kind: "toggle", checked: true, pending: "burning", casting: false },
-      expectedDetail: "Burning into video…",
-      expectedChecked: "true",
+      state: { kind: "toggle", checked: true, pending: "burning" },
+      expectedAriaLabel: "Stop burning subtitles into video",
+      expectedTooltip: "Burning into video…",
+      expectedPressed: "true",
+      expectedPulse: true,
     },
     {
       label: "burned active",
-      state: { kind: "toggle", checked: true, pending: null, casting: false },
-      expectedDetail: "Burned into video · transcoding",
-      expectedChecked: "true",
+      state: { kind: "toggle", checked: true, pending: null },
+      expectedAriaLabel: "Stop burning subtitles into video",
+      expectedTooltip: "Stop burning into video",
+      expectedPressed: "true",
+      expectedPulse: false,
     },
     {
       label: "unburning pending",
-      state: { kind: "toggle", checked: false, pending: "unburning", casting: false },
-      expectedDetail: "Switching back…",
-      expectedChecked: "false",
-    },
-    {
-      label: "casting unburned",
-      state: { kind: "toggle", checked: false, pending: null, casting: true },
-      expectedDetail: "Rendered on TV",
-      expectedChecked: "false",
+      state: { kind: "toggle", checked: false, pending: "unburning" },
+      expectedAriaLabel: "Burn subtitles into video",
+      expectedTooltip: "Switching back…",
+      expectedPressed: "false",
+      expectedPulse: true,
     },
   ])(
-    "renders $label with switch state and status copy",
-    ({ state, expectedDetail, expectedChecked }) => {
-      const html = renderToStaticMarkup(
-        <SubtitleBurnInControl state={state} onToggle={() => undefined} />,
-      );
+    "renders $label with pressed state, accessible label, and tooltip",
+    ({ state, expectedAriaLabel, expectedTooltip, expectedPressed, expectedPulse }) => {
+      const element = SubtitleBurnInControl({ state, onToggle: () => undefined });
+      const html = renderToStaticMarkup(element);
 
-      expect(html).toContain("Burn into video");
-      expect(html).toContain(expectedDetail);
-      expect(html).toContain('role="switch"');
-      expect(html).toContain('aria-label="Burn into video"');
-      expect(html).toContain(`aria-checked="${expectedChecked}"`);
+      expect(html).toContain('data-slot="subtitle-burn-in"');
+      expect(html).toContain(`aria-label="${expectedAriaLabel}"`);
+      expect(html).toContain(`aria-pressed="${expectedPressed}"`);
       expect(html).not.toContain('aria-disabled="true"');
+      expect(findTooltipLabel(element)).toBe(expectedTooltip);
+
+      if (expectedPulse) expect(html).toContain("animate-pulse");
+      else expect(html).not.toContain("animate-pulse");
     },
   );
 
-  it("wires the switch onCheckedChange callback directly to onToggle", () => {
+  it("toggles burn-in on and off when clicked", () => {
     const toggled: Array<boolean> = [];
-    let captured: ReactNode = null;
 
-    function Probe() {
-      const element = SubtitleBurnInControl({
-        state: { kind: "toggle", checked: false, pending: null, casting: false },
-        onToggle: (burn) => {
-          toggled.push(burn);
-        },
-      });
+    const offElement = SubtitleBurnInControl({
+      state: { kind: "toggle", checked: false, pending: null },
+      onToggle: (burn) => {
+        toggled.push(burn);
+      },
+    });
 
-      captured = element;
+    const onElement = SubtitleBurnInControl({
+      state: { kind: "toggle", checked: true, pending: null },
+      onToggle: (burn) => {
+        toggled.push(burn);
+      },
+    });
 
-      return element;
-    }
-
-    renderToStaticMarkup(<Probe />);
-
-    const switchProps = findSwitchProps(captured);
-
-    expect(switchProps?.checked).toBe(false);
-    switchProps?.onCheckedChange?.(true);
-    switchProps?.onCheckedChange?.(false);
+    findButtonProps(offElement)?.onClick?.({ preventDefault: () => undefined });
+    findButtonProps(onElement)?.onClick?.({ preventDefault: () => undefined });
     expect(toggled).toEqual([true, false]);
   });
 });

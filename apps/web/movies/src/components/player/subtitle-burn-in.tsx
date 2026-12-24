@@ -1,8 +1,8 @@
 import type { SubtitleTrack } from "@lar-media/contracts/media-playback";
 import { Playback } from "@lar-media/sdk/effect";
-import { Switch } from "@lar-media/ui/components/switch";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
 import { cn } from "@lar-media/ui/lib/utils";
-import { useId } from "react";
+import { FlameIcon } from "lucide-react";
 
 /** Whether the selected subtitle track hides burn-in, requires it, or offers a manual toggle. */
 export type SubtitleBurnInState =
@@ -12,7 +12,6 @@ export type SubtitleBurnInState =
       readonly kind: "toggle";
       readonly checked: boolean;
       readonly pending: "burning" | "unburning" | null;
-      readonly casting: boolean;
     };
 
 /**
@@ -22,18 +21,15 @@ export type SubtitleBurnInState =
  *   are off or not yet loaded.
  * @param options.requested - Whether burn-in is currently requested on the playback controller.
  * @param options.loadedBurnedIn - Whether the currently playing stream burns this track into video.
- * @param options.casting - Whether playback is handed off to a Chromecast.
  */
 export const subtitleBurnInState = ({
   track,
   requested,
   loadedBurnedIn,
-  casting,
 }: {
   readonly track: Pick<SubtitleTrack, "kind" | "codec"> | null;
   readonly requested: boolean;
   readonly loadedBurnedIn: boolean;
-  readonly casting: boolean;
 }): SubtitleBurnInState => {
   if (track === null) return { kind: "hidden" };
 
@@ -44,78 +40,89 @@ export const subtitleBurnInState = ({
   const pending =
     requested && !loadedBurnedIn ? "burning" : !requested && loadedBurnedIn ? "unburning" : null;
 
-  return { kind: "toggle", checked: requested, pending, casting };
+  return { kind: "toggle", checked: requested, pending };
 };
 
-const requiredDetail = (reason: "image" | "styled"): string =>
-  reason === "image" ? "Required for image subtitles" : "Required for styled subtitles";
+const requiredTooltip = (reason: "image" | "styled"): string =>
+  reason === "image"
+    ? "Burned into video · required for image subtitles"
+    : "Burned into video · required for styled subtitles";
 
-const toggleDetail = (state: Extract<SubtitleBurnInState, { readonly kind: "toggle" }>): string => {
+const toggleTooltip = (
+  state: Extract<SubtitleBurnInState, { readonly kind: "toggle" }>,
+): string => {
   if (state.pending === "burning") return "Burning into video…";
 
   if (state.pending === "unburning") return "Switching back…";
 
-  if (state.checked) return "Burned into video · transcoding";
-
-  return state.casting ? "Rendered on TV" : "Rendered by player";
+  return state.checked ? "Stop burning into video" : "Burn into video";
 };
 
 /**
- * Subtitle burn-in control shown in the player's subtitle menu footer: a toggle switch for plain
- * text tracks, a read-only notice for tracks that require server burn-in, or nothing when subtitles
+ * Compact icon control in the tracks footer: toggles server subtitle burn-in for plain text
+ * tracks, indicates mandatory burn-in for image/styled tracks, or renders nothing when subtitles
  * are off.
  */
 export function SubtitleBurnInControl({
   state,
+  tooltipContainer,
   onToggle,
   className,
 }: {
   readonly state: SubtitleBurnInState;
+  readonly tooltipContainer?: HTMLElement | null | undefined;
   readonly onToggle: (burn: boolean) => void;
   readonly className?: string;
 }) {
-  const switchId = useId();
-  const statusId = useId();
-
   if (state.kind === "hidden") return null;
 
   if (state.kind === "required") {
+    const label = requiredTooltip(state.reason);
+
     return (
-      <div
-        data-slot="subtitle-burn-in"
-        className={cn(
-          "flex min-w-0 shrink-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-hairline/70 pt-2.5 font-sans",
-          className,
-        )}
-      >
-        <span className="text-label/label font-medium text-text">Burned into video</span>
-        <span className="text-caption/caption text-text-muted">{requiredDetail(state.reason)}</span>
-      </div>
+      <KeyHint label={label} side="top" className="dark" container={tooltipContainer}>
+        <button
+          type="button"
+          data-slot="subtitle-burn-in"
+          aria-label={label}
+          aria-pressed="true"
+          aria-disabled="true"
+          onClick={(event) => event.preventDefault()}
+          className={cn(
+            "flex size-7 shrink-0 cursor-default items-center justify-center rounded-control bg-accent/12 text-accent/70 [&_svg]:size-3.5",
+            className,
+          )}
+        >
+          <FlameIcon strokeWidth={1.75} aria-hidden />
+        </button>
+      </KeyHint>
     );
   }
 
+  const label = state.checked ? "Stop burning subtitles into video" : "Burn subtitles into video";
+
   return (
-    <label
-      htmlFor={switchId}
-      data-slot="subtitle-burn-in"
-      className={cn(
-        "flex min-w-0 shrink-0 cursor-pointer items-center justify-between gap-3 border-t border-hairline/70 pt-2.5 font-sans",
-        className,
-      )}
-    >
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="text-label/label font-medium text-text">Burn into video</span>
-        <span id={statusId} className="text-caption/caption text-text-muted">
-          {toggleDetail(state)}
-        </span>
-      </span>
-      <Switch
-        id={switchId}
-        aria-label="Burn into video"
-        aria-describedby={statusId}
-        checked={state.checked}
-        onCheckedChange={onToggle}
-      />
-    </label>
+    <KeyHint label={toggleTooltip(state)} side="top" className="dark" container={tooltipContainer}>
+      <button
+        type="button"
+        data-slot="subtitle-burn-in"
+        aria-label={label}
+        aria-pressed={state.checked}
+        onClick={() => onToggle(!state.checked)}
+        className={cn(
+          "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control transition-colors [&_svg]:size-3.5",
+          state.checked
+            ? "bg-accent/18 text-accent hover:bg-accent/25"
+            : "text-text-muted hover:bg-text/10 hover:text-text",
+          className,
+        )}
+      >
+        <FlameIcon
+          strokeWidth={1.75}
+          aria-hidden
+          className={state.pending === null ? undefined : "animate-pulse"}
+        />
+      </button>
+    </KeyHint>
   );
 }

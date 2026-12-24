@@ -898,9 +898,8 @@ export function PlayerScreen({
         track: activeSubtitleTrack,
         requested: snapshot?.subtitleBurnIn ?? false,
         loadedBurnedIn: loadedSubtitleBurnIn,
-        casting: casting !== null,
       }),
-    [activeSubtitleTrack, snapshot?.subtitleBurnIn, loadedSubtitleBurnIn, casting],
+    [activeSubtitleTrack, snapshot?.subtitleBurnIn, loadedSubtitleBurnIn],
   );
 
   const subtitleBurnError = snapshot?.subtitleBurnError ?? null;
@@ -1828,40 +1827,39 @@ export function PlayerScreen({
         )
       }
       footer={
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex shrink-0 items-center gap-1.5 text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
-                <CaptionsIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
-                Subtitles
-              </span>
-              <span aria-hidden className="h-3.5 w-px shrink-0 bg-hairline" />
-              {subtitleDelay.control}
-            </div>
-            {appearance.trigger !== null || canFindSubtitles ? (
-              <div className="flex items-center gap-1">
-                {appearance.trigger}
-                {canFindSubtitles ? (
-                  <SubtitleUtilityButton
-                    label="Find subtitles"
-                    tooltip="Find subtitles"
-                    tooltipContainer={overlayContainer}
-                    tooltipDisabled={subtitleSearch.open}
-                    buttonRef={subtitleSearch.navigation.ref}
-                    onClick={subtitleSearch.navigation.onClick}
-                  >
-                    <SearchIcon strokeWidth={1.75} aria-hidden />
-                  </SubtitleUtilityButton>
-                ) : null}
-              </div>
-            ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
+              <CaptionsIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
+              Subtitles
+            </span>
+            <span aria-hidden className="h-3.5 w-px shrink-0 bg-hairline" />
+            {subtitleDelay.control}
           </div>
-          <SubtitleBurnInControl
-            state={burnInState}
-            onToggle={(burn) => {
-              controller?.setSubtitleBurnIn(burn);
-            }}
-          />
+          {appearance.trigger !== null || burnInState.kind !== "hidden" || canFindSubtitles ? (
+            <div className="flex items-center gap-1">
+              {appearance.trigger}
+              <SubtitleBurnInControl
+                state={burnInState}
+                tooltipContainer={overlayContainer}
+                onToggle={(burn) => {
+                  controller?.setSubtitleBurnIn(burn);
+                }}
+              />
+              {canFindSubtitles ? (
+                <SubtitleUtilityButton
+                  label="Find subtitles"
+                  tooltip="Find subtitles"
+                  tooltipContainer={overlayContainer}
+                  tooltipDisabled={subtitleSearch.open}
+                  buttonRef={subtitleSearch.navigation.ref}
+                  onClick={subtitleSearch.navigation.onClick}
+                >
+                  <SearchIcon strokeWidth={1.75} aria-hidden />
+                </SubtitleUtilityButton>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       }
       onClose={closeTrackDetails}

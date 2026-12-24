@@ -258,6 +258,25 @@ describe("SubtitleDelay", () => {
     expect(html).not.toContain("aria-keyshortcuts");
     expect(html).toContain('value="+0.5"');
   });
+
+  it("visually hides the unavailable copy when hideReason is set while keeping aria-describedby", () => {
+    const html = renderToStaticMarkup(
+      <SubtitleDelay
+        value="0.0"
+        unavailable="Burned into the video. Appearance and delay are fixed."
+        hideReason
+        resettable={false}
+        onEarlier={noop}
+        onLater={noop}
+        onReset={noop}
+        onEntry={noop}
+      />,
+    );
+
+    expect(html).toContain("aria-describedby=");
+    expect(html).toContain("sr-only");
+    expect(html).toContain("Burned into the video. Appearance and delay are fixed.");
+  });
 });
 
 describe("Scrubber trim", () => {
