@@ -362,7 +362,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   the picture is downloaded for it and uploaded again: drawing on a transparent canvas for the
   GPU's overlay renders translucent colours wrong under both ffmpeg builds, and on an Arc A380 it
   was slower (1080p through Quick Sync, 144 frames a second against 212). The CLI asks for it
-  (`lar movies stream --burn-subtitle`); the web and iOS apps' subtitle menus do not offer it.
+  (`lar movies stream --burn-subtitle`), and both the movies web and iOS subtitle menus let a
+  viewer toggle burning a plain text track into the video and back to client-rendered subtitles,
+  while picture and styled (ASS/SSA) tracks remain burned in.
 - A client may send a quality cap (`maxHeight`, `maxBitrate` in bits per second). A source above
   it is encoded down to the cap; one within it plays as before, and so does one the host cannot
   encode (HDR without tone mapping), rather than not at all.
@@ -687,9 +689,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   the WebVTT on the server was rejected: it would need a new URL and a reload for every step and
   would leak a per-viewer setting into the media service.
 - Where it cannot apply, the control is disabled and says why: "Subtitles are off", "Subtitles are
-  loading" for a track the playing stream does not list yet, and "Burned into the video" for
-  picture subtitles (PGS, VobSub, DVB), which the media service burns into a transcode. ASS and SSA
-  convert to WebVTT text and do get the delay.
+  loading" for a track the playing stream does not list yet, and "Burned into the video. Appearance
+  and delay are fixed." for subtitles burned into a transcode by the media service (picture PGS,
+  VobSub, and DVB, styled ASS/SSA, and manually burned-in text tracks).
 
 ## Group sessions
 

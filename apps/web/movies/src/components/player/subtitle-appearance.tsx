@@ -13,7 +13,9 @@ import type { SubtitleStyle } from "@/playback/subtitle-style";
 
 interface SubtitleAppearance {
   readonly style: SubtitleStyle;
+  readonly open: boolean;
   readonly trigger: ReactElement | null;
+  readonly chipTrigger: ReactElement | null;
   readonly panel: ReactElement | null;
   readonly close: () => void;
 }
@@ -88,17 +90,26 @@ export function useTrackDetail() {
 
 export function SubtitleAppearancePanel({
   style,
+  sheet = false,
   backRef,
   onBack,
   onChange,
 }: {
   readonly style: SubtitleStyle;
+  readonly sheet?: boolean | undefined;
   readonly backRef?: Ref<HTMLButtonElement> | undefined;
   readonly onBack: (event: MouseEvent<HTMLButtonElement>) => void;
   readonly onChange: (next: SubtitleStyle) => void;
 }): ReactElement {
   return (
-    <div className="flex max-h-(--available-height) w-90 max-w-(--available-width) flex-col gap-4 overflow-y-auto overscroll-contain rounded-control border border-hairline bg-surface-raised p-5 text-text short:gap-2.5 short:p-3">
+    <div
+      className={cn(
+        "flex flex-col gap-4 overflow-y-auto overscroll-contain bg-surface-raised p-5 text-text short:gap-2.5 short:p-3",
+        sheet
+          ? "min-h-0 flex-1"
+          : "max-h-(--available-height) w-90 max-w-(--available-width) rounded-control border border-hairline",
+      )}
+    >
       <button
         ref={backRef}
         type="button"
@@ -149,16 +160,20 @@ export function SubtitleAppearancePanel({
 export function useSubtitleAppearance({
   saved,
   enabled,
+  sheet = false,
   tooltipContainer,
 }: {
   readonly saved: SubtitleStyle;
   readonly enabled: boolean;
+  readonly sheet?: boolean | undefined;
   readonly tooltipContainer?: HTMLElement | null | undefined;
 }): SubtitleAppearance {
   const platform = usePlatform();
   const { open, close, navigation } = useTrackDetail();
   const [pending, setPending] = useState<SubtitleStyle | null>(null);
   const style = pending ?? saved;
+
+  if (!enabled && open) close();
 
   const save = (next: SubtitleStyle): void => {
     setPending(next);
@@ -183,15 +198,29 @@ export function useSubtitleAppearance({
     </SubtitleUtilityButton>
   ) : null;
 
+  const chipTrigger = enabled ? (
+    <button
+      ref={navigation.ref}
+      type="button"
+      aria-label="Appearance"
+      onClick={navigation.onClick}
+      className="flex h-8.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-control border border-hairline bg-text/6 px-2 font-sans text-caption/caption font-semibold whitespace-nowrap text-text transition-colors hover:bg-text/12 [&_svg]:size-3.5"
+    >
+      <TypeIcon strokeWidth={1.75} aria-hidden className="shrink-0" />
+      <span className="truncate">Style</span>
+    </button>
+  ) : null;
+
   const panel =
     open && enabled ? (
       <SubtitleAppearancePanel
         style={style}
+        sheet={sheet}
         backRef={navigation.ref}
         onBack={navigation.onClick}
         onChange={save}
       />
     ) : null;
 
-  return { style, trigger, panel, close };
+  return { style, open: open && enabled, trigger, chipTrigger, panel, close };
 }

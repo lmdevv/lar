@@ -602,6 +602,8 @@ test("on a phone the delay sits under the subtitles too, without keycaps", async
     .getByRole("radio", { name: "English" })
     .tap();
 
+  await panel.getByRole("button", { name: /^Subtitle timing/u }).tap();
+
   const control = delayControl(panel);
   const later = control.getByRole("button", { name: "Later" });
 
@@ -610,6 +612,7 @@ test("on a phone the delay sits under the subtitles too, without keycaps", async
   await expect(later).toHaveText("");
   await expect.poll(() => showing(handset)).toMatchObject({ starts: englishStarts(100) });
   await capture(handset, "subtitle-delay-phone");
+  await panel.getByRole("button", { name: "Done", exact: true }).tap();
   await panel.getByRole("button", { name: "Appearance" }).tap();
   await panel.getByRole("radio", { name: "Small" }).tap();
   await expect(handset.getByTestId("player-video")).toHaveAttribute("data-subtitle-size", "small");

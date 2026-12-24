@@ -16,6 +16,14 @@ export interface PlayerCommands {
   readonly subtitleId: string;
   readonly selectSubtitle: (id: string) => void;
   /**
+   * Manual burn-in toggle for the selected plain-text subtitle track; null when subtitles are off,
+   * loading, or require server burn-in.
+   */
+  readonly subtitleBurnIn: {
+    readonly burned: boolean;
+    readonly toggle: () => void;
+  } | null;
+  /**
    * The text subtitle's delay, while one shows here: `step(-1)` earlier, `step(1)` later,
    * `step(0)` back to the file's timing. Null when there is nothing it could apply to.
    */

@@ -52,11 +52,13 @@ function StepButton({
 /**
  * Compact subtitle delay stepper: Earlier and Later (with optional hover shortcut tooltips), a
  * numeric seconds input, and an icon-only Reset button. When `unavailable` is set, every control
- * is disabled and the reason renders beside it.
+ * is disabled and the reason renders beside it (or for assistive technology only when `hideReason`
+ * is set).
  */
 export function SubtitleDelay({
   value,
   unavailable,
+  hideReason = false,
   resettable,
   earlierHotkey,
   laterHotkey,
@@ -71,6 +73,8 @@ export function SubtitleDelay({
   readonly value: string;
   /** Why the delay cannot apply now, such as `Subtitles are off`; adjustable when undefined. */
   readonly unavailable?: string | undefined;
+  /** Hide the unavailable text visually while keeping it for assistive technology. */
+  readonly hideReason?: boolean | undefined;
   /** Whether Reset has a delay to clear. */
   readonly resettable: boolean;
   readonly earlierHotkey?: Hotkey | undefined;
@@ -164,7 +168,10 @@ export function SubtitleDelay({
         <RotateCcwIcon strokeWidth={2} aria-hidden />
       </button>
       {disabled ? (
-        <p id={reasonId} className="font-sans text-caption/caption text-text-muted">
+        <p
+          id={reasonId}
+          className={cn("font-sans text-caption/caption text-text-muted", hideReason && "sr-only")}
+        >
           {unavailable}
         </p>
       ) : null}

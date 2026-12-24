@@ -1,8 +1,21 @@
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import { MediaLabels, Playback } from "@lar-media/sdk/effect";
-import { Check, ChevronRight, Minus, Play, Plus, RotateCcw } from "lucide-react-native";
+import {
+  Check,
+  ChevronRight,
+  Clock,
+  Flame,
+  Minus,
+  Play,
+  Plus,
+  RotateCcw,
+  Type,
+} from "lucide-react-native";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { FlatList, Pressable, ScrollView, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -37,12 +50,14 @@ function ChoiceRow({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
-      className="h-14 flex-row items-center gap-2 active:opacity-60"
+      className={`min-h-12 flex-row items-center gap-2.5 rounded-control px-3 active:opacity-60 ${selected ? "bg-dark-text/8" : ""}`}
     >
-      <Text tone="onMedia" className="flex-1" numberOfLines={1}>
+      <View className="w-4 items-center">
+        {selected ? <Icon icon={Check} tone="accent" size="chevron" /> : null}
+      </View>
+      <Text tone={selected ? "onMedia" : "darkMuted"} className="flex-1" numberOfLines={1}>
         {label}
       </Text>
-      {selected ? <Icon icon={Check} tone="onMedia" size="inline" /> : null}
     </Pressable>
   );
 }
@@ -92,62 +107,126 @@ function ColumnHeading({ children }: { readonly children: string }) {
   );
 }
 
-function SubtitleTiming({
+/** Scrim-free floating bar at the bottom of the video for syncing subtitle timing live. */
+export function SubtitleTimingOverlay({
   delayMs,
   onDelay,
+  onDone,
 }: {
   readonly delayMs: number;
   readonly onDelay: (delayMs: number) => void;
+  readonly onDone: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+
   return (
-    <View className="h-14 flex-row items-center gap-1">
-      <Text tone="onMedia" className="flex-1">
-        Timing
-      </Text>
+    <View className="absolute inset-0" pointerEvents="box-none">
       <Pressable
-        onPress={() => onDelay(delayMs - SUBTITLE_DELAY.stepMs)}
+        className="flex-1"
+        onPress={onDone}
         accessibilityRole="button"
-        accessibilityLabel="Subtitles earlier"
-        className="size-9 items-center justify-center rounded-pill bg-dark-hairline active:opacity-60"
+        accessibilityLabel="Back to Audio and Subtitles"
+      />
+      <Animated.View
+        entering={FadeIn}
+        exiting={FadeOut}
+        className="items-center px-6"
+        style={{ paddingBottom: Math.max(insets.bottom, 16) }}
       >
-        <Icon icon={Minus} tone="onMedia" size="inline" />
-      </Pressable>
-      <Pressable
-        onPress={() => onDelay(0)}
-        accessibilityRole="button"
-        accessibilityLabel={`Subtitle delay ${formatSubtitleDelay(delayMs)}, reset`}
-        className="w-18 items-center"
-      >
-        <Text variant="monoMedium" tone="onMedia">
-          {formatSubtitleDelay(delayMs)}
-        </Text>
-      </Pressable>
-      <Pressable
-        onPress={() => onDelay(delayMs + SUBTITLE_DELAY.stepMs)}
-        accessibilityRole="button"
-        accessibilityLabel="Subtitles later"
-        className="size-9 items-center justify-center rounded-pill bg-dark-hairline active:opacity-60"
-      >
-        <Icon icon={Plus} tone="onMedia" size="inline" />
-      </Pressable>
+        <View
+          accessibilityViewIsModal
+          className="flex-row items-center gap-3 rounded-card border border-dark-hairline bg-dark-surface-raised px-4 py-2.5"
+        >
+          <View className="flex-row items-center gap-1 rounded-control border border-dark-hairline bg-dark-text/6 p-0.5">
+            <Pressable
+              onPress={() => onDelay(delayMs - SUBTITLE_DELAY.stepMs)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Subtitles earlier"
+              className="size-8 items-center justify-center rounded-control active:opacity-60"
+            >
+              <Icon icon={Minus} tone="onMedia" size="chevron" />
+            </Pressable>
+            <View className="w-18 items-center">
+              <Text variant="monoMedium" tone="onMedia">
+                {formatSubtitleDelay(delayMs)}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => onDelay(delayMs + SUBTITLE_DELAY.stepMs)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Subtitles later"
+              className="size-8 items-center justify-center rounded-control active:opacity-60"
+            >
+              <Icon icon={Plus} tone="onMedia" size="chevron" />
+            </Pressable>
+          </View>
+          <Pressable
+            disabled={delayMs === 0}
+            onPress={() => onDelay(0)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Reset delay"
+            className={`size-8 items-center justify-center rounded-control active:opacity-60 ${delayMs === 0 ? "opacity-35" : ""}`}
+          >
+            <Icon icon={RotateCcw} tone="darkMuted" size="chevron" />
+          </Pressable>
+          <Pressable
+            onPress={onDone}
+            accessibilityRole="button"
+            accessibilityLabel="Done"
+            className="h-8.5 items-center justify-center rounded-control bg-accent px-3.5 active:opacity-80"
+          >
+            <Text variant="label" tone="onAccent">
+              Done
+            </Text>
+          </Pressable>
+        </View>
+      </Animated.View>
     </View>
   );
 }
 
-/** F02: the file's audio tracks and the stream's subtitles, side by side. */
+const burnChipLabel = (
+  subtitleId: string,
+  subtitleDelivery: PlayerSnapshot["subtitleDelivery"],
+  burnedInSubtitle: string | null,
+): string => {
+  if (subtitleDelivery === "burn" && burnedInSubtitle !== subtitleId) return "Burning…";
+
+  if (subtitleDelivery !== "burn" && burnedInSubtitle === subtitleId) return "Switching…";
+
+  return subtitleDelivery === "burn" ? "Burned" : "Burn";
+};
+
+const burnChipHint = (
+  subtitleDelivery: PlayerSnapshot["subtitleDelivery"],
+  canBurnIn: boolean,
+): string | null => {
+  if (subtitleDelivery === "unavailable" && canBurnIn)
+    return "Unavailable on AirPlay · tap Burn to render in video";
+
+  return null;
+};
+
+/** F02: tabbed Audio & Subtitles drawer with Header Underline tabs and pinned subtitle controls. */
 export function AudioSubtitlesPanel({
   audio,
   audioStreamIndex,
   subtitles,
   subtitleId,
   subtitleDelivery,
-  onBurn,
+  burnedInSubtitle,
+  canBurnIn,
+  subtitleBurnError,
+  onBurnIn,
   search,
   subtitleDelayMs,
   onAudio,
   onSubtitle,
   onAppearance,
-  onDelay,
+  onTiming,
   onClose,
 }: {
   readonly audio: ReadonlyArray<AudioStream>;
@@ -155,26 +234,173 @@ export function AudioSubtitlesPanel({
   readonly subtitles: NegotiateResponse["subtitles"];
   readonly subtitleId: string | null;
   readonly subtitleDelivery: PlayerSnapshot["subtitleDelivery"];
-  readonly onBurn: () => void;
+  readonly burnedInSubtitle: string | null;
+  readonly canBurnIn: boolean;
+  readonly subtitleBurnError: string | null;
+  readonly onBurnIn: (burn: boolean) => void;
   readonly search: ReactNode;
   readonly subtitleDelayMs: number;
   readonly onAudio: (streamIndex: number) => void;
   readonly onAppearance: (() => void) | null;
+  readonly onTiming: (() => void) | null;
   readonly onSubtitle: (id: string | null) => void;
-  readonly onDelay: (delayMs: number) => void;
   readonly onClose: () => void;
 }) {
+  const [tab, setTab] = useState<"subtitles" | "audio">("subtitles");
   const audioLabels = audioTrackLabels(audio);
   const subtitleLabels = subtitleTrackLabels(subtitles);
+  const selectedTrack = subtitles.find((track) => track.id === subtitleId) ?? null;
 
   const playingAudio =
     audioStreamIndex ?? audio.find((track) => track.default)?.index ?? audio[0]?.index;
 
+  const isBurned = subtitleDelivery === "burn";
+  const hasSelectedSubtitle = selectedTrack !== null && subtitleDelivery !== "off";
+  const requiredBurn = hasSelectedSubtitle && Playback.needsSubtitleBurnIn(selectedTrack);
+
+  const airPlayHint =
+    hasSelectedSubtitle && !requiredBurn ? burnChipHint(subtitleDelivery, canBurnIn) : null;
+
+  const headerTabs = (
+    <View className="flex-row items-center gap-6" accessibilityRole="tablist">
+      {(
+        [
+          ["subtitles", "Subtitles"],
+          ["audio", "Audio"],
+        ] as const
+      ).map(([id, label]) => {
+        const selected = tab === id;
+
+        return (
+          <Pressable
+            key={id}
+            onPress={() => setTab(id)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            className="relative py-2.5 active:opacity-70"
+          >
+            <Text variant="bodyStrong" tone={selected ? "onMedia" : "darkMuted"}>
+              {label}
+            </Text>
+            {selected ? (
+              <View className="absolute right-0 bottom-0 left-0 h-0.5 rounded-pill bg-accent" />
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
+  const showSubtitleFooter = tab === "subtitles" && (hasSelectedSubtitle || search !== null);
+
   return (
-    <SidePanel title="Audio & Subtitles" widthClassName="w-140" onClose={onClose}>
-      <View className="flex-1 flex-row gap-8">
-        <ScrollView className="flex-1" contentContainerClassName="gap-2">
-          <ColumnHeading>Audio</ColumnHeading>
+    <SidePanel
+      title="Audio & Subtitles"
+      header={headerTabs}
+      widthClassName="w-100"
+      onClose={onClose}
+    >
+      {tab === "subtitles" ? (
+        <>
+          <ScrollView className="flex-1" contentContainerClassName="gap-0.5 pb-2">
+            <ChoiceRow
+              label="Off"
+              selected={subtitleId === null}
+              onPress={() => onSubtitle(null)}
+            />
+            {subtitles.map((track, index) => (
+              <ChoiceRow
+                key={track.id}
+                label={subtitleLabels[index] ?? ""}
+                selected={track.id === subtitleId}
+                onPress={() => onSubtitle(track.id)}
+              />
+            ))}
+          </ScrollView>
+          {showSubtitleFooter ? (
+            <View className="gap-2 border-t border-dark-hairline pt-3">
+              <View className="flex-row items-center gap-1.5">
+                {requiredBurn ? (
+                  <View className="h-9 flex-1 flex-row items-center gap-1.5 rounded-control border border-accent/25 bg-accent/10 px-2.5">
+                    <Icon icon={Flame} tone="accent" size="caption" />
+                    <Text variant="label" tone="accent" numberOfLines={1} className="flex-1">
+                      {selectedTrack.kind === "bitmap" ? "Burned · Image" : "Burned · Styled"}
+                    </Text>
+                  </View>
+                ) : hasSelectedSubtitle && canBurnIn ? (
+                  <Pressable
+                    onPress={() => onBurnIn(!isBurned)}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel="Burn into video"
+                    accessibilityState={{ selected: isBurned }}
+                    className={`h-9 flex-1 flex-row items-center justify-center gap-1 rounded-control border px-1.5 active:opacity-70 ${
+                      isBurned
+                        ? "border-accent/40 bg-accent/18"
+                        : "border-dark-hairline bg-dark-text/6"
+                    }`}
+                  >
+                    <Icon icon={Flame} tone={isBurned ? "accent" : "onMedia"} size="caption" />
+                    <Text
+                      variant="label"
+                      tone={isBurned ? "accent" : "onMedia"}
+                      numberOfLines={1}
+                      className="shrink"
+                    >
+                      {burnChipLabel(selectedTrack.id, subtitleDelivery, burnedInSubtitle)}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {onAppearance !== null ? (
+                  <Pressable
+                    onPress={onAppearance}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel="Appearance"
+                    className="h-9 flex-1 flex-row items-center justify-center gap-1 rounded-control border border-dark-hairline bg-dark-text/6 px-1.5 active:opacity-70"
+                  >
+                    <Icon icon={Type} tone="onMedia" size="caption" />
+                    <Text variant="label" tone="onMedia" numberOfLines={1} className="shrink">
+                      Style
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {onTiming !== null ? (
+                  <Pressable
+                    onPress={onTiming}
+                    hitSlop={4}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Subtitle timing ${formatSubtitleDelay(subtitleDelayMs)}`}
+                    className="h-9 flex-1 flex-row items-center justify-center gap-1 rounded-control border border-dark-hairline bg-dark-text/6 px-1.5 active:opacity-70"
+                  >
+                    <Icon icon={Clock} tone="onMedia" size="caption" />
+                    <Text variant="mono" tone="onMedia" numberOfLines={1} className="shrink">
+                      {formatSubtitleDelay(subtitleDelayMs).replace(" ", "")}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {search}
+              </View>
+              {airPlayHint === null ? null : (
+                <Text variant="secondary" tone="darkMuted">
+                  {airPlayHint}
+                </Text>
+              )}
+              {!canBurnIn && subtitleDelivery === "unavailable" ? (
+                <Text variant="secondary" tone="darkMuted">
+                  This subtitle track is unavailable on AirPlay.
+                </Text>
+              ) : null}
+              {subtitleBurnError === null ? null : (
+                <Text variant="secondary" tone="darkDanger" accessibilityLiveRegion="polite">
+                  {subtitleBurnError}
+                </Text>
+              )}
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <ScrollView className="flex-1" contentContainerClassName="gap-0.5 pb-2">
           {audio.map((track, index) => (
             <ChoiceRow
               key={track.index}
@@ -184,44 +410,7 @@ export function AudioSubtitlesPanel({
             />
           ))}
         </ScrollView>
-        <ScrollView className="flex-1" contentContainerClassName="gap-2">
-          <ColumnHeading>Subtitles</ColumnHeading>
-          <ChoiceRow label="Off" selected={subtitleId === null} onPress={() => onSubtitle(null)} />
-          {subtitles.map((track, index) => (
-            <ChoiceRow
-              key={track.id}
-              label={subtitleLabels[index] ?? ""}
-              selected={track.id === subtitleId}
-              onPress={() => onSubtitle(track.id)}
-            />
-          ))}
-          {search}
-          {onAppearance !== null ? (
-            <>
-              <DetailRow label="Appearance" detail={null} onPress={onAppearance} />
-              <SubtitleTiming delayMs={subtitleDelayMs} onDelay={onDelay} />
-            </>
-          ) : null}
-          {subtitleDelivery === "native" ? (
-            <>
-              <Text variant="secondary" tone="darkMuted">
-                If subtitles are missing on your TV, have the server draw them into the video.
-              </Text>
-              <Button label="Burn into video" variant="onDark" onPress={onBurn} />
-            </>
-          ) : null}
-          {subtitleDelivery === "unavailable" ? (
-            <Text variant="secondary" tone="darkMuted">
-              This subtitle track is unavailable on AirPlay.
-            </Text>
-          ) : null}
-          {subtitleDelivery === "burn" ? (
-            <Text variant="secondary" tone="darkMuted">
-              Appearance is fixed for subtitles drawn into the video.
-            </Text>
-          ) : null}
-        </ScrollView>
-      </View>
+      )}
     </SidePanel>
   );
 }

@@ -23,6 +23,7 @@ const recordingPlayer = (overrides: Partial<PlayerCommands> = {}) => {
     selectSubtitle: (id) => {
       chosen.push(`subtitles:${id}`);
     },
+    subtitleBurnIn: null,
     subtitleDelay: null,
     audio: [
       { id: "1", label: "English Stereo" },
@@ -234,5 +235,44 @@ describe("playbackCommands", () => {
 
     if (faster?.kind === "action") void faster.perform();
     expect(chosen).toEqual(["speed:1.5"]);
+  });
+
+  it("offers the burn-in toggle command only when available and invokes toggle", () => {
+    expect(
+      items(recordingPlayer().player).find((item) => item.id === "player:subtitles-burn-in"),
+    ).toBeUndefined();
+
+    let toggles = 0;
+
+    const toggle = () => {
+      toggles += 1;
+    };
+
+    const burnItem = items(
+      recordingPlayer({ subtitleBurnIn: { burned: false, toggle } }).player,
+    ).find((item) => item.id === "player:subtitles-burn-in");
+
+    expect(burnItem).toMatchObject({
+      kind: "action",
+      id: "player:subtitles-burn-in",
+      title: "Burn subtitles into video",
+      keywords: ["subtitles", "captions", "burn", "transcode", "unburn"],
+    });
+
+    if (burnItem?.kind === "action") void burnItem.perform();
+    expect(toggles).toBe(1);
+
+    const unburnItem = items(
+      recordingPlayer({ subtitleBurnIn: { burned: true, toggle } }).player,
+    ).find((item) => item.id === "player:subtitles-burn-in");
+
+    expect(unburnItem).toMatchObject({
+      kind: "action",
+      id: "player:subtitles-burn-in",
+      title: "Stop burning subtitles into video",
+    });
+
+    if (unburnItem?.kind === "action") void unburnItem.perform();
+    expect(toggles).toBe(2);
   });
 });

@@ -72,6 +72,7 @@ import type { MoreItem } from "./player-controls";
 import {
   AudioSubtitlesPanel,
   SubtitleAppearancePanel,
+  SubtitleTimingOverlay,
   ChaptersPanel,
   EpisodesPanel,
   ProblemPanel,
@@ -96,6 +97,7 @@ const UNLOCK_HINT_MS = 3_000;
 type Panel =
   | "audio"
   | "appearance"
+  | "timing"
   | "quality"
   | "speed"
   | "episodes"
@@ -128,6 +130,7 @@ const IDLE_SNAPSHOT: PlayerSnapshot = {
   subtitleId: null,
   subtitleDelivery: "off",
   subtitleDelayMs: 0,
+  subtitleBurnError: null,
   quality: "auto",
   rate: 1,
   recovering: false,
@@ -177,6 +180,7 @@ interface StartChoices {
   readonly tracks: {
     readonly audioStreamIndex: number | null;
     readonly subtitleId: string | null;
+    readonly burnSubtitle?: boolean;
   } | null;
 }
 
@@ -308,7 +312,11 @@ function PlayerSession({
           play,
           choices: {
             quality: ended.quality,
-            tracks: { audioStreamIndex: ended.audioStreamIndex, subtitleId: ended.subtitleId },
+            tracks: {
+              audioStreamIndex: ended.audioStreamIndex,
+              subtitleId: ended.subtitleId,
+              burnSubtitle: ended.subtitleDelivery === "burn",
+            },
           },
         });
       },
@@ -332,7 +340,11 @@ function PlayerSession({
           positionMs: created.port.positionMs(),
           play: created.port.wantsToPlay(),
           quality: current.quality,
-          tracks: { audioStreamIndex: current.audioStreamIndex, subtitleId: current.subtitleId },
+          tracks: {
+            audioStreamIndex: current.audioStreamIndex,
+            subtitleId: current.subtitleId,
+            burnSubtitle: current.subtitleDelivery === "burn",
+          },
           episodeId:
             current.playback.started.episode === null
               ? null
@@ -587,7 +599,12 @@ function PlayerSession({
         ? preferredTracks(startPreferences, [], playback.stream.subtitles).subtitleId
         : tracks.subtitleId;
 
-    if (subtitleId !== null) controller.selectSubtitle(subtitleId);
+    if (subtitleId !== null) {
+      controller.selectSubtitle(
+        subtitleId,
+        tracks?.burnSubtitle === true ? { burnIn: true } : undefined,
+      );
+    }
   }, [playing, controller, snapshot.playback, startPreferences, startTracks]);
 
   const itemId =
@@ -889,6 +906,29 @@ function PlayerSession({
       ? null
       : (subtitle.url ?? null);
 
+  const subtitleSearchFileId =
+    download === null && !offlineMode && started !== null && started.file.extraTitle === undefined
+      ? asMediaFileId(started.file.id)
+      : undefined;
+
+  const subtitleFileQuery = usePlatformQuery(
+    platform.movies.files.subtitles,
+    ...(subtitleSearchFileId === undefined
+      ? (["skip"] as const)
+      : ([{ fileId: subtitleSearchFileId }] as const)),
+  );
+
+  const canFindSubtitles =
+    subtitleSearchFileId !== undefined &&
+    subtitleFileQuery.status === "success" &&
+    subtitleFileQuery.data.canEdit;
+
+  useEffect(() => {
+    if (subtitleUrl === null && (panel === "timing" || panel === "appearance")) {
+      setPanel("audio");
+    }
+  }, [subtitleUrl, panel]);
+
   const name = started?.file.extraTitle ?? title?.name ?? currentDownload?.titleName ?? "";
 
   const detailLine = episode === null ? null : episodeLine(episode);
@@ -1009,7 +1049,11 @@ function PlayerSession({
           preview={panel === "appearance"}
           positionSeconds={media.positionSeconds}
           delayMs={snapshot.subtitleDelayMs}
-          raised={locked ? unlockHint : visible || loading || showUndo || offer !== undefined}
+          raised={
+            locked
+              ? unlockHint
+              : visible || loading || panel === "timing" || showUndo || offer !== undefined
+          }
         />
 
         <Pressable
@@ -1037,7 +1081,11 @@ function PlayerSession({
           </View>
         ) : null}
 
-        {transport !== null && (visible || loading) && !covered && panel !== "appearance" ? (
+        {transport !== null &&
+        (visible || loading) &&
+        !covered &&
+        panel !== "appearance" &&
+        panel !== "timing" ? (
           <Animated.View
             entering={FadeIn}
             exiting={FadeOut}
@@ -1212,9 +1260,12 @@ function PlayerSession({
           audio={started.file.probe.audio}
           audioStreamIndex={snapshot.audioStreamIndex}
           search={
-            download === null && !offlineMode && started.file.extraTitle === undefined ? (
+            canFindSubtitles ? (
               <SubtitleSearch
-                fileId={asMediaFileId(started.file.id)}
+                fileId={subtitleSearchFileId}
+                compact
+                compactFill={subtitle === undefined || !Playback.needsSubtitleBurnIn(subtitle)}
+                label={snapshot.subtitleId === null ? "Find subtitles" : "Find"}
                 onChange={(change) => {
                   controller?.updateSubtitle(change);
 
@@ -1226,17 +1277,32 @@ function PlayerSession({
           subtitles={snapshot.playback.stream.subtitles}
           subtitleId={snapshot.subtitleId}
           subtitleDelivery={snapshot.subtitleDelivery}
-          onBurn={() => controller?.burnAirPlaySubtitle()}
+          burnedInSubtitle={snapshot.playback.stream.burnedInSubtitle ?? null}
+          canBurnIn={download === null}
+          subtitleBurnError={snapshot.subtitleBurnError}
+          onBurnIn={(burn) => {
+            controller?.setSubtitleBurnIn(burn);
+          }}
           subtitleDelayMs={snapshot.subtitleDelayMs}
           onAudio={(index) => controller?.selectAudio(index)}
           onAppearance={subtitleUrl === null ? null : () => setPanel("appearance")}
+          onTiming={subtitleUrl === null ? null : () => setPanel("timing")}
           onSubtitle={(id) => controller?.selectSubtitle(id)}
-          onDelay={(ms) => controller?.setSubtitleDelay(ms)}
           onClose={() => setPanel(null)}
         />
       ) : null}
 
-      {panel === "appearance" ? <SubtitleAppearancePanel onClose={() => setPanel(null)} /> : null}
+      {panel === "appearance" && subtitleUrl !== null ? (
+        <SubtitleAppearancePanel onClose={() => setPanel(null)} />
+      ) : null}
+
+      {panel === "timing" && subtitleUrl !== null ? (
+        <SubtitleTimingOverlay
+          delayMs={snapshot.subtitleDelayMs}
+          onDelay={(ms) => controller?.setSubtitleDelay(ms)}
+          onDone={() => setPanel("audio")}
+        />
+      ) : null}
 
       {panel === "quality" ? (
         <QualityPanel

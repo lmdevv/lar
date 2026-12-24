@@ -166,6 +166,20 @@ export const playbackCommands = (player: PlayerCommands | null): CommandContribu
         player.selectSubtitle,
       ),
     },
+    ...(player.subtitleBurnIn === null
+      ? []
+      : [
+          {
+            kind: "action" as const,
+            id: "player:subtitles-burn-in",
+            title: player.subtitleBurnIn.burned
+              ? "Stop burning subtitles into video"
+              : "Burn subtitles into video",
+            keywords: ["subtitles", "captions", "burn", "transcode", "unburn"],
+            leading: { kind: "icon" as const, icon: CaptionsIcon },
+            perform: player.subtitleBurnIn.toggle,
+          },
+        ]),
     ...subtitleDelayItems(player.subtitleDelay),
     ...(player.audio.length === 0
       ? []

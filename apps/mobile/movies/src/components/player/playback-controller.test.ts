@@ -788,7 +788,7 @@ describe("PlayerController's AirPlay subtitles", () => {
         if (reason === "manual") {
           tv.fireSource(native);
           tv.confirmSubtitle();
-          controller.burnAirPlaySubtitle();
+          expect(controller.setSubtitleBurnIn(true)).toBe(true);
         }
 
         if (reason === "unconfirmed") {
@@ -925,6 +925,938 @@ describe("PlayerController's AirPlay subtitles", () => {
       videos.at(-1)?.fireStatus("readyToPlay");
       expect(videos.at(-1)?.playing).toBe(true);
       expect(service.negotiations).toHaveLength(2);
+    } finally {
+      controller.dispose();
+    }
+  });
+});
+
+describe("PlayerController's manual subtitle burn-in", () => {
+  const native = { language: "en", label: "English" };
+
+  const text = {
+    id: "e3",
+    source: "embedded",
+    codec: "subrip",
+    kind: "text",
+    language: "eng",
+    forced: false,
+    hearingImpaired: false,
+    default: false,
+  } as const;
+
+  const secondText = {
+    ...text,
+    id: "e5",
+    language: "fra",
+  } as const;
+
+  const styled = {
+    ...text,
+    id: "e4",
+    codec: "ass",
+  } as const;
+
+  const bitmap = {
+    ...text,
+    id: "e6",
+    codec: "hdmv_pgs_subtitle",
+    kind: "bitmap",
+  } as const;
+
+  const movie = (
+    base: string,
+    extraSubtitles: ReadonlyArray<
+      typeof text | typeof secondText | typeof styled | typeof bitmap
+    > = [],
+  ) => ({
+    ...copy(base, "movie"),
+    url: `${playlistOf(base, "movie")}?ticket=${coreStart.ticket}`,
+    subtitles: [
+      { ...text, url: `${base}/media/subtitles/${fileId}/e3.vtt` },
+      ...extraSubtitles.map((track) =>
+        track.kind === "text"
+          ? { ...track, url: `${base}/media/subtitles/${fileId}/${track.id}.vtt` }
+          : track,
+      ),
+    ],
+  });
+
+  const burned = (
+    base: string,
+    trackId: string = text.id,
+    startSeconds = 0,
+    extraSubtitles: ReadonlyArray<
+      typeof text | typeof secondText | typeof styled | typeof bitmap
+    > = [],
+  ) => ({
+    ...transcode(base, "burned", "h264", startSeconds),
+    subtitles: movie(base, extraSubtitles).subtitles,
+    burnedInSubtitle: trackId,
+  });
+
+  it("burns in locally at the current position, hides and locks timing, then unburns and restores timing", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base, text.id, 42) },
+      { stream: { ...movie(base), startSeconds: 95 } },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      controller.setSubtitleDelay(-500);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleDelayMs: -500,
+      });
+
+      const initial = videos[0];
+
+      assert.isDefined(initial);
+      initial.fireStatus("readyToPlay");
+      initial.bufferedPosition = 120;
+      controller.seek(42_000);
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      expect(controller.setSubtitleBurnIn(true)).toBe(false);
+      await eventually(() => videos.length === 2);
+
+      expect(service.negotiations[1]).toMatchObject({
+        burnInSubtitle: text.id,
+        startSeconds: 42,
+      });
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "burn",
+        subtitleDelayMs: 0,
+        subtitleBurnError: null,
+      });
+
+      controller.setSubtitleDelay(1_000);
+      expect(controller.getSnapshot().subtitleDelayMs).toBe(0);
+
+      const burnedVideo = videos[1];
+
+      assert.isDefined(burnedVideo);
+      burnedVideo.fireStatus("readyToPlay");
+      burnedVideo.bufferedPosition = 120;
+      controller.seek(95_000);
+
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      expect(controller.setSubtitleBurnIn(false)).toBe(false);
+      await eventually(() => videos.length === 3);
+
+      expect(service.negotiations[2]?.burnInSubtitle).toBeUndefined();
+      expect(service.negotiations[2]?.startSeconds).toBe(95);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleDelayMs: -500,
+        subtitleBurnError: null,
+      });
+
+      controller.setSubtitleDelay(300);
+      expect(controller.getSnapshot().subtitleDelayMs).toBe(300);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("burns in on AirPlay and unburns back to AirPlay native subtitles", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base) },
+      { stream: movie(base) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      const tv = videos[1];
+
+      assert.isDefined(tv);
+      tv.fireAirPlay(true);
+      tv.fireSource(native);
+      tv.confirmSubtitle();
+      expect(controller.getSnapshot().subtitleDelivery).toBe("native");
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 3);
+      const burnedTv = videos[2];
+
+      assert.isDefined(burnedTv);
+      burnedTv.fireAirPlay(true);
+      expect(service.negotiations[1]?.burnInSubtitle).toBe(text.id);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      await eventually(() => videos.length === 4);
+      const nativeAgain = videos[3];
+
+      assert.isDefined(nativeAgain);
+      expect(service.negotiations[2]?.burnInSubtitle).toBeUndefined();
+      expect(service.negotiations[2]?.capabilities.containers).toEqual([]);
+      expect(new URL(nativeAgain.uri).searchParams.get("subtitle")).toBe(text.id);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("native");
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("retries burn-in manually from unavailable on AirPlay once capacity is available", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { stream: burned(base) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      const tv = videos[1];
+
+      assert.isDefined(tv);
+      tv.fireAirPlay(true);
+      tv.fireSource();
+      await eventually(() => controller.getSnapshot().subtitleDelivery === "unavailable");
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(
+        () => controller.getSnapshot().playback?.stream.burnedInSubtitle === text.id,
+      );
+      expect(service.negotiations[2]?.burnInSubtitle).toBe(text.id);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "burn",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("keeps local burn-in when AirPlay connects and unburns to overlay when AirPlay disconnects", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base) },
+      { stream: movie(base) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 2);
+
+      videos[1]?.fireAirPlay(true);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+      expect(service.negotiations).toHaveLength(2);
+      expect(videos).toHaveLength(2);
+
+      videos[1]?.fireAirPlay(false);
+      await eventually(() => videos.length === 3);
+      expect(service.negotiations.map((body) => body.burnInSubtitle)).toEqual([
+        undefined,
+        text.id,
+        undefined,
+      ]);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("overlay");
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it.each([
+    ["bitmap", bitmap],
+    ["styled", styled],
+  ] as const)("refuses to toggle burn-in for mandatory %s tracks", async (_kind, track) => {
+    const service = await mediaService((base) => [
+      { stream: movie(base, [track]) },
+      { stream: burned(base, track.id, 0, [track]) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(track.id);
+      await eventually(() => videos.length === 2);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+
+      expect(controller.setSubtitleBurnIn(false)).toBe(false);
+      expect(controller.setSubtitleBurnIn(true)).toBe(false);
+      expect(service.negotiations).toHaveLength(2);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: track.id,
+        subtitleDelivery: "burn",
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("refuses burn-in for a kept offline download and keeps overlay delivery", () => {
+    const videos: Array<TestVideo> = [];
+
+    const controller = new PlayerController({
+      createVideo: (source) => {
+        const video = new TestVideo(source);
+
+        videos.push(video);
+
+        return video;
+      },
+      services: {
+        report: () => Promise.resolve({ applied: true, watched: false }),
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      onNewSession: () => undefined,
+      session: () => false,
+      quality: "auto",
+      intentAt: null,
+      play: true,
+      background: false,
+      hdrScreen: false,
+    });
+
+    const play = Result.getOrThrow(startedPlay(coreStart, "https://offline.local"));
+
+    try {
+      controller.start(
+        PlaySource.Kept({
+          playback: {
+            started: play.started,
+            stream: {
+              ...movie("https://offline.local"),
+              mode: "direct",
+              streamId: undefined,
+              generation: undefined,
+              url: "file:///kept/movie.mp4",
+            },
+          },
+        }),
+      );
+
+      controller.selectSubtitle(text.id);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("overlay");
+      expect(controller.setSubtitleBurnIn(true)).toBe(false);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("overlay");
+      expect(videos).toHaveLength(1);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("keeps burn-in when re-selecting the active track and unburns when switching tracks or turning off", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base, [secondText]) },
+      { stream: burned(base, text.id, 0, [secondText]) },
+      { stream: movie(base, [secondText]) },
+      { stream: burned(base, secondText.id, 0, [secondText]) },
+      { stream: movie(base, [secondText]) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 2);
+
+      // Re-selecting the active track keeps burn-in without renegotiating.
+      controller.selectSubtitle(text.id);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "burn",
+      });
+      expect(service.negotiations).toHaveLength(2);
+
+      // Switching to another plain text track unburns to overlay.
+      controller.selectSubtitle(secondText.id);
+      await eventually(() => videos.length === 3);
+      expect(service.negotiations[2]?.burnInSubtitle).toBeUndefined();
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: secondText.id,
+        subtitleDelivery: "overlay",
+      });
+
+      // Burning in again and then turning subtitles off unburns to off.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 4);
+      controller.selectSubtitle(null);
+      await eventually(() => videos.length === 5);
+      expect(service.negotiations[4]?.burnInSubtitle).toBeUndefined();
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: null,
+        subtitleDelivery: "off",
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("reverts local manual burn-in on capacity refusal, exposes an error, and clears it on the next subtitle action", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base, [secondText]) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => controller.getSnapshot().subtitleBurnError !== null);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleBurnError: "Couldn’t burn subtitles into the video",
+      });
+      expect(videos).toHaveLength(1);
+
+      controller.selectSubtitle(secondText.id);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: secondText.id,
+        subtitleDelivery: "overlay",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("clears subtitleBurnError when re-selecting the active track", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => controller.getSnapshot().subtitleBurnError !== null);
+
+      controller.selectSubtitle(text.id);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("reconciles overlapping burn-in and audio refusals against the loaded stream", async () => {
+    const service = await mediaService((base) => [
+      { stream: { ...movie(base), audio: { streamIndex: 1, codec: "aac", channels: 2 } } },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 250 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      controller.selectAudio(2);
+
+      await eventually(() => service.negotiations.length === 3);
+      await eventually(() => controller.getSnapshot().audioStreamIndex === 1);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        audioStreamIndex: 1,
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("keeps overlay delivery without an inverted error when rapid local burn on then off is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base), delayMs: 250 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+
+      await eventually(() => service.negotiations.length === 3);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("does not trigger AirPlay fallback burn when rapid AirPlay burn on then off is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base), delayMs: 250 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      const tv = videos[1];
+
+      assert.isDefined(tv);
+      tv.fireAirPlay(true);
+      tv.fireSource(native);
+      tv.confirmSubtitle();
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+
+      await eventually(() => service.negotiations.length === 3);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      expect(service.negotiations).toHaveLength(3);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "native",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("falls back to client delivery instead of turning subtitles off when restoring burn-in hits capacity", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id, { burnIn: true });
+      await eventually(() => controller.getSnapshot().subtitleDelivery === "overlay");
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("re-evaluates AirPlay route and loads native TV subtitles when AirPlay connects during a refused manual burn", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+
+      // AirPlay connects while the manual burn-in request is still in flight.
+      videos[0]?.fireAirPlay(true);
+
+      await eventually(() => videos.length === 2);
+
+      expect(videos[1]?.uri).toContain("subtitle=e3");
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "native",
+        subtitleBurnError: "Couldn’t burn subtitles into the video",
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("preserves saved subtitle delay across a refused track switch from a burned-in subtitle", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base, [secondText]) },
+      { stream: burned(base, text.id, 0, [secondText]) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { stream: movie(base, [secondText]) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      controller.setSubtitleDelay(1_200);
+      expect(controller.getSnapshot().subtitleDelayMs).toBe(1_200);
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 2);
+      expect(controller.getSnapshot().subtitleDelayMs).toBe(0);
+
+      // Switching to another text track fails; rollback keeps text.id and restores its saved delay.
+      controller.selectSubtitle(secondText.id);
+      await eventually(() => service.negotiations.length === 3);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "burn",
+      });
+
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      await eventually(() => videos.length === 3);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleDelayMs: 1_200,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("reverts AirPlay manual burn-in to native with an error when capacity is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      const tv = videos[1];
+
+      assert.isDefined(tv);
+      tv.fireAirPlay(true);
+      tv.fireSource(native);
+      tv.confirmSubtitle();
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => controller.getSnapshot().subtitleBurnError !== null);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "native",
+        subtitleBurnError: "Couldn’t burn subtitles into the video",
+      });
+      expect(service.negotiations).toHaveLength(2);
+      expect(videos).toHaveLength(2);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("reverts AirPlay manual unburn to burn with an error and issues no extra negotiation", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      videos[0]?.fireAirPlay(true);
+      const tv = videos[1];
+
+      assert.isDefined(tv);
+      tv.fireAirPlay(true);
+      tv.fireSource(native);
+      tv.confirmSubtitle();
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 3);
+      videos[2]?.fireAirPlay(true);
+
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      await eventually(() => controller.getSnapshot().subtitleBurnError !== null);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "burn",
+        subtitleBurnError: "Couldn’t switch back to AirPlay subtitles",
+      });
+      expect(service.negotiations).toHaveLength(3);
+      expect(videos).toHaveLength(3);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("restores manual burn-in through selectSubtitle with burnIn enabled", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id, { burnIn: true });
+      await eventually(() => videos.length === 2);
+      expect(service.negotiations[1]?.burnInSubtitle).toBe(text.id);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "burn",
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("drops manual burn-in back to overlay when an unrevertable recovery hits capacity", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { stream: movie(base) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 2);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+
+      // Retry is unrevertable: capacity refusal drops manual burn-in to overlay instead of turning subtitles off.
+      controller.retry();
+      await eventually(() => videos.length === 3);
+      expect(service.negotiations[2]?.burnInSubtitle).toBe(text.id);
+      expect(service.negotiations[3]?.burnInSubtitle).toBeUndefined();
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("keeps explicit Off selection when an earlier unburn negotiation is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base), delayMs: 250 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 120 },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      controller.selectSubtitle(null);
+      await eventually(() => service.negotiations.length === 3);
+      await new Promise((resolve) => setTimeout(resolve, 180));
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: null,
+        subtitleDelivery: "off",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("reloads the rolled-back AirPlay native rendition when overlapping burn, subtitle, and audio requests are refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base, [secondText]) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      videos[0]?.fireAirPlay(true);
+      controller.selectSubtitle(text.id);
+      await eventually(() => videos.length === 2);
+      expect(videos[1]?.uri).toContain(`subtitle=${text.id}`);
+
+      // Start burn-in, switch to secondText while burn is in flight, then supersede with a refused audio switch.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      controller.selectSubtitle(secondText.id);
+      controller.selectAudio(2);
+      await eventually(() => service.negotiations.length === 4);
+      await eventually(() => videos.length === 3);
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: secondText.id,
+        subtitleDelivery: "native",
+      });
+      expect(videos[2]?.uri).toContain(`subtitle=${secondText.id}`);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("preserves saved subtitle delay across an automatic AirPlay fallback when switching tracks from a burned subtitle is refused", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base, [secondText]) },
+      { stream: burned(base, text.id, 0, [secondText]) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { stream: movie(base, [secondText]) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      controller.setSubtitleDelay(1_200);
+      expect(controller.getSnapshot().subtitleDelayMs).toBe(1_200);
+
+      // Burn text locally, then connect AirPlay.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 2);
+      videos[1]?.fireAirPlay(true);
+
+      // Switch to secondText on AirPlay: native is refused -> automatic burn fallback -> also refused -> restores text + 1200ms delay.
+      controller.selectSubtitle(secondText.id);
+      await eventually(() => service.negotiations.length === 4);
+      await eventually(() => controller.getSnapshot().subtitleId === text.id);
+      expect(controller.getSnapshot().subtitleDelivery).toBe("burn");
+
+      // Disconnect AirPlay and unburn: returns to local overlay with the preserved 1200 ms delay.
+      videos[1]?.fireAirPlay(false);
+      await eventually(() => videos.length === 3);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+        subtitleDelayMs: 1_200,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("does not emit an unburn error when rapid burn off then on is refused while the burned stream is still loaded", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { stream: burned(base) },
+      { stream: movie(base), delayMs: 200 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      controller.selectSubtitle(text.id);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => videos.length === 2);
+
+      expect(controller.setSubtitleBurnIn(false)).toBe(true);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await eventually(() => service.negotiations.length === 4);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "burn",
+        subtitleBurnError: null,
+      });
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("strips native AirPlay subtitles from AVPlayer when rollback lands on Off or local overlay", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      videos[0]?.fireAirPlay(true);
+      controller.selectSubtitle(text.id);
+      await eventually(() => videos.length === 2);
+      expect(videos[1]?.uri).toContain(`subtitle=${text.id}`);
+
+      // Trigger burn-in then select Off while pending; both refused -> AVPlayer reloads without subtitle=.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      controller.selectSubtitle(null);
+      await eventually(() => service.negotiations.length === 3);
+      await eventually(() => videos.length === 3);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: null,
+        subtitleDelivery: "off",
+      });
+      expect(videos[2]?.uri).not.toContain("subtitle=");
+
+      // Re-enable AirPlay native subtitles, trigger burn-in, then disconnect AirPlay before refusal.
+      controller.selectSubtitle(text.id);
+      await eventually(() => videos.length === 4);
+      expect(videos[3]?.uri).toContain(`subtitle=${text.id}`);
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      videos[3]?.fireAirPlay(false);
+      await eventually(() => service.negotiations.length === 5);
+      await eventually(() => videos.length === 5);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+      });
+      expect(videos[4]?.uri).not.toContain("subtitle=");
     } finally {
       controller.dispose();
     }
