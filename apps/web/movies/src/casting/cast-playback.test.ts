@@ -833,4 +833,109 @@ describe("CastPlayback manual subtitle burn-in", () => {
     sessionEnd.abort();
     controller.dispose();
   });
+
+  it("retains pending retry burn error across a mid-retry quality change and clears receiver tracks on Off refusal", async () => {
+    const service = await castMediaService((base) => [
+      streamFor(base, "local"),
+      streamFor(base, "cast-vtt"),
+      { unavailable: new FileResolverUnavailable({ cause: "try again" }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const element = new TestElement();
+    const streams = recordingAttacher();
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(coreStart),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: () => Promise.resolve(),
+      },
+      element,
+      capabilities,
+      streams,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+      },
+    );
+
+    await controller.start();
+    await settles(() => streams.urls.length === 1);
+    controller.selectSubtitle("e5");
+
+    const { sdk, session } = fakeCastEnvironment();
+    const trackEdits: Array<ReadonlyArray<number>> = [];
+
+    session.getMediaSession = () => ({
+      idleReason: null,
+      editTracksInfo: (request, onSuccess) => {
+        trackEdits.push([...request.activeTrackIds]);
+        onSuccess();
+      },
+    });
+
+    const lost: Array<string> = [];
+    const sessionEnd = new AbortController();
+
+    const started = await CastPlayback.start(
+      sdk,
+      session,
+      controller,
+      { title: "Harbour Lights", episode: null, imageUrl: null },
+      (message) => {
+        lost.push(message);
+      },
+      () => undefined,
+      sessionEnd.signal,
+    );
+
+    if (Result.isFailure(started)) {
+      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
+    }
+
+    const cast = started.success;
+
+    // Burn ON hits transient error and schedules retry; changing quality during retry keeps the burn error when refused.
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => service.negotiations.length === 3);
+
+    controller.selectQuality("720p");
+    await settles(() => controller.getSnapshot().subtitleBurnError !== null);
+
+    expect(lost).toStrictEqual([]);
+    expect(controller.getSnapshot()).toMatchObject({
+      quality: "1080p",
+      subtitleId: "e5",
+      subtitleBurnIn: false,
+      subtitleBurnError: "Couldn’t burn subtitles into the video",
+    });
+
+    // Burn ON then select Off while pending; both refused -> receiver clears active track [1] to [].
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => service.negotiations.length === 5);
+    controller.selectSubtitle(null);
+    await settles(() => trackEdits.length > 0);
+
+    expect(lost).toStrictEqual([]);
+    expect(controller.getSnapshot()).toMatchObject({
+      subtitleId: null,
+      subtitleBurnIn: false,
+      subtitleBurnError: null,
+    });
+    expect(trackEdits.at(-1)).toStrictEqual([]);
+
+    cast.stop(false);
+    sessionEnd.abort();
+    controller.dispose();
+  });
 });

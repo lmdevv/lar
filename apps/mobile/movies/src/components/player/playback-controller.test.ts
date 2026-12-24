@@ -1813,6 +1813,54 @@ describe("PlayerController's manual subtitle burn-in", () => {
       controller.dispose();
     }
   });
+
+  it("strips native AirPlay subtitles from AVPlayer when rollback lands on Off or local overlay", async () => {
+    const service = await mediaService((base) => [
+      { stream: movie(base) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      videos[0]?.fireAirPlay(true);
+      controller.selectSubtitle(text.id);
+      await eventually(() => videos.length === 2);
+      expect(videos[1]?.uri).toContain(`subtitle=${text.id}`);
+
+      // Trigger burn-in then select Off while pending; both refused -> AVPlayer reloads without subtitle=.
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      controller.selectSubtitle(null);
+      await eventually(() => service.negotiations.length === 3);
+      await eventually(() => videos.length === 3);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: null,
+        subtitleDelivery: "off",
+      });
+      expect(videos[2]?.uri).not.toContain("subtitle=");
+
+      // Re-enable AirPlay native subtitles, trigger burn-in, then disconnect AirPlay before refusal.
+      controller.selectSubtitle(text.id);
+      await eventually(() => videos.length === 4);
+      expect(videos[3]?.uri).toContain(`subtitle=${text.id}`);
+
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      videos[3]?.fireAirPlay(false);
+      await eventually(() => service.negotiations.length === 5);
+      await eventually(() => videos.length === 5);
+      expect(controller.getSnapshot()).toMatchObject({
+        subtitleId: text.id,
+        subtitleDelivery: "overlay",
+      });
+      expect(videos[4]?.uri).not.toContain("subtitle=");
+    } finally {
+      controller.dispose();
+    }
+  });
 });
 
 describe("PlayerController's screen", () => {

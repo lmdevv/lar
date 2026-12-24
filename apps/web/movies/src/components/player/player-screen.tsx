@@ -1346,6 +1346,13 @@ export function PlayerScreen({
     session !== null && (session.clock.status !== "playing" || together.hostAway);
 
   const desktop = layout === "desktop" && tv === null;
+  const [lastDesktop, setLastDesktop] = useState(desktop);
+
+  if (desktop !== lastDesktop) {
+    setLastDesktop(desktop);
+    closeTrackDetails();
+  }
+
   const streamInfoAvailable = desktop && playing !== null && started !== null;
   const infoShown = info && streamInfoAvailable;
   const showSleepTimer = isPlaying && !inSession;
@@ -1861,9 +1868,7 @@ export function PlayerScreen({
           </div>
         )}
         {subtitleBurnError === null ? null : (
-          <p role="alert" className="font-sans text-caption/caption text-danger">
-            {subtitleBurnError}
-          </p>
+          <p className="font-sans text-caption/caption text-danger">{subtitleBurnError}</p>
         )}
       </div>
     );
@@ -1973,9 +1978,7 @@ export function PlayerScreen({
               ) : null}
             </div>
             {subtitleBurnError === null ? null : (
-              <p role="alert" className="font-sans text-caption/caption text-danger">
-                {subtitleBurnError}
-              </p>
+              <p className="font-sans text-caption/caption text-danger">{subtitleBurnError}</p>
             )}
           </div>
         )
@@ -2113,6 +2116,11 @@ export function PlayerScreen({
     stalled && !inSession && together.stopped === null && !showNext && !showClose;
 
   const portraitSession = layout === "phone-portrait" && session !== null;
+
+  if (portraitSession && (subtitleSearch.open || appearance.open || timingPreview.open)) {
+    closeTrackDetails();
+  }
+
   const sidePanel = layout === "desktop" && session !== null && panel;
 
   const locked =
@@ -2463,8 +2471,10 @@ export function PlayerScreen({
           phoneControls
         )}
         {center}
-        <SubtitleDelayNotice text={subtitleDelay.notice} />
-        <SubtitleBurnErrorNotice text={burnErrorNotice} />
+        <div className="on-media pointer-events-none absolute top-8 left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2">
+          <SubtitleDelayNotice text={subtitleDelay.notice} />
+          <SubtitleBurnErrorNotice text={burnErrorNotice} />
+        </div>
         {fileId === undefined ||
         duration <= 0 ||
         segments.length === 0 ||

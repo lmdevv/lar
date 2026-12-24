@@ -1102,7 +1102,8 @@ export class PlaybackController {
       this.#subtitleBurnError =
         revert?.burnError !== null &&
         revert?.burnError !== undefined &&
-        burned !== revert.nextBurnIn
+        burned !== revert.nextBurnIn &&
+        (requested === undefined || requested.burnIn === revert.nextBurnIn)
           ? revert.burnError
           : null;
       this.#burnIn = burned;
@@ -1762,7 +1763,7 @@ export class PlaybackController {
       },
       previous,
       target,
-      { delayBefore },
+      { delayBefore, nextBurnIn: burnIn },
     );
   }
 

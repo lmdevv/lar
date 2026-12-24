@@ -1049,7 +1049,11 @@ function PlayerSession({
           preview={panel === "appearance"}
           positionSeconds={media.positionSeconds}
           delayMs={snapshot.subtitleDelayMs}
-          raised={locked ? unlockHint : visible || loading || showUndo || offer !== undefined}
+          raised={
+            locked
+              ? unlockHint
+              : visible || loading || panel === "timing" || showUndo || offer !== undefined
+          }
         />
 
         <Pressable

@@ -165,11 +165,13 @@ const mergeHandedOffRevert = (
 
   if (previous === null) return next;
 
+  const sameBurnTarget = next.nextBurnIn === previous.nextBurnIn;
+
   return {
     subtitleBefore: previous.subtitleBefore,
     delayBefore: previous.delayBefore ?? next.delayBefore,
-    burnError: next.burnError ?? previous.burnError,
-    nextBurnIn: next.burnError !== null ? next.nextBurnIn : previous.nextBurnIn,
+    burnError: next.burnError ?? (sameBurnTarget ? previous.burnError : null),
+    nextBurnIn: next.nextBurnIn,
   };
 };
 
@@ -252,11 +254,13 @@ export class CastPlayback {
   #generationStartMs: number;
   #plan: CastLoadPlan;
   #subtitleId: string | null;
+  #loadedSubtitleId: string | null;
   #audioStreamIndex: number | null;
   /** The page's quality and burned-in subtitle the receiver's stream was asked with. */
   #choices: string;
   #loadedQuality: QualityChoice;
   #queuedRevert: HandedOffRevert | null = null;
+  #retryRevert: HandedOffRevert | null = null;
   #reverting = false;
   /**
    * The stream changes asked for (reloads, and seeks the media server moves), run one at a time:
@@ -310,6 +314,7 @@ export class CastPlayback {
     this.#onTaken = onTaken;
 
     this.#subtitleId = playing.subtitleId;
+    this.#loadedSubtitleId = playing.subtitleId;
     this.#audioStreamIndex = playing.audioStreamIndex;
     this.#choices = playing.choices;
     this.#loadedQuality = playing.quality;
@@ -498,6 +503,7 @@ export class CastPlayback {
   };
 
   #showSubtitle(subtitleId: string | null): void {
+    this.#loadedSubtitleId = subtitleId;
     const media = this.#session.getMediaSession();
     const ids = castTrackIds(this.#plan.tracks, subtitleId);
 
@@ -532,11 +538,24 @@ export class CastPlayback {
    */
   #reload(revertOnRefusal = false, retryRevert: HandedOffRevert | null = null): Promise<void> {
     clearTimeout(this.#retryTimer);
+
+    if (this.#retryRevert !== null && retryRevert === null) {
+      this.#queuedRevert = mergeHandedOffRevert(this.#retryRevert, this.#queuedRevert);
+    }
+
+    this.#retryRevert = null;
+
     const ticket = ++this.#reloadTicket;
 
     return this.#serially(async () => {
       if (!this.#stopped && ticket === this.#reloadTicket) {
-        await this.#renegotiate(this.player.positionMs(), false, revertOnRefusal, retryRevert);
+        await this.#renegotiate(
+          this.player.positionMs(),
+          false,
+          revertOnRefusal,
+          retryRevert,
+          ticket,
+        );
       }
     });
   }
@@ -554,6 +573,7 @@ export class CastPlayback {
     newStart = false,
     revertOnRefusal = false,
     retryRevert: HandedOffRevert | null = null,
+    ticket?: number,
   ): Promise<void> {
     const started = newStart
       ? await this.#controller.startHandedOff()
@@ -567,8 +587,9 @@ export class CastPlayback {
       return;
     }
 
-    const revert = mergeHandedOffRevert(retryRevert, this.#queuedRevert);
-    this.#queuedRevert = null;
+    const revert = revertOnRefusal ? mergeHandedOffRevert(retryRevert, this.#queuedRevert) : null;
+
+    if (revertOnRefusal) this.#queuedRevert = null;
 
     const requestedSnapshot = this.#controller.getSnapshot();
     const requestedQuality = requestedSnapshot.quality;
@@ -595,7 +616,7 @@ export class CastPlayback {
 
     if (renewed !== null && Result.isFailure(renewed) && !newStart) {
       if (needsNewStart(renewed.failure)) {
-        return this.#renegotiate(positionMs, true, revertOnRefusal, revert);
+        return this.#renegotiate(positionMs, true, revertOnRefusal, revert, ticket);
       }
     }
 
@@ -623,7 +644,7 @@ export class CastPlayback {
       }
 
       const reverted = this.#controller.getSnapshot();
-      const subtitleChanged = reverted.subtitleId !== this.#subtitleId;
+      const subtitleChanged = reverted.subtitleId !== this.#loadedSubtitleId;
 
       this.#audioStreamIndex = reverted.audioStreamIndex;
       this.#choices = choicesKey(this.#controller);
@@ -641,9 +662,22 @@ export class CastPlayback {
         return;
       }
 
+      if (ticket !== undefined && ticket !== this.#reloadTicket) {
+        this.#queuedRevert = mergeHandedOffRevert(revert, this.#queuedRevert);
+
+        return;
+      }
+
       clearTimeout(this.#retryTimer);
+      this.#retryRevert = revert;
       this.#retryTimer = setTimeout(() => {
-        if (!this.#stopped) void this.#reload(revertOnRefusal, revert);
+        const pending = this.#retryRevert;
+
+        this.#retryRevert = null;
+
+        if (!this.#stopped && (ticket === undefined || ticket === this.#reloadTicket)) {
+          void this.#reload(revertOnRefusal, pending);
+        }
       }, RETRY_MS);
 
       return;
@@ -662,11 +696,12 @@ export class CastPlayback {
   async #loadAt(positionMs: number): Promise<void> {
     const load = ++this.#load;
     const { stream } = this.#receiver.playback;
+    const subtitleId = this.#subtitleId;
 
     this.#plan = castLoadPlan(
       stream,
       this.#item,
-      this.#subtitleId,
+      subtitleId,
       positionMs / 1000,
       this.#receiver.credential,
     );
@@ -681,8 +716,12 @@ export class CastPlayback {
     if (load !== this.#load) return;
     this.#loading = false;
 
-    if (failure === undefined) this.#report(load, stream);
-    else if (!this.#stopped) this.#onLost(LOST.refused);
+    if (failure === undefined) {
+      this.#loadedSubtitleId = subtitleId;
+      this.#report(load, stream);
+    } else if (!this.#stopped) {
+      this.#onLost(LOST.refused);
+    }
   }
 
   /**

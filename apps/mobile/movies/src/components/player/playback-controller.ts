@@ -1151,6 +1151,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         subtitleBurnError: burnError,
       });
 
+      if (this.#loadedNative !== null) {
+        this.#load(current, this.#positionNow(), { keepBurnError: burnError !== null });
+      }
+
       return;
     }
 
@@ -1205,6 +1209,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       subtitleDelivery: delivery,
       subtitleBurnError: burnError,
     });
+
+    if (this.#loadedNative !== null) {
+      this.#load(current, this.#positionNow(), { keepBurnError: burnError !== null });
+    }
   }
 
   /** Switches to another audio track by renegotiating with it. */
@@ -1403,6 +1411,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
               quality: this.#loadedQuality,
               subtitleBurnError: null,
             });
+
+            if (this.#loadedNative !== null && this.#snapshot.subtitleDelivery !== "native") {
+              this.#load(current, this.#positionNow());
+            }
 
             return;
           }
