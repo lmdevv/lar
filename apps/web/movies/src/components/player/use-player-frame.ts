@@ -94,6 +94,32 @@ export const useFullscreen = (
   return { toggle, takeEscape };
 };
 
+/** Whether iOS Safari is currently playing `video` in its own native fullscreen player. */
+export const useNativeVideoFullscreen = (video: HTMLVideoElement | null): boolean => {
+  const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    if (video === null) {
+      setActive(false);
+
+      return undefined;
+    }
+
+    const sync = (): void => setActive(video.webkitDisplayingFullscreen === true);
+
+    sync();
+    video.addEventListener("webkitbeginfullscreen", sync);
+    video.addEventListener("webkitendfullscreen", sync);
+
+    return () => {
+      video.removeEventListener("webkitbeginfullscreen", sync);
+      video.removeEventListener("webkitendfullscreen", sync);
+    };
+  }, [video]);
+
+  return active;
+};
+
 const PHONE_QUERY = "(pointer: coarse) and ((width < 48rem) or (height < 30rem))";
 
 const GUEST_QUERY = "(any-pointer: coarse), (width < 48rem), (height < 30rem)";

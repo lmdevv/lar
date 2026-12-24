@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { devices, expect, test } from "@playwright/test";
+import { chromium, devices, expect, test } from "@playwright/test";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
@@ -177,73 +177,64 @@ function titleId(name: string): TitleId {
   return id;
 }
 
-const showing = (target: Page) =>
-  target.getByTestId("player-video").evaluate((element) => {
+const showing = async (target: Page) => {
+  const trackState = await target.getByTestId("player-video").evaluate((element) => {
     if (!(element instanceof HTMLVideoElement)) return null;
 
-    const track = Array.from(element.textTracks).find((each) => each.mode === "showing");
+    const track = Array.from(element.textTracks).find((each) => each.mode !== "disabled");
 
     if (track === undefined) return null;
 
     return {
       label: track.label,
       starts: Array.from(track.cues ?? [], (cue) => Math.round(cue.startTime * 1000)),
-      active: Array.from(track.activeCues ?? [], (cue) => (cue instanceof VTTCue ? cue.text : "")),
     };
   });
 
+  if (trackState === null) return null;
+
+  const active = await target.getByTestId("subtitle-cue").allTextContents();
+
+  return { ...trackState, active };
+};
+
 const englishStarts = (delayMs: number) => ENGLISH.map((cue) => cue.start * 1000 + delayMs);
-
-/** The lines the shown track's cues sit on: `auto` at the bottom, negative while raised. */
-const cueLines = (target: Page) =>
-  target.getByTestId("player-video").evaluate((element) => {
-    if (!(element instanceof HTMLVideoElement)) return null;
-
-    const track = Array.from(element.textTracks).find((each) => each.mode === "showing");
-
-    return Array.from(track?.cues ?? [], (cue) => (cue instanceof VTTCue ? cue.line : null));
-  });
 
 interface Span {
   readonly top: number;
   readonly bottom: number;
 }
 
-/** Where Chromium draws the showing cues, read from the video's shadow tree, top first. */
+/** Where the player's subtitle overlay draws the active cues, top first. */
 const cueBoxes = async (target: Page): Promise<ReadonlyArray<Span>> => {
-  const cdp = await target.context().newCDPSession(target);
-  const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
-  const displays: Array<number> = [];
+  const cues = target.getByTestId("subtitle-cue");
+  const count = await cues.count();
 
-  const collect = (node: typeof root): void => {
-    const attributes = node.attributes ?? [];
-
-    for (let index = 0; index < attributes.length; index += 2) {
-      if (
-        attributes[index] === "pseudo" &&
-        attributes[index + 1] === "-webkit-media-text-track-display"
-      )
-        displays.push(node.backendNodeId);
-    }
-
-    for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) collect(child);
-  };
-
-  collect(root);
-
-  const spans = await Promise.all(
-    displays.map(async (backendNodeId) => {
-      const { model } = await cdp.send("DOM.getBoxModel", { backendNodeId });
-      const ys = model.border.filter((_, index) => index % 2 === 1);
-
-      return { top: Math.min(...ys), bottom: Math.max(...ys) };
-    }),
+  const boxes = await Promise.all(
+    Array.from({ length: count }, (_, index) => cues.nth(index).boundingBox()),
   );
 
-  await cdp.detach();
-
-  return spans.toSorted((above, below) => above.top - below.top);
+  return boxes
+    .flatMap((box): ReadonlyArray<Span> =>
+      box === null ? [] : [{ top: box.y, bottom: box.y + box.height }],
+    )
+    .toSorted((above, below) => above.top - below.top);
 };
+
+const cueAppearance = (target: Page) =>
+  target
+    .getByTestId("subtitle-cue")
+    .first()
+    .evaluate((element) => {
+      const computed = getComputedStyle(element);
+
+      return {
+        color: computed.color,
+        backgroundColor: computed.backgroundColor,
+        textShadow: computed.textShadow,
+        fontSize: computed.fontSize,
+      };
+    });
 
 const seekElement = async (target: Page, seconds: number): Promise<void> => {
   await target.getByTestId("player-video").evaluate(async (element, to) => {
@@ -572,7 +563,7 @@ test("subtitles rise above the controls, and a line keeps its place until it end
   expect(await cueBoxes(page)).toEqual(raised);
 
   await expectPlayingPast(page, LONG_LINE.end + 0.2);
-  await expect.poll(() => cueLines(page)).toEqual(ENGLISH.map(() => "auto"));
+  await expect(page.getByTestId("subtitle-cue")).toHaveCount(0);
 
   await seekElement(page, ENGLISH[0].start + 0.5);
   await expect.poll(() => showing(page)).toMatchObject({ active: [ENGLISH[0].text] });
@@ -580,7 +571,8 @@ test("subtitles rise above the controls, and a line keeps its place until it end
   const lowered = await cueBoxes(page);
 
   expect(lowered).toHaveLength(1);
-  expect(lowered[0]?.bottom).toBeGreaterThanOrEqual(video.y + video.height - 1);
+  expect(lowered[0]?.bottom).toBeGreaterThan(raised[0]?.bottom ?? 0);
+  expect(lowered[0]?.bottom).toBeLessThanOrEqual(video.y + video.height);
   await capture(page, "subtitles-at-the-bottom");
 });
 
@@ -654,6 +646,13 @@ test("Appearance updates the active cue and syncs the whole style without a new 
     .toEqual(style);
   await expect(video).toHaveAttribute("data-subtitle-color", "yellow");
   await expect(video).toHaveAttribute("data-subtitle-backdrop", "box");
+  await expect
+    .poll(() => cueAppearance(page))
+    .toMatchObject({
+      color: "rgb(253, 224, 71)",
+      backgroundColor: "rgba(0, 0, 0, 0.75)",
+      textShadow: "none",
+    });
   const [large] = await cueBoxes(page);
 
   if (medium === undefined || large === undefined) throw new Error("Missing active cue");
@@ -680,9 +679,25 @@ test("Appearance updates the active cue and syncs the whole style without a new 
   await expect(opener).toBeFocused();
 
   await owner.platform.core.settings.set({
+    subtitleStyle: { size: "medium", color: "white", backdrop: "none" },
+  });
+  await expect
+    .poll(() => cueAppearance(page))
+    .toMatchObject({
+      color: "rgb(255, 255, 255)",
+      backgroundColor: "rgba(0, 0, 0, 0)",
+      textShadow: "none",
+    });
+
+  await owner.platform.core.settings.set({
     subtitleStyle: { size: "medium", color: "white", backdrop: "shadow" },
   });
   await expect(video).toHaveAttribute("data-subtitle-color", "white");
+  const shadowAppearance = await cueAppearance(page);
+
+  expect(shadowAppearance.color).toBe("rgb(255, 255, 255)");
+  expect(shadowAppearance.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(shadowAppearance.textShadow).not.toBe("none");
   expect((await showing(page))?.active).toEqual([LONG_LINE.text]);
   expect(streams).toHaveLength(before);
 
@@ -691,4 +706,47 @@ test("Appearance updates the active cue and syncs the whole style without a new 
   await expect(hint).toBeHidden();
   await closeTracks(page);
   await expect(opener).toBeFocused();
+});
+
+test("subtitle backdrop options ignore OS caption overrides", async () => {
+  const overridden = await chromium.launch({
+    args: ['--force-caption-style={"background-color":"rgba(0, 0, 0, 0.8) !important"}'],
+  });
+
+  try {
+    const overriddenPage = await signedInPage(overridden, owner.person);
+
+    await openPaused(overriddenPage, FILM);
+    await chooseSubtitle(overriddenPage, "English");
+    await seekElement(overriddenPage, LONG_LINE.start + 0.5);
+    await expect.poll(() => showing(overriddenPage)).toMatchObject({ active: [LONG_LINE.text] });
+
+    const panel = await tracksPanel(overriddenPage);
+
+    await panel.getByRole("button", { name: "Appearance" }).click();
+
+    await panel.getByRole("radio", { name: "None" }).click();
+    await expect
+      .poll(() => cueAppearance(overriddenPage))
+      .toMatchObject({ backgroundColor: "rgba(0, 0, 0, 0)", textShadow: "none" });
+
+    await panel.getByRole("radio", { name: "Shadow" }).click();
+    await expect
+      .poll(async () => {
+        const style = await cueAppearance(overriddenPage);
+
+        return { bg: style.backgroundColor, hasShadow: style.textShadow !== "none" };
+      })
+      .toEqual({ bg: "rgba(0, 0, 0, 0)", hasShadow: true });
+
+    await panel.getByRole("radio", { name: "Box" }).click();
+    await expect
+      .poll(() => cueAppearance(overriddenPage))
+      .toMatchObject({ backgroundColor: "rgba(0, 0, 0, 0.75)", textShadow: "none" });
+
+    await panel.getByRole("radio", { name: "Shadow" }).click();
+    await overriddenPage.context().close();
+  } finally {
+    await overridden.close();
+  }
 });

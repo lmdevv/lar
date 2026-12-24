@@ -97,17 +97,7 @@ export const subtitleProvider = async () => {
   };
 };
 
-/** A local test cue in the browser's currently showing text track. */
+/** A local test cue rendered in the player's subtitle overlay. */
 export const expectCue = async (page: Page) => {
-  await expect
-    .poll(async () =>
-      page.getByTestId("player-video").evaluate((video) => {
-        if (!(video instanceof HTMLVideoElement)) return null;
-        const track = Array.from(video.textTracks).find((t) => t.mode === "showing");
-        const cue = track?.activeCues?.[0];
-
-        return cue instanceof VTTCue ? cue.text : null;
-      }),
-    )
-    .toContain("The waves are turning.");
+  await expect(page.getByTestId("subtitle-cue").first()).toContainText("The waves are turning.");
 };
