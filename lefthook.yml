@@ -1,15 +1,21 @@
 pre-commit:
   parallel: true
   jobs:
-    - name: typecheck
-      run: scripts/changed-packages.sh --staged typecheck
-    - name: lint
-      run: scripts/changed-packages.sh --staged lint
+    # TypeScript analysis tools each load the monorepo project graph; running them serially bounds
+    # peak RAM while the fast checks below continue in parallel.
+    - name: analysis
+      group:
+        parallel: false
+        jobs:
+          - name: typecheck
+            run: scripts/changed-packages.sh --staged typecheck
+          - name: lint
+            run: scripts/changed-packages.sh --staged lint
+          - name: knip
+            exclude: ["docs/**", "*.md"]
+            run: pnpm knip
     - name: fmt
       run: pnpm fmt:check
-    - name: knip
-      exclude: ["docs/**", "*.md"]
-      run: pnpm knip
     - name: deploy
       run: scripts/check-deploy.sh
     - name: history

@@ -103,18 +103,55 @@ else
   affected=()
 fi
 
+# Bound local concurrency so concurrent agent hooks do not oversubscribe CPU or RAM; CI runners
+# run one job at a time and stay uncapped unless the caller sets an explicit override.
+turbo_concurrency="${TURBO_CONCURRENCY:-}"
+if [[ -z "$turbo_concurrency" && -z "${CI:-}" ]]; then
+  turbo_concurrency=4
+fi
+oxlint_threads="${OXLINT_THREADS:-}"
+if [[ -z "$oxlint_threads" && -z "${CI:-}" ]]; then
+  oxlint_threads=4
+fi
+
+run_typecheck() {
+  local args=()
+  [[ -z "$turbo_concurrency" ]] || args+=("--concurrency=${turbo_concurrency}")
+  if [[ -n "$turbo_concurrency" && -z "${GOMAXPROCS:-}" ]]; then
+    export GOMAXPROCS="$turbo_concurrency"
+  fi
+  if (($# == 0)); then
+    node_modules/.bin/turbo run typecheck ${args[@]+"${args[@]}"} && pnpm exec tsc --noEmit -p scripts
+  else
+    exec node_modules/.bin/turbo run typecheck ${args[@]+"${args[@]}"} "$@"
+  fi
+}
+
+run_lint() {
+  local args=()
+  [[ -z "$oxlint_threads" ]] || args+=("--threads=${oxlint_threads}")
+  if [[ -n "$oxlint_threads" && -z "${GOMAXPROCS:-}" ]]; then
+    export GOMAXPROCS="$oxlint_threads"
+  fi
+  exec pnpm lint ${args[@]+"${args[@]}"} "$@"
+}
+
 if [[ -z "$task" ]]; then
   if $whole; then echo .; fi
   if ((${#affected[@]} > 0)); then printf '%s\n' "${affected[@]}"; fi
 elif $whole; then
-  exec pnpm "$task" "${extra[@]}"
+  case "$task" in
+    typecheck) run_typecheck ;;
+    lint) run_lint ;;
+    test) exec pnpm test "${extra[@]}" ;;
+  esac
 elif ((${#affected[@]} == 0)); then
   echo "$task: skipped, no package changed"
 else
   echo "$task: ${affected[*]}"
   case "$task" in
-    typecheck) exec node_modules/.bin/turbo run typecheck "${affected[@]/#/--filter=./}" ;;
-    lint) exec pnpm lint "${affected[@]}" ;;
+    typecheck) run_typecheck "${affected[@]/#/--filter=./}" ;;
+    lint) run_lint "${affected[@]}" ;;
     test) exec pnpm test "${affected[@]/%//}" "${extra[@]}" ;;
   esac
 fi
