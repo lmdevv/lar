@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Alert, Share } from "react-native";
 
-import type { Episode } from "@/lib/catalog";
+import type { Episode } from "@lar-media/movies-core/catalog";
 import { watchHref } from "@/lib/routes";
 import {
   MOVIES,

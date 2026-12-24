@@ -13,8 +13,8 @@ import { Image } from "@/components/ui/image";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
-import type { TitleDetail } from "@/lib/catalog";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
+import type { TitleDetail } from "@lar-media/movies-core/catalog";
 import { useServer } from "@/session/connection";
 
 function About({ title }: { readonly title: TitleDetail }) {

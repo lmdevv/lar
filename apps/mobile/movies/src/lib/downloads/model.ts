@@ -2,9 +2,9 @@ import { StartedPlayback } from "@lar-media/contracts/models/playback";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Data, Effect, Option, Schema, Struct } from "effect";
 
-import type { PlayerEpisode } from "../catalog";
-import { formatRuntime } from "../format";
-import { sortedBy } from "../sorted-by";
+import type { PlayerEpisode } from "@lar-media/movies-core/catalog";
+import { formatRuntime } from "@lar-media/movies-core/format";
+import { sortedBy } from "@lar-media/movies-core/sorted-by";
 import { formatBytes, formatPercent } from "../owner-format";
 import { STORE_FILE, UNREADABLE_STORE_FILE, itemFolder, nextOf } from "./files";
 

@@ -1,4 +1,4 @@
-import type { PersonCard } from "@/lib/catalog";
+import type { PersonCard } from "@lar-media/movies-core/catalog";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { Pressable, View } from "react-native";
@@ -6,8 +6,8 @@ import { Pressable, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
-import { facts } from "@/lib/format";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
+import { facts } from "@lar-media/movies-core/format";
 import { useServer } from "@/session/connection";
 
 /** A row that opens the person's page. */

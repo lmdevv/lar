@@ -13,7 +13,7 @@ import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
-import type { TitleId } from "@/lib/catalog";
+import type { TitleId } from "@lar-media/movies-core/catalog";
 import { watchHref } from "@/lib/routes";
 
 /** The open season's clips and the rest of this title's extras. */

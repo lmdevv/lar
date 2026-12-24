@@ -1,4 +1,4 @@
-import type { Episode, TitleCard } from "@/lib/catalog";
+import type { Episode, TitleCard } from "@lar-media/movies-core/catalog";
 import { Link, router } from "expo-router";
 import type { ReactElement } from "react";
 

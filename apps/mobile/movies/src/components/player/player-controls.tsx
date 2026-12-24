@@ -23,13 +23,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useThemeColor } from "@/lib/theme-color";
-import type { ScrubTile } from "@/lib/player/scrubbing";
+import type { ScrubTile } from "@lar-media/movies-core/player/scrubbing";
 
 import { Scrubber } from "./scrubber";
 import { SleepTimerMenu } from "./sleep-timer";
 import type { SleepTimerButton } from "./sleep-timer";
 import { Spinner } from "./spinner";
-import type { Transport } from "./transport";
+import type { Transport } from "@lar-media/movies-core/player/transport";
 import { VerticalSlider } from "./vertical-slider";
 
 /** How far the skip buttons move, in seconds. */

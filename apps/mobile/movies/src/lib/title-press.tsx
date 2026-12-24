@@ -2,7 +2,7 @@ import { usePlatform } from "@lar-media/sdk/react";
 import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 
-import type { TitleCard, TitleId } from "./catalog";
+import type { TitleCard, TitleId } from "@lar-media/movies-core/catalog";
 import { openTitle } from "./open-title";
 import { createTitleHandoff } from "./title-handoff";
 import type { TitleHandoff } from "./title-handoff";

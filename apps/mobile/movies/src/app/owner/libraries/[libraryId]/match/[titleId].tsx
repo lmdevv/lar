@@ -17,9 +17,9 @@ import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
-import { asTitleId } from "@/lib/catalog";
-import type { TitleDetail } from "@/lib/catalog";
-import { facts } from "@/lib/format";
+import { asTitleId } from "@lar-media/movies-core/catalog";
+import type { TitleDetail } from "@lar-media/movies-core/catalog";
+import { facts } from "@lar-media/movies-core/format";
 import { useMediaServer } from "@/session/media-server";
 
 const decodeMediaTitleId = Schema.decodeUnknownSync(MediaTitleId);

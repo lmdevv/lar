@@ -1,7 +1,7 @@
 import { useAllPages } from "@lar-media/mobile-core/pages";
 import { usePlatform } from "@lar-media/sdk/react";
 
-import type { EpisodeId, SeasonEpisode, TitleId } from "@/lib/catalog";
+import type { EpisodeId, SeasonEpisode, TitleId } from "@lar-media/movies-core/catalog";
 
 /** An episode of a season as `movies.titles.episodes` lists it, while it loads or once it has. */
 type SeasonEpisodeState =

@@ -7,7 +7,7 @@ import { takenOver } from "@lar-media/contracts/follower";
 import type { Hold } from "@lar-media/contracts/follower";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 
-import type { EpisodeId, TitleId } from "@/lib/catalog";
+import type { EpisodeId, TitleId } from "@lar-media/movies-core/catalog";
 
 type Together = PlatformSdk["core"]["together"];
 

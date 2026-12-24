@@ -11,7 +11,7 @@ import { AccessibilityInfo, Share, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
-import type { TitleDetail } from "@/lib/catalog";
+import type { TitleDetail } from "@lar-media/movies-core/catalog";
 
 import { Sheet } from "./sheet";
 

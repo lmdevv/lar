@@ -2,7 +2,7 @@ import { Brand, Option } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { EpisodeId, TitleId } from "../catalog";
+import type { EpisodeId, TitleId } from "@lar-media/movies-core/catalog";
 import {
   DownloadEvent,
   EMPTY_STORE,

@@ -1,7 +1,7 @@
 import { Sheet, useSheetExit } from "@/components/title/sheet";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { displayHost } from "@/lib/local-network";
+import { displayHost } from "@lar-media/movies-core/local-network";
 import { useConnection, useServer } from "@/session/connection";
 
 export default function ConnectedServer() {

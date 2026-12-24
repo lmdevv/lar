@@ -12,8 +12,8 @@ import {
   MOBILE_DATA_OPTIONS,
   QUALITY_OPTIONS,
   SUBTITLE_OPTIONS,
-} from "@/lib/preferences";
-import type { PreferenceOption } from "@/lib/preferences";
+} from "@lar-media/movies-core/preferences";
+import type { PreferenceOption } from "@lar-media/movies-core/preferences";
 import { usePreferences, useUpdatePreferences } from "@/session/preferences";
 
 const SWITCH_OPTIONS: ReadonlyArray<PreferenceOption<boolean>> = [

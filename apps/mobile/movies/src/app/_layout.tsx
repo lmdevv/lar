@@ -31,7 +31,7 @@ import { HeldTitleStates, TitleStatesProvider } from "@/components/browse/title-
 import { Button } from "@/components/ui/button";
 import { appEvents, useLaunchLanding } from "@/lib/app-events";
 import { applyAppearance } from "@/lib/appearance";
-import { displayHost } from "@/lib/local-network";
+import { displayHost } from "@lar-media/movies-core/local-network";
 import { useSheetOptions } from "@/lib/sheet";
 import { useThemeColor } from "@/lib/theme-color";
 import { ConnectionProvider, useConnection, useServer } from "@/session/connection";

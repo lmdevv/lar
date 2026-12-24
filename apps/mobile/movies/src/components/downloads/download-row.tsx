@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { headingOf, lineOf, pictureOf, transferFraction } from "@/lib/downloads/model";
 import type { DownloadRecord } from "@/lib/downloads/model";
 import { downloadHref, playDownloadHref } from "@/lib/routes";

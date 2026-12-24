@@ -2,7 +2,7 @@ import { Brand } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { asEpisodeId, asMediaFileId, asTitleId } from "@/lib/catalog";
+import { asEpisodeId, asMediaFileId, asTitleId } from "@lar-media/movies-core/catalog";
 import type {
   Credit,
   CreditKind,
@@ -12,7 +12,7 @@ import type {
   Season,
   TitleCard,
   TitleDetail,
-} from "@/lib/catalog";
+} from "@lar-media/movies-core/catalog";
 
 import {
   aboutRows,

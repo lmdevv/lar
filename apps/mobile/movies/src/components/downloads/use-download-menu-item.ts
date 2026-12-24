@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { Alert } from "react-native";
 
 import { defaultVersion } from "@/components/title/title-model";
-import type { EpisodeId, TitleCard } from "@/lib/catalog";
+import type { EpisodeId, TitleCard } from "@lar-media/movies-core/catalog";
 import { downloadOfItem, statusOf } from "@/lib/downloads/model";
 import { useDownloads } from "@/session/downloads";
 

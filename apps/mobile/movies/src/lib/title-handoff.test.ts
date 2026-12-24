@@ -10,8 +10,8 @@ import { HELD_CARDS } from "@lar-media/mobile-core/handoff";
 
 import { titlePageContent } from "@/components/title/title-model";
 
-import { asTitleId } from "./catalog";
-import type { TitleCard, TitleId } from "./catalog";
+import { asTitleId } from "@lar-media/movies-core/catalog";
+import type { TitleCard, TitleId } from "@lar-media/movies-core/catalog";
 import { createTitleHandoff } from "./title-handoff";
 import type { TitleHandoff } from "./title-handoff";
 

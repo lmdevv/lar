@@ -24,23 +24,23 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
-import { asEpisodeId, asMediaFileId, asTitleId } from "@/lib/catalog";
-import type { EpisodeId, PlayerEpisode } from "@/lib/catalog";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
+import { asEpisodeId, asMediaFileId, asTitleId } from "@lar-media/movies-core/catalog";
+import type { EpisodeId, PlayerEpisode } from "@lar-media/movies-core/catalog";
 import { downloadedSeason, downloadFor, readyDownloadOf } from "@/lib/downloads/model";
-import { IOS_CAPABILITIES } from "@/lib/player/capabilities";
-import { screenShowsHdr } from "@/lib/player/hdr-screen";
-import { NEXT_COUNTDOWN, episodeLine, inCredits } from "@/lib/player/next-episode";
-import { DATA_SAVER_QUALITY, mobileDataStep } from "@/lib/player/mobile-data";
-import type { Connection, MobileDataStep } from "@/lib/player/mobile-data";
-import { canWatchTogether, startArgs } from "@/lib/player/play-session";
-import type { StartArgs } from "@/lib/player/play-session";
-import { PlaybackStep, PlaybackStop } from "@/lib/player/policy";
-import { preferredTracks } from "@/lib/player/preferred-tracks";
-import type { QualityChoice } from "@/lib/player/quality";
-import { chapterRows, scrubTileAt } from "@/lib/player/scrubbing";
-import type { ScrubTile } from "@/lib/player/scrubbing";
-import type { VideoState } from "@/lib/player/video-port";
+import { IOS_CAPABILITIES } from "@lar-media/movies-core/player/capabilities";
+import { screenShowsHdr } from "@lar-media/movies-core/player/hdr-screen";
+import { NEXT_COUNTDOWN, episodeLine, inCredits } from "@lar-media/movies-core/player/next-episode";
+import { DATA_SAVER_QUALITY, mobileDataStep } from "@lar-media/movies-core/player/mobile-data";
+import type { Connection, MobileDataStep } from "@lar-media/movies-core/player/mobile-data";
+import { canWatchTogether, startArgs } from "@lar-media/movies-core/player/play-session";
+import type { StartArgs } from "@lar-media/movies-core/player/play-session";
+import { PlaybackStep, PlaybackStop } from "@lar-media/movies-core/player/policy";
+import { preferredTracks } from "@lar-media/movies-core/player/preferred-tracks";
+import type { QualityChoice } from "@lar-media/movies-core/player/quality";
+import { chapterRows, scrubTileAt } from "@lar-media/movies-core/player/scrubbing";
+import type { ScrubTile } from "@lar-media/movies-core/player/scrubbing";
+import type { VideoState } from "@lar-media/movies-core/player/video-port";
 import { episodeParams } from "@/lib/routes";
 import type { WatchParams } from "@/lib/routes";
 import { SessionPanel } from "@/components/together/session-panel";
@@ -65,8 +65,12 @@ import { useOffline } from "@/session/offline";
 import { usePreferences } from "@/session/preferences";
 
 import { NextEpisodeCard } from "./next-episode-card";
-import { PlaySource, PlayerController, PlayerPhase } from "./playback-controller";
-import type { PlayerSnapshot } from "./playback-controller";
+import {
+  PlaySource,
+  PlayerController,
+  PlayerPhase,
+} from "@lar-media/movies-core/player/playback-controller";
+import type { PlayerSnapshot } from "@lar-media/movies-core/player/playback-controller";
 import { PlayerControls, SegmentButton, TransportSpinner } from "./player-controls";
 import type { MoreItem } from "./player-controls";
 import {
@@ -84,7 +88,7 @@ import {
 import { SleepTimerPanel } from "./sleep-timer";
 import { Spinner } from "./spinner";
 import { SubtitleOverlay } from "./subtitle-overlay";
-import { transportOf } from "./transport";
+import { transportOf } from "@lar-media/movies-core/player/transport";
 import { usePlayStart } from "./use-play-start";
 import { useSeasonEpisodes } from "./use-season-episodes";
 import type { SleepTimerControl } from "./use-sleep-timer";

@@ -14,8 +14,8 @@ import type {
   TitleCard,
   TitleDetail,
   TitleId,
-} from "@/lib/catalog";
-import { facts, formatRemaining, formatRuntime } from "@/lib/format";
+} from "@lar-media/movies-core/catalog";
+import { facts, formatRemaining, formatRuntime } from "@lar-media/movies-core/format";
 
 const episodeShort = (episode: Pick<Episode, "seasonNumber" | "episodeNumber">): string =>
   `S${episode.seasonNumber}, E${episode.episodeNumber}`;

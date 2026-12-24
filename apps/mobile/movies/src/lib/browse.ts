@@ -9,8 +9,8 @@ import type {
   TitleId,
   TitleKind,
   TitleSort,
-} from "./catalog";
-import { episodeCode, facts, formatRuntime, progressFraction } from "./format";
+} from "@lar-media/movies-core/catalog";
+import { episodeCode, facts, formatRuntime, progressFraction } from "@lar-media/movies-core/format";
 import type { WidthClass } from "./layout";
 import { watchHref } from "./routes";
 

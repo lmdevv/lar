@@ -10,7 +10,7 @@ import { defaultVersion, episodeSubtitle, resumeOf } from "@/components/title/ti
 import { useSeasonEpisode } from "@/components/title/use-season-episode";
 import { useRunner } from "@/components/title/use-title-actions";
 import { ListRow } from "@/components/ui/list-row";
-import type { EpisodeId, SeasonEpisode, TitleId } from "@/lib/catalog";
+import type { EpisodeId, SeasonEpisode, TitleId } from "@lar-media/movies-core/catalog";
 import { watchHref } from "@/lib/routes";
 
 function EpisodeActions({ episode }: { readonly episode: SeasonEpisode }) {

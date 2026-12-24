@@ -1,10 +1,10 @@
-import type { Collection } from "@/lib/catalog";
+import type { Collection } from "@lar-media/movies-core/catalog";
 import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { titleCount } from "@/lib/browse";
 import { useServer } from "@/session/connection";
 

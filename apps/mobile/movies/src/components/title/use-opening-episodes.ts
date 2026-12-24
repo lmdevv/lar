@@ -2,7 +2,7 @@ import { openingPageArgs } from "@lar-media/contracts/opening-season";
 import { usePages } from "@lar-media/mobile-core/pages";
 import { usePlatform } from "@lar-media/sdk/react";
 
-import type { TitleId } from "@/lib/catalog";
+import type { TitleId } from "@lar-media/movies-core/catalog";
 
 /**
  * Holds the first page of the season a title's screen opens on, with the season left for the

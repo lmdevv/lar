@@ -1,6 +1,6 @@
 import { CollectionEditor } from "@/components/browse/collection-editor";
 import { Image } from "@/components/ui/image";
-import { artworkUrl } from "@/lib/artwork";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { useServer } from "@/session/connection";
 import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
@@ -16,8 +16,8 @@ import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { titleCount } from "@/lib/browse";
-import { asCollectionId } from "@/lib/catalog";
-import type { CollectionId } from "@/lib/catalog";
+import { asCollectionId } from "@lar-media/movies-core/catalog";
+import type { CollectionId } from "@lar-media/movies-core/catalog";
 import { watchHref } from "@/lib/routes";
 
 export default function CollectionPage() {

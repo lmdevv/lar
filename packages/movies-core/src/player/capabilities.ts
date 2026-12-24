@@ -41,11 +41,22 @@ export const IOS_CAPABILITIES = {
   mse: false,
 } as const satisfies ClientCapabilities;
 
+/** The capabilities every negotiation from an Apple TV app sends. */
+export const TVOS_CAPABILITIES = {
+  ...IOS_CAPABILITIES,
+} as const satisfies ClientCapabilities;
+
 /**
  * The capabilities a player on a screen that shows HDR (`screenShowsHdr`, AVFoundation's
- * `eligibleForHDRPlayback`) negotiates with: `IOS_CAPABILITIES`, and HDR10 and HLG on the screen,
- * so a stream the media service must re-encode keeps a source's HDR; on an SDR screen,
- * `IOS_CAPABILITIES` alone, and the service maps HDR to SDR itself.
+ * `eligibleForHDRPlayback`) negotiates with: the platform's base capabilities plus HDR10 and HLG
+ * on the screen, so a stream the media service must re-encode keeps a source's HDR; on an SDR
+ * screen, the base capabilities alone, and the service maps HDR to SDR itself.
  */
-export const capabilitiesOn = (screenShowsHdr: boolean): ClientCapabilities =>
-  screenShowsHdr ? { ...IOS_CAPABILITIES, hdrScreen: ["hdr10", "hlg"] } : IOS_CAPABILITIES;
+export const capabilitiesOn = (
+  screenShowsHdr: boolean,
+  platform: "ios" | "tvos" = "ios",
+): ClientCapabilities => {
+  const base = platform === "tvos" ? TVOS_CAPABILITIES : IOS_CAPABILITIES;
+
+  return screenShowsHdr ? { ...base, hdrScreen: ["hdr10", "hlg"] } : base;
+};

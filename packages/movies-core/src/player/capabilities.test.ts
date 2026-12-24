@@ -4,7 +4,7 @@ import { ClientCapabilities } from "@lar-media/contracts/media-playback";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { capabilitiesOn, IOS_CAPABILITIES } from "./capabilities";
+import { capabilitiesOn, IOS_CAPABILITIES, TVOS_CAPABILITIES } from "./capabilities";
 
 const video = {
   codec: "h264",
@@ -54,6 +54,8 @@ describe("capabilitiesOn", () => {
     expect(onHdr.videoCodecs).toStrictEqual(IOS_CAPABILITIES.videoCodecs);
     expect(capabilitiesOn(false)).toStrictEqual(IOS_CAPABILITIES);
     expect(capabilitiesOn(false)).not.toHaveProperty("hdrScreen");
+    expect(capabilitiesOn(true, "tvos").hdrScreen).toStrictEqual(["hdr10", "hlg"]);
+    expect(capabilitiesOn(false, "tvos")).toStrictEqual(TVOS_CAPABILITIES);
   });
 });
 

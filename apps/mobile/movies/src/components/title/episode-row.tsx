@@ -1,4 +1,4 @@
-import type { Episode } from "@/lib/catalog";
+import type { Episode } from "@lar-media/movies-core/catalog";
 import { router } from "expo-router";
 import { Ellipsis, Play } from "lucide-react-native";
 import { Pressable, View } from "react-native";
@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { watchHref } from "@/lib/routes";
 import { useServer } from "@/session/connection";
 

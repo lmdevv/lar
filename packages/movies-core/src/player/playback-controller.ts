@@ -5,15 +5,11 @@ import { Playback, PlayerDiagnostics, ProgressReport, StallWatchdog } from "@lar
 import { Data, Effect, Exit, Option, Result, Scope, Struct } from "effect";
 import type { VideoMetadata, VideoPlayer, VideoPlayerEvents, VideoSource } from "expo-video";
 
-import { nativeSubtitleUrl, watchNativeSubtitle } from "@/lib/player/airplay-subtitles";
-import { StreamLifecycle } from "@/lib/player/app-state";
-import type { AppStatus, HeldStream, LifecycleStep } from "@/lib/player/app-state";
-import { capabilitiesOn } from "@/lib/player/capabilities";
-import {
-  bufferedAheadSeconds,
-  playerErrorObservation,
-  recoveryObservation,
-} from "@/lib/player/diagnostics";
+import { nativeSubtitleUrl, watchNativeSubtitle } from "./airplay-subtitles";
+import { StreamLifecycle } from "./app-state";
+import type { AppStatus, HeldStream, LifecycleStep } from "./app-state";
+import { capabilitiesOn } from "./capabilities";
+import { bufferedAheadSeconds, playerErrorObservation, recoveryObservation } from "./diagnostics";
 import {
   PlaybackStep,
   PlaybackStop,
@@ -22,13 +18,13 @@ import {
   afterPlayerError,
   withoutFailedPath,
   isUnhonoured,
-} from "@/lib/player/policy";
-import type { PlayCommands, StartedPlay } from "@/lib/player/play-session";
-import { lowerQuality, qualityRequest } from "@/lib/player/quality";
-import type { QualityChoice } from "@/lib/player/quality";
-import { clampSubtitleDelay } from "@/lib/player/subtitle-delay";
-import { NATIVE_SEEKER, VideoPort, withinBuffer } from "@/lib/player/video-port";
-import type { NativeVideo, StreamSeeker } from "@/lib/player/video-port";
+} from "./policy";
+import type { PlayCommands, StartedPlay } from "./play-session";
+import { lowerQuality, qualityRequest } from "./quality";
+import type { QualityChoice } from "./quality";
+import { clampSubtitleDelay } from "./subtitle-delay";
+import { NATIVE_SEEKER, VideoPort, withinBuffer } from "./video-port";
+import type { NativeVideo, StreamSeeker } from "./video-port";
 
 /** Where the player's first stream comes from. */
 export type PlaySource = Data.TaggedEnum<{
@@ -193,6 +189,8 @@ export interface PlayerControllerOptions<Video extends StreamVideo = VideoPlayer
    * declare (`capabilitiesOn`).
    */
   readonly hdrScreen: boolean;
+  /** The Apple platform running this controller; defaults to `"ios"`. */
+  readonly platform?: "ios" | "tvos";
 }
 
 /** Where playback was when the app went away and its stream stopped, or its start was deferred. */
@@ -284,7 +282,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   constructor(options: PlayerControllerOptions<Video>) {
     this.#options = options;
-    this.#capabilities = capabilitiesOn(options.hdrScreen);
+    this.#capabilities = capabilitiesOn(options.hdrScreen, options.platform ?? "ios");
     this.#lifecycle = new StreamLifecycle(options.background, options.play);
     this.#snapshot = { ...this.#snapshot, quality: options.quality };
     this.#loadedQuality = options.quality;
@@ -495,7 +493,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const started = Effect.runSyncExit(
       Scope.provide(scope)(
         PlayerDiagnostics.reportDiagnostics(this.port, {
-          platform: "ios",
+          platform: this.#options.platform ?? "ios",
           playback: () => Option.fromNullishOr(this.#playback),
           bufferedAheadSeconds: () =>
             this.#video === null ? 0 : bufferedAheadSeconds(this.#video),

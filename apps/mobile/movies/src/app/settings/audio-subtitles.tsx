@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { ListRow } from "@/components/ui/list-row";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
-import { audioLabel, subtitlesLabel } from "@/lib/preferences";
+import { audioLabel, subtitlesLabel } from "@lar-media/movies-core/preferences";
 import { usePreferences } from "@/session/preferences";
 
 export default function AudioAndSubtitles() {

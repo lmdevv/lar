@@ -2,7 +2,7 @@ import { Option } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { asEpisodeId, asMediaFileId, asTitleId } from "./catalog";
+import { asEpisodeId, asMediaFileId, asTitleId } from "@lar-media/movies-core/catalog";
 import {
   downloadHref,
   episodeParams,

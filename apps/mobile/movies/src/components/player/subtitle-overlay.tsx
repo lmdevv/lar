@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Text as Span, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
-import type { PlaybackPreferences } from "@/lib/preferences";
-import { cuesAt, parseWebVtt } from "@/lib/player/webvtt";
-import type { Cue } from "@/lib/player/webvtt";
+import type { PlaybackPreferences } from "@lar-media/movies-core/preferences";
+import { cuesAt, parseWebVtt } from "@lar-media/movies-core/player/webvtt";
+import type { Cue } from "@lar-media/movies-core/player/webvtt";
 
 /** Props for `SubtitleOverlay`. */
 export interface SubtitleOverlayProps {

@@ -5,7 +5,7 @@ import { Alert } from "react-native";
 
 import { sameServer } from "@/lib/invite-link";
 import type { InviteLink } from "@/lib/invite-link";
-import { displayHost } from "@/lib/local-network";
+import { displayHost } from "@lar-media/movies-core/local-network";
 
 import { useConnection } from "./connection";
 import { usePendingInvite } from "./pending-invite";
