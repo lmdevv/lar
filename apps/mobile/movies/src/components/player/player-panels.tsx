@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
+import { Toggle } from "@/components/ui/toggle";
 import type { AudioStream, PlayerEpisode } from "@/lib/catalog";
 import { formatRuntime } from "@/lib/format";
 import { formatClock } from "@/lib/player/clock";
@@ -134,6 +135,24 @@ function SubtitleTiming({
   );
 }
 
+const burnInStatus = (
+  subtitleId: string,
+  subtitleDelivery: PlayerSnapshot["subtitleDelivery"],
+  burnedInSubtitle: string | null,
+): string => {
+  if (subtitleDelivery === "burn" && burnedInSubtitle !== subtitleId) return "Burning into video…";
+
+  if (subtitleDelivery !== "burn" && burnedInSubtitle === subtitleId) return "Switching back…";
+
+  if (subtitleDelivery === "burn") return "Burned into video · transcoding";
+
+  if (subtitleDelivery === "native") return "AirPlay subtitles · turn on if missing on TV";
+
+  if (subtitleDelivery === "unavailable") return "Unavailable on AirPlay · turn on to burn in";
+
+  return "Rendered by player";
+};
+
 /** F02: the file's audio tracks and the stream's subtitles, side by side. */
 export function AudioSubtitlesPanel({
   audio,
@@ -141,7 +160,10 @@ export function AudioSubtitlesPanel({
   subtitles,
   subtitleId,
   subtitleDelivery,
-  onBurn,
+  burnedInSubtitle,
+  canBurnIn,
+  subtitleBurnError,
+  onBurnIn,
   search,
   subtitleDelayMs,
   onAudio,
@@ -155,7 +177,10 @@ export function AudioSubtitlesPanel({
   readonly subtitles: NegotiateResponse["subtitles"];
   readonly subtitleId: string | null;
   readonly subtitleDelivery: PlayerSnapshot["subtitleDelivery"];
-  readonly onBurn: () => void;
+  readonly burnedInSubtitle: string | null;
+  readonly canBurnIn: boolean;
+  readonly subtitleBurnError: string | null;
+  readonly onBurnIn: (burn: boolean) => void;
   readonly search: ReactNode;
   readonly subtitleDelayMs: number;
   readonly onAudio: (streamIndex: number) => void;
@@ -166,6 +191,7 @@ export function AudioSubtitlesPanel({
 }) {
   const audioLabels = audioTrackLabels(audio);
   const subtitleLabels = subtitleTrackLabels(subtitles);
+  const selectedTrack = subtitles.find((track) => track.id === subtitleId) ?? null;
 
   const playingAudio =
     audioStreamIndex ?? audio.find((track) => track.default)?.index ?? audio[0]?.index;
@@ -184,7 +210,7 @@ export function AudioSubtitlesPanel({
             />
           ))}
         </ScrollView>
-        <ScrollView className="flex-1" contentContainerClassName="gap-2">
+        <ScrollView className="flex-1" contentContainerClassName="gap-2 pb-4">
           <ColumnHeading>Subtitles</ColumnHeading>
           <ChoiceRow label="Off" selected={subtitleId === null} onPress={() => onSubtitle(null)} />
           {subtitles.map((track, index) => (
@@ -202,23 +228,42 @@ export function AudioSubtitlesPanel({
               <SubtitleTiming delayMs={subtitleDelayMs} onDelay={onDelay} />
             </>
           ) : null}
-          {subtitleDelivery === "native" ? (
-            <>
+          {selectedTrack !== null && subtitleDelivery !== "off" ? (
+            Playback.needsSubtitleBurnIn(selectedTrack) ? (
+              <View className="gap-1 py-2">
+                <Text tone="onMedia">Burned into video</Text>
+                <Text variant="secondary" tone="darkMuted">
+                  {selectedTrack.kind === "bitmap"
+                    ? "Required for image subtitles. Appearance and timing are fixed."
+                    : "Required for styled subtitles. Appearance and timing are fixed."}
+                </Text>
+              </View>
+            ) : canBurnIn ? (
+              <View className="gap-2 py-2">
+                <View className="min-h-14 flex-row items-center gap-3">
+                  <View className="flex-1 gap-0.5">
+                    <Text tone="onMedia">Burn into video</Text>
+                    <Text variant="secondary" tone="darkMuted">
+                      {burnInStatus(selectedTrack.id, subtitleDelivery, burnedInSubtitle)}
+                    </Text>
+                  </View>
+                  <Toggle
+                    value={subtitleDelivery === "burn"}
+                    onValueChange={onBurnIn}
+                    label="Burn into video"
+                  />
+                </View>
+                {subtitleBurnError === null ? null : (
+                  <Text variant="secondary" tone="darkDanger" accessibilityLiveRegion="polite">
+                    {subtitleBurnError}
+                  </Text>
+                )}
+              </View>
+            ) : subtitleDelivery === "unavailable" ? (
               <Text variant="secondary" tone="darkMuted">
-                If subtitles are missing on your TV, have the server draw them into the video.
+                This subtitle track is unavailable on AirPlay.
               </Text>
-              <Button label="Burn into video" variant="onDark" onPress={onBurn} />
-            </>
-          ) : null}
-          {subtitleDelivery === "unavailable" ? (
-            <Text variant="secondary" tone="darkMuted">
-              This subtitle track is unavailable on AirPlay.
-            </Text>
-          ) : null}
-          {subtitleDelivery === "burn" ? (
-            <Text variant="secondary" tone="darkMuted">
-              Appearance is fixed for subtitles drawn into the video.
-            </Text>
+            ) : null
           ) : null}
         </ScrollView>
       </View>

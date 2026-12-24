@@ -128,6 +128,7 @@ const IDLE_SNAPSHOT: PlayerSnapshot = {
   subtitleId: null,
   subtitleDelivery: "off",
   subtitleDelayMs: 0,
+  subtitleBurnError: null,
   quality: "auto",
   rate: 1,
   recovering: false,
@@ -177,6 +178,7 @@ interface StartChoices {
   readonly tracks: {
     readonly audioStreamIndex: number | null;
     readonly subtitleId: string | null;
+    readonly burnSubtitle?: boolean;
   } | null;
 }
 
@@ -308,7 +310,11 @@ function PlayerSession({
           play,
           choices: {
             quality: ended.quality,
-            tracks: { audioStreamIndex: ended.audioStreamIndex, subtitleId: ended.subtitleId },
+            tracks: {
+              audioStreamIndex: ended.audioStreamIndex,
+              subtitleId: ended.subtitleId,
+              burnSubtitle: ended.subtitleDelivery === "burn",
+            },
           },
         });
       },
@@ -332,7 +338,11 @@ function PlayerSession({
           positionMs: created.port.positionMs(),
           play: created.port.wantsToPlay(),
           quality: current.quality,
-          tracks: { audioStreamIndex: current.audioStreamIndex, subtitleId: current.subtitleId },
+          tracks: {
+            audioStreamIndex: current.audioStreamIndex,
+            subtitleId: current.subtitleId,
+            burnSubtitle: current.subtitleDelivery === "burn",
+          },
           episodeId:
             current.playback.started.episode === null
               ? null
@@ -587,7 +597,12 @@ function PlayerSession({
         ? preferredTracks(startPreferences, [], playback.stream.subtitles).subtitleId
         : tracks.subtitleId;
 
-    if (subtitleId !== null) controller.selectSubtitle(subtitleId);
+    if (subtitleId !== null) {
+      controller.selectSubtitle(
+        subtitleId,
+        tracks?.burnSubtitle === true ? { burnIn: true } : undefined,
+      );
+    }
   }, [playing, controller, snapshot.playback, startPreferences, startTracks]);
 
   const itemId =
@@ -1226,7 +1241,12 @@ function PlayerSession({
           subtitles={snapshot.playback.stream.subtitles}
           subtitleId={snapshot.subtitleId}
           subtitleDelivery={snapshot.subtitleDelivery}
-          onBurn={() => controller?.burnAirPlaySubtitle()}
+          burnedInSubtitle={snapshot.playback.stream.burnedInSubtitle ?? null}
+          canBurnIn={download === null}
+          subtitleBurnError={snapshot.subtitleBurnError}
+          onBurnIn={(burn) => {
+            controller?.setSubtitleBurnIn(burn);
+          }}
           subtitleDelayMs={snapshot.subtitleDelayMs}
           onAudio={(index) => controller?.selectAudio(index)}
           onAppearance={subtitleUrl === null ? null : () => setPanel("appearance")}

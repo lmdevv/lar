@@ -112,6 +112,8 @@ export interface PlayerSnapshot<Video extends StreamVideo = VideoPlayer> {
   readonly subtitleDelivery: "off" | "overlay" | "native" | "burn" | "unavailable";
   /** How much later than their file says text subtitles show, in milliseconds. */
   readonly subtitleDelayMs: number;
+  /** Why a manual burn-in or unburn request could not be honoured, or null. */
+  readonly subtitleBurnError: string | null;
   readonly quality: QualityChoice;
   readonly rate: number;
   /**
@@ -269,6 +271,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     subtitleId: null,
     subtitleDelivery: "off",
     subtitleDelayMs: 0,
+    subtitleBurnError: null,
     quality: "auto",
     rate: 1,
     recovering: false,
@@ -318,7 +321,12 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     this.#snapshot = {
       ...next,
-      subtitleDelayMs: delay !== null && delay.trackId === next.subtitleId ? delay.ms : 0,
+      subtitleDelayMs:
+        delay !== null &&
+        delay.trackId === next.subtitleId &&
+        (next.subtitleDelivery === "overlay" || next.subtitleDelivery === "native")
+          ? delay.ms
+          : 0,
     };
 
     for (const listener of this.#listeners) listener();
@@ -459,7 +467,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         this.#update({ recovering: true });
 
         if (this.#snapshot.subtitleDelivery === "native" && this.#video?.status === "loading") {
-          this.burnAirPlaySubtitle();
+          this.#burnAirPlayFallback();
 
           return;
         }
@@ -602,7 +610,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const unwatch = native
       ? watchNativeSubtitle(video, () => {
           if (generation === this.#generation && this.#snapshot.subtitleId === subtitleId)
-            this.burnAirPlaySubtitle();
+            this.#burnAirPlayFallback();
         })
       : undefined;
 
@@ -630,12 +638,17 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     });
     // The port must stop listening to the old video before its pause can look like a viewer action.
     this.#retire(previous);
-    this.#update({ video, playback, audioStreamIndex: stream.audio?.streamIndex ?? null });
+    this.#update({
+      video,
+      playback,
+      audioStreamIndex: stream.audio?.streamIndex ?? null,
+      subtitleBurnError: null,
+    });
     this.#observe(PlayerDiagnostics.attached(playback, "avplayer"));
 
     if (video.isExternalPlaybackActive) this.#routeChanged(true);
 
-    if (subtitleDelivery === "native" && !native) this.burnAirPlaySubtitle();
+    if (subtitleDelivery === "native" && !native) this.#burnAirPlayFallback();
   }
 
   #retire(video: Video | null): void {
@@ -681,7 +694,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (this.#snapshot.subtitleDelivery === "native") {
       this.#observe(playerErrorObservation(message));
-      this.burnAirPlaySubtitle();
+      this.#burnAirPlayFallback();
 
       return;
     }
@@ -1009,12 +1022,36 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #dropChoices(): boolean {
     if (this.#snapshot.quality === "auto" && this.#burnIn === null) return false;
 
-    const shown = this.#burnIn === null ? this.#snapshot.subtitleId : null;
+    const burnId = this.#burnIn;
+
+    if (burnId === null) {
+      this.#update({ quality: "auto", subtitleBurnError: null });
+
+      return true;
+    }
+
+    const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === burnId);
+
+    if (track !== undefined && !Playback.needsSubtitleBurnIn(track)) {
+      this.#update({
+        quality: "auto",
+        subtitleId: burnId,
+        subtitleDelivery: this.#external
+          ? this.#kept === null
+            ? "native"
+            : "unavailable"
+          : "overlay",
+        subtitleBurnError: null,
+      });
+
+      return true;
+    }
 
     this.#update({
       quality: "auto",
-      subtitleId: shown,
-      subtitleDelivery: shown === null ? "off" : this.#snapshot.subtitleDelivery,
+      subtitleId: null,
+      subtitleDelivery: "off",
+      subtitleBurnError: null,
     });
 
     return true;
@@ -1057,11 +1094,32 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     )
       return;
     this.#external = external;
-    this.selectSubtitle(this.#snapshot.subtitleId);
+
+    const { subtitleId, subtitleDelivery } = this.#snapshot;
+
+    if (subtitleId === null) return;
+
+    const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === subtitleId);
+
+    if (track === undefined || Playback.needsSubtitleBurnIn(track)) return;
+
+    if (external) {
+      if (subtitleDelivery === "burn") return;
+      this.#deliverSubtitle(subtitleId, this.#kept === null ? "native" : "unavailable");
+
+      return;
+    }
+
+    this.#deliverSubtitle(subtitleId, "overlay");
   }
 
-  /** Applies the viewer's track to the current output, including a newly connected TV. */
-  selectSubtitle(id: string | null): void {
+  /**
+   * Applies the viewer's subtitle track to the current output. Pass `{ burnIn: true }` to start a
+   * plain text track burned into the video.
+   */
+  selectSubtitle(id: string | null, options?: { readonly burnIn?: boolean }): void {
+    if (id === this.#snapshot.subtitleId && options?.burnIn === undefined) return;
+
     const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === id);
 
     if (track === undefined) return this.#deliverSubtitle(null, "off");
@@ -1070,26 +1128,64 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (id !== this.#delay?.trackId) this.#delay = null;
 
+    if (options?.burnIn === true && this.#kept === null) return this.#deliverSubtitle(id, "burn");
+
     if (!this.#external) return this.#deliverSubtitle(id, "overlay");
     this.#deliverSubtitle(id, this.#kept === null ? "native" : "unavailable");
   }
 
-  /** Also available on demand when the TV hides a track AVPlayer reports as selected. */
-  burnAirPlaySubtitle(): void {
-    const { subtitleId, subtitleDelivery } = this.#snapshot;
+  /**
+   * Switches the active text subtitle track between server-side burn-in and client delivery
+   * (local overlay or AirPlay native subtitles). Returns `false` when no toggleable text track is
+   * active, playback is offline, or the requested delivery is already active.
+   */
+  setSubtitleBurnIn(burn: boolean): boolean {
+    if (this.#playback === null || this.#disposed || this.#parked !== null || this.#kept !== null) {
+      return false;
+    }
 
-    if (subtitleDelivery === "native") this.#deliverSubtitle(subtitleId, "burn");
+    const track = this.#playback.stream.subtitles.find(
+      (candidate) => candidate.id === this.#snapshot.subtitleId,
+    );
+
+    if (track === undefined || Playback.needsSubtitleBurnIn(track)) return false;
+
+    if (burn) {
+      if (this.#snapshot.subtitleDelivery === "burn") return false;
+      this.#deliverSubtitle(track.id, "burn", { manual: true });
+
+      return true;
+    }
+
+    if (this.#snapshot.subtitleDelivery !== "burn") return false;
+    this.#deliverSubtitle(track.id, this.#external ? "native" : "overlay", { manual: true });
+
+    return true;
   }
 
-  #deliverSubtitle(id: string | null, delivery: PlayerSnapshot["subtitleDelivery"]): void {
+  #burnAirPlayFallback(): void {
+    const { subtitleId, subtitleDelivery } = this.#snapshot;
+
+    if (subtitleDelivery === "native") this.#deliverSubtitle(subtitleId, "burn", { manual: false });
+  }
+
+  #deliverSubtitle(
+    id: string | null,
+    delivery: PlayerSnapshot["subtitleDelivery"],
+    options?: { readonly manual?: boolean },
+  ): void {
     const playback = this.#playback;
     const { subtitleId, subtitleDelivery } = this.#snapshot;
 
     if (playback === null || this.#disposed || this.#parked !== null) return;
 
-    if (id === subtitleId && delivery === subtitleDelivery) return;
+    if (id === subtitleId && delivery === subtitleDelivery) {
+      if (this.#snapshot.subtitleBurnError !== null) this.#update({ subtitleBurnError: null });
 
-    this.#update({ subtitleId: id, subtitleDelivery: delivery });
+      return;
+    }
+
+    this.#update({ subtitleId: id, subtitleDelivery: delivery, subtitleBurnError: null });
 
     const burning = delivery === "burn" || subtitleDelivery === "burn";
     const native = delivery === "native" || subtitleDelivery === "native";
@@ -1110,9 +1206,23 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       return;
     }
 
+    const manual = options?.manual === true;
+
     void this.#renegotiate(position, {
       revert: () => {
-        if (delivery === "native") return this.burnAirPlaySubtitle();
+        if (delivery === "native") {
+          if (this.#playback?.stream.burnedInSubtitle === id) {
+            this.#update({
+              subtitleId: id,
+              subtitleDelivery: "burn",
+              subtitleBurnError: manual ? "Couldn’t switch back to AirPlay subtitles" : null,
+            });
+
+            return;
+          }
+
+          return this.#burnAirPlayFallback();
+        }
 
         const current = this.#playback;
 
@@ -1121,12 +1231,25 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         const burned = current.stream.burnedInSubtitle;
 
         if (burned !== undefined) {
-          this.#update({ subtitleId: burned, subtitleDelivery: "burn" });
-        } else if (delivery === "burn" && id === subtitleId && subtitleDelivery === "native") {
-          this.#update({ subtitleDelivery: "unavailable" });
+          this.#update({
+            subtitleId: burned,
+            subtitleDelivery: "burn",
+            subtitleBurnError: manual ? "Couldn’t switch back to player subtitles" : null,
+          });
+        } else if (
+          delivery === "burn" &&
+          id === subtitleId &&
+          subtitleDelivery === "native" &&
+          !manual
+        ) {
+          this.#update({ subtitleDelivery: "unavailable", subtitleBurnError: null });
           this.#load(current, this.#positionNow());
         } else {
-          this.#update({ subtitleId, subtitleDelivery });
+          this.#update({
+            subtitleId,
+            subtitleDelivery,
+            subtitleBurnError: manual ? "Couldn’t burn subtitles into the video" : null,
+          });
         }
       },
     });
