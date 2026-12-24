@@ -191,6 +191,8 @@ export interface PlayerControllerOptions<Video extends StreamVideo = VideoPlayer
   readonly hdrScreen: boolean;
   /** The Apple platform running this controller; defaults to `"ios"`. */
   readonly platform?: "ios" | "tvos";
+  /** True on Apple TV 4K hardware (`isAppleTv4K(modelId)`); ignored on `"ios"`. */
+  readonly tv4k?: boolean;
 }
 
 /** Where playback was when the app went away and its stream stopped, or its start was deferred. */
@@ -282,7 +284,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   constructor(options: PlayerControllerOptions<Video>) {
     this.#options = options;
-    this.#capabilities = capabilitiesOn(options.hdrScreen, options.platform ?? "ios");
+    this.#capabilities = capabilitiesOn(
+      options.hdrScreen,
+      options.platform ?? "ios",
+      options.tv4k ?? false,
+    );
     this.#lifecycle = new StreamLifecycle(options.background, options.play);
     this.#snapshot = { ...this.#snapshot, quality: options.quality };
     this.#loadedQuality = options.quality;
