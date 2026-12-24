@@ -289,7 +289,7 @@ export function AudioSubtitlesPanel({
     <SidePanel
       title="Audio & Subtitles"
       header={headerTabs}
-      widthClassName="w-92"
+      widthClassName="w-100"
       onClose={onClose}
     >
       {tab === "subtitles" ? (
@@ -359,7 +359,7 @@ export function AudioSubtitlesPanel({
                   >
                     <Icon icon={Clock} tone="onMedia" size="caption" />
                     <Text variant="mono" tone="onMedia" numberOfLines={1}>
-                      {formatSubtitleDelay(subtitleDelayMs)}
+                      {formatSubtitleDelay(subtitleDelayMs).replace(" ", "")}
                     </Text>
                   </Pressable>
                 ) : null}
