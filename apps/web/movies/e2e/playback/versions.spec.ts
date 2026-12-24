@@ -455,12 +455,12 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
     const phoneMenu = handset.getByRole("dialog", { name: TRACKS });
 
     await expect(phoneMenu).toBeVisible();
-    await expectAboveTrigger(handset, phoneMenu, pill);
+    await expect(phoneMenu).toBeInViewport({ ratio: 1 });
     await handset.setViewportSize(devices["iPhone 13"].viewport);
     await expect
       .poll(async () => (await phoneMenu.boundingBox())?.y ?? -1)
       .toBeGreaterThanOrEqual(0);
-    await expectAboveTrigger(handset, phoneMenu, pill);
+    await expect(phoneMenu).toBeInViewport({ ratio: 1 });
     await phoneMenu.getByRole("button", { name: "Find subtitles" }).tap();
     await expect(phoneMenu.getByRole("textbox", { name: "Language", exact: true })).toBeVisible();
     await capture(handset, "subtitle-player-phone");

@@ -10,6 +10,8 @@ import { Text } from "@/components/ui/text";
 /** Props for `SidePanel`. */
 export interface SidePanelProps {
   readonly title: string;
+  /** Optional custom header content (such as Header Underline tabs) replacing the title text. */
+  readonly header?: ReactNode;
   /** Width classes, such as `w-100` for a 400pt panel. */
   readonly widthClassName: string;
   /** Leave the picture at full brightness for a live preview. */
@@ -21,6 +23,7 @@ export interface SidePanelProps {
 /** A sheet on the right of the player. */
 export function SidePanel({
   title,
+  header,
   widthClassName,
   preview = false,
   onClose,
@@ -50,16 +53,26 @@ export function SidePanel({
         accessibilityViewIsModal
       >
         <View className="flex-1 gap-4 p-6">
-          <View className="flex-row items-center">
-            <Text
-              variant="heading"
-              className="flex-1"
-              tone="onMedia"
-              numberOfLines={1}
-              accessibilityRole="header"
-            >
-              {title}
-            </Text>
+          <View
+            className={
+              header === undefined
+                ? "flex-row items-center"
+                : "flex-row items-center justify-between gap-2 border-b border-dark-hairline"
+            }
+          >
+            {header === undefined ? (
+              <Text
+                variant="heading"
+                className="flex-1"
+                tone="onMedia"
+                numberOfLines={1}
+                accessibilityRole="header"
+              >
+                {title}
+              </Text>
+            ) : (
+              <View className="flex-1 flex-row items-center">{header}</View>
+            )}
             <Pressable
               onPress={onClose}
               hitSlop={4}

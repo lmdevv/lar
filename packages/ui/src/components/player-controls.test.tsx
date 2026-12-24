@@ -10,7 +10,7 @@ import type { PlayerControlHotkeys, ScrubberTrim } from "./player-controls";
 import { TRIM_MIN_GAP_MS, buildTrimHandleProps, clampTrimRange } from "./scrubber-trim";
 import type { TrimDragState, TrimEdge, TrimRange } from "./scrubber-trim";
 import { SubtitleDelay } from "./subtitle-delay";
-import { TrackPanel, TrackPopover } from "./track-popover";
+import { TrackPanel, TrackPopover, TrackSheetPanel } from "./track-popover";
 
 const noop = (): void => undefined;
 
@@ -216,6 +216,39 @@ describe("TrackPanel", () => {
     const withoutFooter = renderToStaticMarkup(<TrackPanel choices={choices} />);
 
     expect(withoutFooter).not.toContain('data-slot="track-panel-footer"');
+  });
+
+  it("renders Header Underline tabs on TrackSheetPanel and scopes footer to footerTab", () => {
+    const html = renderToStaticMarkup(
+      <TrackSheetPanel
+        label="Audio, subtitles, and quality"
+        choices={choices}
+        activeTabId="subtitles"
+        onSelectTab={noop}
+        footerTab="subtitles"
+        footer={<span>Subtitle actions</span>}
+      />,
+    );
+
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('role="tab"');
+    expect(html).toContain('aria-selected="true"');
+    expect(html).toContain('aria-label="Subtitles"');
+    expect(html).toContain("Subtitle actions");
+
+    const audioTabHtml = renderToStaticMarkup(
+      <TrackSheetPanel
+        label="Audio, subtitles, and quality"
+        choices={choices}
+        activeTabId="audio"
+        onSelectTab={noop}
+        footerTab="subtitles"
+        footer={<span>Subtitle actions</span>}
+      />,
+    );
+
+    expect(audioTabHtml).toContain('aria-label="Audio"');
+    expect(audioTabHtml).not.toContain("Subtitle actions");
   });
 });
 

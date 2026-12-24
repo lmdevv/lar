@@ -752,9 +752,9 @@ test.describe("guest TV controls", () => {
       await capture(page, `guest-tracks-${String(width)}`);
 
       const checkGroup = async (name: string) => {
+        await sheet.getByRole("tab", { name, exact: true }).tap();
         const option = sheet.getByRole("radiogroup", { name }).getByRole("radio").first();
 
-        await option.evaluate((node) => node.scrollIntoView({ block: "center" }));
         await expect(option).toBeInViewport({ ratio: 1 });
       };
 

@@ -7,6 +7,7 @@ import {
   usePlatformQuery,
   useSubtitleSearch,
 } from "@lar-media/sdk/react";
+import { Search } from "lucide-react-native";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -14,13 +15,19 @@ import type { MediaFileId, MediaVersion } from "@/lib/catalog";
 import { useThemeColor } from "@/lib/theme-color";
 import { useMediaServer } from "@/session/media-server";
 import { Button } from "./ui/button";
+import { Icon } from "./ui/icon";
 import { TextField } from "./ui/text-field";
 import { Text } from "./ui/text";
 import { defaultVersion } from "./title/title-model";
 
 type Target =
   | { readonly versions: ReadonlyArray<MediaVersion> }
-  | { readonly fileId: MediaFileId; readonly onChange: (change: Playback.SubtitleChange) => void };
+  | {
+      readonly fileId: MediaFileId;
+      readonly compact?: boolean | undefined;
+      readonly label?: string | undefined;
+      readonly onChange: (change: Playback.SubtitleChange) => void;
+    };
 
 /** Lets the viewer pick an edition on a detail page. The player always uses its active file. */
 export function SubtitleSearch(target: Target) {
@@ -42,13 +49,30 @@ export function SubtitleSearch(target: Target) {
 
   if (fileId === undefined || list.status !== "success" || !list.data.canEdit) return null;
 
+  const compact = "compact" in target && target.compact === true;
+  const triggerLabel = "label" in target && target.label !== undefined ? target.label : "Find";
+
   return (
     <>
-      <Button
-        label="Find subtitles"
-        variant={"fileId" in target ? "onDark" : "secondary"}
-        onPress={() => setOpen(true)}
-      />
+      {compact ? (
+        <Pressable
+          onPress={() => setOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Find subtitles"
+          className="h-9 flex-1 flex-row items-center justify-center gap-1.5 rounded-control border border-dark-hairline bg-dark-text/6 px-2.5 active:opacity-70"
+        >
+          <Icon icon={Search} tone="onMedia" size="caption" />
+          <Text variant="label" tone="onMedia" numberOfLines={1}>
+            {triggerLabel}
+          </Text>
+        </Pressable>
+      ) : (
+        <Button
+          label="Find subtitles"
+          variant={"fileId" in target ? "onDark" : "secondary"}
+          onPress={() => setOpen(true)}
+        />
+      )}
       <Modal
         visible={open}
         onRequestClose={() => setOpen(false)}

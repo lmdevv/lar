@@ -214,4 +214,40 @@ describe("SubtitleBurnInControl", () => {
     findButtonProps(onElement)?.onClick?.({ preventDefault: () => undefined });
     expect(toggled).toEqual([true, false]);
   });
+
+  it("renders labeled touch chips when variant is chip", () => {
+    const offHtml = renderToStaticMarkup(
+      <SubtitleBurnInControl
+        variant="chip"
+        state={{ kind: "toggle", checked: false, pending: null }}
+        onToggle={() => undefined}
+      />,
+    );
+
+    expect(offHtml).toContain('aria-label="Burn subtitles into video"');
+    expect(offHtml).toContain('aria-pressed="false"');
+    expect(offHtml).toContain(">Burn<");
+
+    const onHtml = renderToStaticMarkup(
+      <SubtitleBurnInControl
+        variant="chip"
+        state={{ kind: "toggle", checked: true, pending: null }}
+        onToggle={() => undefined}
+      />,
+    );
+
+    expect(onHtml).toContain('aria-pressed="true"');
+    expect(onHtml).toContain(">Burned<");
+
+    const requiredHtml = renderToStaticMarkup(
+      <SubtitleBurnInControl
+        variant="chip"
+        state={{ kind: "required", reason: "image" }}
+        onToggle={() => undefined}
+      />,
+    );
+
+    expect(requiredHtml).toContain('aria-disabled="true"');
+    expect(requiredHtml).toContain("Burned · Image");
+  });
 });

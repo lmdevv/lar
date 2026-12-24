@@ -58,18 +58,31 @@ const toggleTooltip = (
   return state.checked ? "Stop burning into video" : "Burn into video";
 };
 
+const chipStatusLabel = (
+  state: Extract<SubtitleBurnInState, { readonly kind: "toggle" }>,
+): string => {
+  if (state.pending === "burning") return "Burning…";
+
+  if (state.pending === "unburning") return "Switching…";
+
+  return state.checked ? "Burned" : "Burn";
+};
+
 /**
- * Compact icon control in the tracks footer: toggles server subtitle burn-in for plain text
- * tracks, indicates mandatory burn-in for image/styled tracks, or renders nothing when subtitles
- * are off.
+ * Subtitle burn-in control in the player's tracks footer: a compact icon button (`"icon"`) on
+ * desktop or a labeled touch chip (`"chip"`) on mobile sheets. Toggles server subtitle burn-in for
+ * plain text tracks, indicates mandatory burn-in for image/styled tracks, or renders nothing when
+ * subtitles are off.
  */
 export function SubtitleBurnInControl({
   state,
+  variant = "icon",
   tooltipContainer,
   onToggle,
   className,
 }: {
   readonly state: SubtitleBurnInState;
+  readonly variant?: "icon" | "chip" | undefined;
   readonly tooltipContainer?: HTMLElement | null | undefined;
   readonly onToggle: (burn: boolean) => void;
   readonly className?: string;
@@ -78,6 +91,28 @@ export function SubtitleBurnInControl({
 
   if (state.kind === "required") {
     const label = requiredTooltip(state.reason);
+
+    if (variant === "chip") {
+      return (
+        <button
+          type="button"
+          data-slot="subtitle-burn-in"
+          aria-label={label}
+          aria-pressed="true"
+          aria-disabled="true"
+          onClick={(event) => event.preventDefault()}
+          className={cn(
+            "flex h-8.5 min-w-0 flex-1 cursor-default items-center gap-1.5 rounded-control border border-accent/25 bg-accent/10 px-2.5 font-sans text-caption/caption font-semibold text-accent/80 [&_svg]:size-3.5",
+            className,
+          )}
+        >
+          <FlameIcon strokeWidth={1.75} aria-hidden className="shrink-0" />
+          <span className="truncate">
+            {state.reason === "image" ? "Burned · Image" : "Burned · Styled"}
+          </span>
+        </button>
+      );
+    }
 
     return (
       <KeyHint label={label} side="top" className="dark" container={tooltipContainer}>
@@ -96,6 +131,32 @@ export function SubtitleBurnInControl({
           <FlameIcon strokeWidth={1.75} aria-hidden />
         </button>
       </KeyHint>
+    );
+  }
+
+  if (variant === "chip") {
+    return (
+      <button
+        type="button"
+        data-slot="subtitle-burn-in"
+        aria-label="Burn subtitles into video"
+        aria-pressed={state.checked}
+        onClick={() => onToggle(!state.checked)}
+        className={cn(
+          "flex h-8.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-control border px-2 font-sans text-caption/caption font-semibold whitespace-nowrap transition-colors [&_svg]:size-3.5",
+          state.checked
+            ? "border-accent/40 bg-accent/18 text-accent hover:bg-accent/25"
+            : "border-hairline bg-text/6 text-text hover:bg-text/12",
+          className,
+        )}
+      >
+        <FlameIcon
+          strokeWidth={1.75}
+          aria-hidden
+          className={state.pending === null ? "shrink-0" : "shrink-0 animate-pulse"}
+        />
+        <span>{chipStatusLabel(state)}</span>
+      </button>
     );
   }
 

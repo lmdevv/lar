@@ -72,6 +72,7 @@ import type { MoreItem } from "./player-controls";
 import {
   AudioSubtitlesPanel,
   SubtitleAppearancePanel,
+  SubtitleTimingOverlay,
   ChaptersPanel,
   EpisodesPanel,
   ProblemPanel,
@@ -96,6 +97,7 @@ const UNLOCK_HINT_MS = 3_000;
 type Panel =
   | "audio"
   | "appearance"
+  | "timing"
   | "quality"
   | "speed"
   | "episodes"
@@ -1230,6 +1232,8 @@ function PlayerSession({
             download === null && !offlineMode && started.file.extraTitle === undefined ? (
               <SubtitleSearch
                 fileId={asMediaFileId(started.file.id)}
+                compact
+                label={snapshot.subtitleId === null ? "Find subtitles" : "Find"}
                 onChange={(change) => {
                   controller?.updateSubtitle(change);
 
@@ -1250,13 +1254,21 @@ function PlayerSession({
           subtitleDelayMs={snapshot.subtitleDelayMs}
           onAudio={(index) => controller?.selectAudio(index)}
           onAppearance={subtitleUrl === null ? null : () => setPanel("appearance")}
+          onTiming={subtitleUrl === null ? null : () => setPanel("timing")}
           onSubtitle={(id) => controller?.selectSubtitle(id)}
-          onDelay={(ms) => controller?.setSubtitleDelay(ms)}
           onClose={() => setPanel(null)}
         />
       ) : null}
 
       {panel === "appearance" ? <SubtitleAppearancePanel onClose={() => setPanel(null)} /> : null}
+
+      {panel === "timing" ? (
+        <SubtitleTimingOverlay
+          delayMs={snapshot.subtitleDelayMs}
+          onDelay={(ms) => controller?.setSubtitleDelay(ms)}
+          onDone={() => setPanel("audio")}
+        />
+      ) : null}
 
       {panel === "quality" ? (
         <QualityPanel

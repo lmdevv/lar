@@ -1,10 +1,10 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
-import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
+import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { cn } from "@lar-media/ui/lib/utils";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, XIcon } from "lucide-react";
 import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -74,9 +74,9 @@ function TrackColumn({
   options,
   value,
   onValueChange,
-  stacked = false,
+  tabbed = false,
 }: {
-  readonly stacked?: boolean;
+  readonly tabbed?: boolean;
   readonly label: string;
   readonly options: ReadonlyArray<TrackOption>;
   readonly value: string;
@@ -109,30 +109,41 @@ function TrackColumn({
 
   return (
     <div
-      className={cn("flex flex-col gap-0.5 pt-5", stacked ? "shrink-0" : "min-h-0 min-w-50 flex-1")}
+      className={cn(
+        "flex flex-col gap-0.5",
+        tabbed ? "min-h-0 flex-1" : "min-h-0 min-w-50 flex-1 pt-5",
+      )}
     >
-      <span
-        id={labelId}
-        data-slot="track-column-heading"
-        className="shrink-0 px-5 pb-1.5 font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
-      >
-        {label}
-      </span>
+      {tabbed ? null : (
+        <span
+          id={labelId}
+          data-slot="track-column-heading"
+          className="shrink-0 px-5 pb-1.5 font-sans text-caption/caption font-medium tracking-caps text-text-muted uppercase"
+        >
+          {label}
+        </span>
+      )}
       <RadioGroup
         ref={attachList}
-        aria-labelledby={labelId}
+        aria-labelledby={tabbed ? undefined : labelId}
+        aria-label={tabbed ? label : undefined}
         value={value}
         onValueChange={(next) => onValueChange(next)}
         className={cn(
-          "relative flex min-h-0 scroll-py-1 flex-col gap-0.5 overflow-y-auto overscroll-y-contain px-5 pt-1 pb-5",
-          stacked && "overflow-y-visible",
+          "relative flex min-h-0 scroll-py-1 flex-col gap-0.5 overflow-y-auto overscroll-y-contain",
+          tabbed ? "px-2.5 py-2" : "px-5 pt-1 pb-5",
         )}
       >
         {options.map((option) => (
           <Radio.Root
             key={option.id}
             value={option.id}
-            className="group/track flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-bar py-1.5 text-left font-sans text-body/label text-text-muted transition-colors hover:text-text data-checked:font-semibold data-checked:text-text"
+            className={cn(
+              "group/track flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 text-left font-sans text-body/label text-text-muted transition-colors hover:text-text data-checked:font-semibold data-checked:text-text",
+              tabbed
+                ? "rounded-control px-2.5 py-2 hover:bg-text/5 data-checked:bg-text/7"
+                : "rounded-bar py-1.5",
+            )}
           >
             <span
               className={cn(
@@ -231,15 +242,121 @@ export function TrackPanel({
 }
 
 /**
- * The {@link TrackPanel} in a popover above the player's tracks button. Focus moves into the panel
- * when it opens and returns to the button when it closes; Escape closes it.
+ * The mobile Header Underline tabbed tracks panel: pure typography tabs sitting flush on the
+ * bottom hairline divider with a crimson active underline, a single full-width scrollable radio
+ * group for the active tab, and an optional pinned footer scoped to `footerTab`.
+ */
+export function TrackSheetPanel({
+  label,
+  choices,
+  activeTabId,
+  onSelectTab,
+  footer,
+  footerTab,
+  closeButton,
+  drawer = false,
+}: TrackSelection & {
+  readonly label: string;
+  readonly activeTabId: string;
+  readonly onSelectTab: (id: string) => void;
+  readonly footer?: ReactNode | undefined;
+  readonly footerTab?: string | undefined;
+  readonly closeButton?: ReactNode | undefined;
+  readonly drawer?: boolean | undefined;
+}) {
+  const activeChoice = choices.find((choice) => choice.id === activeTabId) ?? choices[0];
+  const hasFooter = footer !== undefined && footer !== null && footer !== false;
+  const showFooter = hasFooter && (footerTab === undefined || activeChoice?.id === footerTab);
+
+  return (
+    <>
+      <div
+        data-slot="track-sheet-header"
+        className={cn(
+          "flex shrink-0 items-center justify-between gap-2 border-b border-hairline pr-3 pl-4",
+          drawer ? "pt-2.5" : "pt-0.5",
+        )}
+      >
+        <div
+          role="tablist"
+          aria-label={label}
+          className="flex min-w-0 items-center gap-5 overflow-x-auto"
+        >
+          {choices.map((choice) => {
+            const selected = choice.id === activeChoice?.id;
+
+            return (
+              <button
+                key={choice.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => onSelectTab(choice.id)}
+                className={cn(
+                  "relative shrink-0 cursor-pointer py-3 font-sans text-label/label font-semibold whitespace-nowrap transition-colors",
+                  selected
+                    ? "text-text after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t-bar after:bg-accent"
+                    : "text-text-muted hover:text-text",
+                )}
+              >
+                {choice.label}
+              </button>
+            );
+          })}
+        </div>
+        {closeButton}
+      </div>
+      {activeChoice === undefined ? null : (
+        <TrackColumn key={activeChoice.id} {...activeChoice} tabbed />
+      )}
+      {showFooter ? (
+        <div
+          data-slot="track-panel-footer"
+          className="shrink-0 border-t border-hairline bg-surface/40 px-3 py-2.5"
+        >
+          {footer}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+const pickInitialTab = (choices: ReadonlyArray<TrackChoice>, preferred?: string): string => {
+  if (preferred !== undefined && choices.some((choice) => choice.id === preferred))
+    return preferred;
+
+  if (choices.some((choice) => choice.id === "subtitles")) return "subtitles";
+
+  return choices[0]?.id ?? "";
+};
+
+/**
+ * The {@link TrackPanel} in a popover above the player's tracks button on desktop, or a Header
+ * Underline tabbed mobile sheet (`sheet={true}`) on phones. Focus moves into the panel when it
+ * opens and returns to the button when it closes; Escape closes it.
  *
+ * @param sheet - Render a Header Underline tabbed mobile sheet (bottom in portrait, right drawer
+ *   in landscape) instead of the multi-column desktop popover.
+ * @param sheetPosition - Anchor the mobile sheet at the bottom (`"bottom"`) or right edge
+ *   (`"right"`).
+ * @param defaultTab - Choice `id` shown when the mobile sheet opens (defaults to `"subtitles"`).
+ * @param footerTab - Choice `id` that shows `footer` in the mobile sheet (shown on all tabs when
+ *   omitted).
+ * @param previewDetail - Omit the modal scrim while `detail` is shown so live changes over the
+ *   video remain unobstructed.
+ * @param floatingDetail - Compact scrim-free floating bar (such as live subtitle timing) that
+ *   replaces the sheet while open.
  * @param trigger - The button that opens it, such as a `PlayerButton` with the captions glyph.
  * @param container - Where it renders; pass the full-screen element so it stays visible there.
  * @param hint - Optional shortcut tooltip shown on the trigger while the popover is closed.
  */
 export function TrackPopover({
   sheet = false,
+  sheetPosition = "bottom",
+  defaultTab,
+  footerTab,
+  previewDetail = false,
+  floatingDetail = null,
   trigger,
   container,
   open,
@@ -251,11 +368,15 @@ export function TrackPopover({
   label,
   choices,
 }: TrackSelection & {
-  /** Stack the groups in a single scrolling sheet on small screens. */
   readonly sheet?: boolean;
-  /** A choice's detail view replaces the track columns until the viewer goes back. */
+  readonly sheetPosition?: "bottom" | "right" | undefined;
+  readonly defaultTab?: string | undefined;
+  readonly footerTab?: string | undefined;
+  readonly previewDetail?: boolean | undefined;
+  readonly floatingDetail?: ReactElement | null | undefined;
+  /** A choice's detail view replaces the track list until the viewer goes back. */
   readonly detail?: ReactElement | null;
-  /** Full-width controls pinned beneath the track columns when `detail` is not active. */
+  /** Full-width controls pinned beneath the track list when `detail` is not active. */
   readonly footer?: ReactNode | undefined;
   readonly onClose?: () => void;
   /** The popover's accessible name, matching its trigger's, such as `Audio and subtitles`. */
@@ -268,12 +389,21 @@ export function TrackPopover({
   readonly hint?: KeyHintSpec | undefined;
 }) {
   const [internalOpen, setInternalOpen] = useState(false);
+  const [selectedTab, setSelectedTab] = useState<string>(() => pickInitialTab(choices, defaultTab));
   const isOpen = open ?? internalOpen;
   const focusReturn = useKeyboardFocusReturn();
   const popoverTrigger = <Popover.Trigger render={trigger} />;
-  const hasFooter = footer !== undefined && footer !== null && footer !== false;
+
+  const activeChoice =
+    choices.find((choice) => choice.id === selectedTab) ??
+    choices.find((choice) => choice.id === pickInitialTab(choices, defaultTab)) ??
+    choices[0];
+
+  const activeTabId = activeChoice?.id ?? "";
 
   const changeOpen = (next: boolean): void => {
+    if (next) setSelectedTab(pickInitialTab(choices, defaultTab));
+
     if (open === undefined) setInternalOpen(next);
     onOpenChange?.(next);
 
@@ -281,26 +411,59 @@ export function TrackPopover({
   };
 
   if (sheet) {
+    const hasFloating = floatingDetail !== null;
+    const hasDetail = detail !== null && detail !== undefined;
+
     return (
       <Dialog open={isOpen} onOpenChange={changeOpen}>
         <DialogPrimitive.Trigger render={trigger} />
         <DialogContent
           {...keepsShortcutsProps}
+          headless
+          backdrop={!hasFloating && !(hasDetail && previewDetail)}
           container={container ?? undefined}
           title={label}
-          className="top-auto bottom-0 max-h-[92dvh] w-full max-w-lg -translate-y-0 rounded-b-none bg-surface-raised pb-[env(safe-area-inset-bottom)]"
+          className={cn(
+            "overflow-hidden bg-surface-raised p-0",
+            hasFloating
+              ? "top-auto bottom-4 left-1/2 max-h-none w-[calc(100vw-var(--spacing-6))] max-w-96 -translate-x-1/2 translate-y-0 rounded-card border border-hairline bg-surface-raised shadow-overlay"
+              : sheetPosition === "right"
+                ? "top-0 right-0 bottom-0 left-auto h-full max-h-none w-84 max-w-[85vw] translate-0 rounded-none border-y-0 border-r-0 border-l border-hairline pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]"
+                : "top-auto bottom-0 left-1/2 max-h-[82dvh] w-full max-w-lg -translate-x-1/2 translate-y-0 rounded-t-card rounded-b-none border-b-0 pb-[env(safe-area-inset-bottom)]",
+          )}
         >
-          <div className="min-h-0 flex-1 divide-y divide-hairline overflow-y-auto overscroll-contain">
-            {detail ?? choices.map((choice) => <TrackColumn key={choice.id} {...choice} stacked />)}
-          </div>
-          {(detail === undefined || detail === null) && hasFooter ? (
-            <div
-              data-slot="track-panel-footer"
-              className="shrink-0 border-t border-hairline px-5 py-4"
-            >
-              {footer}
-            </div>
-          ) : null}
+          {hasFloating ? (
+            floatingDetail
+          ) : (
+            <>
+              {sheetPosition === "bottom" ? (
+                <div aria-hidden className="flex shrink-0 justify-center pt-2 pb-0.5">
+                  <span className="h-1 w-9 rounded-pill bg-text/20" />
+                </div>
+              ) : null}
+              {hasDetail ? (
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{detail}</div>
+              ) : (
+                <TrackSheetPanel
+                  label={label}
+                  choices={choices}
+                  activeTabId={activeTabId}
+                  onSelectTab={setSelectedTab}
+                  footer={footer}
+                  footerTab={footerTab}
+                  drawer={sheetPosition === "right"}
+                  closeButton={
+                    <DialogPrimitive.Close
+                      aria-label="Close"
+                      className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-pill text-text-muted transition-colors hover:bg-text/8 hover:text-text"
+                    >
+                      <XIcon className="size-4.5" strokeWidth={1.75} aria-hidden />
+                    </DialogPrimitive.Close>
+                  }
+                />
+              )}
+            </>
+          )}
         </DialogContent>
       </Dialog>
     );
