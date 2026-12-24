@@ -249,13 +249,19 @@ function Menu({
     { target: input },
   );
 
+  const onShortcutsOpenChange = (open: boolean) => {
+    if (open) {
+      input.current?.focus();
+      setShortcutIndex(0);
+    }
+
+    setShortcutsOpen(open);
+  };
+
   useHotkey(
     HOTKEYS["command-menu.shortcuts"],
     (event) => {
-      if (event.repeat) return;
-
-      setShortcutIndex(0);
-      setShortcutsOpen(!shortcutsOpen);
+      if (!event.repeat) onShortcutsOpenChange(!shortcutsOpen);
     },
     { ignoreInputs: false, enabled: hasFooter },
   );
@@ -362,10 +368,7 @@ function Menu({
         <ActionBar
           actions={actions}
           shortcutsOpen={shortcutsOpen}
-          onShortcutsOpenChange={(open) => {
-            if (open) setShortcutIndex(0);
-            setShortcutsOpen(open);
-          }}
+          onShortcutsOpenChange={onShortcutsOpenChange}
           shortcutIndex={shortcutIndex}
           footerRef={footerRef}
         />
