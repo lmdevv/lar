@@ -30,7 +30,7 @@ export type SharedPickerApproval = NonNullable<SharedPickerView["approval"]>;
 export type TileApprovalId = SharedPickerApproval["approvalId"];
 
 /** Status of the live `core.devices.picker.show` query subscription. */
-export type PickerQueryStatus = "idle" | "loading" | "ready" | "error";
+export type PickerQueryStatus = "idle" | "loading" | "ready" | "notFound" | "error";
 
 /** Approval request currently awaited on a specific shared device. */
 export interface PendingTileApproval {
@@ -106,7 +106,7 @@ export type TvSessionPhase =
   | {
       readonly kind: "ready";
       readonly server: ServerConnection;
-      readonly mode: "personal" | "shared";
+      readonly mode: "personal" | "shared" | "unknown";
       readonly user: ActiveTvUser;
     };
 
@@ -287,12 +287,23 @@ export const deriveTvSessionPhase = (inputs: TvSessionInputs): TvSessionPhase =>
   if (inputs.authStatus === "signedIn") {
     if (inputs.activeUser === null) return { kind: "loading", server: inputs.connection };
 
+    const mode =
+      inputs.picker?.mode === "shared"
+        ? "shared"
+        : inputs.deviceCode !== null && inputs.pickerStatus === "error"
+          ? "unknown"
+          : "personal";
+
     return {
       kind: "ready",
       server: inputs.connection,
-      mode: inputs.picker?.mode === "shared" ? "shared" : "personal",
+      mode,
       user: inputs.activeUser,
     };
+  }
+
+  if (inputs.deviceCode !== null && inputs.pickerStatus === "notFound") {
+    return { kind: "signedOut", server: inputs.connection };
   }
 
   if (inputs.deviceCode !== null && inputs.pickerStatus === "error") {

@@ -5,7 +5,7 @@ import type { PlatformTileProof } from "@lar-media/sdk/promise";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { describeFailure } from "./failure";
+import { describeFailure, isFailure } from "./failure";
 import type { UserId } from "./records";
 import { openSharedTile, requestSharedApproval, resolvePendingApproval } from "./shared-device";
 import type {
@@ -64,7 +64,9 @@ export const useSharedDevicePicker = (deviceCode: string | null): SharedDevicePi
       : query.status === "success"
         ? "ready"
         : query.status === "error"
-          ? "error"
+          ? isFailure(query.error, "NotFound")
+            ? "notFound"
+            : "error"
           : "loading";
 
   const picker: PickerView | null = query.status === "success" ? query.data : null;
@@ -72,6 +74,7 @@ export const useSharedDevicePicker = (deviceCode: string | null): SharedDevicePi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingTileApproval | null>(null);
+  const [expiryTick, setExpiryTick] = useState(0);
   const deviceGenRef = useRef(0);
   const autoAttemptedRef = useRef<string | null>(null);
 
@@ -82,6 +85,18 @@ export const useSharedDevicePicker = (deviceCode: string | null): SharedDevicePi
     setError(null);
     setBusy(false);
   }, [deviceCode]);
+
+  useEffect(() => {
+    if (pendingApproval === null) return undefined;
+
+    const remainingMs = Math.max(0, pendingApproval.expiresAt - Date.now());
+
+    const timer = setTimeout(() => {
+      setExpiryTick((tick) => tick + 1);
+    }, remainingMs);
+
+    return () => clearTimeout(timer);
+  }, [pendingApproval]);
 
   const retryPicker = useCallback(() => {
     if (query.status === "error") query.retry();
@@ -108,7 +123,11 @@ export const useSharedDevicePicker = (deviceCode: string | null): SharedDevicePi
       try {
         await openSharedTile(platform, deviceCode, userId, proof);
 
-        if (deviceGenRef.current !== gen) return false;
+        if (deviceGenRef.current !== gen) {
+          void platform.session.signOut();
+
+          return false;
+        }
 
         autoAttemptedRef.current = null;
         setPendingApproval(null);
@@ -187,6 +206,8 @@ export const useSharedDevicePicker = (deviceCode: string | null): SharedDevicePi
   useEffect(() => {
     if (deviceCode === null || sharedPicker === null || pendingApproval === null) return;
 
+    void expiryTick;
+
     const resolution = resolvePendingApproval(
       sharedPicker,
       deviceCode,
@@ -237,9 +258,10 @@ export const useSharedDevicePicker = (deviceCode: string | null): SharedDevicePi
         return;
       }
     }
-  }, [deviceCode, sharedPicker, pendingApproval, openTile]);
+  }, [deviceCode, sharedPicker, pendingApproval, openTile, expiryTick]);
 
-  const queryError = query.status === "error" ? describeFailure(query.error) : null;
+  const queryError =
+    query.status === "error" && pickerStatus !== "notFound" ? describeFailure(query.error) : null;
 
   return {
     pickerStatus,

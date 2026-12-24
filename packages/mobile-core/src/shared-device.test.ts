@@ -519,6 +519,29 @@ describe("deriveTvSessionPhase", () => {
         pickerStatus: "error",
       }),
     ).toEqual({ kind: "unreachable", server: SERVER });
+
+    expect(
+      deriveTvSessionPhase({
+        ...base,
+        deviceCode: "dv_removed.secret",
+        pickerStatus: "notFound",
+      }),
+    ).toEqual({ kind: "signedOut", server: SERVER });
+
+    expect(
+      deriveTvSessionPhase({
+        ...base,
+        authStatus: "signedIn",
+        activeUser: { userId: aikoId, username: "aiko" },
+        deviceCode: "dv_tv.secret",
+        pickerStatus: "error",
+      }),
+    ).toEqual({
+      kind: "ready",
+      server: SERVER,
+      mode: "unknown",
+      user: { userId: aikoId, username: "aiko" },
+    });
   });
 
   it("shows the shared picker when signed out on an enrolled shared device", () => {
