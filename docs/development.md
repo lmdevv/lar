@@ -48,6 +48,12 @@ first failure: `(for run in $(seq 20); do pnpm test <paths> || exit; done)`. Don
 `--repeats`: `@effect/vitest` 4.0.3 counts each repeat as a finished test and closes a
 `layer(...)` early, which fails with missing files or `ECONNREFUSED`, not a product bug.
 
+When several worktrees run heavy suites on one host, wrap them with
+`scripts/with-compute-slot.sh -- <command>` to bound host concurrency via a shared `flock` pool
+(`LAR_COMPUTE_SLOTS`, default `3`) and check Linux `MemAvailable` (`LAR_MIN_FREE_MB`, default
+`4096` MiB) outside the lock. Pass `--no-wait` or `--timeout <sec>` to exit `75` when the host is
+busy or low on memory.
+
 ## The docs site
 
 `apps/docs` is the public documentation site, built with Astro and Starlight: a landing page,
