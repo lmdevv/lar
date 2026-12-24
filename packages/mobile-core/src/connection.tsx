@@ -1,9 +1,10 @@
 /**
  * The server connection context shared across Lar's native Apple apps (iOS and tvOS).
  *
- * Reads the install's saved connection from its own keychain on launch; when none is saved, it
- * falls back to the server another Lar app on this device recorded in the shared keychain group
- * (either via a phone grant or a shared server address from a device-code sign-in).
+ * Reads the install's saved connection from its own keychain on launch; when none is saved and the
+ * install was not explicitly disconnected, it falls back to the server another Lar app on this
+ * device recorded in the shared keychain group (either via a phone grant or a shared server
+ * address from a device-code sign-in).
  */
 import {
   createContext,
@@ -19,10 +20,12 @@ import type { ReactNode } from "react";
 import type { Keychains } from "./keychains";
 import {
   readConnection,
+  readManuallyDisconnected,
   readPhoneAccount,
   readSharedServer,
   sessionKeyFor,
   writeConnection,
+  writeManuallyDisconnected,
   writeSharedServer,
 } from "./records";
 import { discoverServer } from "./server";
@@ -64,8 +67,53 @@ export interface ConnectionProviderProps {
 
 const ConnectionContext = createContext<ConnectionState | null>(null);
 
-const joinableServerUrl = (keychains: Keychains): string | null =>
-  readPhoneAccount(keychains.shared)?.server ?? readSharedServer(keychains.shared);
+/**
+ * Returns the server URL another Lar app recorded in the shared keychain group when this install
+ * has no saved connection and has not explicitly disconnected.
+ */
+export const initialJoinServerUrl = (store: Keychains): string | null => {
+  if (readConnection(store.own) !== null) return null;
+
+  if (readManuallyDisconnected(store.own)) return null;
+
+  return readPhoneAccount(store.shared)?.server ?? readSharedServer(store.shared);
+};
+
+/**
+ * Persists a connection to `next`, clearing any session held for a previous server, clearing the
+ * explicit disconnect flag, and recording `next.mediaUrl` in the shared keychain group.
+ */
+export const persistConnect = (
+  store: Keychains,
+  previous: ServerConnection | null,
+  next: ServerConnection,
+): void => {
+  if (previous !== null && previous.mediaUrl !== next.mediaUrl) {
+    store.own.write(sessionKeyFor(previous.mediaUrl), null);
+  }
+
+  writeManuallyDisconnected(store.own, false);
+  writeConnection(store.own, next);
+  writeSharedServer(store.shared, next.mediaUrl);
+};
+
+/**
+ * Clears this app's saved connection and session, marks it manually disconnected so relaunch does
+ * not auto-rejoin, and preserves sibling apps' shared server record when keychain sharing is
+ * active.
+ */
+export const persistDisconnect = (store: Keychains, previous: ServerConnection | null): void => {
+  writeManuallyDisconnected(store.own, true);
+  writeConnection(store.own, null);
+
+  if (!store.sharesWithApps) {
+    writeSharedServer(store.shared, null);
+  }
+
+  if (previous !== null) {
+    store.own.write(sessionKeyFor(previous.mediaUrl), null);
+  }
+};
 
 /**
  * Holds the app's server connection across launches and coordinates automatic server discovery
@@ -77,24 +125,26 @@ export function ConnectionProvider({ keychains, children }: ConnectionProviderPr
   );
 
   const [joiningServer, setJoiningServer] = useState<string | null>(() =>
-    connection === null ? joinableServerUrl(keychains()) : null,
+    initialJoinServerUrl(keychains()),
   );
 
   const [attempt, setAttempt] = useState(0);
   const [retriedFrom, setRetriedFrom] = useState<RetriedPhase>("unreachable");
   const current = useRef(connection);
+  const joinSeq = useRef(0);
+  const joinAbort = useRef<AbortController | null>(null);
   const joining = joiningServer !== null;
 
-  const connect = useCallback(
+  const cancelPendingJoin = useCallback(() => {
+    joinSeq.current += 1;
+    joinAbort.current?.abort();
+    joinAbort.current = null;
+    setJoiningServer(null);
+  }, []);
+
+  const applyConnection = useCallback(
     (next: ServerConnection) => {
-      const store = keychains();
-
-      if (current.current !== null && current.current.mediaUrl !== next.mediaUrl) {
-        store.own.write(sessionKeyFor(current.current.mediaUrl), null);
-      }
-
-      writeConnection(store.own, next);
-      writeSharedServer(store.shared, next.mediaUrl);
+      persistConnect(keychains(), current.current, next);
       current.current = next;
       setConnection(next);
       setAttempt(0);
@@ -102,39 +152,48 @@ export function ConnectionProvider({ keychains, children }: ConnectionProviderPr
     [keychains],
   );
 
+  const connect = useCallback(
+    (next: ServerConnection) => {
+      cancelPendingJoin();
+      applyConnection(next);
+    },
+    [cancelPendingJoin, applyConnection],
+  );
+
   useEffect(() => {
     if (joiningServer === null) return undefined;
 
+    const seq = joinSeq.current;
     const stop = new AbortController();
+
+    joinAbort.current = stop;
 
     const join = async () => {
       const result = await discoverServer(joiningServer);
 
-      if (stop.signal.aborted) return;
+      if (stop.signal.aborted || joinSeq.current !== seq) return;
 
-      if (result.ok) connect(result.connection);
+      if (result.ok) applyConnection(result.connection);
 
       setJoiningServer(null);
     };
 
     void join();
 
-    return () => stop.abort();
-  }, [joiningServer, connect]);
+    return () => {
+      stop.abort();
+
+      if (joinAbort.current === stop) joinAbort.current = null;
+    };
+  }, [joiningServer, applyConnection]);
 
   const disconnect = useCallback(() => {
-    const store = keychains();
-
-    writeConnection(store.own, null);
-
-    if (current.current !== null) {
-      store.own.write(sessionKeyFor(current.current.mediaUrl), null);
-    }
-
+    cancelPendingJoin();
+    persistDisconnect(keychains(), current.current);
     current.current = null;
     setConnection(null);
     setAttempt(0);
-  }, [keychains]);
+  }, [cancelPendingJoin, keychains]);
 
   const reconnect = useCallback((from: RetriedPhase) => {
     setRetriedFrom(from);

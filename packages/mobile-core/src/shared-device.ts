@@ -8,11 +8,11 @@
  */
 import type { PlatformSdk, PlatformTileProof } from "@lar-media/sdk/promise";
 
-/** Session authentication status reported by `PlatformSdk["session"]["status"]`. */
-export type AuthStatus = Awaited<ReturnType<PlatformSdk["session"]["status"]>>;
-
 import type { UserId } from "./records";
 import type { ServerConnection } from "./server";
+
+/** Session authentication status reported by `PlatformSdk["session"]["status"]`. */
+export type AuthStatus = Awaited<ReturnType<PlatformSdk["session"]["status"]>>;
 
 /** Answer returned by `core.devices.picker.show`. */
 export type PickerView = Awaited<ReturnType<PlatformSdk["core"]["devices"]["picker"]["show"]>>;
@@ -29,17 +29,46 @@ export type SharedPickerApproval = NonNullable<SharedPickerView["approval"]>;
 /** Branded approval identifier from the platform SDK. */
 export type TileApprovalId = SharedPickerApproval["approvalId"];
 
-/** Which proof methods can open a locked tile on a shared device right now. */
+/** Status of the live `core.devices.picker.show` query subscription. */
+export type PickerQueryStatus = "idle" | "loading" | "ready" | "error";
+
+/** Approval request currently awaited on a specific shared device. */
+export interface PendingTileApproval {
+  readonly deviceCode: string;
+  readonly approvalId: TileApprovalId;
+  readonly intent: "open" | "leave";
+  readonly targetUserId: UserId;
+  readonly expiresAt: number;
+}
+
+/** What the picker UI should do next given the live `picker` snapshot and an awaited approval. */
+export type PendingApprovalResolution =
+  | { readonly kind: "wait" }
+  | { readonly kind: "redeem-open"; readonly approvalId: TileApprovalId; readonly userId: UserId }
+  | { readonly kind: "leave-released"; readonly userId: UserId }
+  | { readonly kind: "denied" }
+  | { readonly kind: "expired" };
+
+/** Which proof methods and provers can unlock a tile on a shared device right now. */
 export interface TileUnlockOptions {
   /** True when the tile opens without any proof. */
   readonly open: boolean;
-  /** True when the user has an active unlock code (`code === "ready"`). */
+  /** The approval intent Convex accepts for this lock, or null when open. */
+  readonly approvalIntent: "open" | "leave" | null;
+  /** Users whose password or unlock code Convex accepts to lift this lock. */
+  readonly eligibleProvers: ReadonlyArray<SharedPickerTile>;
+  /** Eligible provers who currently have an active unlock code (`code === "ready"`). */
+  readonly codeProvers: ReadonlyArray<SharedPickerTile>;
+  /** True when at least one eligible prover has an active unlock code. */
   readonly canUseCode: boolean;
-  /** True when the unlock code is temporarily disabled after wrong attempts (`code === "off"`). */
+  /**
+   * True when no eligible prover has a ready code and at least one eligible prover's code is
+   * locked out (`code === "off"`).
+   */
   readonly codeLockedOut: boolean;
-  /** True when a password can unlock this tile. */
+  /** True when at least one eligible prover can unlock this tile with a password. */
   readonly canUsePassword: boolean;
-  /** True when requesting approval from another signed-in device can unlock this tile. */
+  /** True when requesting approval from another signed-in device can lift this lock. */
   readonly canRequestApproval: boolean;
   /** Who can authorize opening the tile when locked. */
   readonly opensWith: "none" | "self" | "adult" | "self-or-adult";
@@ -89,21 +118,39 @@ export interface TvSessionInputs {
   readonly authStatus: AuthStatus | null;
   readonly signingIn: boolean;
   readonly deviceCode: string | null;
+  readonly pickerStatus: PickerQueryStatus;
   readonly picker: PickerView | null;
   readonly activeUser: ActiveTvUser | null;
 }
 
+const proversFor = (
+  tile: SharedPickerTile,
+  tiles: ReadonlyArray<SharedPickerTile>,
+  opensWith: "self" | "adult" | "self-or-adult",
+): ReadonlyArray<SharedPickerTile> => {
+  if (opensWith === "self") return [tile];
+
+  if (opensWith === "adult") return tiles.filter((candidate) => !candidate.kid);
+
+  return tiles.filter((candidate) => candidate.userId === tile.userId || !candidate.kid);
+};
+
 /**
- * Derives what proof methods are available to open `tile` right now.
+ * Derives what proof methods, eligible provers, and approval intent Convex accepts for `tile`.
  *
- * A tile with `lock.state === "open"` opens immediately. A locked tile always allows password and
- * phone approval; it allows an unlock code only when `tile.code === "ready"` and `opensWith`
- * permits self or adult code verification.
+ * When a kid holds the shared device (`opensWith === "adult"`), Convex requires an adult prover
+ * for password/code proofs and requires a `"leave"` approval rather than an `"open"` approval.
  */
-export const tileUnlockOptions = (tile: SharedPickerTile): TileUnlockOptions => {
+export const tileUnlockOptions = (
+  tile: SharedPickerTile,
+  tiles: ReadonlyArray<SharedPickerTile>,
+): TileUnlockOptions => {
   if (tile.lock.state === "open") {
     return {
       open: true,
+      approvalIntent: null,
+      eligibleProvers: [],
+      codeProvers: [],
       canUseCode: false,
       codeLockedOut: false,
       canUsePassword: false,
@@ -112,36 +159,72 @@ export const tileUnlockOptions = (tile: SharedPickerTile): TileUnlockOptions => 
     };
   }
 
+  const eligibleProvers = proversFor(tile, tiles, tile.lock.opensWith);
+  const codeProvers = eligibleProvers.filter((candidate) => candidate.code === "ready");
+  const canUseCode = codeProvers.length > 0;
+
+  const codeLockedOut =
+    !canUseCode && eligibleProvers.some((candidate) => candidate.code === "off");
+
   return {
     open: false,
-    canUseCode: tile.code === "ready",
-    codeLockedOut: tile.code === "off",
-    canUsePassword: true,
+    approvalIntent: tile.lock.opensWith === "adult" ? "leave" : "open",
+    eligibleProvers,
+    codeProvers,
+    canUseCode,
+    codeLockedOut,
+    canUsePassword: eligibleProvers.length > 0,
     canRequestApproval: true,
     opensWith: tile.lock.opensWith,
   };
 };
 
 /**
- * Whether `picker`'s active `approval` is already approved and ready to redeem for `targetUserId`.
+ * Resolves the state of `waiting` against the latest `picker` snapshot for the same device.
+ *
+ * - An `"open"` approval transitions to `"redeem-open"` when `state` is `"approved"` or
+ *   `"redeemed"` (Convex `tiles:open` replays an already-redeemed approval idempotently after a
+ *   dropped response) while unexpired and matching `approvalId` and `targetUserId`.
+ * - A `"leave"` approval never redeems as an `"open"` proof: once approved (or once `picker.holder`
+ *   clears), the kid's hold is already released and the caller can re-evaluate the target tile.
  */
-export const approvedTileRedemption = (
+export const resolvePendingApproval = (
   picker: SharedPickerView,
-  targetUserId: UserId,
-): TileApprovalId | null => {
+  deviceCode: string,
+  waiting: PendingTileApproval,
+  now: number,
+): PendingApprovalResolution => {
+  if (waiting.deviceCode !== deviceCode) return { kind: "wait" };
+
+  if (waiting.intent === "leave" && picker.holder === null) {
+    return { kind: "leave-released", userId: waiting.targetUserId };
+  }
+
   const { approval } = picker;
 
-  if (approval === null || approval.state !== "approved") return null;
-
-  if (approval.intent === "open" && approval.userId === targetUserId) {
-    return approval.approvalId;
+  if (approval === null || approval.approvalId !== waiting.approvalId) {
+    return waiting.expiresAt <= now ? { kind: "expired" } : { kind: "wait" };
   }
 
-  if (approval.intent === "leave") {
-    return approval.approvalId;
+  if (approval.state === "denied") return { kind: "denied" };
+
+  if (approval.expiresAt <= now) return { kind: "expired" };
+
+  if (waiting.intent === "leave") {
+    return approval.state === "approved" || approval.state === "redeemed"
+      ? { kind: "leave-released", userId: waiting.targetUserId }
+      : { kind: "wait" };
   }
 
-  return null;
+  if (
+    approval.intent === "open" &&
+    approval.userId === waiting.targetUserId &&
+    (approval.state === "approved" || approval.state === "redeemed")
+  ) {
+    return { kind: "redeem-open", approvalId: approval.approvalId, userId: waiting.targetUserId };
+  }
+
+  return { kind: "wait" };
 };
 
 /**
@@ -157,8 +240,8 @@ export const isKidHoldingDevice = (picker: SharedPickerView): boolean => {
 };
 
 /**
- * Opens `tile` on the shared device identified by `deviceCode`, supplying `proof` when the tile is
- * locked.
+ * Opens `userId`'s tile on the shared device identified by `deviceCode`, supplying `proof` when
+ * the tile is locked.
  */
 export const openSharedTile = async (
   platform: SharedDevicePlatform,
@@ -197,6 +280,10 @@ export const deriveTvSessionPhase = (inputs: TvSessionInputs): TvSessionPhase =>
     return { kind: "loading", server: inputs.connection };
   }
 
+  if (inputs.deviceCode !== null && inputs.pickerStatus === "loading") {
+    return { kind: "loading", server: inputs.connection };
+  }
+
   if (inputs.authStatus === "signedIn") {
     if (inputs.activeUser === null) return { kind: "loading", server: inputs.connection };
 
@@ -206,6 +293,10 @@ export const deriveTvSessionPhase = (inputs: TvSessionInputs): TvSessionPhase =>
       mode: inputs.picker?.mode === "shared" ? "shared" : "personal",
       user: inputs.activeUser,
     };
+  }
+
+  if (inputs.deviceCode !== null && inputs.pickerStatus === "error") {
+    return { kind: "unreachable", server: inputs.connection };
   }
 
   if (inputs.deviceCode !== null && inputs.picker?.mode === "shared") {
