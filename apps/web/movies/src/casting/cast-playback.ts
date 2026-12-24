@@ -260,6 +260,7 @@ export class CastPlayback {
   #choices: string;
   #loadedQuality: QualityChoice;
   #queuedRevert: HandedOffRevert | null = null;
+  #queuedRevertOnRefusal = false;
   #retryRevert: HandedOffRevert | null = null;
   #retryRevertOnRefusal = false;
   #reverting = false;
@@ -542,6 +543,8 @@ export class CastPlayback {
 
     const shouldRevert = revertOnRefusal || this.#retryRevertOnRefusal;
 
+    if (shouldRevert) this.#queuedRevertOnRefusal = true;
+
     if (this.#retryRevert !== null) {
       this.#queuedRevert = mergeHandedOffRevert(this.#retryRevert, this.#queuedRevert);
     }
@@ -573,8 +576,9 @@ export class CastPlayback {
     ticket?: number,
     carriedRevert: HandedOffRevert | null = null,
   ): Promise<void> {
-    const effectiveTicket = ticket ?? this.#reloadTicket;
-    const shouldRevert = revertOnRefusal || this.#retryRevertOnRefusal;
+    clearTimeout(this.#retryTimer);
+
+    const effectiveTicket = ticket ?? ++this.#reloadTicket;
 
     const started = newStart
       ? await this.#controller.startHandedOff()
@@ -588,6 +592,9 @@ export class CastPlayback {
       return;
     }
 
+    const shouldRevert =
+      revertOnRefusal || this.#retryRevertOnRefusal || this.#queuedRevertOnRefusal;
+
     const revert = shouldRevert
       ? mergeHandedOffRevert(
           mergeHandedOffRevert(carriedRevert, this.#retryRevert),
@@ -597,6 +604,7 @@ export class CastPlayback {
 
     if (shouldRevert) {
       this.#queuedRevert = null;
+      this.#queuedRevertOnRefusal = false;
       this.#retryRevert = null;
       this.#retryRevertOnRefusal = false;
     }
@@ -679,6 +687,8 @@ export class CastPlayback {
       }
 
       if (effectiveTicket !== this.#reloadTicket) {
+        if (shouldRevert) this.#queuedRevertOnRefusal = true;
+
         if (revert !== null) this.#queuedRevert = mergeHandedOffRevert(revert, this.#queuedRevert);
 
         return;
@@ -739,7 +749,13 @@ export class CastPlayback {
       this.#loadedSubtitleId = subtitleId;
       this.#report(load, stream);
 
-      if (this.#subtitleId !== subtitleId) this.#showSubtitle(this.#subtitleId);
+      if (
+        this.#current(load) &&
+        this.#subtitleId !== subtitleId &&
+        stream.burnedInSubtitle === undefined
+      ) {
+        this.#showSubtitle(this.#subtitleId);
+      }
     } else if (!this.#stopped) {
       this.#onLost(LOST.refused);
     }

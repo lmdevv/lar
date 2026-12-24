@@ -944,8 +944,9 @@ describe("CastPlayback manual subtitle burn-in", () => {
       streamFor(base, "local"),
       streamFor(base, "cast-vtt"),
       { unavailable: new FileResolverUnavailable({ cause: "try again" }) },
-      { unavailable: new FileResolverUnavailable({ cause: "still busy" }) },
-      { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      { unavailable: new FileResolverUnavailable({ cause: "still busy" }), delayMs: 2_000 },
+      { unsupported: new UnsupportedPlayback({ reason: "no-transcode-target" }) },
+      { unsupported: new UnsupportedPlayback({ reason: "no-transcode-target" }) },
       streamFor(base, "cast-burn", "e5"),
       streamFor(base, "cast-unburn"),
     ]);
@@ -981,22 +982,29 @@ describe("CastPlayback manual subtitle burn-in", () => {
 
     const { sdk, session, loads } = fakeCastEnvironment();
     const trackEdits: Array<ReadonlyArray<number>> = [];
+    let mediaAvailable = true;
 
-    session.getMediaSession = () => ({
-      idleReason: null,
-      editTracksInfo: (request, onSuccess) => {
-        trackEdits.push([...request.activeTrackIds]);
-        onSuccess();
-      },
-    });
+    session.getMediaSession = () =>
+      mediaAvailable
+        ? {
+            idleReason: null,
+            editTracksInfo: (request, onSuccess) => {
+              trackEdits.push([...request.activeTrackIds]);
+              onSuccess();
+            },
+          }
+        : null;
 
     const pendingUnburnLoads: Array<() => void> = [];
     const baseLoadMedia = session.loadMedia.bind(session);
 
     session.loadMedia = (request) => {
       if (loads.length === 2) {
+        mediaAvailable = false;
+
         return new Promise<string | undefined>((resolve) => {
           pendingUnburnLoads.push(() => {
+            mediaAvailable = true;
             void baseLoadMedia(request).then(resolve);
           });
         });
@@ -1029,14 +1037,16 @@ describe("CastPlayback manual subtitle burn-in", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
     try {
-      // Burn ON hits transient error and schedules retry; far seek fails seekStream and hits transient error too.
+      // Burn ON hits transient error and schedules retry; far seek at 29s takes 2s so the original 30s mark passes mid-request.
       expect(controller.setSubtitleBurnIn(true)).toBe(true);
       await settles(() => service.negotiations.length === 3);
 
+      await vi.advanceTimersByTimeAsync(29_000);
       cast.player.seek(600_000);
       await settles(() => service.negotiations.length === 4);
+      await vi.advanceTimersByTimeAsync(2_500);
 
-      // Next retry hits capacity refusal: cast stays alive, burn reverts, and burn error still surfaces.
+      // Next retry hits UnsupportedPlayback: cast stays alive, burn reverts, and burn error still surfaces.
       await vi.advanceTimersByTimeAsync(30_000);
       await settles(() => controller.getSnapshot().subtitleBurnError !== null);
 
@@ -1047,19 +1057,32 @@ describe("CastPlayback manual subtitle burn-in", () => {
         subtitleBurnError: "Couldn’t burn subtitles into the video",
       });
 
-      // Burn ON loads, then Unburn starts loadMedia; selecting Off before loadMedia acks clears TV tracks on ack.
+      // Seek starts while Burn ON is queued; seek fails -> fallback negotiates Burn ON with shouldRevert=true and reverts on UnsupportedPlayback.
+      cast.player.seek(900_000);
+      expect(controller.setSubtitleBurnIn(true)).toBe(true);
+      await settles(() => service.negotiations.length === 6);
+      await settles(() => !controller.getSnapshot().subtitleBurnIn);
+
+      expect(lost).toStrictEqual([]);
+      expect(controller.getSnapshot().subtitleBurnError).toBe(
+        "Couldn’t burn subtitles into the video",
+      );
+
+      // Burn ON loads, then Unburn starts loadMedia (no mediaSession while loading); selecting Off before ack clears TV tracks AFTER ack.
       expect(controller.setSubtitleBurnIn(true)).toBe(true);
       await settles(() => loads.length === 2);
 
       expect(controller.setSubtitleBurnIn(false)).toBe(true);
       await settles(() => pendingUnburnLoads.length === 1);
       controller.selectSubtitle(null);
+      expect(trackEdits).toStrictEqual([]);
+
       pendingUnburnLoads.shift()?.();
-      await settles(() => trackEdits.length > 0);
+      await settles(() => loads.length === 3 && trackEdits.length === 1);
 
       expect(lost).toStrictEqual([]);
       expect(controller.getSnapshot().subtitleId).toBeNull();
-      expect(trackEdits.at(-1)).toStrictEqual([]);
+      expect(trackEdits).toStrictEqual([[]]);
     } finally {
       vi.useRealTimers();
       cast.stop(false);
