@@ -159,6 +159,24 @@ test("the command menu keeps shortcuts behind the keyboard button and leaves Tab
   await expect(page.getByRole("heading", { name: album })).toBeVisible();
 });
 
+test("opening shortcuts with Tab and Enter lets the keyboard select Save", async ({ page }) => {
+  if (stack === null) return;
+  await signIn(page, await createPerson(stack, "command-save", "member"));
+  await page.goto("/music/");
+  const { dialog, input } = await commandMenu(page);
+  await input.fill("Ambient");
+  await expect(control(dialog, "Save")).toBeEnabled();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const shortcuts = dialog.getByRole("button", { name: "Keyboard shortcuts" });
+  await expect(shortcuts).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(shortcuts).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(control(dialog, "Favorite")).toBeVisible();
+});
+
 test("the command menu mixes playlists and stations and saves a preview once", async ({ page }) => {
   if (stack === null) return;
   const person = await createPerson(stack, "command-mix", "member");
