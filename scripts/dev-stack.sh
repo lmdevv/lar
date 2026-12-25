@@ -27,6 +27,10 @@
 #   base + 6  music web dev server (apps/web/music at /music/; every other path goes to base + 4)
 set -euo pipefail
 
+# Keep the Convex CLI offline so commands do not wait on Sentry or version.convex.dev.
+export CI=1
+export CONVEX_VERSION_API_ORIGIN=http://127.0.0.1:9
+
 root="$(cd "$(dirname "$0")/.." && pwd)"
 image="${CONVEX_BACKEND_IMAGE:-$(<"${root}/deploy/convex-backend.image")}"
 
@@ -133,19 +137,62 @@ start_backend() {
 
 wait_backend() {
   local box="$1" api_port="$2"
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 300); do
     curl -fsS "http://127.0.0.1:${api_port}/version" >/dev/null 2>&1 && return 0
-    sleep 1
+    sleep 0.2
   done
   echo "Convex did not answer at http://127.0.0.1:${api_port} within 60 s" >&2
   docker logs --tail 40 "$box" >&2 || true
   exit 1
 }
 
+hash_tree() {
+  {
+    for target in "$@"; do
+      if [[ -d "$target" ]]; then
+        find "$target" \( -name _generated -o -name dist -o -name node_modules \) -prune -o -type f -print0 |
+          LC_ALL=C sort -z | xargs -0 -r sha256sum
+      elif [[ -f "$target" ]]; then
+        sha256sum "$target"
+      fi
+    done
+  } | sha256sum | cut -c1-16
+}
+
+boundary_src_hash="$(
+  hash_tree \
+    "${root}/apps/media/src" \
+    "${root}/apps/media/scripts/build.ts" \
+    "${root}/apps/media/package.json" \
+    "${root}/packages/contracts/src" \
+    "${root}/packages/sdk/src" \
+    "${root}/packages/tools/src"
+)"
+boundary_build_hash_file="${state_dir}/boundary-build-hash"
+boundary_build_pid=""
+if [[ ! -s "${root}/apps/media/dist/sign-in-boundary.js" ||
+  "$(cat "$boundary_build_hash_file" 2>/dev/null)" != "$boundary_src_hash" ]]; then
+  node "${root}/apps/media/scripts/build.ts" --boundary >/dev/null &
+  boundary_build_pid=$!
+fi
+
 start_backend "$core_container" "$core_port" "$core_site_port"
 wait_backend "$core_container" "$core_port"
 
-core_admin_key="$(docker exec "$core_container" ./generate_admin_key.sh | tail -n 1)"
+core_volume="$(docker volume inspect -f '{{.CreatedAt}}' "${core_container}-data")"
+admin_key_file="${state_dir}/core-admin-key"
+admin_key_volume_file="${state_dir}/core-admin-key-volume"
+if [[ -s "$admin_key_file" && "$(cat "$admin_key_volume_file" 2>/dev/null)" == "$core_volume" ]]; then
+  core_admin_key="$(<"$admin_key_file")"
+else
+  core_admin_key="$(docker exec "$core_container" ./generate_admin_key.sh | tail -n 1)"
+  (
+    umask 077
+    printf '%s\n' "$core_admin_key" >"${admin_key_file}.partial"
+  )
+  mv "${admin_key_file}.partial" "$admin_key_file"
+  printf '%s\n' "$core_volume" >"$admin_key_volume_file"
+fi
 
 sign_in_url="http://127.0.0.1:${boundary_port}/api/auth/sign-in"
 
@@ -179,8 +226,36 @@ ACCOUNT_DEV_URL=http://localhost:${account_port}
 ENV
 
 cd "${root}/packages/platform"
-pnpm exec convex deploy --yes >/dev/null
-node scripts/configure.ts
+platform_hash="$(
+  {
+    printf '%s\n' "$core_volume"
+    hash_tree \
+      "${root}/packages/platform/convex" \
+      "${root}/packages/platform/package.json" \
+      "${root}/packages/platform/scripts/configure.ts" \
+      "${root}/packages/contracts/src"
+  } | sha256sum | cut -c1-16
+)"
+deployed_hash_file="${state_dir}/deployed-hash"
+ticket_keys_file="${state_dir}/ticket-keys"
+ticket_keys_volume_file="${state_dir}/ticket-keys-volume"
+if [[ "$(cat "$deployed_hash_file" 2>/dev/null)" != "$platform_hash" ||
+  ! -f "${root}/packages/platform/convex/_generated/api.d.ts" ||
+  ! -s "$ticket_keys_file" ||
+  "$(cat "$ticket_keys_volume_file" 2>/dev/null)" != "$core_volume" ]]; then
+  pnpm exec convex deploy --yes >/dev/null
+  node scripts/configure.ts
+  media_ticket_keys="$(pnpm exec convex env get LAR_TICKET_KEYS)"
+  (
+    umask 077
+    printf '%s\n' "$media_ticket_keys" >"${ticket_keys_file}.partial"
+  )
+  mv "${ticket_keys_file}.partial" "$ticket_keys_file"
+  printf '%s\n' "$core_volume" >"$ticket_keys_volume_file"
+  printf '%s\n' "$platform_hash" >"$deployed_hash_file"
+else
+  media_ticket_keys="$(<"$ticket_keys_file")"
+fi
 
 # The media service's service principal and key on the core. The key is shown once, so it is kept
 # in the state directory, beside the creation time of the core's volume it belongs to; a new volume
@@ -189,7 +264,6 @@ node scripts/configure.ts
 service_id_file="${state_dir}/core-service-id"
 service_key_file="${state_dir}/core-service-key"
 service_volume_file="${state_dir}/core-service-volume"
-core_volume="$(docker volume inspect -f '{{.CreatedAt}}' "${core_container}-data")"
 if [[ "$(cat "$service_volume_file" 2>/dev/null)" != "$core_volume" ]]; then
   rm -f "$service_id_file" "$service_key_file"
 fi
@@ -218,11 +292,13 @@ if [[ ! -s "$service_key_file" ]]; then
   )
   mv "${service_key_file}.partial" "$service_key_file"
 fi
-media_ticket_keys="$(pnpm exec convex env get LAR_TICKET_KEYS)"
 
 # The sign-in boundary, built from this checkout and run alone on the host's network, so it reaches
 # the core on loopback. Its settings, the ticket keys among them, go through a file, never argv.
-node "${root}/apps/media/scripts/build.ts" --boundary >/dev/null
+if [[ -n "$boundary_build_pid" ]]; then
+  wait "$boundary_build_pid"
+  printf '%s\n' "$boundary_src_hash" >"$boundary_build_hash_file"
+fi
 boundary_env="${state_dir}/boundary.env"
 (
   umask 077
@@ -234,23 +310,34 @@ PORT=${boundary_port}
 ENV
 )
 node_image="$(sed -n 's/^ARG NODE_IMAGE=//p' "${root}/deploy/image/Dockerfile")"
-docker rm -f "$boundary_container" >/dev/null 2>&1 || true
-docker run -d --name "$boundary_container" --network host \
-  --user "$(id -u):$(id -g)" --env-file "$boundary_env" \
-  -v "${root}/apps/media/dist:/app:ro" "$node_image" node /app/sign-in-boundary.js >/dev/null
 # A CORS preflight answers 204 once the route is up, and spends no sign-in try, as a POST would.
 boundary_ready() {
   [[ "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: http://localhost' \
     -H 'Access-Control-Request-Method: POST' "$sign_in_url")" == 204 ]]
 }
-for _ in $(seq 1 60); do
-  boundary_ready && break
-  sleep 0.5
-done
-if ! boundary_ready; then
-  echo "The sign-in boundary did not answer at ${sign_in_url} within 30 s" >&2
-  docker logs --tail 40 "$boundary_container" >&2 || true
-  exit 1
+boundary_run_hash="$(
+  {
+    printf '%s\n' "$node_image"
+    sha256sum "${root}/apps/media/dist/sign-in-boundary.js" "$boundary_env"
+  } | sha256sum | cut -c1-16
+)"
+boundary_run_hash_file="${state_dir}/boundary-run-hash"
+if [[ "$(docker inspect -f '{{.State.Running}}' "$boundary_container" 2>/dev/null)" != "true" ||
+  "$(cat "$boundary_run_hash_file" 2>/dev/null)" != "$boundary_run_hash" ]] || ! boundary_ready; then
+  docker rm -f "$boundary_container" >/dev/null 2>&1 || true
+  docker run -d --name "$boundary_container" --network host \
+    --user "$(id -u):$(id -g)" --env-file "$boundary_env" \
+    -v "${root}/apps/media/dist:/app:ro" "$node_image" node /app/sign-in-boundary.js >/dev/null
+  for _ in $(seq 1 300); do
+    boundary_ready && break
+    sleep 0.1
+  done
+  if ! boundary_ready; then
+    echo "The sign-in boundary did not answer at ${sign_in_url} within 30 s" >&2
+    docker logs --tail 40 "$boundary_container" >&2 || true
+    exit 1
+  fi
+  printf '%s\n' "$boundary_run_hash" >"$boundary_run_hash_file"
 fi
 
 
