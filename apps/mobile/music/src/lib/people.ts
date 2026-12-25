@@ -94,7 +94,7 @@ export const manageNote = (meId: string, target: HouseholdUser): Callout | null 
   if (target.status === "suspended") {
     return {
       title: "Account suspended",
-      body: "Reactivate this account from the web account page before changing its role or sign-in links.",
+      body: "Reactivate this account below before changing its role or sign-in links.",
     };
   }
 

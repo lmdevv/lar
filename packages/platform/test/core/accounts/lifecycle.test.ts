@@ -7,6 +7,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { member as makeMember } from "../../devices";
 import { guestsOn, makeLink } from "../../guests";
 import { movie, seedLibrary } from "../../probe";
+import { newestRows } from "../../rows";
 import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
@@ -549,8 +550,11 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
     });
 
     const [titleId] = films.itemIds;
+    const [fileId] = films.fileIds;
 
-    if (titleId === undefined) throw new Error("expected seeded movie title");
+    if (titleId === undefined || fileId === undefined) {
+      throw new Error("expected seeded movie title and file");
+    }
 
     await admin.signedIn.client.mutation(api.core.permissions.grants.set, {
       resource: { type: "library", id: films.libraryId },
@@ -575,8 +579,27 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
 
     const shareLink = await makeLink(target, { kind: "item", item: sharedItem }, 1);
     const guest = await signIn(stack, "guest", { code: shareLink.code, name: "Temporary Guest" });
+    const guestInfo = await whoIs(guest);
 
-    expect((await whoIs(guest)).role).toBe("guest");
+    expect(guestInfo.role).toBe("guest");
+
+    // Guest records playback progress so deletion must also purge guest-owned media rows.
+    const guestStarted = await guest.client.mutation(api.movies.play.start, {
+      titleId,
+      fileId,
+    });
+
+    await guest.client.mutation(api.movies.play.report, {
+      fileId,
+      positionMs: 120_000,
+      durationMs: 3_600_000,
+      event: "pause",
+      playbackId: guestStarted.playbackId,
+      startedAt: guestStarted.startedAt,
+    });
+    expect(newestRows("watchProgress", 200).some((line) => line.includes(guestInfo.userId))).toBe(
+      true,
+    );
 
     const together = await target.signedIn.client.action(api.core.together.create, {
       item: sharedItem,
@@ -647,6 +670,12 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
     expect(
       await refusal(signIn(stack, "guest", { code: shareLink.code, name: "After Delete" })),
     ).toBe("expired");
+    expect(newestRows("watchProgress", 200).some((line) => line.includes(guestInfo.userId))).toBe(
+      false,
+    );
+    expect(
+      newestRows("moviePlaybackStarts", 200).some((line) => line.includes(guestInfo.userId)),
+    ).toBe(false);
 
     // Clean up test library.
     await admin.signedIn.client.mutation(api.core.libraries.remove, {

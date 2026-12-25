@@ -36,7 +36,7 @@ const GRANTS_BATCH = 20;
 
 const LOOKUP_CHUNK = 16;
 
-const GUESTS_PER_CALL = 50;
+const GUESTS_PER_CALL = 10;
 
 const SHARED_DEVICES_SCAN = 200;
 
@@ -322,14 +322,26 @@ const purgeDownloadsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promis
   return { cleaned, done: cleaned < BATCH_SIZE };
 };
 
-const deleteGuestAccount = async (ctx: CleanupCtx, guestId: Id<"users">): Promise<number> => {
-  const sessions = await ctx.db
-    .query("authSessions")
-    .withIndex("userId", (q) => q.eq("userId", guestId))
-    .take(16);
+const deleteGuestAccount = async (ctx: CleanupCtx, guestId: Id<"users">): Promise<StageResult> => {
+  const [sessions, settings, userSettings] = await Promise.all([
+    ctx.db
+      .query("authSessions")
+      .withIndex("userId", (q) => q.eq("userId", guestId))
+      .take(16),
+    ctx.db
+      .query("deviceSettings")
+      .withIndex("by_user", (q) => q.eq("userId", guestId))
+      .take(BATCH_SIZE),
+    ctx.db
+      .query("userSettings")
+      .withIndex("by_user", (q) => q.eq("userId", guestId))
+      .take(4),
+  ]);
 
   await Promise.all([
     ...sessions.map((session) => dropSession(ctx, session._id)),
+    ...settings.map((row) => ctx.db.delete(row._id)),
+    ...userSettings.map((row) => ctx.db.delete(row._id)),
     ...CONTENT_DOMAINS.map(async (domain) => {
       const member = await memberIn(ctx.db, guestId, domain);
 
@@ -337,9 +349,20 @@ const deleteGuestAccount = async (ctx: CleanupCtx, guestId: Id<"users">): Promis
     }),
   ]);
 
+  const movies = await purgeUserMoviesBatch(ctx, guestId);
+  const music = await purgeUserMusicBatch(ctx, guestId);
+
+  const allCleared =
+    sessions.length < 16 && settings.length < BATCH_SIZE && movies.done && music.done;
+
+  const baseCleaned =
+    sessions.length + settings.length + userSettings.length + movies.deleted + music.deleted;
+
+  if (!allCleared) return { cleaned: baseCleaned, done: false };
+
   await ctx.db.delete(guestId);
 
-  return 1 + sessions.length;
+  return { cleaned: baseCleaned + 1, done: true };
 };
 
 const purgeShareLinksStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
@@ -368,14 +391,14 @@ const purgeShareLinksStage = async (ctx: CleanupCtx, userId: Id<"users">): Promi
       .withIndex("by_link", (q) => q.eq("link", link._id))
       .take(remaining);
 
-    const guestCounts = await Promise.all(
+    const guestResults = await Promise.all(
       guests.map((guest) => deleteGuestAccount(ctx, guest._id)),
     );
 
-    state.cleaned += guestCounts.reduce((sum, count) => sum + count, 0);
+    state.cleaned += guestResults.reduce((sum, result) => sum + result.cleaned, 0);
     state.guestsProcessed += guests.length;
 
-    if (guests.length === remaining) {
+    if (guests.length === remaining || guestResults.some((result) => !result.done)) {
       state.stoppedEarly = true;
 
       return;

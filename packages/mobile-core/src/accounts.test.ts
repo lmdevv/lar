@@ -7,10 +7,12 @@ import {
   accountUrlOf,
   canChangeRole,
   canMakeSignInFor,
+  canManageLifecycle,
   expiryLine,
   inviteLink,
   isChangeable,
   libraryAccess,
+  matchesDeleteConfirmation,
   personSave,
 } from "./accounts";
 import type { GrantedLibrary, GroupId, HouseholdUser, LibraryGrant, UserId } from "./accounts";
@@ -79,6 +81,28 @@ describe("canMakeSignInFor", () => {
     expect(canMakeSignInFor(mateo, mateo.userId)).toBe(false);
     expect(canMakeSignInFor(lucia, mateo.userId)).toBe(false);
     expect(canMakeSignInFor(suspendedAiko, mateo.userId)).toBe(false);
+  });
+});
+
+describe("canManageLifecycle", () => {
+  it("lets the owner manage admins and members, peer admins only members, and never self or owner", () => {
+    const suspendedAiko: HouseholdUser = { ...aiko, status: "suspended", suspendedAt: 100 };
+
+    expect(canManageLifecycle(aiko, mateo.userId, "admin")).toBe(true);
+    expect(canManageLifecycle(suspendedAiko, mateo.userId, "admin")).toBe(true);
+    expect(canManageLifecycle(mateo, lucia.userId, "owner")).toBe(true);
+    expect(canManageLifecycle(mateo, aiko.userId, "admin")).toBe(false);
+    expect(canManageLifecycle(mateo, mateo.userId, "owner")).toBe(false);
+    expect(canManageLifecycle(lucia, mateo.userId, "admin")).toBe(false);
+  });
+});
+
+describe("matchesDeleteConfirmation", () => {
+  it("requires an exact case-sensitive username match after trimming whitespace", () => {
+    expect(matchesDeleteConfirmation("aiko", "aiko")).toBe(true);
+    expect(matchesDeleteConfirmation("  aiko  ", "aiko")).toBe(true);
+    expect(matchesDeleteConfirmation("AIKO", "aiko")).toBe(false);
+    expect(matchesDeleteConfirmation("", "aiko")).toBe(false);
   });
 });
 

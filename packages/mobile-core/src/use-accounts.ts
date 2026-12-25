@@ -124,6 +124,31 @@ export const useSavePerson = (): ((change: {
   );
 };
 
+/** Suspends, reactivates, or permanently deletes an account via the core accounts commands. */
+export const useAccountLifecycle = (): {
+  readonly suspend: (userId: UserId) => Promise<void>;
+  readonly reactivate: (userId: UserId) => Promise<void>;
+  readonly remove: (userId: UserId, confirmUsername: string) => Promise<void>;
+} => {
+  const platform = usePlatform();
+  const { suspend, reactivate, remove } = platform.core.accounts.users;
+
+  return useMemo(
+    () => ({
+      suspend: async (userId: UserId) => {
+        await suspend({ userId });
+      },
+      reactivate: async (userId: UserId) => {
+        await reactivate({ userId });
+      },
+      remove: async (userId: UserId, confirmUsername: string) => {
+        await remove({ userId, confirmUsername });
+      },
+    }),
+    [suspend, reactivate, remove],
+  );
+};
+
 interface ListsStore<Row> {
   readonly subscribe: (onChange: () => void) => () => void;
   readonly getSnapshot: () => ReadonlyArray<Paged<Row>>;

@@ -65,6 +65,24 @@ export const canChangeRole = (
   (user.role !== "admin" || viewerRole === "owner");
 
 /**
+ * Whether the admin signed in as `selfId` (with `viewerRole`) may suspend, reactivate, or
+ * permanently delete `user`: never themselves, never the owner, and only the owner may act on
+ * another admin.
+ */
+export const canManageLifecycle = (
+  user: HouseholdUser,
+  selfId: UserId,
+  viewerRole: Role,
+): boolean =>
+  user.userId !== selfId &&
+  user.role !== "owner" &&
+  (user.role === "member" || viewerRole === "owner");
+
+/** Whether `typed` confirms permanent deletion of `username` (exact match after trimming whitespace). */
+export const matchesDeleteConfirmation = (typed: string, username: string): boolean =>
+  typed.trim() === username;
+
+/**
  * Whether the admin signed in as `selfId` may make a sign-in invite for `user`: as for a reset link
  * (`resetPassword` in the core's policy, ADR 0003), never for themselves, never for the owner, and
  * never for a suspended account.
