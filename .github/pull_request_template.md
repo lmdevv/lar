@@ -4,7 +4,7 @@ Keep this concise and focused on one underlying problem.
 
 ## Goals
 
-<!-- What this PR achieves for users or operators. Link related issues in this repository (Refs: #123) when applicable. Never mention issues in lmdevv/lar-internal. -->
+<!-- What this PR achieves for users or operators. Link the issue when there is one: Closes lmdevv/lar-internal#123, or Refs lmdevv/lar-internal#123 when this PR covers only part of it. -->
 
 ## Why
 
