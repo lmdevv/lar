@@ -370,21 +370,25 @@ function Picker({ playlistId }: Target) {
           />
           {picker.empty ? <p className="text-label/label text-text-muted">No matches</p> : null}
           {picker.results.length === 0 ? null : (
-            <div className="flex flex-col divide-y divide-hairline overflow-hidden rounded-control border border-hairline bg-surface">
+            <div className="flex flex-col divide-y divide-hairline rounded-control border border-hairline bg-surface">
               {picker.results.map((row) => (
                 <button
                   key={row.id}
                   type="button"
                   disabled={picker.busy}
+                  aria-label={`${row.kind === "show" ? "Browse" : "Add"} ${row.name}${row.year === null ? "" : ` ${row.year}`}`}
                   onClick={() =>
                     row.kind === "show" ? picker.choose(row.id) : picker.add({ titleId: row.id })
                   }
-                  className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-label/label text-text transition-colors hover:bg-text/6 disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
+                  className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-label/label text-text transition-colors first:rounded-t-control last:rounded-b-control hover:bg-text/6 disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
                 >
                   <span className="min-w-0 truncate">
                     <span className="font-medium">{row.name}</span>
                     {row.year === null ? null : (
-                      <span className="ml-2 text-text-muted">{row.year}</span>
+                      <>
+                        {" "}
+                        <span className="ml-1.5 text-text-muted">{row.year}</span>
+                      </>
                     )}
                   </span>
                   {row.kind === "show" ? (
@@ -461,14 +465,15 @@ function Episodes({
       </Button>
       {list.status === "failed" ? <FieldError>{list.message}</FieldError> : null}
       {list.status === "ready" && list.rows.length > 0 ? (
-        <div className="flex flex-col divide-y divide-hairline overflow-hidden rounded-control border border-hairline bg-surface">
+        <div className="flex flex-col divide-y divide-hairline rounded-control border border-hairline bg-surface">
           {list.rows.map((row) => (
             <button
               key={row.id}
               type="button"
               disabled={picker.busy}
+              aria-label={`Add ${row.episodeNumber}. ${row.name}`}
               onClick={() => picker.add({ titleId, episodeId: row.id })}
-              className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-label/label text-text transition-colors hover:bg-text/6 disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
+              className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-label/label text-text transition-colors first:rounded-t-control last:rounded-b-control hover:bg-text/6 disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
             >
               <span className="truncate">
                 {row.episodeNumber}. {row.name}
@@ -499,7 +504,7 @@ function Sharing({ playlistId }: Target) {
   return (
     <div className="flex flex-col gap-3">
       {share.failure === null ? null : <FieldError>{describeFailure(share.failure)}</FieldError>}
-      <div className="flex flex-col divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface-raised">
+      <div className="flex flex-col divide-y divide-hairline rounded-card border border-hairline bg-surface-raised">
         <div className="flex min-h-12 items-center justify-between gap-4 px-4 py-3">
           <label htmlFor={householdId} className="text-label/label font-medium text-text">
             Share with household
@@ -542,7 +547,9 @@ function Sharing({ playlistId }: Target) {
                       }}
                       className="h-8 cursor-pointer appearance-none rounded-control border border-hairline bg-surface pr-7 pl-2.5 font-sans text-label/label text-text disabled:cursor-not-allowed disabled:opacity-(--opacity-disabled)"
                     >
-                      <option value="none">No access</option>
+                      <option value="none">
+                        {share.household ? "Household (Viewer)" : "No access"}
+                      </option>
                       <option value="viewer">Viewer</option>
                       <option value="collaborator">Collaborator</option>
                     </select>

@@ -244,12 +244,12 @@ export function StationDialog({
 
     return (
       <DialogContent title={"Share " + station.name}>
-        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-surface/50">
+        <div className="flex flex-col divide-y divide-border rounded-md border border-border bg-surface/50">
           <button
             type="button"
             disabled={library.busy}
             onClick={() => void run(library.share(station, "view"))}
-            className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
+            className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors first:rounded-t-md last:rounded-b-md hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
           >
             <UsersIcon className="size-4 shrink-0 text-text-muted" aria-hidden />
             Household can listen
@@ -258,7 +258,7 @@ export function StationDialog({
             type="button"
             disabled={library.busy}
             onClick={() => void run(library.share(station, "edit"))}
-            className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
+            className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors first:rounded-t-md last:rounded-b-md hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
           >
             <PencilIcon className="size-4 shrink-0 text-text-muted" aria-hidden />
             Household can edit and remove
@@ -268,7 +268,7 @@ export function StationDialog({
               type="button"
               disabled={library.busy}
               onClick={() => void run(library.share(station, "private"))}
-              className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
+              className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors first:rounded-t-md last:rounded-b-md hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
             >
               <LockIcon className="size-4 shrink-0 text-text-muted" aria-hidden />
               Make private

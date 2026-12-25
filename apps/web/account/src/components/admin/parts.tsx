@@ -205,29 +205,32 @@ export function DisclosureRow({
   readonly onToggle: () => void;
   readonly children?: ReactNode;
 }) {
+  const factsId = useId();
+
   return (
     <div className="flex flex-col">
-      <div className="-mx-2">
+      <div className="group relative -mx-2 flex items-center justify-between gap-4 rounded-control px-2 py-3 transition-colors hover:bg-text/5">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate font-sans text-label/label font-semibold text-text">
+            {title}
+          </span>
+          {facts === undefined ? null : (
+            <span id={factsId} className="truncate font-mono text-caption/caption text-text-muted">
+              {facts}
+            </span>
+          )}
+        </div>
         <button
           type="button"
           aria-expanded={open}
           aria-label={label}
+          aria-describedby={facts === undefined ? undefined : factsId}
           onClick={onToggle}
-          className="group flex w-full cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-3 text-left transition-colors hover:bg-text/5"
+          className="-m-1 flex shrink-0 cursor-pointer items-center justify-center rounded-control p-1 text-text-muted after:absolute after:inset-0 group-hover:text-text"
         >
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate font-sans text-label/label font-semibold text-text">
-              {title}
-            </span>
-            {facts === undefined ? null : (
-              <span className="truncate font-mono text-caption/caption text-text-muted">
-                {facts}
-              </span>
-            )}
-          </div>
           <ChevronRightIcon
             className={cn(
-              "size-4 shrink-0 text-text-muted transition-transform group-hover:text-text",
+              "size-4 transition-transform",
               open ? "rotate-90" : "group-hover:translate-x-0.5",
             )}
             strokeWidth={1.75}

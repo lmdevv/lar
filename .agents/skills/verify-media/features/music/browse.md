@@ -7,7 +7,7 @@ own.
 
 ## Sub-features
 
-- `browse-home` greets the person under the library's song count, then shows quick tiles (the
+- `browse-home` heads the page `Home` under the library's song count, then shows quick tiles (the
   albums back in rotation, the person's playlists, then the albums added last) and these shelves,
   in this order, each only when it has something: `On repeat`, `Top artists`, `Made for you`,
   `Recently added`, `Forgotten favorites`, and `Never played`. A phone shows `Back in rotation` as
@@ -42,8 +42,8 @@ Preconditions:
 
 - **Home.** Run `$S browser --app music open /` and
   `$S browser --app music wait --role heading --name "Recently added"`. The page's first heading
-  is a greeting with the person's name, such as `Good morning, lucia`, under the song count alone,
-  `28 songs`. Each shelf is a region named by its title, so `--in region="On repeat"` scopes to it.
+  is `Home` under the song count alone, `28 songs`. Each shelf is a region named by its title, so
+  `--in region="On repeat"` scopes to it.
 - **Listening history.** The seed plays nothing, so the personal shelves start empty. Give a person
   counted plays as a device back online sends them, with the times you choose:
   `$S cli --as aiko -- music play report-offline --json '{"plays":[{"trackId":"<id>","playedAt":<epoch ms>}]}'`,

@@ -35,7 +35,7 @@ const editable = (library: Library): boolean =>
 
 function LibrariesTableSkeleton() {
   return (
-    <div aria-hidden className="flex flex-col">
+    <div aria-hidden className="flex min-w-0 flex-col overflow-x-auto">
       <div className="flex h-9 items-center gap-3 border-b border-hairline px-3">
         <Block tone="bar" className="h-3 w-12 rounded-bar" />
         <Block tone="bar" className="ml-28 h-3 w-12 rounded-bar" />

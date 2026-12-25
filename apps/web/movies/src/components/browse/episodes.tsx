@@ -303,10 +303,10 @@ function EpisodeSkeleton() {
     <li aria-hidden className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-6 sm:p-4">
       <span className="hidden w-7 shrink-0 sm:inline" />
       <Block className="aspect-video w-full rounded-poster sm:w-44" />
-      <span className="flex grow flex-col gap-2">
+      <div className="flex grow flex-col gap-2">
         <Block tone="bar" className="h-4 w-48 rounded-bar" />
         <Block tone="bar" className="h-3 w-full max-w-96 rounded-bar" />
-      </span>
+      </div>
     </li>
   );
 }

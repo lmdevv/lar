@@ -86,7 +86,7 @@ export const preloadLibraryDetail = async (
 
 function FileTableSkeleton() {
   return (
-    <div aria-hidden className="flex flex-col">
+    <div aria-hidden className="flex min-w-0 flex-col overflow-x-auto">
       <div className="flex h-9 items-center gap-3 border-b border-hairline px-3">
         <Block tone="bar" className="h-3 w-12 rounded-bar" />
       </div>
@@ -585,6 +585,7 @@ function FileRow({
           ) : (
             <Link
               {...match}
+              title={file.path}
               className="truncate font-sans text-label/label font-semibold text-text after:absolute after:inset-0"
             >
               {fileLabel(file)}
@@ -611,6 +612,7 @@ function FileRow({
         {!file.missing && unmatched ? (
           <Link
             {...match}
+            title={file.path}
             className="inline-flex items-center gap-1 font-sans text-label/label font-semibold text-text-muted transition-colors after:absolute after:inset-0 group-hover:text-text"
           >
             Fix match

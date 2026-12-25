@@ -40,7 +40,7 @@ Preconditions:
   the Feature Test's four files, each `Unmatched best guess · [movies] Feature Test (2010)` with
   a `Fix match` link.
 - **Open.** `$S browser click --in table=Files --role link --name "Fix match" --nth 0`. The heading
-  `Fix match` reads `Film · … · 4 versions`, and the region `Matched to now` reads `No match`. The
+  `Fix match` reads `Film · … · 4 versions`, and the region `Current match` reads `No match`. The
   search starts with the title's name and reads `No matches on TMDB.` `$S browser url` ends in the
   title's id.
 - **Edit by hand.** Run `$S browser fill --label Title --value "Match probe"` and

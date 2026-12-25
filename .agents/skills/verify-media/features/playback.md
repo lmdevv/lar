@@ -70,7 +70,7 @@ Preconditions:
   in [hardware-transcoding.md](hardware-transcoding.md).
 - **Resume.** As Aiko: `$S browser sign-in --page aiko --username aiko`, then
   `$S browser click --page aiko --role link --name "Resume Elephants Dream" --in region="Continue watching for aiko"`.
-  The player asks `Welcome back, aiko` with `5:29 / 10:58`. Run
+  The player shows `Elephants Dream` with `5:29 / 10:58`. Run
   `$S browser click --page aiko --role button --name "Resume from"` and
   `$S browser wait-video --page aiko --past 331`. Seconds start above 329; the log shows
   `"mode":"remux"`.
@@ -140,7 +140,7 @@ Preconditions:
   `<video> intercepts pointer events`.
 - `wait-video` reads the page's own media elements. `"elements":0` means the page has no player:
   it's still on the title page, or `Play` was a link that hasn't loaded.
-- A `Continue watching` card for a movie with progress can open on `Welcome back, <username>`
+- A `Continue watching` card for a movie with progress can open on the resume prompt
   instead of playing. Pick `Resume from …` or `Start from beginning` first. The title page's
   `Resume <time>` link plays at once.
 - The first HLS request runs ffmpeg; Caminandes takes a few seconds before `currentTime` moves.

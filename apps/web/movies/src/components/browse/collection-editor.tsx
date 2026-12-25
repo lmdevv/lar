@@ -91,13 +91,13 @@ function Draft({
               />
               {draft.noMatches ? <p className="text-text-muted">No other titles found</p> : null}
               {draft.choices.length === 0 ? null : (
-                <div className="flex flex-col divide-y divide-hairline overflow-hidden rounded-control border border-hairline bg-surface-raised">
+                <div className="flex flex-col divide-y divide-hairline rounded-control border border-hairline bg-surface-raised">
                   {draft.choices.map((title) => (
                     <button
                       key={title.id}
                       type="button"
                       onClick={() => draft.add(title)}
-                      className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-label/label text-text transition-colors hover:bg-text/6"
+                      className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-label/label text-text transition-colors first:rounded-t-control last:rounded-b-control hover:bg-text/6"
                     >
                       <span className="truncate">
                         Add {title.name} · {title.year ?? title.kind}
@@ -108,7 +108,7 @@ function Draft({
               )}
             </div>
             {draft.titles.length === 0 ? null : (
-              <ol className="flex flex-col divide-y divide-hairline overflow-hidden rounded-control border border-hairline">
+              <ol className="flex flex-col divide-y divide-hairline rounded-control border border-hairline">
                 {draft.titles.map((title, index) => (
                   <li key={title.id} className="flex items-center gap-1 px-3 py-1.5">
                     <span className="min-w-0 flex-1 truncate">

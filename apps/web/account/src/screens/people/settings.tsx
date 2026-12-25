@@ -492,7 +492,7 @@ function SwitchRow({
   const id = useId();
 
   return (
-    <div className="flex min-h-11 items-center justify-between gap-4">
+    <div className="flex min-h-11 items-center justify-between gap-4 py-2.5">
       <div>
         <label htmlFor={id} className="font-sans text-body/body text-text">
           {label}

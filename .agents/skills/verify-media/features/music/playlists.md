@@ -40,7 +40,7 @@ Preconditions:
 - **Remove.** Open the playlist with
   `$S browser --app music click --role link --name "Road trip" --in navigation=Library`, hover the row, open
   its `More actions for Doppelgänger` menu, and click the menu item `Remove from this playlist`.
-  The text `Let's find something for this playlist` appears.
+  The heading `Add songs` appears.
 - **Rename.** Run `$S browser --app music click --role button --name "More actions for Road trip"`,
   `$S browser --app music click --role menuitem --name "Edit details…"`,
   `$S browser --app music fill --label Name --exact --value "Night drive"`, and

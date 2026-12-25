@@ -32,7 +32,7 @@ devices, guests, server, and backups. The `lar` CLI's `auth` and `admin` groups 
 
 - `/home` after signing in at `/`, and its `Settings` link. The `Settings` navigation then lists
   `Settings`, `Devices`, `API keys`, `Agents`, and `Approve a device` under `You`, and for an owner or admin
-  `Users`, `Groups`, `Libraries`, `Jobs`, `Devices`, `Guests`, `Server`, and `Backups` under
+  `Users`, `Groups`, `Libraries`, `Jobs`, `Shared devices`, `Guests`, `Server`, and `Backups` under
   `Admin`.
 - Paths: `/settings`, `/devices`, `/api-keys`, `/agents`, `/device`, `/admin`, `/admin/groups`,
   `/admin/libraries`, `/admin/jobs`, `/admin/devices`, `/admin/guests`, `/admin/server`, and
@@ -148,7 +148,7 @@ Preconditions:
   address and version, then `Server address` with the image `Server address as a QR code` and a
   copy field holding `http://localhost:<port>`.
 - **Backups.** Open `/admin/backups` and click `--role button --name "Back up now"`. Within a few
-  seconds the region `Backups` reads `1 kept` and lists a `Manual` backup named
+  seconds the region `Saved backups` reads `1 kept` and lists a `Manual` backup named
   `media-manual-<time>.zip` with a `Restore…` button, and `$S cli -- admin backups list` shows its
   `fileName` and `sizeBytes`.
 - **Proof.** `$S browser screenshot --page owner --path captures/verify/<run>/after/admin/<page>.png`
