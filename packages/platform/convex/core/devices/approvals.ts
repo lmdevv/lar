@@ -39,13 +39,14 @@ const fieldsOf = ({ deviceId, intent, userId, targetGeneration, expiresAt }: App
     : { deviceId, intent, userId, targetGeneration, expiresAt };
 
 const targetStillBacking = async (db: DatabaseReader, approval: Approval): Promise<boolean> => {
+  if (approval.targetGeneration === undefined) return false;
+
   const target = asPerson(await db.get(approval.userId));
 
   return (
     target !== null &&
     !isSuspended(target) &&
-    (approval.targetGeneration === undefined ||
-      target.sessionGeneration === approval.targetGeneration)
+    target.sessionGeneration === approval.targetGeneration
   );
 };
 
@@ -173,10 +174,7 @@ export const redeemable = async (
 
   if (approval.expiresAt <= now) return fail("expired", "This approval has expired; ask again");
 
-  if (
-    approval.targetGeneration !== undefined &&
-    person.sessionGeneration !== approval.targetGeneration
-  ) {
+  if (approval.targetGeneration !== person.sessionGeneration) {
     return fail("expired", "This approval has expired; ask again");
   }
 
@@ -245,12 +243,7 @@ export const { request, pending, approve, deny } = register({
 
       if (approval.expiresAt <= now) return false;
 
-      if (
-        approval.targetGeneration !== undefined &&
-        approval.targetGeneration !== target.sessionGeneration
-      ) {
-        return false;
-      }
+      if (approval.targetGeneration !== target.sessionGeneration) return false;
 
       if (approval.state === "pending") return true;
 
@@ -316,8 +309,7 @@ export const { request, pending, approve, deny } = register({
         const valid =
           person !== null &&
           !isSuspended(person) &&
-          (approval.targetGeneration === undefined ||
-            person.sessionGeneration === approval.targetGeneration);
+          approval.targetGeneration === person.sessionGeneration;
 
         return device === null || !valid
           ? []

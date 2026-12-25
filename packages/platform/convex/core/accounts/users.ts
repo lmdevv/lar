@@ -225,7 +225,7 @@ export const {
 
     await ctx.db.patch(target._id, { suspendedAt: Date.now() });
     await endUserCredentials(ctx, target);
-    await evictLivePresence(ctx, target._id);
+    await evictLivePresence(ctx, target._id, target.sessionGeneration + 1);
 
     return null;
   },

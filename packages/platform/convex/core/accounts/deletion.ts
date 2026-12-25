@@ -17,7 +17,7 @@ import { purgeUserDownloadsBatch } from "../downloads";
 import { inOrder } from "../lib/inOrder";
 import { signInLimit } from "../lib/passwords";
 import { GROUPS_PER_USER_MAX, grantsOn } from "../permissions/grants";
-import { isActiveHouseholdPerson, isSuspended } from "../permissions/policy";
+import { isSuspended } from "../permissions/policy";
 import type { PersonDoc } from "../permissions/policy";
 import { memberIn } from "../together/access";
 import { dropMember } from "../together/members";
@@ -84,36 +84,49 @@ const evictDomainPresence = async (
 const clearHeldTilesBatch = async (
   db: MutationCtx["db"],
   userId: Id<"users">,
+  beforeGeneration?: number,
 ): Promise<StageResult> => {
   const held = await db
     .query("devices")
     .withIndex("by_tile_user", (q) => q.eq("tile.userId", userId))
     .take(BATCH_SIZE);
 
-  await Promise.all(
-    held.flatMap((device) =>
-      device.mode === "shared" && device.tile?.userId === userId
-        ? [db.patch(device._id, { tile: null })]
-        : [],
-    ),
+  const staleFlags = await Promise.all(
+    held.map(async (device) => {
+      if (device.mode !== "shared" || device.tile?.userId !== userId) return false;
+
+      if (beforeGeneration === undefined) return true;
+
+      const session = await db.get(device.tile.sessionId);
+
+      return session === null || session.generation < beforeGeneration;
+    }),
   );
 
-  return { cleaned: held.length, done: held.length < BATCH_SIZE };
+  const stale = held.filter((_device, index) => staleFlags[index] === true);
+
+  await Promise.all(stale.map((device) => db.patch(device._id, { tile: null })));
+
+  return { cleaned: stale.length, done: stale.length === 0 || held.length < BATCH_SIZE };
 };
 
-/** Clears any remaining shared-device tile slots held by a suspended or deleted user. */
+/**
+ * Clears remaining shared-device tile slots held by a suspended or deleted user. When
+ * `beforeGeneration` is set (suspension), only tiles opened before that generation are cleared so
+ * a tile opened after reactivation stays intact while stale holds past `BATCH_SIZE` still drain.
+ */
 export const clearHeldTiles = internalMutation({
-  args: { userId: v.id("users") },
+  args: { userId: v.id("users"), beforeGeneration: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { userId }) => {
-    const user = await ctx.db.get(userId);
-
-    if (isActiveHouseholdPerson(user)) return null;
-
-    const result = await clearHeldTilesBatch(ctx.db, userId);
+  handler: async (ctx, { userId, beforeGeneration }) => {
+    const result = await clearHeldTilesBatch(ctx.db, userId, beforeGeneration);
 
     if (!result.done) {
-      await ctx.scheduler.runAfter(0, internal.core.accounts.deletion.clearHeldTiles, { userId });
+      await ctx.scheduler.runAfter(
+        0,
+        internal.core.accounts.deletion.clearHeldTiles,
+        beforeGeneration === undefined ? { userId } : { userId, beforeGeneration },
+      );
     }
 
     return null;
@@ -127,14 +140,22 @@ export const clearHeldTiles = internalMutation({
  * `sessionGeneration` bump on suspend or user-row removal on delete, so no unbounded refresh-token
  * scan runs here.
  */
-export const evictLivePresence = async (ctx: CleanupCtx, userId: Id<"users">): Promise<number> => {
+export const evictLivePresence = async (
+  ctx: CleanupCtx,
+  userId: Id<"users">,
+  beforeGeneration?: number,
+): Promise<number> => {
   const [domainCounts, tiles] = await Promise.all([
     Promise.all(CONTENT_DOMAINS.map((domain) => evictDomainPresence(ctx, userId, domain))),
-    clearHeldTilesBatch(ctx.db, userId),
+    clearHeldTilesBatch(ctx.db, userId, beforeGeneration),
   ]);
 
   if (!tiles.done) {
-    await ctx.scheduler.runAfter(0, internal.core.accounts.deletion.clearHeldTiles, { userId });
+    await ctx.scheduler.runAfter(
+      0,
+      internal.core.accounts.deletion.clearHeldTiles,
+      beforeGeneration === undefined ? { userId } : { userId, beforeGeneration },
+    );
   }
 
   return domainCounts.reduce((sum, count) => sum + count, 0) + tiles.cleaned;
@@ -226,8 +247,10 @@ export const beginAccountDeletion = async (
 };
 
 /**
- * Drains a user's `authRefreshTokens` inline before deleting each `authSessions` row, keeping
- * total deletes within `budget` so `done: true` guarantees zero orphaned refresh tokens remain.
+ * Drains `authRefreshTokens` inline for each remaining `authSessions` row of `userId` before
+ * deleting that session, keeping total deletes within `budget`. Refresh tokens belonging to
+ * sessions already deleted earlier (for example, previously revoked keys or grants) age out via
+ * the hourly expiry sweep.
  */
 const drainUserSessions = async (
   db: MutationCtx["db"],
