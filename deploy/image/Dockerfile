@@ -30,27 +30,103 @@ RUN set -eux; \
 
 # JavaScript builds are architecture-independent, so build on the native platform and install the
 # native optional binaries (esbuild, which `convex deploy` runs at startup) for both target CPUs.
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
+# Copy workspace manifests before source trees so `pnpm install` stays cached across source edits,
+# and build each output in its own stage so BuildKit runs independent builds in parallel and only
+# rebuilds targets whose inputs changed.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS deps
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1
 RUN corepack enable
 WORKDIR /src
-COPY . .
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
+COPY apps/cli/package.json apps/cli/
+COPY apps/docs/package.json apps/docs/
+COPY apps/media/package.json apps/media/
+COPY apps/mobile/movies/package.json apps/mobile/movies/
+COPY apps/mobile/music/package.json apps/mobile/music/
+COPY apps/web/account/package.json apps/web/account/
+COPY apps/web/movies/package.json apps/web/movies/
+COPY apps/web/music/package.json apps/web/music/
+COPY packages/commands/package.json packages/commands/
+COPY packages/config/package.json packages/config/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/mobile-core/package.json packages/mobile-core/
+COPY packages/platform/package.json packages/platform/
+COPY packages/player/package.json packages/player/
+COPY packages/sdk/package.json packages/sdk/
+COPY packages/tools/package.json packages/tools/
+COPY packages/ui/package.json packages/ui/
 # The release version, labelled on the image below. A build given one refuses it unless the core's
 # package carries it, before the slow steps; scripts/check-version.sh, in CI and the pre-commit
 # hook, keeps every other package at that version.
 ARG LAR_VERSION=
 RUN [ -z "$LAR_VERSION" ] || [ "$LAR_VERSION" = "$(node -p 'require("./packages/platform/package.json").version')" ] \
  || { echo "LAR_VERSION=$LAR_VERSION is not the packages' version" >&2; exit 1; }
-RUN pnpm install --frozen-lockfile --ignore-scripts --os=linux --cpu=x64 --cpu=arm64 --libc=glibc
-RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-movies build --base=/movies/ \
- && pnpm --config.verify-deps-before-run=false --filter @lar-media/web-music build \
- && pnpm --config.verify-deps-before-run=false --filter @lar-media/web-account build \
- && pnpm --config.verify-deps-before-run=false --filter @lar-media/server build \
- && pnpm --config.verify-deps-before-run=false --filter @lmdevv/lar build
+RUN --mount=type=cache,id=lar-pnpm-store,target=/pnpm/store \
+    pnpm install --store-dir /pnpm/store --frozen-lockfile --ignore-scripts --os=linux --cpu=x64 --cpu=arm64 --libc=glibc
+
+FROM deps AS build-web-movies
+COPY tsconfig.json ./
+COPY brand ./brand
+COPY packages/config ./packages/config
+COPY packages/contracts ./packages/contracts
+COPY packages/sdk ./packages/sdk
+COPY packages/ui ./packages/ui
+COPY apps/web/movies ./apps/web/movies
+RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-movies build --base=/movies/
+
+FROM deps AS build-web-music
+COPY tsconfig.json ./
+COPY brand ./brand
+COPY packages/config ./packages/config
+COPY packages/contracts ./packages/contracts
+COPY packages/player ./packages/player
+COPY packages/sdk ./packages/sdk
+COPY packages/ui ./packages/ui
+COPY apps/web/music ./apps/web/music
+RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-music build
+
+FROM deps AS build-web-account
+COPY tsconfig.json ./
+COPY brand ./brand
+COPY packages/config ./packages/config
+COPY packages/contracts ./packages/contracts
+COPY packages/sdk ./packages/sdk
+COPY packages/ui ./packages/ui
+COPY apps/web/account ./apps/web/account
+RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-account build
+
+FROM deps AS build-media
+COPY tsconfig.json ./
+COPY packages/config ./packages/config
+COPY packages/contracts ./packages/contracts
+COPY packages/sdk ./packages/sdk
+COPY packages/tools ./packages/tools
+COPY apps/media ./apps/media
+RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/server build
+
+FROM deps AS build-cli
+COPY tsconfig.json ./
+COPY packages/config ./packages/config
+COPY packages/contracts ./packages/contracts
+COPY packages/sdk ./packages/sdk
+COPY packages/tools ./packages/tools
+COPY apps/cli ./apps/cli
+RUN pnpm --config.verify-deps-before-run=false --filter @lmdevv/lar build \
+ && install -D -m 644 apps/cli/dist/lar.js /out/cli/lar.mjs \
+ && install -m 644 apps/cli/dist/THIRD_PARTY_LICENSES.md /out/cli/
+
 # The core's tsconfig extends the shared config, which `convex deploy` reads. Its configure script
 # imports TypeScript from a workspace package, which Node does not strip inside node_modules, so it
 # ships bundled.
-RUN pnpm --config.allow-unused-patches=true --filter @lar-media/platform deploy --prod --legacy /out/platform \
+FROM deps AS build-platform
+COPY tsconfig.json ./
+COPY packages/config ./packages/config
+COPY packages/contracts ./packages/contracts
+COPY packages/platform ./packages/platform
+COPY deploy/functions-hash.sh ./deploy/functions-hash.sh
+RUN --mount=type=cache,id=lar-pnpm-store,target=/pnpm/store \
+    pnpm --config.allow-unused-patches=true --store-dir /pnpm/store --filter @lar-media/platform deploy --prod --legacy /out/platform \
  && rm -rf /out/platform/test \
  && mkdir -p /out/platform/node_modules/@lar-media \
  && cp -r packages/config /out/platform/node_modules/@lar-media/config \
@@ -58,14 +134,7 @@ RUN pnpm --config.allow-unused-patches=true --filter @lar-media/platform deploy 
  && pnpm --config.verify-deps-before-run=false --filter @lar-media/server exec esbuild ../../packages/platform/scripts/configure.ts \
       --bundle --platform=node --format=esm --target=node24 --log-level=warning \
       --outfile=/out/platform/scripts/configure.mjs \
- && rm /out/platform/scripts/configure.ts \
- && mkdir -p /out/media \
- && cp -r apps/media/dist /out/media/dist \
- && cp -r apps/web/movies/dist /out/web \
- && cp -r apps/web/music/dist /out/music \
- && cp -r apps/web/account/dist /out/account \
- && install -D -m 644 apps/cli/dist/lar.js /out/cli/lar.mjs \
- && install -m 644 apps/cli/dist/THIRD_PARTY_LICENSES.md /out/cli/
+ && rm /out/platform/scripts/configure.ts
 
 FROM ${NODE_IMAGE}
 ARG TARGETARCH
@@ -130,12 +199,12 @@ COPY --from=argv-secret --chmod=755 /argv-secret.so /app/convex/argv-secret.so
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 ARG CONVEX_IMAGE
 RUN printf '%s\n' "$CONVEX_IMAGE" >/app/convex/image
-COPY --from=build /out/platform /app/platform
-COPY --from=build /out/media /app/media
-COPY --from=build /out/web /app/web
-COPY --from=build /out/music /app/music
-COPY --from=build /out/account /app/account
-COPY --from=build /out/cli /app/cli
+COPY --from=build-platform /out/platform /app/platform
+COPY --from=build-media /src/apps/media/dist /app/media/dist
+COPY --from=build-web-movies /src/apps/web/movies/dist /app/web
+COPY --from=build-web-music /src/apps/web/music/dist /app/music
+COPY --from=build-web-account /src/apps/web/account/dist /app/account
+COPY --from=build-cli /out/cli /app/cli
 COPY deploy/image/lar-cli.sh /usr/local/bin/lar
 COPY deploy/image/rootfs/ /
 
