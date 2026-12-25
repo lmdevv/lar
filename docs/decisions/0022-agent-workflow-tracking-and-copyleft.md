@@ -42,8 +42,7 @@ priority (ADR 0002).
   `lmdevv/lar-internal`, which replaces the Linear project.
   - `docs/linear-keys.tsv` there maps each old `ADS-NNN` key to its issue.
   - The ADRs and the architecture overview live only in this repository.
-  - Public commits and PRs never mention a private issue. The private issue names the PR instead,
-    and a workflow in the private repository closes the issue when the PR merges.
+  - PRs link their issue with `Closes lmdevv/lar-internal#123`, or `Refs` when they cover part of it.
   - This repository's own issues are for public reports.
   - The owner still approves an issue before it is filed.
 - **Backlog proposals** for that list:
