@@ -43,33 +43,101 @@ $1
 EOF
 }
 
-built() {
-  nix build --no-link --print-out-paths --impure --expr "$(module "$1")"
+built_all() {
+  nix build --no-link --impure --expr "$(module '[
+    config.services.lar.package.nodejs
+    (lib.getBin config.services.lar.ffmpegPackage)
+    (lib.getBin (lib.findFirst (p: lib.getName p == "util-linux") null config.systemd.services.lar-server.path))
+    config.systemd.services.lar-server.environment.FONTCONFIG_FILE
+  ]')" >/dev/null
 }
 
-# The settings systemd enforces with seccomp and no_new_privs, which a user manager can apply.
-sandbox="$(nix eval --json --impure --expr "$(module '
-  builtins.intersectAttrs {
-    NoNewPrivileges = null;
-    SystemCallArchitectures = null;
-    SystemCallFilter = null;
-    RestrictAddressFamilies = null;
-    RestrictNamespaces = null;
-    RestrictRealtime = null;
-    RestrictSUIDSGID = null;
-    LockPersonality = null;
-    MemoryDenyWriteExecute = null;
-  } config.systemd.services.lar-server.serviceConfig
-')")"
-node_dir="$(built config.services.lar.package.nodejs)/bin"
-ffmpeg_dir="$(built 'lib.getBin config.services.lar.ffmpegPackage')/bin"
-setpriv_dir="$(built 'lib.getBin (lib.findFirst (p: lib.getName p == "util-linux") null config.systemd.services.lar-server.path)')/bin"
-[[ -x "$node_dir/node" ]] || fail "no node in $node_dir"
-[[ -x "$ffmpeg_dir/ffmpeg" && -x "$ffmpeg_dir/ffprobe" ]] || fail "no ffmpeg in $ffmpeg_dir"
-[[ -x "$setpriv_dir/setpriv" ]] || fail "no setpriv in $setpriv_dir"
-# The fonts file and prebuilt cache the unit gives libass; tests draw text with them.
-fonts_conf="$(built config.systemd.services.lar-server.environment.FONTCONFIG_FILE)"
-[[ -f "$fonts_conf" ]] || fail "no fonts file at $fonts_conf"
+# Cache the evaluated sandbox settings and Nix store paths by the hash of this script and the flake
+# and Nix module inputs. Any change to those files invalidates the entry, and missing store paths
+# or unreadable metadata force a fresh evaluation and realization.
+cache_key="$(
+  {
+    uname -ms
+    for file in scripts/check-sandbox.sh flake.nix flake.lock deploy/convex-backend.image; do
+      printf '%s\n' "$file"
+      sha256sum "$file"
+    done
+    while IFS= read -r -d '' file; do
+      printf '%s\n' "$file"
+      sha256sum "$file"
+    done < <(find nix -type f -print0 | LC_ALL=C sort -z)
+  } | sha256sum | cut -c1-16
+)"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/lar-check-sandbox"
+cache_file="$cache_dir/${cache_key}.txt"
+
+eval_sandbox() {
+  nix eval --raw --impure --expr "$(module '
+    let
+      sandbox = builtins.intersectAttrs {
+        NoNewPrivileges = null;
+        SystemCallArchitectures = null;
+        SystemCallFilter = null;
+        RestrictAddressFamilies = null;
+        RestrictNamespaces = null;
+        RestrictRealtime = null;
+        RestrictSUIDSGID = null;
+        LockPersonality = null;
+        MemoryDenyWriteExecute = null;
+      } config.systemd.services.lar-server.serviceConfig;
+    in
+    builtins.concatStringsSep "\n" [
+      "${config.services.lar.package.nodejs}"
+      "${lib.getBin config.services.lar.ffmpegPackage}"
+      "${lib.getBin (lib.findFirst (p: lib.getName p == "util-linux") null config.systemd.services.lar-server.path)}"
+      "${config.systemd.services.lar-server.environment.FONTCONFIG_FILE}"
+      (builtins.toJSON sandbox)
+    ]
+  ')"
+}
+
+load_cached() {
+  [[ -f "$cache_file" ]] || return 1
+  mapfile -t parsed <"$cache_file"
+  ((${#parsed[@]} == 5)) || return 1
+  [[ -n "${parsed[0]}" && -n "${parsed[1]}" && -n "${parsed[2]}" && -n "${parsed[3]}" && -n "${parsed[4]}" ]] || return 1
+  [[ -x "${parsed[0]}/bin/node" && -x "${parsed[1]}/bin/ffmpeg" && -x "${parsed[1]}/bin/ffprobe" &&
+    -x "${parsed[2]}/bin/setpriv" && -f "${parsed[3]}" ]] || return 1
+  "${parsed[0]}/bin/node" -e '
+    const s = JSON.parse(process.argv[1]);
+    if (!s || !Array.isArray(s.SystemCallFilter) || s.SystemCallFilter.length === 0) process.exit(1);
+  ' "${parsed[4]}" 2>/dev/null || return 1
+}
+
+parsed=()
+if load_cached; then
+  node_dir="${parsed[0]}/bin"
+  ffmpeg_dir="${parsed[1]}/bin"
+  setpriv_dir="${parsed[2]}/bin"
+  fonts_conf="${parsed[3]}"
+  sandbox="${parsed[4]}"
+else
+  metadata="$(eval_sandbox)"
+  mapfile -t parsed <<<"$metadata"
+  ((${#parsed[@]} == 5)) || fail "could not parse Nix sandbox metadata"
+  node_dir="${parsed[0]}/bin"
+  ffmpeg_dir="${parsed[1]}/bin"
+  setpriv_dir="${parsed[2]}/bin"
+  fonts_conf="${parsed[3]}"
+  sandbox="${parsed[4]}"
+  if [[ ! -x "$node_dir/node" || ! -x "$ffmpeg_dir/ffmpeg" || ! -x "$ffmpeg_dir/ffprobe" ||
+    ! -x "$setpriv_dir/setpriv" || ! -f "$fonts_conf" ]]; then
+    built_all
+  fi
+  [[ -x "$node_dir/node" ]] || fail "no node in $node_dir"
+  [[ -x "$ffmpeg_dir/ffmpeg" && -x "$ffmpeg_dir/ffprobe" ]] || fail "no ffmpeg in $ffmpeg_dir"
+  [[ -x "$setpriv_dir/setpriv" ]] || fail "no setpriv in $setpriv_dir"
+  [[ -f "$fonts_conf" ]] || fail "no fonts file at $fonts_conf"
+  mkdir -p "$cache_dir"
+  tmp_cache="$(mktemp "$cache_dir/.${cache_key}.XXXXXX")"
+  printf '%s\n' "$metadata" >"$tmp_cache"
+  mv -f "$tmp_cache" "$cache_file"
+fi
 
 properties=()
 while IFS= read -r property; do
@@ -100,6 +168,7 @@ environment=(
   -E "FFMPEG_PATH=$ffmpeg_dir/ffmpeg"
   -E "FFPROBE_PATH=$ffmpeg_dir/ffprobe"
   -E "FONTCONFIG_FILE=$fonts_conf"
+  -E LAR_FIXTURE_CACHE=0
 )
 for name in TMPDIR QSV_DEVICE VAAPI_DEVICE CUDA_DEVICE LAR_RTX_3090 LIBVA_DRIVER_NAME; do
   if [[ -n "${!name:-}" ]]; then environment+=(-E "$name=${!name}"); fi
@@ -114,46 +183,57 @@ echo "check-sandbox: node $node_dir, ffmpeg $ffmpeg_dir, fonts $fonts_conf"
 
 canary="$(mktemp -d)"
 trap 'rm -rf "$canary"' EXIT
-cat >"$canary/chown.sh" <<'EOF'
-node -e 'require("node:fs").chownSync(process.argv[1], process.getuid(), process.getgid())' "$0"
-echo "$?"
-EOF
-status="$(sandboxed "$(command -v bash)" "$canary/chown.sh")"
-[[ "$status" == 159 ]] ||
-  fail "a chown under the filter exited with $status, not SIGSYS (159), so the filter is not in force"
-
-# The ffmpeg suites skip without a working ffmpeg, and a service under test that finds none fails
-# every stream; either must fail the check here. Tools run by name, as the service runs them.
-cat >"$canary/tools.sh" <<'EOF'
-command -v node ffmpeg ffprobe setpriv
-# As the service starts each tool: the death signal, then a check that the parent is still here.
-launch() { setpriv --pdeathsig KILL -- /bin/sh -c '[ "$PPID" = "$1" ] || exit 1; shift; exec "$@"' sh "$$" "$@"; }
-launch ffmpeg -hide_banner -version >/dev/null && launch ffprobe -hide_banner -version >/dev/null
-EOF
-tools="$(sandboxed "$(command -v bash)" "$canary/tools.sh")" ||
-  fail "ffmpeg or ffprobe does not run under the filter behind setpriv"
-expected="$(printf '%s\n' "$node_dir/node" "$ffmpeg_dir/ffmpeg" "$ffmpeg_dir/ffprobe" "$setpriv_dir/setpriv")"
-[[ "$tools" == "$expected" ]] ||
-  fail "the unit finds ${tools//$'\n'/ } on PATH, not the module's node, ffmpeg and setpriv"
-
-# libass draws with the unit's fonts file in the environment the service gives its tools. At the
-# service's `-v error` fontconfig, whose cache the module built, has nothing to write or say; and a
-# style naming a family the unit lacks draws in DejaVu Sans's faces at their size, as the frames
-# and libass's choices at `-v info` show (scripts/font-fallback.ts).
+# Run all three sandbox canaries (seccomp SIGSYS on chown, module tools behind setpriv, and silent
+# libass drawing with the unit's fonts) in one systemd transient unit.
 "$node_dir/node" scripts/font-fallback.ts script >"$canary/fallback.ass"
-cat >"$canary/libass.sh" <<'EOF'
-script="$1/fallback.ass"
+cat >"$canary/canaries.sh" <<'EOF'
+set -u
+canary="$1"
+
+node -e 'require("node:fs").chownSync(process.argv[1], process.getuid(), process.getgid())' "$0" 2>/dev/null
+printf '%s\n' "$?" >"$canary/chown.status"
+
+command -v node ffmpeg ffprobe setpriv >"$canary/tools.out"
+launch() { setpriv --pdeathsig KILL -- /bin/sh -c '[ "$PPID" = "$1" ] || exit 1; shift; exec "$@"' sh "$$" "$@"; }
+tools_rc=0
+launch ffmpeg -hide_banner -version >/dev/null && launch ffprobe -hide_banner -version >/dev/null || tools_rc=1
+printf '%s\n' "$tools_rc" >"$canary/tools.rc"
+
+script="$canary/fallback.ass"
 draw() {
   env -i PATH="$PATH" FONTCONFIG_FILE="$FONTCONFIG_FILE" ffmpeg -hide_banner -nostdin -v "$1" \
     -f lavfi -i color=c=black:s=640x360:r=1:d=8 -vf "subtitles=filename=$script,format=gray" \
     -f rawvideo -y "$2" 2>&1
 }
-said="$(draw error /dev/null)" || { echo "$said"; exit 1; }
-[ -z "$said" ] || { echo "ffmpeg said this at -v error: $said"; exit 1; }
-draw info "$1/frames.gray" >"$1/draw.log" || { cat "$1/draw.log"; exit 1; }
+draw error /dev/null >"$canary/error.log" &
+p_err=$!
+draw info "$canary/frames.gray" >"$canary/draw.log" &
+p_info=$!
+
+err_rc=0
+wait "$p_err" || err_rc=1
+info_rc=0
+wait "$p_info" || info_rc=1
+printf '%s %s\n' "$err_rc" "$info_rc" >"$canary/libass.rc"
 EOF
-said="$(sandboxed "$(command -v bash)" "$canary/libass.sh" "$canary")" ||
-  fail "libass did not draw silently under the filter with the unit's fonts: $said"
+sandboxed "$(command -v bash)" "$canary/canaries.sh" "$canary"
+
+status="$(<"$canary/chown.status")"
+[[ "$status" == 159 ]] ||
+  fail "a chown under the filter exited with $status, not SIGSYS (159), so the filter is not in force"
+
+[[ "$(<"$canary/tools.rc")" == 0 ]] ||
+  fail "ffmpeg or ffprobe does not run under the filter behind setpriv"
+tools="$(<"$canary/tools.out")"
+expected="$(printf '%s\n' "$node_dir/node" "$ffmpeg_dir/ffmpeg" "$ffmpeg_dir/ffprobe" "$setpriv_dir/setpriv")"
+[[ "$tools" == "$expected" ]] ||
+  fail "the unit finds ${tools//$'\n'/ } on PATH, not the module's node, ffmpeg and setpriv"
+
+read -r err_rc info_rc <"$canary/libass.rc"
+said="$(<"$canary/error.log")"
+((err_rc == 0)) || fail "libass did not draw silently under the filter with the unit's fonts: $said"
+[[ -z "$said" ]] || fail "libass did not draw silently under the filter with the unit's fonts: ffmpeg said this at -v error: $said"
+((info_rc == 0)) || fail "libass did not draw at -v info under the filter with the unit's fonts: $(<"$canary/draw.log")"
 judged="$("$node_dir/node" scripts/font-fallback.ts judge "$canary/frames.gray" "$canary/draw.log" 2>&1)" ||
   fail "libass drew with the wrong faces under the filter with the unit's fonts: $judged"
 

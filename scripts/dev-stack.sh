@@ -27,6 +27,11 @@
 #   base + 6  music web dev server (apps/web/music at /music/; every other path goes to base + 4)
 set -euo pipefail
 
+# Keep Convex CLI calls offline so they do not wait on Sentry or version.convex.dev.
+convex_cli() {
+  CI=1 CONVEX_VERSION_API_ORIGIN=http://127.0.0.1:9 pnpm exec convex "$@"
+}
+
 root="$(cd "$(dirname "$0")/.." && pwd)"
 image="${CONVEX_BACKEND_IMAGE:-$(<"${root}/deploy/convex-backend.image")}"
 
@@ -133,19 +138,44 @@ start_backend() {
 
 wait_backend() {
   local box="$1" api_port="$2"
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 300); do
     curl -fsS "http://127.0.0.1:${api_port}/version" >/dev/null 2>&1 && return 0
-    sleep 1
+    sleep 0.2
   done
   echo "Convex did not answer at http://127.0.0.1:${api_port} within 60 s" >&2
   docker logs --tail 40 "$box" >&2 || true
   exit 1
 }
 
+boundary_build_pid=""
+cleanup_boundary_build() {
+  if [[ -n "$boundary_build_pid" ]]; then
+    kill "$boundary_build_pid" 2>/dev/null || true
+    wait "$boundary_build_pid" 2>/dev/null || true
+    boundary_build_pid=""
+  fi
+}
+trap cleanup_boundary_build EXIT
+
+# Build the sign-in boundary in the background while the backend starts, deploys, and configures.
+node "${root}/apps/media/scripts/build.ts" --boundary >/dev/null &
+boundary_build_pid=$!
+
 start_backend "$core_container" "$core_port" "$core_site_port"
 wait_backend "$core_container" "$core_port"
 
-core_admin_key="$(docker exec "$core_container" ./generate_admin_key.sh | tail -n 1)"
+core_volume="$(docker volume inspect -f '{{.CreatedAt}}' "${core_container}-data")"
+admin_key_file="${state_dir}/core-admin-key"
+admin_key_volume_file="${state_dir}/core-admin-key-volume"
+if [[ -s "$admin_key_file" && "$(cat "$admin_key_volume_file" 2>/dev/null)" == "$core_volume" ]]; then
+  core_admin_key="$(<"$admin_key_file")"
+else
+  core_admin_key="$(docker exec "$core_container" ./generate_admin_key.sh | tail -n 1)"
+  tmp_admin_key="$(umask 077 && mktemp "${state_dir}/.core-admin-key.XXXXXX")"
+  printf '%s\n' "$core_admin_key" >"$tmp_admin_key"
+  mv -f "$tmp_admin_key" "$admin_key_file"
+  printf '%s\n' "$core_volume" >"$admin_key_volume_file"
+fi
 
 sign_in_url="http://127.0.0.1:${boundary_port}/api/auth/sign-in"
 
@@ -179,8 +209,8 @@ ACCOUNT_DEV_URL=http://localhost:${account_port}
 ENV
 
 cd "${root}/packages/platform"
-pnpm exec convex deploy --yes >/dev/null
-node scripts/configure.ts
+convex_cli deploy --yes >/dev/null
+CI=1 CONVEX_VERSION_API_ORIGIN=http://127.0.0.1:9 node scripts/configure.ts
 
 # The media service's service principal and key on the core. The key is shown once, so it is kept
 # in the state directory, beside the creation time of the core's volume it belongs to; a new volume
@@ -189,7 +219,6 @@ node scripts/configure.ts
 service_id_file="${state_dir}/core-service-id"
 service_key_file="${state_dir}/core-service-key"
 service_volume_file="${state_dir}/core-service-volume"
-core_volume="$(docker volume inspect -f '{{.CreatedAt}}' "${core_container}-data")"
 if [[ "$(cat "$service_volume_file" 2>/dev/null)" != "$core_volume" ]]; then
   rm -f "$service_id_file" "$service_key_file"
 fi
@@ -198,13 +227,13 @@ json_value() {
     const v = JSON.parse(s); process.stdout.write(process.argv[1] ? v[process.argv[1]] : v); })' "${1:-}"
 }
 create_service() {
-  pnpm exec convex run core/accounts/host:createService '{"name":"media server"}' | json_value \
+  convex_cli run core/accounts/host:createService '{"name":"media server"}' | json_value \
     >"${service_id_file}.partial"
   mv "${service_id_file}.partial" "$service_id_file"
   printf '%s\n' "$core_volume" >"$service_volume_file"
 }
 issue_service_key() {
-  pnpm exec convex run core/auth/apiKeys:issueServiceKey "{\"serviceId\":\"$(<"$service_id_file")\"}" |
+  convex_cli run core/auth/apiKeys:issueServiceKey "{\"serviceId\":\"$(<"$service_id_file")\"}" |
     json_value key >"${service_key_file}.partial"
 }
 if [[ ! -s "$service_key_file" ]]; then
@@ -218,11 +247,14 @@ if [[ ! -s "$service_key_file" ]]; then
   )
   mv "${service_key_file}.partial" "$service_key_file"
 fi
-media_ticket_keys="$(pnpm exec convex env get LAR_TICKET_KEYS)"
+media_ticket_keys="$(convex_cli env get LAR_TICKET_KEYS)"
 
 # The sign-in boundary, built from this checkout and run alone on the host's network, so it reaches
 # the core on loopback. Its settings, the ticket keys among them, go through a file, never argv.
-node "${root}/apps/media/scripts/build.ts" --boundary >/dev/null
+if [[ -n "$boundary_build_pid" ]]; then
+  wait "$boundary_build_pid"
+  boundary_build_pid=""
+fi
 boundary_env="${state_dir}/boundary.env"
 (
   umask 077
@@ -243,9 +275,9 @@ boundary_ready() {
   [[ "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: http://localhost' \
     -H 'Access-Control-Request-Method: POST' "$sign_in_url")" == 204 ]]
 }
-for _ in $(seq 1 60); do
+for _ in $(seq 1 300); do
   boundary_ready && break
-  sleep 0.5
+  sleep 0.1
 done
 if ! boundary_ready; then
   echo "The sign-in boundary did not answer at ${sign_in_url} within 30 s" >&2

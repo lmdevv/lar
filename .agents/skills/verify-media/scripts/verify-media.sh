@@ -171,9 +171,16 @@ stack_logs() {
     say "could not read the containers' logs (status $?)"
 }
 
+cli_build_pid=""
+
 # Removes a side that did not start, so a failed `up` leaves nothing running. The removal runs
 # whatever its own steps do, and `up` still fails with the reason it stopped.
 start_failed() {
+  if [[ -n "$cli_build_pid" ]]; then
+    kill "$cli_build_pid" 2>/dev/null || true
+    wait "$cli_build_pid" 2>/dev/null || true
+    cli_build_pid=""
+  fi
   side_down "$side" >&2 || say "could not finish removing the $side side (status $?)"
   die "$1"
 }
@@ -191,7 +198,7 @@ wait_healthy() {
       stack_logs
       "$failed" "$name stopped while starting"
     fi
-    sleep 2
+    sleep 0.5
   done
   stack_logs
   if [[ -n "${answered[$target]:-}" ]]; then say "$target answered but never reported ready"
@@ -410,14 +417,19 @@ $mount
 YAML
   compose up -d --pull missing --no-build --quiet-pull > "$state/compose.log" 2>&1 ||
     { cat "$state/compose.log" >&2; die "docker compose up failed"; }
+  # Build the checkout's CLI in parallel with waiting for the stack to become healthy.
+  cli_build_pid=""
+  if [[ "$side" == after || ! -f "$cli_js" ]]; then
+    pnpm --dir "$root" --filter @lmdevv/lar build > "$state/cli-build.log" 2>&1 &
+    cli_build_pid=$!
+  fi
   say "waiting for $project on port $port"
   wait_healthy
   timing "starting the stack"
-
-  # The after side's CLI is this checkout's, built fresh, so a change to it counts.
-  if [[ "$side" == after || ! -f "$cli_js" ]]; then
-    pnpm --dir "$root" --filter @lmdevv/lar build > "$state/cli-build.log" 2>&1 ||
-      { tail -20 "$state/cli-build.log" >&2; start_failed "could not build the Lar CLI"; }
+  if [[ -n "$cli_build_pid" ]]; then
+    local build_pid="$cli_build_pid"
+    cli_build_pid=""
+    wait "$build_pid" || { tail -20 "$state/cli-build.log" >&2; start_failed "could not build the Lar CLI"; }
   fi
   start_browser
   if ((setup)); then
