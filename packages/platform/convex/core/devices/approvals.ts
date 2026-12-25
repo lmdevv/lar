@@ -6,7 +6,7 @@ import { callerUser } from "../auth/caller";
 import { fail } from "../lib/errors";
 import { PAGE_ROWS_MAX } from "../lib/paginate";
 import { takeAttempt } from "../lib/rateLimit";
-import { can, lockOf, proverOf } from "../permissions/policy";
+import { can, isSuspended, lockOf, proverOf } from "../permissions/policy";
 import type { ApprovalResource, PersonDoc, Prover } from "../permissions/policy";
 import { asPerson } from "../accounts/users";
 import { liveSession } from "../sessions";
@@ -33,12 +33,22 @@ const NO_APPROVAL = "No such approval";
 type Approval = Doc<"tileApprovals">;
 
 /** What every state of an approval keeps. */
-const fieldsOf = ({ deviceId, intent, userId, expiresAt }: Approval) => ({
-  deviceId,
-  intent,
-  userId,
-  expiresAt,
-});
+const fieldsOf = ({ deviceId, intent, userId, targetGeneration, expiresAt }: Approval) =>
+  targetGeneration === undefined
+    ? { deviceId, intent, userId, expiresAt }
+    : { deviceId, intent, userId, targetGeneration, expiresAt };
+
+const targetStillBacking = async (db: DatabaseReader, approval: Approval): Promise<boolean> => {
+  if (approval.targetGeneration === undefined) return false;
+
+  const target = asPerson(await db.get(approval.userId));
+
+  return (
+    target !== null &&
+    !isSuspended(target) &&
+    target.sessionGeneration === approval.targetGeneration
+  );
+};
 
 const approvalsOf = (db: DatabaseReader, deviceId: Id<"devices">) =>
   db
@@ -56,13 +66,20 @@ export const dropApprovals = async (
   await Promise.all(approvals.map((approval) => ctx.db.delete(approval._id)));
 };
 
-/** The approval a device is waiting on or just got, unexpired, for its picker. */
+/** The approval a device is waiting on or just got, unexpired and still valid, for its picker. */
 export const currentApproval = async (
   db: DatabaseReader,
   deviceId: Id<"devices">,
   now: number,
-): Promise<Approval | null> =>
-  (await approvalsOf(db, deviceId)).find((approval) => approval.expiresAt > now) ?? null;
+): Promise<Approval | null> => {
+  const approvals = (await approvalsOf(db, deviceId)).filter(
+    (approval) => approval.expiresAt > now,
+  );
+
+  const valid = await Promise.all(approvals.map((approval) => targetStillBacking(db, approval)));
+
+  return approvals.find((_approval, index) => valid[index] === true) ?? null;
+};
 
 const resourceOf = (approval: Approval, answerer: PersonDoc): ApprovalResource => ({
   on: "approval",
@@ -75,15 +92,18 @@ const openable = (
   listed: ReadonlyArray<PersonDoc>,
   holder: Id<"users"> | null,
   userId: Id<"users">,
-): Id<"users"> => {
-  const person = listed.find((candidate) => candidate._id === userId) ?? fail("not_found", NO_TILE);
+): PersonDoc => {
+  const person =
+    listed.find((candidate) => candidate._id === userId && !isSuspended(candidate)) ??
+    fail("not_found", NO_TILE);
+
   const lock = lockOf(tileOf(person, listed, holder, null));
 
   if (lock.state === "open") return fail("conflict", "This tile opens without an approval");
 
   return lock.opensWith === "adult"
     ? fail("conflict", "A kid holds this device; ask an adult to let them leave first")
-    : person._id;
+    : person;
 };
 
 const answerable = async (
@@ -101,7 +121,7 @@ const answerable = async (
       : fail("forbidden", "Only an adult can let a kid leave a shared device");
   }
 
-  return approval.expiresAt > Date.now()
+  return approval.expiresAt > Date.now() && (await targetStillBacking(ctx.db, approval))
     ? approval
     : fail("expired", "This approval has expired; the device can ask again");
 };
@@ -117,7 +137,11 @@ const approverStillBacking = async (
 ): Promise<PersonDoc | null> => {
   const approver = asPerson(await db.get(approval.answeredBy));
 
-  return approver?.sessionGeneration === approval.generation ? approver : null;
+  return approver !== null &&
+    !isSuspended(approver) &&
+    approver.sessionGeneration === approval.generation
+    ? approver
+    : null;
 };
 
 /** What a tile sign-in with an approval proves, or the session a retry gets again. */
@@ -149,6 +173,10 @@ export const redeemable = async (
   }
 
   if (approval.expiresAt <= now) return fail("expired", "This approval has expired; ask again");
+
+  if (approval.targetGeneration !== person.sessionGeneration) {
+    return fail("expired", "This approval has expired; ask again");
+  }
 
   if (approval.state === "pending") return fail("pending", "Waiting for an approval");
 
@@ -187,9 +215,6 @@ export const markRedeemed = async (
   });
 };
 
-const nameOf = async (db: DatabaseReader, userId: Id<"users">): Promise<string | null> =>
-  asPerson(await db.get(userId))?.username ?? null;
-
 export const { request, pending, approve, deny } = register({
   request: async (ctx, { device: code, ask }) => {
     const device = await requireSharedDevice(ctx.db, code);
@@ -203,10 +228,13 @@ export const { request, pending, approve, deny } = register({
     const listed = await listedPeople(ctx.db);
     const holder = holderOf(device, listed);
 
-    const userId =
+    const target =
       ask.intent === "leave"
-        ? (holder ?? fail("conflict", "No kid holds this device"))
+        ? (listed.find((candidate) => candidate._id === holder) ??
+          fail("conflict", "No kid holds this device"))
         : openable(listed, holder, ask.userId);
+
+    const userId = target._id;
 
     const kept = await approvalsOf(ctx.db, device._id);
 
@@ -214,6 +242,8 @@ export const { request, pending, approve, deny } = register({
       if (approval.intent !== ask.intent || approval.userId !== userId) return false;
 
       if (approval.expiresAt <= now) return false;
+
+      if (approval.targetGeneration !== target.sessionGeneration) return false;
 
       if (approval.state === "pending") return true;
 
@@ -237,6 +267,7 @@ export const { request, pending, approve, deny } = register({
       deviceId: device._id,
       intent: ask.intent,
       userId,
+      targetGeneration: target.sessionGeneration,
       expiresAt,
       state: "pending",
     });
@@ -268,12 +299,19 @@ export const { request, pending, approve, deny } = register({
 
     const prompts = await Promise.all(
       open.map(async (approval) => {
-        const [device, username] = await Promise.all([
+        const [device, target] = await Promise.all([
           ctx.db.get(approval.deviceId),
-          nameOf(ctx.db, approval.userId),
+          ctx.db.get(approval.userId),
         ]);
 
-        return device === null || username === null
+        const person = asPerson(target);
+
+        const valid =
+          person !== null &&
+          !isSuspended(person) &&
+          approval.targetGeneration === person.sessionGeneration;
+
+        return device === null || !valid
           ? []
           : [
               {
@@ -281,7 +319,7 @@ export const { request, pending, approve, deny } = register({
                 intent: approval.intent,
                 deviceName: device.name,
                 userId: approval.userId,
-                username,
+                username: person.username,
                 expiresAt: approval.expiresAt,
               },
             ];

@@ -4,7 +4,7 @@ import type { DomainItem } from "../../../commands/access";
 import type { ContentDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx, QueryCtx } from "../../_generated/server";
-import { asPerson } from "../accounts/users";
+import { asPerson } from "../permissions/policy";
 import { incrementCounter, readCounter } from "../lib/counters";
 import { fail } from "../lib/errors";
 import { paginateAtMost } from "../lib/paginate";

@@ -51,10 +51,11 @@ export const userRows = (
   report: ImportReport,
   people: ReadonlyArray<HouseholdUser>,
 ): ReadonlyArray<UserRow> => {
-  const listed = people.map((person): UserOption => ({
-    value: toUserId(person.userId),
-    label: person.username,
-  }));
+  const listed = people.flatMap((person): ReadonlyArray<UserOption> =>
+    person.role === "guest" || person.status === "suspended"
+      ? []
+      : [{ value: toUserId(person.userId), label: person.username }],
+  );
 
   return connection.users.map((user): UserRow => {
     const planned = report.users.find((each) => each.sourceUserId === user.sourceUserId);

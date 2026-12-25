@@ -163,6 +163,18 @@ export function SharingView({
     grants.status === "ready" ? grants.rows.map((grant) => keyOf(grant.principal)) : [],
   );
 
+  const suspendedIds = new Set(
+    users.filter((user) => user.status === "suspended").map((user) => user.userId),
+  );
+
+  const grantLabel = (principal: Grant["principal"]): string => {
+    const base = principalLabel(principal);
+
+    return principal.kind === "user" && suspendedIds.has(principal.userId)
+      ? `${base} (suspended)`
+      : base;
+  };
+
   const whoChoices: ReadonlyArray<Choice<PrincipalKey>> = [
     { value: "", label: "Choose who" },
     ...(shared.has("household")
@@ -174,7 +186,7 @@ export function SharingView({
         : [{ value: `group:${group.groupId}`, label: `${group.name} (group)` }],
     ),
     ...users.flatMap((user): Array<Choice<PrincipalKey>> =>
-      user.role === "guest" || shared.has(`user:${user.userId}`)
+      user.role === "guest" || user.status === "suspended" || shared.has(`user:${user.userId}`)
         ? []
         : [{ value: `user:${user.userId}`, label: user.username }],
     ),
@@ -192,14 +204,17 @@ export function SharingView({
       >
         {(grant) => (
           <ItemRow
-            title={principalLabel(grant.principal)}
+            title={grantLabel(grant.principal)}
             actions={
               <>
                 <SelectField
                   label={`Level for ${principalLabel(grant.principal)}`}
                   value={grant.level}
                   options={levelChoices(grant.principal.kind)}
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    (grant.principal.kind === "user" && suspendedIds.has(grant.principal.userId))
+                  }
                   onChange={(level) => onLevel(grant, level)}
                   className="w-36 [&>label]:sr-only"
                 />

@@ -8,6 +8,7 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { LinkDoc } from "./guests/model";
 import { linkHolds } from "./guests/standing";
 import { paginate } from "./lib/paginate";
+import { isSuspended } from "./permissions/policy";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -66,6 +67,7 @@ const currentGeneration = (kind: SessionKind, user: Doc<"users">): number =>
   kind === "apiKey" ? user.keyGeneration : user.sessionGeneration;
 
 const isLive = (session: Session, user: Doc<"users">, now: number): boolean =>
+  !isSuspended(user) &&
   session.userId === user._id &&
   session.expirationTime > now &&
   session.generation === currentGeneration(session.kind, user);
@@ -165,9 +167,11 @@ export const liveSession = async (
   return stillOnDevice(session, bound, await db.get(bound.id), user) ? { session, user } : null;
 };
 
-/** Whether a key still signs in: not ended by a key cut and not expired. */
+/** Whether a key still signs in: not suspended, not ended by a key cut, and not expired. */
 export const keyWorks = (key: Doc<"apiKeys">, user: Doc<"users">, now: number): boolean =>
-  key.generation === user.keyGeneration && (key.expiresAt === undefined || key.expiresAt > now);
+  !isSuspended(user) &&
+  key.generation === user.keyGeneration &&
+  (key.expiresAt === undefined || key.expiresAt > now);
 
 const keySessions = (db: DatabaseReader, keyId: Id<"apiKeys">) =>
   db.query("authSessions").withIndex("by_key", (q) => q.eq("keyId", keyId));

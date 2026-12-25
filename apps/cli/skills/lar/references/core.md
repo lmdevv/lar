@@ -148,6 +148,17 @@ Create a user with a username and password you choose for them.
 - Secret: `password` from `LAR_ARG_PASSWORD` or stdin, never a flag
 - Result: `{ userId: Id<"users"> }`
 
+## `core.accounts.users.deletionStatus`
+
+Show the cleanup progress of a permanently deleted account.
+
+- CLI: `lar admin users deletion-status`
+- Kind: query
+- Does: reads
+- Scope: admin
+- Arguments: `{ deletionId: Id<"accountDeletions"> }`
+- Result: `{ deletionId: Id<"accountDeletions">; userId: Id<"users">; stage: "authSessions" | "apiKeys" | "deviceGrants" | "invites" | "resetLinks" | "tileApprovals" | "unlockStrikes" | "deviceSettings" | "downloads" | "shareLinks" | "grants" | "movies" | "music" | "done"; cleaned: number; startedAt: number; updatedAt: number; completedAt: number | null }`
+
 ## `core.accounts.users.handOverOwnership`
 
 Hand ownership of this server to another user and stay an admin, as the owner.
@@ -162,7 +173,7 @@ Hand ownership of this server to another user and stay an admin, as the owner.
 
 ## `core.accounts.users.list`
 
-List every user with their role, by username.
+List every user with their role and account status, by username.
 
 - CLI: `lar admin users list`
 - Kind: query
@@ -170,7 +181,32 @@ List every user with their role, by username.
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ userId: Id<"users">; username: string; displayName: string | null; role: "owner" | "admin" | "member" | "guest" }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ userId: Id<"users">; username: string; displayName: string | null; role: "owner" | "admin" | "member" | "guest"; status: "active" | "suspended"; suspendedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `core.accounts.users.reactivate`
+
+Reactivate a suspended account so the person can sign in again with a fresh session.
+
+- CLI: `lar admin users reactivate`
+- Kind: mutation
+- Does: edits
+- Scope: admin
+- API keys: refused
+- Arguments: `{ userId: Id<"users"> }`
+- Result: `null`
+
+## `core.accounts.users.remove`
+
+Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches.
+
+- CLI: `lar admin users remove`
+- Kind: mutation
+- Does: deletes
+- Scope: admin
+- API keys: refused
+- Agent tool: never
+- Arguments: `{ userId: Id<"users">; confirmUsername: string }`
+- Result: `{ deletionId: Id<"accountDeletions">; userId: Id<"users"> }`
 
 ## `core.accounts.users.setRole`
 
@@ -182,6 +218,18 @@ Make someone else an admin or a member; the owner's role never changes this way.
 - Scope: admin
 - API keys: refused
 - Arguments: `{ userId: Id<"users">; role: "admin" | "member" }`
+- Result: `null`
+
+## `core.accounts.users.suspend`
+
+Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data.
+
+- CLI: `lar admin users suspend`
+- Kind: mutation
+- Does: deletes
+- Scope: admin
+- API keys: refused
+- Arguments: `{ userId: Id<"users"> }`
 - Result: `null`
 
 ## `core.auth.apiKeys.create`

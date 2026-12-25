@@ -188,6 +188,36 @@ const core_accounts_users_create = action({
   result: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
 });
 
+const core_accounts_users_deletionStatus = query({
+  name: "core.accounts.users.deletionStatus",
+  path: "core/accounts/users:deletionStatus",
+  args: Schema.Struct({ deletionId: Schema.String.pipe(Schema.brand("Id<accountDeletions>")) }),
+  result: Schema.Struct({
+    deletionId: Schema.String.pipe(Schema.brand("Id<accountDeletions>")),
+    userId: Schema.String.pipe(Schema.brand("Id<users>")),
+    stage: Schema.Union([
+      Schema.Literal("authSessions"),
+      Schema.Literal("apiKeys"),
+      Schema.Literal("deviceGrants"),
+      Schema.Literal("invites"),
+      Schema.Literal("resetLinks"),
+      Schema.Literal("tileApprovals"),
+      Schema.Literal("unlockStrikes"),
+      Schema.Literal("deviceSettings"),
+      Schema.Literal("downloads"),
+      Schema.Literal("shareLinks"),
+      Schema.Literal("grants"),
+      Schema.Literal("movies"),
+      Schema.Literal("music"),
+      Schema.Literal("done"),
+    ]),
+    cleaned: Schema.Finite,
+    startedAt: Schema.Finite,
+    updatedAt: Schema.Finite,
+    completedAt: Schema.Union([Schema.Finite, Schema.Null]),
+  }),
+});
+
 const core_accounts_users_handOverOwnership = mutation({
   name: "core.accounts.users.handOverOwnership",
   path: "core/accounts/users:handOverOwnership",
@@ -220,6 +250,8 @@ const core_accounts_users_list = query({
           Schema.Literal("member"),
           Schema.Literal("guest"),
         ]),
+        status: Schema.Union([Schema.Literal("active"), Schema.Literal("suspended")]),
+        suspendedAt: Schema.Union([Schema.Finite, Schema.Null]),
       }),
     ),
     continueCursor: Schema.String,
@@ -235,6 +267,26 @@ const core_accounts_users_list = query({
   }),
 });
 
+const core_accounts_users_reactivate = mutation({
+  name: "core.accounts.users.reactivate",
+  path: "core/accounts/users:reactivate",
+  args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
+  result: Schema.Null,
+});
+
+const core_accounts_users_remove = mutation({
+  name: "core.accounts.users.remove",
+  path: "core/accounts/users:remove",
+  args: Schema.Struct({
+    userId: Schema.String.pipe(Schema.brand("Id<users>")),
+    confirmUsername: Schema.String,
+  }),
+  result: Schema.Struct({
+    deletionId: Schema.String.pipe(Schema.brand("Id<accountDeletions>")),
+    userId: Schema.String.pipe(Schema.brand("Id<users>")),
+  }),
+});
+
 const core_accounts_users_setRole = mutation({
   name: "core.accounts.users.setRole",
   path: "core/accounts/users:setRole",
@@ -242,6 +294,13 @@ const core_accounts_users_setRole = mutation({
     userId: Schema.String.pipe(Schema.brand("Id<users>")),
     role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
   }),
+  result: Schema.Null,
+});
+
+const core_accounts_users_suspend = mutation({
+  name: "core.accounts.users.suspend",
+  path: "core/accounts/users:suspend",
+  args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
   result: Schema.Null,
 });
 
@@ -8220,12 +8279,20 @@ export const effectMethods = (method: EffectBuilder) => ({
       users: {
         /** `core.accounts.users.create` (action, admin, API keys refused): Create a user with a username and password you choose for them. */
         create: method.action(core_accounts_users_create),
+        /** `core.accounts.users.deletionStatus` (query, admin): Show the cleanup progress of a permanently deleted account. */
+        deletionStatus: method.query(core_accounts_users_deletionStatus),
         /** `core.accounts.users.handOverOwnership` (mutation, admin, API keys refused): Hand ownership of this server to another user and stay an admin, as the owner. */
         handOverOwnership: method.mutation(core_accounts_users_handOverOwnership),
-        /** `core.accounts.users.list` (query, admin): List every user with their role, by username. */
+        /** `core.accounts.users.list` (query, admin): List every user with their role and account status, by username. */
         list: method.query(core_accounts_users_list),
+        /** `core.accounts.users.reactivate` (mutation, admin, API keys refused): Reactivate a suspended account so the person can sign in again with a fresh session. */
+        reactivate: method.mutation(core_accounts_users_reactivate),
+        /** `core.accounts.users.remove` (mutation, admin, API keys refused): Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches. */
+        remove: method.mutation(core_accounts_users_remove),
         /** `core.accounts.users.setRole` (mutation, admin, API keys refused): Make someone else an admin or a member; the owner's role never changes this way. */
         setRole: method.mutation(core_accounts_users_setRole),
+        /** `core.accounts.users.suspend` (mutation, admin, API keys refused): Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data. */
+        suspend: method.mutation(core_accounts_users_suspend),
       },
     },
     auth: {
@@ -8854,12 +8921,20 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       users: {
         /** `core.accounts.users.create` (action, admin, API keys refused): Create a user with a username and password you choose for them. */
         create: method.action(core_accounts_users_create),
+        /** `core.accounts.users.deletionStatus` (query, admin): Show the cleanup progress of a permanently deleted account. */
+        deletionStatus: method.query(core_accounts_users_deletionStatus),
         /** `core.accounts.users.handOverOwnership` (mutation, admin, API keys refused): Hand ownership of this server to another user and stay an admin, as the owner. */
         handOverOwnership: method.mutation(core_accounts_users_handOverOwnership),
-        /** `core.accounts.users.list` (query, admin): List every user with their role, by username. */
+        /** `core.accounts.users.list` (query, admin): List every user with their role and account status, by username. */
         list: method.query(core_accounts_users_list),
+        /** `core.accounts.users.reactivate` (mutation, admin, API keys refused): Reactivate a suspended account so the person can sign in again with a fresh session. */
+        reactivate: method.mutation(core_accounts_users_reactivate),
+        /** `core.accounts.users.remove` (mutation, admin, API keys refused): Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches. */
+        remove: method.mutation(core_accounts_users_remove),
         /** `core.accounts.users.setRole` (mutation, admin, API keys refused): Make someone else an admin or a member; the owner's role never changes this way. */
         setRole: method.mutation(core_accounts_users_setRole),
+        /** `core.accounts.users.suspend` (mutation, admin, API keys refused): Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data. */
+        suspend: method.mutation(core_accounts_users_suspend),
       },
     },
     auth: {

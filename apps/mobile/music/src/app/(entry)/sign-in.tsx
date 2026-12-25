@@ -43,7 +43,11 @@ export default function SignIn() {
   const [username, setUsername] = useState(lastUsername);
   const [secret, setSecret] = useState("");
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+
+  const [failure, setFailure] = useState<{
+    readonly line: string;
+    readonly forbidden: boolean;
+  } | null>(null);
 
   const submit = async () => {
     setPending(true);
@@ -52,7 +56,7 @@ export default function SignIn() {
     try {
       await signIn.password({ username: username.trim(), password: secret });
     } catch (cause) {
-      setFailure(failureLine(cause));
+      setFailure({ line: failureLine(cause), forbidden: isFailure(cause, "Forbidden") });
       setPending(false);
     }
   };
@@ -79,7 +83,10 @@ export default function SignIn() {
       <Field
         label="Username"
         value={username}
-        onChangeText={setUsername}
+        onChangeText={(text) => {
+          setUsername(text);
+          setFailure(null);
+        }}
         textContentType="username"
         autoComplete="username"
         autoCapitalize="none"
@@ -100,7 +107,7 @@ export default function SignIn() {
         textContentType="password"
         autoComplete="current-password"
         returnKeyType="go"
-        error={failure}
+        error={failure?.line ?? null}
         onSubmitEditing={() => void submit()}
       />
       <View className="pt-6">
@@ -119,16 +126,18 @@ export default function SignIn() {
           onPress={() => router.push("/sign-in-code")}
         />
       </View>
-      <Notice
-        icon={Key}
-        title={failure === null ? "Need to reset your password?" : "Need a reset link?"}
-        body={
-          failure === null
-            ? "Ask your server admin for a password reset link."
-            : "Ask your server admin to create one for you."
-        }
-        className="mt-6"
-      />
+      {failure?.forbidden === true ? null : (
+        <Notice
+          icon={Key}
+          title={failure === null ? "Need to reset your password?" : "Need a reset link?"}
+          body={
+            failure === null
+              ? "Ask your server admin for a password reset link."
+              : "Ask your server admin to create one for you."
+          }
+          className="mt-6"
+        />
+      )}
       <View className="pt-4">
         <Button
           label="Use a different server"

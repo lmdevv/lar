@@ -229,6 +229,7 @@ describe("lar's groups", () => {
         .filter((entry) => entry.tool === "never" && entry.kind !== "shortcut")
         .map((entry) => entry.name),
     ).toEqual([
+      "core.accounts.users.remove",
       "core.auth.apiKeys.setInternet",
       "core.auth.oauth.approve",
       "core.auth.oauth.deny",
@@ -321,6 +322,62 @@ describe("a core command", () => {
         { deviceId: "x", playing: false },
         { deviceId: "x", playing: true },
       ],
+    });
+  });
+
+  it("wires admin users suspend, reactivate, remove, and deletion-status flags cleanly", async () => {
+    const env = freshHome();
+
+    const answer = await withFakeCore((fake) =>
+      Effect.gen(function* () {
+        yield* storeSession(env, fake.url);
+        yield* fake.reply("core/accounts/users:suspend", Reply.Success({ value: null }));
+        yield* fake.reply("core/accounts/users:reactivate", Reply.Success({ value: null }));
+        yield* fake.reply(
+          "core/accounts/users:remove",
+          Reply.Success({ value: { deletionId: "del-1", userId: "u-1" } }),
+        );
+        yield* fake.reply(
+          "core/accounts/users:deletionStatus",
+          Reply.Success({
+            value: {
+              deletionId: "del-1",
+              userId: "u-1",
+              stage: "done",
+              cleaned: 12,
+              startedAt: 1,
+              updatedAt: 2,
+              completedAt: 2,
+            },
+          }),
+        );
+
+        const runs = yield* Effect.forEach(
+          [
+            ["admin", "users", "suspend", "--user-id", "u-1"],
+            ["admin", "users", "reactivate", "--user-id", "u-1"],
+            ["admin", "users", "remove", "--user-id", "u-1", "--confirm-username", "sam"],
+            ["admin", "users", "deletion-status", "--deletion-id", "del-1"],
+          ],
+          (args) => Effect.promise(() => lar(args, env)),
+        );
+
+        return {
+          codes: runs.map((run) => run.code),
+          suspend: (yield* fake.requestsTo("core/accounts/users:suspend")).map((c) => c.args),
+          reactivate: (yield* fake.requestsTo("core/accounts/users:reactivate")).map((c) => c.args),
+          remove: (yield* fake.requestsTo("core/accounts/users:remove")).map((c) => c.args),
+          status: (yield* fake.requestsTo("core/accounts/users:deletionStatus")).map((c) => c.args),
+        };
+      }),
+    );
+
+    expect(answer).toStrictEqual({
+      codes: [ExitCode.ok, ExitCode.ok, ExitCode.ok, ExitCode.ok],
+      suspend: [{ userId: "u-1" }],
+      reactivate: [{ userId: "u-1" }],
+      remove: [{ userId: "u-1", confirmUsername: "sam" }],
+      status: [{ deletionId: "del-1" }],
     });
   });
 

@@ -2,8 +2,15 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx, QueryCtx } from "../../_generated/server";
 import { fail } from "../lib/errors";
 import { constantTimeEqual, rowForSecret } from "../lib/secrets";
-import { asPerson } from "../accounts/users";
-import { can, isKid, lockOf, principalOf, proverOf } from "../permissions/policy";
+import {
+  asPerson,
+  can,
+  isKid,
+  isSuspended,
+  lockOf,
+  principalOf,
+  proverOf,
+} from "../permissions/policy";
 import type { Decision, PersonDoc, Principal, Prover, TileResource } from "../permissions/policy";
 import { endSession, openSession } from "../sessions";
 
@@ -56,7 +63,12 @@ export const sharedDeviceById = async (
   );
 };
 
-/** Everyone the shared devices list, by username. Every shared device lists the same people. */
+/**
+ * Everyone enrolled on shared devices, including suspended accounts. Keeping suspended kids in
+ * this roster ensures `kidListed` never drops when a listed kid is suspended, and `listedSlotCount`
+ * holds the index within `LISTED_MAX`. Callers showing a picker or opening a tile filter suspended
+ * people separately.
+ */
 export const listedPeople = async (db: DatabaseReader): Promise<ReadonlyArray<PersonDoc>> => {
   const rows = await db
     .query("users")
@@ -66,12 +78,18 @@ export const listedPeople = async (db: DatabaseReader): Promise<ReadonlyArray<Pe
   return rows.flatMap((row) => (row.kind === "person" ? [row] : []));
 };
 
-/** The kid who holds `device`: the person in its slot while they are a listed kid, read live. */
+/** Counts every `by_shared_devices` slot, including suspended accounts. */
+export const listedSlotCount = async (db: DatabaseReader): Promise<number> =>
+  (await listedPeople(db)).length;
+
+/** The active kid who holds `device`: the person in its slot while they are an active listed kid. */
 export const holderOf = (
   device: SharedDevice,
   listed: ReadonlyArray<PersonDoc>,
 ): Id<"users"> | null =>
-  listed.find((person) => person._id === device.tile?.userId && isKid(person))?._id ?? null;
+  listed.find(
+    (person) => person._id === device.tile?.userId && isKid(person) && !isSuspended(person),
+  )?._id ?? null;
 
 /** `person`'s tile on a device that `listed` and `holder` describe, opened with `proof`. */
 export const tileOf = (

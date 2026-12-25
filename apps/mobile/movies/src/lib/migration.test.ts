@@ -26,6 +26,8 @@ const lucia: HouseholdUser = {
   username: "lucia",
   displayName: null,
   role: "owner",
+  status: "active",
+  suspendedAt: null,
 };
 
 const summary = {

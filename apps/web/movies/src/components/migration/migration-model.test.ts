@@ -17,6 +17,8 @@ const lucia: Person = {
   username: "lucia",
   displayName: null,
   role: "owner",
+  status: "active",
+  suspendedAt: null,
 };
 
 const visitor: Person = {
@@ -24,6 +26,8 @@ const visitor: Person = {
   username: "visitor",
   displayName: null,
   role: "guest",
+  status: "active",
+  suspendedAt: null,
 };
 
 const connection = Schema.decodeSync(ImportConnection)({

@@ -248,6 +248,46 @@ export const purgeDevicePage = async (
   return page;
 };
 
+/**
+ * Deletes up to `limit` download rows belonging to a deleted user and releases their reserved
+ * bytes and item counts on every device that still exists.
+ */
+export const purgeUserDownloadsBatch = async (
+  ctx: Pick<MutationCtx, "db">,
+  userId: Id<"users">,
+  limit: number,
+): Promise<number> => {
+  const rows = await ctx.db
+    .query("downloads")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(limit);
+
+  if (rows.length === 0) return 0;
+
+  const deltas = new Map<Id<"devices">, { bytes: number; items: number }>();
+
+  for (const row of rows) {
+    const current = deltas.get(row.deviceId) ?? { bytes: 0, items: 0 };
+
+    current.bytes += row.reserved.bytes;
+    current.items += 1;
+    deltas.set(row.deviceId, current);
+  }
+
+  await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
+
+  await Promise.all(
+    [...deltas].map(async ([deviceId, delta]) => {
+      if ((await ctx.db.get(deviceId)) === null) return;
+
+      await moveCounter(ctx.db, bytesCounter(deviceId), -delta.bytes);
+      await moveCounter(ctx.db, itemsCounter(deviceId), -delta.items);
+    }),
+  );
+
+  return rows.length;
+};
+
 export const { add, list, fetch, remove, usage, setCap } = register({
   add: async (ctx, { item }, caller) => {
     const device = await deviceOf(ctx.db, caller);

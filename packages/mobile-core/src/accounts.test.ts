@@ -7,10 +7,13 @@ import {
   accountUrlOf,
   canChangeRole,
   canMakeSignInFor,
+  canManageLifecycle,
   expiryLine,
   inviteLink,
   isChangeable,
   libraryAccess,
+  lifecycleCopy,
+  matchesDeleteConfirmation,
   personSave,
 } from "./accounts";
 import type { GrantedLibrary, GroupId, HouseholdUser, LibraryGrant, UserId } from "./accounts";
@@ -30,6 +33,8 @@ const lucia: HouseholdUser = {
   username: "lucia",
   displayName: null,
   role: "owner",
+  status: "active",
+  suspendedAt: null,
 };
 
 const aiko: HouseholdUser = {
@@ -37,6 +42,8 @@ const aiko: HouseholdUser = {
   username: "aiko",
   displayName: null,
   role: "member",
+  status: "active",
+  suspendedAt: null,
 };
 
 const mateo: HouseholdUser = {
@@ -44,6 +51,8 @@ const mateo: HouseholdUser = {
   username: "mateo",
   displayName: null,
   role: "admin",
+  status: "active",
+  suspendedAt: null,
 };
 
 const toUser = (person: HouseholdUser): LibraryGrant => ({
@@ -52,20 +61,71 @@ const toUser = (person: HouseholdUser): LibraryGrant => ({
 });
 
 describe("canChangeRole", () => {
-  it("lets an admin change other admins and members, never themselves or the owner", () => {
-    expect(canChangeRole(aiko, mateo.userId)).toBe(true);
-    expect(canChangeRole(mateo, lucia.userId)).toBe(true);
-    expect(canChangeRole(mateo, mateo.userId)).toBe(false);
-    expect(canChangeRole(lucia, mateo.userId)).toBe(false);
+  it("lets the owner change admins and members, peer admins only members, and never suspended, self, or owner", () => {
+    const suspendedAiko: HouseholdUser = { ...aiko, status: "suspended", suspendedAt: 100 };
+
+    expect(canChangeRole(aiko, mateo.userId, "admin")).toBe(true);
+    expect(canChangeRole(mateo, lucia.userId, "owner")).toBe(true);
+    expect(canChangeRole(mateo, aiko.userId, "admin")).toBe(false);
+    expect(canChangeRole(mateo, mateo.userId, "owner")).toBe(false);
+    expect(canChangeRole(lucia, mateo.userId, "admin")).toBe(false);
+    expect(canChangeRole(suspendedAiko, lucia.userId, "owner")).toBe(false);
   });
 });
 
 describe("canMakeSignInFor", () => {
-  it("lets an admin sign in other admins and members, never themselves or the owner", () => {
+  it("lets an admin sign in active admins and members, never suspended, themselves, or the owner", () => {
+    const suspendedAiko: HouseholdUser = { ...aiko, status: "suspended", suspendedAt: 100 };
+
     expect(canMakeSignInFor(aiko, mateo.userId)).toBe(true);
     expect(canMakeSignInFor(mateo, lucia.userId)).toBe(true);
     expect(canMakeSignInFor(mateo, mateo.userId)).toBe(false);
     expect(canMakeSignInFor(lucia, mateo.userId)).toBe(false);
+    expect(canMakeSignInFor(suspendedAiko, mateo.userId)).toBe(false);
+  });
+});
+
+describe("canManageLifecycle", () => {
+  it("lets the owner manage admins and members, peer admins only members, and never self, owner, or guest", () => {
+    const suspendedAiko: HouseholdUser = { ...aiko, status: "suspended", suspendedAt: 100 };
+    const guest: HouseholdUser = { ...aiko, role: "guest" };
+
+    expect(canManageLifecycle(aiko, mateo.userId, "admin")).toBe(true);
+    expect(canManageLifecycle(suspendedAiko, mateo.userId, "admin")).toBe(true);
+    expect(canManageLifecycle(mateo, lucia.userId, "owner")).toBe(true);
+    expect(canManageLifecycle(mateo, aiko.userId, "admin")).toBe(false);
+    expect(canManageLifecycle(mateo, mateo.userId, "owner")).toBe(false);
+    expect(canManageLifecycle(lucia, mateo.userId, "admin")).toBe(false);
+    expect(canManageLifecycle(guest, lucia.userId, "owner")).toBe(false);
+  });
+});
+
+describe("matchesDeleteConfirmation", () => {
+  it("requires an exact case-sensitive username match with no whitespace tolerance", () => {
+    expect(matchesDeleteConfirmation("aiko", "aiko")).toBe(true);
+    expect(matchesDeleteConfirmation("  aiko  ", "aiko")).toBe(false);
+    expect(matchesDeleteConfirmation("AIKO", "aiko")).toBe(false);
+    expect(matchesDeleteConfirmation("", "aiko")).toBe(false);
+  });
+});
+
+describe("lifecycleCopy", () => {
+  it("returns distinct titles, copy, and destructive flags for each lifecycle step", () => {
+    expect(lifecycleCopy("suspend", "aiko")).toMatchObject({
+      title: "Suspend aiko?",
+      action: "Suspend",
+      destructive: true,
+    });
+    expect(lifecycleCopy("reactivate", "aiko")).toMatchObject({
+      title: "Reactivate aiko?",
+      action: "Reactivate",
+      destructive: false,
+    });
+    expect(lifecycleCopy("delete", "aiko")).toMatchObject({
+      title: "Delete aiko permanently?",
+      action: "Delete permanently",
+      destructive: true,
+    });
   });
 });
 

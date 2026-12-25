@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { describeFailure } from "@lar-media/ui/lib/failure";
@@ -17,12 +17,16 @@ export interface Actions<Name extends string> {
 /** One screen part's commands, one at a time. */
 export const useActions = <Name extends string>(): Actions<Name> => {
   const [running, setRunning] = useState<Name | null>(null);
+  const activeRef = useRef<Name | null>(null);
 
   const run = async <A>(
     name: Name,
     call: () => Promise<A>,
     success?: string,
   ): Promise<A | undefined> => {
+    if (activeRef.current !== null) return undefined;
+
+    activeRef.current = name;
     setRunning(name);
 
     try {
@@ -36,6 +40,7 @@ export const useActions = <Name extends string>(): Actions<Name> => {
 
       return undefined;
     } finally {
+      activeRef.current = null;
       setRunning(null);
     }
   };

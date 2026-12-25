@@ -491,9 +491,36 @@ export type Lar = { media: Media } & {
           { username: string; password: string; role?: "admin" | "member" },
           { userId: Id<"users"> }
         >;
+        /** `core.accounts.users.deletionStatus` (query, admin): Show the cleanup progress of a permanently deleted account. */
+        deletionStatus: Call<
+          { deletionId: Id<"accountDeletions"> },
+          {
+            deletionId: Id<"accountDeletions">;
+            userId: Id<"users">;
+            stage:
+              | "authSessions"
+              | "apiKeys"
+              | "deviceGrants"
+              | "invites"
+              | "resetLinks"
+              | "tileApprovals"
+              | "unlockStrikes"
+              | "deviceSettings"
+              | "downloads"
+              | "shareLinks"
+              | "grants"
+              | "movies"
+              | "music"
+              | "done";
+            cleaned: number;
+            startedAt: number;
+            updatedAt: number;
+            completedAt: number | null;
+          }
+        >;
         /** `core.accounts.users.handOverOwnership` (mutation, admin, API keys refused): Hand ownership of this server to another user and stay an admin, as the owner. */
         handOverOwnership: Call<{ userId: Id<"users"> }, null>;
-        /** `core.accounts.users.list` (query, admin): List every user with their role, by username. */
+        /** `core.accounts.users.list` (query, admin): List every user with their role and account status, by username. */
         list: Call<
           {
             paginationOpts: {
@@ -511,6 +538,8 @@ export type Lar = { media: Media } & {
               username: string;
               displayName: string | null;
               role: "owner" | "admin" | "member" | "guest";
+              status: "active" | "suspended";
+              suspendedAt: number | null;
             }>;
             continueCursor: string;
             isDone: boolean;
@@ -518,8 +547,17 @@ export type Lar = { media: Media } & {
             pageStatus?: "SplitRecommended" | "SplitRequired" | null;
           }
         >;
+        /** `core.accounts.users.reactivate` (mutation, admin, API keys refused): Reactivate a suspended account so the person can sign in again with a fresh session. */
+        reactivate: Call<{ userId: Id<"users"> }, null>;
+        /** `core.accounts.users.remove` (mutation, admin, API keys refused): Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches. */
+        remove: Call<
+          { userId: Id<"users">; confirmUsername: string },
+          { deletionId: Id<"accountDeletions">; userId: Id<"users"> }
+        >;
         /** `core.accounts.users.setRole` (mutation, admin, API keys refused): Make someone else an admin or a member; the owner's role never changes this way. */
         setRole: Call<{ userId: Id<"users">; role: "admin" | "member" }, null>;
+        /** `core.accounts.users.suspend` (mutation, admin, API keys refused): Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data. */
+        suspend: Call<{ userId: Id<"users"> }, null>;
       };
     };
     auth: {

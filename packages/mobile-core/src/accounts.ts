@@ -51,19 +51,80 @@ const isAssignable = (role: Role): role is AssignableRole =>
   ROLE_CHOICES.some((choice) => choice === role);
 
 /**
- * Whether the admin signed in as `selfId` may change `user`'s role: never their own, and never
- * the owner's, which only a handover moves.
+ * Whether the admin signed in as `selfId` (with `viewerRole`) may suspend, reactivate, or
+ * permanently delete `user`: never themselves, never the owner or a guest, and only the owner may
+ * act on another admin.
  */
-export const canChangeRole = (user: HouseholdUser, selfId: UserId): boolean =>
-  user.userId !== selfId && isAssignable(user.role);
+export const canManageLifecycle = (
+  user: HouseholdUser,
+  selfId: UserId,
+  viewerRole: Role,
+): boolean =>
+  user.userId !== selfId &&
+  isAssignable(user.role) &&
+  (user.role === "member" || viewerRole === "owner");
+
+/**
+ * Whether the admin signed in as `selfId` (with `viewerRole`) may change `user`'s role: never
+ * their own, never the owner's, never a suspended account, and only the owner may demote an admin.
+ */
+export const canChangeRole = (user: HouseholdUser, selfId: UserId, viewerRole: Role): boolean =>
+  canManageLifecycle(user, selfId, viewerRole) && user.status === "active";
+
+/** Whether `typed` matches `username` exactly to confirm permanent deletion. */
+export const matchesDeleteConfirmation = (typed: string, username: string): boolean =>
+  typed === username;
+
+/** One account lifecycle confirmation step. */
+export type LifecycleStep = "suspend" | "reactivate" | "delete";
+
+/** Confirmation copy shared across mobile clients so warnings stay consistent. */
+export interface LifecycleCopy {
+  readonly title: string;
+  readonly body: string;
+  readonly action: string;
+  readonly pending: string;
+  readonly destructive: boolean;
+}
+
+/** Confirmation title, body, and button labels for a lifecycle action on `username`. */
+export const lifecycleCopy = (step: LifecycleStep, username: string): LifecycleCopy => {
+  if (step === "suspend") {
+    return {
+      title: `Suspend ${username}?`,
+      body: "Their sessions, API keys, device grants, and share links stop working immediately. Their data stays intact until reactivated.",
+      action: "Suspend",
+      pending: "Suspending…",
+      destructive: true,
+    };
+  }
+
+  if (step === "reactivate") {
+    return {
+      title: `Reactivate ${username}?`,
+      body: "They can sign in again with their password. Earlier sessions, API keys, and links stay ended.",
+      action: "Reactivate",
+      pending: "Reactivating…",
+      destructive: false,
+    };
+  }
+
+  return {
+    title: `Delete ${username} permanently?`,
+    body: "Their account, credentials, sessions, history, settings, downloads metadata, private playlists, private radio stations, and share links are removed. Shared libraries, shared playlists, shared radio stations, other users' data, and original media files stay intact. This cannot be undone.",
+    action: "Delete permanently",
+    pending: "Deleting…",
+    destructive: true,
+  };
+};
 
 /**
  * Whether the admin signed in as `selfId` may make a sign-in invite for `user`: as for a reset link
- * (`resetPassword` in the core's policy, ADR 0003), never for themselves here, where their own is
- * Add a Device, and never for the owner, whom only the owner signs in.
+ * (`resetPassword` in the core's policy, ADR 0003), never for themselves, never for the owner, and
+ * never for a suspended account.
  */
 export const canMakeSignInFor = (user: HouseholdUser, selfId: UserId): boolean =>
-  user.userId !== selfId && user.role !== "owner";
+  user.userId !== selfId && user.role !== "owner" && user.status === "active";
 
 /** How many days a new invite works. */
 export const INVITE_DAYS = 7;

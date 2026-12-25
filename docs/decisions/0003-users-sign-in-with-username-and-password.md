@@ -1,7 +1,8 @@
 # 0003. Make every account a user who signs in with a username and password
 
-- Status: Accepted, 2026-11-03. Amended 2026-11-04 with how accounts were built, and 2026-12-04
-  with sign-in invites.
+- Status: Accepted, 2026-11-03. Amended 2026-11-04 with how accounts were built, 2026-12-04
+  with sign-in invites, and 2026-12-24 with account suspension, reactivation, and permanent
+  deletion.
 - Decisions: D12, D13, D15
 
 ## Context
@@ -155,9 +156,10 @@ each link and password event does. The code is in `packages/platform/convex/core
   invite or an admin. The commands a caller with no session can reach are `core.server.info`,
   `core.auth.deviceCodes.start`, and the two link lookups. A test in `packages/commands` fails when
   that list grows.
-- **Not built here.** Removing a user. The unit that adds it keeps the owner out of reach through
-  an account row of the permission policy, and either deletes the user row or ends the person's
-  sessions, so the links they made stop working.
+- **Account lifecycle.** Suspending, reactivating, and permanently deleting accounts are built
+  through `core.accounts.users.suspend`, `core.accounts.users.reactivate`,
+  `core.accounts.users.remove`, and `core.accounts.users.deletionStatus` (see "Account
+  suspension, reactivation, and permanent deletion" below).
 
 Rejected in this build:
 
@@ -218,3 +220,69 @@ amendment brings them back as a port, not new features (D62).
   `paginateAtMost`, sized from the per-call read budget: a key row costs one read, and a session
   row up to three (its row, and its device and the grant that names an app on no device, or the
   key that signed it in).
+
+## Account suspension, reactivation, and permanent deletion (amended 2026-12-24)
+
+Accounts support reversible suspension and irreversible permanent deletion, both gated by `can()`
+in `core/permissions/policy.ts` and `refusesKeys: true`.
+
+- **Schema and state.** Only `admin` and `member` user rows carry an optional `suspendedAt`
+  timestamp. The `owner`, `guest`, and `service` shapes omit it, so the schema prevents suspending
+  the server owner, a guest, or a service principal. `core.accounts.users.list` reports each
+  person's `status` (`"active"` or `"suspended"`) and `suspendedAt`.
+- **Permissions and lockout protection.**
+  - Nobody can suspend, reactivate, or delete themselves (`self: "refuse"`), and nobody can
+    suspend, reactivate, or delete the `owner` (`target-role`).
+  - Only the `owner` can demote, suspend, reactivate, or delete an `admin` (`adminTargets:
+    "owner"`). Admins manage `member` accounts only.
+  - Promoting, demoting, handing over ownership to, issuing reset or sign-in links for, adding to
+    a group, granting resource access to, listing on shared devices, or granting guest-link
+    privileges to a suspended account are refused until the account is reactivated.
+  - `core.accounts.users.remove` declares `tool: "never"` so MCP agents never receive permanent
+    account deletion as a tool.
+- **Suspension and reactivation.**
+  - `core.accounts.users.suspend` is idempotent. Suspending an active account sets `suspendedAt`,
+    calls `endUserCredentials` (bumping both `sessionGeneration` and `keyGeneration`), ends any
+    live group sessions the person hosts, drops their group-session memberships, and releases any
+    shared-device tile they hold.
+  - All user data stays intact during suspension (watch progress, viewings, lists, playlists,
+    likes, plays, listening stats, queue, radio stations, settings, downloads metadata, group
+    memberships, grants, password, unlock code, and restrictions).
+  - Sign-in is blocked across every provider (`password`, `apiKey`, `mcpOAuth`, `deviceCode`,
+    `grant`, `tile`, `invite`, `reset`). On `password`, Scrypt runs before checking suspension so
+    unknown usernames and wrong passwords still return `unauthenticated`; a valid password for a
+    suspended account returns `forbidden`.
+  - Suspended accounts disappear from `core.accounts.directory.list`, shared-device pickers, and
+    active guest-link standing.
+  - `core.accounts.users.reactivate` is idempotent and clears `suspendedAt`. Because
+    `sessionGeneration` and `keyGeneration` stay bumped, pre-suspension sessions, refresh tokens,
+    API keys, OAuth grants, device grants, device codes, tile approvals, sign-in invites, reset
+    links, and guest share links stay dead after reactivation.
+- **Permanent deletion.**
+  - `core.accounts.users.remove` requires `confirmUsername` to match the target's exact username.
+  - The mutation atomically deletes the `users` row, `passwords`, `unlockCodes`, `userSettings`,
+    `groupMembers`, known `rateLimits`, and live presence (`togetherMembers`, hosted live
+    `togetherSessions`, shared-device tiles), then inserts an `accountDeletions` record and
+    schedules `core/accounts/deletion:step`.
+  - Deleting the `users` row immediately revokes every live session, reactive ticket watch
+    (`sessionStatus` and `music/radio:access`), `/mcp` session check, guest link, and sign-in
+    path, and frees the username.
+  - `core/accounts/deletion:step` runs bounded, idempotent, retry-safe batches across
+    `authSessions` (and `authRefreshTokens`), `apiKeys`, `deviceGrants`, `invites`, `resetLinks`,
+    `tileApprovals`, `unlockStrikes`, `deviceSettings`, `downloads` (decrementing live device
+    quota counters), `shareLinks` (and their guest users, sessions, and seats), `grants`, movies
+    private tables (`watchProgress`, `moviePlaybackStarts`, `viewings`, `myList`, `watchMarks`),
+    and music private tables (`playlists`, `radioStations`, `radioFavorites`,
+    `radioRecentStations`, `musicSleepTimers`, `playQueues`, `playQueueEntries`, `likes`, `plays`,
+    `trackPlays`, `albumPlays`, `artistPlays`, `listens`).
+  - Shared resources and other users' data are preserved. Private playlists, private video
+    playlists, and private or preview radio stations are deleted along with their items inside the
+    deletion stages before the run reaches `done`. Sole-managed libraries and shared radio stations
+    transfer `manage` (and `ownerId`) to the server owner; sole-managed shared playlists and video
+    playlists transfer `manage` (and `ownerId`) to an active collaborator (`edit`, then `view`),
+    falling back to a suspended collaborator on non-household shares (preserving ADR 0005 privacy
+    from the server owner) or to the server owner on household shares. Original media files on disk
+    are never modified.
+  - `core.accounts.users.deletionStatus` reports stage, cleaned row count, and timestamps for a
+    deletion run. Its dedicated hourly cron (`core/accounts/deletion:recoverAndSweep`) resumes
+    stalled runs after 5 minutes and sweeps completed `accountDeletions` records after 7 days.

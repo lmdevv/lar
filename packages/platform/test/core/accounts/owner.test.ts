@@ -6,37 +6,13 @@ import { roleScopes } from "../../../commands/scopes";
 import { api, internal } from "../../../convex/_generated/api";
 import { inOrder } from "../../../convex/core/lib/inOrder";
 import { runFunction } from "../../admin";
-import { createPerson, ensureOwner, refusal, signIn, signInAs, unique } from "../../sign-in";
-import type { Person, SignedIn } from "../../sign-in";
+import { claimOwner, createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
-import type { CoreStack } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
 
 const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessions.current, {});
-
-/**
- * Takes over the stack's owner, whoever it is now, with the host reset, and signs in as them. The
- * reset ends the owner's other sessions, so no other test file signs in as the owner.
- */
-const claimOwner = async (
-  core: CoreStack,
-): Promise<{ readonly person: Person; readonly signedIn: SignedIn }> => {
-  const password = `password-${unique()}`;
-
-  await ensureOwner(core);
-
-  const { username } = await runFunction(
-    core,
-    internal.core.accounts.host.resetPassword,
-    { password },
-    Schema.Struct({ username: Schema.String }),
-  );
-
-  const person = { username, password };
-
-  return { person, signedIn: await signInAs(core, person) };
-};
 
 describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
   it("is made exactly once, however many setups race", async () => {
@@ -182,5 +158,174 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
       username: person.username,
       role: "owner",
     });
+  });
+
+  it("protects ownership and privileged admins, and lets only the owner suspend, reactivate, or delete an admin", async () => {
+    if (stack === undefined) return;
+    const { person: ownerCreds, signedIn: owner } = await claimOwner(stack);
+    const ownerId = (await whoIs(owner)).userId;
+
+    const peerAdminCreds = await createPerson(stack, "peer-admin", "admin");
+    const peerAdmin = await signInAs(stack, peerAdminCreds);
+
+    const targetAdminCreds = await createPerson(stack, "target-admin", "admin");
+    const targetAdmin = await signInAs(stack, targetAdminCreds);
+    const targetAdminId = (await whoIs(targetAdmin)).userId;
+
+    const bystanderCreds = await createPerson(stack, "bystander", "member");
+    const bystander = await signInAs(stack, bystanderCreds);
+    const bystanderId = (await whoIs(bystander)).userId;
+
+    // Owner cannot suspend or delete themselves.
+    expect(
+      await refusal(owner.client.mutation(api.core.accounts.users.suspend, { userId: ownerId })),
+    ).toBe("forbidden");
+    expect(
+      await refusal(
+        owner.client.mutation(api.core.accounts.users.remove, {
+          userId: ownerId,
+          confirmUsername: ownerCreds.username,
+        }),
+      ),
+    ).toBe("forbidden");
+
+    // Admin cannot demote, suspend, reactivate, or delete the owner or another admin.
+    expect(
+      await refusal(
+        peerAdmin.client.mutation(api.core.accounts.users.setRole, {
+          userId: targetAdminId,
+          role: "member",
+        }),
+      ),
+    ).toBe("forbidden");
+    expect(
+      await refusal(
+        peerAdmin.client.mutation(api.core.accounts.users.suspend, { userId: ownerId }),
+      ),
+    ).toBe("forbidden");
+    expect(
+      await refusal(
+        peerAdmin.client.mutation(api.core.accounts.users.remove, {
+          userId: ownerId,
+          confirmUsername: ownerCreds.username,
+        }),
+      ),
+    ).toBe("forbidden");
+    expect(
+      await refusal(
+        peerAdmin.client.mutation(api.core.accounts.users.suspend, { userId: targetAdminId }),
+      ),
+    ).toBe("forbidden");
+    expect(
+      await refusal(
+        peerAdmin.client.mutation(api.core.accounts.users.remove, {
+          userId: targetAdminId,
+          confirmUsername: targetAdminCreds.username,
+        }),
+      ),
+    ).toBe("forbidden");
+
+    // Target admin creates a library (sole manager) and shares it with bystander.
+    const { libraryId } = await targetAdmin.client.mutation(api.core.libraries.create, {
+      name: `admin-lib-${unique()}`,
+      kind: "movies",
+      folders: [`/tmp/lar-owner-lifecycle-${unique()}`],
+    });
+
+    await targetAdmin.client.mutation(api.core.permissions.grants.set, {
+      resource: { type: "library", id: libraryId },
+      principal: { kind: "user", userId: bystanderId },
+      level: "view",
+    });
+
+    // Owner suspends target admin -> target admin loses access immediately; peer admin cannot reactivate or demote.
+    await owner.client.mutation(api.core.accounts.users.suspend, { userId: targetAdminId });
+
+    expect(await refusal(whoIs(targetAdmin))).toBe("unauthenticated");
+    expect(await refusal(signInAs(stack, targetAdminCreds))).toBe("forbidden");
+    expect(
+      await refusal(
+        peerAdmin.client.mutation(api.core.accounts.users.reactivate, { userId: targetAdminId }),
+      ),
+    ).toBe("forbidden");
+    expect(
+      await refusal(
+        peerAdmin.client.mutation(api.core.accounts.users.setRole, {
+          userId: targetAdminId,
+          role: "member",
+        }),
+      ),
+    ).toBe("forbidden");
+    expect(
+      await refusal(
+        owner.client.mutation(api.core.accounts.users.handOverOwnership, {
+          userId: targetAdminId,
+        }),
+      ),
+    ).toBe("forbidden");
+
+    // Owner reactivates target admin -> fresh sign-in works, old session stays dead.
+    await owner.client.mutation(api.core.accounts.users.reactivate, { userId: targetAdminId });
+
+    expect(await refusal(whoIs(targetAdmin))).toBe("unauthenticated");
+    const targetAdminFresh = await signInAs(stack, targetAdminCreds);
+
+    expect(await whoIs(targetAdminFresh)).toMatchObject({
+      userId: targetAdminId,
+      role: "admin",
+    });
+
+    // Target admin creates a household-shared playlist with a suspended collaborator to verify owner fallback.
+    const suspendedCollabCreds = await createPerson(stack, "susp-collab", "member");
+    const suspendedCollab = await signInAs(stack, suspendedCollabCreds);
+    const suspendedCollabId = (await whoIs(suspendedCollab)).userId;
+
+    const { playlistId: householdPlaylistId } = await targetAdminFresh.client.mutation(
+      api.music.playlists.create,
+      { name: "Household Fallback Playlist" },
+    );
+
+    await targetAdminFresh.client.mutation(api.music.playlists.share, {
+      playlistId: householdPlaylistId,
+      userId: suspendedCollabId,
+      role: "collaborator",
+    });
+    await targetAdminFresh.client.mutation(api.core.permissions.grants.set, {
+      resource: { type: "playlist", id: householdPlaylistId },
+      principal: { kind: "household" },
+      level: "view",
+    });
+    await owner.client.mutation(api.core.accounts.users.suspend, { userId: suspendedCollabId });
+
+    // Owner permanently deletes target admin -> sole-managed library and household playlist transfer to owner; bystander keeps access.
+    const { deletionId } = await owner.client.mutation(api.core.accounts.users.remove, {
+      userId: targetAdminId,
+      confirmUsername: targetAdminCreds.username,
+    });
+
+    expect(await refusal(whoIs(targetAdminFresh))).toBe("unauthenticated");
+
+    await expect
+      .poll(
+        async () =>
+          (await owner.client.query(api.core.accounts.users.deletionStatus, { deletionId })).stage,
+        { timeout: 15_000, interval: 100 },
+      )
+      .toBe("done");
+
+    const ownerLibrary = await owner.client.query(api.core.libraries.get, { libraryId });
+    const bystanderLibrary = await bystander.client.query(api.core.libraries.get, { libraryId });
+
+    const ownerPlaylist = await owner.client.query(api.music.playlists.get, {
+      playlistId: householdPlaylistId,
+    });
+
+    expect(ownerLibrary.level).toBe("manage");
+    expect(bystanderLibrary.level).toBe("view");
+    expect(ownerPlaylist.access).toBe("owner");
+    expect(ownerPlaylist.owner?.id).toBe(ownerId);
+
+    // Clean up the test library.
+    await owner.client.mutation(api.core.libraries.remove, { libraryId });
   });
 });

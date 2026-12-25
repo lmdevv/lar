@@ -30,14 +30,24 @@ const accountRefusal = (action: AccountAction, because: Because, target: Account
   if (because === "actor") return "Only the owner hands over ownership";
 
   if (because === "self") {
-    return action === "handOverOwnership"
-      ? "You already own this server"
-      : "Change your own account from your own settings";
+    if (action === "handOverOwnership") return "You already own this server";
+
+    if (action === "suspend" || action === "reactivate" || action === "deleteAccount") {
+      return "You cannot suspend, reactivate, or delete your own account";
+    }
+
+    return "Change your own account from your own settings";
   }
 
   if (because === "service-target") {
     return "A service principal holds no role, password, or restrictions";
   }
+
+  if (because === "privileged-target") {
+    return "Only the owner can demote, suspend, reactivate, or delete an admin account";
+  }
+
+  if (because === "suspended-target") return "Reactivate this account first";
 
   if (because === "restricted-target") return "Lift this person's restrictions first";
 
@@ -46,7 +56,7 @@ const accountRefusal = (action: AccountAction, because: Because, target: Account
   }
 
   if (target.kind === "person" && target.role === "owner") {
-    return "No admin can change the owner's account";
+    return "No admin can change, suspend, or delete the owner's account";
   }
 
   return action === "restrict"

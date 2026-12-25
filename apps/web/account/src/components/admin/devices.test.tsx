@@ -17,13 +17,22 @@ const tv: Device = { deviceId: deviceId("d1"), name: "Living room TV", mode: "sh
 
 const phone: Device = { deviceId: deviceId("d2"), name: "Ada's phone", mode: "personal" };
 
-const sam: User = { userId: userId("u1"), username: "sam", displayName: null, role: "member" };
+const sam: User = {
+  userId: userId("u1"),
+  username: "sam",
+  displayName: null,
+  role: "member",
+  status: "active",
+  suspendedAt: null,
+};
 
 const visitor: User = {
   userId: userId("u2"),
   username: "Visitor",
   displayName: null,
   role: "guest",
+  status: "active",
+  suspendedAt: null,
 };
 
 const devices = (list: Paged<Device>, focus: DeviceFocus | null = null) => (

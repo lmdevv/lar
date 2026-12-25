@@ -70,6 +70,11 @@ export const generatedCommands = [
     secrets: [{ field: "password", variable: "LAR_ARG_PASSWORD", stdin: true }],
     paginated: false,
   }),
+  cliCommand(coreCommands["core.accounts.users.deletionStatus"], {
+    path: ["admin", "users", "deletion-status"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["core.accounts.users.handOverOwnership"], {
     path: ["admin", "users", "hand-over-ownership"],
     secrets: [],
@@ -80,8 +85,23 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["core.accounts.users.reactivate"], {
+    path: ["admin", "users", "reactivate"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["core.accounts.users.remove"], {
+    path: ["admin", "users", "remove"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["core.accounts.users.setRole"], {
     path: ["admin", "users", "set-role"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["core.accounts.users.suspend"], {
+    path: ["admin", "users", "suspend"],
     secrets: [],
     paginated: false,
   }),

@@ -4,19 +4,18 @@ import type { Infer } from "convex/values";
 import { register } from "../../../commands/core/devices/tiles";
 import { internalMutation } from "../../_generated/server";
 import type { MutationCtx } from "../../_generated/server";
-import { asPerson } from "../accounts/users";
 import { fail } from "../lib/errors";
 import { passwordHashOf, signInLimit } from "../lib/passwords";
 import { refundAttempt } from "../lib/rateLimit";
 import { requireAccount } from "../permissions/authorize";
-import { proverOf } from "../permissions/policy";
+import { asPerson, proverOf } from "../permissions/policy";
 import type { PersonDoc } from "../permissions/policy";
 import { signedIn } from "../sessions";
 import { markRedeemed, redeemable } from "./approvals";
 import type { Redeemed } from "./approvals";
 import {
   LISTED_MAX,
-  listedPeople,
+  listedSlotCount,
   occupyTile,
   requireOpen,
   requireTile,
@@ -111,7 +110,7 @@ export const { setListed, setLock } = register({
 
     if ((person.sharedDevices === true) === listed) return null;
 
-    if (listed && (await listedPeople(ctx.db)).length >= LISTED_MAX) {
+    if (listed && (await listedSlotCount(ctx.db)) >= LISTED_MAX) {
       return fail("conflict", `Shared devices list at most ${LISTED_MAX} people`);
     }
 

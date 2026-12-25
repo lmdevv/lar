@@ -16,7 +16,14 @@ import { inOrder } from "../lib/inOrder";
 import { PAGE_ROWS_MAX, pageRows, paginate } from "../lib/paginate";
 import { memberIn, placeOf } from "../together/access";
 import type { SessionDoc } from "../together/access";
-import { can, contentNeeds, itemOf, resourceOf } from "./policy";
+import {
+  can,
+  contentNeeds,
+  isActiveHouseholdPerson,
+  isSuspended,
+  itemOf,
+  resourceOf,
+} from "./policy";
 import type {
   ContentAction,
   ContentFacts,
@@ -69,6 +76,7 @@ export const grantOn = <T extends ResourceType>(
  * The grants on `ref` in principal order, at most `count` and never more than the 1,000 a
  * resource holds, for a domain that shows who something is shared with.
  */
+/** The grants on `ref`, up to `count` (capped at `RESOURCE_GRANTS_MAX`). */
 export const grantsOn = <T extends ResourceType>(
   db: DatabaseReader,
   ref: ResourceRef<T>,
@@ -80,6 +88,21 @@ export const grantsOn = <T extends ResourceType>(
       q.eq("resourceType", ref.type).eq("resourceId", ref.id),
     )
     .take(Math.min(count, RESOURCE_GRANTS_MAX));
+
+/** Deletes one bounded batch of grants on `ref` and reports whether all grants are drained. */
+export const deleteGrantsBatch = async <T extends ResourceType>(
+  db: MutationCtx["db"],
+  ref: ResourceRef<T>,
+  limit: number,
+): Promise<{ readonly cleaned: number; readonly done: boolean }> => {
+  const rows = await grantsOn(db, ref, limit);
+
+  if (rows.length === 0) return { cleaned: 0, done: true };
+
+  await Promise.all(rows.map((row) => db.delete(row._id)));
+
+  return { cleaned: rows.length, done: rows.length < limit };
+};
 
 /** The groups a person is in, read live, so a removal applies on their next call. */
 export const groupsOf = async (
@@ -433,21 +456,38 @@ const keyOf = async (db: DatabaseReader, principal: GrantPrincipal): Promise<Pri
 
   if (user?.kind !== "person") return fail("not_found", "No such user");
 
-  return user.role === "guest"
-    ? fail("invalid_args", "Guests get access only from the link that made them")
-    : user._id;
+  if (user.role === "guest") {
+    return fail("invalid_args", "Guests get access only from the link that made them");
+  }
+
+  if (isSuspended(user)) return fail("forbidden", "Reactivate this account first");
+
+  return user._id;
 };
 
-const refuseLosingLastManager = (
+const refuseLosingLastManager = async (
+  db: DatabaseReader,
   grants: ReadonlyArray<Doc<"grants">>,
   leaving: Doc<"grants">,
-): void => {
-  if (
-    leaving.level === "manage" &&
-    !grants.some((other) => other._id !== leaving._id && other.level === "manage")
-  ) {
-    fail("conflict", "Someone else must manage this first");
-  }
+): Promise<void> => {
+  if (leaving.level !== "manage") return;
+
+  const otherManagers = grants.filter(
+    (other) =>
+      other._id !== leaving._id && other.level === "manage" && other.principal !== "household",
+  );
+
+  const users = await Promise.all(
+    otherManagers.map(async (other) => {
+      const userId = db.normalizeId("users", other.principal);
+
+      return userId === null ? null : db.get(userId);
+    }),
+  );
+
+  const hasActiveManager = users.some(isActiveHouseholdPerson);
+
+  if (!hasActiveManager) fail("conflict", "Someone else must manage this first");
 };
 
 /**
@@ -501,7 +541,7 @@ export const grant = async <T extends ResourceType>(
   const grants = await grantsOn(ctx.db, ref);
 
   if (existing !== null) {
-    if (level !== "manage") refuseLosingLastManager(grants, existing);
+    if (level !== "manage") await refuseLosingLastManager(ctx.db, grants, existing);
 
     await ctx.db.patch(existing._id, { level });
 
@@ -539,7 +579,7 @@ export const revoke = async <T extends ResourceType>(
 
   if (existing === null) return;
 
-  refuseLosingLastManager(await grantsOn(ctx.db, ref), existing);
+  await refuseLosingLastManager(ctx.db, await grantsOn(ctx.db, ref), existing);
 
   await ctx.db.delete(existing._id);
 };

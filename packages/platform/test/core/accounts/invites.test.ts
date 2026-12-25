@@ -9,7 +9,7 @@ import { roleScopes } from "../../../commands/scopes";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { importRows, newestRows } from "../../rows";
-import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { claimOwner, createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -199,30 +199,30 @@ describe.skipIf(stack === undefined)("invites", { timeout: 120_000 }, () => {
   it("stops working when its maker is no longer an admin, or is revoked", async () => {
     if (stack === undefined) return;
     const maker = await signInAdmin(stack);
-    const other = await signInAdmin(stack);
+    const { signedIn: owner } = await claimOwner(stack);
     const { userId } = await maker.client.query(api.core.auth.sessions.current, {});
     const demoted = await maker.client.action(api.core.accounts.invites.create, {});
 
-    await other.client.mutation(api.core.accounts.users.setRole, { userId, role: "member" });
+    await owner.client.mutation(api.core.accounts.users.setRole, { userId, role: "member" });
 
     expect(await refusal(signIn(stack, "invite", { code: demoted.code, ...newcomer() }))).toBe(
       "expired",
     );
-    expect(await listsInvite(other, demoted.inviteId)).toBe(false);
+    expect(await listsInvite(owner, demoted.inviteId)).toBe(false);
 
-    const revoked = await other.client.action(api.core.accounts.invites.create, {});
+    const revoked = await owner.client.action(api.core.accounts.invites.create, {});
 
-    expect(await listsInvite(other, revoked.inviteId)).toBe(true);
+    expect(await listsInvite(owner, revoked.inviteId)).toBe(true);
 
-    await other.client.mutation(api.core.accounts.invites.revoke, { inviteId: revoked.inviteId });
+    await owner.client.mutation(api.core.accounts.invites.revoke, { inviteId: revoked.inviteId });
 
-    expect(await listsInvite(other, revoked.inviteId)).toBe(false);
+    expect(await listsInvite(owner, revoked.inviteId)).toBe(false);
     expect(await refusal(signIn(stack, "invite", { code: revoked.code, ...newcomer() }))).toBe(
       "expired",
     );
     expect(
       await refusal(
-        other.client.mutation(api.core.accounts.invites.revoke, { inviteId: revoked.inviteId }),
+        owner.client.mutation(api.core.accounts.invites.revoke, { inviteId: revoked.inviteId }),
       ),
     ).toBe("not_found");
   });
@@ -231,12 +231,12 @@ describe.skipIf(stack === undefined)("invites", { timeout: 120_000 }, () => {
     if (stack === undefined) return;
     const makerPerson = await createPerson(stack, "admin", "admin");
     const maker = await signInAs(stack, makerPerson);
-    const other = await signInAdmin(stack);
+    const { signedIn: owner } = await claimOwner(stack);
     const { userId } = await maker.client.query(api.core.auth.sessions.current, {});
     const kept = await maker.client.action(api.core.accounts.invites.create, { role: "admin" });
 
-    await other.client.mutation(api.core.accounts.users.setRole, { userId, role: "member" });
-    await other.client.mutation(api.core.accounts.users.setRole, { userId, role: "admin" });
+    await owner.client.mutation(api.core.accounts.users.setRole, { userId, role: "member" });
+    await owner.client.mutation(api.core.accounts.users.setRole, { userId, role: "admin" });
 
     const promoted = await signInAs(stack, makerPerson);
     const fresh = await promoted.client.action(api.core.accounts.invites.create, {});
@@ -249,7 +249,7 @@ describe.skipIf(stack === undefined)("invites", { timeout: 120_000 }, () => {
       "expired",
     );
     expect(await refusal(signInAs(stack, attacker))).toBe("unauthenticated");
-    expect(await listsInvite(other, kept.inviteId)).toBe(false);
+    expect(await listsInvite(owner, kept.inviteId)).toBe(false);
     expect(await refusal(signIn(stack, "invite", { code: fresh.code, ...newcomer() }))).toBe(
       "accepted",
     );

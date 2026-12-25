@@ -234,9 +234,17 @@ export function GroupPanelView({
     members.status === "ready" ? members.rows.map((member) => member.userId) : [],
   );
 
+  const suspendedIds = new Set(
+    users.status === "ready"
+      ? users.rows.filter((user) => user.status === "suspended").map((user) => user.userId)
+      : [],
+  );
+
   const candidates =
     users.status === "ready"
-      ? users.rows.filter((user) => user.role !== "guest" && !inGroup.has(user.userId))
+      ? users.rows.filter(
+          (user) => user.role !== "guest" && user.status === "active" && !inGroup.has(user.userId),
+        )
       : [];
 
   return (
@@ -309,7 +317,9 @@ export function GroupPanelView({
         >
           {(member) => (
             <ItemRow
-              title={member.username}
+              title={
+                suspendedIds.has(member.userId) ? `${member.username} (suspended)` : member.username
+              }
               actions={
                 <Button
                   variant="ghost"

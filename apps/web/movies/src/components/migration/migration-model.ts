@@ -68,7 +68,9 @@ export const userRows = (
   skipLabel: string,
 ): ReadonlyArray<UserRow> => {
   const listed = people.flatMap((person): ReadonlyArray<UserOption> =>
-    person.role === "guest" ? [] : [{ value: toUserId(person.userId), label: person.username }],
+    person.role === "guest" || person.status === "suspended"
+      ? []
+      : [{ value: toUserId(person.userId), label: person.username }],
   );
 
   return connection.users.map((user): UserRow => {

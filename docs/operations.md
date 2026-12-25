@@ -98,6 +98,43 @@ The media service (`POST /api/backups/restore`) then:
 The restore replaces everything in the core: accounts, libraries, catalogs, history, and settings.
 Files on disk are not touched; the next library scan reconciles them.
 
+## Account suspension and deletion
+
+Manage accounts from **Admin** → **Users** in the account client, or from the CLI (`lar admin users
+suspend`, `lar admin users reactivate`, `lar admin users remove`, `lar admin users
+deletion-status`). Only the server owner can demote, suspend, reactivate, or delete an admin
+account; admins can suspend, reactivate, or delete members. Nobody can suspend or delete
+themselves or the owner.
+
+- **Suspension** is reversible. It blocks sign-in across every provider, ends all active sessions,
+  API keys, OAuth connections, device grants, pending approvals, sign-in invites, reset links,
+  guest share links, live group sessions, and shared-device tiles immediately, and keeps the
+  person's library access, history, playlists, and settings intact. Reactivating allows fresh
+  password sign-in without reviving pre-suspension sessions, keys, or links.
+- **Permanent deletion** requires confirming the target's exact username. It deletes the user row
+  and core credentials immediately, freeing the username and ending all active access, then purges
+  sessions, refresh tokens, keys, grants, device settings, downloads metadata, share links (and
+  their guest sessions), and movies and music personal data in bounded, retry-safe batches.
+  Original media files on disk and other users' data are never deleted; sole-managed libraries and
+  shared radio stations transfer management to the server owner, and sole-managed shared playlists
+  transfer management to an active collaborator (or a suspended collaborator on non-household
+  shares to keep private shares private, else the server owner on household shares).
+- **Verifying cleanup.** Check a deletion run with `lar admin users deletion-status --deletion-id
+  <id>` until `stage` is `done` and `completedAt` is set. A dedicated hourly cron resumes any
+  stalled run after 5 minutes and removes completed `accountDeletions` records after 7 days.
+- **Retention and offline limits.**
+  - Active media tickets last up to 6 hours (download tickets 15 minutes); while the media server
+    is connected to Convex, active streams end promptly via `sessionStatus` and
+    `music/radio:access`, while an offline media server cannot learn of revocations until
+    reconnection or ticket expiry.
+  - Locally downloaded files on a user's physical device stay on that device until the app next
+    connects and observes sign-out or the user removes them.
+  - Backups taken before deletion retain the deleted user's rows for up to `BACKUP_RETENTION_DAYS`
+    (14 days by default), and server logs retain opaque IDs for up to `LOG_RETENTION_DAYS` (14
+    days by default) and `LOG_MAX_MB` (512 MiB total, up to 64 MiB per file).
+  - An in-flight `/mcp` tool call finishes (at most 10 minutes) before the entry closes; the next
+    request is refused immediately.
+
 ### Issue the service key again after a restore
 
 An archive holds only the service keys that existed when it was taken. After you restore an

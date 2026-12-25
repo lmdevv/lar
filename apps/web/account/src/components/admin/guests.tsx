@@ -142,7 +142,7 @@ export function GuestsView({
         >
           {(link) => (
             <ItemRow
-              title={`${link.madeBy} · ${DOMAIN_LABELS[link.domain]} ${KIND_LABELS[link.kind].toLowerCase()}`}
+              title={`${link.madeBy === "" ? "Deleted user" : link.madeBy} · ${DOMAIN_LABELS[link.domain]} ${KIND_LABELS[link.kind].toLowerCase()}`}
               facts={`${STATE_LABELS[link.state]} · made ${formatTime(link.madeAt)}${
                 link.state === "open" || link.state === "expired"
                   ? ` · ${link.state === "open" ? "ends" : "ended"} ${formatTime(link.expiresAt)}`

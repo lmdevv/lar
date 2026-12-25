@@ -9,10 +9,12 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as core_accounts_deletion from "../core/accounts/deletion.js";
 import type * as core_accounts_directory from "../core/accounts/directory.js";
 import type * as core_accounts_host from "../core/accounts/host.js";
 import type * as core_accounts_invites from "../core/accounts/invites.js";
 import type * as core_accounts_me from "../core/accounts/me.js";
+import type * as core_accounts_model from "../core/accounts/model.js";
 import type * as core_accounts_resetLinks from "../core/accounts/resetLinks.js";
 import type * as core_accounts_users from "../core/accounts/users.js";
 import type * as core_auth_apiKeys from "../core/auth/apiKeys.js";
@@ -110,6 +112,7 @@ import type * as core_updateChecks_model from "../core/updateChecks/model.js";
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as movies_access from "../movies/access.js";
+import type * as movies_accountCleanup from "../movies/accountCleanup.js";
 import type * as movies_artwork from "../movies/artwork.js";
 import type * as movies_bounds from "../movies/bounds.js";
 import type * as movies_browse from "../movies/browse.js";
@@ -156,6 +159,7 @@ import type * as movies_viewing from "../movies/viewing.js";
 import type * as movies_viewings from "../movies/viewings.js";
 import type * as movies_write from "../movies/write.js";
 import type * as music_access from "../music/access.js";
+import type * as music_accountCleanup from "../music/accountCleanup.js";
 import type * as music_albums from "../music/albums.js";
 import type * as music_art from "../music/art.js";
 import type * as music_artists from "../music/artists.js";
@@ -210,10 +214,12 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  "core/accounts/deletion": typeof core_accounts_deletion;
   "core/accounts/directory": typeof core_accounts_directory;
   "core/accounts/host": typeof core_accounts_host;
   "core/accounts/invites": typeof core_accounts_invites;
   "core/accounts/me": typeof core_accounts_me;
+  "core/accounts/model": typeof core_accounts_model;
   "core/accounts/resetLinks": typeof core_accounts_resetLinks;
   "core/accounts/users": typeof core_accounts_users;
   "core/auth/apiKeys": typeof core_auth_apiKeys;
@@ -311,6 +317,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   http: typeof http;
   "movies/access": typeof movies_access;
+  "movies/accountCleanup": typeof movies_accountCleanup;
   "movies/artwork": typeof movies_artwork;
   "movies/bounds": typeof movies_bounds;
   "movies/browse": typeof movies_browse;
@@ -357,6 +364,7 @@ declare const fullApi: ApiFromModules<{
   "movies/viewings": typeof movies_viewings;
   "movies/write": typeof movies_write;
   "music/access": typeof music_access;
+  "music/accountCleanup": typeof music_accountCleanup;
   "music/albums": typeof music_albums;
   "music/art": typeof music_art;
   "music/artists": typeof music_artists;

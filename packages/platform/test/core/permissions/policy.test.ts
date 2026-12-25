@@ -102,12 +102,36 @@ const strictLimits: Restrictions = {
   libraries: [library1],
 };
 
+const suspendedMemberRow = (name: string): Doc<"users"> => ({
+  _id: idOf("users", name),
+  _creationTime: 0,
+  kind: "person",
+  username: name,
+  usernameKey: name,
+  role: "member",
+  ...generations,
+  suspendedAt: 1_700_000_000_000,
+});
+
+const suspendedAdminRow = (name: string): Doc<"users"> => ({
+  _id: idOf("users", name),
+  _creationTime: 0,
+  kind: "person",
+  username: name,
+  usernameKey: name,
+  role: "admin",
+  ...generations,
+  suspendedAt: 1_700_000_000_000,
+});
+
 const rows = {
   owner: personRow("owner", "owner"),
   admin: personRow("admin", "admin"),
   otherAdmin: personRow("other-admin", "admin"),
+  suspendedAdmin: suspendedAdminRow("suspended-admin"),
   member: memberRow("member"),
   otherMember: memberRow("other-member"),
+  suspendedMember: suspendedMemberRow("suspended-member"),
   kid: memberRow("kid", kidLimits),
   strictKid: memberRow("strict-kid", strictLimits),
   guest: personRow("guest", "guest"),
@@ -457,8 +481,15 @@ const accountRows: ReadonlyArray<Row<AccountAction, AccountResource>> = [
     expected: "allowed",
   },
   {
-    name: "an admin demotes another admin",
+    name: "a peer admin cannot demote another admin",
     principal: as.admin,
+    action: "demote",
+    resource: target(rows.otherAdmin),
+    expected: ["forbidden", "privileged-target"],
+  },
+  {
+    name: "the owner demotes an admin",
+    principal: as.owner,
     action: "demote",
     resource: target(rows.otherAdmin),
     expected: "allowed",
@@ -652,6 +683,181 @@ const accountRows: ReadonlyArray<Row<AccountAction, AccountResource>> = [
     resource: target(rows.member),
     expected: ["forbidden", "scope"],
   },
+  {
+    name: "an admin suspends a member",
+    principal: as.admin,
+    action: "suspend",
+    resource: target(rows.member),
+    expected: "allowed",
+  },
+  {
+    name: "an admin reactivates a suspended member",
+    principal: as.admin,
+    action: "reactivate",
+    resource: target(rows.suspendedMember),
+    expected: "allowed",
+  },
+  {
+    name: "an admin deletes a member",
+    principal: as.admin,
+    action: "deleteAccount",
+    resource: target(rows.member),
+    expected: "allowed",
+  },
+  {
+    name: "an admin cannot suspend another admin",
+    principal: as.admin,
+    action: "suspend",
+    resource: target(rows.otherAdmin),
+    expected: ["forbidden", "privileged-target"],
+  },
+  {
+    name: "an admin cannot reactivate a suspended admin",
+    principal: as.admin,
+    action: "reactivate",
+    resource: target(rows.suspendedAdmin),
+    expected: ["forbidden", "privileged-target"],
+  },
+  {
+    name: "an admin cannot delete another admin",
+    principal: as.admin,
+    action: "deleteAccount",
+    resource: target(rows.otherAdmin),
+    expected: ["forbidden", "privileged-target"],
+  },
+  {
+    name: "the owner suspends an admin",
+    principal: as.owner,
+    action: "suspend",
+    resource: target(rows.otherAdmin),
+    expected: "allowed",
+  },
+  {
+    name: "the owner reactivates a suspended admin",
+    principal: as.owner,
+    action: "reactivate",
+    resource: target(rows.suspendedAdmin),
+    expected: "allowed",
+  },
+  {
+    name: "the owner deletes an admin",
+    principal: as.owner,
+    action: "deleteAccount",
+    resource: target(rows.otherAdmin),
+    expected: "allowed",
+  },
+  {
+    name: "nobody suspends the owner",
+    principal: as.admin,
+    action: "suspend",
+    resource: target(rows.owner),
+    expected: ["forbidden", "target-role"],
+  },
+  {
+    name: "nobody deletes the owner",
+    principal: as.admin,
+    action: "deleteAccount",
+    resource: target(rows.owner),
+    expected: ["forbidden", "target-role"],
+  },
+  {
+    name: "the owner cannot suspend themselves",
+    principal: as.owner,
+    action: "suspend",
+    resource: target(rows.owner),
+    expected: ["forbidden", "self"],
+  },
+  {
+    name: "the owner cannot delete themselves",
+    principal: as.owner,
+    action: "deleteAccount",
+    resource: target(rows.owner),
+    expected: ["forbidden", "self"],
+  },
+  {
+    name: "an admin cannot suspend themselves",
+    principal: as.admin,
+    action: "suspend",
+    resource: target(rows.admin),
+    expected: ["forbidden", "self"],
+  },
+  {
+    name: "an admin cannot delete themselves",
+    principal: as.admin,
+    action: "deleteAccount",
+    resource: target(rows.admin),
+    expected: ["forbidden", "self"],
+  },
+  {
+    name: "a member cannot suspend another member",
+    principal: as.member,
+    action: "suspend",
+    resource: target(rows.otherMember),
+    expected: ["forbidden", "scope"],
+  },
+  {
+    name: "a member cannot delete another member",
+    principal: as.member,
+    action: "deleteAccount",
+    resource: target(rows.otherMember),
+    expected: ["forbidden", "scope"],
+  },
+  {
+    name: "an admin cannot suspend a guest",
+    principal: as.admin,
+    action: "suspend",
+    resource: target(rows.guest),
+    expected: ["forbidden", "target-role"],
+  },
+  {
+    name: "an admin cannot delete a service principal",
+    principal: as.owner,
+    action: "deleteAccount",
+    resource: target(rows.service),
+    expected: ["forbidden", "service-target"],
+  },
+  {
+    name: "an admin cannot promote a suspended member",
+    principal: as.admin,
+    action: "promote",
+    resource: target(rows.suspendedMember),
+    expected: ["forbidden", "suspended-target"],
+  },
+  {
+    name: "a peer admin cannot demote a suspended admin",
+    principal: as.admin,
+    action: "demote",
+    resource: target(rows.suspendedAdmin),
+    expected: ["forbidden", "privileged-target"],
+  },
+  {
+    name: "the owner cannot demote a suspended admin",
+    principal: as.owner,
+    action: "demote",
+    resource: target(rows.suspendedAdmin),
+    expected: ["forbidden", "suspended-target"],
+  },
+  {
+    name: "the owner cannot hand ownership to a suspended user",
+    principal: as.owner,
+    action: "handOverOwnership",
+    resource: target(rows.suspendedAdmin),
+    expected: ["forbidden", "suspended-target"],
+  },
+  {
+    name: "an admin cannot reset a suspended user's password",
+    principal: as.admin,
+    action: "resetPassword",
+    resource: target(rows.suspendedMember),
+    expected: ["forbidden", "suspended-target"],
+  },
+  {
+    name: "an admin cannot add a suspended user to a group",
+    principal: as.admin,
+    action: "joinGroup",
+    resource: target(rows.suspendedMember),
+    expected: ["forbidden", "suspended-target"],
+  },
 ];
 
 const serverRows: ReadonlyArray<Row<ServerAction, typeof SERVER>> = [
@@ -789,6 +995,14 @@ describe("can", () => {
     );
 
     expect(granted).toEqual([]);
+  });
+
+  it("gives a suspended person no scopes through principalOf or heldScopes", () => {
+    expect(principalOf(rows.suspendedMember).scopes).toEqual([]);
+    expect(principalOf(rows.suspendedAdmin).scopes).toEqual([]);
+    expect(
+      heldScopes(keySession(rows.suspendedAdmin, ["account", "admin"]), rows.suspendedAdmin),
+    ).toEqual([]);
   });
 
   it("refuses a service every action", () => {
