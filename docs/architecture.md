@@ -152,7 +152,7 @@ supersedes ADR 0021's rejection of an MCP server, and the rest of ADR 0021 stand
 | [0019](decisions/0019-synced-settings-and-core-downloads.md)                        | Mark which settings sync per user and run downloads as a core service          | D36, D37                                    |
 | [0020](decisions/0020-branded-clients-with-one-sign-in.md)                          | Ship a branded client per product on a shared base, with one sign-in           | D38, D39, D40, D48, D59, D64                |
 | [0021](decisions/0021-one-cli-and-one-agent-skill.md)                               | Ship one `media` CLI and one agent skill with a reference per domain           | D41                                         |
-| [0022](decisions/0022-agent-workflow-tracking-and-copyleft.md)                      | Keep movies' agent workflow, one Linear team, and a merged copyleft list       | D11, D42, D43, D80                          |
+| [0022](decisions/0022-agent-workflow-tracking-and-copyleft.md)                      | Keep movies' agent workflow, a private tracker, and a merged copyleft list     | D11, D42, D43, D80                          |
 | [0024](decisions/0024-libraries-folders-and-scans.md)                               | Libraries have a kind, their own folders, grants, and one scan kind per domain | D01, D02, D16, D17, D28, D29, D50           |
 | [0025](decisions/0025-convex-http-actions-stay-inside-the-install.md)               | Keep Convex's HTTP actions inside the install, off the public address          | D30, D45                                    |
 | [0027](decisions/0027-run-one-convex-backend-the-cores-in-the-image.md)             | Run one Convex backend, the core's, in the image                               | D03, D30, D32, D49, D50, D52, D54, D58, D62 |
@@ -167,7 +167,7 @@ host, not how Lar works, so no ADR cites them. They are in the decisions registe
 ## Open
 
 These stay open. Each gets an ADR when it is settled. The work left to
-build is in the Linear media project.
+build is in the private issue tracker, `lmdevv/lar-internal`.
 
 - **Per-user personalization.** The register settles which settings sync per user and which stay
   per device (ADR 0019). It does not settle personalization beyond that list.

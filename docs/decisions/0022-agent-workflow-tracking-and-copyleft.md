@@ -1,6 +1,7 @@
-# 0022. Keep movies' agent workflow, one Linear team, and a merged copyleft list
+# 0022. Keep movies' agent workflow, a private tracker, and a merged copyleft list
 
-- Status: Accepted, 2026-11-03. Amended 2026-11-17 with one Linear project named media (D80).
+- Status: Accepted, 2026-11-03. Amended 2026-11-17 with one Linear project named media (D80),
+  and 2026-12-25 when issues moved from Linear to a private GitHub repository.
 - Decisions: D11, D42, D43, D80
 
 ## Context
@@ -37,6 +38,14 @@ priority (ADR 0002).
   - The ADRs and the architecture overview live as documents on the media project.
   - It has one milestone per phase of the unification.
   - Issues are filed only from a list the owner approves.
+- **Issue tracker.** Amended 2026-12-25. Issues live in the private repository
+  `lmdevv/lar-internal`, which replaces the Linear project.
+  - `docs/linear-keys.tsv` there maps each old `ADS-NNN` key to its issue.
+  - The ADRs and the architecture overview live only in this repository.
+  - Public commits and PRs never mention a private issue. The private issue names the PR instead,
+    and a workflow in the private repository closes the issue when the PR merges.
+  - This repository's own issues are for public reports.
+  - The owner still approves an issue before it is filed.
 - **Backlog proposals** for that list:
   - scrobbling to Last.fm and ListenBrainz,
   - Trakt,
@@ -57,8 +66,7 @@ priority (ADR 0002).
   the same seeded people.
 - Copyleft code from any listed project may be read for ideas and edge cases. It is never copied,
   ported, or translated into this repo.
-- The ADRs in this folder also exist as Linear documents on the media project.
-- No Linear issue exists for a backlog item until the owner approves it.
+- No issue exists for a backlog item until the owner approves it.
 
 ## Alternatives rejected
 

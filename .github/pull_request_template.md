@@ -4,7 +4,7 @@ Keep this concise and focused on one underlying problem.
 
 ## Goals
 
-<!-- What this PR achieves for users or operators. Link related issues or Linear IDs (Refs: #123, ADS-456) when applicable. -->
+<!-- What this PR achieves for users or operators. Link related issues in this repository (Refs: #123) when applicable. Never mention issues in lmdevv/lar-internal. -->
 
 ## Why
 
