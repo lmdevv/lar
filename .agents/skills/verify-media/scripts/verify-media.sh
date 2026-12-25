@@ -191,7 +191,7 @@ wait_healthy() {
       stack_logs
       "$failed" "$name stopped while starting"
     fi
-    sleep 2
+    sleep 0.5
   done
   stack_logs
   if [[ -n "${answered[$target]:-}" ]]; then say "$target answered but never reported ready"
@@ -410,15 +410,18 @@ $mount
 YAML
   compose up -d --pull missing --no-build --quiet-pull > "$state/compose.log" 2>&1 ||
     { cat "$state/compose.log" >&2; die "docker compose up failed"; }
+  # Build the checkout's CLI in parallel with waiting for the stack to become healthy.
+  local cli_build_pid=""
+  if [[ "$side" == after || ! -f "$cli_js" ]]; then
+    pnpm --dir "$root" --filter @lmdevv/lar build > "$state/cli-build.log" 2>&1 &
+    cli_build_pid=$!
+  fi
   say "waiting for $project on port $port"
   wait_healthy
-  timing "starting the stack"
-
-  # The after side's CLI is this checkout's, built fresh, so a change to it counts.
-  if [[ "$side" == after || ! -f "$cli_js" ]]; then
-    pnpm --dir "$root" --filter @lmdevv/lar build > "$state/cli-build.log" 2>&1 ||
-      { tail -20 "$state/cli-build.log" >&2; start_failed "could not build the Lar CLI"; }
+  if [[ -n "$cli_build_pid" ]]; then
+    wait "$cli_build_pid" || { tail -20 "$state/cli-build.log" >&2; start_failed "could not build the Lar CLI"; }
   fi
+  timing "starting the stack"
   start_browser
   if ((setup)); then
     local shows=()

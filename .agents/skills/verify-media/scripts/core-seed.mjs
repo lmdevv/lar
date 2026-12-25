@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 //   core-seed.mjs wait --state <dir> --cli <lar.js> --container <name> --want <libraries>
 //   core-seed.mjs seed --state <dir> --server <core convex url> --cli <lar.js> --browser <browser.mjs>
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -136,7 +136,37 @@ export const cliEnv = (state, handle, env = process.env) => {
 const sorted = (names) => [...names].sort();
 const same = (actual, expected) => JSON.stringify(sorted(actual)) === JSON.stringify(sorted(expected));
 
-function main() {
+const runAsync = (cmd, args, { env, input, maxBuffer, timeout } = {}) =>
+  new Promise((resolve, reject) => {
+    if (input !== undefined) {
+      const child = spawn(cmd, args, { env, stdio: ["pipe", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (chunk) => {
+        stdout += chunk;
+      });
+      child.stderr.setEncoding("utf8").on("data", (chunk) => {
+        stderr += chunk;
+      });
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status: status ?? 1, stdout, stderr }));
+      child.stdin.end(input);
+      return;
+    }
+    execFile(cmd, args, { encoding: "utf8", env, maxBuffer, timeout }, (error, stdout, stderr) => {
+      if (!error) {
+        resolve({ status: 0, stdout, stderr });
+        return;
+      }
+      if (typeof error.code === "number") {
+        resolve({ status: error.code, stdout, stderr });
+        return;
+      }
+      resolve({ status: 1, stdout, stderr: stderr || error.message });
+    });
+  });
+
+async function main() {
   const { values: flags, positionals } = parseArgs({
     strict: true,
     allowPositionals: true,
@@ -149,10 +179,9 @@ function main() {
       want: { type: "string" },
     },
   });
-  const run = (handle, args, input) =>
-    spawnSync("node", [flags.cli, ...args], { encoding: "utf8", env: cliEnv(flags.state, handle), input });
-  const media = (handle, ...args) => {
-    const result = run(handle, args);
+  const run = (handle, args, input) => runAsync("node", [flags.cli, ...args], { env: cliEnv(flags.state, handle), input });
+  const media = async (handle, ...args) => {
+    const result = await run(handle, args);
     if (result.status !== 0) {
       throw new Error(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
     }
@@ -176,11 +205,15 @@ function main() {
     let said = "";
     for (;;) {
       try {
-        const listed = media("lucia", "auth", "libraries", "list").page;
-        const libraries = listed.map((library) => media("lucia", "auth", "libraries", "get", "--library-id", library.libraryId));
-        // The service logs to both streams, and Docker keeps them apart.
-        const logs = spawnSync("docker", ["logs", flags.container], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 15_000 });
+        const [listedPage, logs] = await Promise.all([
+          media("lucia", "auth", "libraries", "list"),
+          // The service logs to both streams, and Docker keeps them apart.
+          runAsync("docker", ["logs", flags.container], { maxBuffer: 1 << 28, timeout: 15_000 }),
+        ]);
         if (logs.status !== 0) throw new Error(`docker logs exited ${logs.status}`);
+        const libraries = await Promise.all(
+          listedPage.page.map((library) => media("lucia", "auth", "libraries", "get", "--library-id", library.libraryId)),
+        );
         now = scanState(libraries, openJobs(`${logs.stdout}\n${logs.stderr}`), Number(flags.want));
       } catch (error) {
         now = `busy (${error.message.split("\n")[0]})`;
@@ -190,80 +223,111 @@ function main() {
       if (quiet >= 3) return;
       if (now !== said) process.stderr.write(`first scans: ${now}\n`);
       said = now;
-      await sleep(2000);
+      await sleep(1000);
     }
   }
 
-  function seed() {
-    const browser = (...args) =>
-      execFileSync("node", [flags.browser, ...args, "--state", flags.state], { encoding: "utf8" }).trim();
-    const login = (handle) => {
+  async function seed() {
+    const browser = async (...args) => {
+      const result = await runAsync("node", [flags.browser, ...args, "--state", flags.state]);
+      if (result.status !== 0) throw new Error(`browser ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
+      return result.stdout.trim();
+    };
+    const login = async (handle) => {
       mkdirSync(join(flags.state, "cli", handle), { recursive: true });
-      const result = run(handle, ["auth", "login", "--server", flags.server, "--username", handle], PASSWORD);
+      const result = await run(handle, ["auth", "login", "--server", flags.server, "--username", handle], PASSWORD);
       if (result.status !== 0) fail(`${handle} could not sign the CLI in: ${result.stderr.trim()}`);
     };
-    const titlesFor = (handle) => media(handle, "movies", "titles", "list", "--limit", "100").page;
+    const titlesFor = async (handle) => (await media(handle, "movies", "titles", "list", "--limit", "100")).page;
 
-    const titles = new Map(titlesFor("lucia").map((title) => [title.name, title]));
+    const titles = new Map((await titlesFor("lucia")).map((title) => [title.name, title]));
     const id = (name) => titles.get(name)?.id ?? fail(`the library has no "${name}"; is this the demo library?`);
-    for (const [name, [certification, ageRating]] of Object.entries(RATINGS)) {
-      json("lucia", ["movies", "metadata", "edit"], { titleId: id(name), set: { certification, ageRating } });
-    }
 
+    const ratingsDone = Promise.all(
+      Object.entries(RATINGS).map(([name, [certification, ageRating]]) =>
+        json("lucia", ["movies", "metadata", "edit"], { titleId: id(name), set: { certification, ageRating } }),
+      ),
+    );
+
+    // Overlap each person's CLI login with the next person's browser sign-up.
+    const logins = [];
     for (const person of PEOPLE) {
       if (person.joins === "invite") {
-        const code = browser("invite", "--invite-role", person.role);
+        const code = await browser("invite", "--invite-role", person.role);
         // One flag word: a code can start with a dash, which parseArgs refuses as a separate value.
-        browser("join", "--page", person.handle, `--code=${code}`, "--username", person.handle);
-        browser("close-page", "--page", person.handle);
+        await browser("join", "--page", person.handle, `--code=${code}`, "--username", person.handle);
+        await browser("close-page", "--page", person.handle);
       } else {
-        browser("create-account", "--username", person.handle, "--invite-role", person.role);
+        await browser("create-account", "--username", person.handle, "--invite-role", person.role);
       }
-      login(person.handle);
+      logins.push(login(person.handle));
     }
+    await Promise.all([ratingsDone, ...logins]);
 
-    const users = new Map(
-      media("lucia", "admin", "users", "list", "--limit", "100").page.map((user) => [user.username, user.userId]),
-    );
-    const libraries = new Map(
-      media("lucia", "auth", "libraries", "list").page.map((library) => [library.name, library.libraryId]),
-    );
-    for (const grant of GRANTS) json("lucia", ["auth", "grants", "set"], grantArgs(grant, libraries, users));
+    const [usersPage, librariesPage] = await Promise.all([
+      media("lucia", "admin", "users", "list", "--limit", "100"),
+      media("lucia", "auth", "libraries", "list"),
+    ]);
+    const users = new Map(usersPage.page.map((user) => [user.username, user.userId]));
+    const libraries = new Map(librariesPage.page.map((library) => [library.name, library.libraryId]));
     const kid = users.get("kids") ?? fail("no kid user");
-    json("lucia", ["admin", "restrictions", "set"], { userId: kid, restrictions: KID_LIMITS });
-    json("lucia", ["auth", "tiles", "set-listed"], { userId: kid, listed: true });
 
-    for (const name of ["Sintel", "Tears of Steel", "Caminandes"]) {
-      media("aiko", "movies", "my-list", "add", "--title-id", id(name));
-    }
-    const play = media("aiko", "movies", "play", "start", "--title-id", id("Elephants Dream"));
+    await Promise.all([
+      ...GRANTS.map((grant) => json("lucia", ["auth", "grants", "set"], grantArgs(grant, libraries, users))),
+      json("lucia", ["admin", "restrictions", "set"], { userId: kid, restrictions: KID_LIMITS }),
+      json("lucia", ["auth", "tiles", "set-listed"], { userId: kid, listed: true }),
+    ]);
+
+    const [play, episodesPage] = await Promise.all([
+      media("aiko", "movies", "play", "start", "--title-id", id("Elephants Dream")),
+      media("aiko", "movies", "titles", "episodes", "--title-id", id("Pioneer One"), "--season-number", "1"),
+      ...["Sintel", "Tears of Steel", "Caminandes"].map((name) =>
+        media("aiko", "movies", "my-list", "add", "--title-id", id(name)),
+      ),
+      media("mateo", "movies", "my-list", "add", "--title-id", id("Cosmos Laundromat: First Cycle")),
+    ]);
+
     const duration = play.file.probe.durationMs;
     const half = Math.round(duration / 2);
-    json("aiko", ["movies", "play", "report"], {
-      fileId: play.file.id,
-      positionMs: half,
-      durationMs: duration,
-      event: "pause",
-      playbackId: play.playbackId,
-      startedAt: play.startedAt,
-    });
-    const episodes = media("aiko", "movies", "titles", "episodes", "--title-id", id("Pioneer One"), "--season-number", "1").page;
-    for (const episode of [...episodes].sort((a, b) => a.episodeNumber - b.episodeNumber).slice(0, 2)) {
-      media("aiko", "movies", "history", "mark-watched", "--title-id", id("Pioneer One"), "--episode-id", episode.id);
-    }
-    media("mateo", "movies", "my-list", "add", "--title-id", id("Cosmos Laundromat: First Cycle"));
+    const watchedEpisodes = [...episodesPage.page].sort((a, b) => a.episodeNumber - b.episodeNumber).slice(0, 2);
+    await Promise.all([
+      json("aiko", ["movies", "play", "report"], {
+        fileId: play.file.id,
+        positionMs: half,
+        durationMs: duration,
+        event: "pause",
+        playbackId: play.playbackId,
+        startedAt: play.startedAt,
+      }),
+      ...watchedEpisodes.map((episode) =>
+        media("aiko", "movies", "history", "mark-watched", "--title-id", id("Pioneer One"), "--episode-id", episode.id),
+      ),
+    ]);
 
-    const seen = (handle) => titlesFor(handle).map((title) => title.name);
-    for (const handle of ["lucia", "mateo", "aiko"]) {
-      if (!same(seen(handle), [...ALL_MOVIES, ...SHOWS])) fail(`${handle} sees ${seen(handle).join(", ")}`);
+    const seen = async (handle) => (await titlesFor(handle)).map((title) => title.name);
+    const [luciaSeen, mateoSeen, aikoSeen, samSeen, kidsSeen, samSintel, samPlay, next] = await Promise.all([
+      seen("lucia"),
+      seen("mateo"),
+      seen("aiko"),
+      seen("sam"),
+      seen("kids"),
+      run("sam", ["movies", "titles", "get", "--title-id", id("Sintel")]),
+      run("sam", ["movies", "play", "start", "--title-id", id("Sintel")]),
+      media("aiko", "movies", "history", "continue-watching"),
+    ]);
+
+    for (const [handle, list] of [
+      ["lucia", luciaSeen],
+      ["mateo", mateoSeen],
+      ["aiko", aikoSeen],
+    ]) {
+      if (!same(list, [...ALL_MOVIES, ...SHOWS])) fail(`${handle} sees ${list.join(", ")}`);
     }
-    if (!same(seen("sam"), SHOWS)) fail(`Sam should see only Shows, but sees ${seen("sam").join(", ")}`);
-    const samSintel = run("sam", ["movies", "titles", "get", "--title-id", id("Sintel")]);
+    if (!same(samSeen, SHOWS)) fail(`Sam should see only Shows, but sees ${samSeen.join(", ")}`);
     if (samSintel.status !== 5) fail(`Sam opening Sintel should be notFound (exit 5), got ${samSintel.status}`);
-    if (run("sam", ["movies", "play", "start", "--title-id", id("Sintel")]).status === 0) fail("Sam could start Sintel");
-    if (!same(seen("kids"), KID_SEES)) fail(`the kid sees ${seen("kids").join(", ")}`);
+    if (samPlay.status === 0) fail("Sam could start Sintel");
+    if (!same(kidsSeen, KID_SEES)) fail(`the kid sees ${kidsSeen.join(", ")}`);
 
-    const next = media("aiko", "movies", "history", "continue-watching");
     const resume = next.find((item) => item.title.name === "Elephants Dream" && item.reason === "resume");
     const upNext = next.find((item) => item.title.name === "Pioneer One");
     if (!resume || !upNext || upNext.episode?.episodeNumber !== 3) {
@@ -274,7 +338,7 @@ function main() {
     console.log(
       [
         "seeded Mateo (admin), Aiko and Sam (members), and the kid user kids (PG, unrated hidden)",
-        `Movies is shared with Mateo, Aiko, and kids; Sam sees ${seen("sam").join(" and ")}; kids sees ${seen("kids").join(", ")}`,
+        `Movies is shared with Mateo, Aiko, and kids; Sam sees ${samSeen.join(" and ")}; kids sees ${kidsSeen.join(", ")}`,
         `Aiko resumes Elephants Dream at ${Math.round(half / 1000)}s and Pioneer One at episode 3`,
       ].join("\n"),
     );
