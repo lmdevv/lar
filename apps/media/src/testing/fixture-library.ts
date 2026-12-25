@@ -1,8 +1,20 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import {
+  access,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -159,37 +171,157 @@ const fixtureLayout = (root: string): FixtureLibrary => ({
   episodes: EPISODES,
 });
 
-/** Copies a cached fixture tree by writing bytes so libuv never invokes `fchown` under seccomp. */
-const copyDirBytes = async (from: string, to: string): Promise<void> => {
-  await mkdir(to, { recursive: true });
+interface CachedFixtures {
+  readonly dir: string;
+  readonly manifest: ReadonlyArray<ManifestEntry>;
+}
 
-  const entries = await readdir(from, { withFileTypes: true });
+/** Copies a cached fixture tree by writing bytes so libuv never invokes `fchown` under seccomp. */
+const copyCachedBytes = async (cached: CachedFixtures, to: string): Promise<void> => {
+  const dirs = new Set(cached.manifest.map(([relPath]) => dirname(join(to, relPath))));
+
+  await Promise.all([...dirs].map((dir) => mkdir(dir, { recursive: true })));
 
   await Promise.all(
-    entries.map(async (entry) => {
-      if (entry.name === READY_SENTINEL) return;
+    cached.manifest.map(async ([relPath, expectedSize]) => {
+      const bytes = await readFile(join(cached.dir, relPath));
 
-      const source = join(from, entry.name);
-      const target = join(to, entry.name);
-
-      if (entry.isDirectory()) {
-        await copyDirBytes(source, target);
-
-        return;
+      if (bytes.length !== expectedSize) {
+        throw new Error(`cached fixture ${relPath} size mismatch`);
       }
 
-      await writeFile(target, await readFile(source));
+      await writeFile(join(to, relPath), bytes);
     }),
   );
 };
 
-const pathExists = async (target: string): Promise<boolean> => {
-  try {
-    await stat(target);
+type ManifestEntry = readonly [path: string, size: number];
 
-    return true;
+const listFiles = async (root: string, current = root): Promise<ReadonlyArray<ManifestEntry>> => {
+  const entries = await readdir(current, { withFileTypes: true });
+
+  const nested = await Promise.all(
+    entries.map(async (entry): Promise<ReadonlyArray<ManifestEntry>> => {
+      if (entry.name === READY_SENTINEL) return [];
+
+      const fullPath = join(current, entry.name);
+
+      if (entry.isDirectory()) return listFiles(root, fullPath);
+
+      if (entry.isFile()) {
+        const info = await stat(fullPath);
+
+        return [[relative(root, fullPath), info.size]];
+      }
+
+      return [];
+    }),
+  );
+
+  return nested.flat().toSorted(([a], [b]) => a.localeCompare(b));
+};
+
+const formatManifest = (entries: ReadonlyArray<ManifestEntry>): string =>
+  `${entries.map(([relPath, size]) => `${String(size)}\t${relPath}`).join("\n")}\n`;
+
+const parseManifest = (raw: string): ReadonlyArray<ManifestEntry> | undefined => {
+  const lines = raw.split("\n").filter((line) => line !== "");
+
+  if (lines.length === 0) return undefined;
+
+  const entries: Array<ManifestEntry> = [];
+
+  for (const line of lines) {
+    const tab = line.indexOf("\t");
+
+    if (tab <= 0) return undefined;
+
+    const size = Number(line.slice(0, tab));
+    const relPath = line.slice(tab + 1);
+
+    if (!Number.isInteger(size) || size < 0 || relPath === "") return undefined;
+
+    entries.push([relPath, size]);
+  }
+
+  return entries;
+};
+
+const loadValidCacheEntry = async (dir: string): Promise<CachedFixtures | undefined> => {
+  try {
+    const manifest = parseManifest(await readFile(join(dir, READY_SENTINEL), "utf8"));
+
+    if (manifest === undefined) return undefined;
+
+    const checks = await Promise.all(
+      manifest.map(async ([relPath, expectedSize]) => {
+        const info = await stat(join(dir, relPath));
+
+        return info.isFile() && info.size === expectedSize;
+      }),
+    );
+
+    return checks.every(Boolean) ? { dir, manifest } : undefined;
   } catch {
-    return false;
+    return undefined;
+  }
+};
+
+const resolveExecutable = async (command: string): Promise<string> => {
+  if (command.includes("/") || command.includes("\\")) {
+    try {
+      return await realpath(command);
+    } catch {
+      return command;
+    }
+  }
+
+  const dirs = (process.env["PATH"] ?? "").split(delimiter).filter((dir) => dir !== "");
+
+  const resolved = await Promise.all(
+    dirs.map(async (dir) => {
+      const candidate = join(dir, command);
+
+      try {
+        await access(candidate, constants.X_OK);
+
+        return await realpath(candidate);
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+
+  return resolved.find((match) => match !== undefined) ?? command;
+};
+
+const ensurePrivateCacheBase = async (): Promise<string | undefined> => {
+  const uid = process.getuid?.();
+  const suffix = uid === undefined ? "" : `-${String(uid)}`;
+  const cacheBase = join(tmpdir(), `lar-fixture-cache${suffix}`);
+
+  try {
+    await mkdir(cacheBase, { recursive: true, mode: 0o700 });
+    const info = await lstat(cacheBase);
+
+    if (!info.isDirectory()) return undefined;
+
+    if (uid !== undefined && (info.uid !== uid || (info.mode & 0o077) !== 0)) return undefined;
+
+    return cacheBase;
+  } catch {
+    return undefined;
+  }
+};
+
+const quarantineDir = async (cacheBase: string, target: string): Promise<void> => {
+  const stale = join(cacheBase, `.stale-${String(process.pid)}-${randomUUID()}`);
+
+  try {
+    await rename(target, stale);
+    await rm(stale, { recursive: true, force: true });
+  } catch {
+    await rm(target, { recursive: true, force: true }).catch(() => undefined);
   }
 };
 
@@ -318,69 +450,98 @@ const buildFixtureLibrary = async (root: string): Promise<FixtureLibrary> => {
   return layout;
 };
 
-let cachedFixturePromise: Promise<string> | undefined;
+let cachedFixturePromise: Promise<CachedFixtures | undefined> | undefined;
 
 const computeCacheKey = async (): Promise<string> => {
-  const [source, version] = await Promise.all([
+  const [source, resolvedFfmpeg, version] = await Promise.all([
     readFile(fileURLToPath(import.meta.url)),
+    resolveExecutable(ffmpegPath),
     run(ffmpegPath, ["-version"]),
   ]);
-
-  const firstLine = version.stdout.split("\n")[0] ?? "";
 
   return createHash("sha256")
     .update(source)
     .update("\0")
-    .update(ffmpegPath)
+    .update(resolvedFfmpeg)
     .update("\0")
-    .update(firstLine)
+    .update(version.stdout)
     .digest("hex")
     .slice(0, 16);
 };
 
-const ensureCachedFixtures = async (): Promise<string> => {
+const ensureCachedFixtures = async (): Promise<CachedFixtures | undefined> => {
+  const cacheBase = await ensurePrivateCacheBase();
+
+  if (cacheBase === undefined) return undefined;
+
   const key = await computeCacheKey();
-  const cacheBase = join(tmpdir(), "lar-fixture-cache");
   const readyDir = join(cacheBase, key);
-  const sentinel = join(readyDir, READY_SENTINEL);
+  const existing = await loadValidCacheEntry(readyDir);
 
-  if (await pathExists(sentinel)) return readyDir;
-
-  await mkdir(cacheBase, { recursive: true });
+  if (existing !== undefined) return existing;
 
   const staging = join(cacheBase, `.building-${String(process.pid)}-${randomUUID()}`);
 
   try {
     await buildFixtureLibrary(staging);
-    await writeFile(join(staging, READY_SENTINEL), "ok\n");
+    const manifest = await listFiles(staging);
+    await writeFile(join(staging, READY_SENTINEL), formatManifest(manifest));
 
     try {
       await rename(staging, readyDir);
-    } catch {
-      await rm(staging, { recursive: true, force: true });
 
-      if (!(await pathExists(sentinel))) {
-        throw new Error(`fixture cache race left ${readyDir} incomplete`);
+      return { dir: readyDir, manifest };
+    } catch {
+      const winner = await loadValidCacheEntry(readyDir);
+
+      if (winner !== undefined) {
+        await rm(staging, { recursive: true, force: true });
+
+        return winner;
+      }
+
+      await quarantineDir(cacheBase, readyDir);
+
+      try {
+        await rename(staging, readyDir);
+
+        return { dir: readyDir, manifest };
+      } catch {
+        await rm(staging, { recursive: true, force: true });
+
+        return await loadValidCacheEntry(readyDir);
       }
     }
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
     throw error;
   }
-
-  return readyDir;
 };
+
+const getCachedFixtures = (): Promise<CachedFixtures | undefined> =>
+  (cachedFixturePromise ??= ensureCachedFixtures().catch((error) => {
+    cachedFixturePromise = undefined;
+    throw error;
+  }));
 
 /** Generates the fixture library under `root` and returns where everything went. */
 export const generateFixtureLibrary = async (root: string): Promise<FixtureLibrary> => {
   if (process.env["LAR_FIXTURE_CACHE"] === "0") return buildFixtureLibrary(root);
 
-  const cachedDir = await (cachedFixturePromise ??= ensureCachedFixtures().catch((error) => {
-    cachedFixturePromise = undefined;
-    throw error;
-  }));
+  const cached = await getCachedFixtures();
 
-  await copyDirBytes(cachedDir, root);
+  if (cached === undefined) return buildFixtureLibrary(root);
+
+  try {
+    await copyCachedBytes(cached, root);
+  } catch {
+    cachedFixturePromise = undefined;
+    const rebuilt = await getCachedFixtures();
+
+    if (rebuilt === undefined) return buildFixtureLibrary(root);
+
+    await copyCachedBytes(rebuilt, root);
+  }
 
   return fixtureLayout(root);
 };
