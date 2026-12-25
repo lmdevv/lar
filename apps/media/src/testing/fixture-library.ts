@@ -37,9 +37,9 @@ const encode = async (args: ReadonlyArray<string>, output: string): Promise<void
     "-v",
     "error",
     "-y",
+    ...args,
     "-threads",
     "2",
-    ...args,
     output,
   ]);
 };
