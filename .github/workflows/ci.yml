@@ -134,12 +134,10 @@ jobs:
           bytes() { find "apps/mobile/$APP/dist/_expo/static/js/ios" -name "$1" -exec cat {} + | wc -c | tr -d ' '; }
           pnpm --filter "@lar-media/mobile-$APP" bundle
           bytecode="$(bytes '*.hbc')"
-          pnpm --filter "@lar-media/mobile-$APP" bundle --no-bytecode
           {
             echo "| $APP iOS bundle | bytes |"
             echo "| --- | ---: |"
             echo "| Hermes bytecode | $bytecode |"
-            echo "| JavaScript | $(bytes '*.js') |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # An unsigned Debug build for the simulator: prebuild, CocoaPods, and every native module compile.
@@ -316,7 +314,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - uses: ./.github/actions/ffmpeg
+      - if: matrix.group != 'kit'
+        uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @lar-media/web-movies exec playwright install chromium
       - run: scripts/dev-stack.sh up

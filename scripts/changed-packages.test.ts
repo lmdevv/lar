@@ -35,8 +35,17 @@ const everyPackage = [
 
 // Each call starts the script and node, which a loaded host can stretch past the default 5 s.
 describe("changed-packages.sh", { timeout: 30_000 }, () => {
-  it("affects nothing for a docs-only diff", () => {
-    expect(affected("docs/operations.md", "README.md", "deploy/compose/README.md")).toEqual([]);
+  it("affects nothing for a docs-only or non-workspace tooling config diff", () => {
+    expect(
+      affected(
+        "docs/operations.md",
+        "README.md",
+        "deploy/compose/README.md",
+        "knip.json",
+        ".oxfmtrc.json",
+        "lefthook.yml",
+      ),
+    ).toEqual([]);
   });
 
   it("affects one app and nothing else when only that app changed", () => {
