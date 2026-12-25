@@ -52,13 +52,13 @@ built_all() {
   ]')" >/dev/null
 }
 
-# Cache the evaluated sandbox settings and Nix store paths by the hash of the flake and Nix module
-# inputs. Any change to flake.nix, flake.lock, nix/*, or deploy/convex-backend.image invalidates the
-# entry, and missing store paths force a fresh evaluation and realization.
+# Cache the evaluated sandbox settings and Nix store paths by the hash of this script and the flake
+# and Nix module inputs. Any change to those files invalidates the entry, and missing store paths
+# or unreadable metadata force a fresh evaluation and realization.
 cache_key="$(
   {
     uname -ms
-    for file in flake.nix flake.lock deploy/convex-backend.image; do
+    for file in scripts/check-sandbox.sh flake.nix flake.lock deploy/convex-backend.image; do
       printf '%s\n' "$file"
       sha256sum "$file"
     done
@@ -69,50 +69,48 @@ cache_key="$(
   } | sha256sum | cut -c1-16
 )"
 cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/lar-check-sandbox"
-cache_file="$cache_dir/${cache_key}.json"
+cache_file="$cache_dir/${cache_key}.txt"
 
 eval_sandbox() {
-  nix eval --json --impure --expr "$(module '{
-    sandbox = builtins.intersectAttrs {
-      NoNewPrivileges = null;
-      SystemCallArchitectures = null;
-      SystemCallFilter = null;
-      RestrictAddressFamilies = null;
-      RestrictNamespaces = null;
-      RestrictRealtime = null;
-      RestrictSUIDSGID = null;
-      LockPersonality = null;
-      MemoryDenyWriteExecute = null;
-    } config.systemd.services.lar-server.serviceConfig;
-    node = "${config.services.lar.package.nodejs}";
-    ffmpeg = "${lib.getBin config.services.lar.ffmpegPackage}";
-    setpriv = "${lib.getBin (lib.findFirst (p: lib.getName p == "util-linux") null config.systemd.services.lar-server.path)}";
-    fonts = "${config.systemd.services.lar-server.environment.FONTCONFIG_FILE}";
-  }')"
+  nix eval --raw --impure --expr "$(module '
+    let
+      sandbox = builtins.intersectAttrs {
+        NoNewPrivileges = null;
+        SystemCallArchitectures = null;
+        SystemCallFilter = null;
+        RestrictAddressFamilies = null;
+        RestrictNamespaces = null;
+        RestrictRealtime = null;
+        RestrictSUIDSGID = null;
+        LockPersonality = null;
+        MemoryDenyWriteExecute = null;
+      } config.systemd.services.lar-server.serviceConfig;
+    in
+    builtins.concatStringsSep "\n" [
+      "${config.services.lar.package.nodejs}"
+      "${lib.getBin config.services.lar.ffmpegPackage}"
+      "${lib.getBin (lib.findFirst (p: lib.getName p == "util-linux") null config.systemd.services.lar-server.path)}"
+      "${config.systemd.services.lar-server.environment.FONTCONFIG_FILE}"
+      (builtins.toJSON sandbox)
+    ]
+  ')"
 }
 
-parse_metadata() {
-  node -e '
-    const data = JSON.parse(process.argv[1]);
-    if (!data || !data.sandbox || !data.node || !data.ffmpeg || !data.setpriv || !data.fonts) {
-      process.exit(1);
-    }
-    console.log(data.node);
-    console.log(data.ffmpeg);
-    console.log(data.setpriv);
-    console.log(data.fonts);
-    console.log(JSON.stringify(data.sandbox));
-  ' "$1"
-}
-
-metadata=""
-if [[ -f "$cache_file" ]]; then
-  metadata="$(<"$cache_file")"
-fi
-
-if [[ -n "$metadata" ]] && mapfile -t parsed < <(parse_metadata "$metadata" 2>/dev/null) &&
+load_cached() {
+  [[ -f "$cache_file" ]] || return 1
+  mapfile -t parsed <"$cache_file"
+  ((${#parsed[@]} == 5)) || return 1
+  [[ -n "${parsed[0]}" && -n "${parsed[1]}" && -n "${parsed[2]}" && -n "${parsed[3]}" && -n "${parsed[4]}" ]] || return 1
   [[ -x "${parsed[0]}/bin/node" && -x "${parsed[1]}/bin/ffmpeg" && -x "${parsed[1]}/bin/ffprobe" &&
-    -x "${parsed[2]}/bin/setpriv" && -f "${parsed[3]}" ]]; then
+    -x "${parsed[2]}/bin/setpriv" && -f "${parsed[3]}" ]] || return 1
+  "${parsed[0]}/bin/node" -e '
+    const s = JSON.parse(process.argv[1]);
+    if (!s || !Array.isArray(s.SystemCallFilter) || s.SystemCallFilter.length === 0) process.exit(1);
+  ' "${parsed[4]}" 2>/dev/null || return 1
+}
+
+parsed=()
+if load_cached; then
   node_dir="${parsed[0]}/bin"
   ffmpeg_dir="${parsed[1]}/bin"
   setpriv_dir="${parsed[2]}/bin"
@@ -120,7 +118,8 @@ if [[ -n "$metadata" ]] && mapfile -t parsed < <(parse_metadata "$metadata" 2>/d
   sandbox="${parsed[4]}"
 else
   metadata="$(eval_sandbox)"
-  mapfile -t parsed < <(parse_metadata "$metadata") || fail "could not parse Nix sandbox metadata"
+  mapfile -t parsed <<<"$metadata"
+  ((${#parsed[@]} == 5)) || fail "could not parse Nix sandbox metadata"
   node_dir="${parsed[0]}/bin"
   ffmpeg_dir="${parsed[1]}/bin"
   setpriv_dir="${parsed[2]}/bin"
@@ -169,6 +168,7 @@ environment=(
   -E "FFMPEG_PATH=$ffmpeg_dir/ffmpeg"
   -E "FFPROBE_PATH=$ffmpeg_dir/ffprobe"
   -E "FONTCONFIG_FILE=$fonts_conf"
+  -E LAR_FIXTURE_CACHE=0
 )
 for name in TMPDIR QSV_DEVICE VAAPI_DEVICE CUDA_DEVICE LAR_RTX_3090 LIBVA_DRIVER_NAME; do
   if [[ -n "${!name:-}" ]]; then environment+=(-E "$name=${!name}"); fi
