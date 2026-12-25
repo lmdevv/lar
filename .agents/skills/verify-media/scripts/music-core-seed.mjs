@@ -4,7 +4,7 @@
 // through their own CLI. Fails when anyone sees other albums than the demo data.
 //
 //   music-core-seed.mjs --state <side dir> --cli <lar.js>
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -61,15 +61,23 @@ export const LIKES = {
 /** The people who play every demo album. */
 export const LISTENERS = ["lucia", "mateo", "aiko", "sam"];
 
-function main() {
+async function main() {
   const { values: flags } = parseArgs({
     strict: true,
     options: { state: { type: "string" }, cli: { type: "string" } },
   });
   const run = (handle, args) =>
-    spawnSync("node", [flags.cli, ...args], { encoding: "utf8", env: cliEnv(flags.state, handle) });
-  const media = (handle, ...args) => {
-    const result = run(handle, args);
+    new Promise((resolve) => {
+      execFile("node", [flags.cli, ...args], { encoding: "utf8", env: cliEnv(flags.state, handle) }, (error, stdout, stderr) => {
+        if (!error) {
+          resolve({ status: 0, stdout, stderr });
+          return;
+        }
+        resolve({ status: typeof error.code === "number" ? error.code : 1, stdout, stderr: stderr || error.message });
+      });
+    });
+  const media = async (handle, ...args) => {
+    const result = await run(handle, args);
     if (result.status !== 0) {
       throw new Error(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
     }
@@ -80,52 +88,72 @@ function main() {
     throw new Error(`music seed check failed: ${message}`);
   };
 
-  const users = new Map(
-    media("lucia", "admin", "users", "list", "--limit", "100").page.map((user) => [user.username, user.userId]),
-  );
-  const libraries = new Map(
-    media("lucia", "auth", "libraries", "list").page.map((library) => [library.name, library.libraryId]),
-  );
-  for (const grant of MUSIC_GRANTS) json("lucia", ["auth", "grants", "set"], grantArgs(grant, libraries, users));
+  const [usersPage, librariesPage, albumsPage] = await Promise.all([
+    media("lucia", "admin", "users", "list", "--limit", "100"),
+    media("lucia", "auth", "libraries", "list"),
+    media("lucia", "music", "albums", "list", "--limit", "100"),
+  ]);
+  const users = new Map(usersPage.page.map((user) => [user.username, user.userId]));
+  const libraries = new Map(librariesPage.page.map((library) => [library.name, library.libraryId]));
 
-  const albums = media("lucia", "music", "albums", "list", "--limit", "100").page;
+  const [, ...albumTracksPages] = await Promise.all([
+    (async () => {
+      for (const grant of MUSIC_GRANTS) {
+        await json("lucia", ["auth", "grants", "set"], grantArgs(grant, libraries, users));
+      }
+    })(),
+    ...albumsPage.page.map((album) => media("lucia", "music", "albums", "tracks", "--album-id", album.id, "--limit", "100")),
+  ]);
   const tracks = new Map();
-  for (const album of albums) {
-    for (const track of media("lucia", "music", "albums", "tracks", "--album-id", album.id, "--limit", "100").page) {
-      tracks.set(track.title, track.id);
-    }
+  for (const page of albumTracksPages) {
+    for (const track of page.page) tracks.set(track.title, track.id);
   }
   const ids = (titles) =>
     titles.map((title) => tracks.get(title) ?? fail(`the library has no song "${title}"; is this the demo library?`));
 
-  for (const playlist of PLAYLISTS) {
-    const created = json(playlist.owner, ["music", "playlists", "create"], {
-      name: playlist.name,
-      description: playlist.description,
-      trackIds: ids(playlist.songs),
-    });
-    if (created.rest.length > 0) fail(`${playlist.name} left ${created.rest.length} songs to add`);
-    for (const share of playlist.share) {
-      json(playlist.owner, ["music", "playlists", "share"], {
-        playlistId: created.playlistId,
-        userId: users.get(share.with) ?? fail(`no user ${share.with}`),
-        role: share.role,
-      });
-    }
-    if (playlist.visibility === "shared") {
-      json(playlist.owner, ["music", "playlists", "visibility"], { playlistId: created.playlistId, visibility: "shared" });
-    }
-  }
+  // Keep playlists in exact declaration order and each user's likes in exact order so before/after
+  // UI screenshots stay deterministic while playlists and per-user likes run concurrently.
+  await Promise.all([
+    (async () => {
+      for (const playlist of PLAYLISTS) {
+        const created = await json(playlist.owner, ["music", "playlists", "create"], {
+          name: playlist.name,
+          description: playlist.description,
+          trackIds: ids(playlist.songs),
+        });
+        if (created.rest.length > 0) fail(`${playlist.name} left ${created.rest.length} songs to add`);
+        for (const share of playlist.share) {
+          await json(playlist.owner, ["music", "playlists", "share"], {
+            playlistId: created.playlistId,
+            userId: users.get(share.with) ?? fail(`no user ${share.with}`),
+            role: share.role,
+          });
+        }
+        if (playlist.visibility === "shared") {
+          await json(playlist.owner, ["music", "playlists", "visibility"], {
+            playlistId: created.playlistId,
+            visibility: "shared",
+          });
+        }
+      }
+    })(),
+    ...Object.entries(LIKES).map(async ([handle, titles]) => {
+      for (const trackId of ids(titles)) {
+        await json(handle, ["music", "likes", "set"], { trackId, liked: true });
+      }
+    }),
+  ]);
 
-  for (const [handle, titles] of Object.entries(LIKES)) {
-    for (const trackId of ids(titles)) json(handle, ["music", "likes", "set"], { trackId, liked: true });
-  }
-
-  for (const handle of LISTENERS) {
-    const seen = media(handle, "music", "albums", "list", "--limit", "100").page.length;
+  const [listenerResults, sundayPage] = await Promise.all([
+    Promise.all(
+      LISTENERS.map(async (handle) => [handle, (await media(handle, "music", "albums", "list", "--limit", "100")).page.length]),
+    ),
+    media("aiko", "music", "playlists", "shared", "--limit", "100"),
+  ]);
+  for (const [handle, seen] of listenerResults) {
     if (seen !== ALBUMS) fail(`${handle} sees ${seen} albums, not ${ALBUMS}`);
   }
-  const sunday = media("aiko", "music", "playlists", "shared", "--limit", "100").page.map((playlist) => playlist.name);
+  const sunday = sundayPage.page.map((playlist) => playlist.name);
   if (!sunday.includes("Sunday morning")) fail(`Aiko's shared playlists are ${sunday.join(", ")}`);
 
   console.log(
@@ -133,4 +161,4 @@ function main() {
   );
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
