@@ -81,6 +81,7 @@ describe("changed-packages.sh", { timeout: 30_000 }, () => {
 
   it("affects the root workspace and every package for a CI change", () => {
     expect(affected(".github/workflows/ci.yml")).toEqual([".", ...everyPackage]);
+    expect(affected("scripts/release-only.sh")).toEqual([".", ...everyPackage]);
     expect(affected(".github/actions/ffmpeg/action.yml")).toEqual([".", ...everyPackage]);
   });
 

@@ -129,6 +129,11 @@ On a PR, the `changed workspaces` job skips each stack job, the media job, and t
 the diff does not reach the workspaces they test. `scripts/ios-apps.sh` scopes the iOS jobs:
 `iOS bundle` runs for each app the diff affects, and `iOS build` only when the diff can change
 the native app, as the script's header lists. A change to TypeScript or CSS alone never builds. `CI passed` fails when any job fails or is
-cancelled, and `main` requires it. A new push to a PR cancels its older run. PRs matching the
-`paths` in `.github/workflows/image.yml` also run its `build and smoke-test`, which `main` does
-not require, so check it yourself before merging.
+cancelled, and `main` requires it. A new push to a PR cancels its older run.
+
+A PR to `main` that only stamps a release (`scripts/release-only.sh`) runs `check`, the unit tests,
+and the iOS bundles. It leaves the stack, media, Nix, and native iOS jobs to `main`, which runs
+them all on the release's commit before the release publishes.
+
+PRs matching the `paths` in `.github/workflows/image.yml` also run its `build and smoke-test`,
+which `main` does not require, so check it yourself before merging.
