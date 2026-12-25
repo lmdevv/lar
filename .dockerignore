@@ -9,6 +9,7 @@
 .repos
 .agents
 .claude
+captures
 docs
 nix
 result
