@@ -25,14 +25,37 @@ usage() {
 
 nonempty_lines() { [[ -z "$1" ]] || printf '%s\n' "$1"; }
 
-# Prints one line per workspace: `<dir>\t<space-separated direct dependents>`. Reading package.json
-# files directly avoids starting Turborepo twice just to compute the workspace graph.
+# Prints one line per workspace: `<dir>\t<space-separated direct dependents>`. Reading
+# pnpm-workspace.yaml and package.json files directly computes the workspace graph in one process.
 workspace_graph() {
   node -e '
     const fs = require("node:fs");
     const path = require("node:path");
     const root = JSON.parse(fs.readFileSync("package.json", "utf8"));
-    const patterns = Array.isArray(root.workspaces) ? root.workspaces : [];
+    const yaml = fs.readFileSync("pnpm-workspace.yaml", "utf8");
+    const patterns = [];
+    let inPackages = false;
+    for (const rawLine of yaml.split(/\r?\n/)) {
+      if (!inPackages) {
+        if (/^packages:\s*(?:#.*)?$/.test(rawLine)) inPackages = true;
+        continue;
+      }
+      if (/^\S/.test(rawLine)) break;
+      const match = rawLine.match(/^\s+-\s+(.+?)\s*(?:#.*)?$/);
+      if (!match) continue;
+      let pattern = match[1].trim();
+      if (
+        (pattern.startsWith("\"") && pattern.endsWith("\"")) ||
+        (pattern.startsWith("\x27") && pattern.endsWith("\x27"))
+      ) {
+        pattern = pattern.slice(1, -1);
+      }
+      if (pattern) patterns.push(pattern);
+    }
+    if (patterns.length === 0) {
+      console.error("changed-packages: no workspace packages patterns in pnpm-workspace.yaml");
+      process.exit(1);
+    }
     const dirs = new Set();
     for (const pattern of patterns) {
       const excluded = pattern.startsWith("!");
@@ -45,6 +68,10 @@ workspace_graph() {
       }
     }
     const sorted = [...dirs].sort();
+    if (sorted.length === 0) {
+      console.error("changed-packages: no workspaces matched pnpm-workspace.yaml");
+      process.exit(1);
+    }
     const byName = new Map();
     const manifests = new Map();
     for (const dir of sorted) {
@@ -113,8 +140,8 @@ task="${1:-}"
 extra=("$@")
 case "$task" in "" | typecheck | lint) ((${#extra[@]} == 0)) || usage ;; test) ;; *) usage ;; esac
 
-# Command substitutions, not process substitutions, so a failing git or turbo stops the script
-# instead of reading as an empty diff.
+# Command substitutions, not process substitutions, so a failing git or workspace-graph call stops
+# the script instead of reading as an empty diff.
 case "$mode" in
   --staged) changed="$(git diff --cached --name-only --no-renames)" ;;
   --since) changed="$(git diff --name-only --no-renames "$since...HEAD")" ;;
