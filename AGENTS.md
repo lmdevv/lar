@@ -57,12 +57,33 @@ Route loaders build on the SDK's kept queries:
 - **Route loaders wait only for the data that decides a page's layout.** They start the rest with
   `void query.preload(args)`, and the SDK keeps both live for the page.
 
+## Issues
+
+Maintainers plan and track Lar's work in the private repository `lmdevv/lar-internal`, not in
+Linear. This repository's own issues are for public reports.
+
+- **Name the repository in every command**, since `gh` defaults to this public one:
+  `gh issue list -R lmdevv/lar-internal --search "<words>"`, and the same `-R` on `gh issue view`,
+  `create`, and `comment`. In T3 Code, use the `Lar Internal` project and pass its `projectId` to
+  `create_issue`. Without it, the issue is filed here, in public.
+- **`ADS-NNN` is an old issue key.** `docs/linear-keys.tsv` in `lmdevv/lar-internal` maps it to the
+  issue number. Read it with
+  `gh api -H "Accept: application/vnd.github.raw" repos/lmdevv/lar-internal/contents/docs/linear-keys.tsv`.
+- **Keep private issues out of public text.** Don't put their numbers, links, or contents in
+  commits, branches, PRs, code, or docs. Describe the problem on its own terms. Before you open a PR
+  for an issue labelled `visibility:private-only`, ask the owner.
+- **Link a PR from the private side.** Comment `closes-on-merge: #<PR number>` on the private
+  issue. A workflow there closes the issue once every PR linked this way has merged to `main`.
+  Leave the line out when the PR only covers part of the issue.
+- File a new issue only when the owner asks for it or approves it.
+- Without access to `lmdevv/lar-internal`, work from this repository's issues.
+
 ## Commits and PRs
 
 - Format: `type(scope): summary`, imperative and lowercase. Types: `feat`, `fix`, `chore`, `docs`,
   `test`, `refactor`, `migrate`, `update`, `perf`, `build`, `ci`. Optional bullet body for why.
-- Add a `Refs:` trailer for known PRs and issues, then `Co-authored-by` trailers for the model
-  and tool that contributed (`noreply@anthropic.com` / `noreply@openai.com`). Keep them through
-  rebases and squashes.
+- Add a `Refs:` trailer for known PRs and issues in this repository, then `Co-authored-by` trailers
+  for the model and tool that contributed (`noreply@anthropic.com` / `noreply@openai.com`). Keep
+  them through rebases and squashes.
 - Structure every PR description using `.github/pull_request_template.md`, and re-check the title
   and description against the final diff before merging.
