@@ -1,8 +1,22 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import {
+  access,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -318,14 +332,175 @@ const pad = (value: number): string => String(value).padStart(2, "0");
 
 const READY_SENTINEL = ".ready";
 
-const pathExists = async (target: string): Promise<boolean> => {
-  try {
-    await stat(target);
+type ManifestEntry = readonly [path: string, size: number];
 
-    return true;
-  } catch {
-    return false;
+interface CachedFixtures {
+  readonly dir: string;
+  readonly manifest: ReadonlyArray<ManifestEntry>;
+}
+
+const listFiles = async (root: string, current = root): Promise<ReadonlyArray<ManifestEntry>> => {
+  const entries = await readdir(current, { withFileTypes: true });
+
+  const nested = await Promise.all(
+    entries.map(async (entry): Promise<ReadonlyArray<ManifestEntry>> => {
+      if (entry.name === READY_SENTINEL) return [];
+
+      const fullPath = join(current, entry.name);
+
+      if (entry.isDirectory()) return listFiles(root, fullPath);
+
+      if (entry.isFile()) {
+        const info = await stat(fullPath);
+
+        return [[relative(root, fullPath), info.size]];
+      }
+
+      return [];
+    }),
+  );
+
+  return nested.flat().toSorted(([a], [b]) => a.localeCompare(b));
+};
+
+const formatManifest = (entries: ReadonlyArray<ManifestEntry>): string =>
+  `${entries.map(([relPath, size]) => `${String(size)}\t${relPath}`).join("\n")}\n`;
+
+const parseManifest = (raw: string): ReadonlyArray<ManifestEntry> | undefined => {
+  const lines = raw.split("\n").filter((line) => line !== "");
+
+  if (lines.length === 0) return undefined;
+
+  const entries: Array<ManifestEntry> = [];
+
+  for (const line of lines) {
+    const tab = line.indexOf("\t");
+
+    if (tab <= 0) return undefined;
+
+    const size = Number(line.slice(0, tab));
+    const relPath = line.slice(tab + 1);
+
+    if (!Number.isInteger(size) || size < 0 || relPath === "") return undefined;
+
+    entries.push([relPath, size]);
   }
+
+  return entries;
+};
+
+const loadValidCacheEntry = async (dir: string): Promise<CachedFixtures | undefined> => {
+  try {
+    const manifest = parseManifest(await readFile(join(dir, READY_SENTINEL), "utf8"));
+
+    if (manifest === undefined) return undefined;
+
+    const checks = await Promise.all(
+      manifest.map(async ([relPath, expectedSize]) => {
+        const info = await stat(join(dir, relPath));
+
+        return info.isFile() && info.size === expectedSize;
+      }),
+    );
+
+    return checks.every(Boolean) ? { dir, manifest } : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const resolveExecutable = async (command: string): Promise<string> => {
+  if (command.includes("/") || command.includes("\\")) {
+    try {
+      return await realpath(command);
+    } catch {
+      return command;
+    }
+  }
+
+  const dirs = (process.env["PATH"] ?? "").split(delimiter).filter((dir) => dir !== "");
+
+  const resolved = await Promise.all(
+    dirs.map(async (dir) => {
+      const candidate = join(dir, command);
+
+      try {
+        await access(candidate, constants.X_OK);
+
+        return await realpath(candidate);
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+
+  return resolved.find((match) => match !== undefined) ?? command;
+};
+
+const ensurePrivateCacheBase = async (): Promise<string | undefined> => {
+  const uid = process.getuid?.();
+  const suffix = uid === undefined ? "" : `-${String(uid)}`;
+  const cacheBase = join(tmpdir(), `lar-web-e2e-fixture-cache${suffix}`);
+
+  try {
+    await mkdir(cacheBase, { recursive: true, mode: 0o700 });
+    const info = await lstat(cacheBase);
+
+    if (!info.isDirectory()) return undefined;
+
+    if (uid !== undefined && (info.uid !== uid || (info.mode & 0o077) !== 0)) return undefined;
+
+    return cacheBase;
+  } catch {
+    return undefined;
+  }
+};
+
+const quarantineDir = async (cacheBase: string, target: string): Promise<void> => {
+  const stale = join(cacheBase, `.stale-${String(process.pid)}-${randomUUID()}`);
+
+  try {
+    await rename(target, stale);
+    await rm(stale, { recursive: true, force: true });
+  } catch {
+    await rm(target, { recursive: true, force: true }).catch(() => undefined);
+  }
+};
+
+const copyCachedFixtures = async (
+  cached: CachedFixtures,
+  moviesRoot: string,
+  showsRoot: string,
+): Promise<void> => {
+  const targets = cached.manifest.map(([relPath, expectedSize]) => {
+    const source = join(cached.dir, relPath);
+
+    if (relPath.startsWith("movies/")) {
+      return { source, target: join(moviesRoot, relPath.slice("movies/".length)), expectedSize };
+    }
+
+    if (relPath.startsWith("shows/")) {
+      return { source, target: join(showsRoot, relPath.slice("shows/".length)), expectedSize };
+    }
+
+    throw new Error(`unexpected cached fixture path: ${relPath}`);
+  });
+
+  const dirs = new Set([moviesRoot, showsRoot, ...targets.map(({ target }) => dirname(target))]);
+
+  await Promise.all([...dirs].map((dir) => mkdir(dir, { recursive: true })));
+
+  await Promise.all(
+    targets.map(async ({ source, target, expectedSize }) => {
+      const info = await stat(source);
+
+      if (!info.isFile() || info.size !== expectedSize) {
+        throw new Error(`cached fixture ${source} size mismatch`);
+      }
+
+      await copyFile(source, target);
+    }),
+  );
 };
 
 const copyMedia = async (source: string, output: string): Promise<void> => {
@@ -381,84 +556,113 @@ const buildFixtureLibrary = async (
 
   // Every movie or episode sharing an encoding preset gets identical bytes; encode each preset
   // once in parallel with artwork rendering, then copy into each target path.
-  const templatesDir = join(moviesRoot, ".templates");
+  const templatesDir = await mkdtemp(join(tmpdir(), "lar-e2e-templates-"));
   const uhdTemplate = join(templatesDir, "uhd-hdr.mkv");
   const hdTemplate = join(templatesDir, "hd.mkv");
 
-  await Promise.all([
-    encode("uhd-hdr", uhdTemplate),
-    encode("hd", hdTemplate),
-    pooled(
-      art.map((job) => () => drawArt(browser, job)),
-      4,
-    ),
-  ]);
+  try {
+    await Promise.all([
+      encode("uhd-hdr", uhdTemplate),
+      encode("hd", hdTemplate),
+      pooled(
+        art.map((job) => () => drawArt(browser, job)),
+        4,
+      ),
+    ]);
 
-  await Promise.all([
-    ...mediaTargets.map(([encoding, output]) =>
-      copyMedia(encoding === "uhd-hdr" ? uhdTemplate : hdTemplate, output),
-    ),
-    ...texts.map(async ([path, text]) => {
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, text);
-    }),
-  ]);
-
-  await rm(templatesDir, { recursive: true, force: true });
+    await Promise.all([
+      ...mediaTargets.map(([encoding, output]) =>
+        copyMedia(encoding === "uhd-hdr" ? uhdTemplate : hdTemplate, output),
+      ),
+      ...texts.map(async ([path, text]) => {
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, text);
+      }),
+    ]);
+  } finally {
+    await rm(templatesDir, { recursive: true, force: true });
+  }
 };
 
-let cachedFixturePromise: Promise<string> | undefined;
+let cachedFixturePromise: Promise<CachedFixtures | undefined> | undefined;
 
-const computeCacheKey = async (): Promise<string> => {
-  const [source, version] = await Promise.all([
+const computeCacheKey = async (browser: Browser): Promise<string> => {
+  const [source, resolvedFfmpeg, version] = await Promise.all([
     readFile(fileURLToPath(import.meta.url)),
+    resolveExecutable(ffmpegPath),
     run(ffmpegPath, ["-version"]),
   ]);
-
-  const firstLine = version.stdout.split("\n")[0] ?? "";
 
   return createHash("sha256")
     .update(source)
     .update("\0")
-    .update(ffmpegPath)
+    .update(resolvedFfmpeg)
     .update("\0")
-    .update(firstLine)
+    .update(version.stdout)
+    .update("\0")
+    .update(browser.version())
+    .update("\0")
+    .update(process.env["E2E_CHROMIUM"] ?? "")
+    .update("\0")
+    .update(`${process.platform}-${process.arch}`)
     .digest("hex")
     .slice(0, 16);
 };
 
-const ensureCachedFixtures = async (browser: Browser): Promise<string> => {
-  const key = await computeCacheKey();
-  const cacheBase = join(tmpdir(), "lar-web-e2e-fixture-cache");
+const ensureCachedFixtures = async (browser: Browser): Promise<CachedFixtures | undefined> => {
+  const cacheBase = await ensurePrivateCacheBase();
+
+  if (cacheBase === undefined) return undefined;
+
+  const key = await computeCacheKey(browser);
   const readyDir = join(cacheBase, key);
-  const sentinel = join(readyDir, READY_SENTINEL);
+  const existing = await loadValidCacheEntry(readyDir);
 
-  if (await pathExists(sentinel)) return readyDir;
-
-  await mkdir(cacheBase, { recursive: true });
+  if (existing !== undefined) return existing;
 
   const staging = join(cacheBase, `.building-${String(process.pid)}-${randomUUID()}`);
 
   try {
     await buildFixtureLibrary(browser, join(staging, "movies"), join(staging, "shows"));
-    await writeFile(join(staging, READY_SENTINEL), "ok\n");
+    const manifest = await listFiles(staging);
+    await writeFile(join(staging, READY_SENTINEL), formatManifest(manifest));
 
     try {
       await rename(staging, readyDir);
-    } catch {
-      await rm(staging, { recursive: true, force: true });
 
-      if (!(await pathExists(sentinel))) {
-        throw new Error(`web e2e fixture cache race left ${readyDir} incomplete`);
+      return { dir: readyDir, manifest };
+    } catch {
+      const winner = await loadValidCacheEntry(readyDir);
+
+      if (winner !== undefined) {
+        await rm(staging, { recursive: true, force: true });
+
+        return winner;
+      }
+
+      await quarantineDir(cacheBase, readyDir);
+
+      try {
+        await rename(staging, readyDir);
+
+        return { dir: readyDir, manifest };
+      } catch {
+        await rm(staging, { recursive: true, force: true });
+
+        return await loadValidCacheEntry(readyDir);
       }
     }
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
     throw error;
   }
-
-  return readyDir;
 };
+
+const getCachedFixtures = (browser: Browser): Promise<CachedFixtures | undefined> =>
+  (cachedFixturePromise ??= ensureCachedFixtures(browser).catch((error) => {
+    cachedFixturePromise = undefined;
+    throw error;
+  }));
 
 /** Generates the movies under `moviesRoot` and the show under `showsRoot`. */
 export const generateFixtureLibrary = async (
@@ -472,18 +676,28 @@ export const generateFixtureLibrary = async (
     return;
   }
 
-  const cachedDir = await (cachedFixturePromise ??= ensureCachedFixtures(browser).catch((error) => {
+  const cached = await getCachedFixtures(browser);
+
+  if (cached === undefined) {
+    await buildFixtureLibrary(browser, moviesRoot, showsRoot);
+
+    return;
+  }
+
+  try {
+    await copyCachedFixtures(cached, moviesRoot, showsRoot);
+  } catch {
     cachedFixturePromise = undefined;
-    throw error;
-  }));
+    const rebuilt = await getCachedFixtures(browser);
 
-  await mkdir(moviesRoot, { recursive: true });
-  await mkdir(showsRoot, { recursive: true });
+    if (rebuilt === undefined) {
+      await buildFixtureLibrary(browser, moviesRoot, showsRoot);
 
-  await Promise.all([
-    cp(join(cachedDir, "movies"), moviesRoot, { recursive: true }),
-    cp(join(cachedDir, "shows"), showsRoot, { recursive: true }),
-  ]);
+      return;
+    }
+
+    await copyCachedFixtures(rebuilt, moviesRoot, showsRoot);
+  }
 };
 
 /** Writes a one-second 1080p H.264 clip to `output`, for suites that build their own folders. */
