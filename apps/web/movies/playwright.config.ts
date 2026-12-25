@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
 import { defineConfig, devices } from "@playwright/test";
@@ -166,7 +167,48 @@ const turns = chosen.filter((suite) => suite.chained);
 
 const ci = Boolean(process.env["CI"]);
 
-export default defineConfig({
+const parseWorkers = (raw: string | undefined): number | string | undefined => {
+  if (raw === undefined) return undefined;
+
+  const trimmed = raw.trim();
+
+  if (trimmed === "") return undefined;
+
+  if (/^(?:[1-9]\d?|100)%$/u.test(trimmed)) return trimmed;
+
+  if (/^[1-9]\d*$/u.test(trimmed)) return Number(trimmed);
+
+  return undefined;
+};
+
+/**
+ * Local runs cap Playwright's Chromium worker pool so parallel agents on a high-core host do not
+ * spawn 16+ browsers per run; CI runners keep Playwright's default unless `PLAYWRIGHT_WORKERS` is
+ * set.
+ */
+const workers =
+  parseWorkers(process.env["PLAYWRIGHT_WORKERS"]) ??
+  (ci ? undefined : Math.max(1, Math.min(4, Math.floor(availableParallelism() / 4))));
+
+const needsMusicServer = chosen.some(
+  (suite) => suite.group === "core" || suite.group === "playback",
+);
+
+const baseMoviesEnv = {
+  // Vite listens on one localhost address. Under load Node can abandon it mid-connect
+  // and try the other address, dropping an account module before the sign-in form renders.
+  NODE_OPTIONS: `${process.env["NODE_OPTIONS"] ?? ""} --no-network-family-autoselection`,
+  VITE_PLATFORM_URL: platformUrl,
+  VITE_MEDIA_BASE_URL: mediaUrl,
+  VITE_SIGN_IN_URL: signInUrl,
+  ACCOUNT_DEV_URL: accountUrl.origin,
+};
+
+const moviesEnv = needsMusicServer
+  ? { ...baseMoviesEnv, MUSIC_DEV_URL: `http://localhost:${port + 5}` }
+  : baseMoviesEnv;
+
+const baseConfig = defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: ci,
@@ -188,17 +230,21 @@ export default defineConfig({
     };
   }),
   webServer: [
-    {
-      command: `pnpm exec vite --port ${port + 5} --strictPort`,
-      cwd: fileURLToPath(new URL("../music", import.meta.url)),
-      url: `http://localhost:${port + 5}/music/`,
-      reuseExistingServer: true,
-      env: {
-        VITE_PLATFORM_URL: platformUrl,
-        VITE_MEDIA_BASE_URL: mediaUrl,
-        VITE_SIGN_IN_URL: signInUrl,
-      },
-    },
+    ...(needsMusicServer
+      ? [
+          {
+            command: `pnpm exec vite --port ${port + 5} --strictPort`,
+            cwd: fileURLToPath(new URL("../music", import.meta.url)),
+            url: `http://localhost:${port + 5}/music/`,
+            reuseExistingServer: true,
+            env: {
+              VITE_PLATFORM_URL: platformUrl,
+              VITE_MEDIA_BASE_URL: mediaUrl,
+              VITE_SIGN_IN_URL: signInUrl,
+            },
+          },
+        ]
+      : []),
     {
       command: `pnpm exec vite --port ${accountUrl.port} --strictPort`,
       cwd: fileURLToPath(new URL("../account", import.meta.url)),
@@ -214,16 +260,9 @@ export default defineConfig({
       command: `pnpm exec vite --port ${port} --strictPort`,
       url: `http://localhost:${port}/movies/`,
       reuseExistingServer: true,
-      env: {
-        // Vite listens on one localhost address. Under load Node can abandon it mid-connect
-        // and try the other address, dropping an account module before the sign-in form renders.
-        NODE_OPTIONS: `${process.env["NODE_OPTIONS"] ?? ""} --no-network-family-autoselection`,
-        VITE_PLATFORM_URL: platformUrl,
-        VITE_MEDIA_BASE_URL: mediaUrl,
-        VITE_SIGN_IN_URL: signInUrl,
-        ACCOUNT_DEV_URL: accountUrl.origin,
-        MUSIC_DEV_URL: `http://localhost:${port + 5}`,
-      },
+      env: moviesEnv,
     },
   ],
 });
+
+export default workers === undefined ? baseConfig : defineConfig(baseConfig, { workers });
