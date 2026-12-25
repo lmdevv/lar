@@ -215,6 +215,85 @@ describe("with-compute-slot.sh", { timeout: 20_000 }, () => {
     expect(next.stdout.trim()).toBe("free");
   });
 
+  it("forwards SIGTERM to the child and holds the slot until the child exits", async () => {
+    const slotDir = makeTempDir();
+    const readyPath = join(slotDir, "ready");
+    const gotTermPath = join(slotDir, "got-term");
+    const cleanedPath = join(slotDir, "cleaned-up");
+
+    const wrapper = spawn(script, [
+      "--slot-dir",
+      slotDir,
+      "--slots",
+      "1",
+      "--min-free-mb",
+      "0",
+      "--",
+      "sh",
+      "-c",
+      `trap 'touch "$2"; sleep 0.3; touch "$3"; exit 143' TERM; touch "$1"; while true; do sleep 0.05; done`,
+      "_",
+      readyPath,
+      gotTermPath,
+      cleanedPath,
+    ]);
+
+    try {
+      await waitForFile(readyPath);
+
+      wrapper.kill("SIGTERM");
+      await waitForFile(gotTermPath);
+
+      // While the child is still shutting down after SIGTERM, the slot remains held.
+      const duringShutdown = spawnSync(
+        script,
+        [
+          "--slot-dir",
+          slotDir,
+          "--slots",
+          "1",
+          "--min-free-mb",
+          "0",
+          "--no-wait",
+          "--",
+          "echo",
+          "too-early",
+        ],
+        { encoding: "utf8" },
+      );
+
+      expect(duringShutdown.status).toBe(75);
+      expect(duringShutdown.stdout).toBe("");
+
+      const exited = await waitForExit(wrapper);
+      expect(exited.code).toBe(143);
+      expect(existsSync(cleanedPath)).toBe(true);
+
+      // Once the child has exited, the slot is free again.
+      const afterExit = spawnSync(
+        script,
+        [
+          "--slot-dir",
+          slotDir,
+          "--slots",
+          "1",
+          "--min-free-mb",
+          "0",
+          "--no-wait",
+          "--",
+          "echo",
+          "free",
+        ],
+        { encoding: "utf8" },
+      );
+
+      expect(afterExit.status).toBe(0);
+      expect(afterExit.stdout.trim()).toBe("free");
+    } finally {
+      wrapper.kill("SIGKILL");
+    }
+  });
+
   it("rejects invalid arguments with exit 2", () => {
     const missingCmd = spawnSync(script, ["--slots", "2"], { encoding: "utf8" });
     expect(missingCmd.status).toBe(2);

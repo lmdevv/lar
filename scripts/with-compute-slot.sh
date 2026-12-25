@@ -173,8 +173,47 @@ while true; do
 done
 
 # Run the command with FD 9 closed in the child so background descendants cannot pin the slot
-# after the command exits, while this wrapper holds FD 9 until the command returns.
+# after the command exits, while this wrapper holds FD 9 until the managed command exits. Forward
+# termination signals to the child and wait for it to stop before releasing the lock.
+child_pid=""
+pending_sig=""
+trap_fired=0
+
+forward_signal() {
+  local sig="$1"
+  trap_fired=1
+  if [[ -n "$child_pid" ]]; then
+    kill "-$sig" "$child_pid" 2>/dev/null || true
+  else
+    pending_sig="$sig"
+  fi
+}
+
+trap 'forward_signal TERM' TERM
+trap 'forward_signal INT' INT
+trap 'forward_signal HUP' HUP
+
+"$@" 9>&- &
+child_pid=$!
+
+if [[ -n "$pending_sig" ]]; then
+  kill "-$pending_sig" "$child_pid" 2>/dev/null || true
+  pending_sig=""
+fi
+
 status=0
-"$@" 9>&- || status=$?
+while true; do
+  trap_fired=0
+  set +e
+  wait "$child_pid"
+  wait_status=$?
+  set -e
+  if ((trap_fired == 1)); then
+    continue
+  fi
+  status="$wait_status"
+  break
+done
+
 : >"$acquired_file" 2>/dev/null || true
 exit "$status"
