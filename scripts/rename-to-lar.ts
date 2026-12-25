@@ -498,9 +498,22 @@ const compileRule = (rule: Rule): CompiledRule => ({
   testPattern: new RegExp(rule.pattern.source, rule.pattern.flags.replace("g", "")),
 });
 
+const isCombinable = (rule: Rule): boolean =>
+  /^[gmu]*$/u.test(rule.pattern.flags) &&
+  !/\\[1-9]/u.test(rule.pattern.source) &&
+  !/\(\?<?![^)]*(?:\\s|\\n)/u.test(rule.pattern.source);
+
 const globalRules: ReadonlyArray<CompiledRule> = rules
   .filter((rule) => rule.file === undefined && rule.except === undefined)
   .map(compileRule);
+
+const combinableGlobalRules: ReadonlyArray<CompiledRule> = globalRules.filter(({ rule }) =>
+  isCombinable(rule),
+);
+
+const extraGlobalRules: ReadonlyArray<CompiledRule> = globalRules.filter(
+  ({ rule }) => !isCombinable(rule),
+);
 
 const exceptRules: ReadonlyArray<CompiledRule> = rules
   .filter((rule) => rule.file === undefined && rule.except !== undefined)
@@ -523,9 +536,12 @@ const fileRules: ReadonlyMap<string, ReadonlyArray<CompiledRule>> = (() => {
 })();
 
 const globalPattern: RegExp | undefined =
-  globalRules.length === 0
+  combinableGlobalRules.length === 0
     ? undefined
-    : new RegExp(globalRules.map(({ rule }) => `(?:${rule.pattern.source})`).join("|"), "mu");
+    : new RegExp(
+        combinableGlobalRules.map(({ rule }) => `(?:${rule.pattern.source})`).join("|"),
+        "mu",
+      );
 
 /** The rules that apply to the file at `path`. */
 const rulesFor = (path: string): ReadonlyArray<Rule> =>
@@ -550,6 +566,10 @@ const rewrite = (path: string, text: string): string => applyRules(rulesFor(path
 /** Whether any rule that applies to `path` matches `text`. */
 const matchesAnyFor = (path: string, text: string): boolean => {
   if (globalPattern?.test(text) === true) return true;
+
+  for (const { testPattern } of extraGlobalRules) {
+    if (testPattern.test(text)) return true;
+  }
 
   for (const { rule, testPattern } of exceptRules) {
     if (rule.except?.test(path) !== true && testPattern.test(text)) return true;
@@ -606,6 +626,7 @@ const textOf = (path: string): string | undefined => {
 const stale = (path: string, to: string, text: string): ReadonlyArray<string> => {
   const matched = matchesAnyFor(to, text);
 
+  // Files with kept sections still run `keptLines` so a missing heading fails the check.
   if (!keptSectionFiles.has(to) && !matched) return [];
 
   const lines = text.split("\n");
