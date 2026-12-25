@@ -60,7 +60,8 @@ Route loaders build on the SDK's kept queries:
 ## Commits and PRs
 
 - Format: `type(scope): summary`, imperative and lowercase. Types: `feat`, `fix`, `chore`, `docs`,
-  `test`, `refactor`, `migrate`, `update`, `perf`, `build`, `ci`. Optional bullet body for why.
+  `test`, `refactor`, `migrate`, `update`, `perf`, `build`, `ci`. Bullet body for what and why.
+- One commit per PR, since its body lands on `main`. Amend it for later changes.
 - Add a `Refs:` trailer for known PRs and issues, then `Co-authored-by` trailers for the model
   and tool that contributed (`noreply@anthropic.com` / `noreply@openai.com`). Keep them through
   rebases and squashes.
