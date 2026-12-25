@@ -97,7 +97,11 @@ async function main() {
   const libraries = new Map(librariesPage.page.map((library) => [library.name, library.libraryId]));
 
   const [, ...albumTracksPages] = await Promise.all([
-    Promise.all(MUSIC_GRANTS.map((grant) => json("lucia", ["auth", "grants", "set"], grantArgs(grant, libraries, users)))),
+    (async () => {
+      for (const grant of MUSIC_GRANTS) {
+        await json("lucia", ["auth", "grants", "set"], grantArgs(grant, libraries, users));
+      }
+    })(),
     ...albumsPage.page.map((album) => media("lucia", "music", "albums", "tracks", "--album-id", album.id, "--limit", "100")),
   ]);
   const tracks = new Map();
@@ -107,34 +111,37 @@ async function main() {
   const ids = (titles) =>
     titles.map((title) => tracks.get(title) ?? fail(`the library has no song "${title}"; is this the demo library?`));
 
-  const createdPlaylists = await Promise.all(
-    PLAYLISTS.map(async (playlist) => {
-      const created = await json(playlist.owner, ["music", "playlists", "create"], {
-        name: playlist.name,
-        description: playlist.description,
-        trackIds: ids(playlist.songs),
-      });
-      if (created.rest.length > 0) fail(`${playlist.name} left ${created.rest.length} songs to add`);
-      return { playlist, created };
-    }),
-  );
-
+  // Keep playlists in exact declaration order and each user's likes in exact order so before/after
+  // UI screenshots stay deterministic while playlists and per-user likes run concurrently.
   await Promise.all([
-    ...createdPlaylists.flatMap(({ playlist, created }) => [
-      ...playlist.share.map((share) =>
-        json(playlist.owner, ["music", "playlists", "share"], {
-          playlistId: created.playlistId,
-          userId: users.get(share.with) ?? fail(`no user ${share.with}`),
-          role: share.role,
-        }),
-      ),
-      ...(playlist.visibility === "shared"
-        ? [json(playlist.owner, ["music", "playlists", "visibility"], { playlistId: created.playlistId, visibility: "shared" })]
-        : []),
-    ]),
-    ...Object.entries(LIKES).flatMap(([handle, titles]) =>
-      ids(titles).map((trackId) => json(handle, ["music", "likes", "set"], { trackId, liked: true })),
-    ),
+    (async () => {
+      for (const playlist of PLAYLISTS) {
+        const created = await json(playlist.owner, ["music", "playlists", "create"], {
+          name: playlist.name,
+          description: playlist.description,
+          trackIds: ids(playlist.songs),
+        });
+        if (created.rest.length > 0) fail(`${playlist.name} left ${created.rest.length} songs to add`);
+        for (const share of playlist.share) {
+          await json(playlist.owner, ["music", "playlists", "share"], {
+            playlistId: created.playlistId,
+            userId: users.get(share.with) ?? fail(`no user ${share.with}`),
+            role: share.role,
+          });
+        }
+        if (playlist.visibility === "shared") {
+          await json(playlist.owner, ["music", "playlists", "visibility"], {
+            playlistId: created.playlistId,
+            visibility: "shared",
+          });
+        }
+      }
+    })(),
+    ...Object.entries(LIKES).map(async ([handle, titles]) => {
+      for (const trackId of ids(titles)) {
+        await json(handle, ["music", "likes", "set"], { trackId, liked: true });
+      }
+    }),
   ]);
 
   const [listenerResults, sundayPage] = await Promise.all([

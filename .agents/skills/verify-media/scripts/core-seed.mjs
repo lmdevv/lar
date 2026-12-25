@@ -205,15 +205,14 @@ async function main() {
     let said = "";
     for (;;) {
       try {
-        const [listedPage, logs] = await Promise.all([
-          media("lucia", "auth", "libraries", "list"),
-          // The service logs to both streams, and Docker keeps them apart.
-          runAsync("docker", ["logs", flags.container], { maxBuffer: 1 << 28, timeout: 15_000 }),
-        ]);
-        if (logs.status !== 0) throw new Error(`docker logs exited ${logs.status}`);
+        const listedPage = await media("lucia", "auth", "libraries", "list");
         const libraries = await Promise.all(
           listedPage.page.map((library) => media("lucia", "auth", "libraries", "get", "--library-id", library.libraryId)),
         );
+        // Read Docker logs after library details so follow-up jobs claimed during those reads are visible.
+        // The service logs to both streams, and Docker keeps them apart.
+        const logs = await runAsync("docker", ["logs", flags.container], { maxBuffer: 1 << 28, timeout: 15_000 });
+        if (logs.status !== 0) throw new Error(`docker logs exited ${logs.status}`);
         now = scanState(libraries, openJobs(`${logs.stdout}\n${logs.stderr}`), Number(flags.want));
       } catch (error) {
         now = `busy (${error.message.split("\n")[0]})`;
@@ -223,7 +222,7 @@ async function main() {
       if (quiet >= 3) return;
       if (now !== said) process.stderr.write(`first scans: ${now}\n`);
       said = now;
-      await sleep(1000);
+      await sleep(2000);
     }
   }
 
@@ -248,21 +247,31 @@ async function main() {
         json("lucia", ["movies", "metadata", "edit"], { titleId: id(name), set: { certification, ageRating } }),
       ),
     );
+    // Attach a no-op rejection handler while the browser loop runs so a background failure never
+    // triggers an unhandledRejection crash before `Promise.all` reports it.
+    ratingsDone.catch(() => {});
 
     // Overlap each person's CLI login with the next person's browser sign-up.
     const logins = [];
-    for (const person of PEOPLE) {
-      if (person.joins === "invite") {
-        const code = await browser("invite", "--invite-role", person.role);
-        // One flag word: a code can start with a dash, which parseArgs refuses as a separate value.
-        await browser("join", "--page", person.handle, `--code=${code}`, "--username", person.handle);
-        await browser("close-page", "--page", person.handle);
-      } else {
-        await browser("create-account", "--username", person.handle, "--invite-role", person.role);
+    try {
+      for (const person of PEOPLE) {
+        if (person.joins === "invite") {
+          const code = await browser("invite", "--invite-role", person.role);
+          // One flag word: a code can start with a dash, which parseArgs refuses as a separate value.
+          await browser("join", "--page", person.handle, `--code=${code}`, "--username", person.handle);
+          await browser("close-page", "--page", person.handle);
+        } else {
+          await browser("create-account", "--username", person.handle, "--invite-role", person.role);
+        }
+        const pendingLogin = login(person.handle);
+        pendingLogin.catch(() => {});
+        logins.push(pendingLogin);
       }
-      logins.push(login(person.handle));
+      await Promise.all([ratingsDone, ...logins]);
+    } catch (error) {
+      await Promise.allSettled([ratingsDone, ...logins]);
+      throw error;
     }
-    await Promise.all([ratingsDone, ...logins]);
 
     const [usersPage, librariesPage] = await Promise.all([
       media("lucia", "admin", "users", "list", "--limit", "100"),
@@ -272,37 +281,52 @@ async function main() {
     const libraries = new Map(librariesPage.page.map((library) => [library.name, library.libraryId]));
     const kid = users.get("kids") ?? fail("no kid user");
 
+    // Serialize grants per library and kid settings sequentially to avoid Convex write conflicts.
+    const grantsByLibrary = new Map();
+    for (const grant of GRANTS) {
+      const group = grantsByLibrary.get(grant.library) ?? [];
+      group.push(grant);
+      grantsByLibrary.set(grant.library, group);
+    }
     await Promise.all([
-      ...GRANTS.map((grant) => json("lucia", ["auth", "grants", "set"], grantArgs(grant, libraries, users))),
-      json("lucia", ["admin", "restrictions", "set"], { userId: kid, restrictions: KID_LIMITS }),
-      json("lucia", ["auth", "tiles", "set-listed"], { userId: kid, listed: true }),
+      ...[...grantsByLibrary.values()].map(async (group) => {
+        for (const grant of group) {
+          await json("lucia", ["auth", "grants", "set"], grantArgs(grant, libraries, users));
+        }
+      }),
+      (async () => {
+        await json("lucia", ["admin", "restrictions", "set"], { userId: kid, restrictions: KID_LIMITS });
+        await json("lucia", ["auth", "tiles", "set-listed"], { userId: kid, listed: true });
+      })(),
     ]);
 
+    // Preserve per-user insertion order for My List and Continue Watching so before/after
+    // screenshots match deterministically.
     const [play, episodesPage] = await Promise.all([
       media("aiko", "movies", "play", "start", "--title-id", id("Elephants Dream")),
       media("aiko", "movies", "titles", "episodes", "--title-id", id("Pioneer One"), "--season-number", "1"),
-      ...["Sintel", "Tears of Steel", "Caminandes"].map((name) =>
-        media("aiko", "movies", "my-list", "add", "--title-id", id(name)),
-      ),
+      (async () => {
+        for (const name of ["Sintel", "Tears of Steel", "Caminandes"]) {
+          await media("aiko", "movies", "my-list", "add", "--title-id", id(name));
+        }
+      })(),
       media("mateo", "movies", "my-list", "add", "--title-id", id("Cosmos Laundromat: First Cycle")),
     ]);
 
     const duration = play.file.probe.durationMs;
     const half = Math.round(duration / 2);
     const watchedEpisodes = [...episodesPage.page].sort((a, b) => a.episodeNumber - b.episodeNumber).slice(0, 2);
-    await Promise.all([
-      json("aiko", ["movies", "play", "report"], {
-        fileId: play.file.id,
-        positionMs: half,
-        durationMs: duration,
-        event: "pause",
-        playbackId: play.playbackId,
-        startedAt: play.startedAt,
-      }),
-      ...watchedEpisodes.map((episode) =>
-        media("aiko", "movies", "history", "mark-watched", "--title-id", id("Pioneer One"), "--episode-id", episode.id),
-      ),
-    ]);
+    await json("aiko", ["movies", "play", "report"], {
+      fileId: play.file.id,
+      positionMs: half,
+      durationMs: duration,
+      event: "pause",
+      playbackId: play.playbackId,
+      startedAt: play.startedAt,
+    });
+    for (const episode of watchedEpisodes) {
+      await media("aiko", "movies", "history", "mark-watched", "--title-id", id("Pioneer One"), "--episode-id", episode.id);
+    }
 
     const seen = async (handle) => (await titlesFor(handle)).map((title) => title.name);
     const [luciaSeen, mateoSeen, aikoSeen, samSeen, kidsSeen, samSintel, samPlay, next] = await Promise.all([
