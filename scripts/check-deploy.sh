@@ -111,6 +111,12 @@ done
 
 scripts/check-version.sh >/dev/null || fail "the workspace packages disagree on the release version"
 
+while IFS= read -r manifest; do
+  dir="${manifest%/package.json}"
+  grep -qxF "COPY ${manifest} ${dir}/" deploy/image/Dockerfile ||
+    fail "deploy/image/Dockerfile does not copy workspace manifest '${manifest}' before pnpm install"
+done < <(git ls-files 'apps/*/package.json' 'packages/*/package.json' | sort -u)
+
 demo_library="$(<deploy/demo-library/image)"
 [[ "$(sed -n 's/^ *source: \(ghcr\.io\/lmdevv\/media-demo-library:.*\)$/\1/p' deploy/compose/compose.demo.yaml)" == "$demo_library" ]] ||
   fail "compose.demo.yaml does not mount deploy/demo-library/image ('$demo_library')"

@@ -34,23 +34,52 @@ FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1
 RUN corepack enable
 WORKDIR /src
-COPY . .
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
+COPY apps/cli/package.json apps/cli/
+COPY apps/docs/package.json apps/docs/
+COPY apps/media/package.json apps/media/
+COPY apps/mobile/movies/package.json apps/mobile/movies/
+COPY apps/mobile/music/package.json apps/mobile/music/
+COPY apps/web/account/package.json apps/web/account/
+COPY apps/web/movies/package.json apps/web/movies/
+COPY apps/web/music/package.json apps/web/music/
+COPY packages/commands/package.json packages/commands/
+COPY packages/config/package.json packages/config/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/mobile-core/package.json packages/mobile-core/
+COPY packages/platform/package.json packages/platform/
+COPY packages/player/package.json packages/player/
+COPY packages/sdk/package.json packages/sdk/
+COPY packages/tools/package.json packages/tools/
+COPY packages/ui/package.json packages/ui/
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm install --config.store-dir=/pnpm/store --frozen-lockfile --ignore-scripts \
+      --os=linux --cpu=x64 --cpu=arm64 --libc=glibc
 # The release version, labelled on the image below. A build given one refuses it unless the core's
-# package carries it, before the slow steps; scripts/check-version.sh, in CI and the pre-commit
+# package carries it, before the app builds; scripts/check-version.sh, in CI and the pre-commit
 # hook, keeps every other package at that version.
 ARG LAR_VERSION=
 RUN [ -z "$LAR_VERSION" ] || [ "$LAR_VERSION" = "$(node -p 'require("./packages/platform/package.json").version')" ] \
  || { echo "LAR_VERSION=$LAR_VERSION is not the packages' version" >&2; exit 1; }
-RUN pnpm install --frozen-lockfile --ignore-scripts --os=linux --cpu=x64 --cpu=arm64 --libc=glibc
-RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-movies build --base=/movies/ \
- && pnpm --config.verify-deps-before-run=false --filter @lar-media/web-music build \
- && pnpm --config.verify-deps-before-run=false --filter @lar-media/web-account build \
- && pnpm --config.verify-deps-before-run=false --filter @lar-media/server build \
- && pnpm --config.verify-deps-before-run=false --filter @lmdevv/lar build
+COPY . .
+RUN set -eu; \
+    pids=""; \
+    pnpm --config.verify-deps-before-run=false --filter @lar-media/web-movies build --base=/movies/ & pids="$pids $!"; \
+    pnpm --config.verify-deps-before-run=false --filter @lar-media/web-music build & pids="$pids $!"; \
+    pnpm --config.verify-deps-before-run=false --filter @lar-media/web-account build & pids="$pids $!"; \
+    pnpm --config.verify-deps-before-run=false --filter @lar-media/server build & pids="$pids $!"; \
+    pnpm --config.verify-deps-before-run=false --filter @lmdevv/lar build & pids="$pids $!"; \
+    status=0; \
+    for pid in $pids; do \
+      wait "$pid" || status=$?; \
+    done; \
+    exit "$status"
 # The core's tsconfig extends the shared config, which `convex deploy` reads. Its configure script
 # imports TypeScript from a workspace package, which Node does not strip inside node_modules, so it
 # ships bundled.
-RUN pnpm --config.allow-unused-patches=true --filter @lar-media/platform deploy --prod --legacy /out/platform \
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm --config.store-dir=/pnpm/store --config.allow-unused-patches=true --filter @lar-media/platform deploy --prod --legacy /out/platform \
  && rm -rf /out/platform/test \
  && mkdir -p /out/platform/node_modules/@lar-media \
  && cp -r packages/config /out/platform/node_modules/@lar-media/config \
