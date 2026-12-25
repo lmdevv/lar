@@ -76,7 +76,8 @@ function AccessList({ me, library }: { readonly me: Me; readonly library: Librar
   const added = new Set<string>(named.map((person) => person.userId));
 
   const candidates = (people ?? []).filter(
-    (person) => person.userId !== me.userId && !added.has(person.userId),
+    (person) =>
+      person.userId !== me.userId && person.status === "active" && !added.has(person.userId),
   );
 
   const toggleAdding = () => setAdding((open) => !open);

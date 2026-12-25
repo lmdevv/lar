@@ -58,7 +58,7 @@ function PersonControls({ me, person }: { readonly me: Me; readonly person: Hous
   const name = personName(person);
   const role = picked ?? assignedRole(person.role);
   const note = manageNote(me.userId, person);
-  const manageable = canChangeRole(person, me.userId);
+  const manageable = canChangeRole(person, me.userId, me.role);
   const params = { id: person.userId };
 
   const pickRole = (next: AssignableRole) => {
@@ -89,7 +89,11 @@ function PersonControls({ me, person }: { readonly me: Me; readonly person: Hous
       <Row
         leading={{ kind: "icon", icon: Users, tone: "muted" }}
         title={name}
-        subtitle={`${person.username} · ${ROLE_LABELS[person.role]}`}
+        subtitle={[
+          person.username,
+          ROLE_LABELS[person.role],
+          ...(person.status === "suspended" ? ["Suspended"] : []),
+        ].join(" · ")}
       />
       {note === null ? null : (
         <View className="pt-4">
@@ -127,7 +131,7 @@ function PersonControls({ me, person }: { readonly me: Me; readonly person: Hous
           }
         />
       ) : null}
-      {me.role === "owner" && person.role === "admin" ? (
+      {me.role === "owner" && person.role === "admin" && person.status === "active" ? (
         <Row
           leading={{ kind: "icon", icon: Monitor, tone: "muted" }}
           title="Transfer server ownership"

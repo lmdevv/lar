@@ -144,6 +144,29 @@ export const signIn = async (
 export const signInAs = (stack: CoreStack, person: Person): Promise<SignedIn> =>
   signIn(stack, "password", { username: person.username, password: person.password });
 
+/**
+ * Resets the stack's owner password through the host mutation and signs in as them. Safe across
+ * files in `test:stack` because stack tests run without file parallelism.
+ */
+export const claimOwner = async (
+  core: CoreStack,
+): Promise<{ readonly person: Person; readonly signedIn: SignedIn }> => {
+  const password = `password-${unique()}`;
+
+  await ensureOwner(core);
+
+  const { username } = await runFunction(
+    core,
+    internal.core.accounts.host.resetPassword,
+    { password },
+    Schema.Struct({ username: Schema.String }),
+  );
+
+  const person = { username, password };
+
+  return { person, signedIn: await signInAs(core, person) };
+};
+
 const ErrorData = Schema.Struct({ code: Schema.String });
 
 const RefusalData = Schema.Struct({ code: Schema.String, message: Schema.String });

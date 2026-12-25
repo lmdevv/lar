@@ -11,7 +11,7 @@ import { signInLimit, storePassword } from "../lib/passwords";
 import { clearAttempts } from "../lib/rateLimit";
 import { formatSecret, randomSecret, rowForSecret, sha256Hex } from "../lib/secrets";
 import { requireAccount } from "../permissions/authorize";
-import { accountTarget, can, principalOf } from "../permissions/policy";
+import { accountTarget, can, isSuspended, principalOf } from "../permissions/policy";
 import type { PersonDoc } from "../permissions/policy";
 import { endUserCredentials, openSession, signedIn } from "../sessions";
 import { asPerson } from "./users";
@@ -42,6 +42,8 @@ const openLinkFor = async (db: DatabaseReader, code: string, now: number): Promi
 
   return user !== null &&
     maker !== null &&
+    !isSuspended(user) &&
+    !isSuspended(maker) &&
     user.sessionGeneration === link.userSessionGeneration &&
     maker.sessionGeneration === link.makerSessionGeneration &&
     can(principalOf(maker), "resetPassword", accountTarget(user)).allowed

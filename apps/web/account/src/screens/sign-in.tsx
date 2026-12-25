@@ -10,7 +10,9 @@ import { useSubmission } from "./entry/submission";
 import type { Submission } from "./entry/submission";
 import { PhoneSignIn } from "./phone-sign-in";
 
-const LINES = { Unauthenticated: "Wrong username or password." } as const;
+const LINES = {
+  Unauthenticated: "Wrong username or password.",
+} as const;
 
 /** Sign in with a username and password, or with a phone that approves a code. */
 export function SignInScreen() {

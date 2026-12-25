@@ -2,8 +2,15 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx, QueryCtx } from "../../_generated/server";
 import { fail } from "../lib/errors";
 import { constantTimeEqual, rowForSecret } from "../lib/secrets";
-import { asPerson } from "../accounts/users";
-import { can, isKid, lockOf, principalOf, proverOf } from "../permissions/policy";
+import {
+  asPerson,
+  can,
+  isKid,
+  isSuspended,
+  lockOf,
+  principalOf,
+  proverOf,
+} from "../permissions/policy";
 import type { Decision, PersonDoc, Principal, Prover, TileResource } from "../permissions/policy";
 import { endSession, openSession } from "../sessions";
 
@@ -56,14 +63,26 @@ export const sharedDeviceById = async (
   );
 };
 
-/** Everyone the shared devices list, by username. Every shared device lists the same people. */
+/**
+ * Counts every `by_shared_devices` slot, including suspended accounts, so `setListed` never lets
+ * the index exceed `LISTED_MAX` rows and truncate active people or listed kids.
+ */
+export const listedSlotCount = async (db: DatabaseReader): Promise<number> =>
+  (
+    await db
+      .query("users")
+      .withIndex("by_shared_devices", (q) => q.eq("sharedDevices", true))
+      .take(LISTED_MAX)
+  ).length;
+
+/** Everyone the shared devices list, by username. Every shared device lists the same active people. */
 export const listedPeople = async (db: DatabaseReader): Promise<ReadonlyArray<PersonDoc>> => {
   const rows = await db
     .query("users")
     .withIndex("by_shared_devices", (q) => q.eq("sharedDevices", true))
     .take(LISTED_MAX);
 
-  return rows.flatMap((row) => (row.kind === "person" ? [row] : []));
+  return rows.flatMap((row) => (row.kind === "person" && !isSuspended(row) ? [row] : []));
 };
 
 /** The kid who holds `device`: the person in its slot while they are a listed kid, read live. */

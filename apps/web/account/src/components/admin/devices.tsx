@@ -219,7 +219,13 @@ export function DevicesView({
                     value={step.userId}
                     options={[
                       { value: "", label: "Choose a person" },
-                      ...people.map((user) => ({ value: user.userId, label: user.username })),
+                      ...people.map((user) => ({
+                        value: user.userId,
+                        label:
+                          user.status === "suspended"
+                            ? `${user.username} (suspended)`
+                            : user.username,
+                      })),
                     ]}
                     onChange={(userId) => open({ kind: "resetting", userId })}
                     className="min-w-0 flex-1 basis-48"

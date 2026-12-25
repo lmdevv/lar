@@ -51,19 +51,26 @@ const isAssignable = (role: Role): role is AssignableRole =>
   ROLE_CHOICES.some((choice) => choice === role);
 
 /**
- * Whether the admin signed in as `selfId` may change `user`'s role: never their own, and never
- * the owner's, which only a handover moves.
+ * Whether the admin signed in as `selfId` (with `viewerRole`) may change `user`'s role: never
+ * their own, never the owner's, never a suspended account, and only the owner may demote an admin.
  */
-export const canChangeRole = (user: HouseholdUser, selfId: UserId): boolean =>
-  user.userId !== selfId && isAssignable(user.role);
+export const canChangeRole = (
+  user: HouseholdUser,
+  selfId: UserId,
+  viewerRole: Role = "owner",
+): boolean =>
+  user.userId !== selfId &&
+  user.status === "active" &&
+  isAssignable(user.role) &&
+  (user.role !== "admin" || viewerRole === "owner");
 
 /**
  * Whether the admin signed in as `selfId` may make a sign-in invite for `user`: as for a reset link
- * (`resetPassword` in the core's policy, ADR 0003), never for themselves here, where their own is
- * Add a Device, and never for the owner, whom only the owner signs in.
+ * (`resetPassword` in the core's policy, ADR 0003), never for themselves, never for the owner, and
+ * never for a suspended account.
  */
 export const canMakeSignInFor = (user: HouseholdUser, selfId: UserId): boolean =>
-  user.userId !== selfId && user.role !== "owner";
+  user.userId !== selfId && user.role !== "owner" && user.status === "active";
 
 /** How many days a new invite works. */
 export const INVITE_DAYS = 7;

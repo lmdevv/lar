@@ -20,6 +20,30 @@ import type { JoinSetting, Settings } from "../together/model";
 /** A user row that is a person: someone with a role who signs in with a password. */
 export type PersonDoc = Extract<Doc<"users">, { readonly kind: "person" }>;
 
+/** A user row as a person, or null for a service or nobody. */
+export const asPerson = (user: Doc<"users"> | null): PersonDoc | null =>
+  user?.kind === "person" ? user : null;
+
+/** Whether a household person's account is active or suspended. */
+export type AccountStatus = "active" | "suspended";
+
+/** Whether `user` is a suspended person account; owners, guests, and services are never suspended. */
+export const isSuspended = (user: Doc<"users"> | null): boolean =>
+  user !== null &&
+  user.kind === "person" &&
+  (user.role === "admin" || user.role === "member") &&
+  user.suspendedAt !== undefined;
+
+/** A person's account status: `"suspended"` when suspended, else `"active"`. */
+export const accountStatusOf = (person: PersonDoc): AccountStatus =>
+  isSuspended(person) ? "suspended" : "active";
+
+/** When `person` was suspended, or null while active. */
+export const suspendedAtOf = (person: PersonDoc): number | null =>
+  (person.role === "admin" || person.role === "member") && person.suspendedAt !== undefined
+    ? person.suspendedAt
+    : null;
+
 /**
  * Who acts. A person has a role, the scopes their credential holds now, their restrictions, and
  * how they signed in. A service, such as the media server, has no role and no restrictions.
@@ -152,6 +176,7 @@ export type AccountTarget =
       readonly userId: Id<"users">;
       readonly role: Role;
       readonly restricted: boolean;
+      readonly suspended: boolean;
     }
   | { readonly kind: "service"; readonly userId: Id<"users"> };
 
@@ -180,6 +205,8 @@ export type Because =
   | "self"
   | "service-target"
   | "target-role"
+  | "privileged-target"
+  | "suspended-target"
   | "restricted-target"
   | "unrestricted-target"
   | "unlisted"
@@ -236,6 +263,9 @@ export const accountActions = [
   "listOnSharedDevices",
   "resetUnlockCode",
   "allowSharing",
+  "suspend",
+  "reactivate",
+  "deleteAccount",
 ] as const;
 
 /** What can be done to the server as a whole. */
@@ -264,6 +294,8 @@ interface AccountRule {
   readonly scope: CredentialScope;
   /** The roles that may act, when narrower than every role holding the scope. */
   readonly actors?: ReadonlyArray<Role>;
+  /** When `"owner"`, only the owner may act on an `admin` target; admins act on members only. */
+  readonly adminTargets?: "owner";
   /**
    * `refuse`: never on oneself. `allow`: oneself like anyone. `always`: oneself needs no scope.
    * `adult`: oneself needs only `account` and no restrictions, so a kid needs an admin.
@@ -272,6 +304,8 @@ interface AccountRule {
   readonly targets: ReadonlyArray<Role>;
   /** Whether someone else the action reaches may carry restrictions, must not, or must. */
   readonly restricted: "any" | "never" | "only";
+  /** Whether a suspended target is allowed (`"any"`) or refused (`"never"`). */
+  readonly suspended: "any" | "never";
 }
 
 interface ServerRule {
@@ -308,22 +342,102 @@ const PEOPLE: ReadonlyArray<Role> = ["admin", "member"];
 const HOUSEHOLD: ReadonlyArray<Role> = ["owner", "admin", "member"];
 
 const accountRules: AccountRules = {
-  promote: { scope: "admin", self: "refuse", targets: PEOPLE, restricted: "never" },
-  demote: { scope: "admin", self: "refuse", targets: PEOPLE, restricted: "any" },
-  resetPassword: { scope: "admin", self: "refuse", targets: PEOPLE, restricted: "any" },
-  restrict: { scope: "admin", self: "refuse", targets: ["member"], restricted: "any" },
-  viewRestrictions: { scope: "admin", self: "always", targets: HOUSEHOLD, restricted: "any" },
-  joinGroup: { scope: "admin", self: "allow", targets: HOUSEHOLD, restricted: "any" },
+  promote: {
+    scope: "admin",
+    self: "refuse",
+    targets: PEOPLE,
+    restricted: "never",
+    suspended: "never",
+  },
+  demote: {
+    scope: "admin",
+    adminTargets: "owner",
+    self: "refuse",
+    targets: PEOPLE,
+    restricted: "any",
+    suspended: "never",
+  },
+  resetPassword: {
+    scope: "admin",
+    self: "refuse",
+    targets: PEOPLE,
+    restricted: "any",
+    suspended: "never",
+  },
+  restrict: {
+    scope: "admin",
+    self: "refuse",
+    targets: ["member"],
+    restricted: "any",
+    suspended: "any",
+  },
+  viewRestrictions: {
+    scope: "admin",
+    self: "always",
+    targets: HOUSEHOLD,
+    restricted: "any",
+    suspended: "any",
+  },
+  joinGroup: {
+    scope: "admin",
+    self: "allow",
+    targets: HOUSEHOLD,
+    restricted: "any",
+    suspended: "never",
+  },
   handOverOwnership: {
     scope: "admin",
     actors: ["owner"],
     self: "refuse",
     targets: PEOPLE,
     restricted: "never",
+    suspended: "never",
   },
-  listOnSharedDevices: { scope: "admin", self: "adult", targets: ["member"], restricted: "only" },
-  resetUnlockCode: { scope: "admin", self: "allow", targets: HOUSEHOLD, restricted: "any" },
-  allowSharing: { scope: "admin", self: "refuse", targets: ["member"], restricted: "any" },
+  listOnSharedDevices: {
+    scope: "admin",
+    self: "adult",
+    targets: ["member"],
+    restricted: "only",
+    suspended: "never",
+  },
+  resetUnlockCode: {
+    scope: "admin",
+    self: "allow",
+    targets: HOUSEHOLD,
+    restricted: "any",
+    suspended: "any",
+  },
+  allowSharing: {
+    scope: "admin",
+    self: "refuse",
+    targets: ["member"],
+    restricted: "any",
+    suspended: "never",
+  },
+  suspend: {
+    scope: "admin",
+    adminTargets: "owner",
+    self: "refuse",
+    targets: PEOPLE,
+    restricted: "any",
+    suspended: "any",
+  },
+  reactivate: {
+    scope: "admin",
+    adminTargets: "owner",
+    self: "refuse",
+    targets: PEOPLE,
+    restricted: "any",
+    suspended: "any",
+  },
+  deleteAccount: {
+    scope: "admin",
+    adminTargets: "owner",
+    self: "refuse",
+    targets: PEOPLE,
+    restricted: "any",
+    suspended: "any",
+  },
 };
 
 /**
@@ -457,6 +571,12 @@ const decideAccount = (
 
   if (!rule.targets.includes(target.role)) return forbidden("target-role");
 
+  if (rule.adminTargets === "owner" && target.role === "admin" && principal.role !== "owner") {
+    return forbidden("privileged-target");
+  }
+
+  if (rule.suspended === "never" && target.suspended) return forbidden("suspended-target");
+
   return restrictionRefusal(rule, target.restricted);
 };
 
@@ -477,6 +597,8 @@ export interface Prover {
   readonly kid: boolean;
   /** Listed on shared devices' pickers. */
   readonly listed: boolean;
+  /** Suspended accounts cannot open tiles or vouch for kids. */
+  readonly suspended?: boolean;
 }
 
 /** A person's row as a prover. */
@@ -485,9 +607,11 @@ export const proverOf = (person: PersonDoc): Prover => ({
   role: person.role,
   kid: restrictionsOf(person) !== null,
   listed: person.sharedDevices === true,
+  suspended: isSuspended(person),
 });
 
 const vouches = (prover: Prover): boolean =>
+  prover.suspended !== true &&
   prover.role !== "guest" &&
   !prover.kid &&
   (prover.listed || prover.role === "owner" || prover.role === "admin");
@@ -585,7 +709,9 @@ const tileRules: TileRules = {
 const openTile = (principal: Principal, tile: TileResource): Decision => {
   if (principal.userId !== tile.person.userId) return forbidden("actor");
 
-  if (!tile.person.listed || tile.person.role === "guest") return hidden("unlisted");
+  if (!tile.person.listed || tile.person.role === "guest" || tile.person.suspended === true) {
+    return hidden("unlisted");
+  }
 
   const lock = lockOf(tile);
   const { proof } = tile;
@@ -593,6 +719,7 @@ const openTile = (principal: Principal, tile: TileResource): Decision => {
   if (lock.state === "open") return ALLOWED;
 
   return proof !== null &&
+    proof.suspended !== true &&
     lock.because.every((reason) => accepts(lockRules[reason].opensWith, proof, tile.person))
     ? ALLOWED
     : forbidden("locked");
@@ -1524,7 +1651,7 @@ const NO_SCOPES: ReadonlyArray<CredentialScope> = [];
 const DOMAIN_SCOPES: ReadonlyArray<CredentialScope> = domainScopes;
 
 const allowedScopes = (user: Doc<"users">): ReadonlyArray<CredentialScope> =>
-  user.kind === "service" ? NO_SCOPES : roleScopes[user.role];
+  user.kind === "service" || isSuspended(user) ? NO_SCOPES : roleScopes[user.role];
 
 /**
  * The credential scopes a session holds now: a password, device grant, or guest session holds its
@@ -1592,6 +1719,7 @@ export const accountTarget = (user: Doc<"users">): AccountResource => ({
           userId: user._id,
           role: user.role,
           restricted: restrictionsOf(user) !== null,
+          suspended: isSuspended(user),
         },
 });
 

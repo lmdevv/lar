@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { downloadItem, level, resourceId, resourceType, restrictions } from "../commands/access";
 import { assignableRole, contentDomain, credentialScope, keyScope } from "../commands/scopes";
 import { deviceSettingFields, downloadQuality, userSettingFields } from "../commands/settings";
+import { accountDeletionDocument } from "./core/accounts/model";
 import { playerDocument, requestDocument } from "./core/connect/model";
 import { guestAccessDocument, linkDocument } from "./core/guests/model";
 import { importSource } from "./core/jobs/kinds";
@@ -157,8 +158,16 @@ export default defineSchema({
          * promotion clears it.
          */
         sharesWithGuests: v.optional(v.literal(true)),
+        /** When an admin or the owner suspended this account; absent while active. */
+        suspendedAt: v.optional(v.number()),
       }),
-      v.object({ ...personFields, role: v.union(v.literal("owner"), v.literal("admin")) }),
+      v.object({ ...personFields, role: v.literal("owner") }),
+      v.object({
+        ...personFields,
+        role: v.literal("admin"),
+        /** When the owner suspended this admin account; absent while active. */
+        suspendedAt: v.optional(v.number()),
+      }),
       /**
        * A guest a share link let in. `username` is the name they typed, not unique; `usernameKey`
        * is `~<linkId>.<n>`, outside the username grammar, so no sign-in ever finds it.
@@ -373,7 +382,10 @@ export default defineSchema({
       v.object({ ...inviteFields, role: assignableRole }),
       v.object({ ...inviteFields, userId: v.id("users"), userSessionGeneration: v.number() }),
     ),
-  ).index("by_expiration", ["expiresAt"]),
+  )
+    .index("by_expiration", ["expiresAt"])
+    .index("by_invited_by", ["invitedBy"])
+    .index("by_user", ["userId"]),
 
   resetLinks: defineTable({
     /** SHA-256 of the secret half of the link code, hex. */
@@ -383,7 +395,10 @@ export default defineSchema({
     userSessionGeneration: v.number(),
     makerSessionGeneration: v.number(),
     expiresAt: v.number(),
-  }).index("by_expiration", ["expiresAt"]),
+  })
+    .index("by_expiration", ["expiresAt"])
+    .index("by_user", ["userId"])
+    .index("by_made_by", ["madeBy"]),
 
   /** One row per resource and principal. `core/permissions/grants.ts` is its only writer. */
   grants: defineTable({
@@ -462,7 +477,9 @@ export default defineSchema({
     userId: v.id("users"),
     codeId: v.id("unlockCodes"),
     wrong: v.number(),
-  }).index("by_device_user", ["deviceId", "userId"]),
+  })
+    .index("by_device_user", ["deviceId", "userId"])
+    .index("by_user", ["userId"]),
 
   /** An approval a shared device asked for; each device keeps at most one. */
   tileApprovals: defineTable(
@@ -510,7 +527,9 @@ export default defineSchema({
     deviceId: v.id("devices"),
     userId: v.id("users"),
     ...deviceSettingFields,
-  }).index("by_device_user", ["deviceId", "userId"]),
+  })
+    .index("by_device_user", ["deviceId", "userId"])
+    .index("by_user", ["userId"]),
 
   /**
    * One item a person keeps on one device for offline play (ADR 0019). It holds no access state:
@@ -531,7 +550,8 @@ export default defineSchema({
     reserved: v.object({ bytes: v.number(), revision: v.string() }),
   })
     .index("by_device_user", ["deviceId", "userId"])
-    .index("by_device_user_item", ["deviceId", "userId", "item.kind", "item.id"]),
+    .index("by_device_user_item", ["deviceId", "userId", "item.kind", "item.id"])
+    .index("by_user", ["userId"]),
 
   /**
    * An admin's limit on the bytes of downloads one device keeps for everyone on it. A device with
@@ -725,6 +745,15 @@ export default defineSchema({
    * `core/updateChecks.ts` is its only writer.
    */
   updateChecks: defineTable(updateCheckDocument),
+
+  /**
+   * Durable cleanup runs for permanently deleted accounts (`core/accounts/deletion.ts`). Tracks
+   * bounded cleanup stages so retries and recovery sweeps finish cleanly without retaining
+   * usernames or personal content; completed rows are swept after 7 days.
+   */
+  accountDeletions: defineTable(accountDeletionDocument)
+    .index("by_user", ["userId"])
+    .index("by_completed", ["completedAt", "updatedAt"]),
 
   imports: defineTable({
     source: importSource,

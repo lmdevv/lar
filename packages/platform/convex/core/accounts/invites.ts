@@ -13,7 +13,7 @@ import { fail } from "../lib/errors";
 import { paginate } from "../lib/paginate";
 import { formatSecret, randomSecret, rowForSecret, sha256Hex } from "../lib/secrets";
 import { requireAccount, requireServer } from "../permissions/authorize";
-import { SERVER, accountTarget, can, principalOf } from "../permissions/policy";
+import { SERVER, accountTarget, can, isSuspended, principalOf } from "../permissions/policy";
 import type { PersonDoc } from "../permissions/policy";
 import { openSession, signedIn } from "../sessions";
 import { DEFAULT_ROLE, asPerson, insertUser } from "./users";
@@ -66,7 +66,11 @@ const personReader =
 const openInvite = async (personOf: PersonOf, invite: InviteRow): Promise<OpenInvite | null> => {
   const invitedBy = await personOf(invite.invitedBy);
 
-  if (invitedBy === null || invitedBy.sessionGeneration !== invite.inviterSessionGeneration) {
+  if (
+    invitedBy === null ||
+    isSuspended(invitedBy) ||
+    invitedBy.sessionGeneration !== invite.inviterSessionGeneration
+  ) {
     return null;
   }
 
@@ -79,6 +83,7 @@ const openInvite = async (personOf: PersonOf, invite: InviteRow): Promise<OpenIn
   const user = await personOf(invite.userId);
 
   return user !== null &&
+    !isSuspended(user) &&
     user.sessionGeneration === invite.userSessionGeneration &&
     (user._id === invitedBy._id ||
       can(principalOf(invitedBy), "resetPassword", accountTarget(user)).allowed)

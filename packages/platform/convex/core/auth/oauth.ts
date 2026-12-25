@@ -38,6 +38,7 @@ import {
   sha256Hex,
 } from "../lib/secrets";
 import { serverMutation, serverQuery } from "../lib/serverFacing";
+import { isSuspended } from "../permissions/policy";
 import { endKeySessions, keyWorks, openSession } from "../sessions";
 import type { SignedIn } from "../sessions";
 import { deleteKey } from "./apiKeys";
@@ -569,6 +570,7 @@ export const exchangeCode = serverMutation({
     if (
       user === null ||
       user.kind !== "person" ||
+      isSuspended(user) ||
       user.sessionGeneration !== request.sessionGeneration ||
       user.keyGeneration !== request.keyGeneration
     ) {

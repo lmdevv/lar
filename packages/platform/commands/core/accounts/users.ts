@@ -18,6 +18,33 @@ const createArgs = v.object({
 
 const createResult = v.object({ userId: v.id("users") });
 
+const deletionStatusArgs = v.object({ deletionId: v.id("accountDeletions") });
+
+const deletionStatusResult = v.object({
+  deletionId: v.id("accountDeletions"),
+  userId: v.id("users"),
+  stage: v.union(
+    v.literal("authSessions"),
+    v.literal("apiKeys"),
+    v.literal("deviceGrants"),
+    v.literal("invites"),
+    v.literal("resetLinks"),
+    v.literal("tileApprovals"),
+    v.literal("unlockStrikes"),
+    v.literal("deviceSettings"),
+    v.literal("downloads"),
+    v.literal("shareLinks"),
+    v.literal("grants"),
+    v.literal("movies"),
+    v.literal("music"),
+    v.literal("done"),
+  ),
+  cleaned: v.number(),
+  startedAt: v.number(),
+  updatedAt: v.number(),
+  completedAt: v.union(v.number(), v.null()),
+});
+
 const handOverOwnershipArgs = v.object({ userId: v.id("users") });
 
 const handOverOwnershipResult = v.null();
@@ -45,6 +72,8 @@ const listResult = v.object({
         v.literal("member"),
         v.literal("guest"),
       ),
+      status: v.union(v.literal("active"), v.literal("suspended")),
+      suspendedAt: v.union(v.number(), v.null()),
     }),
   ),
   continueCursor: v.string(),
@@ -55,12 +84,24 @@ const listResult = v.object({
   ),
 });
 
+const reactivateArgs = v.object({ userId: v.id("users") });
+
+const reactivateResult = v.null();
+
+const removeArgs = v.object({ userId: v.id("users"), confirmUsername: v.string() });
+
+const removeResult = v.object({ deletionId: v.id("accountDeletions"), userId: v.id("users") });
+
 const setRoleArgs = v.object({
   userId: v.id("users"),
   role: v.union(v.literal("admin"), v.literal("member")),
 });
 
 const setRoleResult = v.null();
+
+const suspendArgs = v.object({ userId: v.id("users") });
+
+const suspendResult = v.null();
 
 /** The handlers `convex/core/accounts/users.ts` passes to `register`, one per `core.accounts.users` command. */
 export interface Handlers {
@@ -71,6 +112,13 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof createResult> | Promise<Infer<typeof createResult>>;
 
+  /** `core.accounts.users.deletionStatus` (query, admin): Show the cleanup progress of a permanently deleted account. */
+  readonly deletionStatus: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Infer<typeof deletionStatusArgs>,
+    caller: Caller,
+  ) => Infer<typeof deletionStatusResult> | Promise<Infer<typeof deletionStatusResult>>;
+
   /** `core.accounts.users.handOverOwnership` (mutation, admin, API keys refused): Hand ownership of this server to another user and stay an admin, as the owner. */
   readonly handOverOwnership: (
     ctx: Omit<MutationCtx, "auth">,
@@ -78,12 +126,26 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof handOverOwnershipResult> | Promise<Infer<typeof handOverOwnershipResult>>;
 
-  /** `core.accounts.users.list` (query, admin): List every user with their role, by username. */
+  /** `core.accounts.users.list` (query, admin): List every user with their role and account status, by username. */
   readonly list: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof listArgs>,
     caller: Caller,
   ) => Infer<typeof listResult> | Promise<Infer<typeof listResult>>;
+
+  /** `core.accounts.users.reactivate` (mutation, admin, API keys refused): Reactivate a suspended account so the person can sign in again with a fresh session. */
+  readonly reactivate: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof reactivateArgs>,
+    caller: Caller,
+  ) => Infer<typeof reactivateResult> | Promise<Infer<typeof reactivateResult>>;
+
+  /** `core.accounts.users.remove` (mutation, admin, API keys refused): Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches. */
+  readonly remove: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof removeArgs>,
+    caller: Caller,
+  ) => Infer<typeof removeResult> | Promise<Infer<typeof removeResult>>;
 
   /** `core.accounts.users.setRole` (mutation, admin, API keys refused): Make someone else an admin or a member; the owner's role never changes this way. */
   readonly setRole: (
@@ -91,6 +153,13 @@ export interface Handlers {
     args: Infer<typeof setRoleArgs>,
     caller: Caller,
   ) => Infer<typeof setRoleResult> | Promise<Infer<typeof setRoleResult>>;
+
+  /** `core.accounts.users.suspend` (mutation, admin, API keys refused): Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data. */
+  readonly suspend: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof suspendArgs>,
+    caller: Caller,
+  ) => Infer<typeof suspendResult> | Promise<Infer<typeof suspendResult>>;
 }
 
 /** The `api` reference of each `core.accounts.users` command; `commands/refs.ts` checks them. */
@@ -100,6 +169,12 @@ export interface Refs {
     "public",
     Infer<typeof createArgs>,
     Infer<typeof createResult>
+  >;
+  readonly deletionStatus: FunctionReference<
+    "query",
+    "public",
+    Infer<typeof deletionStatusArgs>,
+    Infer<typeof deletionStatusResult>
   >;
   readonly handOverOwnership: FunctionReference<
     "mutation",
@@ -113,11 +188,29 @@ export interface Refs {
     Infer<typeof listArgs>,
     Infer<typeof listResult>
   >;
+  readonly reactivate: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof reactivateArgs>,
+    Infer<typeof reactivateResult>
+  >;
+  readonly remove: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof removeArgs>,
+    Infer<typeof removeResult>
+  >;
   readonly setRole: FunctionReference<
     "mutation",
     "public",
     Infer<typeof setRoleArgs>,
     Infer<typeof setRoleResult>
+  >;
+  readonly suspend: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof suspendArgs>,
+    Infer<typeof suspendResult>
   >;
 }
 
@@ -128,6 +221,12 @@ export const register = (handlers: Handlers) => ({
     returns: createResult,
     handler: async (ctx, args) =>
       handlers.create(ctx, args, refuseKeys(await requireActionCaller(ctx, "admin"))),
+  }),
+  deletionStatus: query({
+    args: deletionStatusArgs,
+    returns: deletionStatusResult,
+    handler: async (ctx, args) =>
+      handlers.deletionStatus(ctx, args, await requireCaller(ctx, "admin")),
   }),
   handOverOwnership: mutation({
     args: handOverOwnershipArgs,
@@ -140,10 +239,28 @@ export const register = (handlers: Handlers) => ({
     returns: listResult,
     handler: async (ctx, args) => handlers.list(ctx, args, await requireCaller(ctx, "admin")),
   }),
+  reactivate: mutation({
+    args: reactivateArgs,
+    returns: reactivateResult,
+    handler: async (ctx, args) =>
+      handlers.reactivate(ctx, args, refuseKeys(await requireCaller(ctx, "admin"))),
+  }),
+  remove: mutation({
+    args: removeArgs,
+    returns: removeResult,
+    handler: async (ctx, args) =>
+      handlers.remove(ctx, args, refuseKeys(await requireCaller(ctx, "admin"))),
+  }),
   setRole: mutation({
     args: setRoleArgs,
     returns: setRoleResult,
     handler: async (ctx, args) =>
       handlers.setRole(ctx, args, refuseKeys(await requireCaller(ctx, "admin"))),
+  }),
+  suspend: mutation({
+    args: suspendArgs,
+    returns: suspendResult,
+    handler: async (ctx, args) =>
+      handlers.suspend(ctx, args, refuseKeys(await requireCaller(ctx, "admin"))),
   }),
 });

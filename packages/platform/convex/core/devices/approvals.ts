@@ -6,7 +6,7 @@ import { callerUser } from "../auth/caller";
 import { fail } from "../lib/errors";
 import { PAGE_ROWS_MAX } from "../lib/paginate";
 import { takeAttempt } from "../lib/rateLimit";
-import { can, lockOf, proverOf } from "../permissions/policy";
+import { can, isSuspended, lockOf, proverOf } from "../permissions/policy";
 import type { ApprovalResource, PersonDoc, Prover } from "../permissions/policy";
 import { asPerson } from "../accounts/users";
 import { liveSession } from "../sessions";
@@ -117,7 +117,11 @@ const approverStillBacking = async (
 ): Promise<PersonDoc | null> => {
   const approver = asPerson(await db.get(approval.answeredBy));
 
-  return approver?.sessionGeneration === approval.generation ? approver : null;
+  return approver !== null &&
+    !isSuspended(approver) &&
+    approver.sessionGeneration === approval.generation
+    ? approver
+    : null;
 };
 
 /** What a tile sign-in with an approval proves, or the session a retry gets again. */

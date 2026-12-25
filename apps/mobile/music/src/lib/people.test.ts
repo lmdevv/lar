@@ -25,6 +25,8 @@ const person = (fields: Partial<HouseholdUser> = {}): HouseholdUser => ({
   username: "sam",
   displayName: "Sam",
   role: "admin",
+  status: "active",
+  suspendedAt: null,
   ...fields,
 });
 
@@ -48,9 +50,12 @@ describe("names and lines", () => {
     expect(accountLine({ role: "member", username: "aiko" })).toBe("Member · aiko");
   });
 
-  it("marks the signed-in person among the household", () => {
+  it("marks the signed-in person and suspended status among the household", () => {
     expect(personLine(person(), "sam")).toBe("Admin · You");
     expect(personLine(person({ role: "member" }), "lucia")).toBe("Member");
+    expect(
+      personLine(person({ role: "member", status: "suspended", suspendedAt: now }), "lucia"),
+    ).toBe("Member · Suspended");
   });
 });
 
@@ -92,11 +97,14 @@ describe("managing someone", () => {
     expect(assignedRole("owner")).toBeNull();
   });
 
-  it("explains why yourself and the owner are out of reach, and nothing otherwise", () => {
+  it("explains why yourself, the owner, and suspended accounts are out of reach", () => {
     expect(manageNote("sam", person())?.title).toBe("This is you");
     expect(manageNote("lucia", person({ userId: UserId.make("o"), role: "owner" }))?.title).toBe(
       "The server owner",
     );
+    expect(
+      manageNote("lucia", person({ role: "member", status: "suspended", suspendedAt: now }))?.title,
+    ).toBe("Account suspended");
     expect(manageNote("lucia", person())).toBeNull();
   });
 

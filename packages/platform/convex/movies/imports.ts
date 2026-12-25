@@ -25,7 +25,7 @@ import { shareNew } from "../core/permissions/grants";
 import { fail } from "../core/lib/errors";
 import { paginate, paginateAtMost } from "../core/lib/paginate";
 import { serverMutation, serverQuery } from "../core/lib/serverFacing";
-import { SERVER, can, principalOf } from "../core/permissions/policy";
+import { SERVER, can, isSuspended, principalOf } from "../core/permissions/policy";
 import { registerWithArtworkTickets } from "./artwork";
 import { BOUNDS, IMPORT_BOUNDS, idsWithin } from "./bounds";
 import { budgetFor, work } from "./budget";
@@ -247,7 +247,7 @@ const checkUnmatched = (unmatched: number): void => {
 };
 
 const isHousehold = (user: Doc<"users"> | null): boolean =>
-  user !== null && user.kind === "person" && user.role !== "guest";
+  user !== null && user.kind === "person" && user.role !== "guest" && !isSuspended(user);
 
 const matchedFile = {
   fileId: v.id("mediaFiles"),
@@ -293,7 +293,7 @@ export const targets = serverQuery({
 
     return {
       users: page.page.flatMap((user) =>
-        user.kind === "person" && user.role !== "guest"
+        isHousehold(user) && user.kind === "person"
           ? [{ userId: user._id, username: user.username }]
           : [],
       ),
@@ -652,7 +652,11 @@ const sharesOf = async (
 
   viewers.delete(requester._id);
 
-  return [...viewers].map((userId) => ({ principal: { kind: "user", userId }, level: "view" }));
+  const existing = await Promise.all(
+    [...viewers].map(async (userId) => (isHousehold(await db.get(userId)) ? [userId] : [])),
+  );
+
+  return existing.flat().map((userId) => ({ principal: { kind: "user", userId }, level: "view" }));
 };
 
 /** The outermost folders of a planned library as libraries keep them; one that cannot be is left out. */

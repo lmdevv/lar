@@ -18,6 +18,7 @@ import {
 } from "../lib/secrets";
 import { liveSession, openSession } from "../sessions";
 import type { SignedIn } from "../sessions";
+import { isSuspended } from "../permissions/policy";
 import { callerUser } from "./caller";
 import { behindBoundary, spendPass, spentPass } from "./passes";
 
@@ -160,7 +161,11 @@ export const redeem = internalMutation({
 
     const approver = await ctx.db.get(code.approvedBy);
 
-    if (approver === null || approver.sessionGeneration !== code.generation) {
+    if (
+      approver === null ||
+      isSuspended(approver) ||
+      approver.sessionGeneration !== code.generation
+    ) {
       return { kind: "expired" as const };
     }
 

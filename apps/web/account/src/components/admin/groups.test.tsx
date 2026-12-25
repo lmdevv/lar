@@ -16,9 +16,23 @@ const userId = Brand.nominal<UserId>();
 
 const kids: Group = { groupId: groupId("g1"), name: "Kids" };
 
-const sam: User = { userId: userId("u1"), username: "sam", displayName: null, role: "member" };
+const sam: User = {
+  userId: userId("u1"),
+  username: "sam",
+  displayName: null,
+  role: "member",
+  status: "active",
+  suspendedAt: null,
+};
 
-const kim: User = { userId: userId("u2"), username: "kim", displayName: null, role: "member" };
+const kim: User = {
+  userId: userId("u2"),
+  username: "kim",
+  displayName: null,
+  role: "member",
+  status: "active",
+  suspendedAt: null,
+};
 
 const groups = (list: Paged<Group>, name = "", open: Group["groupId"] | null = null) => (
   <GroupsView
@@ -108,5 +122,33 @@ describe("GroupPanelView", () => {
     expect(textOf(panel({ kind: "removing" }))).toContain(
       "What was shared with Kids stops reaching its members. Cancel Remove",
     );
+  });
+
+  it("hides suspended users from Add someone and labels suspended members", () => {
+    const suspendedSam: User = { ...sam, status: "suspended", suspendedAt: 100 };
+    const suspendedKim: User = { ...kim, status: "suspended", suspendedAt: 200 };
+
+    const view = (
+      <GroupPanelView
+        group={kids}
+        members={loaded([sam])}
+        users={loaded([suspendedSam, suspendedKim])}
+        mode={{ kind: "idle" }}
+        adding=""
+        running={null}
+        onMode={noop}
+        onAdding={noop}
+        onRename={noop}
+        onRemove={noop}
+        onAdd={noop}
+        onDrop={noop}
+      />
+    );
+
+    const text = textOf(view);
+
+    expect(text).toContain("sam (suspended) Take out");
+    expect(text).toContain("Nobody to add");
+    expect(text).not.toContain("kim");
   });
 });

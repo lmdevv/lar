@@ -19,9 +19,13 @@ export const personName = (person: {
 export const accountLine = (me: { readonly role: Role; readonly username: string }): string =>
   `${me.role === "owner" ? "Server owner" : ROLE_LABELS[me.role]} · ${me.username}`;
 
-/** A person row's subtitle (F09): `Owner · You`, `Admin`, `Member`. */
+/** A person row's subtitle (F09): `Owner · You`, `Admin`, `Member · Suspended`. */
 export const personLine = (person: HouseholdUser, meId: string): string =>
-  [ROLE_LABELS[person.role], ...(person.userId === meId ? ["You"] : [])].join(" · ");
+  [
+    ROLE_LABELS[person.role],
+    ...(person.status === "suspended" ? ["Suspended"] : []),
+    ...(person.userId === meId ? ["You"] : []),
+  ].join(" · ");
 
 export const openInvites = (
   invites: ReadonlyArray<PendingInvite>,
@@ -84,6 +88,13 @@ export const manageNote = (meId: string, target: HouseholdUser): Callout | null 
     return {
       title: "The server owner",
       body: "Nobody else can change the owner’s role or account.",
+    };
+  }
+
+  if (target.status === "suspended") {
+    return {
+      title: "Account suspended",
+      body: "Reactivate this account from the web account page before changing its role or sign-in links.",
     };
   }
 

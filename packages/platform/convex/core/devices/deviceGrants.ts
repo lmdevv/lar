@@ -20,7 +20,7 @@ import {
   sha256Hex,
 } from "../lib/secrets";
 import { LIST_CALL_READS } from "../permissions/grants";
-import { can } from "../permissions/policy";
+import { can, isSuspended } from "../permissions/policy";
 import type { Because, GrantAction, PersonDoc } from "../permissions/policy";
 import {
   GRANT_SESSIONS_MAX,
@@ -80,6 +80,7 @@ const requireGrantAction = (caller: Caller, action: GrantAction, owner: Id<"user
 const signsIn = (grant: Doc<"deviceGrants">, user: Doc<"users">): boolean =>
   user.kind === "person" &&
   user.role !== "guest" &&
+  !isSuspended(user) &&
   grant.userId === user._id &&
   grant.generation === user.sessionGeneration;
 

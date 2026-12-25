@@ -1,6 +1,6 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { DatabaseReader } from "../../_generated/server";
-import { can, principalOf } from "../permissions/policy";
+import { can, isSuspended, principalOf } from "../permissions/policy";
 import type { PersonDoc, Principal, ShareResource } from "../permissions/policy";
 import { guestAccessOf, switchedOnFor } from "./model";
 import type { GuestAccess, LinkDoc } from "./model";
@@ -48,7 +48,7 @@ export const standingOf = (
   guestOf: Pick<GuestDoc, "link"> | null,
   now: number,
 ): ShareStanding | null => {
-  if (maker?.kind !== "person" || maker.role === "guest") return null;
+  if (maker?.kind !== "person" || maker.role === "guest" || isSuspended(maker)) return null;
 
   const principal = principalOf(maker);
 

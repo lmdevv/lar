@@ -229,6 +229,7 @@ describe("lar's groups", () => {
         .filter((entry) => entry.tool === "never" && entry.kind !== "shortcut")
         .map((entry) => entry.name),
     ).toEqual([
+      "core.accounts.users.remove",
       "core.auth.apiKeys.setInternet",
       "core.auth.oauth.approve",
       "core.auth.oauth.deny",

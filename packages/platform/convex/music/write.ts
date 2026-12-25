@@ -293,6 +293,8 @@ export interface MusicStore {
   readonly insertPlaylist: (fields: Fields<"playlists">) => Promise<Id<"playlists">>;
   /** Writes a playlist's name, description, counts, or change time. */
   readonly setPlaylist: (id: Id<"playlists">, fields: PlaylistChanges) => Promise<void>;
+  /** Hands a shared playlist to a new owner when the previous owner's account is deleted. */
+  readonly transferPlaylistOwner: (id: Id<"playlists">, ownerId: Id<"users">) => Promise<void>;
   readonly deletePlaylist: (id: Id<"playlists">) => Promise<void>;
   readonly insertPlaylistItem: (fields: Fields<"playlistItems">) => Promise<Id<"playlistItems">>;
   readonly setPlaylistItemPosition: (id: Id<"playlistItems">, position: number) => Promise<void>;
@@ -316,8 +318,9 @@ export interface MusicStore {
     fields: ListeningFields<T>,
   ) => Promise<void>;
   readonly deleteListening: <T extends ListeningTable>(table: T, id: Id<T>) => Promise<void>;
-  /** Writes how a start ended in a person's listening log; nothing changes or deletes it after. */
+  /** Writes how a start ended in a person's listening log. */
   readonly insertListen: (fields: WithoutSystemFields<Doc<"listens">>) => Promise<Id<"listens">>;
+  readonly deleteListen: (id: Id<"listens">) => Promise<void>;
 
   readonly insertStation: (
     fields: WithoutSystemFields<Doc<"radioStations">>,
@@ -326,6 +329,8 @@ export interface MusicStore {
     id: Id<"radioStations">,
     fields: Omit<WithoutSystemFields<Doc<"radioStations">>, "ownerId" | "previewUntil">,
   ) => Promise<void>;
+  /** Hands a shared radio station to a new owner when the previous owner's account is deleted. */
+  readonly transferStationOwner: (id: Id<"radioStations">, ownerId: Id<"users">) => Promise<void>;
   readonly deleteStation: (id: Id<"radioStations">) => Promise<void>;
   readonly insertFavorite: (
     fields: WithoutSystemFields<Doc<"radioFavorites">>,
@@ -676,6 +681,7 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
 
       return patch("playlists", id, fitted);
     },
+    transferPlaylistOwner: (id, ownerId) => patch("playlists", id, { ownerId }),
     deletePlaylist: (id) => remove("playlists", id),
     insertPlaylistItem: (fields) => insert("playlistItems", { ...fields, tie: newTie() }),
     setPlaylistItemPosition: (id, position) => patch("playlistItems", id, { position }),
@@ -692,9 +698,11 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     setListening: (table, id, fields) => patch<ListeningTable>(table, id, fields),
     deleteListening: (table, id) => remove(table, id),
     insertListen: (fields) => insert("listens", fitListen(fields)),
+    deleteListen: (id) => remove("listens", id),
 
     insertStation: (fields) => insert("radioStations", fields),
     updateStation: (id, fields) => patch("radioStations", id, fields),
+    transferStationOwner: (id, ownerId) => patch("radioStations", id, { ownerId }),
     deleteStation: (id) => remove("radioStations", id),
     insertFavorite: (fields) => insert("radioFavorites", fields),
     deleteFavorite: (id) => remove("radioFavorites", id),

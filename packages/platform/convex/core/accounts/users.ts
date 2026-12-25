@@ -4,7 +4,6 @@ import { register } from "../../../commands/core/accounts/users";
 import { assignableRole } from "../../../commands/scopes";
 import type { AssignableRole, Role } from "../../../commands/scopes";
 import { internal } from "../../_generated/api";
-import type { Doc } from "../../_generated/dataModel";
 import { internalMutation } from "../../_generated/server";
 import type { DatabaseReader, MutationCtx } from "../../_generated/server";
 import { refuseKeys, requireCaller } from "../auth/caller";
@@ -15,10 +14,17 @@ import { paginate } from "../lib/paginate";
 import { hashNewPassword, storePassword } from "../lib/passwords";
 import { requireUsername } from "../lib/usernames";
 import { requireAccount } from "../permissions/authorize";
-import { endsCredentials } from "../permissions/policy";
+import {
+  accountStatusOf,
+  asPerson,
+  endsCredentials,
+  isSuspended,
+  suspendedAtOf,
+} from "../permissions/policy";
 import type { PersonDoc } from "../permissions/policy";
 import { endUserCredentials, openSession, signedIn } from "../sessions";
 import { spendPass, spentPass } from "../auth/passes";
+import { beginAccountDeletion, evictLivePresence } from "./deletion";
 
 export const DEFAULT_ROLE: AssignableRole = "member";
 
@@ -36,9 +42,7 @@ const changeRole = async (
   await ctx.db.patch(person._id, { role });
 };
 
-/** A user row as a person, or null for a service or nobody. */
-export const asPerson = (user: Doc<"users"> | null): PersonDoc | null =>
-  user?.kind === "person" ? user : null;
+export { asPerson };
 
 export const ownerOf = async (db: DatabaseReader): Promise<PersonDoc | null> =>
   asPerson(
@@ -139,7 +143,16 @@ export const insert = internalMutation({
   },
 });
 
-export const { create, list, setRole, handOverOwnership } = register({
+export const {
+  create,
+  list,
+  setRole,
+  handOverOwnership,
+  suspend,
+  reactivate,
+  remove,
+  deletionStatus,
+} = register({
   create: async (ctx, { username, password, role }) => {
     requireUsername(username);
 
@@ -172,6 +185,8 @@ export const { create, list, setRole, handOverOwnership } = register({
                 username: user.username,
                 displayName: user.displayName ?? null,
                 role: user.role,
+                status: accountStatusOf(user),
+                suspendedAt: suspendedAtOf(user),
               },
             ]
           : [],
@@ -201,5 +216,50 @@ export const { create, list, setRole, handOverOwnership } = register({
     await ctx.db.patch(caller.userId, { role: "admin" });
 
     return null;
+  },
+  suspend: async (ctx, { userId }, caller) => {
+    const target = await requireAccount(ctx, caller, "suspend", userId);
+
+    if (isSuspended(target)) return null;
+
+    await ctx.db.patch(target._id, { suspendedAt: Date.now() });
+    await endUserCredentials(ctx, target);
+    await evictLivePresence(ctx, target._id);
+
+    return null;
+  },
+  reactivate: async (ctx, { userId }, caller) => {
+    const target = await requireAccount(ctx, caller, "reactivate", userId);
+
+    if (!isSuspended(target)) return null;
+
+    await ctx.db.patch(target._id, { suspendedAt: undefined });
+
+    return null;
+  },
+  remove: async (ctx, { userId, confirmUsername }, caller) => {
+    const target = await requireAccount(ctx, caller, "deleteAccount", userId);
+
+    if (confirmUsername.trim() !== target.username) {
+      return fail("invalid_args", "Type the exact username to confirm deleting this account");
+    }
+
+    const deletionId = await beginAccountDeletion(ctx, target);
+
+    return { deletionId, userId: target._id };
+  },
+  deletionStatus: async (ctx, { deletionId }) => {
+    const run =
+      (await ctx.db.get(deletionId)) ?? fail("not_found", "No such account deletion record");
+
+    return {
+      deletionId: run._id,
+      userId: run.userId,
+      stage: run.stage,
+      cleaned: run.cleaned,
+      startedAt: run.startedAt,
+      updatedAt: run.updatedAt,
+      completedAt: run.completedAt ?? null,
+    };
   },
 });

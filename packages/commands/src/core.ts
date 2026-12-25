@@ -22,6 +22,25 @@ const role = v.union(...roles.map((name) => v.literal(name)));
 
 const assignableRole = v.union(...assignableRoles.map((name) => v.literal(name)));
 
+const accountStatus = v.union(v.literal("active"), v.literal("suspended"));
+
+const accountDeletionStage = v.union(
+  v.literal("authSessions"),
+  v.literal("apiKeys"),
+  v.literal("deviceGrants"),
+  v.literal("invites"),
+  v.literal("resetLinks"),
+  v.literal("tileApprovals"),
+  v.literal("unlockStrikes"),
+  v.literal("deviceSettings"),
+  v.literal("downloads"),
+  v.literal("shareLinks"),
+  v.literal("grants"),
+  v.literal("movies"),
+  v.literal("music"),
+  v.literal("done"),
+);
+
 const contentDomain = v.union(...contentDomains.map((domain) => v.literal(domain)));
 
 const libraryRow = {
@@ -744,7 +763,7 @@ export const core = [
     result: v.object({ userId: v.id("users") }),
   }),
   query("core.accounts.users.list", {
-    summary: "List every user with their role, by username",
+    summary: "List every user with their role and account status, by username",
     scope: "admin",
     args: { paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(
@@ -753,6 +772,8 @@ export const core = [
         username: v.string(),
         displayName: v.union(v.string(), v.null()),
         role,
+        status: accountStatus,
+        suspendedAt: v.union(v.number(), v.null()),
       }),
     ),
   }),
@@ -771,6 +792,47 @@ export const core = [
     refusesKeys: true,
     args: { userId: v.id("users") },
     result: v.null(),
+  }),
+  mutation("core.accounts.users.suspend", {
+    summary:
+      "Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data",
+    does: "deletes",
+    scope: "admin",
+    refusesKeys: true,
+    args: { userId: v.id("users") },
+    result: v.null(),
+  }),
+  mutation("core.accounts.users.reactivate", {
+    summary: "Reactivate a suspended account so the person can sign in again with a fresh session",
+    does: "edits",
+    scope: "admin",
+    refusesKeys: true,
+    args: { userId: v.id("users") },
+    result: v.null(),
+  }),
+  mutation("core.accounts.users.remove", {
+    summary:
+      "Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches",
+    does: "deletes",
+    scope: "admin",
+    refusesKeys: true,
+    tool: "never",
+    args: { userId: v.id("users"), confirmUsername: v.string() },
+    result: v.object({ deletionId: v.id("accountDeletions"), userId: v.id("users") }),
+  }),
+  query("core.accounts.users.deletionStatus", {
+    summary: "Show the cleanup progress of a permanently deleted account",
+    scope: "admin",
+    args: { deletionId: v.id("accountDeletions") },
+    result: v.object({
+      deletionId: v.id("accountDeletions"),
+      userId: v.id("users"),
+      stage: accountDeletionStage,
+      cleaned: v.number(),
+      startedAt: v.number(),
+      updatedAt: v.number(),
+      completedAt: v.union(v.number(), v.null()),
+    }),
   }),
 
   query("core.accounts.directory.list", {

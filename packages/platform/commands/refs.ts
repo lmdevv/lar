@@ -91,11 +91,19 @@ export const commandRefs = {
     .lookup satisfies core_accounts_resetLinks["lookup"],
   "core.accounts.users.create": api.core.accounts.users
     .create satisfies core_accounts_users["create"],
+  "core.accounts.users.deletionStatus": api.core.accounts.users
+    .deletionStatus satisfies core_accounts_users["deletionStatus"],
   "core.accounts.users.handOverOwnership": api.core.accounts.users
     .handOverOwnership satisfies core_accounts_users["handOverOwnership"],
   "core.accounts.users.list": api.core.accounts.users.list satisfies core_accounts_users["list"],
+  "core.accounts.users.reactivate": api.core.accounts.users
+    .reactivate satisfies core_accounts_users["reactivate"],
+  "core.accounts.users.remove": api.core.accounts.users
+    .remove satisfies core_accounts_users["remove"],
   "core.accounts.users.setRole": api.core.accounts.users
     .setRole satisfies core_accounts_users["setRole"],
+  "core.accounts.users.suspend": api.core.accounts.users
+    .suspend satisfies core_accounts_users["suspend"],
   "core.auth.apiKeys.create": api.core.auth.apiKeys.create satisfies core_auth_apiKeys["create"],
   "core.auth.apiKeys.endAll": api.core.auth.apiKeys.endAll satisfies core_auth_apiKeys["endAll"],
   "core.auth.apiKeys.list": api.core.auth.apiKeys.list satisfies core_auth_apiKeys["list"],

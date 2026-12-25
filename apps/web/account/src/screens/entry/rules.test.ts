@@ -49,4 +49,20 @@ describe("failureLine", () => {
   it("falls back to the general line", () => {
     expect(failureLine(new Error("That username is taken"), lines)).toBe("That username is taken");
   });
+
+  it("preserves distinct Forbidden messages without overwriting them", () => {
+    const suspended = Object.assign(
+      new Error("This account is suspended. Ask an admin to reactivate it."),
+      { _tag: "Forbidden" },
+    );
+
+    const guestDoor = Object.assign(new Error("Only guests sign in at this address"), {
+      _tag: "Forbidden",
+    });
+
+    expect(failureLine(suspended, lines)).toBe(
+      "This account is suspended. Ask an admin to reactivate it.",
+    );
+    expect(failureLine(guestDoor, lines)).toBe("Only guests sign in at this address");
+  });
 });

@@ -192,9 +192,23 @@ describe("LibraryView", () => {
   });
 });
 
-const sam: User = { userId: userId("u1"), username: "sam", displayName: null, role: "member" };
+const sam: User = {
+  userId: userId("u1"),
+  username: "sam",
+  displayName: null,
+  role: "member",
+  status: "active",
+  suspendedAt: null,
+};
 
-const kim: User = { userId: userId("u2"), username: "kim", displayName: null, role: "admin" };
+const kim: User = {
+  userId: userId("u2"),
+  username: "kim",
+  displayName: null,
+  role: "admin",
+  status: "active",
+  suspendedAt: null,
+};
 
 const kids: Group = { groupId: groupId("g1"), name: "Kids" };
 
@@ -240,5 +254,29 @@ describe("SharingView", () => {
   it("shares once someone is chosen", () => {
     expect(disabledButton(sharing(), "Share")).toBe(true);
     expect(disabledButton(sharing("user:u2"), "Share")).toBe(false);
+  });
+
+  it("hides suspended users from Share with and labels suspended grantees", () => {
+    const suspendedSam: User = { ...sam, status: "suspended", suspendedAt: 100 };
+    const suspendedKim: User = { ...kim, status: "suspended", suspendedAt: 200 };
+
+    const view = (
+      <SharingView
+        grants={loaded(grants)}
+        users={[suspendedSam, suspendedKim]}
+        groups={[kids]}
+        adding={{ who: "", level: "view" }}
+        running={null}
+        onAdding={noop}
+        onShare={noop}
+        onLevel={noop}
+        onRemove={noop}
+      />
+    );
+
+    const text = textOf(view);
+
+    expect(text).toContain("sam (suspended)");
+    expect(text).not.toContain("kim");
   });
 });

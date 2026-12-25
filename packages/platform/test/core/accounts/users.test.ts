@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { roleScopes } from "../../../commands/scopes";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { claimOwner, createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -67,12 +67,12 @@ describe.skipIf(stack === undefined)("users", { timeout: 120_000 }, () => {
 
   it("promote on the person's next call, and demote by ending every session and key", async () => {
     if (stack === undefined) return;
-    const admin = await signInAdmin(stack);
+    const { signedIn: owner } = await claimOwner(stack);
     const credentials = await createPerson(stack);
     const person = await signInAs(stack, credentials);
     const { userId } = await whoIs(person);
 
-    await admin.client.mutation(api.core.accounts.users.setRole, { userId, role: "admin" });
+    await owner.client.mutation(api.core.accounts.users.setRole, { userId, role: "admin" });
 
     expect(await whoIs(person)).toMatchObject({ role: "admin", scopes: roleScopes.admin });
 
@@ -85,7 +85,7 @@ describe.skipIf(stack === undefined)("users", { timeout: 120_000 }, () => {
 
     expect(await whoIs(agent)).toMatchObject({ scopes: ["account", "admin"] });
 
-    await admin.client.mutation(api.core.accounts.users.setRole, { userId, role: "member" });
+    await owner.client.mutation(api.core.accounts.users.setRole, { userId, role: "member" });
 
     expect(await refusal(whoIs(person))).toBe("unauthenticated");
     expect(await refusal(whoIs(agent))).toBe("unauthenticated");
@@ -101,7 +101,7 @@ describe.skipIf(stack === undefined)("users", { timeout: 120_000 }, () => {
       ),
     ).toBe("forbidden");
 
-    await admin.client.mutation(api.core.accounts.users.setRole, { userId, role: "admin" });
+    await owner.client.mutation(api.core.accounts.users.setRole, { userId, role: "admin" });
 
     expect(await refusal(signIn(stack, "apiKey", { key }))).toBe("unauthenticated");
   });

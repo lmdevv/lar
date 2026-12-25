@@ -97,10 +97,10 @@ function Person({
   const save = useSavePerson();
   const grants = useLibraryGrants(libraries.map((library) => library.libraryId));
   const memberships = useMemberships(user.userId);
-  const roleChangeable = canChangeRole(user, me.userId);
-  // Access follows grants for every role, so an admin may share a library with anyone but
-  // themselves, the owner included.
-  const grantsChangeable = user.userId !== me.userId;
+  const roleChangeable = canChangeRole(user, me.userId, me.role);
+  // Access follows grants for every role, so an admin may share a library with anyone active
+  // except themselves, the owner included.
+  const grantsChangeable = user.userId !== me.userId && user.status === "active";
   // Only what the person changes here, each with the value it had when they changed it: the role
   // and grants on show otherwise follow the core.
   const [roleEdit, setRoleEdit] = useState<PageEdit<Role> | null>(null);
@@ -115,22 +115,24 @@ function Person({
   }));
 
   const plan = personSave(
-    roleEdit,
+    roleChangeable ? roleEdit : null,
     user.role,
-    rows.flatMap((row) => {
-      const edit = grantEdits.get(row.library.libraryId);
+    grantsChangeable
+      ? rows.flatMap((row) => {
+          const edit = grantEdits.get(row.library.libraryId);
 
-      return edit === undefined
-        ? []
-        : [
-            {
-              libraryId: row.library.libraryId,
-              name: row.library.name,
-              edit,
-              live: row.saved.kind === "known" ? row.saved.access.direct : null,
-            },
-          ];
-    }),
+          return edit === undefined
+            ? []
+            : [
+                {
+                  libraryId: row.library.libraryId,
+                  name: row.library.name,
+                  edit,
+                  live: row.saved.kind === "known" ? row.saved.access.direct : null,
+                },
+              ];
+        })
+      : [],
   );
 
   const changed = plan.role !== null || plan.give.length > 0 || plan.takeAway.length > 0;
@@ -142,7 +144,7 @@ function Person({
     router.back();
   });
 
-  const shownRole = roleEdit?.to ?? user.role;
+  const shownRole = roleChangeable ? (roleEdit?.to ?? user.role) : user.role;
 
   const chooseRole = () =>
     showActions(
@@ -168,7 +170,11 @@ function Person({
       <ListRow
         icon={UserIcon}
         title="Role"
-        detail={ROLE_LABELS[shownRole]}
+        detail={
+          user.status === "suspended"
+            ? `${ROLE_LABELS[shownRole]} · Suspended`
+            : ROLE_LABELS[shownRole]
+        }
         onPress={roleChangeable ? chooseRole : undefined}
       />
       {canMakeSignInFor(user, me.userId) ? (

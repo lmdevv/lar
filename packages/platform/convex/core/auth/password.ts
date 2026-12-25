@@ -8,7 +8,8 @@ import { fail } from "../lib/errors";
 import { checkTypedPassword, passwordHashOf, passwordMatches, signInLimit } from "../lib/passwords";
 import { refundAttempt, takeAttempt } from "../lib/rateLimit";
 import { parseUsername } from "../lib/usernames";
-import { openSession, signedIn } from "../sessions";
+import { isSuspended } from "../permissions/policy";
+import { openSession } from "../sessions";
 import type { SignedIn } from "../sessions";
 import { behindBoundary, spendPass, spentPass } from "./passes";
 
@@ -74,7 +75,13 @@ export const passwordProvider = behindBoundary({
       usernameKey: parsed.usernameKey,
     });
 
-    return opened ?? fail("unauthenticated", WRONG);
+    if (opened.kind === "suspended") {
+      return fail("forbidden", "This account is suspended. Ask an admin to reactivate it.");
+    }
+
+    return opened.kind === "opened"
+      ? { userId: opened.userId, sessionId: opened.sessionId }
+      : fail("unauthenticated", WRONG);
   },
 });
 
@@ -109,10 +116,14 @@ export const attempt = internalMutation({
   },
 });
 
-/** Opens a password session; null when the password or the user changed since `attempt`. */
+/** Opens a password session, or reports suspension or a password/user change since `attempt`. */
 export const open = internalMutation({
   args: { userId: v.id("users"), hash: v.string(), usernameKey: v.string() },
-  returns: v.union(v.null(), signedIn),
+  returns: v.union(
+    v.object({ kind: v.literal("changed") }),
+    v.object({ kind: v.literal("suspended") }),
+    v.object({ kind: v.literal("opened"), userId: v.id("users"), sessionId: v.id("authSessions") }),
+  ),
   handler: async (ctx, { userId, hash, usernameKey }) => {
     const user = await ctx.db.get(userId);
 
@@ -121,13 +132,19 @@ export const open = internalMutation({
       user.usernameKey !== usernameKey ||
       (await passwordHashOf(ctx.db, userId)) !== hash
     ) {
-      return null;
+      return { kind: "changed" as const };
     }
+
+    if (isSuspended(user)) return { kind: "suspended" as const };
 
     const now = Date.now();
 
     await refundAttempt(ctx, signInLimit(usernameKey), now);
 
-    return { userId, sessionId: await openSession(ctx, user, { kind: "password" }, now) };
+    return {
+      kind: "opened" as const,
+      userId,
+      sessionId: await openSession(ctx, user, { kind: "password" }, now),
+    };
   },
 });

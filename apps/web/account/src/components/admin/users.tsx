@@ -86,7 +86,13 @@ export function UsersScreen() {
         selfId={me.userId}
         open={open}
         onToggle={(userId) => setOpen((current) => (current === userId ? null : userId))}
-        renderPanel={(user) => <UserPanel user={user} />}
+        renderPanel={(user) => (
+          <UserPanel
+            key={`${user.userId}:${user.status}`}
+            user={user}
+            onRemoved={() => setOpen((current) => (current === user.userId ? null : current))}
+          />
+        )}
       />
       <AddSomeone />
       <PendingInvites />
@@ -121,6 +127,13 @@ export function UsersSkeleton() {
   );
 }
 
+const userFacts = (user: User): string =>
+  [
+    ...(user.displayName === null ? [] : [user.displayName]),
+    ROLE_LABELS[user.role],
+    ...(user.status === "suspended" ? ["Suspended"] : []),
+  ].join(" · ");
+
 /** The users list; the open person's settings show under their row. */
 export function PeopleView({
   users,
@@ -141,11 +154,7 @@ export function PeopleView({
         {(user) => (
           <ItemRow
             title={user.userId === selfId ? `${user.username} (you)` : user.username}
-            facts={
-              user.displayName === null
-                ? ROLE_LABELS[user.role]
-                : `${user.displayName} · ${ROLE_LABELS[user.role]}`
-            }
+            facts={userFacts(user)}
             actions={
               user.role === "guest" ? null : (
                 <Button
@@ -178,10 +187,13 @@ type UserAction =
   | "list"
   | "unlist"
   | "allowGuests"
-  | "stopGuests";
+  | "stopGuests"
+  | "suspend"
+  | "reactivate"
+  | "delete";
 
 /** A step that asks first, because it signs someone out or cannot be undone by this admin. */
-type Confirm = "handOver" | "stopGuests";
+type Confirm = "handOver" | "stopGuests" | "suspend" | "reactivate" | "delete";
 
 /** What the panel knows about the person's limits. Only a member can have them. */
 type LimitsState =
@@ -190,16 +202,21 @@ type LimitsState =
   | { readonly kind: "failed"; readonly message: string; readonly retry: () => void }
   | { readonly kind: "ready"; readonly saved: Restrictions | null };
 
-function UserPanel({ user }: { readonly user: User }) {
+function UserPanel({ user, onRemoved }: { readonly user: User; readonly onRemoved: () => void }) {
   return user.role === "member" ? (
-    <MemberPanel user={user} />
+    <MemberPanel user={user} onRemoved={onRemoved} />
   ) : (
-    <PanelActions user={user} limits={{ kind: "notMember" }} renderLimitsForm={() => null} />
+    <PanelActions
+      user={user}
+      limits={{ kind: "notMember" }}
+      renderLimitsForm={() => null}
+      onRemoved={onRemoved}
+    />
   );
 }
 
 /** A member's panel, which also reads their limits and the libraries to limit them to. */
-function MemberPanel({ user }: { readonly user: User }) {
+function MemberPanel({ user, onRemoved }: { readonly user: User; readonly onRemoved: () => void }) {
   const platform = usePlatform();
   const restrictions = usePlatformQuery(platform.core.restrictions.get, { userId: user.userId });
 
@@ -231,6 +248,7 @@ function MemberPanel({ user }: { readonly user: User }) {
           libraries={libraries}
         />
       )}
+      onRemoved={onRemoved}
     />
   );
 }
@@ -239,18 +257,26 @@ function PanelActions({
   user,
   limits,
   renderLimitsForm,
+  onRemoved,
 }: {
   readonly user: User;
   readonly limits: LimitsState;
   readonly renderLimitsForm: (saved: Restrictions | null) => ReactNode;
+  readonly onRemoved: () => void;
 }) {
   const platform = usePlatform();
   const me = useMe();
   const actions = useActions<UserAction>();
   const [link, setLink] = useState<PersonLink | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
   const { userId, username } = user;
   const tiles = platform.core.devices.tiles;
+
+  const chooseConfirm = (next: Confirm | null): void => {
+    setConfirm(next);
+    setDeleteConfirm("");
+  };
 
   const handOver = async (): Promise<void> => {
     const done = await actions.run(
@@ -259,7 +285,7 @@ function PanelActions({
       `${username} owns this server now`,
     );
 
-    if (done !== undefined) setConfirm(null);
+    if (done !== undefined) chooseConfirm(null);
   };
 
   const makeLink = async (kind: PersonLink["kind"]): Promise<void> => {
@@ -285,7 +311,47 @@ function PanelActions({
       allowed ? `${username} can make guest links` : `${username} can't make guest links`,
     );
 
-    if (done !== undefined) setConfirm(null);
+    if (done !== undefined) chooseConfirm(null);
+  };
+
+  const suspend = async (): Promise<void> => {
+    const done = await actions.run(
+      "suspend",
+      () => platform.core.accounts.users.suspend({ userId }),
+      `${username} is suspended`,
+    );
+
+    if (done !== undefined) {
+      setLink(null);
+      chooseConfirm(null);
+    }
+  };
+
+  const reactivate = async (): Promise<void> => {
+    const done = await actions.run(
+      "reactivate",
+      () => platform.core.accounts.users.reactivate({ userId }),
+      `${username} is active again`,
+    );
+
+    if (done !== undefined) chooseConfirm(null);
+  };
+
+  const removeAccount = async (): Promise<void> => {
+    const done = await actions.run(
+      "delete",
+      () =>
+        platform.core.accounts.users.remove({
+          userId,
+          confirmUsername: deleteConfirm.trim(),
+        }),
+      `Deleted ${username}`,
+    );
+
+    if (done !== undefined) {
+      chooseConfirm(null);
+      onRemoved();
+    }
   };
 
   return (
@@ -296,9 +362,11 @@ function PanelActions({
       running={actions.running}
       link={link}
       confirm={confirm}
+      deleteConfirm={deleteConfirm}
       limits={limits}
       renderLimitsForm={renderLimitsForm}
-      onConfirm={setConfirm}
+      onConfirm={chooseConfirm}
+      onDeleteConfirm={setDeleteConfirm}
       onRole={(role) =>
         void actions.run(
           "role",
@@ -326,6 +394,9 @@ function PanelActions({
         )
       }
       onGuests={(allowed) => void allowGuests(allowed)}
+      onSuspend={() => void suspend()}
+      onReactivate={() => void reactivate()}
+      onDelete={() => void removeAccount()}
     />
   );
 }
@@ -338,9 +409,11 @@ export interface UserPanelViewProps {
   readonly running: UserAction | null;
   readonly link: PersonLink | null;
   readonly confirm: Confirm | null;
+  readonly deleteConfirm: string;
   readonly limits: LimitsState;
   readonly renderLimitsForm: (saved: Restrictions | null) => ReactNode;
   readonly onConfirm: (confirm: Confirm | null) => void;
+  readonly onDeleteConfirm: (typed: string) => void;
   readonly onRole: (role: AssignableRole) => void;
   readonly onHandOver: () => void;
   readonly onLink: (kind: PersonLink["kind"]) => void;
@@ -348,12 +421,14 @@ export interface UserPanelViewProps {
   readonly onLock: (locked: boolean) => void;
   readonly onListed: (listed: boolean) => void;
   readonly onGuests: (allowed: boolean) => void;
+  readonly onSuspend: () => void;
+  readonly onReactivate: () => void;
+  readonly onDelete: () => void;
 }
 
 /**
  * One person's settings: role and ownership, a sign-in or password reset link, kid limits, their
- * tile on shared devices, and guest links. The core does not say whether a tile lock is on, whether a kid
- * is listed, or whether a member may make guest links, so each is a pair of actions.
+ * tile on shared devices, guest links, and account suspension or permanent deletion.
  */
 export function UserPanelView({
   user,
@@ -362,9 +437,11 @@ export function UserPanelView({
   running,
   link,
   confirm,
+  deleteConfirm,
   limits,
   renderLimitsForm,
   onConfirm,
+  onDeleteConfirm,
   onRole,
   onHandOver,
   onLink,
@@ -372,46 +449,68 @@ export function UserPanelView({
   onLock,
   onListed,
   onGuests,
+  onSuspend,
+  onReactivate,
+  onDelete,
 }: UserPanelViewProps) {
   const busy = running !== null;
   const changeable = !self && user.role !== "owner";
+  const suspended = user.status === "suspended";
+  const canManageLifecycle = changeable && (user.role === "member" || viewerIsOwner);
   const kid = limits.kind === "ready" && limits.saved !== null;
+  const deleteMatches = deleteConfirm.trim() === user.username;
 
   return (
     <div className="flex flex-col gap-6 rounded-card bg-surface-raised px-4 py-5 md:px-5">
       {changeable ? (
         <Part title="Role">
           <div className="flex flex-wrap gap-2">
-            {user.role === "admin" ? (
-              <Button variant="raised" size="xs" disabled={busy} onClick={() => onRole("member")}>
-                Make member
-              </Button>
-            ) : (
+            {user.role === "admin" && viewerIsOwner ? (
               <Button
                 variant="raised"
                 size="xs"
-                disabled={busy || kid}
+                disabled={busy || suspended}
+                onClick={() => onRole("member")}
+              >
+                Make member
+              </Button>
+            ) : null}
+            {user.role === "member" ? (
+              <Button
+                variant="raised"
+                size="xs"
+                disabled={busy || kid || suspended}
                 onClick={() => onRole("admin")}
               >
                 Make admin
               </Button>
-            )}
+            ) : null}
             {viewerIsOwner ? (
               <Button
                 variant="ghost"
                 size="xs"
-                disabled={busy || kid}
+                disabled={busy || kid || suspended}
                 onClick={() => onConfirm("handOver")}
               >
                 Hand over ownership
               </Button>
             ) : null}
           </div>
-          {user.role === "admin" ? (
+          {!viewerIsOwner && user.role === "admin" ? (
+            <Muted>Only the server owner can demote an admin.</Muted>
+          ) : null}
+          {suspended && canManageLifecycle ? (
+            <Muted>
+              Reactivate this account before changing its role or handing over ownership.
+            </Muted>
+          ) : null}
+          {!suspended && viewerIsOwner && user.role === "admin" ? (
             <Muted>Making them a member signs them out everywhere.</Muted>
           ) : null}
-          {kid ? <Muted>Lift their limits before making them an admin or the owner.</Muted> : null}
-          {confirm === "handOver" ? (
+          {!suspended && kid ? (
+            <Muted>Lift their limits before making them an admin or the owner.</Muted>
+          ) : null}
+          {!suspended && !kid && viewerIsOwner && confirm === "handOver" ? (
             <Notice
               action={
                 <div className="flex gap-2">
@@ -431,7 +530,9 @@ export function UserPanelView({
       ) : null}
       {changeable ? (
         <Part title="Sign-in">
-          {link === null ? (
+          {suspended ? (
+            <Muted>Reactivate this account before making sign-in or reset links.</Muted>
+          ) : link === null ? (
             <div className="flex flex-wrap gap-2">
               <Button variant="raised" size="xs" disabled={busy} onClick={() => onLink("signIn")}>
                 <QrCodeIcon strokeWidth={2} aria-hidden />
@@ -470,32 +571,55 @@ export function UserPanelView({
           </Button>
         </div>
         {kid ? (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="raised" size="xs" disabled={busy} onClick={() => onListed(true)}>
-              List on shared devices
-            </Button>
-            <Button variant="ghost" size="xs" disabled={busy} onClick={() => onListed(false)}>
-              Take off shared devices
-            </Button>
-          </div>
+          <>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="raised"
+                size="xs"
+                disabled={busy || suspended}
+                onClick={() => onListed(true)}
+              >
+                List on shared devices
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={busy || suspended}
+                onClick={() => onListed(false)}
+              >
+                Take off shared devices
+              </Button>
+            </div>
+            {suspended ? (
+              <Muted>Reactivate this account before changing shared-device listing.</Muted>
+            ) : null}
+          </>
         ) : null}
       </Part>
       {user.role === "member" && !self ? (
         <Part title="Guest links">
           <div className="flex flex-wrap gap-2">
-            <Button variant="raised" size="xs" disabled={busy} onClick={() => onGuests(true)}>
+            <Button
+              variant="raised"
+              size="xs"
+              disabled={busy || suspended}
+              onClick={() => onGuests(true)}
+            >
               Allow guest links
             </Button>
             <Button
               variant="ghost"
               size="xs"
-              disabled={busy}
+              disabled={busy || suspended}
               onClick={() => onConfirm("stopGuests")}
             >
               Stop guest links
             </Button>
           </div>
-          {confirm === "stopGuests" ? (
+          {suspended ? (
+            <Muted>Reactivate this account before changing guest-link privileges.</Muted>
+          ) : null}
+          {!suspended && confirm === "stopGuests" ? (
             <Notice
               action={
                 <div className="flex gap-2">
@@ -516,6 +640,123 @@ export function UserPanelView({
               {`${user.username} is signed out, and every guest link they made stops working.`}
             </Notice>
           ) : null}
+        </Part>
+      ) : null}
+      {changeable ? (
+        <Part title="Account">
+          {suspended && user.suspendedAt !== null ? (
+            <Muted>{`Suspended ${formatTime(user.suspendedAt)}. Their data is preserved while sign-in is blocked.`}</Muted>
+          ) : null}
+          {!canManageLifecycle ? (
+            <Muted>Only the server owner can suspend, reactivate, or delete an admin.</Muted>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {suspended ? (
+                  <Button
+                    variant="raised"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => onConfirm("reactivate")}
+                  >
+                    Reactivate account
+                  </Button>
+                ) : (
+                  <Button
+                    variant="raised"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => onConfirm("suspend")}
+                  >
+                    Suspend account
+                  </Button>
+                )}
+                <Button
+                  variant="destructive"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => onConfirm("delete")}
+                >
+                  Delete account
+                </Button>
+              </div>
+              {!suspended && confirm === "suspend" ? (
+                <Notice
+                  action={
+                    <div className="flex gap-2">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy}
+                        onClick={() => onConfirm(null)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button variant="destructive" size="xs" disabled={busy} onClick={onSuspend}>
+                        Suspend
+                      </Button>
+                    </div>
+                  }
+                >
+                  {`Suspend ${user.username}? Their sessions, API keys, device grants, and share links stop working immediately. Their data stays intact until reactivated.`}
+                </Notice>
+              ) : null}
+              {suspended && confirm === "reactivate" ? (
+                <Notice
+                  action={
+                    <div className="flex gap-2">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy}
+                        onClick={() => onConfirm(null)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button size="xs" disabled={busy} onClick={onReactivate}>
+                        Reactivate
+                      </Button>
+                    </div>
+                  }
+                >
+                  {`Reactivate ${user.username}? They can sign in again with their password. Earlier sessions, API keys, and links stay ended.`}
+                </Notice>
+              ) : null}
+              {confirm === "delete" ? (
+                <Notice>
+                  <div className="flex flex-col gap-3">
+                    <p>
+                      {`Permanently delete ${user.username}? Their account, credentials, sessions, history, settings, downloads metadata, private playlists, private radio stations, and share links are removed. Shared libraries, shared playlists, shared radio stations, other users' data, and original media files stay intact. This cannot be undone.`}
+                    </p>
+                    <TextField
+                      label={`Type ${user.username} to confirm`}
+                      autoComplete="off"
+                      value={deleteConfirm}
+                      onChange={(event) => onDeleteConfirm(event.target.value)}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy}
+                        onClick={() => onConfirm(null)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="xs"
+                        disabled={busy || !deleteMatches}
+                        onClick={onDelete}
+                      >
+                        Delete permanently
+                      </Button>
+                    </div>
+                  </div>
+                </Notice>
+              ) : null}
+            </>
+          )}
         </Part>
       ) : null}
     </div>

@@ -2,7 +2,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../../convex/_generated/api";
-import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { claimOwner, createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { Person, SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -57,7 +57,7 @@ describe.skipIf(stack === undefined)("reset links", { timeout: 120_000 }, () => 
   it("stop working when the person changes their password or the maker is demoted", async () => {
     if (stack === undefined) return;
     const maker = await signInAdmin(stack);
-    const other = await signInAdmin(stack);
+    const { signedIn: owner } = await claimOwner(stack);
     const person = await createPerson(stack);
     const session = await signInAs(stack, person);
     const changed = await linkFor(maker, session);
@@ -71,7 +71,7 @@ describe.skipIf(stack === undefined)("reset links", { timeout: 120_000 }, () => 
 
     const demoted = await linkFor(maker, session);
 
-    await other.client.mutation(api.core.accounts.users.setRole, {
+    await owner.client.mutation(api.core.accounts.users.setRole, {
       userId: (await whoIs(maker)).userId,
       role: "member",
     });
@@ -83,17 +83,17 @@ describe.skipIf(stack === undefined)("reset links", { timeout: 120_000 }, () => 
     if (stack === undefined) return;
     const makerPerson = await createPerson(stack, "admin", "admin");
     const maker = await signInAs(stack, makerPerson);
-    const other = await signInAdmin(stack);
+    const { signedIn: owner } = await claimOwner(stack);
     const target = await createPerson(stack, "admin", "admin");
     const targetSession = await signInAs(stack, target);
     const kept = await linkFor(maker, targetSession);
     const makerId = (await whoIs(maker)).userId;
 
-    await other.client.mutation(api.core.accounts.users.setRole, {
+    await owner.client.mutation(api.core.accounts.users.setRole, {
       userId: makerId,
       role: "member",
     });
-    await other.client.mutation(api.core.accounts.users.setRole, {
+    await owner.client.mutation(api.core.accounts.users.setRole, {
       userId: makerId,
       role: "admin",
     });

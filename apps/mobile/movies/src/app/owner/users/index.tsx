@@ -88,7 +88,11 @@ export default function UsersAndInvites() {
               icon={User}
               title={user.displayName ?? user.username}
               {...(user.displayName === null ? {} : { subtitle: user.username })}
-              detail={ROLE_LABELS[user.role]}
+              detail={
+                user.status === "suspended"
+                  ? `${ROLE_LABELS[user.role]} · Suspended`
+                  : ROLE_LABELS[user.role]
+              }
               onPress={() =>
                 router.push({ pathname: "/owner/users/[userId]", params: { userId: user.userId } })
               }

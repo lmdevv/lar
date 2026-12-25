@@ -63,6 +63,7 @@ describe("the tool table", () => {
     }).map((tool) => tool.name);
 
     expect(everything).toContain("core_auth_apiKeys_create");
+    expect(everything).not.toContain("core_accounts_users_remove");
     expect(everything).not.toContain("core_server_agents_configure");
     expect(everything).not.toContain("core_auth_apiKeys_setInternet");
     expect(
@@ -70,6 +71,7 @@ describe("the tool table", () => {
         .filter((tool) => tool.tool === "never")
         .map((tool) => tool.name),
     ).toEqual([
+      "core_accounts_users_remove",
       "core_auth_apiKeys_setInternet",
       "core_auth_oauth_approve",
       "core_auth_oauth_deny",

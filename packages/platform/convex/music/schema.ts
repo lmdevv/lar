@@ -37,7 +37,9 @@ export const musicTables = {
   radioFavorites: defineTable({
     userId: v.id("users"),
     stationId: v.id("radioStations"),
-  }).index("by_station_user", ["stationId", "userId"]),
+  })
+    .index("by_station_user", ["stationId", "userId"])
+    .index("by_user", ["userId"]),
 
   radioRecentStations: defineTable({
     userId: v.id("users"),
