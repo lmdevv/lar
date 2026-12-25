@@ -4,6 +4,10 @@ pre-commit:
     # TypeScript analysis tools each load the monorepo project graph; running them serially bounds
     # peak RAM while the fast checks below continue in parallel.
     - name: analysis
+      skip:
+        - run: |
+            limit=$(command -v timeout || command -v gtimeout) || exit 1
+            "$limit" 15s scripts/release-ci.sh --staged
       group:
         parallel: false
         jobs:

@@ -1,10 +1,20 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 const script = fileURLToPath(new URL("ios-apps.sh", import.meta.url));
 
@@ -93,6 +103,73 @@ type Plugin = string | readonly [string, Readonly<Record<string, never>>];
 const withPlugins = (
   plugins: ReadonlyArray<Plugin | readonly [string, { fonts: ReadonlyArray<string> }]>,
 ) => withApp({ "app.json": JSON.stringify({ expo: { plugins } }) });
+
+const releaseRepo = () => {
+  const root = mkdtempSync(join(tmpdir(), "ios-release-"));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const source = dirname(dirname(script));
+
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+  );
+
+  const run = (command: string, ...args: ReadonlyArray<string>) =>
+    execFileSync(command, args, { cwd: root, env, encoding: "utf8" });
+
+  const expectStamp = (args: ReadonlyArray<string>, expectedBase?: string) => {
+    const result = spawnSync(join(root, "scripts/release-only.sh"), args, {
+      cwd: root,
+      env,
+      encoding: "utf8",
+    });
+
+    if (expectedBase === undefined) expect(result.status).toBeGreaterThan(0);
+    else expect(result.status).toBe(0);
+    expect(result.stdout).toBe(expectedBase === undefined ? "" : expectedBase + "\n");
+  };
+
+  const commit = () => {
+    run("git", "add", ".");
+    run("git", "commit", "-qm", "fixture");
+  };
+
+  const files = run(
+    "git",
+    "-C",
+    source,
+    "ls-files",
+    "package.json",
+    "pnpm-*.yaml",
+    "turbo.json",
+    "apps/**/package.json",
+    "packages/**/package.json",
+    "apps/**/app.json",
+    "scripts/ios-apps.sh",
+    "scripts/release-only.sh",
+    "scripts/changed-packages.sh",
+    "scripts/check-version.sh",
+    "scripts/set-release.sh",
+  );
+
+  for (const file of files.trim().split("\n")) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    copyFileSync(join(source, file), join(root, file));
+  }
+
+  symlinkSync(join(source, "node_modules"), join(root, "node_modules"));
+  run("git", "init", "-q");
+  run("git", "config", "user.name", "Test");
+  run("git", "config", "user.email", "test@example.org");
+  run("git", "config", "commit.gpgsign", "false");
+  commit();
+
+  const base = run("git", "rev-parse", "HEAD").trim();
+  const pr = () => run("scripts/ios-apps.sh", "--since", base);
+  const full = lines({ bundle: both, build: both });
+  const app = join(root, "apps/mobile/music/app.json");
+
+  return { run, root, app, base, pr, full, commit, expectStamp };
+};
 
 // Each call starts the script, which runs changed-packages.sh twice, which each start turbo and node.
 describe("ios-apps.sh", { timeout: 30_000 }, () => {
@@ -198,5 +275,129 @@ describe("ios-apps.sh", { timeout: 30_000 }, () => {
 
   it("bundles and builds both apps for --all", () => {
     expect(scoped(["--all"])).toBe(lines({ bundle: both, build: both }));
+  });
+
+  it("identifies a complete release stamp without changing the default build scope", () => {
+    const { run, app, base, pr, full, commit, expectStamp } = releaseRepo();
+
+    expectStamp(["--staged"]);
+    expectStamp(["--since", base]);
+    expectStamp([]);
+    expectStamp(["--since", "nonexistent-ref"]);
+    expectStamp(["--since", "--all"]);
+
+    run("scripts/set-release.sh", "99.1.2");
+    expectStamp(["--staged"]);
+    expectStamp(["--since", base]);
+
+    run("git", "add", "apps/mobile/music/app.json");
+    expectStamp(["--staged"]);
+
+    run("git", "add", ".");
+    expectStamp(["--staged"], base);
+
+    const stamped = readFileSync(app, "utf8");
+
+    writeFileSync(app, stamped.replace('"slug": "music"', '"slug": "unstaged"'));
+    expectStamp(["--staged"], base);
+    writeFileSync(app, stamped);
+
+    writeFileSync(app, stamped.replace('"slug": "music"', '"slug": "radio"'));
+    run("git", "add", app);
+    expectStamp(["--staged"]);
+
+    writeFileSync(app, stamped.replace('"version": "99.1.2"', '"version": "99.1.3"'));
+    run("git", "add", app);
+    expectStamp(["--staged"]);
+
+    writeFileSync(app, stamped);
+    commit();
+    expectStamp(["--since", base], base);
+    expectStamp(["--staged"]);
+    expect(pr()).toBe(full);
+    expect(run("scripts/ios-apps.sh", "--all")).toBe(full);
+
+    // Diverged ref resolves to the merge base SHA, not the ref tip.
+    const baseTree = run("git", "rev-parse", `${base}^{tree}`).trim();
+    const diverged = run("git", "commit-tree", baseTree, "-p", base, "-m", "diverged").trim();
+
+    expectStamp(["--since", diverged], base);
+
+    writeFileSync(app, stamped.replace('"slug": "music"', '"slug": "dirty"'));
+    expectStamp(["--since", base], base);
+  });
+
+  it.each(["partial stamp", "slug", "dependency", "mode", "symlink", "Swift source"])(
+    "builds both apps for a release with a %s change",
+    (change) => {
+      const { run, root, app, base, pr, full, commit, expectStamp } = releaseRepo();
+      const baseApp = readFileSync(app, "utf8");
+
+      run("scripts/set-release.sh", "99.1.2");
+
+      switch (change) {
+        case "partial stamp":
+          writeFileSync(app, baseApp);
+          break;
+        case "slug":
+          writeFileSync(
+            app,
+            readFileSync(app, "utf8").replace('"slug": "music"', '"slug": "radio"'),
+          );
+          break;
+        case "dependency": {
+          const pkg = join(root, "apps/mobile/music/package.json");
+          writeFileSync(
+            pkg,
+            readFileSync(pkg, "utf8").replace(
+              '"dependencies": {',
+              '"dependencies": {\n    "extra": "1.0.0",',
+            ),
+          );
+          break;
+        }
+
+        case "mode":
+          chmodSync(app, 0o755);
+          break;
+        case "symlink":
+          unlinkSync(app);
+          symlinkSync("package.json", app);
+          break;
+        case "Swift source":
+          writeFileSync(join(root, "apps/mobile/music/extra.swift"), "");
+          break;
+      }
+
+      commit();
+      expectStamp(["--since", base]);
+      expect(pr()).toBe(full);
+    },
+  );
+
+  it.each(["added", "deleted"])("rejects a stamp with a manifest %s", (change) => {
+    const { run, app, base, commit, expectStamp } = releaseRepo();
+
+    run("scripts/set-release.sh", "99.1.2");
+
+    if (change === "added") copyFileSync(app, join(dirname(app), "..", "app.json"));
+    else unlinkSync(app);
+    commit();
+    expectStamp(["--since", base]);
+  });
+
+  it("rejects build metadata even when all manifests agree", () => {
+    const { run, root, base, commit, expectStamp } = releaseRepo();
+    run("scripts/set-release.sh", "99.1.2");
+    const manifests = run("git", "diff", "--name-only").trim().split("\n");
+
+    for (const file of manifests) {
+      const fullPath = join(root, file);
+
+      writeFileSync(fullPath, readFileSync(fullPath, "utf8").replace('"99.1.2"', '"99.1.2+build"'));
+    }
+
+    commit();
+    expectStamp(["--since", base]);
   });
 });

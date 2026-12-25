@@ -106,7 +106,8 @@ fetch saves nothing unless the host lets the page stay fresh for a while.
 The pre-commit hook runs typecheck and lint on packages affected by staged changes and their
 dependents. Pull request CI runs typecheck, lint, and tests on the packages affected by the PR
 and their dependents. A root config change selects every package. `scripts/changed-packages.sh`
-prints the selected packages. CI on `main` runs everything.
+prints the selected packages. CI on `main` runs the full suite except for
+[verified version-only releases](#version-only-releases).
 
 - `check`, and the unit tests of everything but the media service (`--project other` in
   `vitest.config.ts`).
@@ -128,7 +129,26 @@ prints the selected packages. CI on `main` runs everything.
 On a PR, the `changed workspaces` job skips each stack job, the media job, and the Nix job when
 the diff does not reach the workspaces they test. `scripts/ios-apps.sh` scopes the iOS jobs:
 `iOS bundle` runs for each app the diff affects, and `iOS build` only when the diff can change
-the native app, as the script's header lists. A change to TypeScript or CSS alone never builds. `CI passed` fails when any job fails or is
-cancelled, and `main` requires it. A new push to a PR cancels its older run. PRs matching the
-`paths` in `.github/workflows/image.yml` also run its `build and smoke-test`, which `main` does
-not require, so check it yourself before merging.
+the native app, as the script's header lists. A change to TypeScript or CSS alone never builds.
+The required `CI passed` check fails when any job fails or is cancelled. A new push to a PR
+cancels its older run. Check the separate Image workflow before merging PRs that match its paths.
+
+### Version-only releases
+
+`scripts/release-only.sh` compares the index with HEAD in the hook and the commit with its
+first parent in Actions. Every release manifest must match the same version stamp byte for
+byte. Any other change uses normal CI.
+
+`scripts/release-ci.sh` also requires the exact base commit to have passed a complete
+`ci.yml` push on `main`. It checks the jobs as well as the run. A skipped job, an unfinished run
+or a failed lookup means no reuse. A shortened run cannot qualify the following release.
+
+- Locally, the hook can reuse typecheck, lint and Knip. Formatting, deployment and version
+  checks still run. Reuse needs `gh`, `jq`, access to Actions and either `timeout` or `gtimeout`.
+  If the lookup takes more than 15 seconds, the hook runs the workspace checks.
+- PRs and pushes to `main` run the regular checks and unit tests on the stamped tree and export
+  both iOS bundles. With a verified base they skip the stack and sandboxed media suites.
+  Only a PR with that proof can defer the native builds, Nix and the image smoke test to `main`.
+- The push to `main` verifies its own parent, builds both native apps, checks Nix and builds
+  and smoke-tests the image. Release tags wait for CI on that commit before publishing the
+  image, npm package or GitHub Release. See [Releasing](operations.md#releasing).

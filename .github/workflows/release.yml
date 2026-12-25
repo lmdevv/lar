@@ -60,39 +60,12 @@ jobs:
           done
 
   image:
-    name: the tag's image is published
-    needs: version
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    needs: ci
+    uses: ./.github/workflows/image.yml
     permissions:
       actions: read
-    steps:
-      - name: Wait for image.yml on this tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          deadline=$((SECONDS + 110 * 60))
-          while true; do
-            run="$(gh run list --workflow image.yml --event push --commit "$GITHUB_SHA" \
-              --json headBranch,status,conclusion,url \
-              --jq '[.[] | select(.headBranch == env.GITHUB_REF_NAME)][0] // empty')"
-            if [ -n "$run" ] && [ "$(jq -r .status <<<"$run")" = completed ]; then
-              conclusion="$(jq -r .conclusion <<<"$run")"
-              url="$(jq -r .url <<<"$run")"
-              if [ "$conclusion" = success ]; then
-                echo "The image for $GITHUB_REF_NAME is published: $url" | tee -a "$GITHUB_STEP_SUMMARY"
-                exit 0
-              fi
-              echo "::error::image.yml for $GITHUB_REF_NAME ended $conclusion ($url). Rerun it, then this workflow."
-              exit 1
-            fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "::error::image.yml for $GITHUB_REF_NAME did not finish in time${run:+ ($(jq -r .url <<<"$run"))}."
-              exit 1
-            fi
-            sleep 30
-          done
+      contents: read
+      packages: write
 
   npm:
     name: publish @lmdevv/lar to npm
@@ -189,6 +162,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/dist
+          pattern: "!*.dockerbuild"
           merge-multiple: true
       # The binaries' own MIT license ships beside them, with the third-party ones.
       - name: License and checksums

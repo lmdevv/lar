@@ -78,7 +78,7 @@ known_plugins="expo-audio expo-build-properties expo-camera expo-font expo-route
 # read as plain JSON with an `expo` object counts, as Expo also takes JSON5, a config without that
 # object, and an app.config file or folder, and each could register a plugin unseen.
 unknown_config() {
-  KNOWN="$known_plugins" node -e '
+  KNOWN="$known_plugins" node - <<'EOF'
     const { readFileSync, readdirSync, statSync } = require("node:fs");
     const known = new Set(process.env.KNOWN.split(" "));
     const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -123,7 +123,7 @@ unknown_config() {
         }
       }
     }
-  '
+EOF
 }
 
 unknown="$(unknown_config)"

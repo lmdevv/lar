@@ -25,6 +25,7 @@
           packages = [
             pkgs.nodejs_24
             pkgs.pnpm
+            pkgs.jq
             # ffmpeg-full carries libvpl (Intel QSV); the default ffmpeg does not.
             pkgs.ffmpeg-full
             pkgs.curl

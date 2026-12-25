@@ -20,8 +20,12 @@ concurrency:
 jobs:
   changes:
     name: changed workspaces
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     outputs:
+      reuse: ${{ steps.scope.outputs.reuse }}
       workspaces: ${{ steps.scope.outputs.workspaces }}
       verify-media: ${{ steps.skill.outputs.changed }}
       e2e-groups: ${{ steps.e2e.outputs.groups }}
@@ -39,11 +43,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter=. --ignore-scripts
       - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          workspaces="$(scripts/changed-packages.sh $CHANGED)"
+          if scripts/release-ci.sh --since HEAD^1; then
+            echo 'reuse=true' >> "$GITHUB_OUTPUT"
+            echo 'workspaces=[]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          workspaces="$(scripts/changed-packages.sh ${{ env.CHANGED }})"
           echo "workspaces=$(jq -Rsc 'split("\n") | map(select(. != ""))' <<<"$workspaces")" >> "$GITHUB_OUTPUT"
       - id: ios
-        run: scripts/ios-apps.sh $CHANGED >> "$GITHUB_OUTPUT"
+        run: scripts/ios-apps.sh ${{ env.CHANGED }} >> "$GITHUB_OUTPUT"
       # The verify-media skill lives outside the workspaces, so its tests key off its own paths.
       - id: skill
         run: |
@@ -72,10 +83,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - id: scope
         run: |
-          workspaces="$(scripts/changed-packages.sh $CHANGED)"
+          workspaces="$(scripts/changed-packages.sh ${{ env.CHANGED }})"
           echo "workspaces=$(jq -Rsc 'split("\n") | map(select(. != ""))' <<<"$workspaces")" >> "$GITHUB_OUTPUT"
-      - run: scripts/changed-packages.sh $CHANGED typecheck
-      - run: scripts/changed-packages.sh $CHANGED lint
+      - run: scripts/changed-packages.sh ${{ env.CHANGED }} typecheck
+      - run: scripts/changed-packages.sh ${{ env.CHANGED }} lint
       - run: pnpm fmt:check
       - run: pnpm --filter @lar-media/commands check
       - run: pnpm knip
@@ -103,7 +114,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: scripts/changed-packages.sh $CHANGED test --project other
+      - run: scripts/changed-packages.sh ${{ env.CHANGED }} test --project other
 
   # scripts/ios-apps.sh scopes both iOS jobs: the bundle job to each app a diff affects, and the
   # build job to the apps whose native code or generated project it can change.
@@ -145,7 +156,9 @@ jobs:
   ios-build:
     name: iOS build (${{ matrix.app }})
     needs: changes
-    if: needs.changes.outputs.ios-build != '[]'
+    if: >-
+      needs.changes.outputs.ios-build != '[]' &&
+      (github.event_name == 'push' || needs.changes.outputs.reuse != 'true')
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
@@ -467,7 +480,8 @@ jobs:
     name: Nix package and NixOS module
     needs: changes
     if: >-
-      contains(fromJSON(needs.changes.outputs.workspaces), 'apps/media')
+      (needs.changes.outputs.reuse == 'true' && github.event_name == 'push')
+      || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/media')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/movies')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/music')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/account')
@@ -502,6 +516,11 @@ jobs:
       ]
     runs-on: ubuntu-latest
     steps:
+      - name: Require iOS builds, bundles and Nix on main
+        if: >-
+          github.event_name == 'push' &&
+          (needs.ios-build.result != 'success' || needs.ios-bundle.result != 'success' || needs.nix.result != 'success')
+        run: exit 1
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |

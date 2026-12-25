@@ -432,34 +432,39 @@ while any workspace package or iOS app's `expo.version` (in `apps/mobile/*/app.j
 another version, and when the version is not a semantic version without build metadata (`0.5.0`,
 `0.5.0-rc.1`), the only versions the iOS apps compare.
 
-1. On `main`, set every package's version, then commit and merge it:
+1. Branch from a commit on `main` that passed full CI. Keep the version stamp in its own PR
+   to [reuse the test results](development.md#version-only-releases).
 
    ```sh
-   pnpm -r exec npm pkg set version=0.5.0
-   node -e 'const fs = require("node:fs"); for (const f of process.argv.slice(1)) { const app = JSON.parse(fs.readFileSync(f, "utf8")); app.expo.version = "0.5.0"; fs.writeFileSync(f, `${JSON.stringify(app, null, 2)}\n`); }' apps/mobile/*/app.json
-   scripts/check-version.sh     # 0.5.0
+   scripts/set-release.sh 0.5.0
    ```
 
-2. Tag the merged commit and push the tag:
+2. Commit and merge the PR. Set `merge_sha` to the commit GitHub reports for the merged PR.
+   Tag that commit and push the tag.
 
    ```sh
-   git tag -a v0.5.0 -m "Lar 0.5.0" && git push origin v0.5.0
+   git fetch origin main
+   git tag -a v0.5.0 -m "Lar 0.5.0" "$merge_sha" && git push origin v0.5.0
    ```
 
-The tag runs two workflows, and each refuses a tag that does not name the package version:
+The tag starts `release.yml`. It checks that the tag matches the package version, then builds
+the standalone binaries on their own runners (`linux-x64`, `linux-arm64` and `darwin-arm64`,
+signed ad hoc, from a pinned Node version) and checks each one's `--version`. In parallel it
+waits for `ci.yml` on the merged commit, including both native iOS builds.
 
-- `image.yml` runs the packaged-stack smoke test and publishes the multi-arch image, labelled
-  `org.opencontainers.image.version` with the version.
-- `release.yml` builds the standalone binaries on their own runners (`linux-x64`, `linux-arm64`,
-  and `darwin-arm64`, signed ad hoc, from a pinned Node version) and checks each one's
-  `--version`. It then waits for the tag's `image.yml` run. Only once that run has published the
-  image does it publish `@lmdevv/lar` to npm through trusted publishing, with a provenance
-  attestation, and create the GitHub Release with the binaries, `SHA256SUMS`, the third-party
-  licenses (Node.js's among them), install notes, and generated notes.
+After CI passes, Release calls `image.yml` to publish the release tags. For a version-only
+commit it can promote the multi-architecture image by digest from the successful `main` build
+of that exact commit. The build records the digest for seven days. Without a matching build
+and digest, or for any other change, the workflow builds and smoke-tests the packaged stack
+before publishing. The image carries the version in `org.opencontainers.image.version`.
 
-If the image fails, nothing reaches npm or the Release: fix the cause, rerun `image.yml`, then
-rerun `release.yml`. Every job can run again: npm skips a version it already has, and the release
-replaces its assets and publishes a release an earlier run left as a draft.
+Once the image and binaries succeed, Release publishes `@lmdevv/lar` to npm through trusted
+publishing with a provenance attestation and creates the GitHub Release with the binaries,
+`SHA256SUMS`, third-party licenses (including Node.js's), install notes and generated notes.
+
+If CI fails, fix it and rerun CI first. For an image failure, fix the cause. Then rerun the
+failed jobs in `release.yml`. npm skips a version it already has, and the release replaces
+its assets and publishes a release an earlier run left as a draft.
 
 `scripts/release-channel.sh` decides what a version becomes. The highest stable version among the
 `v*` tags is npm's `latest` and the latest GitHub Release. A backport to an older line, such as
