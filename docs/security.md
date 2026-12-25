@@ -272,10 +272,13 @@ and both must be on. A new key is always off; the key form makes it, then switch
   access.
 - **The media service key and user sessions stay apart:** only a service principal's API key holds
   `media-service`; no role allows it and no command a person calls requires it (ADR 0010).
-- **Revocation ends derived sessions:** revoking a key, a session, or disabling an account ends its
-  tokens on the next call and its playback sessions at once; the media service follows
-  each session it serves through `sessionStatus` and refuses ended sessions with
-  `PlaybackSessionEnded`.
+- **Revocation ends derived sessions:** revoking a key, ending a session, suspending an account,
+  or permanently deleting an account ends its tokens on the next call and its playback and radio
+  sessions promptly; the media service follows each session it serves through `sessionStatus` and
+  `music/radio:access` and refuses ended sessions with `PlaybackSessionEnded`. Suspending bumps
+  both `sessionGeneration` and `keyGeneration`, so pre-suspension sessions, refresh tokens, API
+  keys, OAuth grants, device grants, device codes, tile approvals, sign-in invites, reset links,
+  and guest share links cannot return after reactivation.
 - **Path traversal:** the web app's static route resolves inside `WEB_DIST_DIR` after links; HLS
   file names are `init.mp4` or `\d+.m4s` inside the stream's own folder; restore names must match
   `^[^./\\][^/\\]*\.zip$` and resolve inside `BACKUP_DIR`; the scanner follows links only inside
@@ -334,8 +337,32 @@ and both must be on. A new key is always off; the key form makes it, then switch
   list would break a separately hosted web app. `/api/health` (release, stream count, acceleration
   mode) is readable by anyone who can reach the port; the core's public `core.server.info` names
   the release too.
-- **Tickets last up to six hours** and are verified offline; while the media service is
-  disconnected from Convex it cannot learn of revocations.
+- **Tickets last up to six hours** (download tickets 15 minutes) and are verified offline; while
+  the media service is disconnected from Convex it cannot learn of revocations, suspensions, or
+  account deletions until the ticket expires or reconnection occurs.
+- **Account deletion retention and offline limits.**
+  - **Offline downloads on devices:** deleting an account deletes its server-side `downloads` rows,
+    frees device download quota counters, and revokes all sessions and device grants so the device
+    cannot fetch new items or sync. Files already downloaded onto a physical device remain stored
+    locally on that device until the app reconnects and reconciles sign-out or the user clears app
+    data.
+  - **Database backups (`BACKUP_RETENTION_DAYS`, default 14 days):** database exports taken before
+    permanent deletion retain the account's snapshot until those archives age out and are pruned.
+    Restoring a backup taken before deletion restores the account as of that archive, with
+    `endAllSessions` ending all restored sessions and internet agent switches.
+  - **Server logs and telemetry (`LOG_RETENTION_DAYS`, default 14 days; `LOG_MAX_MB`, default
+    512 MiB total, up to 64 MiB per file):** log files containing opaque user or session IDs age
+    out on the log retention schedule and size cap.
+  - **In-flight MCP tool calls:** an already-running tool call at `/mcp` (up to 10 minutes) runs
+    to completion before its entry closes; the next request fails with 401.
+  - **Deletion cleanup records (`accountDeletions`):** store only the opaque `userId`, timestamps,
+    stage, and cleaned row count (no username, password, or personal content) so cleanup is
+    resumable and verifiable; completed records are swept after 7 days.
+  - **Shared resources and original media:** original media files on read-only library mounts are
+    never modified or deleted. Shared libraries, shared playlists, and shared radio stations stay
+    available with management transferred to an active collaborator or the server owner;
+    `playlistItems.addedBy` in other users' playlists and historical `importPlans` retain opaque
+    user IDs that resolve to `null` in responses.
 - **Rate limiting in the media service covers only the routes without a token.** `/artwork/*`
   (600 requests at once, then 100 per second) and `/api/health` (60, then 10 per second) have a
   token bucket per client address and answer `429` with `Retry-After` beyond it. Behind a reverse

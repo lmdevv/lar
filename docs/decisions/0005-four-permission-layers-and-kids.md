@@ -4,7 +4,8 @@
   and again the same day with the permissions as built. Amended 2026-11-06 with the service
   principal's scope and key, and 2026-11-09 with the guarded server functions, movies' facts,
   and the movies commands' access. Amended 2026-11-13 with playlists and the music commands'
-  access.
+  access. Amended 2026-12-24 with account suspension, reactivation, permanent deletion, and
+  owner-only protection on admin demotion and lifecycle actions.
 - Decisions: D16, D17
 
 ## Context
@@ -100,23 +101,26 @@ The permissions build added the four layers to the core. The code is in
 `can(principal, action, resource)` in `permissions/policy.ts` reads no database. Three tables
 hold its rules, each typed by its list of actions, so a missing or extra row fails to compile.
 
-| Action              | On      | Needs                                                                                |
-| ------------------- | ------- | ------------------------------------------------------------------------------------ |
-| `view`              | content | `<domain>:read`, and a `view` grant                                                  |
-| `play`              | content | `<domain>:play`, and a `view` grant                                                  |
-| `edit`              | content | `<domain>:edit`, and an `edit` grant                                                 |
-| `manage`            | content | `<domain>:edit`, and a `manage` grant; it shares, renames, and deletes               |
-| `promote`           | account | `admin`; someone else; an admin or a member without restrictions                     |
-| `demote`            | account | `admin`; someone else; an admin or a member                                          |
-| `resetPassword`     | account | `admin`; someone else; an admin or a member                                          |
-| `restrict`          | account | `admin`; someone else; a member                                                      |
-| `viewRestrictions`  | account | nothing for yourself; otherwise `admin`, and anyone but a guest or a service         |
-| `joinGroup`         | account | `admin`; anyone but a guest or a service, yourself included                          |
-| `handOverOwnership` | account | `admin` and being the owner; someone else; an admin or a member without restrictions |
-| `invite`            | server  | `admin`                                                                              |
-| `manageGroups`      | server  | `admin`                                                                              |
-| `manageFolders`     | server  | `admin`; making a library or changing its folders (ADR 0024)                         |
-| `seePeople`         | server  | `account` or any `<domain>:edit`, and not a guest; listing the household to share    |
+| Action              | On      | Needs                                                                             |
+| ------------------- | ------- | --------------------------------------------------------------------------------- |
+| `view`              | content | `<domain>:read`, and a `view` grant                                               |
+| `play`              | content | `<domain>:play`, and a `view` grant                                               |
+| `edit`              | content | `<domain>:edit`, and an `edit` grant                                              |
+| `manage`            | content | `<domain>:edit`, and a `manage` grant; it shares, renames, and deletes            |
+| `promote`           | account | `admin`; someone else; an active admin or unrestricted member                     |
+| `demote`            | account | `admin` (owner for an admin target); someone else; an active admin or member      |
+| `resetPassword`     | account | `admin`; someone else; an active admin or member                                  |
+| `restrict`          | account | `admin`; someone else; a member                                                   |
+| `viewRestrictions`  | account | nothing for yourself; otherwise `admin`, and anyone but a guest or a service      |
+| `joinGroup`         | account | `admin`; any active household person, yourself included                           |
+| `handOverOwnership` | account | `admin` and being the owner; someone else; an active admin or unrestricted member |
+| `suspend`           | account | `admin` (owner for an admin target); someone else; an admin or member             |
+| `reactivate`        | account | `admin` (owner for an admin target); someone else; an admin or member             |
+| `deleteAccount`     | account | `admin` (owner for an admin target); someone else; an admin or member             |
+| `invite`            | server  | `admin`                                                                           |
+| `manageGroups`      | server  | `admin`                                                                           |
+| `manageFolders`     | server  | `admin`; making a library or changing its folders (ADR 0024)                      |
+| `seePeople`         | server  | `account` or any `<domain>:edit`, and not a guest; listing the household to share |
 
 ADR 0006 adds the tile, approval, and device actions, and `listOnSharedDevices`,
 `resetUnlockCode`, and `manageDevices`. ADR 0019 adds `change` on a setting and `keep` on a
@@ -569,5 +573,5 @@ that away from members in the music client (D62 makes it parity, not a feature).
   refuses guests (`guest`), services, and keys that only read or play (`scope`). Server rules now
   name the scopes that allow them, any one of which is enough; the other server actions still
   need `admin`.
-- Old music left suspended people out; the core has no suspension, and a person it removes is
-  gone from the table.
+- Suspended accounts are excluded from `core.accounts.directory.list`, and a deleted person is
+  removed from `users` immediately (ADR 0003).
