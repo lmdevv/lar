@@ -118,6 +118,119 @@ hdr_library="$(<deploy/hdr-demo-library/image)"
 [[ "$(sed -n 's/^FROM \(ghcr\.io\/lmdevv\/hdr-demo-library:[^ ]*\) AS hdr$/\1/p' deploy/demo-library/Dockerfile)" == "$hdr_library" ]] ||
   fail "deploy/demo-library/Dockerfile does not copy from deploy/hdr-demo-library/image ('$hdr_library')"
 
+while IFS= read -r err; do
+  [[ -n "$err" ]] && fail "$err"
+done < <(
+  node -e '
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const yaml = fs.readFileSync("pnpm-workspace.yaml", "utf8");
+    const patterns = [];
+    let inPackages = false;
+    for (const rawLine of yaml.split(/\r?\n/)) {
+      if (!inPackages) {
+        if (/^packages:\s*(?:#.*)?$/.test(rawLine)) inPackages = true;
+        continue;
+      }
+      if (/^\S/.test(rawLine)) break;
+      const m = rawLine.match(/^\s+-\s+(.+?)\s*(?:#.*)?$/);
+      if (!m) continue;
+      let p = m[1].trim();
+      if ((p.startsWith("\"") && p.endsWith("\"")) || (p.startsWith("\x27") && p.endsWith("\x27"))) p = p.slice(1, -1);
+      if (p) patterns.push(p);
+    }
+    const workspaceDirs = new Set();
+    for (const pattern of patterns) {
+      const excluded = pattern.startsWith("!");
+      const clean = excluded ? pattern.slice(1) : pattern;
+      for (const match of fs.globSync(clean)) {
+        const rel = match.replace(/\\/g, "/").replace(/\/+$/, "");
+        if (!fs.existsSync(path.join(rel, "package.json"))) continue;
+        if (excluded) workspaceDirs.delete(rel);
+        else workspaceDirs.add(rel);
+      }
+    }
+    const byName = new Map();
+    const manifests = new Map();
+    for (const dir of [...workspaceDirs].sort()) {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+      manifests.set(dir, pkg);
+      if (typeof pkg.name === "string") byName.set(pkg.name, dir);
+    }
+    const transitiveDeps = (rootDir) => {
+      const seen = new Set([rootDir]);
+      const queue = [rootDir];
+      const fields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+      for (let i = 0; i < queue.length; i++) {
+        const pkg = manifests.get(queue[i]);
+        if (!pkg) continue;
+        for (const field of fields) {
+          const deps = pkg[field];
+          if (!deps || typeof deps !== "object") continue;
+          for (const name of Object.keys(deps)) {
+            const depDir = byName.get(name);
+            if (depDir && !seen.has(depDir)) {
+              seen.add(depDir);
+              queue.push(depDir);
+            }
+          }
+        }
+      }
+      return seen;
+    };
+    const lines = fs.readFileSync("deploy/image/Dockerfile", "utf8").split(/\r?\n/);
+    let stage = "";
+    const depsManifests = new Set();
+    const stageCopies = new Map();
+    const stageFilters = new Map();
+    for (const line of lines) {
+      const from = line.match(/^FROM\s+.*\s+AS\s+(\S+)/);
+      if (from) {
+        stage = from[1];
+        if (stage.startsWith("build-")) {
+          stageCopies.set(stage, new Set());
+          stageFilters.set(stage, new Set());
+        }
+        continue;
+      }
+      if (stage === "deps") {
+        const copy = line.match(/^COPY\s+(\S+)\/package\.json\s+\1\/$/);
+        if (copy) depsManifests.add(copy[1]);
+      } else if (stage.startsWith("build-")) {
+        const copy = line.match(/^COPY\s+(\S+)\s+\.\/\1$/);
+        if (copy) stageCopies.get(stage).add(copy[1]);
+        for (const m of line.matchAll(/--filter\s+(\S+)/g)) {
+          stageFilters.get(stage).add(m[1]);
+        }
+      }
+    }
+    for (const dir of [...workspaceDirs].sort()) {
+      if (!depsManifests.has(dir)) {
+        console.log(`deploy/image/Dockerfile deps stage is missing COPY ${dir}/package.json ${dir}/`);
+      }
+    }
+    for (const dir of [...depsManifests].sort()) {
+      if (!workspaceDirs.has(dir)) {
+        console.log(`deploy/image/Dockerfile deps stage copies ${dir}/package.json, which is not a workspace`);
+      }
+    }
+    for (const [name, filters] of stageFilters) {
+      const copies = stageCopies.get(name);
+      for (const pkgName of filters) {
+        const dir = byName.get(pkgName);
+        if (!dir) continue;
+        // Skip packages invoked only for exec tooling (such as esbuild from @lar-media/server in build-platform).
+        if (name === "build-platform" && pkgName === "@lar-media/server") continue;
+        for (const reqDir of [...transitiveDeps(dir)].sort()) {
+          if (!copies.has(reqDir)) {
+            console.log(`deploy/image/Dockerfile stage ${name} builds ${pkgName} without COPY ${reqDir} ./${reqDir}`);
+          }
+        }
+      }
+    }
+  '
+)
+
 if ((failures > 0)); then
   exit 1
 fi
