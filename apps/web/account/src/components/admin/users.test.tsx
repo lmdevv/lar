@@ -155,9 +155,7 @@ describe("UserPanelView", () => {
     onLock: noop,
     onListed: noop,
     onGuests: noop,
-    onSuspend: noop,
-    onReactivate: noop,
-    onDelete: noop,
+    onLifecycle: noop,
   };
 
   it("offers a member every setting, and listing only once they are a kid", () => {
@@ -332,9 +330,9 @@ describe("UserPanelView", () => {
     expect(text).toContain("Reactivate account");
     expect(text).not.toContain("Suspend account");
     expect(text).toContain(
-      "Reactivate this account before changing its role or handing over ownership.",
+      "Reactivate this account before changing role, links, shared-device listing, or guest-link privileges; their data stays intact.",
     );
-    expect(text).toContain("Reactivate this account before making sign-in or reset links.");
+    expect(text).toContain("Sign-in and reset links are disabled while suspended.");
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Make admin<\/button>/u);
   });
 
@@ -345,10 +343,17 @@ describe("UserPanelView", () => {
 
     expect(wrong).toContain("Type sam to confirm");
     expect(wrong).toContain("shared radio stations");
+    expect(wrong).toContain('autoCapitalize="none"');
     expect(wrong).toMatch(/<button[^>]*disabled=""[^>]*>Delete permanently<\/button>/u);
 
-    const exact = renderToStaticMarkup(
+    const padded = renderToStaticMarkup(
       <UserPanelView {...props} confirm="delete" deleteConfirm="  sam  " />,
+    );
+
+    expect(padded).toMatch(/<button[^>]*disabled=""[^>]*>Delete permanently<\/button>/u);
+
+    const exact = renderToStaticMarkup(
+      <UserPanelView {...props} confirm="delete" deleteConfirm="sam" />,
     );
 
     expect(exact).not.toMatch(/<button[^>]*disabled=""[^>]*>Delete permanently<\/button>/u);

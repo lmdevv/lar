@@ -28,20 +28,7 @@ export type AccountDeletionStage = (typeof accountDeletionStages)[number];
 
 /** `AccountDeletionStage` as a Convex validator. */
 export const accountDeletionStage = v.union(
-  v.literal("authSessions"),
-  v.literal("apiKeys"),
-  v.literal("deviceGrants"),
-  v.literal("invites"),
-  v.literal("resetLinks"),
-  v.literal("tileApprovals"),
-  v.literal("unlockStrikes"),
-  v.literal("deviceSettings"),
-  v.literal("downloads"),
-  v.literal("shareLinks"),
-  v.literal("grants"),
-  v.literal("movies"),
-  v.literal("music"),
-  v.literal("done"),
+  ...accountDeletionStages.map((stage) => v.literal(stage)),
 );
 
 /**

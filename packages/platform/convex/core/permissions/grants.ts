@@ -16,7 +16,14 @@ import { inOrder } from "../lib/inOrder";
 import { PAGE_ROWS_MAX, pageRows, paginate } from "../lib/paginate";
 import { memberIn, placeOf } from "../together/access";
 import type { SessionDoc } from "../together/access";
-import { can, contentNeeds, isSuspended, itemOf, resourceOf } from "./policy";
+import {
+  can,
+  contentNeeds,
+  isActiveHouseholdPerson,
+  isSuspended,
+  itemOf,
+  resourceOf,
+} from "./policy";
 import type {
   ContentAction,
   ContentFacts,
@@ -69,6 +76,7 @@ export const grantOn = <T extends ResourceType>(
  * The grants on `ref` in principal order, at most `count` and never more than the 1,000 a
  * resource holds, for a domain that shows who something is shared with.
  */
+/** The grants on `ref`, up to `count` (capped at `RESOURCE_GRANTS_MAX`). */
 export const grantsOn = <T extends ResourceType>(
   db: DatabaseReader,
   ref: ResourceRef<T>,
@@ -80,6 +88,21 @@ export const grantsOn = <T extends ResourceType>(
       q.eq("resourceType", ref.type).eq("resourceId", ref.id),
     )
     .take(Math.min(count, RESOURCE_GRANTS_MAX));
+
+/** Deletes one bounded batch of grants on `ref` and reports whether all grants are drained. */
+export const deleteGrantsBatch = async <T extends ResourceType>(
+  db: MutationCtx["db"],
+  ref: ResourceRef<T>,
+  limit: number,
+): Promise<{ readonly cleaned: number; readonly done: boolean }> => {
+  const rows = await grantsOn(db, ref, limit);
+
+  if (rows.length === 0) return { cleaned: 0, done: true };
+
+  await Promise.all(rows.map((row) => db.delete(row._id)));
+
+  return { cleaned: rows.length, done: rows.length < limit };
+};
 
 /** The groups a person is in, read live, so a removal applies on their next call. */
 export const groupsOf = async (
@@ -462,10 +485,7 @@ const refuseLosingLastManager = async (
     }),
   );
 
-  const hasActiveManager = users.some(
-    (user) =>
-      user !== null && user.kind === "person" && user.role !== "guest" && !isSuspended(user),
-  );
+  const hasActiveManager = users.some(isActiveHouseholdPerson);
 
   if (!hasActiveManager) fail("conflict", "Someone else must manage this first");
 };

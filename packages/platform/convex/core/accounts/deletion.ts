@@ -5,23 +5,20 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internalMutation } from "../../_generated/server";
 import type { DatabaseReader, MutationCtx } from "../../_generated/server";
-import { purgeUserMoviesBatch, removeOwnedVideoPlaylist } from "../../movies/accountCleanup";
+import { purgeOwnedVideoPlaylistStep, purgeUserMoviesBatch } from "../../movies/accountCleanup";
 import {
+  purgeOwnedPlaylistStep,
+  purgeOwnedStationStep,
   purgeUserMusicBatch,
-  removeOwnedPlaylist,
-  removeOwnedStation,
   transferOwnedPlaylist,
   transferOwnedStation,
 } from "../../music/accountCleanup";
-import { deleteKey } from "../auth/apiKeys";
-import { releaseTile } from "../devices/facts";
 import { purgeUserDownloadsBatch } from "../downloads";
 import { inOrder } from "../lib/inOrder";
 import { signInLimit } from "../lib/passwords";
 import { GROUPS_PER_USER_MAX, grantsOn } from "../permissions/grants";
-import { isSuspended } from "../permissions/policy";
+import { isActiveHouseholdPerson, isSuspended } from "../permissions/policy";
 import type { PersonDoc } from "../permissions/policy";
-import { dropSession, endGrantSessions } from "../sessions";
 import { memberIn } from "../together/access";
 import { dropMember } from "../together/members";
 import { endSession as endTogetherSession } from "../together/sessions";
@@ -36,15 +33,18 @@ const GRANTS_BATCH = 20;
 
 const LOOKUP_CHUNK = 16;
 
-const GUESTS_PER_CALL = 10;
-
-const SHARED_DEVICES_SCAN = 200;
+const GUESTS_PER_CALL = 4;
 
 const STALLED_AFTER_MS = 5 * 60 * 1000;
 
 const COMPLETED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 type CleanupCtx = Pick<MutationCtx, "db" | "scheduler">;
+
+interface StageResult {
+  readonly cleaned: number;
+  readonly done: boolean;
+}
 
 const nextStage = (stage: AccountDeletionStage): AccountDeletionStage => {
   const index = accountDeletionStages.indexOf(stage);
@@ -81,28 +81,63 @@ const evictDomainPresence = async (
   return 1;
 };
 
+const clearHeldTilesBatch = async (
+  db: MutationCtx["db"],
+  userId: Id<"users">,
+): Promise<StageResult> => {
+  const held = await db
+    .query("devices")
+    .withIndex("by_tile_user", (q) => q.eq("tile.userId", userId))
+    .take(BATCH_SIZE);
+
+  await Promise.all(
+    held.flatMap((device) =>
+      device.mode === "shared" && device.tile?.userId === userId
+        ? [db.patch(device._id, { tile: null })]
+        : [],
+    ),
+  );
+
+  return { cleaned: held.length, done: held.length < BATCH_SIZE };
+};
+
+/** Clears any remaining shared-device tile slots held by a suspended or deleted user. */
+export const clearHeldTiles = internalMutation({
+  args: { userId: v.id("users") },
+  returns: v.null(),
+  handler: async (ctx, { userId }) => {
+    const user = await ctx.db.get(userId);
+
+    if (isActiveHouseholdPerson(user)) return null;
+
+    const result = await clearHeldTilesBatch(ctx.db, userId);
+
+    if (!result.done) {
+      await ctx.scheduler.runAfter(0, internal.core.accounts.deletion.clearHeldTiles, { userId });
+    }
+
+    return null;
+  },
+});
+
 /**
  * Ends any live group sessions hosted by `userId`, drops their group-session memberships, and
- * clears any shared-device tile they hold. Runs atomically on both suspension and deletion.
+ * clears shared-device tile slots they hold via `by_tile_user` (scheduling bounded follow-up if
+ * more than `BATCH_SIZE` devices were held). Tile sessions themselves are already invalidated by
+ * `sessionGeneration` bump on suspend or user-row removal on delete, so no unbounded refresh-token
+ * scan runs here.
  */
 export const evictLivePresence = async (ctx: CleanupCtx, userId: Id<"users">): Promise<number> => {
-  const domainCounts = await Promise.all(
-    CONTENT_DOMAINS.map((domain) => evictDomainPresence(ctx, userId, domain)),
-  );
+  const [domainCounts, tiles] = await Promise.all([
+    Promise.all(CONTENT_DOMAINS.map((domain) => evictDomainPresence(ctx, userId, domain))),
+    clearHeldTilesBatch(ctx.db, userId),
+  ]);
 
-  const sharedDevices = await ctx.db
-    .query("devices")
-    .withIndex("by_mode", (q) => q.eq("mode", "shared"))
-    .take(SHARED_DEVICES_SCAN);
+  if (!tiles.done) {
+    await ctx.scheduler.runAfter(0, internal.core.accounts.deletion.clearHeldTiles, { userId });
+  }
 
-  const heldDevices = sharedDevices.filter(
-    (device): device is Extract<Doc<"devices">, { readonly mode: "shared" }> =>
-      device.mode === "shared" && device.tile?.userId === userId,
-  );
-
-  await Promise.all(heldDevices.map((device) => releaseTile(ctx, device)));
-
-  return domainCounts.reduce((sum, count) => sum + count, 0) + heldDevices.length;
+  return domainCounts.reduce((sum, count) => sum + count, 0) + tiles.cleaned;
 };
 
 const deleteKnownRateLimits = async (db: MutationCtx["db"], user: PersonDoc): Promise<number> => {
@@ -190,130 +225,94 @@ export const beginAccountDeletion = async (
   return deletionId;
 };
 
-interface StageResult {
-  readonly cleaned: number;
-  readonly done: boolean;
-}
-
-const purgeSessionsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
-  const rows = await ctx.db
+/**
+ * Drains a user's `authRefreshTokens` inline before deleting each `authSessions` row, keeping
+ * total deletes within `budget` so `done: true` guarantees zero orphaned refresh tokens remain.
+ */
+const drainUserSessions = async (
+  db: MutationCtx["db"],
+  userId: Id<"users">,
+  budget: number,
+): Promise<StageResult> => {
+  const sessions = await db
     .query("authSessions")
     .withIndex("userId", (q) => q.eq("userId", userId))
-    .take(BATCH_SIZE);
+    .take(budget);
 
-  await Promise.all(rows.map((row) => dropSession(ctx, row._id)));
+  if (sessions.length === 0) return { cleaned: 0, done: true };
 
-  return { cleaned: rows.length, done: rows.length < BATCH_SIZE };
+  const state = { cleaned: 0, remaining: budget, done: sessions.length < budget };
+
+  await inOrder(sessions, async (session) => {
+    if (state.remaining <= 0) {
+      state.done = false;
+
+      return;
+    }
+
+    const tokens = await db
+      .query("authRefreshTokens")
+      .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
+      .take(state.remaining);
+
+    await Promise.all(tokens.map((token) => db.delete(token._id)));
+    state.cleaned += tokens.length;
+    state.remaining -= tokens.length;
+
+    if (state.remaining <= 0) {
+      state.done = false;
+
+      return;
+    }
+
+    await db.delete(session._id);
+    state.cleaned += 1;
+    state.remaining -= 1;
+  });
+
+  return { cleaned: state.cleaned, done: state.done };
 };
 
-const purgeApiKeysStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
-  const rows = await ctx.db
-    .query("apiKeys")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .take(BATCH_SIZE);
+const purgeSessionsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
+  const tiles = await clearHeldTilesBatch(ctx.db, userId);
 
-  await Promise.all(rows.map((row) => deleteKey(ctx, row._id)));
+  if (!tiles.done) return tiles;
 
-  return { cleaned: rows.length, done: rows.length < BATCH_SIZE };
+  const sessions = await drainUserSessions(ctx.db, userId, BATCH_SIZE);
+
+  return { cleaned: tiles.cleaned + sessions.cleaned, done: sessions.done };
 };
 
-const purgeDeviceGrantsStage = async (
-  ctx: CleanupCtx,
-  userId: Id<"users">,
+const purgeRows = async (
+  db: MutationCtx["db"],
+  rows: ReadonlyArray<{
+    readonly _id: Id<
+      | "apiKeys"
+      | "deviceGrants"
+      | "invites"
+      | "resetLinks"
+      | "tileApprovals"
+      | "unlockStrikes"
+      | "deviceSettings"
+    >;
+  }>,
+  limit: number,
 ): Promise<StageResult> => {
-  const rows = await ctx.db
-    .query("deviceGrants")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .take(BATCH_SIZE);
+  await Promise.all(rows.map((row) => db.delete(row._id)));
 
-  await Promise.all(
-    rows.map(async (row) => {
-      await endGrantSessions(ctx, row._id);
-      await ctx.db.delete(row._id);
-    }),
-  );
-
-  return { cleaned: rows.length, done: rows.length < BATCH_SIZE };
+  return { cleaned: rows.length, done: rows.length < limit };
 };
 
-const purgeInvitesStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
-  const [made, targeting] = await Promise.all([
-    ctx.db
-      .query("invites")
-      .withIndex("by_invited_by", (q) => q.eq("invitedBy", userId))
-      .take(BATCH_SIZE),
-    ctx.db
-      .query("invites")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .take(BATCH_SIZE),
-  ]);
-
-  const ids = [...new Set([...made, ...targeting].map((row) => row._id))];
-
-  await Promise.all(ids.map((id) => ctx.db.delete(id)));
-
-  return { cleaned: ids.length, done: made.length < BATCH_SIZE && targeting.length < BATCH_SIZE };
-};
-
-const purgeResetLinksStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
-  const [made, targeting] = await Promise.all([
-    ctx.db
-      .query("resetLinks")
-      .withIndex("by_made_by", (q) => q.eq("madeBy", userId))
-      .take(BATCH_SIZE),
-    ctx.db
-      .query("resetLinks")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .take(BATCH_SIZE),
-  ]);
-
-  const ids = [...new Set([...made, ...targeting].map((row) => row._id))];
-
-  await Promise.all(ids.map((id) => ctx.db.delete(id)));
-
-  return { cleaned: ids.length, done: made.length < BATCH_SIZE && targeting.length < BATCH_SIZE };
-};
-
-const purgeTileApprovalsStage = async (
-  ctx: CleanupCtx,
-  userId: Id<"users">,
+const purgeDualRows = async <Table extends "invites" | "resetLinks">(
+  db: MutationCtx["db"],
+  left: ReadonlyArray<{ readonly _id: Id<Table> }>,
+  right: ReadonlyArray<{ readonly _id: Id<Table> }>,
 ): Promise<StageResult> => {
-  const rows = await ctx.db
-    .query("tileApprovals")
-    .withIndex("by_user_intent_state_expiration", (q) => q.eq("userId", userId))
-    .take(BATCH_SIZE);
+  const ids = [...new Set([...left, ...right].map((row) => row._id))];
 
-  await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
+  await Promise.all(ids.map((id) => db.delete(id)));
 
-  return { cleaned: rows.length, done: rows.length < BATCH_SIZE };
-};
-
-const purgeUnlockStrikesStage = async (
-  ctx: CleanupCtx,
-  userId: Id<"users">,
-): Promise<StageResult> => {
-  const rows = await ctx.db
-    .query("unlockStrikes")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .take(BATCH_SIZE);
-
-  await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
-
-  return { cleaned: rows.length, done: rows.length < BATCH_SIZE };
-};
-
-const purgeDeviceSettingsStage = async (
-  ctx: CleanupCtx,
-  userId: Id<"users">,
-): Promise<StageResult> => {
-  const rows = await ctx.db
-    .query("deviceSettings")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .take(BATCH_SIZE);
-
-  await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
-
-  return { cleaned: rows.length, done: rows.length < BATCH_SIZE };
+  return { cleaned: ids.length, done: left.length < BATCH_SIZE && right.length < BATCH_SIZE };
 };
 
 const purgeDownloadsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
@@ -324,10 +323,7 @@ const purgeDownloadsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promis
 
 const deleteGuestAccount = async (ctx: CleanupCtx, guestId: Id<"users">): Promise<StageResult> => {
   const [sessions, settings, userSettings] = await Promise.all([
-    ctx.db
-      .query("authSessions")
-      .withIndex("userId", (q) => q.eq("userId", guestId))
-      .take(16),
+    drainUserSessions(ctx.db, guestId, BATCH_SIZE),
     ctx.db
       .query("deviceSettings")
       .withIndex("by_user", (q) => q.eq("userId", guestId))
@@ -339,7 +335,6 @@ const deleteGuestAccount = async (ctx: CleanupCtx, guestId: Id<"users">): Promis
   ]);
 
   await Promise.all([
-    ...sessions.map((session) => dropSession(ctx, session._id)),
     ...settings.map((row) => ctx.db.delete(row._id)),
     ...userSettings.map((row) => ctx.db.delete(row._id)),
     ...CONTENT_DOMAINS.map(async (domain) => {
@@ -352,11 +347,10 @@ const deleteGuestAccount = async (ctx: CleanupCtx, guestId: Id<"users">): Promis
   const movies = await purgeUserMoviesBatch(ctx, guestId);
   const music = await purgeUserMusicBatch(ctx, guestId);
 
-  const allCleared =
-    sessions.length < 16 && settings.length < BATCH_SIZE && movies.done && music.done;
+  const allCleared = sessions.done && settings.length < BATCH_SIZE && movies.done && music.done;
 
   const baseCleaned =
-    sessions.length + settings.length + userSettings.length + movies.deleted + music.deleted;
+    sessions.cleaned + settings.length + userSettings.length + movies.cleaned + music.cleaned;
 
   if (!allCleared) return { cleaned: baseCleaned, done: false };
 
@@ -441,33 +435,20 @@ interface SuccessorSearch {
   suspended: Successor | null;
 }
 
-interface ManagerSearch {
-  found: Id<"users"> | null;
-}
-
 /**
- * Picks an active household person from `otherGrants` to inherit ownership of a shared resource:
- * scans in priority order (`manage`, `edit`, `view`) in bounded chunks and stops at the first
- * active match, falling back to a suspended grantee only if no active grantee exists, then the
- * server owner.
+ * Scans `grants` in order in bounded chunks, returning the first active household person and the
+ * first suspended household person encountered before an active match stops the scan.
  */
-const pickSharedSuccessor = async (
+const scanHouseholdGrantees = async (
   db: DatabaseReader,
-  otherGrants: ReadonlyArray<Doc<"grants">>,
-  hasHousehold: boolean,
-): Promise<Successor | null> => {
-  const prioritized = [
-    ...otherGrants.filter((row) => row.principal !== "household" && row.level === "manage"),
-    ...otherGrants.filter((row) => row.principal !== "household" && row.level === "edit"),
-    ...otherGrants.filter((row) => row.principal !== "household" && row.level === "view"),
-  ];
-
+  grants: ReadonlyArray<Doc<"grants">>,
+): Promise<SuccessorSearch> => {
   const found: SuccessorSearch = {
     active: null,
     suspended: null,
   };
 
-  await inOrder(chunksOf(prioritized, LOOKUP_CHUNK), async (chunk) => {
+  await inOrder(chunksOf(grants, LOOKUP_CHUNK), async (chunk) => {
     if (found.active !== null) return;
 
     const loaded = await Promise.all(
@@ -500,6 +481,29 @@ const pickSharedSuccessor = async (
       }
     }
   });
+
+  return found;
+};
+
+/**
+ * Picks a successor for a sole-managed shared resource:
+ * 1. Active collaborator (`edit`, then `view`).
+ * 2. On non-household shares, a suspended collaborator (keeping private shares invisible to the
+ *    server owner per ADR 0005).
+ * 3. On household shares, the server owner (falling back to a suspended collaborator only if no
+ *    owner row exists).
+ */
+const pickSharedSuccessor = async (
+  db: DatabaseReader,
+  otherGrants: ReadonlyArray<Doc<"grants">>,
+  hasHousehold: boolean,
+): Promise<Successor | null> => {
+  const prioritized = [
+    ...otherGrants.filter((row) => row.principal !== "household" && row.level === "edit"),
+    ...otherGrants.filter((row) => row.principal !== "household" && row.level === "view"),
+  ];
+
+  const found = await scanHouseholdGrantees(db, prioritized);
 
   if (found.active !== null) return found.active;
 
@@ -569,91 +573,56 @@ const resolveManagedResource = (
   return id === null ? null : { type: "radioStation", id };
 };
 
-const grantsForManaged = (
-  db: DatabaseReader,
-  ref: ManagedResource,
-): Promise<Array<Doc<"grants">>> => {
-  if (ref.type === "library") return grantsOn(db, ref);
-
-  if (ref.type === "playlist") return grantsOn(db, ref);
-
-  if (ref.type === "videoPlaylist") return grantsOn(db, ref);
-
-  return grantsOn(db, ref);
-};
-
-const findOtherManager = async (
-  db: DatabaseReader,
-  otherGrants: ReadonlyArray<Doc<"grants">>,
-): Promise<Id<"users"> | null> => {
-  const managerRows = otherGrants.filter(
-    (row) => row.level === "manage" && row.principal !== "household",
-  );
-
-  const state: ManagerSearch = { found: null };
-
-  await inOrder(chunksOf(managerRows, LOOKUP_CHUNK), async (chunk) => {
-    if (state.found !== null) return;
-
-    const users = await Promise.all(
-      chunk.map(async (row) => {
-        const otherId = db.normalizeId("users", row.principal);
-
-        return otherId === null ? null : db.get(otherId);
-      }),
-    );
-
-    const surviving = users.find(
-      (user) =>
-        user !== null && user.kind === "person" && user.role !== "guest" && !isSuspended(user),
-    );
-
-    if (surviving !== undefined && surviving !== null) state.found = surviving._id;
-  });
-
-  return state.found;
-};
-
+/**
+ * Deletes a private resource's non-manage grants and child rows in bounded steps, removing the
+ * user's `manage` grant only once the resource itself is completely gone so retries resume cleanly.
+ */
 const purgeResourceGrantsBatch = async (
   ctx: CleanupCtx,
   grant: Doc<"grants">,
   otherGrants: ReadonlyArray<Doc<"grants">>,
-  removeResource: () => Promise<void>,
+  purgeResourceStep: () => Promise<StageResult>,
 ): Promise<StageResult> => {
-  if (otherGrants.length > BATCH_SIZE) {
+  if (otherGrants.length > 0) {
     const batch = otherGrants.slice(0, BATCH_SIZE);
 
     await Promise.all(batch.map((row) => ctx.db.delete(row._id)));
 
-    return { cleaned: batch.length, done: false };
+    if (otherGrants.length > BATCH_SIZE) return { cleaned: batch.length, done: false };
   }
 
-  await Promise.all([
-    ...otherGrants.map((row) => ctx.db.delete(row._id)),
-    ctx.db.delete(grant._id),
-  ]);
-  await removeResource();
+  const removed = await purgeResourceStep();
 
-  return { cleaned: otherGrants.length + 2, done: true };
+  if (!removed.done) return { cleaned: otherGrants.length + removed.cleaned, done: false };
+
+  await ctx.db.delete(grant._id);
+
+  return { cleaned: otherGrants.length + removed.cleaned + 1, done: true };
 };
 
 const handleManagedGrant = async (ctx: CleanupCtx, grant: Doc<"grants">): Promise<StageResult> => {
   const ref = resolveManagedResource(ctx.db, grant);
+  const doc = ref === null ? null : await ctx.db.get(ref.id);
 
-  if (ref === null || (await ctx.db.get(ref.id)) === null) {
+  if (ref === null || doc === null) {
     await ctx.db.delete(grant._id);
 
     return { cleaned: 1, done: true };
   }
 
-  const allGrants = await grantsForManaged(ctx.db, ref);
+  const allGrants = await grantsOn(ctx.db, ref);
   const otherGrants = allGrants.filter((row) => row._id !== grant._id);
-  const existingManagerId = await findOtherManager(ctx.db, otherGrants);
 
-  if (existingManagerId !== null) {
-    if (ref.type === "playlist") await transferOwnedPlaylist(ctx, ref.id, existingManagerId);
+  const otherManagers = otherGrants.filter(
+    (row) => row.level === "manage" && row.principal !== "household",
+  );
+
+  const existingManager = (await scanHouseholdGrantees(ctx.db, otherManagers)).active;
+
+  if (existingManager !== null) {
+    if (ref.type === "playlist") await transferOwnedPlaylist(ctx, ref.id, existingManager.userId);
     else if (ref.type === "radioStation") {
-      await transferOwnedStation(ctx, ref.id, existingManagerId);
+      await transferOwnedStation(ctx, ref.id, existingManager.userId);
     }
 
     await ctx.db.delete(grant._id);
@@ -680,9 +649,7 @@ const handleManagedGrant = async (ctx: CleanupCtx, grant: Doc<"grants">): Promis
 
   // Radio station: shared (household) stations transfer to the owner; private or preview stations delete.
   if (ref.type === "radioStation") {
-    const station = await ctx.db.get(ref.id);
-
-    if (hasHousehold && station !== null && station.previewUntil === null) {
+    if (hasHousehold && "previewUntil" in doc && doc.previewUntil === null) {
       const ownerId = await ownerIdOf(ctx.db);
 
       if (ownerId !== null) {
@@ -696,40 +663,34 @@ const handleManagedGrant = async (ctx: CleanupCtx, grant: Doc<"grants">): Promis
       }
     }
 
-    return purgeResourceGrantsBatch(ctx, grant, otherGrants, async () => {
-      await removeOwnedStation(ctx, ref.id);
-    });
+    return purgeResourceGrantsBatch(ctx, grant, otherGrants, () =>
+      purgeOwnedStationStep(ctx, ref.id),
+    );
   }
 
-  const successor = await pickSharedSuccessor(ctx.db, otherGrants, hasHousehold);
+  const successor =
+    !hasHousehold && otherGrants.length === 0
+      ? null
+      : await pickSharedSuccessor(ctx.db, otherGrants, hasHousehold);
 
   const sharedWithSomeoneElse =
     hasHousehold || (successor !== null && successor.existingGrant !== null);
 
-  if (ref.type === "playlist") {
-    if (sharedWithSomeoneElse && successor !== null) {
-      await ensureManageGrant(ctx.db, grant, successor.userId, successor.existingGrant);
-      await transferOwnedPlaylist(ctx, ref.id, successor.userId);
-      await ctx.db.delete(grant._id);
-
-      return { cleaned: 1, done: true };
-    }
-
-    return purgeResourceGrantsBatch(ctx, grant, otherGrants, async () => {
-      await removeOwnedPlaylist(ctx, ref.id);
-    });
-  }
-
   if (sharedWithSomeoneElse && successor !== null) {
     await ensureManageGrant(ctx.db, grant, successor.userId, successor.existingGrant);
+
+    if (ref.type === "playlist") await transferOwnedPlaylist(ctx, ref.id, successor.userId);
+
     await ctx.db.delete(grant._id);
 
     return { cleaned: 1, done: true };
   }
 
-  return purgeResourceGrantsBatch(ctx, grant, otherGrants, async () => {
-    await removeOwnedVideoPlaylist(ctx, ref.id);
-  });
+  return purgeResourceGrantsBatch(ctx, grant, otherGrants, () =>
+    ref.type === "playlist"
+      ? purgeOwnedPlaylistStep(ctx, ref.id)
+      : purgeOwnedVideoPlaylistStep(ctx, ref.id),
+  );
 };
 
 const purgeGrantsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
@@ -760,36 +721,90 @@ const purgeGrantsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<S
   return { cleaned: result.cleaned, done: result.done && rows.length === 1 };
 };
 
-const purgeMoviesStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
-  const result = await purgeUserMoviesBatch(ctx, userId);
-
-  return { cleaned: result.deleted, done: result.done };
-};
-
-const purgeMusicStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<StageResult> => {
-  const result = await purgeUserMusicBatch(ctx, userId);
-
-  return { cleaned: result.deleted, done: result.done };
-};
-
 type ActiveStage = Exclude<AccountDeletionStage, "done">;
 
 const stageRunners: Readonly<
   Record<ActiveStage, (ctx: CleanupCtx, userId: Id<"users">) => Promise<StageResult>>
 > = {
   authSessions: purgeSessionsStage,
-  apiKeys: purgeApiKeysStage,
-  deviceGrants: purgeDeviceGrantsStage,
-  invites: purgeInvitesStage,
-  resetLinks: purgeResetLinksStage,
-  tileApprovals: purgeTileApprovalsStage,
-  unlockStrikes: purgeUnlockStrikesStage,
-  deviceSettings: purgeDeviceSettingsStage,
+  apiKeys: async (ctx, userId) =>
+    purgeRows(
+      ctx.db,
+      await ctx.db
+        .query("apiKeys")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(BATCH_SIZE),
+      BATCH_SIZE,
+    ),
+  deviceGrants: async (ctx, userId) =>
+    purgeRows(
+      ctx.db,
+      await ctx.db
+        .query("deviceGrants")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(BATCH_SIZE),
+      BATCH_SIZE,
+    ),
+  invites: async (ctx, userId) => {
+    const [made, targeting] = await Promise.all([
+      ctx.db
+        .query("invites")
+        .withIndex("by_invited_by", (q) => q.eq("invitedBy", userId))
+        .take(BATCH_SIZE),
+      ctx.db
+        .query("invites")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(BATCH_SIZE),
+    ]);
+
+    return purgeDualRows(ctx.db, made, targeting);
+  },
+  resetLinks: async (ctx, userId) => {
+    const [made, targeting] = await Promise.all([
+      ctx.db
+        .query("resetLinks")
+        .withIndex("by_made_by", (q) => q.eq("madeBy", userId))
+        .take(BATCH_SIZE),
+      ctx.db
+        .query("resetLinks")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(BATCH_SIZE),
+    ]);
+
+    return purgeDualRows(ctx.db, made, targeting);
+  },
+  tileApprovals: async (ctx, userId) =>
+    purgeRows(
+      ctx.db,
+      await ctx.db
+        .query("tileApprovals")
+        .withIndex("by_user_intent_state_expiration", (q) => q.eq("userId", userId))
+        .take(BATCH_SIZE),
+      BATCH_SIZE,
+    ),
+  unlockStrikes: async (ctx, userId) =>
+    purgeRows(
+      ctx.db,
+      await ctx.db
+        .query("unlockStrikes")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(BATCH_SIZE),
+      BATCH_SIZE,
+    ),
+  deviceSettings: async (ctx, userId) =>
+    purgeRows(
+      ctx.db,
+      await ctx.db
+        .query("deviceSettings")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(BATCH_SIZE),
+      BATCH_SIZE,
+    ),
   downloads: purgeDownloadsStage,
   shareLinks: purgeShareLinksStage,
   grants: purgeGrantsStage,
-  movies: purgeMoviesStage,
-  music: purgeMusicStage,
+  movies: purgeUserMoviesBatch,
+  music: purgeUserMusicBatch,
 };
 
 /** Executes one bounded, retry-safe cleanup batch for a deleted account and schedules the next. */
@@ -871,3 +886,16 @@ export const recoverAndSweepDeletions = async (ctx: CleanupCtx, now: number): Pr
 
   return (recovered > 0 && stalled.length === 10) || expired.length === BATCH_SIZE;
 };
+
+/** Hourly cron mutation for stalled account deletion recovery and completed-record expiry. */
+export const recoverAndSweep = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    if (await recoverAndSweepDeletions(ctx, Date.now())) {
+      await ctx.scheduler.runAfter(0, internal.core.accounts.deletion.recoverAndSweep, {});
+    }
+
+    return null;
+  },
+});

@@ -276,11 +276,13 @@ in `core/permissions/policy.ts` and `refusesKeys: true`.
     `radioRecentStations`, `musicSleepTimers`, `playQueues`, `playQueueEntries`, `likes`, `plays`,
     `trackPlays`, `albumPlays`, `artistPlays`, `listens`).
   - Shared resources and other users' data are preserved. Private playlists, private video
-    playlists, and private or preview radio stations are deleted along with their items. Sole-
-    managed libraries and shared radio stations transfer `manage` (and `ownerId`) to the server
-    owner; sole-managed shared playlists and video playlists transfer `manage` (and `ownerId`) to
-    an active collaborator (`edit`, then `view`, then server owner). Original media files on disk
+    playlists, and private or preview radio stations are deleted along with their items inside the
+    deletion stages before the run reaches `done`. Sole-managed libraries and shared radio stations
+    transfer `manage` (and `ownerId`) to the server owner; sole-managed shared playlists and video
+    playlists transfer `manage` (and `ownerId`) to an active collaborator (`edit`, then `view`),
+    falling back to a suspended collaborator on non-household shares (preserving ADR 0005 privacy
+    from the server owner) or to the server owner on household shares. Original media files on disk
     are never modified.
   - `core.accounts.users.deletionStatus` reports stage, cleaned row count, and timestamps for a
-    deletion run. The hourly sweep (`core/auth/sweep.ts`) resumes stalled runs after 5 minutes
-    and sweeps completed `accountDeletions` records after 7 days.
+    deletion run. Its dedicated hourly cron (`core/accounts/deletion:recoverAndSweep`) resumes
+    stalled runs after 5 minutes and sweeps completed `accountDeletions` records after 7 days.

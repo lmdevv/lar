@@ -6,6 +6,13 @@ const crons = cronJobs();
 
 crons.interval("sweep sign-in rows", { hours: 1 }, internal.core.auth.sweep.sweep, {});
 
+crons.interval(
+  "recover stalled account deletions and sweep old records",
+  { hours: 1 },
+  internal.core.accounts.deletion.recoverAndSweep,
+  {},
+);
+
 crons.interval("forget spent sign-in passes", { minutes: 10 }, internal.core.auth.passes.sweep, {});
 
 crons.interval(

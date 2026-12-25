@@ -115,12 +115,13 @@ themselves or the owner.
   and core credentials immediately, freeing the username and ending all active access, then purges
   sessions, refresh tokens, keys, grants, device settings, downloads metadata, share links (and
   their guest sessions), and movies and music personal data in bounded, retry-safe batches.
-  Original media files on disk and other users' data are never deleted; sole-managed libraries,
-  shared playlists, and shared radio stations transfer management to an active collaborator or the
-  server owner.
+  Original media files on disk and other users' data are never deleted; sole-managed libraries and
+  shared radio stations transfer management to the server owner, and sole-managed shared playlists
+  transfer management to an active collaborator (or a suspended collaborator on non-household
+  shares to keep private shares private, else the server owner on household shares).
 - **Verifying cleanup.** Check a deletion run with `lar admin users deletion-status --deletion-id
-  <id>` until `stage` is `done` and `completedAt` is set. The hourly sweep resumes any stalled run
-  after 5 minutes and removes completed `accountDeletions` records after 7 days.
+  <id>` until `stage` is `done` and `completedAt` is set. A dedicated hourly cron resumes any
+  stalled run after 5 minutes and removes completed `accountDeletions` records after 7 days.
 - **Retention and offline limits.**
   - Active media tickets last up to 6 hours (download tickets 15 minutes); while the media server
     is connected to Convex, active streams end promptly via `sessionStatus` and

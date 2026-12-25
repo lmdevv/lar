@@ -64,33 +64,32 @@ export const sharedDeviceById = async (
 };
 
 /**
- * Counts every `by_shared_devices` slot, including suspended accounts, so `setListed` never lets
- * the index exceed `LISTED_MAX` rows and truncate active people or listed kids.
+ * Everyone enrolled on shared devices, including suspended accounts. Keeping suspended kids in
+ * this roster ensures `kidListed` never drops when a listed kid is suspended, and `listedSlotCount`
+ * holds the index within `LISTED_MAX`. Callers showing a picker or opening a tile filter suspended
+ * people separately.
  */
-export const listedSlotCount = async (db: DatabaseReader): Promise<number> =>
-  (
-    await db
-      .query("users")
-      .withIndex("by_shared_devices", (q) => q.eq("sharedDevices", true))
-      .take(LISTED_MAX)
-  ).length;
-
-/** Everyone the shared devices list, by username. Every shared device lists the same active people. */
 export const listedPeople = async (db: DatabaseReader): Promise<ReadonlyArray<PersonDoc>> => {
   const rows = await db
     .query("users")
     .withIndex("by_shared_devices", (q) => q.eq("sharedDevices", true))
     .take(LISTED_MAX);
 
-  return rows.flatMap((row) => (row.kind === "person" && !isSuspended(row) ? [row] : []));
+  return rows.flatMap((row) => (row.kind === "person" ? [row] : []));
 };
 
-/** The kid who holds `device`: the person in its slot while they are a listed kid, read live. */
+/** Counts every `by_shared_devices` slot, including suspended accounts. */
+export const listedSlotCount = async (db: DatabaseReader): Promise<number> =>
+  (await listedPeople(db)).length;
+
+/** The active kid who holds `device`: the person in its slot while they are an active listed kid. */
 export const holderOf = (
   device: SharedDevice,
   listed: ReadonlyArray<PersonDoc>,
 ): Id<"users"> | null =>
-  listed.find((person) => person._id === device.tile?.userId && isKid(person))?._id ?? null;
+  listed.find(
+    (person) => person._id === device.tile?.userId && isKid(person) && !isSuspended(person),
+  )?._id ?? null;
 
 /** `person`'s tile on a device that `listed` and `holder` describe, opened with `proof`. */
 export const tileOf = (

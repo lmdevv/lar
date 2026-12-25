@@ -1,6 +1,6 @@
 import { register } from "../../../commands/core/devices/picker";
 import { fail } from "../lib/errors";
-import { isKid, lockOf } from "../permissions/policy";
+import { isKid, isSuspended, lockOf } from "../permissions/policy";
 import type { Lock, PersonDoc } from "../permissions/policy";
 import { currentApproval } from "./approvals";
 import { NO_DEVICE, deviceOfCode, holderOf, listedPeople, tileOf } from "./facts";
@@ -36,10 +36,11 @@ export const { show } = register({
     }
 
     const listed = await listedPeople(ctx.db);
+    const active = listed.filter((person) => !isSuspended(person));
     const holder = holderOf(device, listed);
 
     const [codes, approval] = await Promise.all([
-      Promise.all(listed.map((person) => codeStateOn(ctx.db, device._id, person._id))),
+      Promise.all(active.map((person) => codeStateOn(ctx.db, device._id, person._id))),
       currentApproval(ctx.db, device._id, now),
     ]);
 
@@ -48,7 +49,7 @@ export const { show } = register({
       name: device.name,
       mode: device.mode,
       holder,
-      tiles: listed.map((person, index) => ({
+      tiles: active.map((person, index) => ({
         userId: person._id,
         username: person.username,
         kid: isKid(person),

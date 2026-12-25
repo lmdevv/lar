@@ -43,19 +43,20 @@ export default function SignIn() {
   const [username, setUsername] = useState(lastUsername);
   const [secret, setSecret] = useState("");
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [suspended, setSuspended] = useState(false);
+
+  const [failure, setFailure] = useState<{
+    readonly line: string;
+    readonly forbidden: boolean;
+  } | null>(null);
 
   const submit = async () => {
     setPending(true);
     setFailure(null);
-    setSuspended(false);
 
     try {
       await signIn.password({ username: username.trim(), password: secret });
     } catch (cause) {
-      setFailure(failureLine(cause));
-      setSuspended(isFailure(cause, "Forbidden"));
+      setFailure({ line: failureLine(cause), forbidden: isFailure(cause, "Forbidden") });
       setPending(false);
     }
   };
@@ -85,7 +86,6 @@ export default function SignIn() {
         onChangeText={(text) => {
           setUsername(text);
           setFailure(null);
-          setSuspended(false);
         }}
         textContentType="username"
         autoComplete="username"
@@ -102,13 +102,12 @@ export default function SignIn() {
         onChangeText={(text) => {
           setSecret(text);
           setFailure(null);
-          setSuspended(false);
         }}
         secureTextEntry
         textContentType="password"
         autoComplete="current-password"
         returnKeyType="go"
-        error={failure}
+        error={failure?.line ?? null}
         onSubmitEditing={() => void submit()}
       />
       <View className="pt-6">
@@ -127,7 +126,7 @@ export default function SignIn() {
           onPress={() => router.push("/sign-in-code")}
         />
       </View>
-      {suspended ? null : (
+      {failure?.forbidden === true ? null : (
         <Notice
           icon={Key}
           title={failure === null ? "Need to reset your password?" : "Need a reset link?"}

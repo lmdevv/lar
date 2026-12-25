@@ -3,8 +3,17 @@ import { describe, expect, it } from "vitest";
 
 import type { DomainItem } from "../../../commands/access";
 import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { member as makeMember } from "../../devices";
+import type { Id, TableNames } from "../../../convex/_generated/dataModel";
+import {
+  anonymous,
+  listings,
+  member as makeMember,
+  openTile,
+  picker,
+  sharedDevice,
+  sharedTiles,
+  tileIn,
+} from "../../devices";
 import { guestsOn, makeLink } from "../../guests";
 import { movie, seedLibrary } from "../../probe";
 import { newestRows } from "../../rows";
@@ -19,6 +28,53 @@ const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessio
 
 const signInAdmin = async (core: CoreStack): Promise<SignedIn> =>
   signInAs(core, await createPerson(core, "admin", "admin"));
+
+const waitForDeletionDone = async (admin: SignedIn, deletionId: Id<"accountDeletions">) => {
+  await expect
+    .poll(
+      async () =>
+        (await admin.client.query(api.core.accounts.users.deletionStatus, { deletionId })).stage,
+      { timeout: 15_000, interval: 100 },
+    )
+    .toBe("done");
+
+  return admin.client.query(api.core.accounts.users.deletionStatus, { deletionId });
+};
+
+const tableContains = (table: TableNames, needle: string): boolean =>
+  newestRows(table, 500).some((line) => line.includes(needle));
+
+const assertCredentialsDead = async (
+  core: CoreStack,
+  dead: {
+    readonly member: SignedIn;
+    readonly memberId: Id<"users">;
+    readonly keySession: SignedIn;
+    readonly grantSession: SignedIn;
+    readonly key: string;
+    readonly grant: string;
+    readonly deviceCode: string;
+    readonly inviteCode: string;
+    readonly resetCode: string;
+  },
+): Promise<void> => {
+  expect(await refusal(whoIs(dead.member))).toBe("unauthenticated");
+  expect(await refusal(whoIs(dead.keySession))).toBe("unauthenticated");
+  expect(await refusal(whoIs(dead.grantSession))).toBe("unauthenticated");
+  expect(await refusal(signIn(core, "apiKey", { key: dead.key }))).toBe("unauthenticated");
+  expect(await refusal(signIn(core, "grant", { userId: dead.memberId, grant: dead.grant }))).toBe(
+    "unauthenticated",
+  );
+  expect(await refusal(signIn(core, "deviceCode", { deviceCode: dead.deviceCode }))).toBe(
+    "expired",
+  );
+  expect(await refusal(signIn(core, "invite", { code: dead.inviteCode }))).toBe("expired");
+  expect(
+    await refusal(
+      signIn(core, "reset", { code: dead.resetCode, password: `new-password-${unique()}` }),
+    ),
+  ).toBe("expired");
+};
 
 const findUser = async (
   admin: SignedIn,
@@ -138,8 +194,16 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
 
     // Concurrent/repeated suspension converges idempotently.
     await Promise.all([
-      admin.client.mutation(api.core.accounts.users.suspend, { userId: memberId }),
-      admin.client.mutation(api.core.accounts.users.suspend, { userId: memberId }),
+      admin.client.mutation(
+        api.core.accounts.users.suspend,
+        { userId: memberId },
+        { skipQueue: true },
+      ),
+      admin.client.mutation(
+        api.core.accounts.users.suspend,
+        { userId: memberId },
+        { skipQueue: true },
+      ),
     ]);
 
     const listedSuspended = await findUser(admin, memberId);
@@ -148,10 +212,20 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
     expect(listedSuspended?.suspendedAt).not.toBeNull();
     expect(await inDirectory(admin, memberId)).toBe(false);
 
+    const deadCredentials = {
+      member,
+      memberId,
+      keySession,
+      grantSession,
+      key,
+      grant,
+      deviceCode: deviceStart.deviceCode,
+      inviteCode: signInInvite.code,
+      resetCode: resetLink.code,
+    };
+
     // Every existing session and derived credential fails immediately.
-    expect(await refusal(whoIs(member))).toBe("unauthenticated");
-    expect(await refusal(whoIs(keySession))).toBe("unauthenticated");
-    expect(await refusal(whoIs(grantSession))).toBe("unauthenticated");
+    await assertCredentialsDead(stack, deadCredentials);
 
     // Refreshing the old refresh token returns null.
     const refreshed = await new ConvexHttpClient(stack.url, { logger: false }).action(
@@ -171,19 +245,6 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
       ),
     ).toBe("unauthenticated");
     expect(await refusal(signInAs(stack, memberCreds))).toBe("forbidden");
-    expect(await refusal(signIn(stack, "apiKey", { key }))).toBe("unauthenticated");
-    expect(await refusal(signIn(stack, "grant", { userId: memberId, grant }))).toBe(
-      "unauthenticated",
-    );
-    expect(await refusal(signIn(stack, "deviceCode", { deviceCode: deviceStart.deviceCode }))).toBe(
-      "expired",
-    );
-    expect(await refusal(signIn(stack, "invite", { code: signInInvite.code }))).toBe("expired");
-    expect(
-      await refusal(
-        signIn(stack, "reset", { code: resetLink.code, password: `new-password-${unique()}` }),
-      ),
-    ).toBe("expired");
 
     // Admin mutations that require an active account are refused while suspended.
     expect(
@@ -217,8 +278,16 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
 
     // Concurrent/repeated reactivation converges idempotently.
     await Promise.all([
-      admin.client.mutation(api.core.accounts.users.reactivate, { userId: memberId }),
-      admin.client.mutation(api.core.accounts.users.reactivate, { userId: memberId }),
+      admin.client.mutation(
+        api.core.accounts.users.reactivate,
+        { userId: memberId },
+        { skipQueue: true },
+      ),
+      admin.client.mutation(
+        api.core.accounts.users.reactivate,
+        { userId: memberId },
+        { skipQueue: true },
+      ),
     ]);
 
     const listedActive = await findUser(admin, memberId);
@@ -228,22 +297,7 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
     expect(await inDirectory(admin, memberId)).toBe(true);
 
     // Pre-suspension sessions, refresh tokens, keys, grants, device codes, and links stay dead.
-    expect(await refusal(whoIs(member))).toBe("unauthenticated");
-    expect(await refusal(whoIs(keySession))).toBe("unauthenticated");
-    expect(await refusal(whoIs(grantSession))).toBe("unauthenticated");
-    expect(await refusal(signIn(stack, "apiKey", { key }))).toBe("unauthenticated");
-    expect(await refusal(signIn(stack, "grant", { userId: memberId, grant }))).toBe(
-      "unauthenticated",
-    );
-    expect(await refusal(signIn(stack, "deviceCode", { deviceCode: deviceStart.deviceCode }))).toBe(
-      "expired",
-    );
-    expect(await refusal(signIn(stack, "invite", { code: signInInvite.code }))).toBe("expired");
-    expect(
-      await refusal(
-        signIn(stack, "reset", { code: resetLink.code, password: `new-password-${unique()}` }),
-      ),
-    ).toBe("expired");
+    await assertCredentialsDead(stack, deadCredentials);
 
     // Fresh sign-in works and all preserved user data is intact.
     const fresh = await signInAs(stack, memberCreds);
@@ -386,12 +440,35 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
       await refusal(
         admin.client.mutation(api.core.accounts.users.remove, {
           userId: doomedId,
+          confirmUsername: ` ${doomedCreds.username} `,
+        }),
+      ),
+    ).toBe("invalid_args");
+    expect(
+      await refusal(
+        admin.client.mutation(api.core.accounts.users.remove, {
+          userId: doomedId,
           confirmUsername: "someone-else",
         }),
       ),
     ).toBe("invalid_args");
 
-    // Self-delete and member-delete and API-key-delete are refused.
+    // Self-delete, member-delete, and API-key-delete are refused.
+    const { key: adminDeleteKey } = await admin.client.action(api.core.auth.apiKeys.create, {
+      name: "admin-delete-key",
+      scopes: ["account", "admin"],
+    });
+
+    const adminDeleteKeySession = await signIn(stack, "apiKey", { key: adminDeleteKey });
+
+    expect(
+      await refusal(
+        adminDeleteKeySession.client.mutation(api.core.accounts.users.remove, {
+          userId: doomedId,
+          confirmUsername: doomedCreds.username,
+        }),
+      ),
+    ).toBe("forbidden");
     expect(
       await refusal(
         admin.client.mutation(api.core.accounts.users.remove, {
@@ -409,16 +486,18 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
       ),
     ).toBe("forbidden");
 
-    // Concurrent double-delete: exactly one succeeds and the second gets not_found.
+    // Concurrent double-delete: exactly one succeeds and the loser gets not_found.
     const race = await Promise.allSettled([
-      admin.client.mutation(api.core.accounts.users.remove, {
-        userId: doomedId,
-        confirmUsername: doomedCreds.username,
-      }),
-      admin.client.mutation(api.core.accounts.users.remove, {
-        userId: doomedId,
-        confirmUsername: doomedCreds.username,
-      }),
+      admin.client.mutation(
+        api.core.accounts.users.remove,
+        { userId: doomedId, confirmUsername: doomedCreds.username },
+        { skipQueue: true },
+      ),
+      admin.client.mutation(
+        api.core.accounts.users.remove,
+        { userId: doomedId, confirmUsername: doomedCreds.username },
+        { skipQueue: true },
+      ),
     ]);
 
     const succeeded = race.filter(
@@ -430,7 +509,14 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
       }> => result.status === "fulfilled",
     );
 
+    const failed = race.filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+
     expect(succeeded).toHaveLength(1);
+    expect(failed).toHaveLength(1);
+    expect(await refusal(Promise.reject(failed[0]?.reason))).toBe("not_found");
+
     const [first] = succeeded;
 
     if (first === undefined) throw new Error("expected one remove mutation to succeed");
@@ -449,19 +535,7 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
     );
 
     // Wait for bounded background cleanup to complete and verify via deletionStatus.
-    await expect
-      .poll(async () => {
-        const status = await admin.client.query(api.core.accounts.users.deletionStatus, {
-          deletionId,
-        });
-
-        return status.stage;
-      })
-      .toBe("done");
-
-    const finalStatus = await admin.client.query(api.core.accounts.users.deletionStatus, {
-      deletionId,
-    });
+    const finalStatus = await waitForDeletionDone(admin, deletionId);
 
     expect(finalStatus.completedAt).not.toBeNull();
     expect(finalStatus.cleaned).toBeGreaterThan(0);
@@ -474,23 +548,13 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
 
     expect(groupMembers.page.map((m) => m.userId)).toEqual([bystanderId]);
 
-    // Private resources are gone.
-    expect(
-      await refusal(
-        bystander.client.query(api.music.playlists.get, { playlistId: privateMusicPlaylist }),
-      ),
-    ).toBe("not_found");
-    expect(
-      await refusal(
-        bystander.client.query(api.movies.playlists.items, {
-          playlistId: privateVideoPlaylist,
-          paginationOpts: { numItems: 10, cursor: null },
-        }),
-      ),
-    ).toBe("not_found");
-    expect(
-      await refusal(bystander.client.query(api.music.radio.get, { stationId: privateStation })),
-    ).toBe("not_found");
+    // Private resources and credentials are deleted from storage, not merely hidden from bystanders.
+    expect(tableContains("playlists", privateMusicPlaylist)).toBe(false);
+    expect(tableContains("videoPlaylists", privateVideoPlaylist)).toBe(false);
+    expect(tableContains("radioStations", privateStation)).toBe(false);
+    expect(tableContains("authSessions", doomedId)).toBe(false);
+    expect(tableContains("apiKeys", doomedId)).toBe(false);
+    expect(tableContains("deviceGrants", doomedId)).toBe(false);
 
     // Shared music playlist transferred ownership to bystander (collaborator).
     const inheritedMusic = await bystander.client.query(api.music.playlists.get, {
@@ -656,30 +720,106 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
       confirmUsername: target.person.username,
     });
 
-    await expect
-      .poll(async () => {
-        const status = await admin.signedIn.client.query(api.core.accounts.users.deletionStatus, {
-          deletionId,
-        });
-
-        return status.stage;
-      })
-      .toBe("done");
+    await waitForDeletionDone(admin.signedIn, deletionId);
 
     expect(await refusal(whoIs(guest))).toBe("unauthenticated");
     expect(
       await refusal(signIn(stack, "guest", { code: shareLink.code, name: "After Delete" })),
     ).toBe("expired");
-    expect(newestRows("watchProgress", 200).some((line) => line.includes(guestInfo.userId))).toBe(
-      false,
-    );
-    expect(
-      newestRows("moviePlaybackStarts", 200).some((line) => line.includes(guestInfo.userId)),
-    ).toBe(false);
+    expect(tableContains("watchProgress", guestInfo.userId)).toBe(false);
+    expect(tableContains("moviePlaybackStarts", guestInfo.userId)).toBe(false);
 
     // Clean up test library.
     await admin.signedIn.client.mutation(api.core.libraries.remove, {
       libraryId: films.libraryId,
     });
+  });
+
+  it("preserves shared-device kid locks when a listed kid is suspended and voids pending tile approvals across reactivation", async () => {
+    if (stack === undefined) return;
+    const admin = await makeMember(stack, "tile-admin", "admin");
+    const adult = await makeMember(stack, "tile-adult", "member");
+    const kid = await makeMember(stack, "tile-kid", "member");
+    const listed = listings();
+
+    try {
+      await adult.signedIn.client.mutation(api.core.devices.tiles.setListed, {
+        userId: adult.userId,
+        listed: true,
+      });
+      await listed.kid(admin, kid);
+      const tv = await sharedDevice(stack, admin, "Lifecycle TV");
+
+      // Adult tile is locked by the listed kid; request a pending tile approval before suspension.
+      const before = await picker(stack, tv);
+
+      expect(tileIn(before, adult.userId).lock).toMatchObject({
+        state: "locked",
+        because: ["kid-listed"],
+      });
+
+      const pendingApproval = await anonymous(stack).mutation(api.core.devices.approvals.request, {
+        device: tv.device,
+        ask: { intent: "open", userId: adult.userId },
+      });
+
+      expect(
+        (await adult.signedIn.client.query(api.core.devices.approvals.pending, {})).some(
+          (item) => item.approvalId === pendingApproval.approvalId,
+        ),
+      ).toBe(true);
+
+      // Suspend the listed kid: kid disappears from picker, cannot open their tile, and adult tile stays locked.
+      await admin.signedIn.client.mutation(api.core.accounts.users.suspend, {
+        userId: kid.userId,
+      });
+
+      const whileKidSuspended = await picker(stack, tv);
+
+      expect(sharedTiles(whileKidSuspended).some((tile) => tile.userId === kid.userId)).toBe(false);
+      expect(tileIn(whileKidSuspended, adult.userId).lock).toMatchObject({
+        state: "locked",
+        because: ["kid-listed"],
+      });
+      expect(await refusal(openTile(stack, tv, kid.userId))).toBe("not_found");
+      expect(await refusal(openTile(stack, tv, adult.userId))).toBe("forbidden");
+
+      // Suspend and reactivate the adult: pre-suspension pending approval must NOT survive reactivation.
+      await admin.signedIn.client.mutation(api.core.accounts.users.suspend, {
+        userId: adult.userId,
+      });
+      await admin.signedIn.client.mutation(api.core.accounts.users.reactivate, {
+        userId: adult.userId,
+      });
+
+      const adultAfter = await signInAs(stack, adult.person);
+
+      expect(
+        (await adultAfter.client.query(api.core.devices.approvals.pending, {})).some(
+          (item) => item.approvalId === pendingApproval.approvalId,
+        ),
+      ).toBe(false);
+      expect(
+        await refusal(
+          adultAfter.client.mutation(api.core.devices.approvals.approve, {
+            approvalId: pendingApproval.approvalId,
+          }),
+        ),
+      ).toBe("expired");
+    } finally {
+      await admin.signedIn.client.mutation(api.core.accounts.users.reactivate, {
+        userId: adult.userId,
+      });
+      await admin.signedIn.client.mutation(api.core.accounts.users.reactivate, {
+        userId: kid.userId,
+      });
+      const adultCleanup = await signInAs(stack, adult.person);
+
+      await adultCleanup.client.mutation(api.core.devices.tiles.setListed, {
+        userId: adult.userId,
+        listed: false,
+      });
+      await listed.clear();
+    }
   });
 });

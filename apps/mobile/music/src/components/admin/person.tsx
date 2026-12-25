@@ -3,9 +3,10 @@ import {
   canChangeRole,
   canMakeSignInFor,
   canManageLifecycle,
+  lifecycleCopy,
   matchesDeleteConfirmation,
 } from "@lar-media/mobile-core/accounts";
-import type { AssignableRole, HouseholdUser } from "@lar-media/mobile-core/accounts";
+import type { AssignableRole, HouseholdUser, LifecycleStep } from "@lar-media/mobile-core/accounts";
 import { router } from "expo-router";
 import { AlertTriangle, Key, Lock, Monitor, QrCode, Users } from "lucide-react-native";
 import { useState } from "react";
@@ -30,8 +31,6 @@ import { holdSecret } from "@/components/settings/secret-slot";
 import { useAction } from "@/components/settings/use-action";
 
 import { usePerson } from "./data";
-
-type LifecycleConfirm = "suspend" | "reactivate" | "delete" | null;
 
 /** One person's page, for an admin or the owner. */
 export function PersonPage({ me, id }: { readonly me: Me; readonly id: UserId | null }) {
@@ -66,7 +65,7 @@ function PersonControls({ me, person }: { readonly me: Me; readonly person: Hous
   const reset = useAction();
   const lifecycle = useAction();
   const [picked, setPicked] = useState<AssignableRole | null>(null);
-  const [confirm, setConfirm] = useState<LifecycleConfirm>(null);
+  const [confirm, setConfirm] = useState<LifecycleStep | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const name = personName(person);
   const role = picked ?? assignedRole(person.role);
@@ -102,26 +101,25 @@ function PersonControls({ me, person }: { readonly me: Me; readonly person: Hous
       });
     });
 
-  const suspendAccount = () =>
+  const runLifecycle = (step: LifecycleStep) =>
     lifecycle.run(async () => {
-      await core.accounts.users.suspend({ userId: person.userId });
+      if (step === "suspend") await core.accounts.users.suspend({ userId: person.userId });
+      else if (step === "reactivate") {
+        await core.accounts.users.reactivate({ userId: person.userId });
+      } else {
+        await core.accounts.users.remove({
+          userId: person.userId,
+          confirmUsername: deleteConfirm,
+        });
+        router.back();
+
+        return;
+      }
+
       setConfirm(null);
     });
 
-  const reactivateAccount = () =>
-    lifecycle.run(async () => {
-      await core.accounts.users.reactivate({ userId: person.userId });
-      setConfirm(null);
-    });
-
-  const deleteAccount = () =>
-    lifecycle.run(async () => {
-      await core.accounts.users.remove({
-        userId: person.userId,
-        confirmUsername: deleteConfirm.trim(),
-      });
-      router.back();
-    });
+  const activeConfirm = confirm === null ? null : lifecycleCopy(confirm, person.username);
 
   return (
     <Page title={name} bottom="plain" trailing={<NavGlyph icon={Users} />}>
@@ -190,101 +188,43 @@ function PersonControls({ me, person }: { readonly me: Me; readonly person: Hous
             />
           ) : (
             <View className="gap-3 pt-2">
-              {confirm === null ? (
-                <>
-                  {suspended ? (
-                    <Button
-                      label="Reactivate account"
-                      variant="secondary"
-                      disabled={busy}
-                      onPress={() => setConfirm("reactivate")}
+              <Button
+                label={suspended ? "Reactivate account" : "Suspend account"}
+                variant="secondary"
+                disabled={busy || confirm !== null}
+                onPress={() => setConfirm(suspended ? "reactivate" : "suspend")}
+              />
+              <Button
+                label="Delete account"
+                variant="destructive"
+                disabled={busy || confirm !== null}
+                onPress={() => {
+                  setDeleteConfirm("");
+                  setConfirm("delete");
+                }}
+              />
+              {confirm !== null && activeConfirm !== null ? (
+                <View className="gap-3">
+                  <Notice
+                    icon={activeConfirm.destructive ? AlertTriangle : Users}
+                    title={activeConfirm.title}
+                    body={activeConfirm.body}
+                  />
+                  {confirm === "delete" ? (
+                    <Field
+                      label={`Type ${person.username} to confirm`}
+                      autoCapitalize="none"
+                      value={deleteConfirm}
+                      onChangeText={setDeleteConfirm}
                     />
-                  ) : (
-                    <Button
-                      label="Suspend account"
-                      variant="secondary"
-                      disabled={busy}
-                      onPress={() => setConfirm("suspend")}
-                    />
-                  )}
+                  ) : null}
                   <Button
-                    label="Delete account"
-                    variant="destructive"
-                    disabled={busy}
-                    onPress={() => {
-                      setDeleteConfirm("");
-                      setConfirm("delete");
-                    }}
-                  />
-                </>
-              ) : null}
-              {!suspended && confirm === "suspend" ? (
-                <View className="gap-3">
-                  <Notice
-                    icon={AlertTriangle}
-                    title={`Suspend ${person.username}?`}
-                    body="Their sessions, API keys, device grants, and share links stop working immediately. Their data stays intact until reactivated."
-                  />
-                  <Button
-                    label="Suspend"
-                    pendingLabel="Suspending…"
-                    variant="destructive"
+                    label={activeConfirm.action}
+                    pendingLabel={activeConfirm.pending}
+                    variant={activeConfirm.destructive ? "destructive" : "primary"}
                     pending={lifecycle.pending}
-                    disabled={busy}
-                    onPress={suspendAccount}
-                  />
-                  <Button
-                    label="Cancel"
-                    variant="secondary"
-                    disabled={busy}
-                    onPress={() => setConfirm(null)}
-                  />
-                </View>
-              ) : null}
-              {suspended && confirm === "reactivate" ? (
-                <View className="gap-3">
-                  <Notice
-                    icon={Users}
-                    title={`Reactivate ${person.username}?`}
-                    body="They can sign in again with their password. Earlier sessions, API keys, and links stay ended."
-                  />
-                  <Button
-                    label="Reactivate"
-                    pendingLabel="Reactivating…"
-                    variant="primary"
-                    pending={lifecycle.pending}
-                    disabled={busy}
-                    onPress={reactivateAccount}
-                  />
-                  <Button
-                    label="Cancel"
-                    variant="secondary"
-                    disabled={busy}
-                    onPress={() => setConfirm(null)}
-                  />
-                </View>
-              ) : null}
-              {confirm === "delete" ? (
-                <View className="gap-3">
-                  <Notice
-                    icon={AlertTriangle}
-                    title={`Delete ${person.username} permanently?`}
-                    body="Their account, credentials, sessions, history, settings, downloads metadata, private playlists, private radio stations, and share links are removed. Shared libraries, shared playlists, shared radio stations, other users' data, and original media files stay intact. This cannot be undone."
-                  />
-                  <Field
-                    label={`Type ${person.username} to confirm`}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    value={deleteConfirm}
-                    onChangeText={setDeleteConfirm}
-                  />
-                  <Button
-                    label="Delete permanently"
-                    pendingLabel="Deleting…"
-                    variant="destructive"
-                    pending={lifecycle.pending}
-                    disabled={busy || !deleteMatches}
-                    onPress={deleteAccount}
+                    disabled={busy || (confirm === "delete" && !deleteMatches)}
+                    onPress={() => runLifecycle(confirm)}
                   />
                   <Button
                     label="Cancel"

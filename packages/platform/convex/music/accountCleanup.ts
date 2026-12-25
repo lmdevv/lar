@@ -1,36 +1,50 @@
-import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { deleteGrantsOn } from "../core/permissions/grants";
+import { inOrder } from "../core/lib/inOrder";
+import { deleteGrantsBatch } from "../core/permissions/grants";
 import { NO_COST, meterFrom } from "./budget";
 import { musicStore } from "./write";
 
 const PURGE_BATCH = 100;
 
-type CleanupCtx = Pick<MutationCtx, "db" | "scheduler">;
+type CleanupDb = Pick<MutationCtx, "db">;
 
-/** Deletes a private music playlist and schedules purging its entries. */
-export const removeOwnedPlaylist = async (
-  ctx: CleanupCtx,
+/** Bounded cleanup batch result shared across account deletion stages. */
+export interface CleanupStepResult {
+  readonly cleaned: number;
+  readonly done: boolean;
+}
+
+/**
+ * Deletes one bounded batch of a private music playlist's items, removing the playlist row itself
+ * once its items are drained. Retry-safe when resumed from the same playlist id.
+ */
+export const purgeOwnedPlaylistStep = async (
+  ctx: CleanupDb,
   playlistId: Id<"playlists">,
-): Promise<boolean> => {
+): Promise<CleanupStepResult> => {
   const store = musicStore(ctx.db, meterFrom(NO_COST));
+
+  const items = await store.take(
+    "playlistItems",
+    (q) => q.withIndex("by_playlist_position", (index) => index.eq("playlistId", playlistId)),
+    PURGE_BATCH,
+  );
+
+  await Promise.all(items.map((item) => store.deletePlaylistItem(item._id)));
+
+  if (items.length === PURGE_BATCH) return { cleaned: items.length, done: false };
+
   const playlist = await store.get("playlists", playlistId);
 
-  if (playlist === null) return false;
+  if (playlist !== null) await store.deletePlaylist(playlist._id);
 
-  await store.deletePlaylist(playlist._id);
-  await ctx.scheduler.runAfter(0, internal.music.playlists.purgeItems, {
-    playlistId: playlist._id,
-    cursor: null,
-  });
-
-  return true;
+  return { cleaned: items.length + (playlist === null ? 0 : 1), done: true };
 };
 
 /** Transfers ownership of a shared music playlist to an active successor. */
 export const transferOwnedPlaylist = async (
-  ctx: Pick<MutationCtx, "db">,
+  ctx: CleanupDb,
   playlistId: Id<"playlists">,
   nextOwnerId: Id<"users">,
 ): Promise<boolean> => {
@@ -44,25 +58,51 @@ export const transferOwnedPlaylist = async (
   return true;
 };
 
-/** Deletes a private or preview radio station and schedules purging its favorites and recents. */
-export const removeOwnedStation = async (
-  ctx: CleanupCtx,
+/**
+ * Deletes one bounded batch of a private or preview radio station's favorites and recents,
+ * removing the station row itself once its child rows are drained.
+ */
+export const purgeOwnedStationStep = async (
+  ctx: CleanupDb,
   stationId: Id<"radioStations">,
-): Promise<boolean> => {
+): Promise<CleanupStepResult> => {
   const store = musicStore(ctx.db, meterFrom(NO_COST));
+  const half = Math.floor(PURGE_BATCH / 2);
+
+  const [favorites, recent] = await Promise.all([
+    store.take(
+      "radioFavorites",
+      (q) => q.withIndex("by_station_user", (index) => index.eq("stationId", stationId)),
+      half,
+    ),
+    store.take(
+      "radioRecentStations",
+      (q) => q.withIndex("by_station_user", (index) => index.eq("stationId", stationId)),
+      half,
+    ),
+  ]);
+
+  await Promise.all([
+    ...favorites.map((row) => store.deleteFavorite(row._id)),
+    ...recent.map((row) => store.deleteRecentStation(row._id)),
+  ]);
+
+  const drained = favorites.length + recent.length;
+
+  if (favorites.length === half || recent.length === half) {
+    return { cleaned: drained, done: false };
+  }
+
   const station = await store.get("radioStations", stationId);
 
-  if (station === null) return false;
+  if (station !== null) await store.deleteStation(station._id);
 
-  await store.deleteStation(station._id);
-  await ctx.scheduler.runAfter(0, internal.music.radio.purge, { stationId: station._id });
-
-  return true;
+  return { cleaned: drained + (station === null ? 0 : 1), done: true };
 };
 
 /** Transfers ownership of a shared radio station to an active successor. */
 export const transferOwnedStation = async (
-  ctx: Pick<MutationCtx, "db">,
+  ctx: CleanupDb,
   stationId: Id<"radioStations">,
   nextOwnerId: Id<"users">,
 ): Promise<boolean> => {
@@ -77,186 +117,190 @@ export const transferOwnedStation = async (
 };
 
 /**
- * Purges one bounded batch of a deleted user's private music data through `musicStore`.
+ * Purges up to `PURGE_BATCH` of a deleted user's private music data through `musicStore`.
  * Deletes `plays` before `trackPlays`, `albumPlays`, and `artistPlays` so the listening catch-up
  * cron cannot recreate stats rows for deleted plays.
  */
 export const purgeUserMusicBatch = async (
-  ctx: CleanupCtx,
+  ctx: CleanupDb,
   userId: Id<"users">,
-): Promise<{ readonly deleted: number; readonly done: boolean }> => {
+): Promise<CleanupStepResult> => {
   const store = musicStore(ctx.db, meterFrom(NO_COST));
 
-  const orphanedPlaylists = await store.take(
-    "playlists",
-    (q) => q.withIndex("by_owner_updated", (index) => index.eq("ownerId", userId)),
-    PURGE_BATCH,
+  const orphanedPlaylist = await store.first("playlists", (q) =>
+    q.withIndex("by_owner_updated", (index) => index.eq("ownerId", userId)),
   );
 
-  if (orphanedPlaylists.length > 0) {
-    await Promise.all(
-      orphanedPlaylists.map(async (playlist) => {
-        await deleteGrantsOn(ctx, { type: "playlist", id: playlist._id });
-        await store.deletePlaylist(playlist._id);
-        await ctx.scheduler.runAfter(0, internal.music.playlists.purgeItems, {
-          playlistId: playlist._id,
-          cursor: null,
-        });
-      }),
+  if (orphanedPlaylist !== null) {
+    const grants = await deleteGrantsBatch(
+      ctx.db,
+      { type: "playlist", id: orphanedPlaylist._id },
+      PURGE_BATCH,
     );
 
-    return { deleted: orphanedPlaylists.length, done: false };
+    if (!grants.done) return { cleaned: grants.cleaned, done: false };
+
+    const items = await purgeOwnedPlaylistStep(ctx, orphanedPlaylist._id);
+
+    return { cleaned: grants.cleaned + items.cleaned, done: false };
   }
 
-  const orphanedStations = await store.take(
-    "radioStations",
-    (q) => q.withIndex("by_owner_preview", (index) => index.eq("ownerId", userId)),
-    PURGE_BATCH,
+  const orphanedStation = await store.first("radioStations", (q) =>
+    q.withIndex("by_owner_preview", (index) => index.eq("ownerId", userId)),
   );
 
-  if (orphanedStations.length > 0) {
-    await Promise.all(
-      orphanedStations.map(async (station) => {
-        await deleteGrantsOn(ctx, { type: "radioStation", id: station._id });
-        await store.deleteStation(station._id);
-        await ctx.scheduler.runAfter(0, internal.music.radio.purge, { stationId: station._id });
-      }),
+  if (orphanedStation !== null) {
+    const grants = await deleteGrantsBatch(
+      ctx.db,
+      { type: "radioStation", id: orphanedStation._id },
+      PURGE_BATCH,
     );
 
-    return { deleted: orphanedStations.length, done: false };
+    if (!grants.done) return { cleaned: grants.cleaned, done: false };
+
+    const child = await purgeOwnedStationStep(ctx, orphanedStation._id);
+
+    return { cleaned: grants.cleaned + child.cleaned, done: false };
   }
 
-  const favorites = await store.take(
-    "radioFavorites",
-    (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+  // Ordered strictly so `plays` drains completely before listening stats (`trackPlays`,
+  // `albumPlays`, `artistPlays`).
+  const batches: ReadonlyArray<(limit: number) => Promise<number>> = [
+    async (limit) => {
+      const rows = await store.take(
+        "radioFavorites",
+        (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-  if (favorites.length > 0) {
-    await Promise.all(favorites.map((row) => store.deleteFavorite(row._id)));
+      await Promise.all(rows.map((row) => store.deleteFavorite(row._id)));
 
-    return { deleted: favorites.length, done: false };
-  }
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "radioRecentStations",
+        (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-  const recentStations = await store.take(
-    "radioRecentStations",
-    (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+      await Promise.all(rows.map((row) => store.deleteRecentStation(row._id)));
 
-  if (recentStations.length > 0) {
-    await Promise.all(recentStations.map((row) => store.deleteRecentStation(row._id)));
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "musicSleepTimers",
+        (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-    return { deleted: recentStations.length, done: false };
-  }
+      await Promise.all(rows.map((row) => store.deleteTimer(row._id)));
 
-  const timers = await store.take(
-    "musicSleepTimers",
-    (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "playQueues",
+        (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-  if (timers.length > 0) {
-    await Promise.all(timers.map((row) => store.deleteTimer(row._id)));
+      await Promise.all(rows.map((row) => store.deleteQueue(row._id)));
 
-    return { deleted: timers.length, done: false };
-  }
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "playQueueEntries",
+        (q) => q.withIndex("by_queue_order", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-  const queues = await store.take(
-    "playQueues",
-    (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+      await Promise.all(rows.map((row) => store.deleteQueueEntry(row._id)));
 
-  if (queues.length > 0) {
-    await Promise.all(queues.map((row) => store.deleteQueue(row._id)));
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "likes",
+        (q) => q.withIndex("by_user_liked", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-    return { deleted: queues.length, done: false };
-  }
+      await Promise.all(rows.map((row) => store.deleteLike(row._id)));
 
-  const queueEntries = await store.take(
-    "playQueueEntries",
-    (q) => q.withIndex("by_queue_order", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "plays",
+        (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-  if (queueEntries.length > 0) {
-    await Promise.all(queueEntries.map((row) => store.deleteQueueEntry(row._id)));
+      await Promise.all(rows.map((row) => store.deletePlay(row._id)));
 
-    return { deleted: queueEntries.length, done: false };
-  }
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "trackPlays",
+        (q) => q.withIndex("by_user_track", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-  const likes = await store.take(
-    "likes",
-    (q) => q.withIndex("by_user_liked", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+      await Promise.all(rows.map((row) => store.deleteListening("trackPlays", row._id)));
 
-  if (likes.length > 0) {
-    await Promise.all(likes.map((row) => store.deleteLike(row._id)));
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "albumPlays",
+        (q) => q.withIndex("by_user_album", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-    return { deleted: likes.length, done: false };
-  }
+      await Promise.all(rows.map((row) => store.deleteListening("albumPlays", row._id)));
 
-  const plays = await store.take(
-    "plays",
-    (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "artistPlays",
+        (q) => q.withIndex("by_user_artist", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-  if (plays.length > 0) {
-    await Promise.all(plays.map((row) => store.deletePlay(row._id)));
+      await Promise.all(rows.map((row) => store.deleteListening("artistPlays", row._id)));
 
-    return { deleted: plays.length, done: false };
-  }
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
+        "listens",
+        (q) => q.withIndex("by_user_started", (index) => index.eq("userId", userId)),
+        limit,
+      );
 
-  const trackPlays = await store.take(
-    "trackPlays",
-    (q) => q.withIndex("by_user_track", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+      await Promise.all(rows.map((row) => store.deleteListen(row._id)));
 
-  if (trackPlays.length > 0) {
-    await Promise.all(trackPlays.map((row) => store.deleteListening("trackPlays", row._id)));
+      return rows.length;
+    },
+  ];
 
-    return { deleted: trackPlays.length, done: false };
-  }
+  const state = { cleaned: 0, remaining: PURGE_BATCH, done: true };
 
-  const albumPlays = await store.take(
-    "albumPlays",
-    (q) => q.withIndex("by_user_album", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+  await inOrder(batches, async (run) => {
+    if (state.remaining <= 0) return;
 
-  if (albumPlays.length > 0) {
-    await Promise.all(albumPlays.map((row) => store.deleteListening("albumPlays", row._id)));
+    const removed = await run(state.remaining);
 
-    return { deleted: albumPlays.length, done: false };
-  }
+    state.cleaned += removed;
+    state.remaining -= removed;
 
-  const artistPlays = await store.take(
-    "artistPlays",
-    (q) => q.withIndex("by_user_artist", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
+    if (state.remaining === 0) state.done = false;
+  });
 
-  if (artistPlays.length > 0) {
-    await Promise.all(artistPlays.map((row) => store.deleteListening("artistPlays", row._id)));
-
-    return { deleted: artistPlays.length, done: false };
-  }
-
-  const listens = await store.take(
-    "listens",
-    (q) => q.withIndex("by_user_started", (index) => index.eq("userId", userId)),
-    PURGE_BATCH,
-  );
-
-  if (listens.length > 0) {
-    await Promise.all(listens.map((row) => store.deleteListen(row._id)));
-
-    return { deleted: listens.length, done: false };
-  }
-
-  return { deleted: 0, done: true };
+  return { cleaned: state.cleaned, done: state.done };
 };

@@ -1,112 +1,95 @@
-import { v } from "convex/values";
-
-import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import { inOrder } from "../core/lib/inOrder";
 
 const PURGE_BATCH = 100;
 
-const PLAYLIST_ITEMS_BATCH = 200;
+/** Bounded cleanup batch result shared across account deletion stages. */
+export interface CleanupStepResult {
+  readonly cleaned: number;
+  readonly done: boolean;
+}
 
-/** Deletes one bounded page of entries belonging to a removed private video playlist. */
-export const purgeVideoPlaylistItems = internalMutation({
-  args: { playlistId: v.id("videoPlaylists") },
-  returns: v.null(),
-  handler: async (ctx, { playlistId }) => {
-    const items = await ctx.db
-      .query("videoPlaylistItems")
-      .withIndex("by_playlist_position", (q) => q.eq("playlistId", playlistId))
-      .take(PLAYLIST_ITEMS_BATCH);
-
-    await Promise.all(items.map((item) => ctx.db.delete(item._id)));
-
-    if (items.length === PLAYLIST_ITEMS_BATCH) {
-      await ctx.scheduler.runAfter(0, internal.movies.accountCleanup.purgeVideoPlaylistItems, {
-        playlistId,
-      });
-    }
-
-    return null;
-  },
-});
-
-/** Deletes a private video playlist and schedules bounded removal of its entries. */
-export const removeOwnedVideoPlaylist = async (
-  ctx: Pick<MutationCtx, "db" | "scheduler">,
+/**
+ * Deletes one bounded batch of a private video playlist's items, removing the playlist row itself
+ * once its items are drained. Retry-safe when resumed from the same playlist id.
+ */
+export const purgeOwnedVideoPlaylistStep = async (
+  ctx: Pick<MutationCtx, "db">,
   playlistId: Id<"videoPlaylists">,
-): Promise<boolean> => {
+): Promise<CleanupStepResult> => {
+  const items = await ctx.db
+    .query("videoPlaylistItems")
+    .withIndex("by_playlist_position", (q) => q.eq("playlistId", playlistId))
+    .take(PURGE_BATCH);
+
+  await Promise.all(items.map((item) => ctx.db.delete(item._id)));
+
+  if (items.length === PURGE_BATCH) return { cleaned: items.length, done: false };
+
   const playlist = await ctx.db.get(playlistId);
 
-  if (playlist === null) return false;
+  if (playlist !== null) await ctx.db.delete(playlist._id);
 
-  await ctx.db.delete(playlist._id);
-  await ctx.scheduler.runAfter(0, internal.movies.accountCleanup.purgeVideoPlaylistItems, {
-    playlistId: playlist._id,
-  });
-
-  return true;
+  return { cleaned: items.length + (playlist === null ? 0 : 1), done: true };
 };
 
-/** Purges one bounded batch of a deleted user's private movies watch history and list rows. */
+/** Purges up to `PURGE_BATCH` of a deleted user's private movies watch history and list rows. */
 export const purgeUserMoviesBatch = async (
   ctx: Pick<MutationCtx, "db">,
   userId: Id<"users">,
-): Promise<{ readonly deleted: number; readonly done: boolean }> => {
-  const progress = await ctx.db
-    .query("watchProgress")
-    .withIndex("by_user_played", (q) => q.eq("userId", userId))
-    .take(PURGE_BATCH);
+): Promise<CleanupStepResult> => {
+  const steps: ReadonlyArray<
+    (limit: number) => Promise<
+      ReadonlyArray<{
+        readonly _id: Id<
+          "watchProgress" | "moviePlaybackStarts" | "viewings" | "myList" | "watchMarks"
+        >;
+      }>
+    >
+  > = [
+    (limit) =>
+      ctx.db
+        .query("watchProgress")
+        .withIndex("by_user_played", (q) => q.eq("userId", userId))
+        .take(limit),
+    (limit) =>
+      ctx.db
+        .query("moviePlaybackStarts")
+        .withIndex("by_user_playback", (q) => q.eq("userId", userId))
+        .take(limit),
+    (limit) =>
+      ctx.db
+        .query("viewings")
+        .withIndex("by_user_started", (q) => q.eq("userId", userId))
+        .take(limit),
+    (limit) =>
+      ctx.db
+        .query("myList")
+        .withIndex("by_user_added", (q) => q.eq("userId", userId))
+        .take(limit),
+    (limit) =>
+      ctx.db
+        .query("watchMarks")
+        .withIndex("by_user_title", (q) => q.eq("userId", userId))
+        .take(limit),
+  ];
 
-  if (progress.length > 0) {
-    await Promise.all(progress.map((row) => ctx.db.delete(row._id)));
+  const state = { cleaned: 0, remaining: PURGE_BATCH, done: true };
 
-    return { deleted: progress.length, done: false };
-  }
+  await inOrder(steps, async (takeRows) => {
+    if (state.remaining <= 0) return;
 
-  const starts = await ctx.db
-    .query("moviePlaybackStarts")
-    .withIndex("by_user_playback", (q) => q.eq("userId", userId))
-    .take(PURGE_BATCH);
+    const rows = await takeRows(state.remaining);
 
-  if (starts.length > 0) {
-    await Promise.all(starts.map((row) => ctx.db.delete(row._id)));
+    if (rows.length === 0) return;
 
-    return { deleted: starts.length, done: false };
-  }
+    await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
+    state.cleaned += rows.length;
+    state.remaining -= rows.length;
 
-  const viewings = await ctx.db
-    .query("viewings")
-    .withIndex("by_user_started", (q) => q.eq("userId", userId))
-    .take(PURGE_BATCH);
+    if (state.remaining === 0) state.done = false;
+  });
 
-  if (viewings.length > 0) {
-    await Promise.all(viewings.map((row) => ctx.db.delete(row._id)));
-
-    return { deleted: viewings.length, done: false };
-  }
-
-  const listEntries = await ctx.db
-    .query("myList")
-    .withIndex("by_user_added", (q) => q.eq("userId", userId))
-    .take(PURGE_BATCH);
-
-  if (listEntries.length > 0) {
-    await Promise.all(listEntries.map((row) => ctx.db.delete(row._id)));
-
-    return { deleted: listEntries.length, done: false };
-  }
-
-  const marks = await ctx.db
-    .query("watchMarks")
-    .withIndex("by_user_title", (q) => q.eq("userId", userId))
-    .take(PURGE_BATCH);
-
-  if (marks.length > 0) {
-    await Promise.all(marks.map((row) => ctx.db.delete(row._id)));
-
-    return { deleted: marks.length, done: false };
-  }
-
-  return { deleted: 0, done: true };
+  return { cleaned: state.cleaned, done: state.done };
 };

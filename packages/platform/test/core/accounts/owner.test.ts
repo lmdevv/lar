@@ -306,13 +306,11 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
     expect(await refusal(whoIs(targetAdminFresh))).toBe("unauthenticated");
 
     await expect
-      .poll(async () => {
-        const status = await owner.client.query(api.core.accounts.users.deletionStatus, {
-          deletionId,
-        });
-
-        return status.stage;
-      })
+      .poll(
+        async () =>
+          (await owner.client.query(api.core.accounts.users.deletionStatus, { deletionId })).stage,
+        { timeout: 15_000, interval: 100 },
+      )
       .toBe("done");
 
     const ownerLibrary = await owner.client.query(api.core.libraries.get, { libraryId });

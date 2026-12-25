@@ -131,6 +131,8 @@ const approvalFields = {
   intent: v.union(v.literal("open"), v.literal("leave")),
   /** `open`: whose tile. `leave`: the kid who holds the device. */
   userId: v.id("users"),
+  /** The target user's `sessionGeneration` when requested; suspending or signing out everywhere voids it. */
+  targetGeneration: v.optional(v.number()),
   expiresAt: v.number(),
 };
 
@@ -455,7 +457,9 @@ export default defineSchema({
         ),
       }),
     ),
-  ).index("by_mode", ["mode"]),
+  )
+    .index("by_mode", ["mode"])
+    .index("by_tile_user", ["tile.userId"]),
 
   /** What a device last said it plays (ADR 0018). */
   connectPlayers: defineTable(playerDocument)
@@ -751,9 +755,10 @@ export default defineSchema({
    * bounded cleanup stages so retries and recovery sweeps finish cleanly without retaining
    * usernames or personal content; completed rows are swept after 7 days.
    */
-  accountDeletions: defineTable(accountDeletionDocument)
-    .index("by_user", ["userId"])
-    .index("by_completed", ["completedAt", "updatedAt"]),
+  accountDeletions: defineTable(accountDeletionDocument).index("by_completed", [
+    "completedAt",
+    "updatedAt",
+  ]),
 
   imports: defineTable({
     source: importSource,

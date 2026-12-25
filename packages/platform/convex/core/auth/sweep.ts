@@ -2,7 +2,6 @@ import { v } from "convex/values";
 
 import { internal } from "../../_generated/api";
 import { internalMutation } from "../../_generated/server";
-import { recoverAndSweepDeletions } from "../accounts/deletion";
 import { sweepExpiredSessions } from "../sessions";
 
 const SWEEP_BATCH = 500;
@@ -61,16 +60,9 @@ export const sweep = internalMutation({
 
     await Promise.all(swept.map((row) => ctx.db.delete(row._id)));
 
-    const [sessions, moreDeletions] = await Promise.all([
-      sweepExpiredSessions(ctx, now, SWEEP_BATCH),
-      recoverAndSweepDeletions(ctx, now),
-    ]);
+    const sessions = await sweepExpiredSessions(ctx, now, SWEEP_BATCH);
 
-    if (
-      sessions === SWEEP_BATCH ||
-      moreDeletions ||
-      batches.some((rows) => rows.length === SWEEP_BATCH)
-    ) {
+    if (sessions === SWEEP_BATCH || batches.some((rows) => rows.length === SWEEP_BATCH)) {
       await ctx.scheduler.runAfter(0, internal.core.auth.sweep.sweep, {});
     }
 

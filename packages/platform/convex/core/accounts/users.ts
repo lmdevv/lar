@@ -11,7 +11,8 @@ import { GUEST_KEYS_FROM } from "../guests/model";
 import { fail } from "../lib/errors";
 import { requireDisplayName } from "../lib/names";
 import { paginate } from "../lib/paginate";
-import { hashNewPassword, storePassword } from "../lib/passwords";
+import { hashNewPassword, signInLimit, storePassword } from "../lib/passwords";
+import { clearAttempts } from "../lib/rateLimit";
 import { requireUsername } from "../lib/usernames";
 import { requireAccount } from "../permissions/authorize";
 import {
@@ -234,13 +235,14 @@ export const {
     if (!isSuspended(target)) return null;
 
     await ctx.db.patch(target._id, { suspendedAt: undefined });
+    await clearAttempts(ctx, signInLimit(target.usernameKey));
 
     return null;
   },
   remove: async (ctx, { userId, confirmUsername }, caller) => {
     const target = await requireAccount(ctx, caller, "deleteAccount", userId);
 
-    if (confirmUsername.trim() !== target.username) {
+    if (confirmUsername !== target.username) {
       return fail("invalid_args", "Type the exact username to confirm deleting this account");
     }
 

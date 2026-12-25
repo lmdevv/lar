@@ -12,6 +12,7 @@ import {
   inviteLink,
   isChangeable,
   libraryAccess,
+  lifecycleCopy,
   matchesDeleteConfirmation,
   personSave,
 } from "./accounts";
@@ -85,8 +86,9 @@ describe("canMakeSignInFor", () => {
 });
 
 describe("canManageLifecycle", () => {
-  it("lets the owner manage admins and members, peer admins only members, and never self or owner", () => {
+  it("lets the owner manage admins and members, peer admins only members, and never self, owner, or guest", () => {
     const suspendedAiko: HouseholdUser = { ...aiko, status: "suspended", suspendedAt: 100 };
+    const guest: HouseholdUser = { ...aiko, role: "guest" };
 
     expect(canManageLifecycle(aiko, mateo.userId, "admin")).toBe(true);
     expect(canManageLifecycle(suspendedAiko, mateo.userId, "admin")).toBe(true);
@@ -94,15 +96,36 @@ describe("canManageLifecycle", () => {
     expect(canManageLifecycle(mateo, aiko.userId, "admin")).toBe(false);
     expect(canManageLifecycle(mateo, mateo.userId, "owner")).toBe(false);
     expect(canManageLifecycle(lucia, mateo.userId, "admin")).toBe(false);
+    expect(canManageLifecycle(guest, lucia.userId, "owner")).toBe(false);
   });
 });
 
 describe("matchesDeleteConfirmation", () => {
-  it("requires an exact case-sensitive username match after trimming whitespace", () => {
+  it("requires an exact case-sensitive username match with no whitespace tolerance", () => {
     expect(matchesDeleteConfirmation("aiko", "aiko")).toBe(true);
-    expect(matchesDeleteConfirmation("  aiko  ", "aiko")).toBe(true);
+    expect(matchesDeleteConfirmation("  aiko  ", "aiko")).toBe(false);
     expect(matchesDeleteConfirmation("AIKO", "aiko")).toBe(false);
     expect(matchesDeleteConfirmation("", "aiko")).toBe(false);
+  });
+});
+
+describe("lifecycleCopy", () => {
+  it("returns distinct titles, copy, and destructive flags for each lifecycle step", () => {
+    expect(lifecycleCopy("suspend", "aiko")).toMatchObject({
+      title: "Suspend aiko?",
+      action: "Suspend",
+      destructive: true,
+    });
+    expect(lifecycleCopy("reactivate", "aiko")).toMatchObject({
+      title: "Reactivate aiko?",
+      action: "Reactivate",
+      destructive: false,
+    });
+    expect(lifecycleCopy("delete", "aiko")).toMatchObject({
+      title: "Delete aiko permanently?",
+      action: "Delete permanently",
+      destructive: true,
+    });
   });
 });
 

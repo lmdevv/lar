@@ -34,6 +34,10 @@ export const isSuspended = (user: Doc<"users"> | null): boolean =>
   (user.role === "admin" || user.role === "member") &&
   user.suspendedAt !== undefined;
 
+/** Whether `user` is an active household person (owner, admin, or member; not a guest or service). */
+export const isActiveHouseholdPerson = (user: Doc<"users"> | null): user is PersonDoc =>
+  user !== null && user.kind === "person" && user.role !== "guest" && !isSuspended(user);
+
 /** A person's account status: `"suspended"` when suspended, else `"active"`. */
 export const accountStatusOf = (person: PersonDoc): AccountStatus =>
   isSuspended(person) ? "suspended" : "active";
@@ -341,6 +345,15 @@ const PEOPLE: ReadonlyArray<Role> = ["admin", "member"];
 
 const HOUSEHOLD: ReadonlyArray<Role> = ["owner", "admin", "member"];
 
+const LIFECYCLE_RULE: AccountRule = {
+  scope: "admin",
+  adminTargets: "owner",
+  self: "refuse",
+  targets: PEOPLE,
+  restricted: "any",
+  suspended: "any",
+};
+
 const accountRules: AccountRules = {
   promote: {
     scope: "admin",
@@ -414,30 +427,9 @@ const accountRules: AccountRules = {
     restricted: "any",
     suspended: "never",
   },
-  suspend: {
-    scope: "admin",
-    adminTargets: "owner",
-    self: "refuse",
-    targets: PEOPLE,
-    restricted: "any",
-    suspended: "any",
-  },
-  reactivate: {
-    scope: "admin",
-    adminTargets: "owner",
-    self: "refuse",
-    targets: PEOPLE,
-    restricted: "any",
-    suspended: "any",
-  },
-  deleteAccount: {
-    scope: "admin",
-    adminTargets: "owner",
-    self: "refuse",
-    targets: PEOPLE,
-    restricted: "any",
-    suspended: "any",
-  },
+  suspend: LIFECYCLE_RULE,
+  reactivate: LIFECYCLE_RULE,
+  deleteAccount: LIFECYCLE_RULE,
 };
 
 /**

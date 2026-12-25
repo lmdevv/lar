@@ -359,10 +359,12 @@ and both must be on. A new key is always off; the key form makes it, then switch
     stage, and cleaned row count (no username, password, or personal content) so cleanup is
     resumable and verifiable; completed records are swept after 7 days.
   - **Shared resources and original media:** original media files on read-only library mounts are
-    never modified or deleted. Shared libraries, shared playlists, and shared radio stations stay
-    available with management transferred to an active collaborator or the server owner;
-    `playlistItems.addedBy` in other users' playlists and historical `importPlans` retain opaque
-    user IDs that resolve to `null` in responses.
+    never modified or deleted. Shared libraries and shared radio stations stay available with
+    management transferred to the server owner, and shared playlists transfer to an active
+    collaborator (or a suspended collaborator on non-household shares to keep private shares
+    private, else the server owner on household shares); `playlistItems.addedBy` in other users'
+    playlists resolves to `null` in responses, while historical `importPlans` retain opaque user
+    IDs internally (not returned in responses).
 - **Rate limiting in the media service covers only the routes without a token.** `/artwork/*`
   (600 requests at once, then 100 per second) and `/api/health` (60, then 10 per second) have a
   token bucket per client address and answer `429` with `Retry-After` beyond it. Behind a reverse
