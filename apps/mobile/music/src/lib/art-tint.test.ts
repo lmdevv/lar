@@ -1,6 +1,7 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { artKey, blurhashAverage, parseHex, playerTint, stationColors } from "./art-tint";
+import { artKey, bandTint, blurhashAverage, parseHex, playerTint, stationColors } from "./art-tint";
 import type { Rgb } from "./art-tint";
 
 const PLAYER_LIGHT = parseHex("#f3ece3");
@@ -85,4 +86,38 @@ it("distinguishes stations without covers even when their names share a prefix",
     expect(parseHex(dark)).not.toBeNull();
     expect(light).not.toBe(dark);
   }
+});
+
+const linearChannel = (channel: number): number => {
+  const value = channel / 255;
+
+  return value <= 0.040_45 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+};
+
+const relativeLuminance = ({ r, g, b }: Rgb): number =>
+  0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b);
+
+const whiteContrast = (color: Rgb): number => 1.05 / (relativeLuminance(color) + 0.05);
+
+describe("bandTint", () => {
+  it("keeps white text at 4.5:1 or more over any color", () => {
+    const channel = fc.oneof(fc.constantFrom(0, 255), fc.integer({ min: 0, max: 255 }));
+
+    fc.assert(
+      fc.property(fc.record({ r: channel, g: channel, b: channel }), (art) => {
+        const band = parseHex(bandTint(art));
+
+        expect(band).not.toBeNull();
+
+        if (band !== null) expect(whiteContrast(band)).toBeGreaterThanOrEqual(4.5);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it("lifts a near-black photo to a grey the page's text stays apart from", () => {
+    expect(distance(bandTint({ r: 4, g: 4, b: 4 }), { r: 59, g: 59, b: 59 })).toBeLessThanOrEqual(
+      2,
+    );
+  });
 });

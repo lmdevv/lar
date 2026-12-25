@@ -147,3 +147,24 @@ export type ArtworkKey = typeof ArtworkKey.Type;
  */
 export const artworkUrl = (mediaBaseUrl: string, key: string, width?: ArtworkWidth): string =>
   sizedArtworkUrl(`${mediaBaseUrl.replace(/\/+$/u, "")}/artwork/${encodeURIComponent(key)}`, width);
+
+/**
+ * Which of `count` placeholder colors stands in for the missing cover of the item `seed` names, so
+ * every client picks the same one.
+ */
+export const placeholderIndex = (seed: string, count: number): number => {
+  let value = 2166136261;
+
+  for (const char of seed) {
+    value ^= char.codePointAt(0) ?? 0;
+    value = Math.imul(value, 16777619);
+  }
+
+  value ^= value >>> 16;
+  value = Math.imul(value, 2246822507);
+  value ^= value >>> 13;
+  value = Math.imul(value, 3266489909);
+  value ^= value >>> 16;
+
+  return (value >>> 0) % count;
+};

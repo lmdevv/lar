@@ -9,8 +9,9 @@ import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/h
 import { TestClock } from "effect/testing";
 
 import * as CachePruner from "../../cache-pruner.ts";
+import { guardedLookup } from "../../http/guarded-client.ts";
 import { RELEASE } from "../../release.ts";
-import { guardedLookup, stationUrl } from "./network.ts";
+import { stationUrl } from "./network.ts";
 import { make } from "./provider.ts";
 
 const jazz = {

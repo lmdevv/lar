@@ -16,8 +16,8 @@ import {
   Semaphore,
 } from "effect";
 
-import packageJson from "../../../package.json" with { type: "json" };
 import * as MediaConfig from "../../media-config.ts";
+import { USER_AGENT, retryAfterOf } from "../provider-http.ts";
 import { type LrclibLyrics, parseLrclibRecord } from "./lrclib-record.ts";
 
 /** LRCLIB could not answer: every request now waits `pauseMs`, and the song is asked again. */
@@ -109,9 +109,6 @@ export class LrclibClient extends Context.Service<LrclibClient, Interface>()(
   "@lar-media/server/LrclibClient",
 ) {}
 
-/** The User-Agent LRCLIB asks clients to send: the app, its version, and where it lives. */
-export const USER_AGENT = `lar/${packageJson.version} (+https://github.com/lmdevv/lar)`;
-
 const DURATION_TOLERANCE_S = 2;
 
 type Fetched = Data.TaggedEnum<{
@@ -128,15 +125,6 @@ class NoAnswer extends Data.TaggedError("NoAnswer")<{
   readonly reason: "network" | "timeout";
   readonly cause: unknown;
 }> {}
-
-const retryAfterOf = (value: string, now: number): number | null => {
-  const seconds = Number(value.trim());
-
-  if (value.trim() !== "" && Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
-  const at = Date.parse(value);
-
-  return Number.isNaN(at) ? null : Math.max(0, at - now);
-};
 
 const readBounded = async (
   body: ReadableStream<Uint8Array> | null,

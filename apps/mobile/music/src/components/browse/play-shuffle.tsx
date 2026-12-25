@@ -23,6 +23,7 @@ export function PlayShuffle({
   onPlay,
   onShuffle,
   pending = false,
+  overArt = false,
   width = "fill",
   className,
 }: {
@@ -30,6 +31,8 @@ export function PlayShuffle({
   readonly onShuffle: () => void;
   /** While the songs to play are still loading. */
   readonly pending?: boolean;
+  /** True when the buttons sit over a photo or colored band, outlining Shuffle in white. */
+  readonly overArt?: boolean;
   readonly width?: PairWidth;
   readonly className?: string;
 }) {
@@ -45,7 +48,7 @@ export function PlayShuffle({
       />
       <Button
         label="Shuffle"
-        variant="secondary"
+        variant={overArt ? "overArt" : "secondary"}
         icon={Shuffle}
         pending={pending}
         onPress={onShuffle}

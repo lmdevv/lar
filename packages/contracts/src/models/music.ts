@@ -5,6 +5,8 @@
  */
 import { Option, Schema } from "effect";
 
+import { ArtistId } from "../ids";
+
 const LANG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/u;
 
 /** A BCP 47 language tag in canonical case, such as `en`, `pt-BR`, or `ja-Latn`. */
@@ -259,6 +261,13 @@ export const KnownTrack = Schema.Struct({
   title: Schema.String,
   artist: Schema.String,
   album: Schema.String,
+  /**
+   * The artist its album files under, which a guest credit on the song does not change; the song's
+   * own when `known` was not asked for credits.
+   */
+  albumArtist: Schema.String,
+  /** The album's artists when its tags list them separately and `known` was asked, else empty. */
+  albumArtists: Schema.Array(Schema.String),
 });
 
 /** A file the library knows. */
@@ -280,3 +289,64 @@ export const ResolvedTrack = Schema.Struct({
 
 /** A track the server streams. */
 export interface ResolvedTrack extends Schema.Schema.Type<typeof ResolvedTrack> {}
+
+/** Which artwork slot on an artist: square/headshot `portrait` or wide hero `cover`. */
+export const ArtistArtworkSlot = Schema.Literals(["portrait", "cover"]);
+
+/** An artist artwork slot. */
+export type ArtistArtworkSlot = typeof ArtistArtworkSlot.Type;
+
+/** Where a stored artist artwork layer came from. Precedence is `manual > sidecar > remote`. */
+export const ArtistArtworkSource = Schema.Literals(["manual", "sidecar", "remote"]);
+
+/** An artist artwork source. */
+export type ArtistArtworkSource = typeof ArtistArtworkSource.Type;
+
+/** One sidecar image discovered beside an artist folder, with its ArtStore hash and fingerprint key. */
+export const ArtistSidecarImage = Schema.Struct({
+  hash: Schema.String,
+  key: Schema.String,
+});
+
+/** One artist's local folder sidecar artwork state sent by the scanner. */
+export const ArtistSidecarSync = Schema.Struct({
+  artistKey: Schema.String,
+  portrait: Schema.NullOr(ArtistSidecarImage),
+  cover: Schema.NullOr(ArtistSidecarImage),
+});
+
+/** One artist's local folder sidecar artwork state. */
+export interface ArtistSidecarSync extends Schema.Schema.Type<typeof ArtistSidecarSync> {}
+
+/** One stored artist sidecar key returned to the scanner for change detection. */
+export const KnownArtistSidecar = Schema.Struct({
+  artistKey: Schema.String,
+  slot: ArtistArtworkSlot,
+  sidecarKey: Schema.String,
+});
+
+/** One stored artist sidecar key. */
+export interface KnownArtistSidecar extends Schema.Schema.Type<typeof KnownArtistSidecar> {}
+
+const RemoteImage = Schema.NullOr(Schema.Struct({ hash: Schema.String, provider: Schema.String }));
+
+/** The remote images one lookup saved, by slot, null where it found none. */
+export const ArtistArtworkFound = Schema.Struct({ portrait: RemoteImage, cover: RemoteImage });
+
+/** The remote images one lookup saved. */
+export interface ArtistArtworkFound extends Schema.Schema.Type<typeof ArtistArtworkFound> {}
+
+/** Context handed to the media server worker when proceeding with a remote artist artwork lookup. */
+export const ArtistArtworkTarget = Schema.Struct({
+  artistId: ArtistId,
+  artistName: Schema.String,
+  albums: Schema.Array(Schema.String),
+  tracks: Schema.Array(Schema.String),
+  needsPortrait: Schema.Boolean,
+  needsCover: Schema.Boolean,
+  audioDbApiKey: Schema.NullOr(Schema.String),
+  fanartApiKey: Schema.NullOr(Schema.String),
+});
+
+/** Context for a remote artist artwork lookup. */
+export interface ArtistArtworkTarget extends Schema.Schema.Type<typeof ArtistArtworkTarget> {}

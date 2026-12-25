@@ -2,13 +2,14 @@ import type { ParseArgsOptionsConfig } from "node:util";
 
 import type { Does } from "@lar-media/contracts/command";
 import type { ToolReach } from "@lar-media/contracts/command-access";
-import type { ListedMediaCommand } from "@lar-media/contracts/media-commands";
+import type { ListedFile, ListedMediaCommand } from "@lar-media/contracts/media-commands";
 import type { Command, CommandKind } from "@lar-media/tools/command";
 import { argsJsonSchema, mediaCommand as mediaTool } from "@lar-media/tools/command";
 import { Config, Effect, Match, Option, Redacted, Schema } from "effect";
 
-import { ExitCode } from "../cli-errors";
-import type { ConfigFileError, UsageError } from "../cli-errors";
+import { ConfigFileError, ExitCode } from "../cli-errors";
+import type { UsageError } from "../cli-errors";
+import { readBase64File } from "../files";
 import type { FlagSet, FlagSpec, WireArgs } from "../flags";
 import {
   buildArgs,
@@ -131,6 +132,7 @@ export interface ListedCommand extends Command {
   readonly path: string;
   readonly group: ListedGroup;
   readonly secrets: ReadonlyArray<Secret>;
+  readonly files: ReadonlyArray<ListedFile>;
   readonly paginated: boolean;
 }
 
@@ -140,6 +142,7 @@ export const cliCommand = (command: Command, placement: Placement): ListedComman
   path: placement.path.join(" "),
   group: placement.path[0],
   secrets: placement.secrets,
+  files: [],
   paginated: placement.paginated,
 });
 
@@ -152,23 +155,34 @@ export const mediaCommand = (listed: ListedMediaCommand): ListedCommand => ({
   path: `call ${listed.name}`,
   group: "media",
   secrets: listed.secrets,
+  files: listed.files,
   paginated: false,
 });
 
 const DEFAULT_LIMIT = 100;
 
-/** The flags a paginated command takes in place of `--pagination-opts`. */
-export const pageOptions: ParseArgsOptionsConfig = {
-  limit: { type: "string" },
-  cursor: { type: "string" },
-};
+/**
+ * The flags a command takes in place of an argument's own: `--limit` and `--cursor` for
+ * `--pagination-opts`, and a file's path for its bytes.
+ */
+export const extraOptions = (command: ListedCommand): ParseArgsOptionsConfig =>
+  Object.fromEntries(
+    [
+      ...(command.paginated ? ["limit", "cursor"] : []),
+      ...command.files.map(({ flag }) => flag),
+    ].map((flag) => [flag, { type: "string" }] as const),
+  );
 
-/** The command's flags: its arguments without its secrets and, when paginated, its page options. */
+/**
+ * The command's flags: its arguments without its secrets, its files, and, when paginated, its page
+ * options.
+ */
 export const flagsOf = (command: ListedCommand): FlagSet =>
   withoutFields(
     deriveFlags(command.args),
     new Set([
       ...command.secrets.map((secret) => secret.field),
+      ...command.files.map((file) => file.field),
       ...(command.paginated ? ["paginationOpts"] : []),
     ]),
   );
@@ -263,6 +277,24 @@ const wireSecret = (
       )
     : Effect.succeed(Redacted.value(given));
 
+/** A file argument's bytes from the path its flag gives, else as `--json` gave them. */
+const fileOf = (
+  invocation: Invocation,
+  { field, flag }: ListedFile,
+  given: WireArgs,
+): Effect.Effect<readonly [string, Schema.Json], UsageError | ConfigFileError> =>
+  Option.match(stringFlag(invocation.tokens, flag), {
+    onNone: () =>
+      given[field] === undefined
+        ? Effect.fail(usage(invocation, `Missing --${flag}`))
+        : Effect.succeed([field, given[field]] as const),
+    onSome: (path) =>
+      Effect.tryPromise({
+        try: () => readBase64File(path),
+        catch: (cause) => new ConfigFileError({ path, message: `Could not read --${flag}`, cause }),
+      }).pipe(Effect.map((bytes) => [field, bytes] as const)),
+  });
+
 /** The wire arguments of an invocation, refusing a secret given in `--json`. */
 export const wireArgsOf = Effect.fn("Core.wireArgs")(function* (
   command: ListedCommand,
@@ -288,6 +320,8 @@ export const wireArgsOf = Effect.fn("Core.wireArgs")(function* (
     ? [["paginationOpts", yield* pageOf(invocation, given)]]
     : [];
 
+  const files = yield* Effect.forEach(command.files, (file) => fileOf(invocation, file, given));
+
   const secrets = yield* Effect.forEach(
     command.secrets.filter((secret) => !clears(secret)),
     (secret) =>
@@ -304,7 +338,12 @@ export const wireArgsOf = Effect.fn("Core.wireArgs")(function* (
       ),
   );
 
-  const wire: WireArgs = Object.fromEntries([...Object.entries(given), ...page, ...secrets.flat()]);
+  const wire: WireArgs = Object.fromEntries([
+    ...Object.entries(given),
+    ...page,
+    ...files,
+    ...secrets.flat(),
+  ]);
 
   return wire;
 });
@@ -318,7 +357,9 @@ const synopsis = (command: ListedCommand): string => {
 
   const page = command.paginated ? ["[--limit <int>]", "[--cursor <text>]"] : [];
 
-  return ["lar", command.path, ...parts, ...page].join(" ");
+  const files = command.files.map(({ flag }) => `--${flag} <path>`);
+
+  return ["lar", command.path, ...parts, ...files, ...page].join(" ");
 };
 
 const access = (command: ListedCommand): string =>
@@ -367,6 +408,7 @@ export const commandHelp = (command: ListedCommand): string => {
     "Flags",
     ...pad([
       ...flags.map((spec) => [flagUsage(spec), flagNote(spec)] as const),
+      ...command.files.map(({ flag }) => [`--${flag} <path>`, "required; a file"] as const),
       ...(command.paginated
         ? ([
             ["--limit <int>", `How many to list (default ${String(DEFAULT_LIMIT)})`],
@@ -434,6 +476,12 @@ export const catalogEntry = (command: ListedCommand): CatalogEntry => {
         field: spec.key,
         type: flagTypeLabel(spec),
         required: spec.required,
+      })),
+      ...command.files.map(({ field, flag }) => ({
+        flag: `--${flag}`,
+        field,
+        type: "path",
+        required: true,
       })),
       ...(command.paginated
         ? [

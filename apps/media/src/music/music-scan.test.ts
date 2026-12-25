@@ -59,6 +59,22 @@ const scanOnce = (
     );
   });
 
+/** A library of one artist folder with two songs, one crediting a guest, and both sidecars. */
+const writeArtistFolder = async (root: string) => {
+  const tags = { artist: "Sintel Band", album: "First", album_artist: "Sintel Band" };
+
+  await writeSong(join(root, "Sintel Band", "First", "01 Opening.flac"), {
+    seconds: 1,
+    tags: { ...tags, title: "Opening" },
+  });
+  await writeSong(join(root, "Sintel Band", "First", "02 Guest.flac"), {
+    seconds: 1,
+    tags: { ...tags, title: "Guest", artist: "Visiting Singer" },
+  });
+  await writeBytes(join(root, "Sintel Band", "artist.png"), PNG);
+  await writeBytes(join(root, "Sintel Band", "banner.png"), PNG);
+};
+
 describe("storedFingerprint", () => {
   it("keeps what the core keeps: short text as it is, long text bounded with its hash", () => {
     const short = "Artist/Album/cover.jpg:1:2";
@@ -179,6 +195,7 @@ describe("scanLibrary", { timeout: LAR_TEST_TIMEOUT }, () => {
       moved: [],
       missing: [],
       lyrics: [],
+      sidecars: [],
     });
   });
 
@@ -316,5 +333,150 @@ describe("scanLibrary", { timeout: LAR_TEST_TIMEOUT }, () => {
     );
 
     expect(unreadable).toBeInstanceOf(LibraryUnavailable);
+  });
+
+  it("syncs unambiguous local artist sidecars, skips unchanged ones, and clears removed ones", async () => {
+    const root = join(work, "music");
+
+    await writeSong(join(root, "Sintel Band", "First", "01 Opening.flac"), {
+      seconds: 1,
+      tags: { title: "Opening", artist: "Sintel Band", album: "First" },
+    });
+    await writeBytes(join(root, "Sintel Band", "artist.png"), PNG);
+    await writeBytes(join(root, "Sintel Band", "banner.png"), PNG);
+    // Root and album-level sidecars must be ignored.
+    await writeBytes(join(root, "artist.png"), PNG);
+    await writeBytes(join(root, "Sintel Band", "First", "artist.png"), PNG);
+
+    const memory = await Effect.runPromise(memoryCatalog);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+
+    const firstWrites = await Effect.runPromise(memory.writes);
+    const stored = await Effect.runPromise(memory.sidecars);
+
+    expect(firstWrites.sidecars).toHaveLength(1);
+    expect(firstWrites.sidecars[0]?.artistKey).toBe("sintel band");
+    expect(firstWrites.sidecars[0]?.portrait?.key).toMatch(/^Sintel Band\/artist\.png:/u);
+    expect(firstWrites.sidecars[0]?.cover?.key).toMatch(/^Sintel Band\/banner\.png:/u);
+    expect(stored.get("sintel band")?.portrait?.hash).toMatch(/^[0-9a-f]{64}$/u);
+    expect(stored.get("sintel band")?.cover?.hash).toMatch(/^[0-9a-f]{64}$/u);
+
+    // Unchanged rescan emits zero sidecar updates.
+    await Effect.runPromise(scanOnce(memory, [root]));
+    expect((await Effect.runPromise(memory.writes)).sidecars).toEqual([]);
+
+    // Removing banner.png clears only cover while keeping portrait intact.
+    await removeDirectory(join(root, "Sintel Band", "banner.png"));
+    await Effect.runPromise(scanOnce(memory, [root]));
+
+    const afterRemove = await Effect.runPromise(memory.writes);
+    const remaining = await Effect.runPromise(memory.sidecars);
+
+    expect(afterRemove.sidecars).toHaveLength(1);
+    expect(afterRemove.sidecars[0]?.artistKey).toBe("sintel band");
+    expect(afterRemove.sidecars[0]?.portrait?.hash).toMatch(/^[0-9a-f]{64}$/u);
+    expect(afterRemove.sidecars[0]?.cover).toBeNull();
+    expect(remaining.get("sintel band")?.portrait).toBeDefined();
+    expect(remaining.get("sintel band")?.cover).toBeUndefined();
+  });
+
+  it("keeps an artist's sidecars on a rescan when one song credits a guest", async () => {
+    const root = join(work, "music");
+
+    await writeArtistFolder(root);
+    const memory = await Effect.runPromise(memoryCatalog);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+    expect((await Effect.runPromise(memory.writes)).sidecars).toHaveLength(1);
+    const stored = await Effect.runPromise(memory.sidecars);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+    expect((await Effect.runPromise(memory.writes)).sidecars).toEqual([]);
+    expect(await Effect.runPromise(memory.sidecars)).toEqual(stored);
+  });
+
+  it("gives a folder of joint songs the same artist on a first, a repeated, and a full scan", async () => {
+    const root = join(work, "music");
+    const song = join(root, "Mora", "Joint", "01 Together.flac");
+
+    await writeSong(song, { seconds: 1 });
+    await setFlacComments(song, [
+      ["TITLE", "Together"],
+      ["ALBUM", "Joint"],
+      ["ARTIST", "Mora & JHAYCO"],
+      ["ARTISTS", "Mora"],
+      ["ARTISTS", "JHAYCO"],
+    ]);
+    await writeBytes(join(root, "Mora", "artist.png"), PNG);
+    const memory = await Effect.runPromise(memoryCatalog);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+    expect((await Effect.runPromise(memory.writes)).sidecars).toMatchObject([
+      { artistKey: "mora" },
+    ]);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+    await Effect.runPromise(scanOnce(memory, [root], "full"));
+    expect((await Effect.runPromise(memory.writes)).sidecars).toEqual([]);
+  });
+
+  it("keeps the stored layer when a changed sidecar can't be read or is no image", async () => {
+    const root = join(work, "music");
+    const portrait = join(root, "Sintel Band", "artist.png");
+
+    await writeArtistFolder(root);
+    const memory = await Effect.runPromise(memoryCatalog);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+    const stored = await Effect.runPromise(memory.sidecars);
+
+    await Effect.runPromise(memory.writes);
+    const oversized = new Uint8Array(12 * 1024 * 1024 + 1);
+
+    oversized.set(PNG);
+
+    await writeBytes(portrait, new TextEncoder().encode("half a copy"));
+    await Effect.runPromise(scanOnce(memory, [root]));
+    await writeBytes(portrait, oversized);
+    await Effect.runPromise(scanOnce(memory, [root]));
+
+    // Gone after the walk listed it, as when a share drops mid-scan.
+    const vanishing: MemoryCatalog = {
+      ...memory,
+      catalog: {
+        ...memory.catalog,
+        knownArtistSidecars: Effect.promise(() => removeDirectory(portrait)).pipe(
+          Effect.andThen(memory.catalog.knownArtistSidecars),
+        ),
+      },
+    };
+
+    await writeBytes(portrait, Uint8Array.from([...PNG, 1]));
+    await Effect.runPromise(scanOnce(vanishing, [root]));
+
+    expect((await Effect.runPromise(memory.writes)).sidecars).toEqual([]);
+    expect(await Effect.runPromise(memory.sidecars)).toEqual(stored);
+
+    await writeBytes(portrait, Uint8Array.from([...PNG, 1, 2]));
+    await Effect.runPromise(scanOnce(memory, [root]));
+    expect((await Effect.runPromise(memory.writes)).sidecars).toHaveLength(1);
+  });
+
+  it("syncs a good banner once beside a portrait that is no image", async () => {
+    const root = join(work, "music");
+
+    await writeArtistFolder(root);
+    await writeBytes(join(root, "Sintel Band", "artist.png"), new TextEncoder().encode("<html>"));
+    const memory = await Effect.runPromise(memoryCatalog);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+    const [update] = (await Effect.runPromise(memory.writes)).sidecars;
+
+    expect(update?.portrait).toBeNull();
+    expect(update?.cover?.key).toMatch(/^Sintel Band\/banner\.png:/u);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+    expect((await Effect.runPromise(memory.writes)).sidecars).toEqual([]);
   });
 });

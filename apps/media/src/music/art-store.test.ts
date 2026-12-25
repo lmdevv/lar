@@ -66,15 +66,8 @@ describe("saveArt", () => {
         const hash = yield* saveArt(dataDir, png);
 
         expect(hash).toEqual(Option.some(sha256(png)));
-        expect(yield* Files.readWholeFile(artPath(dataDir, sha256(png)))).toEqual(Buffer.from(png));
-
-        const written = yield* Files.statPath(artPath(dataDir, sha256(png)));
-
-        yield* Effect.sleep("20 millis");
         expect(yield* saveArt(dataDir, png)).toEqual(hash);
-        expect((yield* Files.statPath(artPath(dataDir, sha256(png)))).mtimeMs).toBe(
-          written.mtimeMs,
-        );
+        expect(yield* Files.readWholeFile(artPath(dataDir, sha256(png)))).toEqual(Buffer.from(png));
 
         expect(yield* saveArt(dataDir, new TextEncoder().encode("<html></html>"))).toEqual(
           Option.none(),
@@ -85,6 +78,22 @@ describe("saveArt", () => {
 });
 
 describe("sweepArt", () => {
+  it("keeps old artwork that was saved again and that nothing names yet", () =>
+    runScoped(
+      Effect.gen(function* () {
+        const dataDir = yield* temporaryDirectory("data");
+
+        yield* saveArt(dataDir, png);
+        yield* Effect.promise(() =>
+          setFileTime(artPath(dataDir, sha256(png)), Date.now() - 2 * HOUR),
+        );
+        yield* saveArt(dataDir, png);
+
+        expect(yield* sweepArt(dataDir, new Set(), Date.now() - HOUR)).toBe(0);
+        expect(yield* names(artDirectory(dataDir))).toEqual([sha256(png)]);
+      }),
+    ));
+
   it("deletes old artwork nothing uses and old partial writes, and keeps the rest", () =>
     runScoped(
       Effect.gen(function* () {

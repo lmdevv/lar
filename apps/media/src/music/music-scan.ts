@@ -9,11 +9,19 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { basename, dirname } from "node:path";
 
-import type { KnownTrack, ScannedLyrics, ScannedTrack } from "@lar-media/contracts/models/music";
+import type {
+  ArtistSidecarSync,
+  KnownArtistSidecar,
+  KnownTrack,
+  ScannedLyrics,
+  ScannedTrack,
+} from "@lar-media/contracts/models/music";
 import { MUSIC_FINGERPRINT_MAX } from "@lar-media/contracts/models/music";
 import { Cache, Effect, HashSet, Option, Ref, Schema, Stream } from "effect";
 
 import { saveArt } from "./art-store.ts";
+import { isArtistFolderArt } from "./artist-folder-art.ts";
+import { artistSidecarChanges, type TrackCredits } from "./artist-sidecars.ts";
 import { extensionOf, isAudioFile } from "./audio-format.ts";
 import { folderArtKey, folderArtLookup, isFolderArt } from "./folder-art.ts";
 import { isLyricsSidecar, lyricsFilesKey, lyricsSidecarMatcher } from "./lyrics/sidecars.ts";
@@ -35,6 +43,8 @@ const READ_BATCH = 100;
 const BATCH_LYRICS_BYTES = 2 * 1024 * 1024;
 
 const MISSING_BATCH = 200;
+
+const SIDECAR_BATCH = 200;
 
 const TAG_CONCURRENCY = 8;
 
@@ -89,8 +99,14 @@ export interface TrackMove {
  * any number of items and sends them on until the core committed every one.
  */
 export interface ScanCatalog<E> {
-  /** Every track the library lists inside its folders now in `range`, missing ones included. */
-  readonly known: (range: PathRange) => Effect.Effect<ReadonlyArray<KnownTrack>, E>;
+  /**
+   * Every track the library lists inside its folders now in `range`, missing ones included, each
+   * with its album's artists when `credits` asks for them.
+   */
+  readonly known: (
+    range: PathRange,
+    credits: boolean,
+  ) => Effect.Effect<ReadonlyArray<KnownTrack>, E>;
   /** Writes new and changed files; answers the artwork the writes stopped using somewhere. */
   readonly upsert: (tracks: ReadonlyArray<ScannedTrack>) => Effect.Effect<ReadonlyArray<string>, E>;
   /** Moves tracks to their new paths, keeping their ids; answers how many moved and released art. */
@@ -101,6 +117,12 @@ export interface ScanCatalog<E> {
   readonly missing: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, E>;
   /** Saves the lyrics read again for files whose audio did not change. */
   readonly lyrics: (tracks: ReadonlyArray<ScannedLyrics>) => Effect.Effect<void, E>;
+  /** Lists stored artist folder sidecar keys in this library for change detection. */
+  readonly knownArtistSidecars: Effect.Effect<ReadonlyArray<KnownArtistSidecar>, E>;
+  /** Syncs changed or removed local artist folder sidecars; answers released art hashes. */
+  readonly syncArtistSidecars: (
+    updates: ReadonlyArray<ArtistSidecarSync>,
+  ) => Effect.Effect<ReadonlyArray<string>, E>;
 }
 
 /**
@@ -276,10 +298,19 @@ const readNeeded = (
     : "lyrics";
 };
 
+/** A song's credits as the core files its album: its own artists stand in for album artists. */
+const creditsOf = (
+  track: Pick<ScannedTrack, "artist" | "artists" | "albumArtist" | "albumArtists">,
+): TrackCredits => ({
+  primaryArtist: track.albumArtist ?? track.artist,
+  albumArtists: track.albumArtists ?? (track.albumArtist === undefined ? track.artists : undefined),
+});
+
 const walkFolder = (libraryId: string, folder: string) =>
   Files.walkTree(
     folder,
-    (name) => isAudioFile(name) || isFolderArt(name) || isLyricsSidecar(name),
+    (name) =>
+      isAudioFile(name) || isFolderArt(name) || isArtistFolderArt(name) || isLyricsSidecar(name),
   ).pipe(
     Effect.mapError(
       (error) =>
@@ -294,8 +325,8 @@ const walkFolder = (libraryId: string, folder: string) =>
   );
 
 /** Reads every known track, range by range, so a large library's pages are read side by side. */
-const knownTracks = <E>(catalog: ScanCatalog<E>, paths: ReadonlyArray<string>) =>
-  Effect.forEach(pathRanges(paths, KNOWN_RANGE), catalog.known, {
+const knownTracks = <E>(catalog: ScanCatalog<E>, paths: ReadonlyArray<string>, credits: boolean) =>
+  Effect.forEach(pathRanges(paths, KNOWN_RANGE), (range) => catalog.known(range, credits), {
     concurrency: KNOWN_CONCURRENCY,
   }).pipe(Effect.map((ranges) => new Map(ranges.flat().map((file) => [file.path, file]))));
 
@@ -375,6 +406,10 @@ export const scanLibrary = Effect.fn("MusicScan.library")(function* <E>(
   const known = yield* knownTracks(
     catalog,
     files.map((file) => file.path),
+    // Only an artist's own images are matched by an album's artists.
+    walked.some((folder) =>
+      folder.files.some((file) => isArtistFolderArt(basename(file.relativePath))),
+    ),
   );
 
   for (const { folder } of walked) {
@@ -540,6 +575,8 @@ export const scanLibrary = Effect.fn("MusicScan.library")(function* <E>(
   let done = 0;
   let failed = 0;
 
+  const scanned = new Map<string, TrackCredits>();
+
   const save = Effect.fnUntraced(function* (read: ReadonlyArray<Option.Option<Read>>) {
     const found = read.flatMap(Option.toArray);
     const moves: Array<TrackMove> = [];
@@ -553,6 +590,9 @@ export const scanLibrary = Effect.fn("MusicScan.library")(function* <E>(
       }
 
       const { track } = item;
+
+      scanned.set(track.path, creditsOf(track));
+
       const from = known.has(track.path) ? undefined : movedFrom(track);
 
       if (from === undefined) upserts.push(track);
@@ -603,6 +643,21 @@ export const scanLibrary = Effect.fn("MusicScan.library")(function* <E>(
 
   for (const batch of chunks(gone, MISSING_BATCH)) {
     yield* saved(catalog.missing(batch));
+  }
+
+  const sidecarUpdates = yield* artistSidecarChanges({
+    dataDir,
+    walked,
+    creditsOf: (path) => {
+      const track = known.get(path);
+
+      return scanned.get(path) ?? (track === undefined ? undefined : creditsOf(track));
+    },
+    known: yield* catalog.knownArtistSidecars,
+  }).pipe(Effect.annotateLogs({ libraryId }));
+
+  for (const batch of chunks(sidecarUpdates, SIDECAR_BATCH)) {
+    yield* saved(catalog.syncArtistSidecars(batch));
   }
 
   const summary: ScanSummary = {

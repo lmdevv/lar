@@ -46,6 +46,9 @@ mount media read-only.
   backfill never takes the `music` pool's scan slot and never waits for a scan, and its claims read
   only `music.lyrics`'s queue, so lookups queued by the thousand never conflict with a scan's
   claim.
+- **The `music.artwork` pool** runs `music.artistArtwork`, one artist at a time on a server, while
+  music has a library (amended 2026-12-25, ADR 0012). One lookup asks several providers and takes
+  10 seconds or more, so it never shares a slot with the lyrics of the song someone is playing.
 - **The art lane.** Old music collected unused artwork after each scan and at start, under its
   one job lane. The core has no job kind for it, so the server runs it in a lane of its own, one
   collection at a time: after each music scan, the artwork that scan's writes released; at

@@ -177,7 +177,9 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
   });
 
   it("keeps a refused, a failed, and a slow call", { timeout: 120_000 }, async () => {
-    const follower = await startFollower(await newDataDir(), { slowMs: 50 });
+    // A refusal that takes `slowMs` is logged as slow, so the slow call has a follower of its own.
+    const follower = await startFollower(await newDataDir(), { slowMs: 60_000 });
+    const slowFollower = await startFollower(await newDataDir(), { slowMs: 50 });
     const rows = marker();
     const group = `core-calls-slow-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -225,7 +227,7 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
       });
       expect(failure?.annotations["at"]).toMatch(/^core\/limitsProbe\.ts:\d+:\d+$/u);
 
-      const [slow] = await waitFor(follower, "the slow seed's line", (records) =>
+      const [slow] = await waitFor(slowFollower, "the slow seed's line", (records) =>
         records.filter(
           (record) =>
             record.message === "Core.call_slow" &&
@@ -236,7 +238,7 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
       expect(slow?.level).toBe("WARN");
       expect(slow?.annotations["elapsedMs"]).toBeGreaterThanOrEqual(50);
     } finally {
-      await follower.stop();
+      await Promise.all([follower.stop(), slowFollower.stop()]);
       await clearGroup(group);
     }
   });

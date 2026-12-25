@@ -18,6 +18,7 @@ describe("movies job kinds", () => {
       "movies.import.plex": "movies.import",
       "music.scan": "music",
       "music.lyrics": "music.background",
+      "music.artistArtwork": "music.artwork",
       "server.backup": "server",
     });
   });
@@ -41,6 +42,8 @@ describe("movies job kinds", () => {
       { kind: "movies.segments", fileId: "f", revision: "r2" },
       { kind: "movies.import.jellyfin", source: "jellyfin", serverId: "den" },
       { kind: "movies.import.plex", source: "plex", serverId: "den" },
+      { kind: "music.artistArtwork", artistId: "a", revision: "rev1" },
+      { kind: "music.artistArtwork", artistId: "a", revision: "rev2" },
       { kind: "server.backup", trigger: "manual" },
     ] as const;
 
@@ -56,6 +59,8 @@ describe("movies job kinds", () => {
       "movies.segments:f:r2",
       "movies.import.jellyfin:den",
       "movies.import.plex:den",
+      "music.artistArtwork:a:rev1",
+      "music.artistArtwork:a:rev2",
       "server.backup:server",
     ]);
   });

@@ -1,7 +1,7 @@
 import type { ArtistCard } from "@/lib/models";
 import { FlatList, Pressable, View } from "react-native";
 
-import { Artwork } from "@/components/ui/artwork";
+import { ArtistAvatar } from "@/components/ui/artist-avatar";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
 
@@ -30,11 +30,7 @@ function ArtistTile({ artist }: { readonly artist: ArtistCard }) {
     >
       {row.menuAround(
         <View className="w-full items-center gap-2">
-          <Artwork
-            url={artist.artUrl}
-            recyclingKey={artist.id}
-            className="size-ios-128 rounded-full"
-          />
+          <ArtistAvatar artist={artist} size="lg" />
           <Text variant="bodyStrong" numberOfLines={1} className="text-center">
             {artist.name}
           </Text>

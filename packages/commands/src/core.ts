@@ -96,6 +96,7 @@ const listedJobKind = v.union(
   v.literal("movies.import.jellyfin"),
   v.literal("movies.import.plex"),
   v.literal("music.lyrics"),
+  v.literal("music.artistArtwork"),
   v.literal("server.backup"),
 );
 

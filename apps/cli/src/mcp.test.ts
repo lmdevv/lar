@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 
 import * as FakeConvex from "@lar-media/sdk/testing/fake-convex";
 import { jwtExpiringAt, Reply } from "@lar-media/sdk/testing/fake-convex";
+import { toolsFor } from "@lar-media/tools/tools";
 import { Effect, Schema } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -197,6 +198,7 @@ describe("lar mcp", () => {
 
     expect(key.filter((name) => /^(movies|media)_/u.test(name)).toSorted()).toEqual(
       [
+        "media_artistArtwork_upload",
         "media_radioDirectory_artwork",
         "media_radioDirectory_facets",
         "media_radioDirectory_resolve",
@@ -454,6 +456,12 @@ const Frame = Schema.fromJsonString(
   }),
 );
 
+const ToolsAnswer = Schema.fromJsonString(
+  Schema.Struct({
+    result: Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) }),
+  }),
+);
+
 const Catalog = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
@@ -574,6 +582,14 @@ describe("lar mcp over raw stdio", () => {
 
       // Every line is a frame: the two answers, then only notifications, if any.
       expect(frames.slice(0, 2).map((frame) => frame.id)).toEqual([1, 2]);
+      // The list was asked for before the server had started, and still holds every tool.
+      expect(
+        Schema.decodeSync(ToolsAnswer)(lines[1] ?? "").result.tools.map((tool) => tool.name),
+      ).toEqual(
+        toolsFor({ scopes: MUSIC_SCOPES, viaKey: false, door: "household" }).map(
+          (tool) => tool.name,
+        ),
+      );
       expect(
         frames.slice(2).every((frame) => frame.method?.startsWith("notifications/") === true),
       ).toBe(true);

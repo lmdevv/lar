@@ -8,6 +8,7 @@ import { Settled } from "../../core/core-jobs.ts";
 import * as CoreSession from "../../core/core-session.ts";
 import { makeFakeCore, reply } from "../../testing/fake-core.ts";
 import { LAR_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
+import { USER_AGENT } from "../provider-http.ts";
 import * as LrclibClient from "./lrclib-client.ts";
 import * as LyricsJob from "./lyrics-job.ts";
 import { catalogAnswer } from "./testing/lrclib-catalog.ts";
@@ -66,7 +67,7 @@ const runJob = (
 
     const client = yield* LrclibClient.make({
       baseUrl: lrclib.url,
-      userAgent: LrclibClient.USER_AGENT,
+      userAgent: USER_AGENT,
       gap: Duration.millis(10),
       timeout: Duration.seconds(2),
       failurePause: Duration.millis(100),
@@ -141,7 +142,7 @@ describe("LyricsJob", { timeout: LAR_TEST_TIMEOUT }, () => {
               album_name: "Album",
               duration: "200",
             },
-            userAgent: LrclibClient.USER_AGENT,
+            userAgent: USER_AGENT,
           },
         ]);
       }),

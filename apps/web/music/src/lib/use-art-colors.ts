@@ -50,10 +50,10 @@ const sampleArt = (image: HTMLImageElement): string | null => {
 };
 
 /**
- * The colors that tint Now Playing (the runtime `--color-art`): sampled from the cover when it
- * loads with CORS, otherwise the cover's placeholder colors.
+ * Samples the average non-transparent sRGB color of the image at `url` when it loads with CORS, or
+ * null while loading or when unreadable.
  */
-export const useArtColors = (url: string | null, seed: string): readonly [string, string] => {
+export const useSampledColor = (url: string | null): string | null => {
   const [sampled, setSampled] = useState<{ readonly url: string; readonly color: string } | null>(
     null,
   );
@@ -80,7 +80,15 @@ export const useArtColors = (url: string | null, seed: string): readonly [string
     return () => loading.abort();
   }, [url]);
 
-  if (sampled !== null && sampled.url === url) return [sampled.color, sampled.color];
+  return sampled !== null && sampled.url === url ? sampled.color : null;
+};
 
-  return placeholderColors(seed);
+/**
+ * The colors that tint Now Playing (the runtime `--color-art`): sampled from the cover when it
+ * loads with CORS, otherwise the cover's placeholder colors.
+ */
+export const useArtColors = (url: string | null, seed: string): readonly [string, string] => {
+  const sampled = useSampledColor(url);
+
+  return sampled === null ? placeholderColors(seed) : [sampled, sampled];
 };

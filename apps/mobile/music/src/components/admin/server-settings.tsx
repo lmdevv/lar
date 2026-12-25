@@ -84,8 +84,10 @@ export function ServerSettingsForm() {
   const { mediaUrl } = useConnection();
   const music = useMusic();
   const settings = useRead(music.lyrics.status, {});
+  const artworkSettings = useRead(music.artists.artworkStatus, {});
   const action = useAction();
   const [remote, setRemote] = useState<boolean | null>(null);
+  const [artworkRemote, setArtworkRemote] = useState<boolean | null>(null);
   const host = hostOf(mediaUrl);
 
   const save = () =>
@@ -94,10 +96,19 @@ export function ServerSettingsForm() {
         await music.lyrics.configure({ remote });
       }
 
+      if (
+        artworkSettings !== undefined &&
+        artworkRemote !== null &&
+        artworkRemote !== artworkSettings.remote
+      ) {
+        await music.artists.configureArtwork({ remote: artworkRemote });
+      }
+
       router.back();
     });
 
-  const busy = settings === undefined || action.pending;
+  const loading = settings === undefined || artworkSettings === undefined;
+  const busy = loading || action.pending;
 
   return (
     <Page
@@ -119,12 +130,20 @@ export function ServerSettingsForm() {
         disabled={busy}
         onValueChange={setRemote}
       />
+      <SectionHeader title="Artist artwork" />
+      <SettingSwitch
+        title="Look up artist artwork online"
+        body="Fetches artist portraits and banners from online music databases."
+        value={artworkRemote ?? artworkSettings?.remote ?? false}
+        disabled={busy}
+        onValueChange={setArtworkRemote}
+      />
       <View className="pt-6">
         <Button
           label="Save settings"
           pendingLabel="Saving…"
           pending={action.pending}
-          disabled={settings === undefined}
+          disabled={loading}
           onPress={save}
         />
       </View>

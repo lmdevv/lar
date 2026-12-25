@@ -18,6 +18,8 @@ const CHROMA_SHARE = 0.15;
 
 const MAX_CHROMA = 0.016;
 
+const BAND_LIGHTNESS = { min: 0.35, max: 0.51 } as const;
+
 const decode83 = (text: string): number | null => {
   let value = 0;
 
@@ -114,6 +116,17 @@ export const playerTint = (art: Rgb, base: Rgb): string => {
   return toHex(
     fromOklch({ l: theme.l, c: Math.min(cover.c * CHROMA_SHARE, MAX_CHROMA), h: cover.h }),
   );
+};
+
+/**
+ * The color of the band behind a portrait whose average color is `art`: its hue and chroma, no
+ * lighter than keeps white text at 4.5:1 over any color, and no darker than still shows the hue.
+ */
+export const bandTint = (art: Rgb): string => {
+  const { l, c, h } = toOklch(art);
+  const { min, max } = BAND_LIGHTNESS;
+
+  return toHex(fromOklch({ l: Math.min(max, Math.max(min, l)), c, h }));
 };
 
 /** A station keeps its two cover colors across list, grid, player and preview saves. */

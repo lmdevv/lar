@@ -177,6 +177,10 @@ export const knownTrack = v.object({
   title: v.string(),
   artist: v.string(),
   album: v.string(),
+  /** The artist its album files under, which a guest credit on the song does not change. */
+  albumArtist: v.string(),
+  /** The album's artists when its tags list them separately, else empty. */
+  albumArtists: v.array(v.string()),
 });
 
 /**
@@ -189,3 +193,74 @@ export type ArtistCredit = Infer<typeof artistCredit>;
 
 /** A manager's correction of how a library resolves one credit string (`creditOverrides`). */
 export const creditOverride = v.union(v.literal("together"), v.literal("split"));
+
+/** Which artwork slot on an artist: square/headshot `portrait` or wide hero `cover`. */
+export const artistArtworkSlot = v.union(v.literal("portrait"), v.literal("cover"));
+
+export type ArtistArtworkSlot = Infer<typeof artistArtworkSlot>;
+
+/** Where a stored artist artwork layer came from. Precedence is `manual > sidecar > remote`. */
+export const artistArtworkSource = v.union(
+  v.literal("manual"),
+  v.literal("sidecar"),
+  v.literal("remote"),
+);
+
+export type ArtistArtworkSource = Infer<typeof artistArtworkSource>;
+
+/** Outcome recorded in `artistArtworkLookups` for one lookup revision. */
+export const artistArtworkStatus = v.union(
+  v.literal("found"),
+  v.literal("partial"),
+  v.literal("miss"),
+);
+
+export type ArtistArtworkStatus = Infer<typeof artistArtworkStatus>;
+
+/** One sidecar image discovered beside an artist folder: ArtStore hash and fingerprint key. */
+export const artistSidecarImage = v.object({
+  hash: v.string(),
+  key: v.string(),
+});
+
+/** One artist's local folder sidecar artwork state sent by the scanner. */
+export const artistSidecarSync = v.object({
+  artistKey: v.string(),
+  portrait: nullable(artistSidecarImage),
+  cover: nullable(artistSidecarImage),
+});
+
+/** One stored artist sidecar key returned to the scanner for change detection. */
+export const knownArtistSidecar = v.object({
+  artistKey: v.string(),
+  slot: artistArtworkSlot,
+  sidecarKey: v.string(),
+});
+
+const remoteImage = nullable(v.object({ hash: v.string(), provider: v.string() }));
+
+/** The remote images one lookup saved, by slot, null where it found none. */
+const artistArtworkFound = v.object({ portrait: remoteImage, cover: remoteImage });
+
+export type ArtistArtworkFound = Infer<typeof artistArtworkFound>;
+
+/**
+ * What one remote artist artwork try learned, as `music/artistArtworkLookups:settle` takes it. A
+ * try that ended on a provider's trouble still brings the image it got for the other slot.
+ */
+export const artistArtworkTry = v.union(
+  v.object({ outcome: v.literal("answered"), found: artistArtworkFound }),
+  v.object({
+    outcome: v.literal("failed"),
+    error: v.string(),
+    found: artistArtworkFound,
+  }),
+  v.object({
+    outcome: v.literal("unavailable"),
+    error: v.string(),
+    pauseMs: v.number(),
+    found: artistArtworkFound,
+  }),
+);
+
+export type ArtistArtworkTry = Infer<typeof artistArtworkTry>;

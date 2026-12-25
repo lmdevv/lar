@@ -441,7 +441,11 @@ describe("/mcp", () => {
       toolsFor({ scopes: MUSIC, viaKey: true, door: "household" }).map((tool) => tool.name),
     );
     expect(listed).toContain("music_playlists_create");
-    expect(listed.filter((name) => !/^(music|core|media_radioDirectory)_/u.test(name))).toEqual([]);
+    expect(
+      listed.filter(
+        (name) => !/^(music|core|media_radioDirectory|media_artistArtwork)_/u.test(name),
+      ),
+    ).toEqual([]);
 
     for (const tool of toolsFor({ scopes: MUSIC, viaKey: true, door: "household" })) {
       expect(tool.refusesKeys, tool.name).toBe(false);

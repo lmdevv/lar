@@ -111,6 +111,7 @@ const caps: CoreJobs.PoolCaps = {
   "movies.import": 1,
   music: 1,
   "music.background": 1,
+  "music.artwork": 1,
   server: 1,
 };
 

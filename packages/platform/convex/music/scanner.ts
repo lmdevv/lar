@@ -4,19 +4,33 @@ import { leaseAnswer } from "../core/jobs/held";
 import { lease } from "../core/jobs/model";
 import type { Lease } from "../core/jobs/model";
 import type { JobCtx } from "../core/jobs/store";
+import { inOrder } from "../core/lib/inOrder";
 import { paginate } from "../core/lib/paginate";
 import { serverMutation } from "../core/lib/serverFacing";
 import { withScanLease } from "../core/scans";
 import type { HeldScan } from "../core/scans";
 import { pathFits } from "../movies/bounds";
-import { cost, meterFrom } from "./budget";
+import {
+  ARTIST_ARTWORK_LAYERS_MAX,
+  DROP_LAYER_MOST,
+  dropArtistLayer,
+  recomputeArtistArtwork,
+} from "./artistArtwork";
+import { CALL_COST, cost, meterFrom, repeated, sumCost, whileBudget } from "./budget";
 import { catalogBatch } from "./catalog";
 import type { CatalogBatch } from "./catalog";
 import { rechecksFor } from "./credits";
 import { forgetFor } from "./listening";
-import { DOCUMENT_BYTES } from "./fit";
-import { knownTrack, scannedLyrics, scannedTrack } from "./validators";
-import { musicStore } from "./write";
+import { DOCUMENT_BYTES, keyOf } from "./fit";
+import {
+  artistSidecarSync,
+  knownArtistSidecar,
+  knownTrack,
+  scannedLyrics,
+  scannedTrack,
+} from "./validators";
+import type { ArtistArtworkSlot } from "./validators";
+import { atBound, musicStore } from "./write";
 
 /**
  * The most files, moves, or paths one call takes as arguments. How many of them it writes is the
@@ -32,10 +46,14 @@ const BATCH_MAX = 500;
 const FIXED_COST = cost(30, 12, 64 * 1024, 4 * 1024);
 
 /**
- * Tracks one `known` call reads: as many as 12 MiB holds at the track bound, so a page of tracks
- * with long names never reads past Convex's 16 MiB.
+ * Tracks one `known` call reads: as many as 12 MiB holds at their bound, alone or each with its
+ * album, so a page of tracks with long names never reads past Convex's 16 MiB.
  */
 const KNOWN_PAGE = Math.floor((12 * 1024 * 1024) / DOCUMENT_BYTES.tracks);
+
+const KNOWN_CREDITS_PAGE = Math.floor(
+  (12 * 1024 * 1024) / (DOCUMENT_BYTES.tracks + DOCUMENT_BYTES.albums),
+);
 
 const checkBatch = (count: number): void => {
   if (count > BATCH_MAX) throw new Error(`A batch holds at most ${BATCH_MAX} files; got ${count}`);
@@ -70,6 +88,7 @@ const scanWrite = <Value>(
  * Fingerprints come back as stored: a file without folder artwork has null, and one over 1,024
  * characters is kept as `uniqueWithin` makes it (`fit.ts`), so the server compares its own
  * through the same bound.
+ * With `credits` each track also brings its album's artists, which costs a read of the album.
  * `from` and `to` bound the page to paths from `from` up to `to`, so the server can read ranges of
  * a large library side by side. Rows of a removed folder are the purge's to delete.
  */
@@ -77,13 +96,14 @@ export const known = serverMutation({
   args: {
     lease,
     cursor: v.union(v.string(), v.null()),
+    credits: v.boolean(),
     from: v.optional(v.string()),
     to: v.optional(v.string()),
   },
   returns: leaseAnswer(
     v.object({ files: v.array(knownTrack), continueCursor: v.string(), isDone: v.boolean() }),
   ),
-  handler: (ctx, { lease: held, cursor, from, to }) =>
+  handler: (ctx, { lease: held, cursor, credits, from, to }) =>
     withScanLease(ctx, "music", held, async (scan) => {
       const found = await paginate(
         ctx.db,
@@ -97,14 +117,24 @@ export const known = serverMutation({
             return to === undefined ? lower : lower.lt("path", to);
           },
         },
-        { numItems: KNOWN_PAGE, cursor },
+        { numItems: credits ? KNOWN_CREDITS_PAGE : KNOWN_PAGE, cursor },
+      );
+
+      const kept = found.page.filter((track) => scan.keeps(track.path));
+      const albumIds = credits ? [...new Set(kept.map((track) => track.albumId))] : [];
+
+      const albums = new Map(
+        await Promise.all(
+          albumIds.map(async (albumId) => [albumId, await ctx.db.get(albumId)] as const),
+        ),
       );
 
       return {
         value: {
-          files: found.page
-            .filter((track) => scan.keeps(track.path))
-            .map((track) => ({
+          files: kept.map((track) => {
+            const album = albums.get(track.albumId) ?? null;
+
+            return {
               path: track.path,
               size: track.size,
               mtimeMs: track.mtimeMs,
@@ -118,7 +148,13 @@ export const known = serverMutation({
               title: track.title,
               artist: track.artistName,
               album: track.albumTitle,
-            })),
+              albumArtist: album?.artistName ?? track.artistName,
+              albumArtists:
+                album?.creditsTagged === true
+                  ? (album.credits ?? []).map((credit) => credit.name)
+                  : [],
+            };
+          }),
           continueCursor: found.continueCursor,
           isDone: found.isDone,
         },
@@ -225,5 +261,132 @@ export const lyrics = serverMutation({
       );
 
       return () => ({ done: saved.length, saved: saved.filter(Boolean).length });
+    }),
+});
+
+/** Sidecar rows one `knownArtistSidecars` call reads: each plus its artist stays well under 16 MiB. */
+const SIDECARS_PAGE = 200;
+
+/** Worst-case cost of dropping one artist's two sidecar layers, which costs more than saving them. */
+const SIDECAR_UPDATE_MOST = sumCost([
+  atBound.read("artists"),
+  repeated(DROP_LAYER_MOST, 2),
+  atBound.read("artists"),
+  atBound.read("artistArtwork", ARTIST_ARTWORK_LAYERS_MAX),
+  atBound.patch("artists"),
+]);
+
+/**
+ * Lists the stored `sidecar` artist artwork keys for the scanned library under lease so the
+ * scanner can skip unchanged sidecar files and clear removed ones.
+ */
+export const knownArtistSidecars = serverMutation({
+  args: { lease, cursor: v.union(v.string(), v.null()) },
+  returns: leaseAnswer(
+    v.object({
+      sidecars: v.array(knownArtistSidecar),
+      continueCursor: v.string(),
+      isDone: v.boolean(),
+    }),
+  ),
+  handler: (ctx, { lease: held, cursor }) =>
+    withScanLease(ctx, "music", held, async (scan) => {
+      const found = await paginate(
+        ctx.db,
+        {
+          table: "artistArtwork",
+          index: "by_library_source",
+          range: (q) => q.eq("libraryId", scan.library._id).eq("source", "sidecar"),
+        },
+        { numItems: SIDECARS_PAGE, cursor },
+      );
+
+      const sidecars = await Promise.all(
+        found.page.map(async ({ artistId, slot, sidecarKey }) => {
+          const artist = await ctx.db.get(artistId);
+
+          return artist === null || sidecarKey === undefined
+            ? []
+            : [{ artistKey: artist.key, slot, sidecarKey }];
+        }),
+      );
+
+      return {
+        value: {
+          sidecars: sidecars.flat(),
+          continueCursor: found.continueCursor,
+          isDone: found.isDone,
+        },
+        added: 0,
+        removed: 0,
+      };
+    }),
+});
+
+/**
+ * Syncs local artist folder sidecars (`portrait` and `cover`) for the scanned library under lease.
+ * Adds, updates, or removes `source: "sidecar"` layers and recomputes effective fields without
+ * ever overwriting manual overrides. Returns how many updates completed and any released hashes.
+ */
+export const artistSidecars = serverMutation({
+  args: { lease, updates: v.array(artistSidecarSync) },
+  returns: leaseAnswer(v.object({ done: v.number(), released: v.array(v.string()) })),
+  handler: (ctx, { lease: held, updates }) =>
+    withScanLease(ctx, "music", held, async (scan) => {
+      checkBatch(updates.length);
+
+      const store = musicStore(ctx.db, meterFrom(FIXED_COST));
+      const released = new Set<string>();
+      const now = Date.now();
+
+      const done = await whileBudget(
+        store.meter,
+        CALL_COST,
+        SIDECAR_UPDATE_MOST,
+        updates,
+        async (update) => {
+          const key = keyOf(update.artistKey);
+
+          const artist = await store.first("artists", (q) =>
+            q.withIndex("by_library_key", (index) =>
+              index.eq("libraryId", scan.library._id).eq("key", key),
+            ),
+          );
+
+          if (artist === null) return false;
+
+          const slots: ReadonlyArray<readonly [ArtistArtworkSlot, typeof update.portrait]> = [
+            ["portrait", update.portrait],
+            ["cover", update.cover],
+          ];
+
+          await inOrder(slots, async ([slot, entry]) => {
+            const replaced =
+              entry === null
+                ? await dropArtistLayer(ctx, store, artist._id, slot, "sidecar")
+                : await store.upsertArtistArtworkLayer({
+                    artistId: artist._id,
+                    libraryId: scan.library._id,
+                    slot,
+                    source: "sidecar",
+                    artHash: entry.hash,
+                    sidecarKey: entry.key,
+                    updatedAt: now,
+                  });
+
+            for (const hash of replaced) released.add(hash);
+          });
+
+          await recomputeArtistArtwork(store, artist._id);
+
+          return true;
+        },
+      );
+
+      return {
+        value: { done: done.length, released: [...released] },
+        added: 0,
+        removed: 0,
+      };
     }),
 });

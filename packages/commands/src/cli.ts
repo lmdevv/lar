@@ -60,8 +60,8 @@ const isNullableString = (wire: WireField["wire"]): boolean =>
   wire.members.some((member) => member.kind === "string") &&
   wire.members.some((member) => member.kind === "null");
 
-/** A name that ends like a credential: a password, a token, or a secret. */
-const CREDENTIAL = /(?:password|token|secret)$/iu;
+/** A name that ends like a credential: a password, a token, a secret, or an API key. */
+const CREDENTIAL = /(?:password|token|secret|apiKey)$/iu;
 
 /**
  * Arguments named for what they carry rather than for being secret: an invite, reset, or unlock

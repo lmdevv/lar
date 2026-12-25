@@ -96,6 +96,52 @@ const album = (
   );
 
 describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () => {
+  it("answer a guest's song with the artist its album files under", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "known-admin", "admin");
+    const { lease, root } = await heldScan(stack, admin, "Guests");
+
+    await upsertAll(stack, lease, [
+      musicTrack(`${root}/Host/Solo/1.flac`, 1000, 1, { artist: "Host", album: "Solo" }),
+      musicTrack(`${root}/Host/Named/1.flac`, 1000, 1, {
+        artist: "Guest",
+        album: "Named",
+        albumArtist: "Host",
+      }),
+      musicTrack(`${root}/Host/Listed/1.flac`, 1000, 1, {
+        artist: "Guest",
+        album: "Listed",
+        albumArtist: "Host, Friend",
+        albumArtists: ["Host", "Friend"],
+      }),
+    ]);
+
+    const known = await knownFiles(stack, lease);
+    const albumOf = (title: string) => known.find((file) => file.album === title);
+
+    expect(albumOf("Solo")).toMatchObject({ albumArtist: "Host", albumArtists: [] });
+    expect(albumOf("Named")).toMatchObject({
+      artist: "Guest",
+      albumArtist: "Host",
+      albumArtists: [],
+    });
+    expect(albumOf("Listed")).toMatchObject({
+      artist: "Guest",
+      albumArtist: "Host, Friend",
+      albumArtists: ["Host", "Friend"],
+    });
+
+    const plain = await knownFiles(stack, lease, false);
+
+    expect(plain.find((file) => file.album === "Listed")).toMatchObject({
+      artist: "Guest",
+      albumArtist: "Guest",
+      albumArtists: [],
+    });
+
+    await finishScan(stack, lease);
+  });
+
   it("write tracks under their albums and artists, with exact totals across rescans", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "scan-admin", "admin");

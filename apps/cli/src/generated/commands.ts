@@ -945,6 +945,39 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["music.artists.artworkStatus"], {
+    path: ["music", "artists", "artwork-status"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.artists.backfillArtwork"], {
+    path: ["music", "artists", "backfill-artwork"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.artists.clearArtworkOverride"], {
+    path: ["music", "artists", "clear-artwork-override"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.artists.configureArtwork"], {
+    path: ["music", "artists", "configure-artwork"],
+    secrets: [
+      {
+        field: "audioDbApiKey",
+        variable: "LAR_ARG_AUDIO_DB_API_KEY",
+        optional: true,
+        clearable: true,
+      },
+      {
+        field: "fanartApiKey",
+        variable: "LAR_ARG_FANART_API_KEY",
+        optional: true,
+        clearable: true,
+      },
+    ],
+    paginated: false,
+  }),
   cliCommand(coreCommands["music.artists.get"], {
     path: ["music", "artists", "get"],
     secrets: [],
@@ -954,6 +987,21 @@ export const generatedCommands = [
     path: ["music", "artists", "list"],
     secrets: [],
     paginated: true,
+  }),
+  cliCommand(coreCommands["music.artists.refreshArtwork"], {
+    path: ["music", "artists", "refresh-artwork"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.artists.requestArtwork"], {
+    path: ["music", "artists", "request-artwork"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.artists.setArtworkOverride"], {
+    path: ["music", "artists", "set-artwork-override"],
+    secrets: [],
+    paginated: false,
   }),
   cliCommand(coreCommands["music.artists.tracks"], {
     path: ["music", "artists", "tracks"],

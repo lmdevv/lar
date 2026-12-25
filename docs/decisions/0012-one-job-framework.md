@@ -420,6 +420,31 @@ Where it differs from old music (D62):
 - LRCLIB's lyrics that do not fit the 512 KiB row keep their leading sets, as a song's own do;
   old music stored none past 800 KiB and called the song a miss.
 
+## Artist artwork lookups (added 2026-12-25)
+
+`music.artistArtwork` looks up an artist's portrait and banner and follows `music.lyrics`:
+cap 1, a `proceed` no more than 5 seconds old before every request, and an answer that commits with
+the job's end. It runs in the `music.artwork` pool (ADR 0014).
+
+- It takes `{ artistId, revision }`, where the revision is SHA-256 of the artist's name with up to
+  20 of its albums and 30 of its songs. An artist whose catalog changed is looked up again.
+- It is asked for when someone opens an artist or clears its image, by
+  `music.artists.refreshArtwork`, which also takes the place of a queued retry, and by an
+  admin's `music.artists.backfillArtwork`. A scan asks for none.
+- The server asks Deezer, MusicBrainz with Wikidata and Wikimedia Commons, TheAudioDB, and, with
+  an admin's key, Fanart.tv. It sends the artist's name and, to tell two artists of one name
+  apart, a few album names. It takes an image only when the provider's albums or songs match the
+  library's, checks it, and stores it; no client loads an image from a provider.
+- A provider's outage keeps what the others found and retries that artist alone, up to five tries
+  over about three hours. The kind isn't paused, since the media server holds back a provider in
+  trouble by itself and the others still answer for the next artist. An outage that outlasts the
+  tries stores no answer, so opening the artist asks again and only a real miss stands for 30 days.
+- A refused key counts as a miss, and changing a key looks up every artist with a slot still open
+  again, at the next request or backfill. A retry already queued asks with the new key once its
+  wait ends, or at once when an admin refreshes the artist.
+- `music.artists.configureArtwork --no-remote` turns lookups off and holds the kind, and nothing
+  is sent.
+
 ## Listing jobs (amended 2026-11-14)
 
 The music client's Jobs page (ADR 0020) needs what old music's `jobs.list` gave it, so the core

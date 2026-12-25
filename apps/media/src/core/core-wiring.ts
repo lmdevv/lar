@@ -25,6 +25,9 @@ import * as OAuthStore from "../mcp/oauth-store.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as MediaConfig from "../media-config.ts";
 import { servicesLayerWith } from "../media-service.ts";
+import * as ArtistArtworkJob from "../music/artist-artwork/artist-artwork-job.ts";
+import * as ArtistArtworkRoutes from "../music/artist-artwork/artist-artwork-routes.ts";
+import * as ArtistArtworkClient from "../music/artist-artwork/provider-client.ts";
 import * as LrclibClient from "../music/lyrics/lrclib-client.ts";
 import * as LyricsJob from "../music/lyrics/lyrics-job.ts";
 import * as RadioDirectory from "../music/radio-directory/provider.ts";
@@ -95,6 +98,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     AppEvents.layer,
     DeviceEvents.layer,
     MusicRoutes.layer,
+    ArtistArtworkRoutes.layer,
     RadioRoutes.layer,
     McpRoute.layer({ coreUrl }),
     OAuthRoutes.layer,
@@ -112,6 +116,7 @@ const jobs = (sealKey: Redacted.Redacted) =>
       CoreBackups.handler,
       MusicScanJob.handler,
       LyricsJob.handler,
+      ArtistArtworkJob.handler,
     ]);
 
     const imports = yield* CoreImportJob.handlers(sealKey);
@@ -124,6 +129,8 @@ const jobs = (sealKey: Redacted.Redacted) =>
       music: 1,
       // One LRCLIB lookup at a time (ADR 0014).
       "music.background": 1,
+      // One artist's artwork lookup at a time (ADR 0014).
+      "music.artwork": 1,
       server: 1,
     };
 
@@ -198,6 +205,7 @@ export const layer = (
             TrackSources.layer,
             MusicTranscoder.layer,
             LrclibClient.layer,
+            ArtistArtworkClient.layer,
           ),
         ),
         Layer.provideMerge(CachePruner.layer),

@@ -227,7 +227,9 @@ export const scanCalls = (stack: CoreStack, workerId: string) => ({
   > =>
     kind === "music"
       ? mapHeld(
-          await retrying(() => runServer(stack, music.known, { lease, cursor }, pageOf(MusicFile))),
+          await retrying(() =>
+            runServer(stack, music.known, { lease, cursor, credits: false }, pageOf(MusicFile)),
+          ),
           (page) => ({
             ...page,
             files: page.files.map((file) => ({

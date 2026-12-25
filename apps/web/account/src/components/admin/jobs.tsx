@@ -41,6 +41,7 @@ const KIND_TITLES: Readonly<Record<Exclude<Job["kind"], `${string}.scan`>, strin
   "movies.import.jellyfin": "Import from Jellyfin",
   "movies.import.plex": "Import from Plex",
   "music.lyrics": "Lyrics lookup",
+  "music.artistArtwork": "Artist artwork lookup",
   "server.backup": "Backup",
 };
 
