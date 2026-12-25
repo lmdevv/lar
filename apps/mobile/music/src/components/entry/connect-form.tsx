@@ -1,13 +1,11 @@
-import { Airplay, Info, Lock } from "lucide-react-native";
+import { Airplay, Info } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
-import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
-import { Text } from "@/components/ui/text";
 
 import { useHoldEntryLink } from "./entry-links";
 import { parseEntryLink } from "@/lib/entry-link";
@@ -61,10 +59,8 @@ export function ConnectForm({ onBack, onConnected }: ConnectFormProps) {
       <View className="pt-8 pb-4">
         <Icon icon={Airplay} tone="muted" size="hero" />
       </View>
-      <Text variant="largeTitle">{"Bring your\ncollection along."}</Text>
       <Field
         label="Server address"
-        helper="The address you use to open Lar Music in your browser."
         placeholder="https://music.example"
         value={address}
         onChangeText={(text) => {
@@ -88,12 +84,6 @@ export function ConnectForm({ onBack, onConnected }: ConnectFormProps) {
           onPress={() => void submit()}
         />
       </View>
-      <Notice
-        icon={Lock}
-        title="Your server, your music"
-        body="Use your home server’s address or a remote address set up by its owner."
-        className="mt-6"
-      />
     </Page>
   );
 }

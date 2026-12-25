@@ -111,11 +111,8 @@ function Reading({
         </View>
       }
     >
-      <Text variant="mono" tone="muted">
+      <Text variant="mono" tone="muted" className="pb-6">
         SETUP · 3 OF 3
-      </Text>
-      <Text variant="hero" accessibilityRole="header" className="pt-8 pb-6">
-        {"A whole world.\nAlready yours."}
       </Text>
       <View className="flex-row items-baseline justify-between gap-4">
         <Text variant="figure">{`${String(percent)}%`}</Text>
@@ -191,11 +188,11 @@ function Ready({
             />
           ))}
         </View>
-        <Text variant="largeTitle">{"Meet your\ncollection again."}</Text>
+        <Text variant="largeTitle">Library ready</Text>
         <Text tone="muted" className="pt-4 pb-8">
-          {`${countOf(stats.tracks, "song")}. ${countOf(stats.albums, "album")}. All yours.`}
+          {`${countOf(stats.tracks, "song")} · ${countOf(stats.albums, "album")}`}
         </Text>
-        <Button label="Let’s listen" icon={Play} iconFilled onPress={onListen} />
+        <Button label="Open library" icon={Play} iconFilled onPress={onListen} />
       </View>
     </ScrollView>
   );
@@ -252,7 +249,7 @@ function Stopped({
       }
     >
       <Text variant="hero" accessibilityRole="header" className="pt-row pb-6">
-        {anything ? "Your music\nis still here." : "Nothing could\nbe read yet."}
+        Scan stopped
       </Text>
       <Notice
         icon={Info}

@@ -155,8 +155,8 @@ describe("PlaybackSection", () => {
   it("shows each setting's value, grouped by whether it follows the person", () => {
     const html = renderPlayback(SETTINGS, IDLE);
 
-    expect(html).toContain("These follow you to every device.");
-    expect(html).toContain("These stay on this browser.");
+    expect(html).toContain("Everywhere");
+    expect(html).toContain("On this device");
     expect(selected(html)).toEqual([
       "French",
       "The file&#x27;s own",

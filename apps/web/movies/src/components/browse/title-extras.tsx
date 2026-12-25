@@ -426,7 +426,7 @@ export function CollectionRow({ titleId }: { readonly titleId: TitleId }) {
         <TitlePosterCard
           key={title.id}
           title={title}
-          badge={title.id === titleId ? "Viewing" : undefined}
+          subtitle={title.id === titleId ? "Viewing" : undefined}
         />
       ))}
     </MediaRow>

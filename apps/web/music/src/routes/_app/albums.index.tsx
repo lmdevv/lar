@@ -1,8 +1,7 @@
-import { Skeleton } from "@/components/ui/skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { AlbumCard, PageHeader } from "@/components/library/cards";
+import { AlbumCard, AlbumCardSkeleton, PageHeader } from "@/components/library/cards";
 import { Paged } from "@/components/library/paged";
 import { plural } from "@/lib/format";
 import { preloadFirstPage, usePages } from "@lar-media/ui/lib/pages";
@@ -25,11 +24,7 @@ export const Route = createFileRoute("/_app/albums/")({
 });
 
 const skeleton = Array.from({ length: 12 }, (_, index) => (
-  <div key={`skeleton-${index}`} className="flex flex-col gap-2.5">
-    <Skeleton className="aspect-square w-full rounded-md" />
-    <Skeleton className="h-2.5 w-[70%]" />
-    <Skeleton className="h-2.5 w-[45%]" />
-  </div>
+  <AlbumCardSkeleton key={`skeleton-${index}`} index={index} />
 ));
 
 function AlbumsFrame({
@@ -41,14 +36,7 @@ function AlbumsFrame({
 }) {
   return (
     <div className="flex flex-col gap-7 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
-      <PageHeader
-        eyebrow={eyebrow}
-        reserveEyebrow
-        title="Albums"
-        actions={
-          <span className="font-sans text-sm/xs font-medium text-text-muted">Recently added</span>
-        }
-      />
+      <PageHeader eyebrow={eyebrow} reserveEyebrow title="Albums" />
       <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 md:gap-y-7 xl:grid-cols-6">
         {children}
       </div>

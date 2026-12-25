@@ -57,7 +57,6 @@ describe("SubtitleSearchView", () => {
     expect(html).not.toContain('role="combobox"');
     expect(html).not.toContain("maxlength");
     expect(html).toContain("No subtitles saved yet");
-    expect(html).toContain("Click any row to add");
   });
 
   it("orders personalized pills from recentLanguages and savedRows before defaults", () => {

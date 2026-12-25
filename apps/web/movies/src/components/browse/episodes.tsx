@@ -18,6 +18,7 @@ import { creditLines, formatDate } from "@/lib/metadata";
 
 import { SeasonSegments } from "./season-segments";
 import { SelectMenu } from "./select-menu";
+import { Block } from "./skeletons";
 import { LocalExtras } from "./local-extras";
 import { EpisodeMenu } from "./title-menu";
 
@@ -108,12 +109,7 @@ export function Episodes<Row extends EpisodeFacts>({
   return (
     <section aria-label="Episodes" className="w-full px-4 pt-2 pb-16 md:px-page-gutter md:pb-20">
       <div className="mx-auto flex max-w-content flex-col gap-6">
-        <div className="flex items-end gap-8 border-b border-hairline">
-          <div className="flex flex-col gap-3">
-            <h2 className="text-body/label font-bold text-text">Episodes</h2>
-            <span aria-hidden className="h-0.75 bg-accent" />
-          </div>
-        </div>
+        <h2 className="text-heading/heading font-bold tracking-tight text-text">Episodes</h2>
         <div className="flex flex-wrap items-center justify-between gap-3">
           {seasons.length === 0 ? <span /> : picker}
           <div className="flex flex-wrap items-center gap-3">
@@ -306,10 +302,10 @@ function EpisodeSkeleton() {
   return (
     <li aria-hidden className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-6 sm:p-4">
       <span className="hidden w-7 shrink-0 sm:inline" />
-      <span className="aspect-video w-full shrink-0 rounded-poster bg-text/5 sm:w-44" />
+      <Block className="aspect-video w-full rounded-poster sm:w-44" />
       <span className="flex grow flex-col gap-2">
-        <span className="h-4 w-48 rounded-bar bg-text/6" />
-        <span className="h-3 w-full max-w-96 rounded-bar bg-text/5" />
+        <Block tone="bar" className="h-4 w-48 rounded-bar" />
+        <Block tone="bar" className="h-3 w-full max-w-96 rounded-bar" />
       </span>
     </li>
   );

@@ -7,7 +7,6 @@ import { CalmState } from "@lar-media/ui/components/calm-state";
 import { Input } from "@lar-media/ui/components/input";
 import { Eyebrow, PageHeader, crumbLinkClass } from "@lar-media/ui/components/page-header";
 import { RadioGroup, RadioItem } from "@lar-media/ui/components/radio-group";
-import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
@@ -19,6 +18,7 @@ import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import { artworkUrl } from "@/lib/artwork";
+import { Block } from "@/components/browse/skeletons";
 
 import { useAction } from "./action";
 import { editFor, overridesFor, parseYear, planFor } from "./match-plan";
@@ -73,11 +73,33 @@ export function FixMatchSkeleton() {
   return (
     <div aria-busy className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <Skeleton className="h-4.5 w-40 rounded-control" />
-        <Skeleton className="h-9 w-40 rounded-control" />
-        <Skeleton className="h-4.5 w-56 max-w-full rounded-control" />
+        <Block tone="bar" className="h-4.5 w-40 rounded-bar" />
+        <Block tone="bar" className="h-9 w-40 rounded-control" />
+        <Block tone="bar" className="h-4.5 w-56 max-w-full rounded-bar" />
       </div>
-      <Skeleton className="h-96 w-full rounded-control" />
+      <div aria-hidden className="flex flex-col gap-10 md:flex-row">
+        <div className="flex w-65 shrink-0 flex-col gap-3.5">
+          <Block tone="bar" className="h-3.5 w-24 rounded-bar" />
+          <Block className="h-60 w-40 rounded-poster" />
+          <Block tone="bar" className="h-4.5 w-36 rounded-bar" />
+          <Block tone="bar" className="h-3.5 w-44 rounded-bar" />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <div className="flex gap-2">
+            <Block tone="bar" className="h-9 flex-1 rounded-control" />
+            <Block tone="bar" className="h-9 w-24 rounded-control" />
+          </div>
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="flex h-17 items-center gap-3.5 px-3.5">
+              <Block className="h-12.5 w-8.5 rounded-poster" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <Block tone="bar" className="h-4 w-48 max-w-full rounded-bar" />
+                <Block tone="bar" className="h-3.5 w-72 max-w-full rounded-bar" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -347,8 +369,8 @@ function CurrentMatch({ title }: { readonly title: TitleDetail }) {
   const [best] = title.versions;
 
   return (
-    <section aria-label="Matched to now" className="flex w-65 shrink-0 flex-col gap-3.5">
-      <Eyebrow>Matched to now</Eyebrow>
+    <section aria-label="Current match" className="flex w-65 shrink-0 flex-col gap-3.5">
+      <Eyebrow>Current match</Eyebrow>
       <Poster
         src={artworkUrl(title.artwork.poster, "poster")}
         alt={title.name}
@@ -503,10 +525,10 @@ function HandEditFields({
   const tmdbId = useId();
 
   return (
-    <div className="flex flex-col gap-3 pt-6">
+    <div className="mt-2 flex flex-col gap-3 border-t border-hairline pt-6">
       <Eyebrow>Or edit by hand</Eyebrow>
-      <div className="flex gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex flex-wrap gap-3 sm:flex-nowrap">
+        <div className="flex min-w-44 flex-1 flex-col gap-1.5">
           <label
             htmlFor={titleId}
             className="font-sans text-label/label font-medium text-text-muted"

@@ -110,7 +110,6 @@ function ShareJam({ jam }: { readonly jam: JoinedSession }) {
               Copy link
             </Button>
           </div>
-          <FieldHint>Anyone signed in who has the link can join, as you set below.</FieldHint>
         </div>
       </div>
     </Section>

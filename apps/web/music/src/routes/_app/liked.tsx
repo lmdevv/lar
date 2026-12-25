@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { SkeletonLine } from "@/components/ui/skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 import { HeartIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -35,7 +35,7 @@ function LikedFrame({
   tracks,
   children,
 }: {
-  readonly eyebrow: string;
+  readonly eyebrow: ReactNode;
   readonly tracks: ReadonlyArray<Track>;
   readonly children: ReactNode;
 }) {
@@ -45,8 +45,7 @@ function LikedFrame({
         cover={<LikedCover size="size-40 sm:size-44 md:size-52 lg:size-58" />}
         eyebrow={eyebrow}
         title="Liked songs"
-        subtitle={<span className="text-text-muted">Private to you. Newest first.</span>}
-        badge={<Badge tone="outline">Private</Badge>}
+        subtitle={<span className="text-text-muted">Private to you</span>}
         tracks={tracks}
         {...householdControls({ tracks, label: "Liked songs" })}
       />
@@ -57,7 +56,10 @@ function LikedFrame({
 
 function LikedSkeleton() {
   return (
-    <LikedFrame eyebrow="Liked songs" tracks={[]}>
+    <LikedFrame
+      eyebrow={<SkeletonLine className="font-mono text-xs/xs" bar="h-3 w-32" />}
+      tracks={[]}
+    >
       <TrackListSkeleton header />
     </LikedFrame>
   );

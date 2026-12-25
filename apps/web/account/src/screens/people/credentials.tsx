@@ -276,7 +276,7 @@ export function DevicesScreen() {
 export function DevicesSkeleton() {
   return (
     <>
-      <PageHeader title="Devices" />
+      <PageHeader title="Devices" actions={<Skeleton className="h-8 w-32 rounded-control" />} />
       <ListSkeleton label="Signed-in devices" />
     </>
   );
@@ -495,7 +495,15 @@ export function ApiKeysScreen() {
 export function ApiKeysSkeleton() {
   return (
     <>
-      <PageHeader title="API keys" actions={<Skeleton className="h-9 w-30 rounded-control" />} />
+      <PageHeader
+        title="API keys"
+        actions={
+          <>
+            <Skeleton className="h-9 w-36 rounded-control" />
+            <Skeleton className="h-9 w-28 rounded-control" />
+          </>
+        }
+      />
       <ListSkeleton label="API keys" />
     </>
   );

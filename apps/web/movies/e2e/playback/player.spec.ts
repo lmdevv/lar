@@ -241,7 +241,7 @@ test("a direct file plays, answers the keyboard, and lands in Continue watching"
 
 test("the resume prompt resumes where the person stopped, or starts over", async () => {
   await page.goto(moviesPath(`/watch/${titleId(MOVIES.direct)}`));
-  await expect(page.getByRole("heading", { name: /^Welcome back, / })).toBeVisible();
+  await expect(page.getByRole("heading", { name: MOVIES.direct })).toBeVisible();
 
   const resume = page.getByRole("button", { name: /^Resume from 0:2\d$/u });
 

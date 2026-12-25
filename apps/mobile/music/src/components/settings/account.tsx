@@ -61,13 +61,7 @@ function AccountForm({ me }: { readonly me: Me }) {
         returnKeyType="done"
         onSubmitEditing={submit}
       />
-      <Field
-        label="Username"
-        value={me.username}
-        editable={false}
-        selectTextOnFocus
-        helper="Your sign-in name."
-      />
+      <Field label="Username" value={me.username} editable={false} selectTextOnFocus />
       <Failure message={save.failure} />
       <View className="pt-6">
         <Button

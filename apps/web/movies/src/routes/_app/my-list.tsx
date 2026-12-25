@@ -5,7 +5,7 @@ import { preloadFirstPage, useAllPages } from "@lar-media/ui/lib/pages";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
-import { PosterGridSkeleton } from "@/components/browse/skeletons";
+import { Block, PosterGridSkeleton } from "@/components/browse/skeletons";
 import { TitlePosterCard } from "@/components/browse/title-cards";
 import { GridHeader, GridPageSkeleton, PosterGrid } from "@/components/browse/title-grid-page";
 import { plural, titleFacts } from "@/lib/format";
@@ -16,7 +16,12 @@ const listPage = (paginationOpts: PageOpts) => ({ paginationOpts });
 export const Route = createFileRoute("/_app/my-list")({
   head: () => ({ meta: [{ title: "My List · Lar Movies" }] }),
   loader: ({ context: { platform } }) => preloadFirstPage(platform.movies.myList.list, listPage),
-  pendingComponent: () => <GridPageSkeleton heading="My List" />,
+  pendingComponent: () => (
+    <GridPageSkeleton
+      heading="My List"
+      controls={<Block tone="bar" className="h-10 w-24 rounded-control" />}
+    />
+  ),
   component: MyListPage,
 });
 

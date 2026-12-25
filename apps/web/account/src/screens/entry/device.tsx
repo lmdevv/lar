@@ -1,6 +1,6 @@
 import { Button } from "@lar-media/ui/components/button";
 import { CodeInput } from "@lar-media/ui/components/code-input";
-import { Spinner } from "@lar-media/ui/components/spinner";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { FieldError } from "@lar-media/ui/components/text-field";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Match } from "effect";
@@ -71,7 +71,26 @@ export function DeviceApprovalView({
       enter: ({ letters, problem }) => (
         <EnterCode letters={letters} problem={problem} actions={actions} />
       ),
-      checking: () => <Spinner className="size-6 text-text" label="Checking the code" />,
+      checking: () => (
+        <div role="status" aria-label="Checking the code" className="flex flex-col gap-6">
+          <Skeleton aria-hidden className="h-7 w-72 max-w-full rounded-bar" />
+          <div
+            aria-hidden
+            className="flex flex-col divide-y divide-hairline rounded-control border border-hairline bg-surface-raised px-4"
+          >
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex min-h-10 items-center gap-4 py-1.5">
+                <Skeleton className="h-4 w-16 shrink-0 rounded-bar" />
+                <Skeleton className="h-4 w-40 max-w-full rounded-bar" />
+              </div>
+            ))}
+          </div>
+          <div aria-hidden className="flex gap-3">
+            <Skeleton className="h-11 w-24 rounded-control" />
+            <Skeleton className="h-11 w-28 rounded-control" />
+          </div>
+        </div>
+      ),
       unreachable: ({ message }) => (
         <ApprovalOutcome title="Can't check that code." line={message}>
           <Button size="lg" onClick={actions.onRetry}>
@@ -247,7 +266,7 @@ function Decide({
       <h2 className="text-heading/heading font-bold text-text">
         {device.clientName} wants to sign in as {device.username}.
       </h2>
-      <dl className="flex flex-col">
+      <dl className="flex flex-col divide-y divide-hairline rounded-control border border-hairline bg-surface-raised px-4">
         <Row label="Device">{device.clientName}</Row>
         <Row label="Code">
           <span className="font-mono">{device.userCode}</span>

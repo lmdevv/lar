@@ -7,6 +7,7 @@ import {
   ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   CopyIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -80,7 +81,23 @@ export const pageArgs = (paginationOpts: PageOpts) => ({ paginationOpts });
 
 /** A list's place while its first page loads. */
 export function ListSkeleton({ label }: { readonly label: string }) {
-  return <Skeleton aria-label={`Loading ${label}`} className="h-24 w-full rounded-control" />;
+  return (
+    <div
+      role="status"
+      aria-label={`Loading ${label}`}
+      className="flex flex-col divide-y divide-hairline"
+    >
+      {[0, 1, 2].map((row) => (
+        <div key={row} aria-hidden className="flex items-center justify-between gap-4 py-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Skeleton className="h-4 w-36 rounded-bar" />
+            <Skeleton className="h-3.5 w-52 max-w-full rounded-bar" />
+          </div>
+          <Skeleton className="h-7 w-16 shrink-0 rounded-control" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -113,7 +130,7 @@ export function PagedList<Row>({
 
   return (
     <div className="flex min-w-0 flex-col">
-      <ul aria-label={label} className="flex min-w-0 flex-col">
+      <ul aria-label={label} className="flex min-w-0 flex-col divide-y divide-hairline">
         {list.rows.map((row) => (
           <li key={rowKey(row)} aria-label={rowLabel?.(row)} className="min-w-0">
             {children(row)}
@@ -168,6 +185,57 @@ export function ItemRow({
         )}
       </div>
       {children}
+    </div>
+  );
+}
+
+/** A list row whose single action opens or closes a panel directly beneath it. */
+export function DisclosureRow({
+  title,
+  facts,
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  readonly title: ReactNode;
+  readonly facts?: ReactNode;
+  readonly label: string;
+  readonly open: boolean;
+  readonly onToggle: () => void;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col">
+      <div className="-mx-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={label}
+          onClick={onToggle}
+          className="group flex w-full cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-3 text-left transition-colors hover:bg-text/5"
+        >
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate font-sans text-label/label font-semibold text-text">
+              {title}
+            </span>
+            {facts === undefined ? null : (
+              <span className="truncate font-mono text-caption/caption text-text-muted">
+                {facts}
+              </span>
+            )}
+          </div>
+          <ChevronRightIcon
+            className={cn(
+              "size-4 shrink-0 text-text-muted transition-transform group-hover:text-text",
+              open ? "rotate-90" : "group-hover:translate-x-0.5",
+            )}
+            strokeWidth={1.75}
+            aria-hidden
+          />
+        </button>
+      </div>
+      {children === undefined || children === null ? null : <div className="pb-3">{children}</div>}
     </div>
   );
 }

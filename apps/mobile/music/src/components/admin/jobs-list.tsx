@@ -1,9 +1,8 @@
 import { router } from "expo-router";
-import { Check, Info, Monitor, RotateCw } from "lucide-react-native";
+import { Check, Info, RotateCw } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 
 import { EmptyState } from "@/components/ui/empty-state";
-import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -71,11 +70,6 @@ export function JobsList() {
           {recent.map((job) => (
             <JobRow key={job.jobId} job={job} now={now} />
           ))}
-          <Notice
-            icon={Monitor}
-            title="Jobs run on your server"
-            body="You can leave the app while a scan continues."
-          />
         </>
       )}
     </Page>

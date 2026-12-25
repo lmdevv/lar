@@ -97,14 +97,5 @@ export const formatAgo = (ms: number, now: number = Date.now()): string => {
   return formatDate(ms);
 };
 
-/** `Good morning`, `Good afternoon`, or `Good evening` for the local hour. */
-export const greeting = (ms: number): string => {
-  const hour = new Date(ms).getHours();
-
-  if (hour < 5 || hour >= 18) return "Good evening";
-
-  return hour < 12 ? "Good morning" : "Good afternoon";
-};
-
 /** The first character of a name, for avatars: a whole one, even an emoji's two code units. */
 export const initial = (name: string): string => Array.from(name.trim())[0]?.toUpperCase() ?? "?";

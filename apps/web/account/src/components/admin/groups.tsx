@@ -11,7 +11,16 @@ import type { UserId } from "@/session/platform-types";
 import { useActions } from "./action";
 import { useAllPages, usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
-import { ItemRow, ListSkeleton, Muted, Notice, PagedList, SelectField, pageArgs } from "./parts";
+import {
+  DisclosureRow,
+  ItemRow,
+  ListSkeleton,
+  Muted,
+  Notice,
+  PagedList,
+  SelectField,
+  pageArgs,
+} from "./parts";
 import type { Group, Member, User } from "./types";
 
 type GroupId = Group["groupId"];
@@ -56,7 +65,13 @@ export function GroupsSkeleton() {
   return (
     <>
       <PageHeader title="Groups" />
-      <Skeleton className="h-16.5 w-full rounded-control" />
+      <div aria-hidden className="flex flex-wrap items-end gap-3">
+        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5">
+          <Skeleton className="h-4 w-20 rounded-bar" />
+          <Skeleton className="h-11 w-full rounded-control" />
+        </div>
+        <Skeleton className="h-10 w-20 shrink-0 rounded-control" />
+      </div>
       <ListSkeleton label="Groups" />
     </>
   );
@@ -110,22 +125,14 @@ export function GroupsView({
         rowKey={(group) => group.groupId}
       >
         {(group) => (
-          <ItemRow
+          <DisclosureRow
             title={group.name}
-            actions={
-              <Button
-                variant="raised"
-                size="row"
-                aria-expanded={open === group.groupId}
-                aria-label={`Manage ${group.name}`}
-                onClick={() => onToggle(group.groupId)}
-              >
-                {open === group.groupId ? "Close" : "Manage"}
-              </Button>
-            }
+            label={`Manage ${group.name}`}
+            open={open === group.groupId}
+            onToggle={() => onToggle(group.groupId)}
           >
             {open === group.groupId ? renderPanel(group) : null}
-          </ItemRow>
+          </DisclosureRow>
         )}
       </PagedList>
     </>
@@ -240,7 +247,7 @@ export function GroupPanelView({
       : [];
 
   return (
-    <div className="flex flex-col gap-5 rounded-card bg-surface-raised px-4 py-5 md:px-5">
+    <div className="flex flex-col gap-5 rounded-card border border-hairline bg-surface-raised px-4 py-5 md:px-5">
       {mode.kind === "renaming" ? (
         <form
           className="flex flex-wrap items-end gap-2"

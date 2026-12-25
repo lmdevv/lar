@@ -1,6 +1,6 @@
 import { OAUTH_MCP_SCOPE } from "@lar-media/contracts/mcp-oauth";
 import { Button } from "@lar-media/ui/components/button";
-import { Spinner } from "@lar-media/ui/components/spinner";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { Match } from "effect";
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -89,7 +89,29 @@ export function OAuthApproveView({
 }) {
   return Match.value(step).pipe(
     Match.discriminatorsExhaustive("kind")({
-      checking: () => <Spinner className="size-6 text-text" label="Checking request" />,
+      checking: () => (
+        <div role="status" aria-label="Checking request" className="flex max-w-140 flex-col gap-6">
+          <div aria-hidden className="flex flex-col gap-2">
+            <Skeleton className="h-7 w-72 max-w-full rounded-bar" />
+            <Skeleton className="h-4 w-96 max-w-full rounded-bar" />
+          </div>
+          <div
+            aria-hidden
+            className="flex flex-col divide-y divide-hairline rounded-control border border-hairline bg-surface-raised px-4"
+          >
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex min-h-10 items-center gap-4 py-1.5">
+                <Skeleton className="h-4 w-20 shrink-0 rounded-bar" />
+                <Skeleton className="h-4 w-48 max-w-full rounded-bar" />
+              </div>
+            ))}
+          </div>
+          <div aria-hidden className="flex gap-3">
+            <Skeleton className="h-11 w-24 rounded-control" />
+            <Skeleton className="h-11 w-28 rounded-control" />
+          </div>
+        </div>
+      ),
       unreachable: ({ message }) => (
         <ApprovalOutcome title="Can't check that request." line={message}>
           <Button size="lg" onClick={actions.onRetry}>
@@ -189,7 +211,7 @@ function Decide({
         </Muted>
       </div>
 
-      <dl className="flex flex-col">
+      <dl className="flex flex-col divide-y divide-hairline rounded-control border border-hairline bg-surface-raised px-4">
         <Row label="Account">{username}</Row>
         <Row label="Callback">
           <span className="font-mono text-label/label">{request.redirectOrigin}</span>

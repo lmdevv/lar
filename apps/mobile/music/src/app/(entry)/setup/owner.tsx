@@ -57,7 +57,7 @@ export default function CreateOwner() {
 
   return (
     <Page
-      title="Make it yours"
+      title="Create owner account"
       bottom="plain"
       onBack={() => router.push("/change-server")}
       trailing={
@@ -68,9 +68,6 @@ export default function CreateOwner() {
     >
       <Text variant="mono" tone="muted">
         SETUP · 1 OF 3
-      </Text>
-      <Text variant="hero" accessibilityRole="header" className="pt-5">
-        {"Your music,\nyour server."}
       </Text>
       <Text tone="muted" className="pt-3">
         Create the first account. You’ll be the server owner.

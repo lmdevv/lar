@@ -49,7 +49,6 @@ interface EditorSession {
 
 export interface PlayerSegmentEditor {
   readonly trigger: ReactElement | null;
-  readonly desktopStatus: ReactNode;
   readonly trim: ScrubberTrim | undefined;
   readonly activeSegment: MediaSegment | null;
   readonly desktopBar: ReactNode;
@@ -57,7 +56,6 @@ export interface PlayerSegmentEditor {
 
 const EMPTY_EDITOR: PlayerSegmentEditor = {
   trigger: null,
-  desktopStatus: null,
   trim: undefined,
   activeSegment: null,
   desktopBar: null,
@@ -744,13 +742,6 @@ export function useSegmentEditor({
         ? plan.error
         : null));
 
-  const desktopStatus = (
-    <span className="hidden items-center gap-1.5 rounded-pill bg-text/10 px-2.5 py-1 text-caption/caption font-medium text-text/90 backdrop-blur-sm md:inline-flex">
-      <ScissorsIcon className="size-3.5 text-text-muted" strokeWidth={1.75} aria-hidden />
-      <span>Editing segments · drag handles or click Here</span>
-    </span>
-  );
-
   const desktopBar = (
     <div
       {...keepsShortcutsProps}
@@ -871,5 +862,5 @@ export function useSegmentEditor({
     </div>
   );
 
-  return { trigger, desktopStatus, trim, activeSegment: original, desktopBar };
+  return { trigger, trim, activeSegment: original, desktopBar };
 }

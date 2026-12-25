@@ -42,23 +42,31 @@ export function LocalExtras({
             <h2 className="text-heading font-semibold text-text">{name}</h2>
             <ul className="divide-y divide-hairline">
               {rows.map(({ extra, detail }) => (
-                <li key={extra.fileId} className="flex items-center gap-4 py-2">
-                  <div className="min-w-0 flex-1">
-                    {extra.hidden ? (
+                <li key={extra.fileId} className="flex items-center gap-3 py-1.5">
+                  {extra.hidden ? (
+                    <div className="min-w-0 flex-1 px-2 py-2">
                       <span className="text-text-muted">{extra.title}</span>
-                    ) : (
-                      <Link
-                        className="flex items-center gap-2 py-1 font-semibold hover:underline"
-                        to="/watch/$titleId"
-                        params={{ titleId }}
-                        search={watchSearch(undefined, true, extra.fileId)}
-                      >
-                        <PlayIcon aria-hidden className="size-4 shrink-0 fill-current" />
-                        <span className="truncate">{extra.title}</span>
-                      </Link>
-                    )}
-                    <p className="text-label/label text-text-muted">{detail}</p>
-                  </div>
+                      <p className="text-label/label text-text-muted">{detail}</p>
+                    </div>
+                  ) : (
+                    <Link
+                      className="group -mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-text/6"
+                      to="/watch/$titleId"
+                      params={{ titleId }}
+                      search={watchSearch(undefined, true, extra.fileId)}
+                    >
+                      <PlayIcon
+                        aria-hidden
+                        className="size-4 shrink-0 fill-current text-text-muted transition-colors group-hover:text-text"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-text">
+                          {extra.title}
+                        </span>
+                        <span className="block text-label/label text-text-muted">{detail}</span>
+                      </span>
+                    </Link>
+                  )}
                   {extra.canEdit ? (
                     <Button
                       variant="subtle"

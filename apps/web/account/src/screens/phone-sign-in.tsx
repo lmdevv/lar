@@ -203,14 +203,28 @@ function StepBody({
           <div className="flex flex-col items-center gap-4.5">
             <Skeleton aria-label="Getting a code" className="size-48 rounded-control" />
             <Skeleton className="h-14 w-full rounded-control" />
+            <Skeleton className="h-4 w-28 rounded-bar" />
           </div>
+          <section aria-label="Manual approval" className="flex flex-col items-center gap-3">
+            <div className="flex w-full items-center gap-3" aria-hidden>
+              <span className="h-px flex-1 bg-hairline" />
+              <span className="text-micro/caption font-semibold tracking-eyebrow text-text-muted uppercase">
+                Or open on a signed-in device
+              </span>
+              <span className="h-px flex-1 bg-hairline" />
+            </div>
+            <div className="flex h-9 items-center">
+              <span className="truncate font-mono text-label/label text-text-muted">
+                {approvalAddress(origin)}
+              </span>
+            </div>
+          </section>
         </>
       ),
       waiting: ({ code }) => <Waiting code={code} origin={origin} now={now} />,
       refused: ({ why }) => (
         <div className="flex flex-col gap-3">
           <PageTitle>{why === "denied" ? "Sign-in denied." : "The code expired."}</PageTitle>
-          <Lede>Get a new code to try again.</Lede>
         </div>
       ),
       failed: ({ message }) => (

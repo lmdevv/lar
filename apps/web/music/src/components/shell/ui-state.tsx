@@ -72,8 +72,13 @@ export function UiStateProvider({ children }: { readonly children: ReactNode }) 
   const [commandOpen, setCommandOpen] = useState(false);
   const [playOn, setPlayOn] = useState<PlayOnSurface | null>(null);
   const [playOnPopoverMounted, setPlayOnPopoverMounted] = useState(false);
-  const [jamOpen, setJamOpen] = useState(false);
+  const [jamOpen, setJamOpenState] = useState(false);
   const [newPlaylist, setNewPlaylist] = useState<UiState["newPlaylist"]>(null);
+
+  const setJamOpen = useCallback((open: boolean) => {
+    if (open) setPlayOn(null);
+    setJamOpenState(open);
+  }, []);
 
   const toggleSidebar = useCallback(() => {
     if (isSidebarInlineNow()) {
@@ -184,6 +189,7 @@ export function UiStateProvider({ children }: { readonly children: ReactNode }) 
       toggleQueue,
       openQueue,
       jamOpen,
+      setJamOpen,
       newPlaylist,
       openNewPlaylist,
       closeNewPlaylist,

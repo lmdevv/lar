@@ -69,13 +69,26 @@ export function RowSkeleton({
       {heading ? <Block tone="bar" className="h-5 w-55 rounded-poster bg-surface-raised" /> : null}
       <div className="flex gap-2.5 md:gap-4">
         {Array.from({ length: 8 }, (_, index) => (
-          <Block
+          <div
             key={index}
             className={cn(
-              "rounded-poster",
-              kind === "poster" ? "aspect-2/3 w-42" : "aspect-video w-64 md:w-72",
+              "flex shrink-0 flex-col gap-2",
+              kind === "poster" ? "w-42" : "w-64 md:w-72",
             )}
-          />
+          >
+            <Block
+              className={cn(
+                "w-full rounded-poster",
+                kind === "poster" ? "aspect-2/3" : "aspect-video",
+              )}
+            />
+            <div className="flex flex-col gap-1">
+              <Block tone="bar" className="h-4 w-3/4 rounded-bar" />
+              {kind === "landscape" ? (
+                <Block tone="bar" className="h-3.5 w-1/2 rounded-bar" />
+              ) : null}
+            </div>
+          </div>
         ))}
       </div>
     </div>

@@ -3,7 +3,7 @@ import { CirclePlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SectionHeader } from "@/components/library/cards";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useAllRows } from "@/lib/pages";
 import { useMusic } from "@/lib/platform";
@@ -70,7 +70,30 @@ export function StationSearch({
     if (canManage && !explore) void search(query, genre);
   }, [query, genre, search, canManage, explore]);
 
-  if (!stations) return <Skeleton className="h-12 w-full" />;
+  if (!stations) {
+    return explore && canManage ? (
+      <div aria-hidden className="flex flex-col gap-4">
+        <SkeletonLine className="font-sans text-lg/lg" bar="h-4 w-36" />
+        <div className="grid max-w-4xl grid-cols-2 gap-3">
+          {[0, 1, 2, 3].map((tile) => (
+            <Skeleton key={tile} className="h-24 rounded-md" />
+          ))}
+        </div>
+      </div>
+    ) : (
+      <div aria-hidden className="flex flex-col divide-y divide-border">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex items-center gap-3 py-2.5">
+            <Skeleton className="size-12 shrink-0 rounded-md" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <SkeletonLine className="font-sans text-base/sm" bar="h-3 w-40 max-w-full" />
+              <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-28" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (explore && canManage) return <Explore choose={choose} />;
 

@@ -95,10 +95,7 @@ function ResetForm({
 
   return (
     <Page title={TITLE} bottom="plain" trailing={trailing}>
-      <Text variant="hero" accessibilityRole="header" className="pt-12 pb-4">
-        A fresh start.
-      </Text>
-      <Text tone="muted">{`Choose a new password for ${reset.username}.`}</Text>
+      <Text tone="muted" className="pt-4">{`Choose a new password for ${reset.username}.`}</Text>
       <Field
         label="New password"
         helper="At least 8 characters."

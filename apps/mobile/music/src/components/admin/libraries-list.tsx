@@ -1,14 +1,12 @@
 import { router } from "expo-router";
-import { Folder, Plus, RotateCw } from "lucide-react-native";
+import { Folder, Plus } from "lucide-react-native";
 import { View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
-import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
-import { Text } from "@/components/ui/text";
 import { libraryAdminLine } from "@/lib/libraries";
 
 import { useManagedLibraries } from "./data";
@@ -27,15 +25,12 @@ export function LibrariesList() {
       {libraries === undefined ? null : libraries.length === 0 ? (
         <EmptyState
           icon={Folder}
-          title={"Your collection\nstarts here."}
-          body={"Add a folder on your server.\nWe’ll take it from there."}
+          title="No libraries yet"
+          body="Add a folder on your server to scan."
           primary={<Button label="Add library folder" onPress={addLibrary} />}
         />
       ) : (
         <>
-          <Text tone="muted" className="pb-5">
-            Folders on your server. Your files stay in place.
-          </Text>
           {libraries.map((library) => (
             <Row
               key={library.libraryId}
@@ -51,11 +46,6 @@ export function LibrariesList() {
               }
             />
           ))}
-          <Notice
-            icon={RotateCw}
-            title="Live updates"
-            body="Folders are watched for changes. Run a scan to read them again."
-          />
           <View className="pt-6">
             <Button label="Add library folder" icon={Plus} onPress={addLibrary} />
           </View>

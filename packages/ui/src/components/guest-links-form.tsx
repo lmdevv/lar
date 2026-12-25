@@ -118,28 +118,33 @@ export function GuestLinksFields({
         {rows.length === 0 && !loading && failure === null ? (
           <p className="text-text-muted">No guest links yet.</p>
         ) : null}
-        <ul className="flex flex-col gap-3">
-          {rows.map((row) => (
-            <li key={row.linkId} className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="capitalize">{row.state}</span>
-                <p className="text-text-muted">
-                  Expires {new Date(row.expiresAt).toLocaleString()}
-                </p>
-              </div>
-              {row.state === "open" ? (
-                <Button
-                  tone="danger"
-                  type="button"
-                  disabled={model.pending}
-                  onClick={() => void model.revoke(row.linkId)}
-                >
-                  Revoke
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        {rows.length > 0 ? (
+          <ul className="flex flex-col divide-y divide-border">
+            {rows.map((row) => (
+              <li
+                key={row.linkId}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <div>
+                  <span className="capitalize">{row.state}</span>
+                  <p className="text-text-muted">
+                    Expires {new Date(row.expiresAt).toLocaleString()}
+                  </p>
+                </div>
+                {row.state === "open" ? (
+                  <Button
+                    tone="danger"
+                    type="button"
+                    disabled={model.pending}
+                    onClick={() => void model.revoke(row.linkId)}
+                  >
+                    Revoke
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {next?.kind === "more" ? (
           <div>
             <Button tone="secondary" type="button" onClick={next.load}>
@@ -147,7 +152,24 @@ export function GuestLinksFields({
             </Button>
           </div>
         ) : null}
-        {loading ? <output className="block text-text-muted">Loading links…</output> : null}
+        {loading ? (
+          <div className="flex flex-col divide-y divide-border">
+            <output className="sr-only">Loading links…</output>
+            {[0, 1].map((item) => (
+              <div
+                key={item}
+                aria-hidden
+                className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <div className="flex flex-col gap-2">
+                  <div className="h-4 w-16 animate-pulse rounded-pill bg-muted" />
+                  <div className="h-3 w-40 animate-pulse rounded-pill bg-muted" />
+                </div>
+                <div className="h-8 w-16 animate-pulse rounded-pill bg-muted" />
+              </div>
+            ))}
+          </div>
+        ) : null}
         {failure === null ? null : (
           <div role="alert">
             <p>{failure.message}</p>

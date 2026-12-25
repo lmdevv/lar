@@ -28,17 +28,15 @@ function Layer({
   );
 }
 
-/** Welcome back, with where the person stopped, and resume or start over. */
+/** Where the person stopped, with resume or start over. */
 export function ResumePrompt({
   titleLabel,
-  personName,
   positionMs,
   durationMs,
   onResume,
   onStartOver,
 }: {
   readonly titleLabel: string;
-  readonly personName: string;
   readonly positionMs: number;
   readonly durationMs: number;
   readonly onResume: () => void;
@@ -49,14 +47,9 @@ export function ResumePrompt({
   return (
     <div className="on-media absolute inset-0 flex flex-col justify-end bg-linear-to-r from-dark-bg/82 via-dark-bg/55 to-dark-bg/15 px-6 pb-16 md:px-24 md:pb-28">
       <div className="flex w-full max-w-dialog flex-col gap-7">
-        <div className="flex flex-col gap-2">
-          <p className="font-sans text-label/label font-semibold tracking-caps text-text-muted uppercase">
-            {titleLabel}
-          </p>
-          <h1 className="font-sans text-title/title font-heavy tracking-display text-text md:text-display/display">
-            Welcome back, {personName}
-          </h1>
-        </div>
+        <h1 className="font-sans text-title/title font-heavy tracking-display text-text md:text-display/display">
+          {titleLabel}
+        </h1>
         <div className="flex w-full max-w-110 items-center gap-4">
           <div className="flex h-1 grow rounded-bar bg-text/25">
             <div

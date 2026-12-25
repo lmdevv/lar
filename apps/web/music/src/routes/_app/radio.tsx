@@ -3,14 +3,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Grid2X2Icon, ListIcon, PlusIcon, RadioIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 
-import { PageHeader } from "@/components/library/cards";
+import { AlbumCardSkeleton, PageHeader } from "@/components/library/cards";
 import { StationDialog } from "@/components/radio/station-dialog";
 import type { StationAction } from "@/components/radio/station-dialog";
 import { SavedStations, stationsPage } from "@/components/radio/stations";
 import { readRadioView, writeRadioView, type RadioView } from "@/components/radio/view-preference";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { preloadAllRows, useAllRows } from "@/lib/pages";
 import { useMe, useMusic } from "@/lib/platform";
@@ -71,7 +71,32 @@ function Stations() {
     return (
       <div className={frame}>
         <PageHeader title="Radio" />
-        <Skeleton className="h-12 w-full" />
+        <div aria-hidden className="flex flex-col gap-4">
+          <div className="flex h-11 items-center gap-6 border-b border-border">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-3 w-14" />
+          </div>
+          {covers ? (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-5 xl:grid-cols-5">
+              {Array.from({ length: 8 }, (_, index) => (
+                <AlbumCardSkeleton key={index} index={index} />
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col divide-y divide-border">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="flex items-center gap-3 py-2.5">
+                  <Skeleton className="size-12 shrink-0 rounded-md" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <SkeletonLine className="font-sans text-base/sm" bar="h-3 w-40 max-w-full" />
+                    <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-28" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     );
 

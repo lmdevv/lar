@@ -6,7 +6,6 @@ import { Users } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { Headline } from "@/components/settings/headline";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip";
 import { Notice } from "@/components/ui/notice";
@@ -44,7 +43,6 @@ export function InviteForm() {
 
   return (
     <Page title="Invite someone" bottom="plain" trailing={<NavGlyph icon={Users} />}>
-      <Headline top="compact">{"More people.\nMore good music."}</Headline>
       <SectionHeader title="Role" />
       <ChipGroup
         label="Role"

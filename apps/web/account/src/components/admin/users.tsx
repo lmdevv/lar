@@ -18,6 +18,7 @@ import { KidLimits } from "./kid-limits";
 import { usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import {
+  DisclosureRow,
   Failed,
   ItemRow,
   ListSkeleton,
@@ -112,7 +113,15 @@ export function UsersSkeleton() {
         </div>
       </Section>
       <Section title="Create an account">
-        <Skeleton className="h-68 w-full rounded-control" />
+        <div aria-hidden className="flex flex-col gap-4">
+          {[0, 1, 2].map((field) => (
+            <div key={field} className="flex flex-col gap-1.5">
+              <Skeleton className="h-4 w-20 rounded-bar" />
+              <Skeleton className="h-11 w-full rounded-control" />
+            </div>
+          ))}
+          <Skeleton className="h-8 w-32 rounded-control" />
+        </div>
       </Section>
       <Section title="Pending invites">
         <ListSkeleton label="Pending invites" />
@@ -138,31 +147,28 @@ export function PeopleView({
   return (
     <Section title="People">
       <PagedList label="People" list={users} empty="Nobody yet." rowKey={(user) => user.userId}>
-        {(user) => (
-          <ItemRow
-            title={user.userId === selfId ? `${user.username} (you)` : user.username}
-            facts={
-              user.displayName === null
-                ? ROLE_LABELS[user.role]
-                : `${user.displayName} · ${ROLE_LABELS[user.role]}`
-            }
-            actions={
-              user.role === "guest" ? null : (
-                <Button
-                  variant="raised"
-                  size="row"
-                  aria-expanded={open === user.userId}
-                  aria-label={`Manage ${user.username}`}
-                  onClick={() => onToggle(user.userId)}
-                >
-                  {open === user.userId ? "Close" : "Manage"}
-                </Button>
-              )
-            }
-          >
-            {open === user.userId ? renderPanel(user) : null}
-          </ItemRow>
-        )}
+        {(user) => {
+          const title = user.userId === selfId ? `${user.username} (you)` : user.username;
+
+          const facts =
+            user.displayName === null
+              ? ROLE_LABELS[user.role]
+              : `${user.displayName} · ${ROLE_LABELS[user.role]}`;
+
+          if (user.role === "guest") return <ItemRow title={title} facts={facts} />;
+
+          return (
+            <DisclosureRow
+              title={title}
+              facts={facts}
+              label={`Manage ${user.username}`}
+              open={open === user.userId}
+              onToggle={() => onToggle(user.userId)}
+            >
+              {open === user.userId ? renderPanel(user) : null}
+            </DisclosureRow>
+          );
+        }}
       </PagedList>
     </Section>
   );
@@ -378,7 +384,7 @@ export function UserPanelView({
   const kid = limits.kind === "ready" && limits.saved !== null;
 
   return (
-    <div className="flex flex-col gap-6 rounded-card bg-surface-raised px-4 py-5 md:px-5">
+    <div className="flex flex-col divide-y divide-hairline rounded-card border border-hairline bg-surface-raised px-4 py-5 md:px-5">
       {changeable ? (
         <Part title="Role">
           <div className="flex flex-wrap gap-2">
@@ -453,7 +459,14 @@ export function UserPanelView({
       ) : null}
       {limits.kind === "notMember" || self ? null : (
         <Part title="Kid limits">
-          {limits.kind === "loading" ? <Muted>Loading…</Muted> : null}
+          {limits.kind === "loading" ? (
+            <div role="status" className="flex max-w-80 flex-col gap-3">
+              <span className="sr-only">Loading…</span>
+              <Skeleton aria-hidden className="h-9 w-full rounded-control" />
+              <Skeleton aria-hidden className="h-6 w-full rounded-bar" />
+              <Skeleton aria-hidden className="h-6 w-full rounded-bar" />
+            </div>
+          ) : null}
           {limits.kind === "failed" ? (
             <Failed message={limits.message} retry={limits.retry} />
           ) : null}
@@ -524,7 +537,7 @@ export function UserPanelView({
 
 function Part({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 py-5 first:pt-0 last:pb-0">
       <h3 className="font-sans text-label/label font-semibold text-text">{title}</h3>
       {children}
     </div>

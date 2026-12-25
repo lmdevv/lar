@@ -37,7 +37,7 @@ export function CollectionHeader({
   actions,
 }: CollectionControls & {
   readonly cover: ReactNode;
-  readonly eyebrow: string;
+  readonly eyebrow: ReactNode;
   readonly title: string;
   readonly subtitle: ReactNode;
   /** A note after the controls, such as who a playlist is shared with. */

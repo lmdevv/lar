@@ -92,7 +92,7 @@ import { NO_PROGRESS } from "@/playback/media-progress";
 import type { MediaProgress } from "@/playback/media-progress";
 import { useMediaProgress, useMediaState, usePlayback } from "@/playback/use-playback";
 import { withFacts } from "@/playback/use-version-choice";
-import { nameOf, useMe, useScopes } from "@/session/session";
+import { useMe, useScopes } from "@/session/session";
 import { itemOf } from "@/together/session";
 import { SessionPanel, memberRows } from "@/together/session-panel";
 import {
@@ -1431,7 +1431,6 @@ export function PlayerScreen({
       return (
         <ResumePrompt
           titleLabel={heading}
-          personName={me === null ? "" : nameOf(me)}
           positionMs={phase.resumeAtMs}
           durationMs={started?.file.probe.durationMs ?? 0}
           onResume={() => controller?.choose("resume")}
@@ -2176,7 +2175,6 @@ export function PlayerScreen({
           )}
         </div>
         <div className="flex items-center gap-6">
-          {segmentEditor.desktopStatus}
           {segmentEditor.trigger}
           {showSleepTimer
             ? sleepMenu(

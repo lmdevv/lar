@@ -309,14 +309,7 @@ function EmptyPlaylist({ playlist }: { readonly playlist: Playlist }) {
 
   return (
     <section className="flex flex-col gap-4 border-t border-border pt-8">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-sans text-lg/lg font-semibold tracking-tight text-text">
-          Let's find something for this playlist
-        </h2>
-        <p className="font-sans text-base/sm text-text-muted">
-          Use “Add to playlist” from any song's menu, or search below.
-        </p>
-      </div>
+      <h2 className="font-sans text-lg/lg font-semibold tracking-tight text-text">Add songs</h2>
       <Input
         type="search"
         aria-label="Search your library to add songs"

@@ -67,6 +67,18 @@ export const Route = createFileRoute("/_app/artists/$artistId")({
 /** The top songs an artist page shows, as the core caps them, and the songs it lists at first. */
 const TOP_SONGS = 10;
 
+function SongRowSkeleton() {
+  return (
+    <div aria-hidden className="flex h-13 shrink-0 items-center gap-3 px-2">
+      <Skeleton className="size-row shrink-0 rounded-xs" />
+      <div className="flex min-w-0 grow flex-col gap-px">
+        <SkeletonLine className="font-sans text-base/sm" bar="h-2.5 w-45 max-w-full" />
+        <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-27.5" />
+      </div>
+    </div>
+  );
+}
+
 function ArtistSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-8 pb-12">
@@ -83,13 +95,7 @@ function ArtistSkeleton() {
         <div className="flex min-w-0 grow flex-col gap-1.5">
           <SkeletonLine className="pb-2 font-sans text-lg/lg" bar="h-4 w-28" />
           {Array.from({ length: TOP_SONGS }, (_, index) => (
-            <div key={index} className="flex h-13 shrink-0 items-center gap-3 px-2">
-              <Skeleton className="size-row shrink-0 rounded-xs" />
-              <div className="flex min-w-0 grow flex-col gap-px">
-                <SkeletonLine className="font-sans text-base/sm" bar="h-2.5 w-45 max-w-full" />
-                <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-27.5" />
-              </div>
-            </div>
+            <SongRowSkeleton key={index} />
           ))}
         </div>
       </div>
@@ -288,10 +294,7 @@ function ArtistSongs({
         />
       ))}
       {all && paged.status === "ready" ? (
-        <ListTail
-          paged={paged}
-          skeleton={<SkeletonLine className="h-13 px-2 font-sans text-base/sm" bar="h-2.5 w-45" />}
-        />
+        <ListTail paged={paged} skeleton={<SongRowSkeleton />} />
       ) : null}
       {more && !all ? (
         <div className="pt-2">

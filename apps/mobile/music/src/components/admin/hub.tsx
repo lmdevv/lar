@@ -1,8 +1,7 @@
 import { useReleaseNotice } from "@lar-media/mobile-core/release-notice";
 import { router } from "expo-router";
-import { Folder, Lock, Monitor, RotateCw, Settings, Users } from "lucide-react-native";
+import { Folder, Monitor, RotateCw, Settings, Users } from "lucide-react-native";
 
-import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
 import { librariesSummary } from "@/lib/libraries";
@@ -65,11 +64,6 @@ export function AdminHub({ me }: { readonly me: Me }) {
         subtitle={notice === null ? "Lyrics lookups" : `Lar ${notice.release} available`}
         trailing={<RowChevron />}
         onPress={() => router.push("/settings/admin/server")}
-      />
-      <Notice
-        icon={Lock}
-        title="Admin tools, in your pocket"
-        body="These controls use the same permissions as the web app and CLI."
       />
     </Page>
   );

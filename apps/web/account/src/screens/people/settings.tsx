@@ -520,16 +520,16 @@ function Group({
   children,
 }: {
   readonly title: string;
-  readonly note: string;
+  readonly note?: string;
   readonly children: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h3 className="font-sans text-body/body font-semibold text-text">{title}</h3>
-        <Muted>{note}</Muted>
+        {note === undefined ? null : <Muted>{note}</Muted>}
       </div>
-      <div className="grid max-w-180 grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">{children}</div>
+      {children}
     </div>
   );
 }
@@ -552,106 +552,111 @@ export function PlaybackSection({
 
   return (
     <Section title="Playback">
-      <Group title="Everywhere" note="These follow you to every device.">
-        <SelectField
-          label={LABELS.subtitleLanguage}
-          value={user.subtitleLanguage ?? ""}
-          options={languageChoices(user.subtitleLanguage, "Off")}
-          disabled={saving}
-          onChange={(value) => onChange({ subtitleLanguage: toLanguage(value) })}
-        />
-        <SelectField
-          label={LABELS.audioLanguage}
-          value={user.audioLanguage ?? ""}
-          options={languageChoices(user.audioLanguage, "The file's own")}
-          disabled={saving}
-          onChange={(value) => onChange({ audioLanguage: toLanguage(value) })}
-        />
-        <SelectField
-          label={`${LABELS.subtitleStyle}: size`}
-          value={style.size}
-          options={STYLE_CHOICES.size}
-          disabled={saving}
-          onChange={(size) => onChange({ subtitleStyle: { ...style, size } })}
-        />
-        <SelectField
-          label={`${LABELS.subtitleStyle}: color`}
-          value={style.color}
-          options={STYLE_CHOICES.color}
-          disabled={saving}
-          onChange={(color) => onChange({ subtitleStyle: { ...style, color } })}
-        />
-        <SelectField
-          label={`${LABELS.subtitleStyle}: background`}
-          value={style.backdrop}
-          options={STYLE_CHOICES.backdrop}
-          disabled={saving}
-          onChange={(backdrop) => onChange({ subtitleStyle: { ...style, backdrop } })}
-        />
-        <SelectField
-          label={LABELS.crossfade}
-          value={String(user.crossfade)}
-          options={crossfadeChoices}
-          disabled={saving}
-          onChange={(value) => onChange({ crossfade: Number(value) })}
-        />
-        <SwitchRow
-          label={LABELS.autoplay}
-          checked={user.autoplay}
-          disabled={saving}
-          onChange={(autoplay) => onChange({ autoplay })}
-        />
-        <SwitchRow
-          label={LABELS.gapless}
-          checked={user.gapless}
-          disabled={saving}
-          onChange={(gapless) => onChange({ gapless })}
-        />
-        <SwitchRow
-          label={LABELS.explicitFilter}
-          checked={user.explicitFilter}
-          disabled={saving}
-          onChange={(explicitFilter) => onChange({ explicitFilter })}
-        />
-      </Group>
-      <Group
-        title="Automatic skipping in Movies"
-        note="These choices follow you across devices. They don’t apply when you watch Together."
-      >
-        {skipOptions.map(({ key, hint }) => (
-          <SwitchRow
-            key={key}
-            label={LABELS[key]}
-            hint={hint}
-            checked={user[key]}
+      <Group title="Everywhere">
+        <div className="grid max-w-180 grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+          <SelectField
+            label={LABELS.subtitleLanguage}
+            value={user.subtitleLanguage ?? ""}
+            options={languageChoices(user.subtitleLanguage, "Off")}
             disabled={saving}
-            onChange={(value) => onChange({ [key]: value })}
+            onChange={(value) => onChange({ subtitleLanguage: toLanguage(value) })}
           />
-        ))}
+          <SelectField
+            label={LABELS.audioLanguage}
+            value={user.audioLanguage ?? ""}
+            options={languageChoices(user.audioLanguage, "The file's own")}
+            disabled={saving}
+            onChange={(value) => onChange({ audioLanguage: toLanguage(value) })}
+          />
+          <SelectField
+            label={`${LABELS.subtitleStyle}: size`}
+            value={style.size}
+            options={STYLE_CHOICES.size}
+            disabled={saving}
+            onChange={(size) => onChange({ subtitleStyle: { ...style, size } })}
+          />
+          <SelectField
+            label={`${LABELS.subtitleStyle}: color`}
+            value={style.color}
+            options={STYLE_CHOICES.color}
+            disabled={saving}
+            onChange={(color) => onChange({ subtitleStyle: { ...style, color } })}
+          />
+          <SelectField
+            label={`${LABELS.subtitleStyle}: background`}
+            value={style.backdrop}
+            options={STYLE_CHOICES.backdrop}
+            disabled={saving}
+            onChange={(backdrop) => onChange({ subtitleStyle: { ...style, backdrop } })}
+          />
+          <SelectField
+            label={LABELS.crossfade}
+            value={String(user.crossfade)}
+            options={crossfadeChoices}
+            disabled={saving}
+            onChange={(value) => onChange({ crossfade: Number(value) })}
+          />
+        </div>
+        <div className="flex max-w-180 flex-col divide-y divide-hairline">
+          <SwitchRow
+            label={LABELS.autoplay}
+            checked={user.autoplay}
+            disabled={saving}
+            onChange={(autoplay) => onChange({ autoplay })}
+          />
+          <SwitchRow
+            label={LABELS.gapless}
+            checked={user.gapless}
+            disabled={saving}
+            onChange={(gapless) => onChange({ gapless })}
+          />
+          <SwitchRow
+            label={LABELS.explicitFilter}
+            checked={user.explicitFilter}
+            disabled={saving}
+            onChange={(explicitFilter) => onChange({ explicitFilter })}
+          />
+        </div>
+      </Group>
+      <Group title="Automatic skipping in Movies" note="They don’t apply when you watch Together.">
+        <div className="flex max-w-180 flex-col divide-y divide-hairline">
+          {skipOptions.map(({ key, hint }) => (
+            <SwitchRow
+              key={key}
+              label={LABELS[key]}
+              hint={hint}
+              checked={user[key]}
+              disabled={saving}
+              onChange={(value) => onChange({ [key]: value })}
+            />
+          ))}
+        </div>
       </Group>
       {device === null ? null : (
-        <Group title="On this device" note="These stay on this browser.">
-          <SelectField
-            label={LABELS.streamQuality}
-            value={device.streamQuality}
-            options={STREAM_CHOICES}
-            disabled={saving}
-            onChange={(streamQuality) => onChange({ streamQuality })}
-          />
-          <SelectField
-            label={LABELS.downloadQuality}
-            value={device.downloadQuality}
-            options={DOWNLOAD_CHOICES}
-            disabled={saving}
-            onChange={(downloadQuality) => onChange({ downloadQuality })}
-          />
-          <SelectField
-            label={LABELS.volume}
-            value={String(device.volume)}
-            options={volumeChoices(device.volume)}
-            disabled={saving}
-            onChange={(value) => onChange({ volume: Number(value) })}
-          />
+        <Group title="On this device">
+          <div className="grid max-w-180 grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+            <SelectField
+              label={LABELS.streamQuality}
+              value={device.streamQuality}
+              options={STREAM_CHOICES}
+              disabled={saving}
+              onChange={(streamQuality) => onChange({ streamQuality })}
+            />
+            <SelectField
+              label={LABELS.downloadQuality}
+              value={device.downloadQuality}
+              options={DOWNLOAD_CHOICES}
+              disabled={saving}
+              onChange={(downloadQuality) => onChange({ downloadQuality })}
+            />
+            <SelectField
+              label={LABELS.volume}
+              value={String(device.volume)}
+              options={volumeChoices(device.volume)}
+              disabled={saving}
+              onChange={(value) => onChange({ volume: Number(value) })}
+            />
+          </div>
         </Group>
       )}
       <Outcome status={status} />

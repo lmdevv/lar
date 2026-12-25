@@ -263,10 +263,7 @@ export function ConnectAgentView({
               label={agent === "claude" || agent === "codex" ? "OAuth command" : "MCP URL"}
               wraps
             />
-            <Muted>
-              Your browser and the agent must both reach this household address. Review the
-              callback, choose permissions and an expiry, then select Approve.
-            </Muted>
+            <Muted>Your browser and the agent must both reach this household address.</Muted>
           </Section>
           <details key={agent} className="border-t border-hairline pt-6">
             <summary className="cursor-pointer text-label/label font-medium text-text">
@@ -276,8 +273,8 @@ export function ConnectAgentView({
               {createKey}
               <Section title="Manual setup">
                 <Muted>
-                  Already have a key? Replace mk_your_key with it. {KEY_STEPS[agent]}
-                  Keep keys out of chat.
+                  Already have a key? Replace mk_your_key with it. {KEY_STEPS[agent]} Keep keys out
+                  of chat.
                 </Muted>
                 {manual}
               </Section>

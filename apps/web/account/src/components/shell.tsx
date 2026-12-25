@@ -176,7 +176,7 @@ const ADMIN: ReadonlyArray<NavEntry> = [
   { to: "/admin/groups", label: "Groups" },
   { to: "/admin/libraries", label: "Libraries" },
   { to: "/admin/jobs", label: "Jobs" },
-  { to: "/admin/devices", label: "Devices" },
+  { to: "/admin/devices", label: "Shared devices" },
   { to: "/admin/guests", label: "Guests" },
   SERVER,
   { to: "/admin/backups", label: "Backups" },

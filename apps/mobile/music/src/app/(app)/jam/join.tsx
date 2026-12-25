@@ -6,7 +6,6 @@ import { jamNavGlyph } from "@/components/jams/jam-home";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Page } from "@/components/ui/page";
-import { Text } from "@/components/ui/text";
 import { parseJamLink } from "@/lib/jam";
 
 /** Joins a Jam by the link someone sent, pasted here. */
@@ -28,9 +27,6 @@ export default function JoinJam() {
 
   return (
     <Page title="Join a Jam" bottom="plain" trailing={jamNavGlyph}>
-      <Text variant="hero" accessibilityRole="header" className="pt-12 pb-6">
-        {"There’s room\nfor your songs."}
-      </Text>
       <Field
         label="Jam link"
         placeholder="Paste the link the host sent"

@@ -1,5 +1,6 @@
 import { TransportError } from "@lar-media/sdk/effect";
 import { Brand } from "effect";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { UserId } from "@/session/platform-types";
@@ -62,9 +63,11 @@ describe("GroupsView", () => {
   });
 
   it("lists the groups and opens one's panel", () => {
-    const text = textOf(groups(loaded([kids]), "", kids.groupId));
+    const view = groups(loaded([kids]), "", kids.groupId);
+    const text = textOf(view);
+    const html = renderToStaticMarkup(view);
 
-    expect(text).toContain("Kids Close");
+    expect(html).toContain('aria-expanded="true" aria-label="Manage Kids"');
     expect(text).toContain("panel of Kids");
   });
 

@@ -17,18 +17,20 @@ import type { AlbumCard as Album } from "@/lib/models";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { preloadAllRows, useAllRows } from "@/lib/pages";
 import { can } from "@/lib/permissions";
-import { nameOf, useMe, useMusic, useQueryState, useRead } from "@/lib/platform";
+import { useMe, useMusic, useQueryState, useRead } from "@/lib/platform";
 import { quickTiles } from "@/lib/quick-tiles";
 import { settledWithin } from "@/lib/settled-within";
 import {
   AlbumCard,
+  AlbumCardSkeleton,
   AlbumRowSkeleton,
   ArtistCircle,
+  ArtistCircleSkeleton,
   PageHeader,
   QuickTile,
   SectionHeader,
 } from "@/components/library/cards";
-import { formatCount, greeting, plural } from "@/lib/format";
+import { formatCount, plural } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 
 const playlistsPage = (paginationOpts: PageOpts) => ({ paginationOpts });
@@ -41,7 +43,6 @@ const PERSONAL_WAIT_MS = 1000;
 
 export const Route = createFileRoute("/_app/")({
   loader: async ({ context: { platform } }) => {
-    // The signed-in shell owns the session query, which the greeting reads, and its failure screen.
     await Promise.all([
       platform.music.library.home.preload({}),
       // The quick tiles mix playlists with albums, so they wait for both rather than reshuffle.
@@ -55,8 +56,6 @@ export const Route = createFileRoute("/_app/")({
   pendingComponent: HomeSkeleton,
   component: HomeScreen,
 });
-
-const firstName = (name: string): string => name.split(/\s+/)[0] ?? "";
 
 const TILE_LINK =
   "absolute inset-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
@@ -85,7 +84,6 @@ function HomeScreen() {
   const me = useMe();
   const playlists = useAllRows(music.playlists.list, playlistsPage);
   const player = usePlayer();
-  const now = useNow(60_000);
 
   if (home === undefined || me === undefined) return <HomeSkeleton />;
 
@@ -94,7 +92,6 @@ function HomeScreen() {
   if (home.stats.tracks === 0 && active === undefined) return <HomeSkeleton />;
 
   const scan = active ?? undefined;
-  const name = firstName(nameOf(me));
 
   if (home.stats.tracks === 0 && scan === undefined)
     return <EmptyLibrary admin={can(me.role, "admin")} />;
@@ -115,9 +112,7 @@ function HomeScreen() {
             ? "First scan in progress"
             : plural(home.stats.tracks, "song")
         }
-        title={
-          scanning && home.stats.tracks === 0 ? `Welcome, ${name}` : `${greeting(now)}, ${name}`
-        }
+        title="Home"
       />
       {scan === undefined ? null : <ScanBanner job={scan} />}
       {tiles.length > 0 && !(scanning && rotation.length === 0) ? (
@@ -313,13 +308,7 @@ function HomeSkeleton() {
         {sectionTitle}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-5 xl:grid-cols-6">
           {SIX.map((index) => (
-            <div key={index} className="flex flex-col gap-2.5">
-              <Skeleton className="aspect-square w-full rounded-md" />
-              <div className="flex flex-col gap-0.5">
-                <SkeletonLine className="font-sans text-base/sm" bar="h-2.5 w-[70%]" />
-                <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-[45%]" />
-              </div>
-            </div>
+            <AlbumCardSkeleton key={index} index={index} />
           ))}
         </div>
       </div>
@@ -327,10 +316,7 @@ function HomeSkeleton() {
         {sectionTitle}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-5 xl:grid-cols-6">
           {SIX.map((index) => (
-            <div key={index} className="flex flex-col items-center gap-2.5">
-              <Skeleton className="aspect-square w-full rounded-full" />
-              <SkeletonLine className="font-sans text-base/sm" bar="h-2.5 w-20" />
-            </div>
+            <ArtistCircleSkeleton key={index} />
           ))}
         </div>
       </div>

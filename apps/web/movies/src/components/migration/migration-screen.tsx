@@ -4,7 +4,6 @@ import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { CalmState } from "@lar-media/ui/components/calm-state";
-import { Spinner } from "@lar-media/ui/components/spinner";
 import { describeFailure } from "@lar-media/ui/lib/failure";
 import { useNavigate } from "@tanstack/react-router";
 import { Match } from "effect";
@@ -13,6 +12,7 @@ import { useEffect, useState } from "react";
 import { parseImportRunId } from "@/components/admin/route-params";
 import type { ImportRunId } from "@/components/admin/route-params";
 import type { ImportRun } from "@/components/admin/types";
+import { Block } from "@/components/browse/skeletons";
 
 import { Connect } from "./connect";
 import type { Preview } from "./connect";
@@ -41,8 +41,24 @@ export const preloadMigration = async (
 /** The import page while it finds out whether an import is running. */
 export function MigrationLoading() {
   return (
-    <div className="flex justify-center py-24">
-      <Spinner className="size-8 text-text" label="Loading" />
+    <div role="status" aria-label="Loading" aria-busy className="flex max-w-120 flex-col gap-6">
+      <div aria-hidden className="flex flex-col gap-2">
+        <Block tone="bar" className="h-9 w-48 rounded-control" />
+        <Block tone="bar" className="h-4 w-72 max-w-full rounded-bar" />
+      </div>
+      <div aria-hidden className="flex flex-col gap-4">
+        <div className="flex gap-3">
+          <Block tone="bar" className="h-10 w-28 rounded-control" />
+          <Block tone="bar" className="h-10 w-24 rounded-control" />
+        </div>
+        {[0, 1].map((field) => (
+          <div key={field} className="flex flex-col gap-1.5">
+            <Block tone="bar" className="h-4 w-24 rounded-bar" />
+            <Block tone="bar" className="h-11 w-full rounded-control" />
+          </div>
+        ))}
+        <Block tone="bar" className="h-10 w-32 rounded-control" />
+      </div>
     </div>
   );
 }

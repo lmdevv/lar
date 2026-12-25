@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip";
 import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
-import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
@@ -101,9 +100,6 @@ export default function AddFolder() {
       <Text variant="mono" tone="muted">
         SETUP · 2 OF 3
       </Text>
-      <Text variant="hero" accessibilityRole="header" className="pt-6">
-        {"Where’s your\ncollection?"}
-      </Text>
       {paths.map(({ id, path }, index) => (
         <Field
           key={id}
@@ -130,11 +126,6 @@ export default function AddFolder() {
         options={LISTENERS}
         value={listeners}
         onChange={setListeners}
-      />
-      <Notice
-        icon={Folder}
-        title="Your files stay yours"
-        body="Lar Music reads your tags and artwork. It doesn’t move or rewrite your music."
       />
       <View className="pt-6">
         <Button

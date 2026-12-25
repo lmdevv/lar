@@ -285,7 +285,7 @@ export function JamHome() {
       <JamState
         title="Join a Jam"
         icon={Clock}
-        heading="You’re on the list."
+        heading="Waiting for approval"
         body={`${hostName(view)} will let you in soon.\nYour own music keeps playing until then.`}
         actionLabel="Cancel request"
         pendingLabel="Canceling…"
@@ -300,7 +300,7 @@ export function JamHome() {
       <JamState
         title="Jam ended"
         icon={Music}
-        heading="That was a good one."
+        heading="Jam ended"
         body={`${endedLine(view.reason)}\nYour own queue is ready for you.`}
         actionLabel="Back to my music"
         action={leave}

@@ -2,7 +2,7 @@ import { creditKey, creditsOf } from "@lar-media/contracts/artist-credits";
 import type { CreditedItem } from "@lar-media/contracts/artist-credits";
 import type { ArtistId, TrackId } from "@/lib/models";
 import type { Track, TrackFacts } from "@/lib/models";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { MoreHorizontalIcon, PlayIcon } from "lucide-react";
@@ -792,15 +792,31 @@ export function TrackListSkeleton({
           key={index}
           className={cn("flex items-center gap-3 px-2", rowHeightClassName(variant))}
         >
-          <span className="flex w-7 shrink-0 justify-end">
-            <Skeleton className="h-2.5 w-3" />
-          </span>
-          <span className={variant === "album" ? "grow" : "grow md:grow-2 md:basis-0"}>
-            <Skeleton className="h-2.5 w-45 max-w-full" />
-          </span>
-          <span className={cn("hidden grow-[1.4] basis-0", variant === "list" && "md:block")}>
-            <Skeleton className="h-2.5 w-27.5" />
-          </span>
+          {variant === "list" ? (
+            <>
+              <Skeleton className="size-row shrink-0 rounded-xs" />
+              <div className="flex min-w-0 grow flex-col gap-px md:grow-2 md:basis-0">
+                <SkeletonLine className="font-sans text-base/sm" bar="h-2.5 w-45 max-w-full" />
+                <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-27.5" />
+              </div>
+              <span className="hidden grow-[1.4] basis-0 md:block">
+                <Skeleton className="h-2.5 w-27.5" />
+              </span>
+              <span className="hidden w-27.5 shrink-0 xl:block">
+                <Skeleton className="h-2.5 w-16" />
+              </span>
+              <span className="hidden w-9 shrink-0 sm:block" />
+            </>
+          ) : (
+            <>
+              <span className="flex w-7 shrink-0 justify-end">
+                <Skeleton className="h-2.5 w-3" />
+              </span>
+              <span className="grow">
+                <Skeleton className="h-2.5 w-45 max-w-full" />
+              </span>
+            </>
+          )}
           <span className="hidden w-row-touch shrink-0 justify-end sm:flex">
             <Skeleton className="h-2.5 w-8" />
           </span>

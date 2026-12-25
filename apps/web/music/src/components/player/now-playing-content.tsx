@@ -266,13 +266,11 @@ function UpNext() {
         <UpcomingQueue
           tone="glass"
           heading={
-            <span className="px-3 pb-1.5 font-sans text-xs/xs font-medium tracking-mono text-text/55 uppercase">
-              {jam !== null
-                ? `In ${hostName(jam)}'s Jam`
-                : source === null
-                  ? "Next up"
-                  : `From ${source}`}
-            </span>
+            jam !== null || source !== null ? (
+              <span className="px-3 pb-1.5 font-sans text-xs/xs font-medium tracking-mono text-text/55 uppercase">
+                {jam !== null ? `In ${hostName(jam)}'s Jam` : `From ${source}`}
+              </span>
+            ) : null
           }
           empty={
             <p className="px-3 font-sans text-base/sm text-text/60">Nothing after this song.</p>

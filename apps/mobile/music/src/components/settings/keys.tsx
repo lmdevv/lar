@@ -1,7 +1,7 @@
 import { useAllPages } from "@lar-media/mobile-core/pages";
 import { Option, Schema } from "effect";
 import { router, useLocalSearchParams } from "expo-router";
-import { Key, Lock, Plus, Share } from "lucide-react-native";
+import { Key, Plus, Share } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -13,7 +13,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
-import { Text } from "@/components/ui/text";
 import { ApiKeyId } from "@/lib/ids";
 import type { Row as RowOf } from "@/lib/models";
 import { useCore } from "@/lib/platform";
@@ -23,7 +22,6 @@ import { useMe } from "@/session/me";
 
 import { copyText } from "./clipboard";
 import { Failure } from "./failure";
-import { Headline } from "./headline";
 import { holdSecret, useHeldSecret } from "./secret-slot";
 import { NavGlyph } from "./nav-glyph";
 import { useAction } from "./use-action";
@@ -75,8 +73,8 @@ export function KeyList() {
       <Page title="API keys" bottom="plain" trailing={add}>
         <EmptyState
           icon={Key}
-          title={"Your agents\ncan listen too."}
-          body={"Create a key for the command line\nor your personal assistant."}
+          title="No API keys"
+          body="Create a key for the command line or an agent."
           primary={<Button label="Create API key" icon={Plus} onPress={openNewKey} />}
         />
       </Page>
@@ -85,9 +83,6 @@ export function KeyList() {
 
   return (
     <Page title="API keys" bottom="plain" trailing={add}>
-      <Text tone="muted" className="pb-mobile-edge">
-        Let your CLI and agents act for you.
-      </Text>
       {keys.map((key) => (
         <Row
           key={key.keyId}
@@ -99,11 +94,6 @@ export function KeyList() {
           onPress={() => router.push(`/settings/keys/${key.keyId}/revoke`)}
         />
       ))}
-      <Notice
-        icon={Lock}
-        title="Your account, your permissions"
-        body="Keys have the same access as you. You can revoke them at any time."
-      />
       <View className="pt-6">
         <Button label="Create API key" icon={Plus} onPress={openNewKey} />
       </View>
@@ -131,13 +121,11 @@ export function NewKey() {
 
   return (
     <Page title="New API key" bottom="plain" trailing={<NavGlyph icon={Key} />}>
-      <Headline top="regular">{"Give your agent\na way in."}</Headline>
       <Field
         label="Key name"
         value={name}
         onChangeText={setName}
         placeholder="Library assistant"
-        helper="Choose a name you’ll recognize later."
         autoFocus
         returnKeyType="done"
         onSubmitEditing={submit}

@@ -1,6 +1,5 @@
 import { RadioBar } from "./radio";
 import { usePlayer } from "@lar-media/player/react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -156,30 +155,23 @@ export function PlayerBar() {
               BUFFERING…
             </span>
           ) : (
-            <>
-              {remote === null ? null : (
-                <Badge tone="surface" className="hidden max-w-40 text-text lg:inline-flex">
-                  <span className="truncate">On {remote.name}</span>
-                </Badge>
-              )}
-              <Tooltip
-                label={queueOpen ? "Hide queue" : "Queue"}
-                shortcut={HOTKEYS["queue.toggle"].defaultHotkey}
+            <Tooltip
+              label={queueOpen ? "Hide queue" : "Queue"}
+              shortcut={HOTKEYS["queue.toggle"].defaultHotkey}
+            >
+              <button
+                type="button"
+                aria-label="Queue"
+                aria-pressed={queueOpen}
+                onClick={toggleQueue}
+                className={cn(
+                  "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  queueOpen ? "text-accent" : "text-text",
+                )}
               >
-                <button
-                  type="button"
-                  aria-label="Queue"
-                  aria-pressed={queueOpen}
-                  onClick={toggleQueue}
-                  className={cn(
-                    "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                    queueOpen ? "text-accent" : "text-text",
-                  )}
-                >
-                  <ListMusicIcon className="size-5" />
-                </button>
-              </Tooltip>
-            </>
+                <ListMusicIcon className="size-5" />
+              </button>
+            </Tooltip>
           )}
           {track === null ? null : <SleepTimerButton />}
           {track === null ? null : <DevicePickerButton />}
@@ -197,7 +189,6 @@ export function PlayerBar() {
 
 function DevicePickerButton() {
   const { playOn, openPlayOn, closePlayOn, setPlayOnPopoverMounted } = useUi();
-  const onlineCount = usePlayer().devices.length + 1;
 
   useEffect(() => {
     setPlayOnPopoverMounted(true);
@@ -221,9 +212,6 @@ function DevicePickerButton() {
       <PopoverContent className="w-95 max-w-[calc(100vw-2rem)] gap-0.5 p-2">
         <div className="flex items-center justify-between px-3 pt-2.5 pb-2">
           <span className="font-sans text-md/base font-semibold text-text">Play on</span>
-          <span className="font-mono text-xs/xs tracking-mono text-text-muted">
-            {onlineCount === 1 ? "1 DEVICE ONLINE" : `${onlineCount} DEVICES ONLINE`}
-          </span>
         </div>
         <DeviceList />
       </PopoverContent>

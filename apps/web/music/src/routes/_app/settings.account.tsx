@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { FieldHint, FieldLabel, Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { usePlatform } from "@lar-media/sdk/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -47,7 +47,33 @@ function AccountSettings() {
 
   const [leave, leaving] = useAction(signOut);
 
-  if (me === undefined) return <Skeleton className="h-40 w-full max-w-180 rounded-lg" />;
+  if (me === undefined) {
+    return (
+      <div aria-hidden className="flex max-w-180 flex-col gap-7">
+        <SkeletonLine className="font-sans text-lg/md" bar="h-5 w-24" />
+        <div className="flex flex-col gap-4 border-b border-border pb-6">
+          <div className="flex flex-col gap-1.5">
+            <SkeletonLine className="font-sans text-sm/xs" bar="h-3 w-24" />
+            <div className="flex gap-2">
+              <Skeleton className="h-row max-w-90 flex-1 rounded-sm" />
+              <Skeleton className="h-row w-16 rounded-full" />
+            </div>
+            <SkeletonLine className="font-sans text-xs/xs" bar="h-3 w-48" />
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Skeleton className="size-row rounded-full" />
+            <div className="flex flex-col gap-1">
+              <SkeletonLine className="font-sans text-base/sm" bar="h-3 w-32" />
+              <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-20" />
+            </div>
+          </div>
+          <Skeleton className="h-9 w-20 rounded-full" />
+        </div>
+      </div>
+    );
+  }
 
   const changed = name.trim() !== (me.displayName ?? "") && name.trim().length > 0;
 
@@ -59,7 +85,7 @@ function AccountSettings() {
 
   return (
     <div className="flex max-w-180 flex-col gap-7">
-      <SettingsHeader title="Account" lead="How you appear to other people on this server." />
+      <SettingsHeader title="Account" />
       <form onSubmit={submit} className="flex flex-col gap-4 border-b border-border pb-6">
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="display-name">Display name</FieldLabel>
@@ -79,7 +105,7 @@ function AccountSettings() {
             </Button>
           </div>
           <FieldHint>
-            Shown in the sidebar and in the people list. Your password is in{" "}
+            Your password is in{" "}
             <a href={ACCOUNT_SETTINGS} className="underline">
               account settings
             </a>

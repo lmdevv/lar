@@ -15,6 +15,18 @@ function Placeholder({ className }: { readonly className: string }) {
   return <View className={`rounded-lg bg-surface ${className}`} />;
 }
 
+function AlbumCardPlaceholder() {
+  return (
+    <View className="w-ios-168 gap-2">
+      <Placeholder className="size-ios-168" />
+      <View className="gap-1">
+        <Placeholder className="h-4 w-3/4 rounded-sm" />
+        <Placeholder className="h-3 w-1/2 rounded-sm" />
+      </View>
+    </View>
+  );
+}
+
 /** Two rails' worth of placeholders while Home's first answer is on its way. */
 export function HomeSkeleton() {
   return (
@@ -23,8 +35,8 @@ export function HomeSkeleton() {
         <View key={rail} className={rail === 0 ? "pt-4" : "pt-mobile-edge"}>
           <Placeholder className="mb-3 h-ios-28 w-ios-200" />
           <View className="flex-row gap-3 tablet:gap-4">
-            <Placeholder className="size-ios-168" />
-            <Placeholder className="size-ios-168" />
+            <AlbumCardPlaceholder />
+            <AlbumCardPlaceholder />
           </View>
         </View>
       ))}
@@ -76,8 +88,8 @@ export function MoreOnTheWay() {
         }
       />
       <View className="flex-row gap-3 tablet:gap-4">
-        <Placeholder className="h-ios-104 w-ios-168" />
-        <Placeholder className="h-ios-104 w-ios-168" />
+        <AlbumCardPlaceholder />
+        <AlbumCardPlaceholder />
       </View>
     </View>
   );
@@ -115,8 +127,8 @@ export function EmptyHome() {
   return (
     <EmptyState
       icon={Folder}
-      title={"Your collection\nstarts here."}
-      body={"Add a folder on your server.\nWe’ll take it from there."}
+      title="No music yet"
+      body="Add a folder on your server to scan."
       primary={
         <Button
           label="Add library folder"

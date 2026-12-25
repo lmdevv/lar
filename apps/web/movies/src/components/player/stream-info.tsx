@@ -38,12 +38,12 @@ const RANGE_LABELS = {
 } as const satisfies Record<DynamicRange, string>;
 
 const RUNG_DISPLAY = {
-  direct: { label: "Direct", text: "text-success", dot: "bg-success" },
+  direct: { label: "Direct", text: "text-text-muted", dot: null },
   remux: { label: "Remux", text: "text-text", dot: "bg-text-muted" },
   transcode: { label: "Transcode", text: "text-warning", dot: "bg-warning" },
 } as const satisfies Record<
   Rung,
-  { readonly label: string; readonly text: string; readonly dot: string }
+  { readonly label: string; readonly text: string; readonly dot: string | null }
 >;
 
 const sizeLabel = (width: number, height: number): string => {
@@ -244,7 +244,9 @@ export function StreamInfo({
               rungDisplay.text,
             )}
           >
-            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-pill", rungDisplay.dot)} />
+            {rungDisplay.dot === null ? null : (
+              <span aria-hidden className={cn("size-1.5 shrink-0 rounded-pill", rungDisplay.dot)} />
+            )}
             {rungDisplay.label}
           </span>
         </div>

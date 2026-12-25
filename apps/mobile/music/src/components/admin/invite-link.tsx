@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { copyText, shareLink } from "@/components/settings/clipboard";
-import { Headline } from "@/components/settings/headline";
 import { ValueField } from "@/components/settings/value-field";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -72,7 +71,6 @@ function NewInviteLink() {
 
   return (
     <InvitePage>
-      <Headline top="loose">{"Their next favorite\nsong is here."}</Headline>
       <Row
         leading={{ kind: "icon", icon: Users, tone: "muted" }}
         title="Anyone with the link"

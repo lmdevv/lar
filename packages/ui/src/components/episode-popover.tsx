@@ -158,9 +158,12 @@ function EpisodeList<Id extends string>({
         {episodes === null
           ? LOADING_ROWS.map((row) => (
               <li key={row} aria-hidden className="flex items-center gap-3 p-2">
-                <span className="w-6" />
-                <span className="aspect-video w-24 shrink-0 rounded-poster bg-text/5" />
-                <span className="h-4 w-40 rounded-bar bg-text/6" />
+                <span className="h-3.5 w-6 shrink-0 animate-pulse rounded-bar bg-text/5" />
+                <span className="aspect-video w-24 shrink-0 animate-pulse rounded-poster bg-text/5" />
+                <span className="flex min-w-0 grow flex-col gap-1">
+                  <span className="h-4 w-40 max-w-full animate-pulse rounded-bar bg-text/6" />
+                  <span className="h-3 w-24 animate-pulse rounded-bar bg-text/5" />
+                </span>
               </li>
             ))
           : episodes.map((episode) => {

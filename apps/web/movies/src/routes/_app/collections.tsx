@@ -6,7 +6,7 @@ import { preloadFirstPage, useAllPages } from "@lar-media/ui/lib/pages";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { CollectionCard } from "@/components/browse/collection-card";
-import { PosterGridSkeleton } from "@/components/browse/skeletons";
+import { Block, PosterGridSkeleton } from "@/components/browse/skeletons";
 import { GridHeader, GridPageSkeleton, PosterGrid } from "@/components/browse/title-grid-page";
 import { collectionsPage } from "@/lib/catalog";
 import { plural } from "@/lib/format";
@@ -15,7 +15,12 @@ export const Route = createFileRoute("/_app/collections")({
   head: () => ({ meta: [{ title: "Collections · Lar Movies" }] }),
   loader: ({ context: { platform } }) =>
     preloadFirstPage(platform.movies.collections.list, collectionsPage),
-  pendingComponent: () => <GridPageSkeleton heading="Collections" />,
+  pendingComponent: () => (
+    <GridPageSkeleton
+      heading="Collections"
+      controls={<Block tone="bar" className="h-10 w-35 rounded-control" />}
+    />
+  ),
   component: CollectionsPage,
 });
 

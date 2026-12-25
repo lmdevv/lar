@@ -59,7 +59,7 @@ export default function SignIn() {
 
   return (
     <Page
-      title="Welcome back"
+      title="Sign in"
       bottom="plain"
       onBack={() => router.push("/change-server")}
       trailing={

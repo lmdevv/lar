@@ -310,9 +310,6 @@ export function SubtitleSearchView({
             <span className="text-text-muted">No subtitles saved yet</span>
           )}
         </div>
-        {state.canEdit ? (
-          <span className="shrink-0 text-text-muted">Click any row to add</span>
-        ) : null}
       </div>
     </div>
   );

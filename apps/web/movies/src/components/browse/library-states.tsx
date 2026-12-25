@@ -7,7 +7,7 @@ import { FolderPlusIcon, PlusIcon } from "lucide-react";
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";
 import { formatCount } from "@/lib/format";
 
-import { HeroSkeleton, RowSkeleton } from "./skeletons";
+import { Block, HeroSkeleton, RowSkeleton } from "./skeletons";
 import { TitlePosterCard } from "./title-cards";
 
 const ARRIVING_SLOTS = 8;
@@ -82,11 +82,10 @@ export function ScanningLibrary({ arrived }: { readonly arrived: ReadonlyArray<T
             <TitlePosterCard key={title.id} title={title} />
           ))}
           {Array.from({ length: Math.max(0, ARRIVING_SLOTS - arrived.length) }, (_, index) => (
-            <span
-              key={index}
-              aria-hidden
-              className="aspect-2/3 w-42 shrink-0 rounded-poster bg-text/5"
-            />
+            <div key={index} aria-hidden className="flex w-42 shrink-0 flex-col gap-2">
+              <Block className="aspect-2/3 w-full rounded-poster" />
+              <Block tone="bar" className="h-4 w-3/4 rounded-bar" />
+            </div>
           ))}
         </div>
       </section>

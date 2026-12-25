@@ -91,7 +91,7 @@ export function DevicesScreen() {
 export function DevicesSkeleton() {
   return (
     <>
-      <PageHeader title="Devices" />
+      <PageHeader title="Shared devices" />
       <ListSkeleton label="Devices" />
     </>
   );
@@ -122,7 +122,7 @@ export function DevicesView({
 
   return (
     <>
-      <PageHeader title="Devices" />
+      <PageHeader title="Shared devices" />
       <PagedList
         label="Devices"
         list={devices}

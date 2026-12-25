@@ -387,8 +387,8 @@ function NothingPlaying({ drag }: { readonly drag: SharedValue<number> | null })
   const empty = (
     <EmptyState
       icon={Music}
-      title={"Something good\nis waiting."}
-      body={"Choose a song from your collection.\nYour listening session starts here."}
+      title="Nothing playing"
+      body="Choose a song from your library."
       primary={
         <Button
           label="Browse library"

@@ -37,16 +37,13 @@ const toChoice = (theme: string | undefined): ThemeChoice =>
 
 function PlaybackSettings() {
   const { theme, setTheme } = useTheme();
-  const { quality, setQuality, engine } = usePlayer();
+  const { quality, setQuality } = usePlayer();
 
   const shortcuts = shortcutSheet(useAppHotkeyList().map(({ appHotkey }) => appHotkey));
 
   return (
     <div className="flex max-w-180 flex-col gap-7">
-      <SettingsHeader
-        title="Playback"
-        lead="Applies to this browser. Each device remembers its own choice."
-      />
+      <SettingsHeader title="Playback" lead="Applies to this browser." />
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
         <div className="flex flex-col gap-0.5">
           <span className="font-sans text-base/sm font-semibold text-text">Appearance</span>
@@ -66,9 +63,6 @@ function PlaybackSettings() {
           <span className="font-sans text-base/sm font-semibold text-text">Streaming quality</span>
           <span className="font-sans text-sm/xs text-text-muted">
             {QUALITY_NOTES[quality]} Applies from the next song.
-          </span>
-          <span className="font-mono text-xs/xs tracking-mono text-text-muted uppercase">
-            {engine === "mse" ? "Gapless engine" : "Standard engine"}
           </span>
         </div>
         <Segmented

@@ -2,15 +2,15 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { PageHeader } from "@lar-media/ui/components/page-header";
 import { ProgressBar } from "@lar-media/ui/components/progress-bar";
-import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { usePages } from "@lar-media/ui/lib/pages";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { RotateCwIcon } from "lucide-react";
+import { ChevronRightIcon, RotateCwIcon } from "lucide-react";
 
 import { useNow } from "@lar-media/ui/lib/use-now";
+import { Block } from "@/components/browse/skeletons";
 import { useMe } from "@/session/session";
 
 import { useAction } from "./action";
@@ -33,12 +33,33 @@ export const accountLibraryHref = (library?: Library["libraryId"]): string =>
 const editable = (library: Library): boolean =>
   library.kind === "movies" && library.level !== "view";
 
+function LibrariesTableSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col">
+      <div className="flex h-9 items-center gap-3 border-b border-hairline px-3">
+        <Block tone="bar" className="h-3 w-12 rounded-bar" />
+        <Block tone="bar" className="ml-28 h-3 w-12 rounded-bar" />
+      </div>
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="flex h-11 items-center gap-3 px-3">
+          <Block tone="bar" className="h-4 w-40 rounded-bar" />
+          <Block tone="bar" className="h-3.5 min-w-50 flex-1 rounded-bar" />
+          <Block tone="bar" className="h-3.5 w-20 rounded-bar" />
+          <Block tone="bar" className="ml-17 h-3.5 w-24 rounded-bar" />
+          <Block tone="bar" className="ml-6 h-3.5 w-16 rounded-bar" />
+          <Block tone="bar" className="ml-9 h-4 w-16 rounded-bar" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The libraries screen while its first page of libraries loads. */
 export function LibrariesSkeleton() {
   return (
     <div aria-busy className="flex flex-col gap-6">
       <PageHeader title="Libraries" />
-      <Skeleton className="h-36 w-full rounded-control" />
+      <LibrariesTableSkeleton />
     </div>
   );
 }
@@ -98,7 +119,7 @@ export function LibrariesScreen() {
           </>
         }
       />
-      <PagedView list={libraries} loading={<Skeleton className="h-36 w-full rounded-control" />}>
+      <PagedView list={libraries} loading={<LibrariesTableSkeleton />}>
         {({ next }) => (
           <>
             {list.length === 0 && next.kind === "done" ? (
@@ -153,12 +174,7 @@ function ScanStatus({ scan }: { readonly scan: Scan | null }) {
     );
   }
 
-  return (
-    <>
-      <StatusDot tone="success" />
-      <span className="font-sans text-label/label text-text">Ready</span>
-    </>
-  );
+  return <span className="font-sans text-label/label text-text-muted">Ready</span>;
 }
 
 function LibraryRow({ library, now }: { readonly library: Library; readonly now: number }) {
@@ -180,13 +196,12 @@ function LibraryRow({ library, now }: { readonly library: Library; readonly now:
 
   return (
     <tbody className={cn("flex flex-col rounded-control", active && "bg-surface-raised/55")}>
-      <tr className="flex h-11 shrink-0 items-center gap-3 px-3">
-        <Cell className="flex w-40 items-center gap-2.5">
-          <span aria-hidden className="h-7 w-5 shrink-0 rounded-bar bg-text/10" />
+      <tr className="group relative flex h-11 shrink-0 items-center gap-3 rounded-control px-3 transition-colors hover:bg-surface-raised/60">
+        <Cell className="flex w-40 items-center">
           <Link
             to="/admin/libraries/$libraryId"
             params={{ libraryId: library.libraryId }}
-            className="truncate font-sans text-label/label font-semibold text-text hover:underline"
+            className="truncate font-sans text-label/label font-semibold text-text after:absolute after:inset-0"
           >
             {library.name}
           </Link>
@@ -205,14 +220,14 @@ function LibraryRow({ library, now }: { readonly library: Library; readonly now:
         <Cell className="flex w-25 items-center gap-1.5">
           {detail === null ? null : <ScanStatus scan={scan} />}
         </Cell>
-        <Cell className="flex w-22 justify-end">
+        <Cell className="flex w-22 items-center justify-end gap-2">
           {active && scan !== null && !scan.canceling ? (
             <button
               type="button"
               disabled={stopScan.pending}
               onClick={() => void stopScan.run(scan)}
               aria-label={`Cancel the scan of ${library.name}`}
-              className="cursor-pointer font-sans text-label/label font-semibold text-text-muted hover:text-text"
+              className="relative z-10 cursor-pointer font-sans text-label/label font-semibold text-text-muted hover:text-text"
             >
               Cancel
             </button>
@@ -222,16 +237,21 @@ function LibraryRow({ library, now }: { readonly library: Library; readonly now:
               disabled={startScan.pending}
               onClick={() => void startScan.run()}
               aria-label={`Scan ${library.name} now`}
-              className="cursor-pointer font-sans text-label/label font-semibold whitespace-nowrap text-text hover:text-accent"
+              className="relative z-10 cursor-pointer font-sans text-label/label font-semibold whitespace-nowrap text-text hover:text-accent"
             >
               Scan now
             </button>
           )}
+          <ChevronRightIcon
+            className="size-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-text"
+            strokeWidth={1.75}
+            aria-hidden
+          />
         </Cell>
       </tr>
       {running === null ? null : (
         <tr>
-          <td colSpan={6} className="flex flex-col gap-2 pr-3 pb-3.5 pl-10.5">
+          <td colSpan={6} className="flex flex-col gap-2 px-3 pb-3.5">
             <div className="flex items-center gap-3">
               <ProgressBar
                 tone="surface"

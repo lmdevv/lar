@@ -8,13 +8,24 @@ import {
 } from "@lar-media/sdk/react/video-playlist";
 import type { VideoPlaylist, VideoEntry } from "@lar-media/sdk/react/video-playlist";
 import { Button } from "@lar-media/ui/components/button";
+import { Switch } from "@lar-media/ui/components/switch";
 import { TextField, FieldError } from "@lar-media/ui/components/text-field";
 import { describeFailure } from "@lar-media/ui/lib/failure";
 import { preloadFirstPage, useAllPages, usePages } from "@lar-media/ui/lib/pages";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowDownIcon, ArrowUpIcon, PlayIcon, XIcon, ListVideoIcon } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ListVideoIcon,
+  PlayIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
+import { useId, useState } from "react";
 
+import { Block } from "@/components/browse/skeletons";
 import { GridHeader } from "@/components/browse/title-grid-page";
 import { useScopes } from "@/session/session";
 
@@ -22,8 +33,47 @@ export const Route = createFileRoute("/_app/playlists")({
   head: () => ({ meta: [{ title: "Playlists · Lar Movies" }] }),
   loader: ({ context: { platform } }) =>
     preloadFirstPage(platform.movies.playlists.list, (paginationOpts) => ({ paginationOpts })),
+  pendingComponent: PlaylistsSkeleton,
   component: Playlists,
 });
+
+function PlaylistNavSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-2">
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="flex items-center gap-3 rounded-control px-4 py-3">
+          <Block className="size-5 rounded-bar" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Block tone="bar" className="h-4 w-32 rounded-bar" />
+            <Block tone="bar" className="h-3 w-16 rounded-bar" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PlaylistsSkeleton() {
+  return (
+    <div aria-busy className="mx-auto max-w-content px-4 md:px-page-gutter">
+      <GridHeader title="Playlists" />
+      <div className="grid gap-8 md:grid-cols-[minmax(var(--spacing-56),1fr)_3fr]">
+        <PlaylistNavSkeleton />
+        <div aria-hidden className="flex flex-col gap-4">
+          <Block tone="bar" className="h-7 w-48 rounded-bar" />
+          <div className="flex flex-col divide-y divide-hairline">
+            {[0, 1, 2, 3].map((row) => (
+              <div key={row} className="flex items-center gap-3 py-3">
+                <Block tone="bar" className="h-4 w-6 rounded-bar" />
+                <Block tone="bar" className="h-4 w-56 max-w-full rounded-bar" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 type Select = (id: VideoPlaylist["playlistId"] | null) => void;
 
@@ -46,7 +96,7 @@ function Playlists() {
       <div className="grid gap-8 md:grid-cols-[minmax(var(--spacing-56),1fr)_3fr]">
         <nav aria-label="Video playlists" className="flex flex-col gap-2">
           {lists.status === "failed" ? <FieldError>{lists.message}</FieldError> : null}
-          {lists.status === "loading" ? "Loading…" : null}
+          {lists.status === "loading" ? <PlaylistNavSkeleton /> : null}
           {lists.status === "ready" &&
             lists.rows.map((row) => (
               <button
@@ -219,9 +269,21 @@ function Playlist({
       {edit && panel === "add" ? <Picker playlistId={playlistId} /> : null}
       {owner && panel === "share" ? <Sharing playlistId={playlistId} /> : null}
       {edits.failure === null ? null : <FieldError>{describeFailure(edits.failure)}</FieldError>}
-      {list.status === "failed" ? (
+      {list.status === "loading" ? (
+        <div
+          aria-hidden
+          className="flex flex-col divide-y divide-hairline border-t border-hairline"
+        >
+          {[0, 1, 2, 3].map((row) => (
+            <div key={row} className="flex items-center gap-3 py-4">
+              <Block tone="bar" className="h-4 w-4 rounded-bar" />
+              <Block tone="bar" className="h-4 w-56 max-w-full rounded-bar" />
+            </div>
+          ))}
+        </div>
+      ) : list.status === "failed" ? (
         <FieldError>{list.message}</FieldError>
-      ) : list.status === "ready" && rows.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p>No videos yet.</p>
       ) : null}
       <ol>
@@ -306,21 +368,42 @@ function Picker({ playlistId }: Target) {
             value={picker.search}
             onChange={(e) => picker.setSearch(e.target.value)}
           />
-          {picker.empty ? <p>No matches</p> : null}
-          {picker.results.map((row) => (
-            <Button
-              key={row.id}
-              variant="subtle"
-              disabled={picker.busy}
-              onClick={() =>
-                row.kind === "show" ? picker.choose(row.id) : picker.add({ titleId: row.id })
-              }
-            >
-              <span className="truncate">
-                {row.kind === "show" ? "Browse" : "Add"} {row.name} {row.year}
-              </span>
-            </Button>
-          ))}
+          {picker.empty ? <p className="text-label/label text-text-muted">No matches</p> : null}
+          {picker.results.length === 0 ? null : (
+            <div className="flex flex-col divide-y divide-hairline overflow-hidden rounded-control border border-hairline bg-surface">
+              {picker.results.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  disabled={picker.busy}
+                  onClick={() =>
+                    row.kind === "show" ? picker.choose(row.id) : picker.add({ titleId: row.id })
+                  }
+                  className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-label/label text-text transition-colors hover:bg-text/6 disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
+                >
+                  <span className="min-w-0 truncate">
+                    <span className="font-medium">{row.name}</span>
+                    {row.year === null ? null : (
+                      <span className="ml-2 text-text-muted">{row.year}</span>
+                    )}
+                  </span>
+                  {row.kind === "show" ? (
+                    <ChevronRightIcon
+                      className="size-4 shrink-0 text-text-muted"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                  ) : (
+                    <PlusIcon
+                      className="size-4 shrink-0 text-text-muted"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -377,26 +460,35 @@ function Episodes({
         Add season {seasonNumber}
       </Button>
       {list.status === "failed" ? <FieldError>{list.message}</FieldError> : null}
-      {list.status === "ready"
-        ? list.rows.map((row) => (
-            <Button
+      {list.status === "ready" && list.rows.length > 0 ? (
+        <div className="flex flex-col divide-y divide-hairline overflow-hidden rounded-control border border-hairline bg-surface">
+          {list.rows.map((row) => (
+            <button
               key={row.id}
+              type="button"
               disabled={picker.busy}
-              variant="subtle"
               onClick={() => picker.add({ titleId, episodeId: row.id })}
+              className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-label/label text-text transition-colors hover:bg-text/6 disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
             >
               <span className="truncate">
-                Add {row.episodeNumber}. {row.name}
+                {row.episodeNumber}. {row.name}
               </span>
-            </Button>
-          ))
-        : null}
+              <PlusIcon
+                className="size-4 shrink-0 text-text-muted"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+            </button>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 }
 
 function Sharing({ playlistId }: Target) {
   const { core } = usePlatform();
+  const householdId = useId();
 
   const people = useAllPages(core.accounts.directory.list, (paginationOpts) => ({
     paginationOpts,
@@ -405,45 +497,66 @@ function Sharing({ playlistId }: Target) {
   const share = useVideoSharing(playlistId);
 
   return (
-    <div className="flex flex-col gap-3 rounded-card bg-surface-raised p-4">
-      <p>
-        Viewers can play videos they have access to. Collaborators can also add, remove and reorder
-        entries. Select a role again to revoke it.
-      </p>
+    <div className="flex flex-col gap-3">
       {share.failure === null ? null : <FieldError>{describeFailure(share.failure)}</FieldError>}
-      <Button
-        disabled={share.busy || !share.ready}
-        variant="subtle"
-        aria-pressed={share.household}
-        onClick={share.toggle}
-      >
-        {share.household ? "Stop household sharing" : "Share with household"}
-      </Button>
-      {people.status === "failed" ? <FieldError>{people.message}</FieldError> : null}
-      {people.status === "ready"
-        ? people.rows.map((row) => {
-            const person = share.person(row.userId);
+      <div className="flex flex-col divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface-raised">
+        <div className="flex min-h-12 items-center justify-between gap-4 px-4 py-3">
+          <label htmlFor={householdId} className="text-label/label font-medium text-text">
+            Share with household
+          </label>
+          <Switch
+            id={householdId}
+            checked={share.household}
+            disabled={share.busy || !share.ready}
+            onCheckedChange={share.toggle}
+          />
+        </div>
+        {people.status === "failed" ? (
+          <div className="px-4 py-3">
+            <FieldError>{people.message}</FieldError>
+          </div>
+        ) : null}
+        {people.status === "ready"
+          ? people.rows.map((row) => {
+              const person = share.person(row.userId);
 
-            return (
-              <div key={row.userId} className="flex flex-wrap items-center gap-2">
-                <span className="mr-auto">{row.name}</span>
-                {(["viewer", "collaborator"] as const).map((role) => (
-                  <Button
-                    key={role}
-                    size="sm"
-                    disabled={share.busy || !share.ready}
-                    variant={person.role === role ? "primary" : "subtle"}
-                    aria-label={`${role} for ${row.name}`}
-                    aria-pressed={person.role === role}
-                    onClick={() => person.set(role)}
-                  >
-                    {role}
-                  </Button>
-                ))}
-              </div>
-            );
-          })
-        : null}
+              return (
+                <div
+                  key={row.userId}
+                  className="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5"
+                >
+                  <span className="min-w-0 truncate text-label/label text-text">{row.name}</span>
+                  <div className="relative flex shrink-0 items-center">
+                    <select
+                      aria-label={`Role for ${row.name}`}
+                      value={person.role ?? "none"}
+                      disabled={share.busy || !share.ready}
+                      onChange={(event) => {
+                        const value = event.target.value;
+
+                        if (value === "none") {
+                          if (person.role !== undefined) person.set(person.role);
+                        } else if (value === "viewer" || value === "collaborator") {
+                          if (person.role !== value) person.set(value);
+                        }
+                      }}
+                      className="h-8 cursor-pointer appearance-none rounded-control border border-hairline bg-surface pr-7 pl-2.5 font-sans text-label/label text-text disabled:cursor-not-allowed disabled:opacity-(--opacity-disabled)"
+                    >
+                      <option value="none">No access</option>
+                      <option value="viewer">Viewer</option>
+                      <option value="collaborator">Collaborator</option>
+                    </select>
+                    <ChevronDownIcon
+                      className="pointer-events-none absolute right-2 size-3.5 text-text-muted"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                  </div>
+                </div>
+              );
+            })
+          : null}
+      </div>
     </div>
   );
 }

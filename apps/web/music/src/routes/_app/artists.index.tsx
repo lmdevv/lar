@@ -1,8 +1,7 @@
-import { Skeleton } from "@/components/ui/skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { ArtistCircle, PageHeader } from "@/components/library/cards";
+import { ArtistCircle, ArtistCircleSkeleton, PageHeader } from "@/components/library/cards";
 import { Paged } from "@/components/library/paged";
 import { plural } from "@/lib/format";
 import { preloadFirstPage, usePages } from "@lar-media/ui/lib/pages";
@@ -25,10 +24,7 @@ export const Route = createFileRoute("/_app/artists/")({
 });
 
 const skeleton = Array.from({ length: 12 }, (_, index) => (
-  <div key={`skeleton-${index}`} className="flex flex-col items-center gap-2.5">
-    <Skeleton className="aspect-square w-full rounded-full" />
-    <Skeleton className="h-2.5 w-[60%]" />
-  </div>
+  <ArtistCircleSkeleton key={`skeleton-${index}`} />
 ));
 
 function ArtistsFrame({

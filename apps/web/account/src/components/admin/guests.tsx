@@ -103,10 +103,21 @@ export function GuestsSkeleton() {
 function GuestSettingsSkeleton() {
   return (
     <Section title="Guest links">
-      <Skeleton
+      <div
+        role="status"
         aria-label="Loading guest links"
-        className="h-32 w-full rounded-control md:max-w-120"
-      />
+        className="flex flex-col gap-4 md:max-w-120"
+      >
+        <div aria-hidden className="flex items-center justify-between gap-4">
+          <Skeleton className="h-4 w-32 rounded-bar" />
+          <Skeleton className="h-6 w-11 rounded-pill" />
+        </div>
+        <div aria-hidden className="flex flex-col gap-1.5">
+          <Skeleton className="h-4 w-24 rounded-bar" />
+          <Skeleton className="h-4 w-56 max-w-full rounded-bar" />
+        </div>
+        <Skeleton aria-hidden className="h-8 w-16 rounded-control" />
+      </div>
     </Section>
   );
 }
@@ -281,7 +292,14 @@ export function GuestSettingsView({
 function AgentSettingsSkeleton() {
   return (
     <Section title="Agents">
-      <Skeleton aria-label="Loading agents" className="h-20 w-full rounded-control md:max-w-120" />
+      <div role="status" aria-label="Loading agents" className="flex flex-col gap-4 md:max-w-120">
+        <div aria-hidden className="flex items-center justify-between gap-4">
+          <Skeleton className="h-4 w-48 rounded-bar" />
+          <Skeleton className="h-6 w-11 rounded-pill" />
+        </div>
+        <Skeleton aria-hidden className="h-4 w-64 max-w-full rounded-bar" />
+        <Skeleton aria-hidden className="h-8 w-16 rounded-control" />
+      </div>
     </Section>
   );
 }
@@ -403,7 +421,7 @@ function Activity({ linkId }: { readonly linkId: LinkId }) {
 /** Who opened a guest link, with the name they gave and when. */
 export function ActivityView({ visits }: { readonly visits: Paged<GuestVisit> }) {
   return (
-    <div className="rounded-card bg-surface-raised px-4 py-3">
+    <div className="rounded-card border border-hairline bg-surface-raised px-4 py-3">
       <PagedList
         label="Guests who opened it"
         list={visits}

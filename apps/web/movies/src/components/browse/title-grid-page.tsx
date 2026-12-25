@@ -337,10 +337,16 @@ export function TitleGridPage({
 }
 
 /** A poster grid page while its first page loads: its heading over blank posters. */
-export function GridPageSkeleton({ heading }: { readonly heading: string }) {
+export function GridPageSkeleton({
+  heading,
+  controls,
+}: {
+  readonly heading: string;
+  readonly controls?: ReactNode;
+}) {
   return (
     <div aria-busy className="mx-auto box-content max-w-content px-4 md:px-page-gutter">
-      <GridHeader title={heading} />
+      <GridHeader title={heading} controls={controls} />
       <PosterGridSkeleton />
     </div>
   );

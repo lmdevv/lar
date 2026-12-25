@@ -1,5 +1,6 @@
 import { Button } from "@lar-media/ui/components/button";
 import { Checkbox } from "@lar-media/ui/components/checkbox";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { Switch } from "@lar-media/ui/components/switch";
 import { useId, useState } from "react";
 
@@ -201,7 +202,19 @@ function LibraryChoices({
   readonly chosen: ReadonlyArray<LibraryId>;
   readonly onChange: (chosen: Array<LibraryId>) => void;
 }) {
-  if (libraries.status === "loading") return <Muted>Loading libraries…</Muted>;
+  if (libraries.status === "loading") {
+    return (
+      <div role="status" className="flex flex-col gap-1">
+        <span className="sr-only">Loading libraries…</span>
+        {[0, 1].map((row) => (
+          <div key={row} aria-hidden className="flex h-10 items-center gap-3">
+            <Skeleton className="size-4 rounded-bar" />
+            <Skeleton className="h-4 w-32 rounded-bar" />
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (libraries.status === "failed") return <Muted>{libraries.message}</Muted>;
 

@@ -570,9 +570,7 @@ export function QueuePanel() {
           </div>
         }
         empty={
-          <p className="px-2 py-1 font-sans text-sm/sm text-text-muted">
-            Nothing after this song. Use “Play next” or “Add to queue” on any song.
-          </p>
+          <p className="px-2 py-1 font-sans text-sm/sm text-text-muted">Nothing after this song.</p>
         }
       />
     </aside>

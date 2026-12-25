@@ -10,17 +10,23 @@ import {
   DialogFooter,
 } from "@lar-media/ui/components/dialog";
 import { PageHeader, crumbLinkClass } from "@lar-media/ui/components/page-header";
-import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
 import { preloadFirstPage, usePages } from "@lar-media/ui/lib/pages";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { CircleHelpIcon, RotateCwIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  CircleHelpIcon,
+  RotateCwIcon,
+  SearchIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { artworkUrl } from "@/lib/artwork";
+import { Block } from "@/components/browse/skeletons";
 import { useNow } from "@lar-media/ui/lib/use-now";
 import { useMe } from "@/session/session";
 
@@ -41,7 +47,7 @@ import { Poster } from "./poster";
 import type { LibraryId } from "./route-params";
 import { isActive, isUnreachable } from "./scan";
 import { allows } from "./scope-gate";
-import { Cell, Column, StatusDot, Table, TableBody, TableHead, TableRow } from "./table";
+import { Cell, Column, Table, TableBody, TableHead, TableRow } from "./table";
 import type {
   LibraryDetail,
   LibraryFile,
@@ -78,16 +84,48 @@ export const preloadLibraryDetail = async (
   ]);
 };
 
+function FileTableSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col">
+      <div className="flex h-9 items-center gap-3 border-b border-hairline px-3">
+        <Block tone="bar" className="h-3 w-12 rounded-bar" />
+      </div>
+      {[0, 1, 2, 3, 4].map((row) => (
+        <div key={row} className="flex h-13 items-center gap-3 px-3">
+          <div className="flex min-w-80 flex-1 items-center gap-3">
+            <Block className="h-9 w-6 rounded-bar" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <Block tone="bar" className="h-3.5 w-44 max-w-full rounded-bar" />
+              <Block tone="bar" className="h-3 w-56 max-w-full rounded-bar" />
+            </div>
+          </div>
+          <Block tone="bar" className="h-3 w-24 rounded-bar" />
+          <Block tone="bar" className="h-3 w-14 rounded-bar" />
+          <Block tone="bar" className="h-3.5 w-20 rounded-bar" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A library's page while it loads: the breadcrumb, name, and facts, then its files. */
 export function LibraryDetailSkeleton() {
   return (
     <div aria-busy className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <Skeleton className="h-4.5 w-16 rounded-control" />
-        <Skeleton className="h-9 w-56 rounded-control" />
-        <Skeleton className="h-4.5 w-72 max-w-full rounded-control" />
+        <Block tone="bar" className="h-4.5 w-16 rounded-bar" />
+        <Block tone="bar" className="h-9 w-56 rounded-control" />
+        <Block tone="bar" className="h-4.5 w-72 max-w-full rounded-bar" />
       </div>
-      <Skeleton className="h-60 w-full rounded-control" />
+      <div aria-hidden className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-2">
+          <Block tone="bar" className="h-8 w-16 rounded-pill" />
+          <Block tone="bar" className="h-8 w-20 rounded-pill" />
+          <Block tone="bar" className="h-8 w-24 rounded-pill" />
+        </div>
+        <Block tone="bar" className="h-8 w-65 rounded-control" />
+      </div>
+      <FileTableSkeleton />
     </div>
   );
 }
@@ -417,7 +455,7 @@ function FileList({
           />
         </label>
       </div>
-      <PagedView list={files} loading={<Skeleton className="h-13 w-full rounded-control" />}>
+      <PagedView list={files} loading={<FileTableSkeleton />}>
         {({ rows, next }) => (
           <div className="flex flex-col gap-1">
             <Table label="Files">
@@ -493,8 +531,7 @@ function FileStatus({ file, now }: { readonly file: LibraryFile; readonly now: n
   }
 
   return (
-    <span className="flex items-center gap-1.5 font-sans text-label/label text-text">
-      <StatusDot tone="success" />
+    <span className="font-sans text-label/label text-text-muted">
       {file.title.matchStatus === "manual" ? "Matched by hand" : "Matched"}
     </span>
   );
@@ -510,6 +547,7 @@ function FileRow({
   readonly now: number;
 }) {
   const unmatched = file.title.matchStatus === "unmatched";
+  const clickable = !unmatched || !file.missing;
 
   const match = {
     to: "/admin/libraries/$libraryId/match/$titleId",
@@ -517,7 +555,12 @@ function FileRow({
   } as const;
 
   return (
-    <TableRow className="h-13">
+    <TableRow
+      className={cn(
+        "group relative h-13 rounded-control transition-colors",
+        clickable && "hover:bg-surface-raised/60",
+      )}
+    >
       <Cell className="flex min-w-80 flex-1 items-center gap-3">
         {unmatched ? (
           <span
@@ -542,7 +585,7 @@ function FileRow({
           ) : (
             <Link
               {...match}
-              className="truncate font-sans text-label/label font-semibold text-text hover:underline"
+              className="truncate font-sans text-label/label font-semibold text-text after:absolute after:inset-0"
             >
               {fileLabel(file)}
             </Link>
@@ -564,12 +607,26 @@ function FileRow({
       <Cell className="w-50">
         <FileStatus file={file} now={now} />
       </Cell>
-      <Cell className="flex w-24 justify-end">
-        {file.missing || !unmatched ? null : (
-          <Link {...match} className={buttonVariants({ variant: "raised", size: "row" })}>
+      <Cell className="flex w-24 items-center justify-end">
+        {!file.missing && unmatched ? (
+          <Link
+            {...match}
+            className="inline-flex items-center gap-1 font-sans text-label/label font-semibold text-text-muted transition-colors after:absolute after:inset-0 group-hover:text-text"
+          >
             Fix match
+            <ChevronRightIcon
+              className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+              strokeWidth={1.75}
+              aria-hidden
+            />
           </Link>
-        )}
+        ) : clickable ? (
+          <ChevronRightIcon
+            className="size-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-text"
+            strokeWidth={1.75}
+            aria-hidden
+          />
+        ) : null}
       </Cell>
     </TableRow>
   );

@@ -1,12 +1,9 @@
 import type { StreamQuality } from "@lar-media/player/stream-quality";
-import { router } from "expo-router";
-import { Check, Info, Music } from "lucide-react-native";
+import { Music } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { ChipGroup } from "@/components/ui/chip";
-import { IconButton } from "@/components/ui/icon-button";
-import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowCheck } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -39,18 +36,14 @@ const QUALITIES = [
   readonly detail: string;
 }>;
 
-/** Theme, quality, and autoplay. Each choice applies as it is made; the check just goes back. */
+/** Theme, quality, and autoplay. Each choice applies as it is made. */
 export function PlaybackSettings() {
   const { quality, autoplay } = usePlayer();
   const { setQuality, setAutoplay } = usePlayerActions();
   const [appearance, setAppearance] = useState<Appearance>(loadAppearance);
 
   return (
-    <Page
-      title="Playback"
-      bottom="plain"
-      trailing={<IconButton icon={Check} label="Done" onPress={() => router.back()} />}
-    >
+    <Page title="Playback" bottom="plain">
       <SectionHeader title="Appearance" />
       <ChipGroup
         label="Appearance"
@@ -80,11 +73,6 @@ export function PlaybackSettings() {
           />
         ))}
       </View>
-      <Notice
-        icon={Info}
-        title="Applies from the next song"
-        body="Quality is remembered per device. Gapless is used when the playback engine supports it."
-      />
       <View className="min-h-ios-72 flex-row items-center gap-4 border-b border-border py-3">
         <View className="flex-1 gap-1">
           <Text variant="bodyMedium">Autoplay</Text>

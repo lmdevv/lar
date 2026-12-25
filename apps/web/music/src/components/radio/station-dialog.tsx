@@ -243,36 +243,36 @@ export function StationDialog({
       );
 
     return (
-      <DialogContent
-        title={"Share " + station.name}
-        description="Choose what other members of your household can do."
-      >
-        <div className="flex flex-col items-start gap-2">
-          <Button
-            variant="secondary"
+      <DialogContent title={"Share " + station.name}>
+        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-surface/50">
+          <button
+            type="button"
             disabled={library.busy}
             onClick={() => void run(library.share(station, "view"))}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
           >
-            <UsersIcon />
+            <UsersIcon className="size-4 shrink-0 text-text-muted" aria-hidden />
             Household can listen
-          </Button>
-          <Button
-            variant="secondary"
+          </button>
+          <button
+            type="button"
             disabled={library.busy}
             onClick={() => void run(library.share(station, "edit"))}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
           >
-            <PencilIcon />
+            <PencilIcon className="size-4 shrink-0 text-text-muted" aria-hidden />
             Household can edit and remove
-          </Button>
+          </button>
           {station.shared ? (
-            <Button
-              variant="secondary"
+            <button
+              type="button"
               disabled={library.busy}
               onClick={() => void run(library.share(station, "private"))}
+              className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left font-sans text-base/sm font-medium text-text transition-colors hover:bg-surface disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
             >
-              <LockIcon />
+              <LockIcon className="size-4 shrink-0 text-text-muted" aria-hidden />
               Make private
-            </Button>
+            </button>
           ) : null}
         </div>
         {error}

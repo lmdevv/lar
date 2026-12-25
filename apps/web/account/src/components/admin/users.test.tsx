@@ -79,12 +79,24 @@ describe("PeopleView", () => {
   });
 
   it("lists everyone with their role, marks you, and offers Manage to all but guests", () => {
-    const text = people(loaded([ada, kid, guest]));
+    const view = (
+      <PeopleView
+        users={loaded([ada, kid, guest])}
+        selfId={ada.userId}
+        open={null}
+        onToggle={noop}
+        renderPanel={(user) => <p>{`panel of ${user.username}`}</p>}
+      />
+    );
+
+    const text = textOf(view);
+    const html = renderToStaticMarkup(view);
 
     expect(text).toContain("ada (you) Owner");
-    expect(text).toContain("sam Member Manage");
+    expect(text).toContain("sam Member");
     expect(text).toContain("Visitor Guest");
-    expect(text).not.toContain("Visitor Guest Manage");
+    expect(html).toContain('aria-label="Manage sam"');
+    expect(html).not.toContain('aria-label="Manage Visitor"');
   });
 
   it("shows Load more while pages remain, and the open person's panel", () => {

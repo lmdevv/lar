@@ -90,67 +90,74 @@ function Draft({
                 onChange={(event) => draft.setSearch(event.target.value)}
               />
               {draft.noMatches ? <p className="text-text-muted">No other titles found</p> : null}
-              {draft.choices.map((title) => (
-                <Button
-                  key={title.id}
-                  variant="subtle"
-                  size="sm"
-                  className="justify-start"
-                  onClick={() => draft.add(title)}
-                >
-                  <span className="truncate">
-                    Add {title.name} · {title.year ?? title.kind}
-                  </span>
-                </Button>
-              ))}
+              {draft.choices.length === 0 ? null : (
+                <div className="flex flex-col divide-y divide-hairline overflow-hidden rounded-control border border-hairline bg-surface-raised">
+                  {draft.choices.map((title) => (
+                    <button
+                      key={title.id}
+                      type="button"
+                      onClick={() => draft.add(title)}
+                      className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-label/label text-text transition-colors hover:bg-text/6"
+                    >
+                      <span className="truncate">
+                        Add {title.name} · {title.year ?? title.kind}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <ol className="flex flex-col gap-2">
-              {draft.titles.map((title, index) => (
-                <li key={title.id} className="flex items-center gap-1">
-                  <span className="min-w-0 flex-1 truncate">
-                    {index + 1}. {title.name}
-                  </span>
-                  {title.artwork.poster !== null || title.artwork.backdrop !== null ? (
+            {draft.titles.length === 0 ? null : (
+              <ol className="flex flex-col divide-y divide-hairline overflow-hidden rounded-control border border-hairline">
+                {draft.titles.map((title, index) => (
+                  <li key={title.id} className="flex items-center gap-1 px-3 py-1.5">
+                    <span className="min-w-0 flex-1 truncate">
+                      {index + 1}. {title.name}
+                    </span>
+                    {title.artwork.poster !== null || title.artwork.backdrop !== null ? (
+                      <Button
+                        size="sm"
+                        variant={draft.artwork === title.id ? "primary" : "ghost"}
+                        aria-label={`Use artwork from ${title.name}`}
+                        aria-pressed={draft.artwork === title.id}
+                        title="Use as collection artwork"
+                        onClick={() =>
+                          draft.setArtwork(draft.artwork === title.id ? null : title.id)
+                        }
+                      >
+                        <ImageIcon />
+                      </Button>
+                    ) : null}
                     <Button
                       size="sm"
-                      variant={draft.artwork === title.id ? "primary" : "ghost"}
-                      aria-label={`Use artwork from ${title.name}`}
-                      aria-pressed={draft.artwork === title.id}
-                      title="Use as collection artwork"
-                      onClick={() => draft.setArtwork(draft.artwork === title.id ? null : title.id)}
+                      variant="ghost"
+                      aria-label={`Move ${title.name} up`}
+                      disabled={index === 0}
+                      onClick={() => draft.move(index, -1)}
                     >
-                      <ImageIcon />
+                      <ArrowUpIcon />
                     </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Move ${title.name} up`}
-                    disabled={index === 0}
-                    onClick={() => draft.move(index, -1)}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Move ${title.name} down`}
-                    disabled={index === draft.titles.length - 1}
-                    onClick={() => draft.move(index, 1)}
-                  >
-                    <ArrowDownIcon />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Remove ${title.name}`}
-                    onClick={() => draft.remove(title)}
-                  >
-                    <XIcon />
-                  </Button>
-                </li>
-              ))}
-            </ol>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Move ${title.name} down`}
+                      disabled={index === draft.titles.length - 1}
+                      onClick={() => draft.move(index, 1)}
+                    >
+                      <ArrowDownIcon />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Remove ${title.name}`}
+                      onClick={() => draft.remove(title)}
+                    >
+                      <XIcon />
+                    </Button>
+                  </li>
+                ))}
+              </ol>
+            )}
           </>
         )}
         {draft.failure === null ? null : <FieldError>{describeFailure(draft.failure)}</FieldError>}

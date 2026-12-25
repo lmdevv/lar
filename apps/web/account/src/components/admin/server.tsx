@@ -2,7 +2,6 @@ import { TranscodeLabels } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { describeFailure } from "@lar-media/ui/lib/failure";
-import { cn } from "@lar-media/ui/lib/utils";
 import { Match } from "effect";
 import { CircleCheck, CirclePause, CircleX } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -118,6 +117,7 @@ export function ServerSkeleton({ mediaUrl }: { readonly mediaUrl: string }) {
     <>
       <ServerHeader mediaUrl={mediaUrl} health="checking" />
       <ReportsSkeleton />
+      <ServerAddress url={mediaUrl} />
     </>
   );
 }
@@ -144,10 +144,23 @@ function ServerHeader({
 /** The reports while they load: hardware transcoding, then the six settings rows. */
 function ReportsSkeleton() {
   return (
-    <>
-      <Skeleton aria-label="Loading" className="h-10 w-64 rounded-control" />
-      <Skeleton className="h-66 w-full rounded-control" />
-    </>
+    <div role="status" aria-label="Loading" className="flex flex-col gap-6">
+      <div aria-hidden className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-5 w-40 rounded-bar" />
+          <Skeleton className="h-4 w-20 rounded-bar" />
+        </div>
+        <Skeleton className="h-3.5 w-56 max-w-full rounded-bar" />
+      </div>
+      <div aria-hidden className="flex flex-col divide-y divide-hairline">
+        {[0, 1, 2, 3, 4, 5].map((row) => (
+          <div key={row} className="flex h-11 items-center justify-between gap-6">
+            <Skeleton className="h-4 w-28 rounded-bar" />
+            <Skeleton className="h-3.5 w-40 max-w-full rounded-bar" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -274,7 +287,7 @@ function Reports({
         </div>
         {status === null ? null : <Transcoder transcoding={status.transcoding} now={now} />}
       </div>
-      <dl className="flex flex-col">
+      <dl className="flex flex-col divide-y divide-hairline">
         <Setting label="Playing now">{live === null ? "—" : String(live.activeStreams)}</Setting>
         <Setting label="Streams stopping">
           {live === null ? "—" : String(live.runsAwaitingExit)}
@@ -363,21 +376,19 @@ function Count({
 /** Detected when ffmpeg opened a GPU, not detected when none, unknown while nothing reports. */
 function HardwareBadge({ transcoding }: { readonly transcoding: Transcoding | null }) {
   const detected = transcoding?.devices.some((device) => device.opened) === true;
-  const unknown = transcoding === null;
+
+  if (transcoding === null) {
+    return (
+      <span className="flex h-5 items-center gap-1.25 rounded-pill bg-danger/14 px-1.75 font-sans text-caption/caption font-semibold text-danger">
+        <span aria-hidden className="size-1.25 rounded-pill bg-current" />
+        Unknown
+      </span>
+    );
+  }
 
   return (
-    <span
-      className={cn(
-        "flex h-5 items-center gap-1.25 rounded-pill px-1.75 font-sans text-caption/caption font-semibold",
-        detected
-          ? "bg-success/14 text-success"
-          : unknown
-            ? "bg-danger/14 text-danger"
-            : "bg-text/10 text-text-muted",
-      )}
-    >
-      <span aria-hidden className="size-1.25 rounded-pill bg-current" />
-      {detected ? "Detected" : unknown ? "Unknown" : "Not detected"}
+    <span className="font-sans text-label/label text-text-muted">
+      {detected ? "Detected" : "Not detected"}
     </span>
   );
 }

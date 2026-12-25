@@ -3,7 +3,6 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { FieldError } from "@lar-media/ui/components/text-field";
-import { cn } from "@lar-media/ui/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { PageHeader } from "@/components/page-header";
@@ -45,32 +44,101 @@ const preloadRestrictions = async (platform: PlatformSdk): Promise<void> => {
   }
 };
 
-/** Each section's title and the height of the form under it, top to bottom. */
-const SECTIONS = [
-  { title: "Name", form: "h-29.5" },
-  { title: "Username", form: "h-29.5" },
-  { title: "Password", form: "h-58.5" },
-  { title: "Unlock code", form: "h-38" },
-  { title: "Shared devices", form: "h-17.5" },
-] as const;
+function FieldSkeleton() {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Skeleton className="h-4 w-24 rounded-bar" />
+      <Skeleton className="h-11 w-full rounded-control" />
+    </div>
+  );
+}
 
 /** The settings page while its settings load: each section's title over its form's place. */
 function SettingsSkeleton() {
   return (
     <>
       <PageHeader title="Settings" />
-      {SECTIONS.map(({ title, form }) => (
-        <Section key={title} title={title}>
-          <Skeleton className={cn("w-full max-w-120 rounded-control", form)} />
-        </Section>
-      ))}
+      <Section title="Name">
+        <div aria-hidden className="flex max-w-120 flex-col gap-4">
+          <FieldSkeleton />
+          <Skeleton className="h-9 w-16 rounded-control" />
+        </div>
+      </Section>
+      <Section title="Username">
+        <div aria-hidden className="flex max-w-120 flex-col gap-4">
+          <FieldSkeleton />
+          <Skeleton className="h-9 w-16 rounded-control" />
+        </div>
+      </Section>
+      <Section title="Password">
+        <div aria-hidden className="flex max-w-120 flex-col gap-4">
+          <FieldSkeleton />
+          <FieldSkeleton />
+          <Skeleton className="h-4 w-56 max-w-full rounded-bar" />
+          <Skeleton className="h-9 w-36 rounded-control" />
+        </div>
+      </Section>
+      <Section title="Unlock code">
+        <div aria-hidden className="flex max-w-120 flex-col gap-4">
+          <Skeleton className="h-4 w-72 max-w-full rounded-bar" />
+          <FieldSkeleton />
+          <div className="flex gap-2">
+            <Skeleton className="h-9 w-24 rounded-control" />
+            <Skeleton className="h-9 w-20 rounded-control" />
+          </div>
+        </div>
+      </Section>
+      <Section title="Shared devices">
+        <div aria-hidden className="flex max-w-120 flex-col gap-4">
+          <Skeleton className="h-4 w-64 max-w-full rounded-bar" />
+          <div className="flex gap-2">
+            <Skeleton className="h-9 w-24 rounded-control" />
+            <Skeleton className="h-9 w-28 rounded-control" />
+          </div>
+        </div>
+      </Section>
       <PlaybackSkeleton />
     </>
   );
 }
 
 function PlaybackSkeleton() {
-  return <Skeleton className="h-64 w-full max-w-180 rounded-control" />;
+  return (
+    <Section title="Playback">
+      <div aria-hidden className="flex max-w-180 flex-col gap-6">
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-5 w-24 rounded-bar" />
+          <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+            {[0, 1, 2, 3, 4, 5].map((item) => (
+              <div key={item} className="flex flex-col gap-1.5">
+                <Skeleton className="h-4 w-24 rounded-bar" />
+                <Skeleton className="h-9 w-full rounded-control" />
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-col divide-y divide-hairline">
+            {[0, 1, 2].map((item) => (
+              <div key={item} className="flex min-h-11 items-center justify-between gap-4">
+                <Skeleton className="h-4 w-32 rounded-bar" />
+                <Skeleton className="h-6 w-11 rounded-pill" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-5 w-48 rounded-bar" />
+          <div className="flex flex-col divide-y divide-hairline">
+            {[0, 1, 2].map((item) => (
+              <div key={item} className="flex min-h-11 items-center justify-between gap-4">
+                <Skeleton className="h-4 w-36 rounded-bar" />
+                <Skeleton className="h-6 w-11 rounded-pill" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
 }
 
 function SettingsPage() {

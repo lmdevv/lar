@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { FieldHint } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { LinkIcon, PlusIcon } from "lucide-react";
 
 import { useAction } from "@/lib/action";
@@ -19,11 +19,6 @@ import { useAllRows } from "@/lib/pages";
 import { useRead } from "@/lib/platform";
 import type { Me } from "@/lib/platform";
 import { useCopyLink } from "@/lib/use-copy-link";
-
-const VISIBILITY_HINTS: Readonly<Record<PlaylistVisibility, string>> = {
-  private: "Only you and the people below can open it.",
-  shared: "Anyone signed in to this server who has the link can view and play it.",
-};
 
 const ROLE_LABELS: Readonly<Record<PlaylistRole, string>> = {
   viewer: "Can view",
@@ -111,12 +106,15 @@ function ShareForm({
           }
           className="w-fit"
         />
-        <FieldHint>{VISIBILITY_HINTS[visibility]}</FieldHint>
       </div>
       <div className="flex flex-col gap-2">
         <span className="font-sans text-sm/xs font-medium text-text">People</span>
         {sharing === undefined ? (
-          <Skeleton className="h-12 w-full rounded-md" />
+          <div aria-hidden className="flex min-h-11 items-center gap-3 py-1.5">
+            <SkeletonLine className="grow font-sans text-base/sm" bar="h-3 w-32" />
+            <Skeleton className="h-7 w-18 rounded-full" />
+            <Skeleton className="h-7 w-18 rounded-full" />
+          </div>
         ) : (
           <ul aria-label="People it is shared with" className="flex flex-col">
             {sharing.people.length === 0 ? (

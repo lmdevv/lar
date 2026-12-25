@@ -1,7 +1,9 @@
 import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { TextField } from "@lar-media/ui/components/text-field";
 import { Link } from "@tanstack/react-router";
+import { ChevronRightIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -84,7 +86,7 @@ export function LibrariesScreen() {
         <Link
           to="/admin/libraries/$libraryId"
           params={{ libraryId: library.libraryId }}
-          className="hover:underline"
+          className="after:absolute after:inset-0"
         >
           {library.name}
         </Link>
@@ -99,6 +101,21 @@ export function LibrariesSkeleton() {
     <>
       <PageHeader title="Libraries" />
       <ListSkeleton label="Libraries" />
+      <Section title="Add a library">
+        <div aria-hidden className="flex flex-col gap-4 md:max-w-120">
+          {[0, 1].map((field) => (
+            <div key={field} className="flex flex-col gap-1.5">
+              <Skeleton className="h-4 w-16 rounded-bar" />
+              <Skeleton className="h-11 w-full rounded-control" />
+            </div>
+          ))}
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-4 w-32 rounded-bar" />
+            <Skeleton className="h-21 w-full rounded-control" />
+          </div>
+          <Skeleton className="h-8 w-28 rounded-control" />
+        </div>
+      </Section>
     </>
   );
 }
@@ -135,10 +152,19 @@ export function LibrariesView({
         rowKey={(library) => library.libraryId}
       >
         {(library) => (
-          <ItemRow
-            title={renderNameLink(library)}
-            facts={`${KIND_LABELS[library.kind]} · ${LEVEL_LABELS[library.level]}`}
-          />
+          <div className="group relative -mx-2 rounded-control px-2 transition-colors hover:bg-text/5">
+            <ItemRow
+              title={renderNameLink(library)}
+              facts={`${KIND_LABELS[library.kind]} · ${LEVEL_LABELS[library.level]}`}
+              actions={
+                <ChevronRightIcon
+                  className="size-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-text"
+                  strokeWidth={1.75}
+                  aria-hidden
+                />
+              }
+            />
+          </div>
         )}
       </PagedList>
       <Section title="Add a library">

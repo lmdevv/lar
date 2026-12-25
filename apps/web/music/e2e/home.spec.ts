@@ -298,12 +298,7 @@ const homeOf = async (
 
   await signIn(page, person);
   await page.goto("/music/");
-  await expect(
-    page.getByRole("heading", {
-      level: 1,
-      name: new RegExp(person.username, "u"),
-    }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
 
   return { page, close: () => context.close() };
 };
@@ -654,9 +649,7 @@ test("Home opens with the shelves its own answer gives when the personal shelves
   await signIn(page, ana);
   await page.goto("/music/");
 
-  await expect(
-    page.getByRole("heading", { level: 1, name: new RegExp(ana.username, "u") }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   await expect.poll(() => shelvesOf(page)).toEqual(["Recently added"]);
   // Back in rotation shows the albums played last as the quick tiles.
   await expect(

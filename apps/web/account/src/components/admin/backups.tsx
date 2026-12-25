@@ -119,7 +119,7 @@ export function BackupsSkeleton() {
     <>
       <PageHeader title="Backups" actions={<Skeleton className="h-8 w-30 rounded-control" />} />
       <Schedule />
-      <Section title="Backups">
+      <Section title="Saved backups">
         <ListSkeleton label="Backups" />
       </Section>
     </>
@@ -179,7 +179,7 @@ export function BackupsView({
         }
       />
       <Schedule />
-      <Section title="Backups">
+      <Section title="Saved backups">
         {oldest === undefined || backups.status !== "ready" ? null : (
           <Muted>{`${backups.rows.length} kept · oldest ${DATES.format(oldest.takenAt)}`}</Muted>
         )}

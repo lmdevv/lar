@@ -1,7 +1,7 @@
 import type { AlbumId, ArtistId } from "@/lib/models";
 import type { AlbumCard as Album, ArtistCard as Artist } from "@/lib/models";
 import { useLatestPlayer } from "@lar-media/player/react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
@@ -232,6 +232,41 @@ export function QuickTile({
   );
 }
 
+const CARD_TITLE_WIDTHS = [
+  "w-[70%]",
+  "w-[60%]",
+  "w-[75%]",
+  "w-[55%]",
+  "w-[65%]",
+  "w-[70%]",
+] as const;
+
+/** One loading album card matching {@link AlbumCard}'s exact text-line heights. */
+export function AlbumCardSkeleton({ index = 0 }: { readonly index?: number }) {
+  return (
+    <div aria-hidden className="flex flex-col gap-2.5">
+      <Skeleton className="aspect-square w-full rounded-md" />
+      <div className="flex flex-col gap-0.5">
+        <SkeletonLine
+          className="font-sans text-base/sm"
+          bar={cn("h-2.5", CARD_TITLE_WIDTHS[index % CARD_TITLE_WIDTHS.length])}
+        />
+        <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-[45%]" />
+      </div>
+    </div>
+  );
+}
+
+/** One loading artist circle matching {@link ArtistCircle}'s exact text-line height. */
+export function ArtistCircleSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col items-center gap-2.5">
+      <Skeleton className="aspect-square w-full rounded-full" />
+      <SkeletonLine className="font-sans text-base/sm" bar="h-2.5 w-20" />
+    </div>
+  );
+}
+
 /** Six skeleton album cards for a loading grid row. */
 export function AlbumRowSkeleton({
   count = 6,
@@ -240,18 +275,12 @@ export function AlbumRowSkeleton({
   readonly count?: number;
   readonly title?: boolean;
 }) {
-  const widths = ["70%", "60%", "75%", "55%", "65%", "70%"];
-
   return (
-    <div className="flex flex-col gap-4">
-      {title ? <Skeleton className="h-3.5 w-45 rounded-xs" /> : null}
+    <div aria-hidden className="flex flex-col gap-4">
+      {title ? <SkeletonLine className="font-sans text-lg/lg" bar="h-3.5 w-45" /> : null}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-5 xl:grid-cols-6">
         {Array.from({ length: count }, (_, index) => (
-          <div key={index} className="flex flex-col gap-2.5">
-            <Skeleton className="aspect-square w-full rounded-md" />
-            <Skeleton className="h-2.5" style={{ width: widths[index % widths.length] }} />
-            <Skeleton className="h-2.5 w-[45%]" />
-          </div>
+          <AlbumCardSkeleton key={index} index={index} />
         ))}
       </div>
     </div>

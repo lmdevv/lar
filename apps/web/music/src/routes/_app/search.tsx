@@ -169,11 +169,7 @@ function SearchPage() {
       </div>
       {radio ? (
         <StationSearch query={stationQuery} genre={genre} choose={choose} />
-      ) : q.trim().length === 0 ? (
-        <p className="max-w-dialog pt-row font-sans text-md/md text-text-muted">
-          Search your songs, albums, and artists. Press / anywhere to come back here.
-        </p>
-      ) : results === null ? (
+      ) : q.trim().length === 0 ? null : results === null ? (
         <p className="font-sans text-md/md text-text-muted">Searching…</p>
       ) : total === 0 && !updating ? (
         <NoResults query={forQuery} onClear={() => setQuery("")} />

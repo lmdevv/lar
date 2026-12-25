@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { Plus, Users } from "lucide-react-native";
 
 import { IconButton } from "@/components/ui/icon-button";
-import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -66,11 +65,6 @@ export function PeopleList({ me }: { readonly me: Me }) {
           />
         ))
       )}
-      <Notice
-        icon={Users}
-        title="Everyone gets their own space"
-        body="Playlists, likes, history, and devices are personal."
-      />
     </Page>
   );
 }

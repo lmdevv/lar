@@ -3,7 +3,6 @@ import { Key, Lock, Share } from "lucide-react-native";
 import { View } from "react-native";
 
 import { copyText, shareLink } from "@/components/settings/clipboard";
-import { Headline } from "@/components/settings/headline";
 import { ValueField } from "@/components/settings/value-field";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -63,7 +62,6 @@ interface ResetLinkBodyProps {
 function ResetLinkBody({ link, name, left, copied, onCopied }: ResetLinkBodyProps) {
   return (
     <>
-      <Headline top="loose">A way back in.</Headline>
       <View className="pt-6">
         <ScanCode value={link} label={`QR code for ${name}’s reset link`} />
       </View>

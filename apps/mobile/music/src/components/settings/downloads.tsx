@@ -1,9 +1,8 @@
 import { router } from "expo-router";
-import { Check, Info, Music, Trash2 } from "lucide-react-native";
+import { Info, Music, Trash2 } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/ui/icon";
-import { IconButton } from "@/components/ui/icon-button";
 import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowCheck } from "@/components/ui/row";
@@ -31,11 +30,7 @@ export function DownloadSettings() {
   const empty = downloads === 0 && usage.tracks === 0;
 
   return (
-    <Page
-      title="Downloads"
-      bottom="plain"
-      trailing={<IconButton icon={Check} label="Done" onPress={() => router.back()} />}
-    >
+    <Page title="Downloads" bottom="plain">
       <View className="min-h-ios-72 flex-row items-center gap-4 border-b border-border py-3">
         <View className="flex-1 gap-1">
           <Text variant="bodyMedium">Wi-Fi only</Text>
