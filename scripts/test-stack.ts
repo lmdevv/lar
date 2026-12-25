@@ -3,33 +3,7 @@ import { existsSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VALUE_FLAGS = new Set([
-  "-c",
-  "--config",
-  "-d",
-  "--dir",
-  "-p",
-  "--project",
-  "-r",
-  "--reporter",
-  "-t",
-  "--testNamePattern",
-  "--bail",
-  "--environment",
-  "--exclude",
-  "--hookTimeout",
-  "--maxWorkers",
-  "--minWorkers",
-  "--mode",
-  "--outputFile",
-  "--pool",
-  "--retry",
-  "--root",
-  "--sequence",
-  "--shard",
-  "--teardownTimeout",
-  "--testTimeout",
-]);
+import { parseCLI } from "vitest/node";
 
 /** Options controlling how `buildVitestArgs` resolves caller-supplied paths. */
 export interface BuildVitestArgsOptions {
@@ -42,6 +16,8 @@ export interface BuildVitestArgsOptions {
   /** Checks whether a resolved path exists on disk. */
   readonly exists?: (path: string) => boolean;
 }
+
+const POSITIONAL_PROBE = "__lar_test_stack_positional_probe__";
 
 const normalizePositional = (
   arg: string,
@@ -64,12 +40,27 @@ const normalizePositional = (
   return arg;
 };
 
+const parseFilters = (
+  baseArgs: ReadonlyArray<string>,
+  extraArgs: ReadonlyArray<string>,
+): ReadonlyArray<string> | undefined => {
+  try {
+    return parseCLI(["vitest", "run", ...baseArgs, ...extraArgs], {
+      allowUnknownOptions: true,
+    }).filter;
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Builds the `vitest run` argument vector for a package `test:stack` script.
  *
- * When the caller passes any positional file or filter argument, omits `defaultDir` so Vitest runs
- * only the requested targets instead of OR-ing them with the full stack directory. When the caller
- * passes only flags (such as `--shard` or `--exclude`), appends `defaultDir` to run the suite.
+ * Uses Vitest's own CLI parser (`parseCLI`) to detect positional file or filter arguments across
+ * every Vitest flag and optional-value flag (such as `--silent passed-only`). When any positional
+ * target is present, omits `defaultDir` so Vitest runs only the requested targets instead of OR-ing
+ * them with the full stack directory. When only flags are passed (including after a forwarded `--`
+ * separator from `pnpm`), appends `defaultDir` to keep the run scoped to the package suite.
  */
 export const buildVitestArgs = (
   defaultDir: string,
@@ -84,44 +75,36 @@ export const buildVitestArgs = (
       ? [options.callerCwd, options.packageCwd]
       : [options.callerCwd];
 
-  const forwarded: Array<string> = [];
-  let hasPositional = false;
-  let afterDoubleDash = false;
-  let expectFlagValue = false;
+  // Strip a leading forwarding separator (`pnpm ... test:stack -- --shard=1/4`) while preserving
+  // normal flag classification for the remaining arguments.
+  const cleanedExtra = extraArgs[0] === "--" ? extraArgs.slice(1) : extraArgs;
+  const filters = parseFilters(baseArgs, cleanedExtra);
 
-  for (const arg of extraArgs) {
-    if (expectFlagValue) {
-      forwarded.push(arg);
-      expectFlagValue = false;
-      continue;
-    }
-
-    if (!afterDoubleDash && arg === "--") {
-      afterDoubleDash = true;
-      continue;
-    }
-
-    if (!afterDoubleDash && arg.startsWith("-")) {
-      forwarded.push(arg);
-
-      if (!arg.includes("=") && VALUE_FLAGS.has(arg)) {
-        expectFlagValue = true;
-      }
-
-      continue;
-    }
-
-    hasPositional = true;
-    forwarded.push(normalizePositional(arg, options.repoRoot, searchDirs, exists));
+  if (filters === undefined || filters.length === 0) {
+    return ["run", ...baseArgs, ...cleanedExtra, defaultDir];
   }
 
-  const args = ["run", ...baseArgs, ...forwarded];
+  const forwarded = [...cleanedExtra];
+  let filterIndex = 0;
 
-  if (!hasPositional) {
-    args.push(defaultDir);
+  for (let index = 0; index < forwarded.length && filterIndex < filters.length; index += 1) {
+    const current = forwarded[index];
+
+    if (current === undefined || current !== filters[filterIndex]) {
+      continue;
+    }
+
+    const probeArgs = [...forwarded];
+    probeArgs[index] = POSITIONAL_PROBE;
+    const probed = parseFilters(baseArgs, probeArgs);
+
+    if (probed?.[filterIndex] === POSITIONAL_PROBE) {
+      forwarded[index] = normalizePositional(current, options.repoRoot, searchDirs, exists);
+      filterIndex += 1;
+    }
   }
 
-  return args;
+  return ["run", ...baseArgs, ...forwarded];
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

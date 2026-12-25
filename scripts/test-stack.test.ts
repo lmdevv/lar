@@ -84,4 +84,58 @@ describe("buildVitestArgs", () => {
       "scans",
     ]);
   });
+
+  it("keeps flag-only invocations scoped after a forwarded -- separator", () => {
+    expect(
+      buildVitestArgs(
+        "packages/platform/test",
+        ["--no-file-parallelism"],
+        ["--", "--shard=1/4", "--exclude", "**/core/connect/perf.test.ts"],
+        options(REPO),
+      ),
+    ).toEqual([
+      "run",
+      "--no-file-parallelism",
+      "--shard=1/4",
+      "--exclude",
+      "**/core/connect/perf.test.ts",
+      "packages/platform/test",
+    ]);
+  });
+
+  it("keeps the default directory for Vitest optional-value flags such as --silent passed-only", () => {
+    expect(
+      buildVitestArgs(
+        "packages/platform/test",
+        ["--no-file-parallelism"],
+        ["--silent", "passed-only"],
+        options(REPO),
+      ),
+    ).toEqual([
+      "run",
+      "--no-file-parallelism",
+      "--silent",
+      "passed-only",
+      "packages/platform/test",
+    ]);
+  });
+
+  it("normalizes positional targets without altering matching flag values", () => {
+    const target = "/repo/packages/platform/test/music/pages.test.ts";
+
+    expect(
+      buildVitestArgs(
+        "packages/platform/test",
+        ["--no-file-parallelism"],
+        ["-t", "test/music/pages.test.ts", "test/music/pages.test.ts"],
+        options("/repo/packages/platform", new Set([target])),
+      ),
+    ).toEqual([
+      "run",
+      "--no-file-parallelism",
+      "-t",
+      "test/music/pages.test.ts",
+      "packages/platform/test/music/pages.test.ts",
+    ]);
+  });
 });
