@@ -421,6 +421,8 @@ const keptSections: ReadonlyArray<{ readonly file: string; readonly heading: str
   { file: "docs/operations.md", heading: "### From 0.11 or earlier" },
 ];
 
+const keptSectionFiles: ReadonlySet<string> = new Set(keptSections.map((section) => section.file));
+
 /** The indexes of the lines of the file at `path` that are in a kept section. */
 const keptLines = (path: string, lines: ReadonlyArray<string>): ReadonlySet<number> => {
   const indexes = new Set<number>();
@@ -485,17 +487,99 @@ const destination = (path: string): string =>
     path,
   );
 
-/** `text`, from the file at `path`, with every rule for that file applied in order. */
-const rewrite = (path: string, text: string): string => {
-  let result = text;
+/** A rule paired with a stateless regex for whole-file screening. */
+interface CompiledRule {
+  readonly rule: Rule;
+  readonly testPattern: RegExp;
+}
+
+const compileRule = (rule: Rule): CompiledRule => ({
+  rule,
+  testPattern: new RegExp(rule.pattern.source, rule.pattern.flags.replace("g", "")),
+});
+
+const isCombinable = (rule: Rule): boolean =>
+  /^[gmu]*$/u.test(rule.pattern.flags) &&
+  !/\\[1-9]/u.test(rule.pattern.source) &&
+  !/\(\?<?![^)]*(?:\\s|\\n)/u.test(rule.pattern.source);
+
+const globalRules: ReadonlyArray<CompiledRule> = rules
+  .filter((rule) => rule.file === undefined && rule.except === undefined)
+  .map(compileRule);
+
+const combinableGlobalRules: ReadonlyArray<CompiledRule> = globalRules.filter(({ rule }) =>
+  isCombinable(rule),
+);
+
+const extraGlobalRules: ReadonlyArray<CompiledRule> = globalRules.filter(
+  ({ rule }) => !isCombinable(rule),
+);
+
+const exceptRules: ReadonlyArray<CompiledRule> = rules
+  .filter((rule) => rule.file === undefined && rule.except !== undefined)
+  .map(compileRule);
+
+const fileRules: ReadonlyMap<string, ReadonlyArray<CompiledRule>> = (() => {
+  const byFile = new Map<string, Array<CompiledRule>>();
 
   for (const rule of rules) {
-    if ((rule.file === undefined || rule.file === path) && rule.except?.test(path) !== true) {
-      result = result.replace(rule.pattern, rule.replacement);
-    }
+    if (rule.file === undefined) continue;
+
+    const list = byFile.get(rule.file);
+    const compiled = compileRule(rule);
+
+    if (list === undefined) byFile.set(rule.file, [compiled]);
+    else list.push(compiled);
+  }
+
+  return byFile;
+})();
+
+const globalPattern: RegExp | undefined =
+  combinableGlobalRules.length === 0
+    ? undefined
+    : new RegExp(
+        combinableGlobalRules.map(({ rule }) => `(?:${rule.pattern.source})`).join("|"),
+        "mu",
+      );
+
+/** The rules that apply to the file at `path`. */
+const rulesFor = (path: string): ReadonlyArray<Rule> =>
+  rules.filter(
+    (rule) => (rule.file === undefined || rule.file === path) && rule.except?.test(path) !== true,
+  );
+
+/** `text`, with every rule in `applicable` applied in order. */
+const applyRules = (applicable: ReadonlyArray<Rule>, text: string): string => {
+  let result = text;
+
+  for (const rule of applicable) {
+    result = result.replace(rule.pattern, rule.replacement);
   }
 
   return result;
+};
+
+/** `text`, from the file at `path`, with every rule for that file applied in order. */
+const rewrite = (path: string, text: string): string => applyRules(rulesFor(path), text);
+
+/** Whether any rule that applies to `path` matches `text`. */
+const matchesAnyFor = (path: string, text: string): boolean => {
+  if (globalPattern?.test(text) === true) return true;
+
+  for (const { testPattern } of extraGlobalRules) {
+    if (testPattern.test(text)) return true;
+  }
+
+  for (const { rule, testPattern } of exceptRules) {
+    if (rule.except?.test(path) !== true && testPattern.test(text)) return true;
+  }
+
+  for (const { rule, testPattern } of fileRules.get(path) ?? []) {
+    if (rule.except?.test(path) !== true && testPattern.test(text)) return true;
+  }
+
+  return false;
 };
 
 /** `text`, from the file at `path`, rewritten outside its kept sections. */
@@ -540,11 +624,20 @@ const textOf = (path: string): string | undefined => {
 
 /** Each line of the file a run would change, as `path:line: text`; `to` is where it moves. */
 const stale = (path: string, to: string, text: string): ReadonlyArray<string> => {
+  const matched = matchesAnyFor(to, text);
+
+  // Files with kept sections still run `keptLines` so a missing heading fails the check.
+  if (!keptSectionFiles.has(to) && !matched) return [];
+
   const lines = text.split("\n");
   const keptIndexes = keptLines(to, lines);
 
+  if (!matched) return [];
+
+  const applicable = rulesFor(to);
+
   return lines.flatMap((line, index) =>
-    keptIndexes.has(index) || rewrite(to, line) === line
+    keptIndexes.has(index) || applyRules(applicable, line) === line
       ? []
       : [`${path}:${String(index + 1)}: ${Buffer.from(line, "latin1").toString("utf8")}`],
   );
