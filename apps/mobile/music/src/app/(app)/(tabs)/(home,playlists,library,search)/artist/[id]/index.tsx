@@ -1,3 +1,6 @@
+import { resolveArtistHero } from "@lar-media/contracts/artist-artwork";
+import type { ArtistHero } from "@lar-media/contracts/artist-artwork";
+import { useLoadableArtist } from "@lar-media/sdk/react";
 import { ArtistId } from "@/lib/ids";
 import type { AlbumId } from "@/lib/models";
 import type { ArtistDetail, Track } from "@/lib/models";
@@ -7,7 +10,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, Play, Shuffle } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
@@ -15,7 +18,6 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AlbumRail } from "@/components/browse/album-rail";
-import { DetailHeader, DetailHeaderPlaceholder } from "@/components/browse/detail-header";
 import { useHandedCard } from "@/components/browse/handoff";
 import { ListPage } from "@/components/browse/list-page";
 import { usePlayList } from "@/components/browse/play";
@@ -24,25 +26,34 @@ import { openSongActions, useSongRowMenu } from "@/components/browse/rows";
 import { artistOpsOf } from "@/lib/row-ops";
 import { MenuButton } from "@/components/playback/menu-button";
 import { ContentUnavailable } from "@/components/states/content-unavailable";
+import { ArtistAvatar } from "@/components/ui/artist-avatar";
 import { Artwork } from "@/components/ui/artwork";
 import { Icon } from "@/components/ui/icon";
 import { RowMore } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
 import { useScreenOpenMark } from "@/lib/app-events";
+import { placeholderColors } from "@/lib/art";
 import { artistMenu } from "@/lib/row-actions";
 import { clearOf } from "@/lib/color";
 import { detailStateOf } from "@/lib/detail-state";
 import { pageContent } from "@/lib/handoff";
 import type { ArtistLine } from "@/lib/handoff";
 import { artistSongLine, artistStats, hasMoreSongs } from "@/lib/artists";
-import { useThemeColor } from "@/lib/theme-color";
+import { fitsSideBySide } from "@/lib/layout";
+import { useMusic } from "@/lib/platform";
+import { useThemeColor, useThemeLength } from "@/lib/theme-color";
 import { useContentLayout } from "@/lib/window-layout";
 import { useNowPlaying, usePlayerActions } from "@/player";
+import { useMaybeMe } from "@/session/me";
 
 const decodeId = Schema.decodeUnknownOption(ArtistId);
 
 const HERO_HEIGHT = 440;
+
+const FACE_SAFE_POSITION = { top: "20%" } as const;
+
+const AMBIENT_BLUR_RADIUS = 40;
 
 const SCRIM_STOPS = [
   { from: 0.38, to: 0.72 },
@@ -89,9 +100,75 @@ type HeroPlay =
       readonly kind: "none" | "pending";
     };
 
+interface HeroBackdropProps {
+  readonly artistId: string;
+  readonly hero: ArtistHero;
+  readonly surface: "phone" | "tablet";
+  /** Hears the image that failed to load. */
+  readonly onFailed: (url: string) => void;
+}
+
+function HeroBackdropLayer({ artistId, hero, surface, onFailed }: HeroBackdropProps) {
+  const tablet = surface === "tablet";
+  const ambient = hero.kind === "album" || (hero.kind === "portrait" && tablet);
+
+  if (hero.kind === "monogram") {
+    return (
+      <>
+        <LinearGradient
+          colors={placeholderColors(artistId)}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <View className="absolute inset-0 bg-dark-canvas/25" pointerEvents="none" />
+      </>
+    );
+  }
+
+  return (
+    <>
+      {/* A blurred image loads the copy its avatar does; a sharp one the largest. */}
+      <Artwork
+        url={hero.url}
+        resolution={ambient ? 384 : 1280}
+        contentPosition={hero.kind === "portrait" ? FACE_SAFE_POSITION : "center"}
+        blurRadius={ambient ? AMBIENT_BLUR_RADIUS : undefined}
+        recyclingKey={`${artistId}:${hero.kind}`}
+        className="absolute inset-0"
+        onFailed={onFailed}
+      />
+      {/* The iPad's text starts above the scrim, so its hero is dimmed whatever the image. */}
+      {ambient || tablet ? (
+        <View className="absolute inset-0 bg-dark-canvas/40" pointerEvents="none" />
+      ) : null}
+    </>
+  );
+}
+
+function HeroBackdrop(props: HeroBackdropProps) {
+  const scrim = useThemeColor("--color-scrim");
+
+  return (
+    <>
+      <HeroBackdropLayer {...props} />
+      {SCRIM_STOPS.map((stop) => (
+        <LinearGradient
+          key={stop.from}
+          colors={[clearOf(scrim), scrim, scrim]}
+          locations={[stop.from, stop.to, 1]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      ))}
+    </>
+  );
+}
+
 /**
- * The artist's art, name, counts, and Play and Shuffle. Before the answer, `artist` is the pressed
- * row's card: the counts line holds its place empty, and Play and Shuffle show as busy.
+ * The phone artist hero across all four presentation states: full-bleed widescreen banner with an
+ * optional circular portrait badge, full-bleed face-safe portrait, blurred ambient album backdrop
+ * with a circular avatar, or deterministic gradient monogram.
  */
 function Hero({
   artist,
@@ -102,23 +179,31 @@ function Hero({
   readonly stats: string;
   readonly play: HeroPlay;
 }) {
-  const scrim = useThemeColor("--color-scrim");
+  const [loadable, markFailed] = useLoadableArtist(artist);
+  const hero = resolveArtistHero(loadable);
   const pending = play.kind === "pending";
   const onPlay = play.kind === "ready" ? play.onPlay : () => undefined;
+  const centeredAvatar = hero.kind === "album" || hero.kind === "monogram";
+  const bannerPortrait = hero.kind === "banner" && hero.portraitUrl !== null;
 
   return (
-    <View className="h-ios-440 justify-end px-page pb-6">
-      <Artwork url={artist.artUrl} recyclingKey={artist.id} className="absolute inset-0" />
-      {SCRIM_STOPS.map((stop) => (
-        <LinearGradient
-          key={stop.from}
-          colors={[clearOf(scrim), scrim, scrim]}
-          locations={[stop.from, stop.to, 1]}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
+    <View className="h-ios-440 justify-end overflow-hidden px-page pb-6">
+      <HeroBackdrop artistId={artist.id} hero={hero} surface="phone" onFailed={markFailed} />
+      {centeredAvatar ? (
+        <ArtistAvatar
+          artist={loadable}
+          size="lg"
+          className="mb-4 self-center border border-dark-text/20"
         />
-      ))}
+      ) : null}
       <View className="flex-row items-end gap-4">
+        {bannerPortrait ? (
+          <ArtistAvatar
+            artist={loadable}
+            size="md"
+            className="shrink-0 border border-dark-text/25"
+          />
+        ) : null}
         <View className="min-w-0 flex-1 gap-1">
           <Text
             variant="display"
@@ -154,6 +239,76 @@ function Hero({
             </Pressable>
           </View>
         )}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The iPad editorial artist hero: full-bleed wide banner when dedicated cover art exists, or an
+ * ambient color-wash backdrop paired with a circular artist avatar when only a portrait, album
+ * cover, or monogram is available.
+ */
+function TabletHero({
+  artist,
+  stats,
+  play,
+}: {
+  readonly artist: ArtistLine;
+  readonly stats: string;
+  readonly play: HeroPlay;
+}) {
+  const [loadable, markFailed] = useLoadableArtist(artist);
+  const hero = resolveArtistHero(loadable);
+  const { width, edge } = useContentLayout();
+  const artSize = useThemeLength("--spacing-ios-192");
+  const gap = useThemeLength("--spacing-8");
+  const button = useThemeLength("--spacing-ios-160");
+  const buttonGap = useThemeLength("--spacing-3");
+  const beside = fitsSideBySide(width, edge, { art: artSize, gap, text: 2 * button + buttonGap });
+  const banner = hero.kind === "banner";
+  const pending = play.kind === "pending";
+  const onPlay = play.kind === "ready" ? play.onPlay : () => undefined;
+
+  return (
+    <View className="min-h-ios-320 justify-end overflow-hidden rounded-mobile-card p-8">
+      <HeroBackdrop artistId={artist.id} hero={hero} surface="tablet" onFailed={markFailed} />
+      <View
+        className={
+          banner ? "flex-row items-end gap-5" : beside ? "flex-row items-end gap-8" : "gap-6"
+        }
+      >
+        {banner && hero.portraitUrl === null ? null : (
+          <ArtistAvatar
+            artist={loadable}
+            size={banner ? "md" : "xl"}
+            className="shrink-0 border border-dark-text/20"
+          />
+        )}
+        <View className={banner || beside ? "min-w-0 flex-1 gap-4" : "gap-4"}>
+          <View className="gap-1">
+            <Text variant="mono" tone="overArt">
+              {stats.toLocaleUpperCase("en-US")}
+            </Text>
+            <Text
+              variant="display"
+              tone="overArt"
+              accessibilityRole="header"
+              accessibilityState={{ busy: pending }}
+              numberOfLines={2}
+            >
+              {artist.name}
+            </Text>
+          </View>
+          {play.kind === "none" ? null : (
+            <PlayShuffle
+              width="natural"
+              pending={pending}
+              onPlay={() => onPlay(false)}
+              onShuffle={() => onPlay(true)}
+            />
+          )}
+        </View>
       </View>
     </View>
   );
@@ -292,12 +447,27 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
 
   const openMark = useScreenOpenMark("artist", artistId, content.kind === "ready");
 
+  const music = useMusic();
   const playingId = useNowPlaying().nowPlaying?.trackId ?? null;
   const { playFrom, playAll } = usePlayList();
   const { playNext } = usePlayerActions();
   const insets = useSafeAreaInsets();
   const { tablet } = useContentLayout();
   const [collapsed, setCollapsed] = useState(false);
+
+  const me = useMaybeMe();
+
+  // The core drops a request whose lookup already ran, and any from a guest.
+  const wantsArtwork =
+    me !== null &&
+    me.role !== "guest" &&
+    content.kind === "ready" &&
+    ((content.detail.artist.portraitUrl ?? null) === null ||
+      (content.detail.artist.coverUrl ?? null) === null);
+
+  useEffect(() => {
+    if (wantsArtwork) void music.artists.requestArtwork({ artistId }).catch(() => undefined);
+  }, [artistId, music, wantsArtwork]);
 
   if (content.kind === "unavailable" || content.kind === "failed") {
     return <ContentUnavailable kind="artist" state={content} />;
@@ -339,26 +509,11 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
         : { kind: "ready", onPlay: (shuffle) => playAll(trackIds, shuffle) };
 
   const top = tablet ? (
-    <View className="px-page">
+    <View className="px-page pt-2 pb-6">
       {artist === null ? (
-        <DetailHeaderPlaceholder />
+        <View className="h-ios-320 rounded-mobile-card bg-art" />
       ) : (
-        <DetailHeader
-          art={{ url: artist.artUrl, recyclingKey: artist.id }}
-          facts={stats.toLocaleUpperCase("en-US")}
-          title={artist.name}
-          busy={play.kind === "pending"}
-          actions={
-            play.kind === "none" ? null : (
-              <PlayShuffle
-                width="natural"
-                pending={play.kind === "pending"}
-                onPlay={() => playAll(trackIds, false)}
-                onShuffle={() => playAll(trackIds, true)}
-              />
-            )
-          }
-        />
+        <TabletHero artist={artist} stats={stats} play={play} />
       )}
     </View>
   ) : artist === null ? (

@@ -5,8 +5,8 @@ import type { FunctionReference } from "convex/server";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
-import { query } from "../../convex/_generated/server";
-import type { QueryCtx } from "../../convex/_generated/server";
+import { mutation, query } from "../../convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "../../convex/_generated/server";
 import { requireCaller } from "../../convex/core/auth/caller";
 import type { Caller } from "../../convex/core/auth/caller";
 
@@ -43,6 +43,35 @@ const albumsResult = v.object({
   ),
 });
 
+const artworkStatusArgs = v.object({});
+
+const artworkStatusResult = v.object({
+  remote: v.boolean(),
+  hasAudioDbApiKey: v.boolean(),
+  hasFanartApiKey: v.boolean(),
+  queuedJobs: v.number(),
+  runningJobs: v.number(),
+});
+
+const backfillArtworkArgs = v.object({});
+
+const backfillArtworkResult = v.object({ libraries: v.number() });
+
+const clearArtworkOverrideArgs = v.object({
+  artistId: v.id("artists"),
+  slot: v.union(v.literal("portrait"), v.literal("cover")),
+});
+
+const clearArtworkOverrideResult = v.object({ released: v.array(v.string()) });
+
+const configureArtworkArgs = v.object({
+  remote: v.boolean(),
+  audioDbApiKey: v.optional(v.union(v.string(), v.null())),
+  fanartApiKey: v.optional(v.union(v.string(), v.null())),
+});
+
+const configureArtworkResult = v.null();
+
 const getArgs = v.object({ artistId: v.id("artists") });
 
 const getResult = v.object({
@@ -52,6 +81,14 @@ const getResult = v.object({
     albumCount: v.number(),
     trackCount: v.optional(v.number()),
     artUrl: v.union(v.string(), v.null()),
+    portraitUrl: v.optional(v.union(v.string(), v.null())),
+    coverUrl: v.optional(v.union(v.string(), v.null())),
+    portraitSource: v.optional(
+      v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+    ),
+    coverSource: v.optional(
+      v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+    ),
   }),
   topTracks: v.array(
     v.object({
@@ -95,6 +132,14 @@ const listResult = v.object({
       albumCount: v.number(),
       trackCount: v.optional(v.number()),
       artUrl: v.union(v.string(), v.null()),
+      portraitUrl: v.optional(v.union(v.string(), v.null())),
+      coverUrl: v.optional(v.union(v.string(), v.null())),
+      portraitSource: v.optional(
+        v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+      ),
+      coverSource: v.optional(
+        v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+      ),
     }),
   ),
   continueCursor: v.string(),
@@ -104,6 +149,22 @@ const listResult = v.object({
     v.union(v.literal("SplitRecommended"), v.literal("SplitRequired"), v.null()),
   ),
 });
+
+const refreshArtworkArgs = v.object({ artistId: v.id("artists") });
+
+const refreshArtworkResult = v.object({ queued: v.boolean() });
+
+const requestArtworkArgs = v.object({ artistId: v.id("artists") });
+
+const requestArtworkResult = v.object({ queued: v.boolean() });
+
+const setArtworkOverrideArgs = v.object({
+  artistId: v.id("artists"),
+  slot: v.union(v.literal("portrait"), v.literal("cover")),
+  artHash: v.string(),
+});
+
+const setArtworkOverrideResult = v.object({ released: v.array(v.string()) });
 
 const tracksArgs = v.object({
   artistId: v.id("artists"),
@@ -156,6 +217,34 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof albumsResult> | Promise<Infer<typeof albumsResult>>;
 
+  /** `music.artists.artworkStatus` (query, music:edit): Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins). */
+  readonly artworkStatus: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Record<string, never>,
+    caller: Caller,
+  ) => Infer<typeof artworkStatusResult> | Promise<Infer<typeof artworkStatusResult>>;
+
+  /** `music.artists.backfillArtwork` (mutation, music:edit): Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins). */
+  readonly backfillArtwork: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Record<string, never>,
+    caller: Caller,
+  ) => Infer<typeof backfillArtworkResult> | Promise<Infer<typeof backfillArtworkResult>>;
+
+  /** `music.artists.clearArtworkOverride` (mutation, music:edit): Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over. */
+  readonly clearArtworkOverride: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof clearArtworkOverrideArgs>,
+    caller: Caller,
+  ) => Infer<typeof clearArtworkOverrideResult> | Promise<Infer<typeof clearArtworkOverrideResult>>;
+
+  /** `music.artists.configureArtwork` (mutation, music:edit): Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins). */
+  readonly configureArtwork: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof configureArtworkArgs>,
+    caller: Caller,
+  ) => Infer<typeof configureArtworkResult> | Promise<Infer<typeof configureArtworkResult>>;
+
   /** `music.artists.get` (query, music:read): Show an artist and their top songs. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
@@ -169,6 +258,27 @@ export interface Handlers {
     args: Infer<typeof listArgs>,
     caller: Caller,
   ) => Infer<typeof listResult> | Promise<Infer<typeof listResult>>;
+
+  /** `music.artists.refreshArtwork` (mutation, music:edit): Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork. */
+  readonly refreshArtwork: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof refreshArtworkArgs>,
+    caller: Caller,
+  ) => Infer<typeof refreshArtworkResult> | Promise<Infer<typeof refreshArtworkResult>>;
+
+  /** `music.artists.requestArtwork` (mutation, music:read): Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing. */
+  readonly requestArtwork: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof requestArtworkArgs>,
+    caller: Caller,
+  ) => Infer<typeof requestArtworkResult> | Promise<Infer<typeof requestArtworkResult>>;
+
+  /** `music.artists.setArtworkOverride` (mutation, music:edit): Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage. */
+  readonly setArtworkOverride: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof setArtworkOverrideArgs>,
+    caller: Caller,
+  ) => Infer<typeof setArtworkOverrideResult> | Promise<Infer<typeof setArtworkOverrideResult>>;
 
   /** `music.artists.tracks` (query, music:read): List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title. */
   readonly tracks: (
@@ -186,6 +296,30 @@ export interface Refs {
     Infer<typeof albumsArgs>,
     Infer<typeof albumsResult>
   >;
+  readonly artworkStatus: FunctionReference<
+    "query",
+    "public",
+    Record<string, never>,
+    Infer<typeof artworkStatusResult>
+  >;
+  readonly backfillArtwork: FunctionReference<
+    "mutation",
+    "public",
+    Record<string, never>,
+    Infer<typeof backfillArtworkResult>
+  >;
+  readonly clearArtworkOverride: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof clearArtworkOverrideArgs>,
+    Infer<typeof clearArtworkOverrideResult>
+  >;
+  readonly configureArtwork: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof configureArtworkArgs>,
+    Infer<typeof configureArtworkResult>
+  >;
   readonly get: FunctionReference<
     "query",
     "public",
@@ -197,6 +331,24 @@ export interface Refs {
     "public",
     Infer<typeof listArgs>,
     Infer<typeof listResult>
+  >;
+  readonly refreshArtwork: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof refreshArtworkArgs>,
+    Infer<typeof refreshArtworkResult>
+  >;
+  readonly requestArtwork: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof requestArtworkArgs>,
+    Infer<typeof requestArtworkResult>
+  >;
+  readonly setArtworkOverride: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof setArtworkOverrideArgs>,
+    Infer<typeof setArtworkOverrideResult>
   >;
   readonly tracks: FunctionReference<
     "query",
@@ -214,6 +366,30 @@ export const register = (handlers: Handlers) => ({
     handler: async (ctx, args) =>
       handlers.albums(ctx, args, await requireCaller(ctx, "music:read")),
   }),
+  artworkStatus: query({
+    args: artworkStatusArgs,
+    returns: artworkStatusResult,
+    handler: async (ctx, args) =>
+      handlers.artworkStatus(ctx, args, await requireCaller(ctx, "music:edit")),
+  }),
+  backfillArtwork: mutation({
+    args: backfillArtworkArgs,
+    returns: backfillArtworkResult,
+    handler: async (ctx, args) =>
+      handlers.backfillArtwork(ctx, args, await requireCaller(ctx, "music:edit")),
+  }),
+  clearArtworkOverride: mutation({
+    args: clearArtworkOverrideArgs,
+    returns: clearArtworkOverrideResult,
+    handler: async (ctx, args) =>
+      handlers.clearArtworkOverride(ctx, args, await requireCaller(ctx, "music:edit")),
+  }),
+  configureArtwork: mutation({
+    args: configureArtworkArgs,
+    returns: configureArtworkResult,
+    handler: async (ctx, args) =>
+      handlers.configureArtwork(ctx, args, await requireCaller(ctx, "music:edit")),
+  }),
   get: query({
     args: getArgs,
     returns: getResult,
@@ -223,6 +399,24 @@ export const register = (handlers: Handlers) => ({
     args: listArgs,
     returns: listResult,
     handler: async (ctx, args) => handlers.list(ctx, args, await requireCaller(ctx, "music:read")),
+  }),
+  refreshArtwork: mutation({
+    args: refreshArtworkArgs,
+    returns: refreshArtworkResult,
+    handler: async (ctx, args) =>
+      handlers.refreshArtwork(ctx, args, await requireCaller(ctx, "music:edit")),
+  }),
+  requestArtwork: mutation({
+    args: requestArtworkArgs,
+    returns: requestArtworkResult,
+    handler: async (ctx, args) =>
+      handlers.requestArtwork(ctx, args, await requireCaller(ctx, "music:read")),
+  }),
+  setArtworkOverride: mutation({
+    args: setArtworkOverrideArgs,
+    returns: setArtworkOverrideResult,
+    handler: async (ctx, args) =>
+      handlers.setArtworkOverride(ctx, args, await requireCaller(ctx, "music:edit")),
   }),
   tracks: query({
     args: tracksArgs,

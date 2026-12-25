@@ -1,9 +1,7 @@
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
-import { Switch } from "@lar-media/ui/components/switch";
-import { useId } from "react";
 
 import { useActions } from "./action";
-import { Section } from "./parts";
+import { Section, SwitchRow } from "./parts";
 
 /**
  * Music's switch for LRCLIB lookups: it saves as it is flipped. Only owners and admins may read or
@@ -41,28 +39,15 @@ export function RemoteLyricsView({
   readonly saving: boolean;
   readonly onChange: (remote: boolean) => void;
 }) {
-  const switchId = useId();
-  const hintId = useId();
-
   return (
     <Section title="Lyrics">
-      <div className="flex items-center justify-between gap-4 md:max-w-120">
-        <div className="flex flex-col gap-0.5">
-          <label htmlFor={switchId} className="font-sans text-label/label text-text">
-            Look up lyrics online
-          </label>
-          <span id={hintId} className="font-sans text-label/4 text-text-muted">
-            Sends the title, artist, album, and length of songs without lyrics to LRCLIB.
-          </span>
-        </div>
-        <Switch
-          id={switchId}
-          aria-describedby={hintId}
-          checked={remote}
-          disabled={saving}
-          onCheckedChange={onChange}
-        />
-      </div>
+      <SwitchRow
+        label="Look up lyrics online"
+        hint="Sends the title, artist, album, and length of songs without lyrics to LRCLIB."
+        checked={remote}
+        disabled={saving}
+        onChange={onChange}
+      />
     </Section>
   );
 }

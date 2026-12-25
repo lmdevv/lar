@@ -27,6 +27,7 @@ type JobPool =
   | "movies.import"
   | "music"
   | "music.background"
+  | "music.artwork"
   | "server"
   | "probe";
 
@@ -273,6 +274,18 @@ export const KINDS = [
     maxStrikes: 5,
     /** One lookup per track and lookup revision: a retagged track gets a lookup of its own. */
     dedupe: (payload) => `${payload.trackId}:${payload.revision}`,
+  }),
+  defineKind("music.artistArtwork", {
+    payload: {
+      artistId: v.id("artists"),
+      /** SHA-256 of the artist's lookup key when the job was requested. */
+      revision: v.string(),
+    },
+    pool: "music.artwork",
+    item: null,
+    cap: 1,
+    maxStrikes: 5,
+    dedupe: (payload) => `${payload.artistId}:${payload.revision}`,
   }),
   importKind("jellyfin"),
   importKind("plex"),

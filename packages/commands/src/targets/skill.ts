@@ -82,6 +82,10 @@ const mediaEntry = (command: CheckedMediaCommand): string =>
         (secret) =>
           `- Secret: ${codeSpan(secret.field)} from ${codeSpan(secret.variable)}${secret.stdin ? " or stdin" : ""}${secret.json ? ", as JSON" : ""}, never a flag`,
       ),
+      ...command.files.map(
+        ({ field, flag }) =>
+          `- File: ${codeSpan(`--${flag} <path>`)} sends the file as ${codeSpan(field)}`,
+      ),
       `- Result: ${codeSpan(jsonSchemaType(command.result))}`,
     ].join("\n"),
   ].join("\n\n");

@@ -5,6 +5,8 @@
  * tagged errors.
  */
 import { Struct } from "effect";
+import { withoutFailed } from "@lar-media/contracts/artist-artwork";
+import type { ArtistHeroInput } from "@lar-media/contracts/artist-artwork";
 import { MediaFileId } from "@lar-media/contracts/ids";
 import type { MediaCommandResult } from "@lar-media/contracts/media-commands";
 import type { SubtitleChange } from "./playback";
@@ -51,6 +53,23 @@ export {
 };
 
 export type { SubtitleLanguage, SubtitleLanguagePill };
+
+const NO_FAILED_URLS: ReadonlySet<string> = new Set();
+
+/**
+ * `artist` with only the images that load, and the function that reports one that didn't. A
+ * failure is kept by URL, so a new image is tried even where the old one failed.
+ */
+export const useLoadableArtist = (
+  artist: ArtistHeroInput,
+): readonly [loadable: ArtistHeroInput, markFailed: (url: string) => void] => {
+  const [failed, setFailed] = useState(NO_FAILED_URLS);
+
+  return [
+    withoutFailed(artist, failed),
+    (url) => setFailed((current) => (current.has(url) ? current : new Set([...current, url]))),
+  ];
+};
 
 /** The session's status, read by every `usePlatformStatus` from one subscription. */
 interface StatusStore {

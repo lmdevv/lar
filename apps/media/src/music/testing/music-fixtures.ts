@@ -3,12 +3,19 @@
  * core's music scanner functions, the transcoder over the real tools, and ffprobe's reading.
  */
 import { NodeServices } from "@effect/platform-node";
-import type { KnownTrack, ScannedLyrics, ScannedTrack } from "@lar-media/contracts/models/music";
+import type {
+  ArtistSidecarSync,
+  KnownArtistSidecar,
+  KnownTrack,
+  ScannedLyrics,
+  ScannedTrack,
+} from "@lar-media/contracts/models/music";
 import { Effect, Layer, Ref, Schema, type Scope } from "effect";
 
 import * as CachePruner from "../../cache-pruner.ts";
 import * as MediaTools from "../../media/media-tools.ts";
 import { testConfigLayer } from "../../testing/test-config.ts";
+import { storedArtistKey, storedArtistSidecarKey } from "../artist-folder-art.ts";
 import type { PathRange, ScanCatalog, TrackMove } from "../music-scan.ts";
 import * as MusicTranscoder from "../transcoder.ts";
 import {
@@ -133,19 +140,39 @@ export interface CatalogWrites {
   readonly moved: ReadonlyArray<TrackMove>;
   readonly missing: ReadonlyArray<string>;
   readonly lyrics: ReadonlyArray<string>;
+  readonly sidecars: ReadonlyArray<ArtistSidecarSync>;
+}
+
+/** One stored artist sidecar slot in the in-memory catalog. */
+interface KeptArtistSidecar {
+  readonly hash: string;
+  readonly key: string;
+}
+
+/** Stored portrait and cover sidecar slots for one artist in the in-memory catalog. */
+export interface KeptArtistSidecarSlots {
+  portrait?: KeptArtistSidecar;
+  cover?: KeptArtistSidecar;
 }
 
 /** An in-memory stand-in for the core's music scanner functions, with what it was sent. */
 export interface MemoryCatalog {
   readonly catalog: ScanCatalog<never>;
   readonly tracks: Effect.Effect<ReadonlyMap<string, KeptTrack>>;
+  readonly sidecars: Effect.Effect<ReadonlyMap<string, KeptArtistSidecarSlots>>;
   /** What the catalog was sent since the last call, and forgets it. */
   readonly writes: Effect.Effect<CatalogWrites>;
   /** Makes every track one a tag reader before artist values read, as `known` answers it then. */
   readonly olderReader: Effect.Effect<void>;
 }
 
-const NO_WRITES: CatalogWrites = { upserted: [], moved: [], missing: [], lyrics: [] };
+const NO_WRITES: CatalogWrites = {
+  upserted: [],
+  moved: [],
+  missing: [],
+  lyrics: [],
+  sidecars: [],
+};
 
 const kept = (track: ScannedTrack): KeptTrack => ({
   track,
@@ -158,7 +185,10 @@ const kept = (track: ScannedTrack): KeptTrack => ({
   },
 });
 
-const knownOf = ({ track, missing, lyrics, tagsReader }: KeptTrack): KnownTrack => ({
+const knownOf = (
+  { track, missing, lyrics, tagsReader }: KeptTrack,
+  credits: boolean,
+): KnownTrack => ({
   path: track.path,
   size: track.size,
   mtimeMs: track.mtimeMs,
@@ -172,6 +202,11 @@ const knownOf = ({ track, missing, lyrics, tagsReader }: KeptTrack): KnownTrack 
   title: track.title,
   artist: track.artist,
   album: track.album,
+  albumArtist: (credits ? track.albumArtist : undefined) ?? track.artist,
+  albumArtists:
+    (credits
+      ? (track.albumArtists ?? (track.albumArtist === undefined ? track.artists : undefined))
+      : undefined) ?? [],
 });
 
 const inRange = (path: string, range: PathRange): boolean =>
@@ -184,6 +219,9 @@ const inRange = (path: string, range: PathRange): boolean =>
  */
 export const memoryCatalog = Effect.gen(function* () {
   const rows = yield* Ref.make<ReadonlyMap<string, KeptTrack>>(new Map());
+
+  const sidecarRows = yield* Ref.make<ReadonlyMap<string, KeptArtistSidecarSlots>>(new Map());
+
   const sent = yield* Ref.make<CatalogWrites>(NO_WRITES);
 
   const record = (change: Partial<CatalogWrites>) =>
@@ -192,6 +230,7 @@ export const memoryCatalog = Effect.gen(function* () {
       moved: [...current.moved, ...(change.moved ?? [])],
       missing: [...current.missing, ...(change.missing ?? [])],
       lyrics: [...current.lyrics, ...(change.lyrics ?? [])],
+      sidecars: [...current.sidecars, ...(change.sidecars ?? [])],
     }));
 
   const changed = (change: (next: Map<string, KeptTrack>) => void) =>
@@ -204,13 +243,13 @@ export const memoryCatalog = Effect.gen(function* () {
     });
 
   const catalog: ScanCatalog<never> = {
-    known: (range) =>
+    known: (range, credits) =>
       Ref.get(rows).pipe(
         Effect.map((all) =>
           all
             .values()
             .filter((row) => inRange(row.track.path, range))
-            .map(knownOf)
+            .map((row) => knownOf(row, credits))
             .toArray(),
         ),
       ),
@@ -260,11 +299,74 @@ export const memoryCatalog = Effect.gen(function* () {
           }
         }
       }).pipe(Effect.andThen(record({ lyrics: tracks.map((track) => track.path) }))),
+    knownArtistSidecars: Ref.get(sidecarRows).pipe(
+      Effect.map((all) => {
+        const entries: Array<KnownArtistSidecar> = [];
+
+        for (const [artistKey, slots] of all) {
+          if (slots.portrait !== undefined) {
+            entries.push({ artistKey, slot: "portrait", sidecarKey: slots.portrait.key });
+          }
+
+          if (slots.cover !== undefined) {
+            entries.push({ artistKey, slot: "cover", sidecarKey: slots.cover.key });
+          }
+        }
+
+        return entries;
+      }),
+    ),
+    syncArtistSidecars: (updates: ReadonlyArray<ArtistSidecarSync>) =>
+      Ref.modify(sidecarRows, (all) => {
+        const next = new Map(all);
+        const released: Array<string> = [];
+
+        for (const update of updates) {
+          const artistKey = storedArtistKey(update.artistKey);
+          const previous = next.get(artistKey);
+          const entry: KeptArtistSidecarSlots = {};
+
+          if (update.portrait !== null) {
+            if (
+              previous?.portrait !== undefined &&
+              previous.portrait.hash !== update.portrait.hash
+            ) {
+              released.push(previous.portrait.hash);
+            }
+
+            entry.portrait = {
+              hash: update.portrait.hash,
+              key: storedArtistSidecarKey(update.portrait.key),
+            };
+          } else if (previous?.portrait !== undefined) {
+            released.push(previous.portrait.hash);
+          }
+
+          if (update.cover !== null) {
+            if (previous?.cover !== undefined && previous.cover.hash !== update.cover.hash) {
+              released.push(previous.cover.hash);
+            }
+
+            entry.cover = {
+              hash: update.cover.hash,
+              key: storedArtistSidecarKey(update.cover.key),
+            };
+          } else if (previous?.cover !== undefined) {
+            released.push(previous.cover.hash);
+          }
+
+          if (entry.portrait === undefined && entry.cover === undefined) next.delete(artistKey);
+          else next.set(artistKey, entry);
+        }
+
+        return [released, next] as const;
+      }).pipe(Effect.tap(() => record({ sidecars: updates }))),
   };
 
   return {
     catalog,
     tracks: Ref.get(rows),
+    sidecars: Ref.get(sidecarRows),
     writes: Ref.getAndSet(sent, NO_WRITES),
     olderReader: changed((next) => {
       for (const [path, row] of next) {

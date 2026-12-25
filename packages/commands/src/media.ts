@@ -1,5 +1,5 @@
 import type { ToolReach } from "@lar-media/contracts/command-access";
-import type { ListedMediaCommand } from "@lar-media/contracts/media-commands";
+import type { ListedFile, ListedMediaCommand } from "@lar-media/contracts/media-commands";
 import { Schema } from "effect";
 import type { JsonSchema } from "effect";
 
@@ -48,6 +48,7 @@ export interface MediaDeclaration {
   readonly tool?: string | undefined;
   readonly summary?: string;
   readonly secrets?: ReadonlyArray<MediaSecretDeclaration>;
+  readonly files?: ReadonlyArray<ListedFile>;
   readonly args: JsonSchemaDocument;
   readonly result: JsonSchemaDocument;
 }
@@ -64,6 +65,7 @@ export interface CheckedMediaCommand {
   readonly tool: ToolReach;
   readonly summary: string;
   readonly secrets: ReadonlyArray<MediaSecret>;
+  readonly files: ReadonlyArray<ListedFile>;
   readonly args: JsonSchemaDocument;
   readonly result: JsonSchemaDocument;
 }
@@ -85,6 +87,7 @@ export const mediaDeclarationOf = (listed: ListedMediaCommand): MediaDeclaration
   tool: listed.command.tool,
   summary: listed.summary,
   secrets: listed.secrets,
+  files: listed.files,
   args: jsonSchemaDocumentOf(listed.command.args),
   result: jsonSchemaDocumentOf(listed.command.result),
 });

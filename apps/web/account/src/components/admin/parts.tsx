@@ -1,6 +1,7 @@
 import { Button } from "@lar-media/ui/components/button";
 import { QrCode } from "@lar-media/ui/components/qr-code";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
+import { Switch } from "@lar-media/ui/components/switch";
 import { copyText } from "@lar-media/ui/lib/secure-context";
 import { cn } from "@lar-media/ui/lib/utils";
 import {
@@ -46,6 +47,46 @@ export function Section({
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-4">{children}</div>
     </section>
+  );
+}
+
+/** A switch with its label and an optional hint under it. */
+export function SwitchRow({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  readonly label: string;
+  readonly hint?: string | undefined;
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  const switchId = useId();
+  const hintId = useId();
+
+  return (
+    <div className="flex items-center justify-between gap-4 md:max-w-120">
+      <div className="flex flex-col gap-0.5">
+        <label htmlFor={switchId} className="font-sans text-label/label text-text">
+          {label}
+        </label>
+        {hint === undefined ? null : (
+          <span id={hintId} className="font-sans text-label/4 text-text-muted">
+            {hint}
+          </span>
+        )}
+      </div>
+      <Switch
+        id={switchId}
+        aria-describedby={hint === undefined ? undefined : hintId}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
+    </div>
   );
 }
 

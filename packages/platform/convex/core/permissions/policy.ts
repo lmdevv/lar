@@ -280,6 +280,7 @@ export const serverActions = [
   "manageDevices",
   "configureGuests",
   "configureLyrics",
+  "configureArtistArtwork",
   "seePeople",
 ] as const;
 
@@ -452,6 +453,8 @@ const serverRules: ServerRules = {
   configureGuests: { scopes: ["admin"] },
   /** LRCLIB lookups: the switch and the backfill, admins only. */
   configureLyrics: { scopes: ["admin"] },
+  /** Remote artist artwork lookups: settings, provider keys, and backfill, admins only. */
+  configureArtistArtwork: { scopes: ["admin"] },
   seePeople: { scopes: SHARING },
 };
 

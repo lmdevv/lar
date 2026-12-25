@@ -503,6 +503,65 @@ describe("troubleshooting commands", () => {
     ]);
   });
 
+  it("uploads an image larger than a command line from the path its flag gives", async () => {
+    const image = Buffer.alloc(3 * 1024 * 1024, 7);
+    const path = join(home, "portrait.jpg");
+
+    const sent: Array<{ url: string | undefined; body: unknown }> = [];
+
+    const answer = { artHash: "a".repeat(64), slot: "portrait" };
+
+    const upload = [
+      "call",
+      "media.artistArtwork.upload",
+      "--artist-id",
+      "a1",
+      "--slot",
+      "portrait",
+    ];
+
+    writeFileSync(path, image);
+
+    await withSignedInMedia(
+      (request, response) => {
+        const chunks: Array<Buffer> = [];
+
+        request.on("data", (chunk: Buffer) => chunks.push(chunk));
+        request.on("end", () => {
+          sent.push({ url: request.url, body: JSON.parse(Buffer.concat(chunks).toString()) });
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(JSON.stringify(answer));
+        });
+      },
+      async (signedIn) => {
+        const run = await signedIn(...upload, "--image", path);
+
+        expect(run.code, run.stderr).toBe(ExitCode.ok);
+        expect(JSON.parse(run.stdout)).toStrictEqual(answer);
+      },
+    );
+
+    expect(sent).toStrictEqual([
+      {
+        url: "/api/music/artists/artwork",
+        body: { artistId: "a1", slot: "portrait", imageBase64: image.toString("base64") },
+      },
+    ]);
+
+    const [missing, unreadable, help] = await Promise.all([
+      lar(...upload),
+      lar(...upload, "--image", join(home, "none.jpg")),
+      lar("call", "media.artistArtwork.upload", "--help"),
+    ]);
+
+    expect(missing.code).toBe(ExitCode.usage);
+    expect(missing.stderr).toContain("Missing --image");
+    expect(unreadable.code).not.toBe(ExitCode.ok);
+    expect(unreadable.stderr).toContain("Could not read --image");
+    expect(help.stdout).toContain("--image <path>");
+    expect(help.stdout).not.toContain("--image-base64");
+  });
+
   it("refuses a media command's arguments before connecting, as it does a core command's", async () => {
     const run = await lar("call", "media.diagnostics.logs", "--json", '{"level":"loud"}');
 

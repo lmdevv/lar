@@ -1,4 +1,6 @@
+import type { CoverSize } from "@lar-media/contracts/artwork";
 import { Image as ExpoImage } from "expo-image";
+import type { ImageProps } from "expo-image";
 import { useState } from "react";
 import { PixelRatio, View } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
@@ -19,19 +21,35 @@ export interface ArtworkProps {
   readonly recyclingKey?: string | undefined;
   /**
    * `drawn`, the default, loads the cover at the size its frame is laid out at, once it is laid
-   * out. `original` loads the stored image straight away, for a cover whose frame animates between
-   * sizes, such as Now Playing's.
+   * out. A size loads that copy straight away, such as a small one to blur, and `original` the
+   * stored image, for a cover whose frame animates between sizes, such as Now Playing's.
    */
-  readonly resolution?: "drawn" | "original";
+  readonly resolution?: "drawn" | "original" | CoverSize;
+  /** Focal point within the frame, such as `{ top: "20%" }` for portraits or `"center"`. */
+  readonly contentPosition?: ImageProps["contentPosition"] | undefined;
+  /** Optional native blur radius for ambient hero backdrops. */
+  readonly blurRadius?: number | undefined;
+  /** Hears `url` when its image fails to load. */
+  readonly onFailed?: ((url: string) => void) | undefined;
 }
 
 /** A square of artwork, decorative to VoiceOver (the row or card names the item). */
-export function Artwork({ url, className, recyclingKey, resolution = "drawn" }: ArtworkProps) {
+export function Artwork({
+  url,
+  className,
+  recyclingKey,
+  resolution = "drawn",
+  contentPosition,
+  blurRadius,
+  onFailed,
+}: ArtworkProps) {
   const { mediaUrl } = useServer();
   // The frame's longer side in device pixels, since the cover fills the frame.
   const [pixels, setPixels] = useState<number | null>(null);
-  const size = resolution === "original" ? "original" : pixels;
+  const size = resolution === "drawn" ? pixels : resolution;
   const source = size === null ? null : artSource(mediaUrl, url, size);
+
+  const failed = source === null ? undefined : coverFailed(source.uri);
 
   const measure = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -51,10 +69,16 @@ export function Artwork({ url, className, recyclingKey, resolution = "drawn" }: 
           source={source}
           className="size-full"
           contentFit="cover"
+          {...(contentPosition === undefined ? {} : { contentPosition })}
+          {...(blurRadius === undefined ? {} : { blurRadius })}
           cachePolicy="memory-disk"
           transition={150}
           recyclingKey={recyclingKey ?? source.uri}
-          onError={coverFailed(source.uri)}
+          onError={(event) => {
+            failed?.(event);
+
+            if (url !== null) onFailed?.(url);
+          }}
         />
       )}
     </View>

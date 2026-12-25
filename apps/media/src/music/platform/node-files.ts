@@ -12,6 +12,7 @@ import {
   rename,
   rm,
   stat,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { join, sep } from "node:path";
@@ -85,6 +86,13 @@ export const writeFileAtomic = async (
 
 /** Renames a file, replacing the target. */
 export const renameFile = (from: string, to: string): Promise<void> => rename(from, to);
+
+/** Marks a file as written now, leaving its bytes alone. */
+export const touch = (path: string): Promise<void> => {
+  const now = new Date();
+
+  return utimes(path, now, now);
+};
 
 /** Creates a folder and its parents. */
 export const makeDirectory = async (path: string): Promise<void> => {

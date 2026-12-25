@@ -1,9 +1,7 @@
 import { releaseNotice } from "@lar-media/contracts/release";
-import { Switch } from "@lar-media/ui/components/switch";
 import { CircleArrowUpIcon } from "lucide-react";
-import { useId } from "react";
 
-import { CopyField, OutLink } from "./parts";
+import { CopyField, OutLink, SwitchRow } from "./parts";
 import type { UpdatesStatus } from "./types";
 
 /** The newer release the server found, shown only while the check is on and allowed. */
@@ -46,29 +44,15 @@ export function UpdateCheckSwitch({
   readonly saving: boolean;
   readonly onChange: (enabled: boolean) => void;
 }) {
-  const switchId = useId();
-  const hintId = useId();
   const allowed = status.server?.allowed ?? true;
 
   return (
-    <div className="flex items-center justify-between gap-4 md:max-w-120">
-      <div className="flex flex-col gap-0.5">
-        <label htmlFor={switchId} className="font-sans text-label/label text-text">
-          Check for updates
-        </label>
-        {allowed ? null : (
-          <span id={hintId} className="font-sans text-label/4 text-text-muted">
-            Off in this server's settings
-          </span>
-        )}
-      </div>
-      <Switch
-        id={switchId}
-        aria-describedby={allowed ? undefined : hintId}
-        checked={allowed && status.enabled}
-        disabled={saving || !allowed}
-        onCheckedChange={onChange}
-      />
-    </div>
+    <SwitchRow
+      label="Check for updates"
+      hint={allowed ? undefined : "Off in this server's settings"}
+      checked={allowed && status.enabled}
+      disabled={saving || !allowed}
+      onChange={onChange}
+    />
   );
 }

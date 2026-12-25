@@ -24,9 +24,11 @@ import {
   fingerprint,
   fitAlbum,
   fitArtist,
+  fitArtistArtwork,
   fitCredit,
   keyWithin,
   nameWithin,
+  providerApiKeyWithin,
   resolvedWithin,
   fitLrclibLyrics,
   descriptionWithin,
@@ -40,7 +42,12 @@ import {
 import type { musicTables } from "./schema";
 import { moveTotals } from "./totals";
 import type { Moved } from "./totals";
-import type { LocalLyricSet, LrclibAnswer } from "./validators";
+import type {
+  ArtistArtworkSource,
+  ArtistArtworkStatus,
+  LocalLyricSet,
+  LrclibAnswer,
+} from "./validators";
 
 /**
  * The music store: the only module that reads or writes the music tables, the catalog's, its
@@ -144,6 +151,13 @@ const TOTALS_COST = cost(10, 5, 5 * 2 * COUNTER_BYTES, 5 * COUNTER_BYTES);
 /** A tie for a new row: unique, and never changed after its insert (ADR 0005). */
 const newTie = (): string => crypto.randomUUID();
 
+/** Fields accepted by `MusicStore.setArtistArtworkSettings`; undefined keys keep their existing value. */
+export interface ArtistArtworkSettingsUpdate {
+  readonly remote: boolean;
+  readonly audioDbApiKey?: string | null | undefined;
+  readonly fanartApiKey?: string | null | undefined;
+}
+
 export interface MusicStore {
   /** What the store's mutation has spent, every read and write of the store charged. */
   readonly meter: Meter;
@@ -164,12 +178,46 @@ export interface MusicStore {
 
   readonly insertArtist: (fields: Fields<"artists">) => Promise<Stored<"artists">>;
   readonly setArtistArt: (id: Id<"artists">, artHash: string | null) => Promise<void>;
+  /** Writes an artist's effective dedicated portrait and cover banner fields. */
+  readonly setArtistResolvedArtwork: (
+    id: Id<"artists">,
+    artwork: {
+      readonly portraitHash: string | null;
+      readonly portraitSource: ArtistArtworkSource | null;
+      readonly coverHash: string | null;
+      readonly coverSource: ArtistArtworkSource | null;
+    },
+  ) => Promise<void>;
   /** Writes an artist's albums and tracks on disk that credit them. */
   readonly setArtistCounts: (
     id: Id<"artists">,
     counts: Required<Pick<Fields<"artists">, "albumCount" | "trackCount" | "explicitTrackCount">>,
   ) => Promise<void>;
   readonly deleteArtist: (id: Id<"artists">) => Promise<void>;
+
+  /**
+   * Inserts or patches the `(artistId, slot, source)` artwork layer row, and answers the hashes it
+   * replaced.
+   */
+  readonly upsertArtistArtworkLayer: (
+    fields: WithoutSystemFields<Doc<"artistArtwork">>,
+  ) => Promise<ReadonlyArray<string>>;
+  readonly deleteArtistArtworkLayer: (id: Id<"artistArtwork">) => Promise<void>;
+  /** Inserts or replaces the `artistArtworkLookups` row for `artistId`. */
+  readonly writeArtistArtworkLookup: (
+    artistId: Id<"artists">,
+    libraryId: Id<"libraries">,
+    row: {
+      readonly revision: string;
+      readonly checkedAt: number;
+      readonly status: ArtistArtworkStatus;
+    },
+  ) => Promise<void>;
+  /** Deletes all `artistArtworkLookups` rows for `artistId`. */
+  readonly deleteArtistArtworkLookup: (artistId: Id<"artists">) => Promise<void>;
+  readonly deleteArtistArtworkLookupById: (id: Id<"artistArtworkLookups">) => Promise<void>;
+  /** Updates the singleton `artistArtworkSettings` row; omitted API keys keep their existing value. */
+  readonly setArtistArtworkSettings: (fields: ArtistArtworkSettingsUpdate) => Promise<void>;
 
   readonly insertAlbum: (fields: Fields<"albums">) => Promise<Stored<"albums">>;
   /** Writes an album's artwork, and the year and genre a later track filled in. */
@@ -501,8 +549,119 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
       return { ...stored, _id: await insert("artists", stored) };
     },
     setArtistArt: (id, artHash) => patch("artists", id, { artHash: artHashWithin(artHash) }),
+    setArtistResolvedArtwork: (id, artwork) =>
+      patch("artists", id, {
+        portraitHash: artHashWithin(artwork.portraitHash),
+        portraitSource: artwork.portraitSource,
+        coverHash: artHashWithin(artwork.coverHash),
+        coverSource: artwork.coverSource,
+      }),
     setArtistCounts: (id, counts) => patch("artists", id, counts),
     deleteArtist: (id) => remove("artists", id),
+
+    upsertArtistArtworkLayer: async (fields) => {
+      const fitted = fitArtistArtwork(fields);
+
+      const rows = await take(
+        "artistArtwork",
+        (q) =>
+          q.withIndex("by_artist", (index) =>
+            index
+              .eq("artistId", fitted.artistId)
+              .eq("slot", fitted.slot)
+              .eq("source", fitted.source),
+          ),
+        LYRICS_ROWS_READ,
+      );
+
+      const [row, ...extra] = rows;
+      const released: Array<string> = [];
+
+      await inOrder(extra, async (one) => {
+        if (one.artHash !== fitted.artHash) released.push(one.artHash);
+
+        await remove("artistArtwork", one._id);
+      });
+
+      if (row === undefined) {
+        await insert("artistArtwork", fitted);
+
+        return released;
+      }
+
+      if (row.artHash !== fitted.artHash) released.push(row.artHash);
+
+      await patch("artistArtwork", row._id, {
+        libraryId: fitted.libraryId,
+        artHash: fitted.artHash,
+        sidecarKey: fitted.sidecarKey,
+        provider: fitted.provider,
+        updatedAt: fitted.updatedAt,
+      });
+
+      return released;
+    },
+    deleteArtistArtworkLayer: (id) => remove("artistArtwork", id),
+    writeArtistArtworkLookup: async (artistId, libraryId, { revision, checkedAt, status }) => {
+      const rows = await take(
+        "artistArtworkLookups",
+        (q) => q.withIndex("by_artist", (index) => index.eq("artistId", artistId)),
+        LYRICS_ROWS_READ,
+      );
+
+      const [row, ...extra] = rows;
+
+      await inOrder(extra, (one) => remove("artistArtworkLookups", one._id));
+
+      const fields = { artistId, libraryId, revision, checkedAt, status };
+
+      if (row === undefined) {
+        await insert("artistArtworkLookups", fields);
+      } else {
+        await patch("artistArtworkLookups", row._id, fields);
+      }
+    },
+    deleteArtistArtworkLookup: async (artistId) => {
+      const rows = await take(
+        "artistArtworkLookups",
+        (q) => q.withIndex("by_artist", (index) => index.eq("artistId", artistId)),
+        LYRICS_ROWS_READ,
+      );
+
+      await inOrder(rows, (one) => remove("artistArtworkLookups", one._id));
+    },
+    deleteArtistArtworkLookupById: (id) => remove("artistArtworkLookups", id),
+    setArtistArtworkSettings: async (fields) => {
+      const [row, ...extra] = await take("artistArtworkSettings", (q) => q, LYRICS_ROWS_READ);
+
+      await inOrder(extra, (one) => remove("artistArtworkSettings", one._id));
+
+      const nextAudioDb =
+        fields.audioDbApiKey === undefined
+          ? (row?.audioDbApiKey ?? null)
+          : providerApiKeyWithin(fields.audioDbApiKey);
+
+      const nextFanart =
+        fields.fanartApiKey === undefined
+          ? (row?.fanartApiKey ?? null)
+          : providerApiKeyWithin(fields.fanartApiKey);
+
+      const keysChanged =
+        (row?.audioDbApiKey ?? null) !== nextAudioDb || (row?.fanartApiKey ?? null) !== nextFanart;
+
+      const next: WithoutSystemFields<Doc<"artistArtworkSettings">> = {
+        remote: fields.remote,
+        audioDbApiKey: nextAudioDb,
+        fanartApiKey: nextFanart,
+      };
+
+      if (keysChanged) next.keysChangedAt = Date.now();
+
+      if (row === undefined) await insert("artistArtworkSettings", next);
+      else if (keysChanged || row.remote !== next.remote) {
+        await patch("artistArtworkSettings", row._id, next);
+      }
+    },
 
     insertAlbum: async (fields) => {
       const stored = fitAlbum({ ...fields, tie: newTie() });

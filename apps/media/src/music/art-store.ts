@@ -22,46 +22,27 @@ export const artDirectory = (dataDir: string): string => join(dataDir, "music", 
 export const artPath = (dataDir: string, hash: string): string => join(artDirectory(dataDir), hash);
 
 /**
- * Stores image bytes once and returns their SHA-256 hex hash. Bytes that are not a PNG, JPEG, GIF,
- * or WebP image are not stored, so the art route never serves anything but images.
+ * Stores image bytes once, as written now, and returns their SHA-256 hex hash. Bytes that are not
+ * a PNG, JPEG, GIF, or WebP image are not stored, so the art route never serves anything else.
  */
 export const saveArt = Effect.fn("ArtStore.save")(function* (dataDir: string, bytes: Uint8Array) {
   if (imageContentType(bytes) === UNKNOWN_TYPE) return Option.none<string>();
   const hash = createHash("sha256").update(bytes).digest("hex");
   const path = artPath(dataDir, hash);
-  const existing = yield* Files.statPath(path).pipe(Effect.option);
 
-  if (Option.isNone(existing)) {
-    yield* Files.makeDirectory(artDirectory(dataDir));
-    yield* Files.writeFileAtomic(path, bytes, randomUUID());
-  }
+  // The collector deletes unused artwork by its age, and the catalog names these bytes only once
+  // the caller has stored them, so artwork that is already here counts as written now.
+  yield* Files.touch(path).pipe(
+    Effect.catchIf(
+      (error) => error.missing,
+      () =>
+        Files.makeDirectory(artDirectory(dataDir)).pipe(
+          Effect.andThen(Files.writeFileAtomic(path, bytes, randomUUID())),
+        ),
+    ),
+  );
 
   return Option.some(hash);
-});
-
-/**
- * Deletes stored artwork whose hash is not in `inUse`, and leftovers of interrupted writes, when
- * they were last written before `before` (milliseconds since the epoch). Artwork written since
- * may belong to a scan that has not stored its songs yet. Other files are left alone.
- *
- * @returns How many files were deleted.
- */
-export const sweepArt = Effect.fn("ArtStore.sweep")(function* (
-  dataDir: string,
-  inUse: ReadonlySet<string>,
-  before: number,
-) {
-  const files = yield* Files.listFiles(artDirectory(dataDir));
-
-  const unused = files.filter((file) => {
-    const name = basename(file.path);
-
-    return file.mtimeMs < before && (isArtHash(name) ? !inUse.has(name) : name.endsWith(".part"));
-  });
-
-  yield* Effect.forEach(unused, (file) => Files.removePath(file.path), { discard: true });
-
-  return unused.length;
 });
 
 /** What `deleteArt` did with each hash it was given. */
@@ -103,6 +84,37 @@ export const deleteArt = Effect.fn("ArtStore.delete")(function* (
   };
 
   return deleted;
+});
+
+/**
+ * Deletes stored artwork whose hash is not in `inUse`, and leftovers of interrupted writes, when
+ * they were last written before `before` (milliseconds since the epoch). Artwork written since
+ * may belong to a scan that has not stored its songs yet. Other files are left alone.
+ *
+ * @returns How many files were deleted.
+ */
+export const sweepArt = Effect.fn("ArtStore.sweep")(function* (
+  dataDir: string,
+  inUse: ReadonlySet<string>,
+  before: number,
+) {
+  const files = yield* Files.listFiles(artDirectory(dataDir));
+
+  const old = files.filter((file) => file.mtimeMs < before).map((file) => basename(file.path));
+  const leftovers = old.filter((name) => name.endsWith(".part"));
+
+  yield* Effect.forEach(leftovers, (name) => Files.removePath(join(artDirectory(dataDir), name)), {
+    discard: true,
+  });
+
+  // Checks each age again, since artwork may have been saved again since the listing.
+  const { removed } = yield* deleteArt(
+    dataDir,
+    old.filter((name) => !inUse.has(name)),
+    before,
+  );
+
+  return leftovers.length + removed;
 });
 
 /** The image `Content-Type` from the first bytes of a file. */

@@ -44,6 +44,14 @@ const homeResult = v.object({
       albumCount: v.number(),
       trackCount: v.optional(v.number()),
       artUrl: v.union(v.string(), v.null()),
+      portraitUrl: v.optional(v.union(v.string(), v.null())),
+      coverUrl: v.optional(v.union(v.string(), v.null())),
+      portraitSource: v.optional(
+        v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+      ),
+      coverSource: v.optional(
+        v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+      ),
     }),
   ),
   stats: v.object({
@@ -105,6 +113,14 @@ const personalResult = v.object({
       albumCount: v.number(),
       trackCount: v.optional(v.number()),
       artUrl: v.union(v.string(), v.null()),
+      portraitUrl: v.optional(v.union(v.string(), v.null())),
+      coverUrl: v.optional(v.union(v.string(), v.null())),
+      portraitSource: v.optional(
+        v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+      ),
+      coverSource: v.optional(
+        v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+      ),
     }),
   ),
   forgotten: v.array(
@@ -193,6 +209,14 @@ const searchResult = v.object({
       albumCount: v.number(),
       trackCount: v.optional(v.number()),
       artUrl: v.union(v.string(), v.null()),
+      portraitUrl: v.optional(v.union(v.string(), v.null())),
+      coverUrl: v.optional(v.union(v.string(), v.null())),
+      portraitSource: v.optional(
+        v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+      ),
+      coverSource: v.optional(
+        v.union(v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote")), v.null()),
+      ),
     }),
   ),
 });

@@ -788,6 +788,30 @@ artist's page lists it once.
   stop crediting. Albums an artist only features on are not listed as their own albums; the songs
   are.
 
+### Artist portraits and banners (added 2026-12-25)
+
+An artist may have a square portrait and a wide cover banner. Both are optional: an artist without
+them shows the artwork of an album, then a monogram, as `resolveArtistAvatar` and
+`resolveArtistHero` in `@lar-media/contracts/artist-artwork` decide for every client.
+
+- **Layers.** `artistArtwork` keeps at most one row for each artist, slot, and source. A `manual`
+  image wins over a `sidecar`, and a `sidecar` over a `remote` one. The winner's hash and source
+  are copied to the artist's row, so a list reads one document an artist. Taking a layer away
+  uncovers the next one.
+- **Manual.** Whoever manages the library uploads an image (`media.artistArtwork.upload`, up to
+  12 MiB) or clears it (`music.artists.clearArtworkOverride`). `music.artists.setArtworkOverride`
+  takes only a hash that some row uses already. The upload's route alone takes a body that large;
+  agents on `/mcp` stay under its 128 KiB, so a large image goes through the web client or
+  `lar call media.artistArtwork.upload --image <path>`.
+- **Sidecar.** A scan reads `artist` or `portrait`, and `banner`, `backdrop`, or `fanart`, as
+  `.jpg`, `.jpeg`, `.png`, or `.webp`, from a folder whose songs file under one artist. It judges
+  them by album artist, so a guest on a song changes nothing. Library roots, disc folders, and
+  folders such as `Various Artists` never give an artist an image.
+- **Remote.** A `music.artistArtwork` job (ADR 0012) fills the slots neither of the others covers.
+- **Collection.** `music/art:inUse` and `music/art:hashes` count every layer, not only the winner.
+  An artist's layers go with the artist, in `listening.forget`, and the hourly collection deletes
+  their files.
+
 ## Consequences
 
 - A domain author writes scanner callbacks as `serverMutation`s that call `withScanLease`, a purge

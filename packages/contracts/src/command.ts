@@ -4,6 +4,7 @@ import type { CommandAccess } from "./scopes";
 
 /** Where a media command appears in CLI help. */
 export type CommandGroup =
+  | "artistArtwork"
   | "libraries"
   | "metadata"
   | "radioDirectory"
@@ -57,6 +58,11 @@ export interface MediaCommand<Args extends ArgsSchema, Result extends WireSchema
    * and in `--json`.
    */
   readonly secrets?: { readonly [field: string]: SecretForm };
+  /**
+   * Required arguments that carry a file's bytes in base64, too long for a command line, and the
+   * CLI flag that takes the file's path in each one's place.
+   */
+  readonly files?: { readonly [field: string]: string };
   readonly args: Args;
   readonly result: Result;
   readonly route: { readonly method: "GET" | "POST"; readonly path: `/api/${string}` };

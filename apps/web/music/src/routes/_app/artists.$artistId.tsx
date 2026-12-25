@@ -1,9 +1,14 @@
 import { usePlayer } from "@lar-media/player/react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { creditsOf } from "@lar-media/contracts/artist-credits";
+import { resolveArtistHero } from "@lar-media/contracts/artist-artwork";
+import type { ArtistAvatarInput, ArtistHero } from "@lar-media/contracts/artist-artwork";
+import { sizedArtworkUrl } from "@lar-media/contracts/artwork";
+import { useLoadableArtist } from "@lar-media/sdk/react";
 import { preloadFirstPage, usePages } from "@lar-media/ui/lib/pages";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -11,6 +16,8 @@ import type { ErrorComponentProps } from "@tanstack/react-router";
 import { PlayIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
+import { ArtistArtworkDialog } from "@/components/library/artist-artwork-dialog";
+import { ArtistAvatar } from "@/components/library/artist-avatar";
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork, PlayingBars } from "@/components/library/artwork";
 import { AlbumCard, SectionHeader, usePlayArtist, usePlayTracks } from "@/components/library/cards";
@@ -26,9 +33,11 @@ import { artSrc } from "@/lib/art-src";
 import { formatDuration, plural } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { asArtistId } from "@/lib/models";
-import type { ArtistId, Track } from "@/lib/models";
+import type { ArtistCard, ArtistId, Track } from "@/lib/models";
 import { PAGE_ROWS, preloadAllRows, useAllRows } from "@/lib/pages";
-import { useMusic, useRead } from "@/lib/platform";
+import { can } from "@/lib/permissions";
+import { useMe, useMusic, useRead } from "@/lib/platform";
+import { useOpenedOnce } from "@/lib/use-opened-once";
 
 const MISSING: MissingCopy = {
   title: "This artist isn't in your library anymore",
@@ -100,6 +109,7 @@ function ArtistSkeleton() {
 function ArtistPage() {
   const { artistId } = Route.useParams();
   const music = useMusic();
+  const me = useMe();
   const detail = useRead(music.artists.get, { artistId });
   const albums = useAllRows(music.artists.albums, pagesOf(artistId));
   const play = usePlayTracks();
@@ -112,11 +122,21 @@ function ArtistPage() {
       : (shuffle) => void (shuffle ? playArtist(artistId, true) : play(topTracks)),
   );
 
+  // The core drops a request whose lookup already ran, so one per visit is enough.
+  const wantsArtwork =
+    me !== undefined &&
+    me.role !== "guest" &&
+    detail !== undefined &&
+    ((detail.artist.portraitUrl ?? null) === null || (detail.artist.coverUrl ?? null) === null);
+
+  useEffect(() => {
+    if (wantsArtwork) void music.artists.requestArtwork({ artistId }).catch(() => undefined);
+  }, [artistId, music, wantsArtwork]);
+
   if (detail === undefined || albums === undefined) return <ArtistSkeleton />;
 
   const { artist } = detail;
   const latest = albums.toSorted((left, right) => (right.year ?? 0) - (left.year ?? 0))[0];
-  const [from] = placeholderColors(latest?.id ?? artist.id);
 
   // An artist without a song count of their own counts their albums' songs.
   const songCount =
@@ -132,47 +152,14 @@ function ArtistPage() {
 
   return (
     <div className="flex flex-col gap-8 pb-12">
-      <header
-        className="relative flex h-65 shrink-0 flex-col justify-end gap-3.5 overflow-hidden px-6 pb-7 md:h-75 md:px-10 lg:px-12"
-        style={{
-          backgroundImage: `linear-gradient(in oklab 180deg, transparent 30%, color-mix(in oklab, var(--color-dark-hero-scrim) 55%, transparent) 100%), linear-gradient(in oklab 120deg, var(--color-dark-hero-start) 0%, var(--color-dark-hero-end) 60%, ${from} 100%)`,
-        }}
-      >
-        {artist.artUrl === null ? null : (
-          <img
-            src={artSrc(artist.artUrl)}
-            alt=""
-            className="absolute inset-0 size-full object-cover opacity-60"
-          />
-        )}
-        <span className="relative font-mono text-xs/xs tracking-mono text-dark-text/75 uppercase">
-          {facts}
-        </span>
-        <div className="relative flex items-center gap-4">
-          <Tooltip label="Play" shortcut={HOTKEYS["collection.play"].defaultHotkey}>
-            <button
-              type="button"
-              aria-label={`Play ${artist.name}`}
-              disabled={topTracks.length === 0}
-              onClick={() => void play(topTracks)}
-              className="flex size-13 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-dark-text/60"
-            >
-              <PlayIcon className="size-5 translate-x-px" fill="currentColor" strokeWidth={0} />
-            </button>
-          </Tooltip>
-          {/* Two lines at most, each as tall as the font's ascent and descent, so a long name
-              stays inside the hero and the clamp never cuts a descender. */}
-          <h1 className="line-clamp-2 min-w-0 grow font-sans text-xl leading-9 font-heavy tracking-display text-dark-text md:text-2xl md:leading-12.25 xl:text-display xl:leading-19.5">
-            {artist.name}
-          </h1>
-          <CollectionMenu
-            tracks={topTracks}
-            label={artist.name}
-            link={{ kind: "artist", id: artist.id }}
-            className="border-dark-text/40 text-dark-text hover:bg-dark-text/15 data-popup-open:bg-dark-text/15"
-          />
-        </div>
-      </header>
+      <ArtistHeroHeader
+        key={artist.id}
+        artist={artist}
+        facts={facts}
+        topTracks={topTracks}
+        onPlay={() => void play(topTracks)}
+        canManageArtwork={me !== undefined && can(me.role, "admin")}
+      />
 
       <div className="flex flex-col gap-12 px-6 md:px-10 lg:flex-row lg:px-12">
         {latest === undefined ? null : (
@@ -381,4 +368,209 @@ function SongRow({
 
 function ArtistError(props: ErrorComponentProps) {
   return <DetailError {...props} copy={MISSING} />;
+}
+
+const BANNER_SCRIM =
+  "linear-gradient(in oklab 180deg, color-mix(in oklab, var(--color-dark-canvas) 28%, transparent) 0%, transparent 28%, color-mix(in oklab, var(--color-dark-canvas) 35%, transparent) 58%, color-mix(in oklab, var(--color-dark-hero-scrim) 88%, transparent) 100%)";
+
+const AMBIENT_SCRIM =
+  "linear-gradient(in oklab 180deg, color-mix(in oklab, var(--color-dark-canvas) 22%, transparent) 0%, color-mix(in oklab, var(--color-dark-hero-scrim) 52%, transparent) 60%, color-mix(in oklab, var(--color-dark-hero-scrim) 85%, transparent) 100%)";
+
+const HERO_HEIGHT: Readonly<Record<ArtistHero["kind"], string>> = {
+  banner: "h-70 md:h-85 lg:h-96",
+  portrait: "h-80 md:h-75 lg:h-80",
+  album: "h-65 md:h-75",
+  monogram: "h-65 md:h-75",
+};
+
+const HERO_IMAGE: Readonly<Record<Exclude<ArtistHero["kind"], "monogram">, string>> = {
+  banner: "object-center",
+  portrait: "object-[50%_20%] md:scale-110 md:opacity-55 md:blur-3xl md:saturate-150",
+  album: "scale-110 object-center opacity-50 blur-3xl saturate-140",
+};
+
+/** A copy a full-width hero still draws well from, and the avatar's copy, for a blurred one. */
+const SHARP_COPY = 1280;
+
+const BLURRED_COPY = 480;
+
+function HeroScrim({
+  image,
+  className,
+}: {
+  readonly image: string;
+  readonly className?: string | undefined;
+}) {
+  return (
+    <div
+      aria-hidden
+      className={cn("pointer-events-none absolute inset-0", className)}
+      style={{ backgroundImage: image }}
+    />
+  );
+}
+
+/** The hero's image under its scrim. A portrait fills a phone's hero and blurs into a wider one's. */
+function ArtistHeroBackdrop({
+  hero,
+  onFailed,
+}: {
+  readonly hero: ArtistHero;
+  readonly onFailed: (url: string) => void;
+}) {
+  if (hero.kind === "monogram") return null;
+
+  const portrait = hero.kind === "portrait";
+  const src = artSrc(hero.url);
+  const blurred = sizedArtworkUrl(src, BLURRED_COPY);
+
+  return (
+    <>
+      <picture key={hero.url}>
+        {portrait ? <source media="(width >= 48rem)" srcSet={blurred} /> : null}
+        <img
+          src={hero.kind === "album" ? blurred : sizedArtworkUrl(src, SHARP_COPY)}
+          alt=""
+          className={cn("absolute inset-0 size-full object-cover", HERO_IMAGE[hero.kind])}
+          onError={() => onFailed(hero.url)}
+        />
+      </picture>
+      {hero.kind === "album" ? null : (
+        <HeroScrim image={BANNER_SCRIM} className={portrait ? "md:hidden" : undefined} />
+      )}
+      {hero.kind === "banner" ? null : (
+        <HeroScrim image={AMBIENT_SCRIM} className={portrait ? "hidden md:block" : undefined} />
+      )}
+    </>
+  );
+}
+
+function ArtistHeroAvatar({
+  artist,
+  hero,
+}: {
+  readonly artist: ArtistAvatarInput;
+  readonly hero: ArtistHero;
+}) {
+  switch (hero.kind) {
+    case "banner":
+      return hero.portraitUrl === null ? null : (
+        <ArtistAvatar
+          artist={artist}
+          size="sm"
+          className="hidden size-16 ring-2 ring-dark-text/20 shadow-lg sm:flex md:size-20"
+        />
+      );
+    case "portrait":
+      return (
+        <ArtistAvatar
+          artist={artist}
+          size="xl"
+          className="hidden size-28 ring-1 ring-dark-text/15 shadow-2xl md:flex md:size-36 lg:size-40"
+        />
+      );
+    case "album":
+    case "monogram":
+      return (
+        <ArtistAvatar
+          artist={artist}
+          size="xl"
+          className="size-24 ring-1 ring-dark-text/15 shadow-2xl sm:size-28 md:size-36 lg:size-40"
+        />
+      );
+    default:
+      return null;
+  }
+}
+
+/**
+ * Four-state artist detail header driven by `resolveArtistHero`:
+ * 1. Dedicated widescreen banner with multi-stop editorial scrim and optional portrait badge.
+ * 2. Dedicated portrait with mobile full-bleed upper-center crop and desktop blurred ambient wash
+ *    beside a crisp circular portrait.
+ * 3. Album fallback with blurred ambient color wash beside a circular album avatar.
+ * 4. Deterministic two-stop monogram gradient beside a circular monogram avatar.
+ *
+ * An image that fails to load leaves the artist, so the header steps down to the next state.
+ */
+function ArtistHeroHeader({
+  artist,
+  facts,
+  topTracks,
+  onPlay,
+  canManageArtwork,
+}: {
+  readonly artist: ArtistCard;
+  readonly facts: string;
+  readonly topTracks: ReadonlyArray<Track>;
+  readonly onPlay: () => void;
+  readonly canManageArtwork: boolean;
+}) {
+  const [loadable, markFailed] = useLoadableArtist(artist);
+  const [managing, setManaging] = useState(false);
+  const manageMounted = useOpenedOnce(managing);
+  const hero = resolveArtistHero(loadable);
+  const [lightStop, deepStop] = placeholderColors(artist.id);
+
+  const backgroundImage =
+    hero.kind === "monogram"
+      ? `linear-gradient(in oklab 180deg, transparent 25%, color-mix(in oklab, var(--color-dark-hero-scrim) 68%, transparent) 100%), linear-gradient(in oklab 135deg, ${lightStop} 0%, ${deepStop} 65%, var(--color-dark-hero-end) 100%)`
+      : `linear-gradient(in oklab 135deg, var(--color-dark-hero-start) 0%, var(--color-dark-hero-end) 65%, ${deepStop} 100%)`;
+
+  return (
+    <header
+      data-artist-hero-kind={hero.kind}
+      className={cn(
+        "relative flex shrink-0 flex-col justify-end overflow-hidden px-6 pb-7 md:px-10 lg:px-12",
+        HERO_HEIGHT[hero.kind],
+      )}
+      style={{ backgroundImage }}
+    >
+      <ArtistHeroBackdrop hero={hero} onFailed={markFailed} />
+
+      <div className="relative flex items-end gap-5 md:gap-6">
+        <ArtistHeroAvatar artist={loadable} hero={hero} />
+
+        <div className="flex min-w-0 grow flex-col gap-3">
+          <span className="font-mono text-xs/xs tracking-mono text-dark-text/75 uppercase">
+            {facts}
+          </span>
+          <div className="flex items-center gap-4">
+            <Tooltip label="Play" shortcut={HOTKEYS["collection.play"].defaultHotkey}>
+              <button
+                type="button"
+                aria-label={`Play ${artist.name}`}
+                disabled={topTracks.length === 0}
+                onClick={onPlay}
+                className="flex size-13 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-dark-text/60"
+              >
+                <PlayIcon className="size-5 translate-x-px" fill="currentColor" strokeWidth={0} />
+              </button>
+            </Tooltip>
+            {/* Two lines at most, each as tall as the font's ascent and descent, so a long name
+                stays inside the hero and the clamp never cuts a descender. */}
+            <h1 className="line-clamp-2 min-w-0 grow font-sans text-xl leading-9 font-heavy tracking-display text-dark-text md:text-2xl md:leading-12.25 xl:text-display xl:leading-19.5">
+              {artist.name}
+            </h1>
+            <CollectionMenu
+              tracks={topTracks}
+              label={artist.name}
+              link={{ kind: "artist", id: artist.id }}
+              extra={
+                canManageArtwork ? (
+                  <DropdownMenuItem onClick={() => setManaging(true)}>
+                    Manage artwork…
+                  </DropdownMenuItem>
+                ) : undefined
+              }
+              className="border-dark-text/40 text-dark-text hover:bg-dark-text/15 data-popup-open:bg-dark-text/15"
+            />
+          </div>
+        </div>
+      </div>
+      {manageMounted ? (
+        <ArtistArtworkDialog artist={artist} open={managing} onOpenChange={setManaging} />
+      ) : null}
+    </header>
+  );
 }

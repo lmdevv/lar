@@ -1721,6 +1721,7 @@ const core_jobs_list = query({
           Schema.Literal("movies.import.jellyfin"),
           Schema.Literal("movies.import.plex"),
           Schema.Literal("music.lyrics"),
+          Schema.Literal("music.artistArtwork"),
           Schema.Literal("server.backup"),
         ]),
         status: Schema.Union([
@@ -6234,6 +6235,47 @@ const music_artists_albums = query({
   }),
 });
 
+const music_artists_artworkStatus = query({
+  name: "music.artists.artworkStatus",
+  path: "music/artists:artworkStatus",
+  args: Schema.Struct({}),
+  result: Schema.Struct({
+    remote: Schema.Boolean,
+    hasAudioDbApiKey: Schema.Boolean,
+    hasFanartApiKey: Schema.Boolean,
+    queuedJobs: Schema.Finite,
+    runningJobs: Schema.Finite,
+  }),
+});
+
+const music_artists_backfillArtwork = mutation({
+  name: "music.artists.backfillArtwork",
+  path: "music/artists:backfillArtwork",
+  args: Schema.Struct({}),
+  result: Schema.Struct({ libraries: Schema.Finite }),
+});
+
+const music_artists_clearArtworkOverride = mutation({
+  name: "music.artists.clearArtworkOverride",
+  path: "music/artists:clearArtworkOverride",
+  args: Schema.Struct({
+    artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+    slot: Schema.Union([Schema.Literal("portrait"), Schema.Literal("cover")]),
+  }),
+  result: Schema.Struct({ released: Schema.Array(Schema.String) }),
+});
+
+const music_artists_configureArtwork = mutation({
+  name: "music.artists.configureArtwork",
+  path: "music/artists:configureArtwork",
+  args: Schema.Struct({
+    remote: Schema.Boolean,
+    audioDbApiKey: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    fanartApiKey: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+  }),
+  result: Schema.Null,
+});
+
 const music_artists_get = query({
   name: "music.artists.get",
   path: "music/artists:get",
@@ -6245,6 +6287,28 @@ const music_artists_get = query({
       albumCount: Schema.Finite,
       trackCount: Schema.optionalKey(Schema.Finite),
       artUrl: Schema.Union([Schema.String, Schema.Null]),
+      portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      portraitSource: Schema.optionalKey(
+        Schema.Union([
+          Schema.Union([
+            Schema.Literal("manual"),
+            Schema.Literal("sidecar"),
+            Schema.Literal("remote"),
+          ]),
+          Schema.Null,
+        ]),
+      ),
+      coverSource: Schema.optionalKey(
+        Schema.Union([
+          Schema.Union([
+            Schema.Literal("manual"),
+            Schema.Literal("sidecar"),
+            Schema.Literal("remote"),
+          ]),
+          Schema.Null,
+        ]),
+      ),
     }),
     topTracks: Schema.Array(
       Schema.Struct({
@@ -6298,6 +6362,28 @@ const music_artists_list = query({
         albumCount: Schema.Finite,
         trackCount: Schema.optionalKey(Schema.Finite),
         artUrl: Schema.Union([Schema.String, Schema.Null]),
+        portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        portraitSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
+        coverSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
       }),
     ),
     continueCursor: Schema.String,
@@ -6311,6 +6397,31 @@ const music_artists_list = query({
       ]),
     ),
   }),
+});
+
+const music_artists_refreshArtwork = mutation({
+  name: "music.artists.refreshArtwork",
+  path: "music/artists:refreshArtwork",
+  args: Schema.Struct({ artistId: Schema.String.pipe(Schema.brand("Id<artists>")) }),
+  result: Schema.Struct({ queued: Schema.Boolean }),
+});
+
+const music_artists_requestArtwork = mutation({
+  name: "music.artists.requestArtwork",
+  path: "music/artists:requestArtwork",
+  args: Schema.Struct({ artistId: Schema.String.pipe(Schema.brand("Id<artists>")) }),
+  result: Schema.Struct({ queued: Schema.Boolean }),
+});
+
+const music_artists_setArtworkOverride = mutation({
+  name: "music.artists.setArtworkOverride",
+  path: "music/artists:setArtworkOverride",
+  args: Schema.Struct({
+    artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+    slot: Schema.Union([Schema.Literal("portrait"), Schema.Literal("cover")]),
+    artHash: Schema.String,
+  }),
+  result: Schema.Struct({ released: Schema.Array(Schema.String) }),
 });
 
 const music_artists_tracks = query({
@@ -6621,6 +6732,28 @@ const music_library_home = query({
         albumCount: Schema.Finite,
         trackCount: Schema.optionalKey(Schema.Finite),
         artUrl: Schema.Union([Schema.String, Schema.Null]),
+        portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        portraitSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
+        coverSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
       }),
     ),
     stats: Schema.Struct({
@@ -6709,6 +6842,28 @@ const music_library_personal = query({
         albumCount: Schema.Finite,
         trackCount: Schema.optionalKey(Schema.Finite),
         artUrl: Schema.Union([Schema.String, Schema.Null]),
+        portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        portraitSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
+        coverSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
       }),
     ),
     forgotten: Schema.Array(
@@ -6832,6 +6987,28 @@ const music_library_search = query({
         albumCount: Schema.Finite,
         trackCount: Schema.optionalKey(Schema.Finite),
         artUrl: Schema.Union([Schema.String, Schema.Null]),
+        portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        portraitSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
+        coverSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
       }),
     ),
   }),
@@ -8724,10 +8901,24 @@ export const effectMethods = (method: EffectBuilder) => ({
     artists: {
       /** `music.artists.albums` (query, music:read): List the albums crediting an artist, newest year first. */
       albums: method.query(music_artists_albums),
+      /** `music.artists.artworkStatus` (query, music:edit): Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins). */
+      artworkStatus: method.query(music_artists_artworkStatus),
+      /** `music.artists.backfillArtwork` (mutation, music:edit): Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins). */
+      backfillArtwork: method.mutation(music_artists_backfillArtwork),
+      /** `music.artists.clearArtworkOverride` (mutation, music:edit): Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over. */
+      clearArtworkOverride: method.mutation(music_artists_clearArtworkOverride),
+      /** `music.artists.configureArtwork` (mutation, music:edit): Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins). */
+      configureArtwork: method.mutation(music_artists_configureArtwork),
       /** `music.artists.get` (query, music:read): Show an artist and their top songs. */
       get: method.query(music_artists_get),
       /** `music.artists.list` (query, music:read): List the artists you may play, by name. */
       list: method.query(music_artists_list),
+      /** `music.artists.refreshArtwork` (mutation, music:edit): Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork. */
+      refreshArtwork: method.mutation(music_artists_refreshArtwork),
+      /** `music.artists.requestArtwork` (mutation, music:read): Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing. */
+      requestArtwork: method.mutation(music_artists_requestArtwork),
+      /** `music.artists.setArtworkOverride` (mutation, music:edit): Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage. */
+      setArtworkOverride: method.mutation(music_artists_setArtworkOverride),
       /** `music.artists.tracks` (query, music:read): List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title. */
       tracks: method.query(music_artists_tracks),
     },
@@ -9366,10 +9557,24 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     artists: {
       /** `music.artists.albums` (query, music:read): List the albums crediting an artist, newest year first. */
       albums: method.query(music_artists_albums),
+      /** `music.artists.artworkStatus` (query, music:edit): Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins). */
+      artworkStatus: method.query(music_artists_artworkStatus),
+      /** `music.artists.backfillArtwork` (mutation, music:edit): Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins). */
+      backfillArtwork: method.mutation(music_artists_backfillArtwork),
+      /** `music.artists.clearArtworkOverride` (mutation, music:edit): Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over. */
+      clearArtworkOverride: method.mutation(music_artists_clearArtworkOverride),
+      /** `music.artists.configureArtwork` (mutation, music:edit): Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins). */
+      configureArtwork: method.mutation(music_artists_configureArtwork),
       /** `music.artists.get` (query, music:read): Show an artist and their top songs. */
       get: method.query(music_artists_get),
       /** `music.artists.list` (query, music:read): List the artists you may play, by name. */
       list: method.query(music_artists_list),
+      /** `music.artists.refreshArtwork` (mutation, music:edit): Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork. */
+      refreshArtwork: method.mutation(music_artists_refreshArtwork),
+      /** `music.artists.requestArtwork` (mutation, music:read): Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing. */
+      requestArtwork: method.mutation(music_artists_requestArtwork),
+      /** `music.artists.setArtworkOverride` (mutation, music:edit): Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage. */
+      setArtworkOverride: method.mutation(music_artists_setArtworkOverride),
       /** `music.artists.tracks` (query, music:read): List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title. */
       tracks: method.query(music_artists_tracks),
     },

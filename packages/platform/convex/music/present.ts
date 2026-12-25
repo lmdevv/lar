@@ -157,13 +157,22 @@ export const catalogPresenter = (db: DatabaseReader, reach: Reach): CatalogPrese
       };
     },
     artist: async (artist, artHash) => {
-      const trackCount = await counts.artist(artist);
+      const [trackCount, artUrl, portraitUrl, coverUrl] = await Promise.all([
+        counts.artist(artist),
+        present.art(artHash),
+        present.art(artist.portraitHash ?? null),
+        present.art(artist.coverHash ?? null),
+      ]);
 
       const card = {
         id: artist._id,
         name: artist.name,
         albumCount: artist.albumCount,
-        artUrl: await present.art(artHash),
+        artUrl,
+        portraitUrl,
+        coverUrl,
+        portraitSource: artist.portraitSource ?? null,
+        coverSource: artist.coverSource ?? null,
       };
 
       return trackCount === undefined ? card : { ...card, trackCount };
