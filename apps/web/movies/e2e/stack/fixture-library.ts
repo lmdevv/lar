@@ -1,6 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFile, cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import type { Browser } from "@playwright/test";
@@ -313,22 +316,36 @@ const episodeNfo = (
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 
-/** Generates the movies under `moviesRoot` and the show under `showsRoot`. */
-export const generateFixtureLibrary = async (
+const READY_SENTINEL = ".ready";
+
+const pathExists = async (target: string): Promise<boolean> => {
+  try {
+    await stat(target);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const copyMedia = async (source: string, output: string): Promise<void> => {
+  await mkdir(dirname(output), { recursive: true });
+  await copyFile(source, output);
+};
+
+const buildFixtureLibrary = async (
   browser: Browser,
   moviesRoot: string,
   showsRoot: string,
 ): Promise<void> => {
   const art: Array<ArtJob> = [];
-  const media: Array<() => Promise<void>> = [];
+  const mediaTargets: Array<readonly [Encoding, string]> = [];
   const texts: Array<readonly [string, string]> = [];
 
   for (const movie of MOVIES) {
     const folder = join(moviesRoot, `${movie.name} (${String(movie.year)})`);
 
-    media.push(() =>
-      encode(movie.encoding, join(folder, `${movie.name} (${String(movie.year)}).mkv`)),
-    );
+    mediaTargets.push([movie.encoding, join(folder, `${movie.name} (${String(movie.year)}).mkv`)]);
     texts.push([join(folder, "movie.nfo"), movieNfo(movie)]);
     art.push(
       { kind: "poster", name: movie.name, path: join(folder, "poster.jpg") },
@@ -356,18 +373,117 @@ export const generateFixtureLibrary = async (
         `${SHOW.name} - S${pad(season)}E${pad(episode)}`,
       );
 
-      media.push(() => encode("hd", `${stem}.mkv`));
+      mediaTargets.push(["hd", `${stem}.mkv`]);
       texts.push([`${stem}.nfo`, episodeNfo(season, episode, title)]);
       art.push({ kind: "still", name: title, path: `${stem}-thumb.jpg` });
     });
   });
 
-  await pooled(media, 4);
-  await Promise.all(texts.map(([path, text]) => writeFile(path, text)));
-  await pooled(
-    art.map((job) => () => drawArt(browser, job)),
-    4,
-  );
+  // Every movie or episode sharing an encoding preset gets identical bytes; encode each preset
+  // once in parallel with artwork rendering, then copy into each target path.
+  const templatesDir = join(moviesRoot, ".templates");
+  const uhdTemplate = join(templatesDir, "uhd-hdr.mkv");
+  const hdTemplate = join(templatesDir, "hd.mkv");
+
+  await Promise.all([
+    encode("uhd-hdr", uhdTemplate),
+    encode("hd", hdTemplate),
+    pooled(
+      art.map((job) => () => drawArt(browser, job)),
+      4,
+    ),
+  ]);
+
+  await Promise.all([
+    ...mediaTargets.map(([encoding, output]) =>
+      copyMedia(encoding === "uhd-hdr" ? uhdTemplate : hdTemplate, output),
+    ),
+    ...texts.map(async ([path, text]) => {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, text);
+    }),
+  ]);
+
+  await rm(templatesDir, { recursive: true, force: true });
+};
+
+let cachedFixturePromise: Promise<string> | undefined;
+
+const computeCacheKey = async (): Promise<string> => {
+  const [source, version] = await Promise.all([
+    readFile(fileURLToPath(import.meta.url)),
+    run(ffmpegPath, ["-version"]),
+  ]);
+
+  const firstLine = version.stdout.split("\n")[0] ?? "";
+
+  return createHash("sha256")
+    .update(source)
+    .update("\0")
+    .update(ffmpegPath)
+    .update("\0")
+    .update(firstLine)
+    .digest("hex")
+    .slice(0, 16);
+};
+
+const ensureCachedFixtures = async (browser: Browser): Promise<string> => {
+  const key = await computeCacheKey();
+  const cacheBase = join(tmpdir(), "lar-web-e2e-fixture-cache");
+  const readyDir = join(cacheBase, key);
+  const sentinel = join(readyDir, READY_SENTINEL);
+
+  if (await pathExists(sentinel)) return readyDir;
+
+  await mkdir(cacheBase, { recursive: true });
+
+  const staging = join(cacheBase, `.building-${String(process.pid)}-${randomUUID()}`);
+
+  try {
+    await buildFixtureLibrary(browser, join(staging, "movies"), join(staging, "shows"));
+    await writeFile(join(staging, READY_SENTINEL), "ok\n");
+
+    try {
+      await rename(staging, readyDir);
+    } catch {
+      await rm(staging, { recursive: true, force: true });
+
+      if (!(await pathExists(sentinel))) {
+        throw new Error(`web e2e fixture cache race left ${readyDir} incomplete`);
+      }
+    }
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true });
+    throw error;
+  }
+
+  return readyDir;
+};
+
+/** Generates the movies under `moviesRoot` and the show under `showsRoot`. */
+export const generateFixtureLibrary = async (
+  browser: Browser,
+  moviesRoot: string,
+  showsRoot: string,
+): Promise<void> => {
+  if (process.env["LAR_FIXTURE_CACHE"] === "0") {
+    await buildFixtureLibrary(browser, moviesRoot, showsRoot);
+
+    return;
+  }
+
+  const cachedDir = await (cachedFixturePromise ??= ensureCachedFixtures(browser).catch((error) => {
+    cachedFixturePromise = undefined;
+    throw error;
+  }));
+
+  await mkdir(moviesRoot, { recursive: true });
+  await mkdir(showsRoot, { recursive: true });
+
+  await Promise.all([
+    cp(join(cachedDir, "movies"), moviesRoot, { recursive: true }),
+    cp(join(cachedDir, "shows"), showsRoot, { recursive: true }),
+  ]);
 };
 
 /** Writes a one-second 1080p H.264 clip to `output`, for suites that build their own folders. */
