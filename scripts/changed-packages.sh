@@ -25,14 +25,87 @@ usage() {
 
 nonempty_lines() { [[ -z "$1" ]] || printf '%s\n' "$1"; }
 
-# turbo prints its version on stderr, so stderr is shown only when it fails.
-turbo_dirs() {
-  local json
-  if ! json="$(node_modules/.bin/turbo ls "$@" --output=json 2>/dev/null)"; then
-    node_modules/.bin/turbo ls "$@" >&2
-    exit 1
-  fi
-  node -e 'for (const p of JSON.parse(process.argv[1]).packages.items) console.log(p.path);' "$json"
+# Prints one line per workspace: `<dir>\t<space-separated direct dependents>`. Reading
+# pnpm-workspace.yaml and package.json files directly computes the workspace graph in one process.
+workspace_graph() {
+  node -e '
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const root = JSON.parse(fs.readFileSync("package.json", "utf8"));
+    const yaml = fs.readFileSync("pnpm-workspace.yaml", "utf8");
+    const patterns = [];
+    let inPackages = false;
+    for (const rawLine of yaml.split(/\r?\n/)) {
+      if (!inPackages) {
+        if (/^packages:\s*(?:#.*)?$/.test(rawLine)) inPackages = true;
+        continue;
+      }
+      if (/^\S/.test(rawLine)) break;
+      const match = rawLine.match(/^\s+-\s+(.+?)\s*(?:#.*)?$/);
+      if (!match) continue;
+      let pattern = match[1].trim();
+      if (
+        (pattern.startsWith("\"") && pattern.endsWith("\"")) ||
+        (pattern.startsWith("\x27") && pattern.endsWith("\x27"))
+      ) {
+        pattern = pattern.slice(1, -1);
+      }
+      if (pattern) patterns.push(pattern);
+    }
+    if (patterns.length === 0) {
+      console.error("changed-packages: no workspace packages patterns in pnpm-workspace.yaml");
+      process.exit(1);
+    }
+    const dirs = new Set();
+    for (const pattern of patterns) {
+      const excluded = pattern.startsWith("!");
+      const clean = excluded ? pattern.slice(1) : pattern;
+      for (const match of fs.globSync(clean)) {
+        const rel = match.replace(/\\/g, "/").replace(/\/+$/, "");
+        if (!fs.existsSync(path.join(rel, "package.json"))) continue;
+        if (excluded) dirs.delete(rel);
+        else dirs.add(rel);
+      }
+    }
+    const sorted = [...dirs].sort();
+    if (sorted.length === 0) {
+      console.error("changed-packages: no workspaces matched pnpm-workspace.yaml");
+      process.exit(1);
+    }
+    const byName = new Map();
+    const manifests = new Map();
+    for (const dir of sorted) {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+      manifests.set(dir, pkg);
+      if (typeof pkg.name === "string") byName.set(pkg.name, dir);
+    }
+    const dependents = new Map(sorted.map((dir) => [dir, new Set()]));
+    const depFields = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+    for (const field of depFields) {
+      const deps = root[field];
+      if (!deps || typeof deps !== "object") continue;
+      for (const name of Object.keys(deps)) {
+        const depDir = byName.get(name);
+        if (!depDir) continue;
+        for (const dir of sorted) {
+          if (dir !== depDir) dependents.get(depDir).add(dir);
+        }
+      }
+    }
+    for (const [dir, pkg] of manifests) {
+      for (const field of depFields) {
+        const deps = pkg[field];
+        if (!deps || typeof deps !== "object") continue;
+        for (const name of Object.keys(deps)) {
+          const depDir = byName.get(name);
+          if (depDir && depDir !== dir) dependents.get(depDir).add(dir);
+        }
+      }
+    }
+    for (const dir of sorted) {
+      console.log(`${dir}\t${[...dependents.get(dir)].sort().join(" ")}`);
+    }
+  '
 }
 
 route() {
@@ -67,8 +140,8 @@ task="${1:-}"
 extra=("$@")
 case "$task" in "" | typecheck | lint) ((${#extra[@]} == 0)) || usage ;; test) ;; *) usage ;; esac
 
-# Command substitutions, not process substitutions, so a failing git or turbo stops the script
-# instead of reading as an empty diff.
+# Command substitutions, not process substitutions, so a failing git or workspace-graph call stops
+# the script instead of reading as an empty diff.
 case "$mode" in
   --staged) changed="$(git diff --cached --name-only --no-renames)" ;;
   --since) changed="$(git diff --name-only --no-renames "$since...HEAD")" ;;
@@ -76,8 +149,14 @@ case "$mode" in
   -) changed="$(cat)" ;;
   *) usage ;;
 esac
-listed="$(turbo_dirs)"
-mapfile -t packages < <(nonempty_lines "$listed" | sort)
+graph="$(workspace_graph)"
+packages=()
+declare -A direct_dependents=()
+while IFS=$'\t' read -r dir deps; do
+  [[ -n "$dir" ]] || continue
+  packages+=("$dir")
+  direct_dependents["$dir"]="$deps"
+done <<<"$graph"
 
 if [[ "$mode" == --all ]]; then
   routed=(.)
@@ -86,19 +165,31 @@ else
   mapfile -t routed < <(for path in "${paths[@]}"; do route "$path"; done | sort -u)
 fi
 
-whole=false filters=()
+whole=false
+seeds=()
 for dir in "${routed[@]}"; do
   case "$dir" in
     .) whole=true ;;
-    *) filters+=("--filter=...{./$dir}") ;;
+    *) seeds+=("$dir") ;;
   esac
 done
 
 if $whole; then
   affected=("${packages[@]}")
-elif ((${#filters[@]} > 0)); then
-  dependents="$(turbo_dirs "${filters[@]}")"
-  mapfile -t affected < <(nonempty_lines "$dependents" | sort)
+elif ((${#seeds[@]} > 0)); then
+  declare -A seen=()
+  queue=("${seeds[@]}")
+  for dir in "${seeds[@]}"; do seen["$dir"]=1; done
+  for ((i = 0; i < ${#queue[@]}; i += 1)); do
+    cur="${queue[i]}"
+    for dep in ${direct_dependents["$cur"]:-}; do
+      if [[ -z "${seen[$dep]:-}" ]]; then
+        seen["$dep"]=1
+        queue+=("$dep")
+      fi
+    done
+  done
+  mapfile -t affected < <(printf '%s\n' "${!seen[@]}" | sort)
 else
   affected=()
 fi
