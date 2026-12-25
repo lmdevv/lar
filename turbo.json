@@ -20,5 +20,6 @@
     }
   },
   "globalEnv": ["CI", "NODE_ENV"],
+  "globalPassThroughEnv": ["GOMAXPROCS"],
   "globalDependencies": [".env*", "apps/*/.env*", "apps/*/*/.env*", "packages/*/.env*"]
 }
