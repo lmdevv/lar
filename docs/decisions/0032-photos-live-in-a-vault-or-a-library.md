@@ -14,9 +14,9 @@ ADR 0002 left a light seam for later products and ruled out writable storage, be
 needed it. This one does.
 
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
-scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads into
-a vault, deleting a vault's files, and albums with their commands. Parts marked **not built** below
-are decided here and come later: the trash's purge and the web client.
+scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
+into a vault, deleting a vault's files, albums with their commands, and the trash that empties
+itself. The web client is **not built**: it is decided here and comes later.
 
 ## Decision
 
@@ -117,8 +117,12 @@ names those two, so a list of domains that can play cannot take photos in by acc
   an album's photos depends on the first and none on the second, so a new name or one more photo does
   not make the open pages of the album read again. `photoAlbumItems`: one entry for each photo in an
   album, with who added it and the photo's date, which follows as a favorite's does.
-- `photoVaults`: whose vault it is. The bytes it holds are a sharded counter (ADR 0013), not a
-  field, so an upload does not rewrite the row every access check reads.
+- `photoTrash`: one row for the server, with the clock that time in every trash is counted on
+  (below), the hourly note that is to come, which daily run of the trash is the current one, and
+  whether the next is asked for.
+- `photoVaults`: whose vault it is, when they last emptied their trash, and when their account was
+  last reactivated, from which the days in the trash count. The bytes it holds are a sharded counter
+  (ADR 0013), not a field, so an upload does not rewrite the row every access check reads.
 
 A photo's life is a union by place and shelf, not loose flags. A vault's photo is on the
 `timeline`, in the `archive`, or in the `trash`; a library's is on the `timeline`, or `missing` while
@@ -290,8 +294,9 @@ it (`photos/uploads.ts`).
   lists those (`photoGarbage`) in the transaction that lets go of them, and the server deletes them ten
   minutes later or more, so a page that is open can finish. This list is the only way an original is
   deleted. The sweep skips a path that a photo or an open upload still names, which a restored backup
-  can bring about. A job deletes at once only what no photo ever named, such as what a stopped attempt
-  left.
+  can bring about. It goes through the list in stretches of time, as the trash is emptied (below), so
+  a long list, as a large trash leaves, is not read whole for each page of it. A job deletes at once
+  only what no photo ever named, such as what a stopped attempt left.
   A cron also queues again, each hour, the photos and videos whose job is gone.
 - **Lar writes and deletes only where a folder really is.** Each folder of `PHOTOS_DIR` a job is to
   write in or delete is first resolved. One that a link leads elsewhere, `derived` itself included, is
@@ -310,7 +315,8 @@ stands.
 
 **Lar's nightly backup covers Convex only. The originals in `PHOTOS_DIR` need a backup of their
 own.** A full scan of a library makes its previews again. Restoring a Convex backup brings the trash
-back as it was then, so a photo rescued since is in the trash again. Check the trash after a restore.
+back as it was then, so a photo rescued since is in the trash again, with 30 days to take it out
+(below). Check the trash after a restore.
 A photo uploaded since the backup has no row after the restore, and its original stays on the disk
 unnamed, as do the bytes of an upload that was open. Uploading the file again brings the photo back.
 
@@ -406,6 +412,125 @@ unshares, and deletes albums, and shares none: `share` needs a session of the pe
 summary of `addPhotos` says that a photo added to someone else's album can be shared further by its
 owner.
 
+### The trash empties itself
+
+A photo is deleted for good once it has been in the trash for 30 days, or when its owner empties the
+trash (`photos/trash.ts`). It may be the only copy there is, so one rule stands above the others:
+**a photo goes only if it has been in the trash the whole time and nobody took it out.**
+
+- **Each batch finds its photos itself**, on an index of what is in one vault's trash by when it was
+  put there, and deletes them in the same transaction. No list of photos is made ahead. A restore,
+  or an upload of the same file, that comes first leaves nothing to find. One that comes at the same
+  moment makes Convex run the batch again. Once a batch has marked a photo `purging`, it is gone.
+- **Only time the server was up counts**, on a clock of the trash's own (`photos/trashClock.ts`). The
+  server notes every hour that it is up, and the clock goes on by the time since the last note. When
+  that is over an hour and a half, or less than nothing, the clock stands still: the server was off,
+  or its clock was set. So a server that starts with a wrong date, or goes back to the right one,
+  deletes nothing early. All times kept of a trash are of this clock. Whatever is to be counted from
+  a moment when the time since the last note is not known, such as a photo put there, sets the clock
+  on first, so it counts from exactly then. The clock starts with the first photo put in a trash, or
+  at the next 04:00 UTC, and nothing before it counts.
+  - Trash stays longer where the server is not always on: about 15 weeks on one that is on for two
+    days a week, and three months or more on one that is on for 8 hours a day, since up to an hour
+    is lost each time it goes off. It still goes in the end on every server that is on for an hour
+    and ten minutes at a stretch, whenever that is. Keeping a photo too long costs some disk, and the
+    owner can empty the trash.
+  - The notes cannot tell time the server was up from an outage of up to an hour and a half between
+    two of them. It counts: a photo can go after 719 hours of the server being up and one of it being
+    off. So the 30 days are never less than 30 days of the calendar, on a clock that is right.
+  - Setting the clock by less than an hour and a half between two notes looks like time that passed,
+    too. Each time that happens can shorten the 30 days by that much, and no more.
+  - Convex starts its crons and the notes by the server's clock. One that is set back leaves them
+    waiting until it is again where it was, and the trash waits with them.
+- **One function says when a photo goes**, in the same file. Clients are told that moment by the
+  server's clock as `goesAt`, on each photo of the trash's list and on the photo itself, and the
+  purge goes by the same one. It is the earliest it can be: it moves back by the time the server is
+  off. A client shows "gone in 12 days" without knowing of the 30.
+- **The 30 days are without a break.** A photo that is restored and trashed again starts anew.
+- **A cron asks for the day's run at 04:00 UTC**, an hour after the nightly backup is asked for, and
+  the next hourly note begins it (below). One that is asked for and not begun, as on a server that
+  went off, waits for a later note. Each vault has batches of its own, one after the other with a
+  quarter of a second between, so a full trash does not hold up the deleting in another. A run that
+  stops is taken up the next day.
+- **No batch reads the whole trash.** Convex's SQLite reads all of an index range for each hundred rows
+  taken of it. So the batches look back from the photos trashed last in short spans of time
+  (`photos/stretch.ts`), until they have a stretch of a few hundred photos, and delete those before
+  they look for the next. Photos trashed at one moment stay in one stretch. A span grows to an
+  eighth of the time looked through, so many photos behind a long time without any are still in one
+  range. So no read takes more than a hundred rows, which reads that range once. A thousand would read
+  it ten times, and on a slow server run into the fifteen seconds Convex gives a call, every day.
+- **There is one purge.** The batches drop photos through the function that an account's deletion
+  and a library's purge use, so favorites, album entries, covers, counts, and the files behind a
+  photo go the same way (below). A library's photos cannot be in the trash, and the index is asked
+  for vaults only.
+- **Emptying takes what is there at the call.** `photos.trash.empty` notes a time on the vault that is
+  no earlier than that of any photo there, answers how many photos there are, and leaves the deleting
+  to batches. A photo put there later always has a later time, so it stays. One that is restored
+  before its batch stays too. An emptying that stopped is finished by the next day's run, unless a
+  restore came between.
+- **It needs `confirm`**, which the CLI asks for as `--confirm`. **No API key may call it**, though
+  one with `photos:edit` may put photos in the trash: the 30 days are what gives a person time to
+  notice a leaked key or an agent that went wrong, and a key that could empty the trash would take
+  them away. It is no tool for an agent, for the same reason.
+- **A suspended person's trash waits.** They cannot open it, so the daily run passes over it, and
+  once they are back every photo in it has 30 days again. What they had emptied before still goes.
+
+**A restored backup starts the 30 days anew.** It can bring back into the trash a photo that was
+rescued since, dated long ago, and the next run would delete the only copy. The database cannot tell
+such a photo from the others: what says it was rescued is what the restore replaced. So the step
+that every restore runs after its import, `core/maintenance:settleRestoredJobs`, sets the trash's
+clock past every time in the backup. Time in the trash and emptyings before it count for nothing, and
+the run under way ends. The cost is that trash stays up to 30 days longer.
+
+**The database names the hourly note that is to come, and is the latest only while that one is.** Not
+every import has this step after it: one may be by hand, or cut off as the server stopped or lost
+power. Convex keeps its scheduled calls through an import, which replaces the tables alone. So the
+notes are no cron: each schedules the next, and the clock names it. An older database that was put
+back names a note that came already. Convex says so of a call by its ID, and forgets a call a week
+after it is done.
+
+- **No batch deletes in a database that is not known to be the latest**, of the daily run or of an
+  emptying.
+- **Whatever sets the clock there starts the 30 days anew**, as a restore does: the live note, which
+  comes within the hour, the cron, a photo put in the trash, or an emptying, which then deletes what
+  its owner asks for.
+- **The step after a restore cancels the note that the database names.** Convex goes on with an import
+  that was cut off, so the backup may land only after the step. It names that note too, or one that
+  came already. Only after two restores within an hour can it name one that is still to come, from
+  before the first of them, and then it goes unnoticed (below).
+- **Each note carries what the clock said** as it was scheduled. When the clock says less, a restore
+  began this note and the database is from before it, though its own note is still to come. When it
+  says more, a restore began another note, and this one ends.
+
+The cron only says in the database that a run is wanted, so it may come twice before a note does, as
+on a server that missed a day and starts shortly before 04:00. A run begins at a note, and only at one
+that came its full hour after the last. Its batches start five minutes later: a note can come between
+the import of a restore and the step above, which needs seconds and ends the run.
+
+- **A backup made since the last note goes unnoticed**, since the note it names is still to come. So
+  the server was up for less than an hour between the backup and the import, or for longer when its
+  clock was set back in between, as the note waits with it. If a photo was taken out of the trash in
+  that time, its dates in the backup count, and a run can delete it. Batches that are under way go
+  on in it as well, also in the seconds before the step above. So after every such import, however
+  old the backup is, [Operations](../operations.md#after-a-restore-that-failed-or-was-cut-off) says to
+  restore again or to run that step by hand.
+- A note that fails schedules none after it. The next 04:00, or whatever else sets the clock, begins
+  the notes anew with 30 more days for all of the trash, as what would have told of an older
+  database is lost. A server that is off loses none: the note waits.
+- A copy of the data volume or a disk snapshot that is put back has the scheduled calls of its own
+  time, so nothing shows that it is old. If its last note is over an hour and a half old, the first
+  note only sets the clock on and ends any run, and the next comes an hour later. If it is an hour to
+  an hour and a half old, the note at the start counts and can begin a run. So
+  [Operations](../operations.md#restoring-without-the-media-service) says how old a copy is to be
+  before Lar starts from it, and what to run within the hour. What an owner was emptying as the copy
+  was made still goes.
+
+A batch deletes at most 100 photos: it reads about 300 documents and writes as many. The batches share
+the disk and Convex's workers with every other request, and others do notice. While a full trash is
+emptied, a page of the timeline or a change to a photo can take several times as long as otherwise.
+Larger batches would hold them up for longer, and reading 1,000 rows in one runs out of time on a slow
+processor.
+
 ### Deleting
 
 Deleting an account deletes the vault it owns, on every shelf, with the vault's counts, bytes,
@@ -465,6 +590,14 @@ photos in 500 albums, read 3,600 documents and wrote 1,700.
 - Counting months by reading photos. A vault of 32,000 photos would fail the call.
 - One boolean each for archived, trashed, and deleting. A row could then be all three, and each read
   would have to say which wins.
+- Days in the trash counted by a job for each photo. A restored backup would lose the jobs or bring
+  them back, and a photo taken out would have to find its own to end it.
+- The 30 days by the server's clock alone. A machine that starts with a date years ahead would empty
+  every trash that night. Refusing to run when the date looks wrong needs a second clock to say so.
+- The daily run turned off after a restore until an admin turns it on. A household that forgets
+  would keep its trash for good, and one that does not would delete the rescued photos that day.
+- An emptying that deletes only photos the client names. It would take 50 calls for 10,000 photos,
+  and a client that stops halfway would leave the rest.
 
 ## Edge cases settled
 

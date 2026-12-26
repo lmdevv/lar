@@ -10308,7 +10308,7 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it",
+      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it",
     args: Schema.Struct({
       photoId: Schema.String.pipe(Schema.brand("Id<photos>")),
       albumId: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<photoAlbums>"))),
@@ -10342,6 +10342,7 @@ export const coreCommands = {
           Schema.Literal("trash"),
           Schema.Literal("missing"),
         ]),
+        goesAt: Schema.Union([Schema.Finite, Schema.Null]),
         name: Schema.String,
         bytes: Schema.Finite,
         takenOffset: Schema.Union([Schema.Finite, Schema.Null]),
@@ -10427,7 +10428,8 @@ export const coreCommands = {
     scope: "photos:edit",
     refusesKeys: false,
     tool: "anywhere",
-    summary: "Move up to 200 photos in your vault to the trash, where they can still be restored",
+    summary:
+      "Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm",
     args: Schema.Struct({ photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))) }),
     result: Schema.Null,
     method: (platform) => platform.photos.assets.trash,
@@ -10507,13 +10509,15 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place",
+      "Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place: those on the timeline unless you name the archive or the trash",
     args: Schema.Struct({
-      shelf: Schema.Union([
-        Schema.Literal("timeline"),
-        Schema.Literal("archive"),
-        Schema.Literal("trash"),
-      ]),
+      shelf: Schema.optionalKey(
+        Schema.Union([
+          Schema.Literal("timeline"),
+          Schema.Literal("archive"),
+          Schema.Literal("trash"),
+        ]),
+      ),
       place: Schema.optionalKey(
         Schema.Union([
           Schema.String.pipe(Schema.brand("Id<photoVaults>")),
@@ -10532,13 +10536,15 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month",
+      "List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month: those on the timeline unless you name the archive or the trash, where goesAt is the earliest time each is deleted for good, in Unix milliseconds",
     args: Schema.Struct({
-      shelf: Schema.Union([
-        Schema.Literal("timeline"),
-        Schema.Literal("archive"),
-        Schema.Literal("trash"),
-      ]),
+      shelf: Schema.optionalKey(
+        Schema.Union([
+          Schema.Literal("timeline"),
+          Schema.Literal("archive"),
+          Schema.Literal("trash"),
+        ]),
+      ),
       place: Schema.optionalKey(
         Schema.Union([
           Schema.String.pipe(Schema.brand("Id<photoVaults>")),
@@ -10576,6 +10582,7 @@ export const coreCommands = {
             thumb: Schema.Union([Schema.String, Schema.Null]),
             preview: Schema.Union([Schema.String, Schema.Null]),
           }),
+          goesAt: Schema.Union([Schema.Finite, Schema.Null]),
         }),
       ),
       continueCursor: Schema.String,
@@ -10590,6 +10597,19 @@ export const coreCommands = {
       ),
     }),
     method: (platform) => platform.photos.timeline.page,
+  }),
+  "photos.trash.empty": coreCommand({
+    name: "photos.trash.empty",
+    kind: "mutation",
+    does: "deletes",
+    scope: "photos:edit",
+    refusesKeys: true,
+    tool: "never",
+    summary:
+      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it",
+    args: Schema.Struct({ confirm: Schema.Boolean }),
+    result: Schema.Struct({ photos: Schema.Finite }),
+    method: (platform) => platform.photos.trash.empty,
   }),
   "photos.vault.get": coreCommand({
     name: "photos.vault.get",

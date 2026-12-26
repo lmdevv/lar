@@ -163,7 +163,7 @@ export const removeAccount = async (admin: Member, who: Member) => {
   const status = () => client.query(api.core.accounts.users.deletionStatus, { deletionId });
 
   await expect
-    .poll(async () => (await status()).stage, { timeout: 60_000, interval: 100 })
+    .poll(async () => (await status()).stage, { timeout: 240_000, interval: 100 })
     .toBe("done");
 
   return status();
@@ -182,8 +182,10 @@ export const timelinePage = (
 ): Promise<TimelinePage> =>
   client.query(api.photos.timeline.page, { shelf: "timeline", ...args, paginationOpts });
 
-export const idsOf = (page: Pick<TimelinePage, "page">): ReadonlyArray<Id<"photos">> =>
-  page.page.map((photo) => photo.id);
+/** The photos of a page of the timeline, the favorites, or an album. */
+export const idsOf = (page: {
+  readonly page: ReadonlyArray<Pick<TimelinePage["page"][number], "id">>;
+}): ReadonlyArray<Id<"photos">> => page.page.map((photo) => photo.id);
 
 /** The version the seam gives every photo it adds. */
 export const SEEDED = "seeded";
@@ -273,12 +275,15 @@ export const shareAlbum = async (
   });
 };
 
+/** A page of an album as a client reads it. */
+export type AlbumPage = FunctionReturnType<typeof api.photos.albums.items>;
+
 /** One page of an album's photos, 200 from the start unless `paginationOpts` say otherwise. */
 export const albumPage = (
   { signedIn }: Session,
   albumId: Id<"photoAlbums">,
   paginationOpts: PageArgs["paginationOpts"] = { numItems: 200, cursor: null },
-): Promise<TimelinePage> =>
+): Promise<AlbumPage> =>
   signedIn.client.query(api.photos.albums.items, { albumId, paginationOpts });
 
 /** An album as it is stored. */

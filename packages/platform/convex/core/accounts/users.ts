@@ -26,6 +26,7 @@ import type { PersonDoc } from "../permissions/policy";
 import { endUserCredentials, openSession, signedIn } from "../sessions";
 import { spendPass, spentPass } from "../auth/passes";
 import { beginAccountDeletion, evictLivePresence } from "./deletion";
+import { countTrashAnew } from "../../photos/write";
 
 export const DEFAULT_ROLE: AssignableRole = "member";
 
@@ -236,6 +237,7 @@ export const {
 
     await ctx.db.patch(target._id, { suspendedAt: undefined });
     await clearAttempts(ctx, signInLimit(target.usernameKey));
+    await countTrashAnew(ctx, target._id);
 
     return null;
   },

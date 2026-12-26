@@ -5531,7 +5531,7 @@ export type Lar = { media: Media } & {
       archive: Call<{ photoIds: Array<Id<"photos">>; archived: boolean }, null>;
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
       favorite: Call<{ photoIds: Array<Id<"photos">>; favorite: boolean }, null>;
-      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
+      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
       get: Call<
         { photoId: Id<"photos">; albumId?: Id<"photoAlbums"> },
         | {
@@ -5553,6 +5553,7 @@ export type Lar = { media: Media } & {
             };
             seenIn: "place";
             shelf: "timeline" | "archive" | "trash" | "missing";
+            goesAt: number | null;
             name: string;
             bytes: number;
             takenOffset: number | null;
@@ -5594,7 +5595,7 @@ export type Lar = { media: Media } & {
       >;
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
       restore: Call<{ photoIds: Array<Id<"photos">> }, null>;
-      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored. */
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. */
       trash: Call<{ photoIds: Array<Id<"photos">> }, null>;
     };
     favorites: {
@@ -5636,15 +5637,15 @@ export type Lar = { media: Media } & {
       pass: Call<{}, { ticket: string; expiresAt: number }>;
     };
     timeline: {
-      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
+      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place: those on the timeline unless you name the archive or the trash. */
       months: Call<
-        { shelf: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries"> },
+        { shelf?: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries"> },
         Array<{ month: string; count: number }>
       >;
-      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month. */
+      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month: those on the timeline unless you name the archive or the trash, where goesAt is the earliest time each is deleted for good, in Unix milliseconds. */
       page: Call<
         {
-          shelf: "timeline" | "archive" | "trash";
+          shelf?: "timeline" | "archive" | "trash";
           place?: Id<"photoVaults"> | Id<"libraries">;
           month?: string;
           paginationOpts: {
@@ -5669,6 +5670,7 @@ export type Lar = { media: Media } & {
             favorite: boolean;
             state: "processing" | "ready" | "failed";
             seals: { thumb: string | null; preview: string | null };
+            goesAt: number | null;
           }>;
           continueCursor: string;
           isDone: boolean;
@@ -5676,6 +5678,10 @@ export type Lar = { media: Media } & {
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
         }
       >;
+    };
+    trash: {
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it. */
+      empty: Call<{ confirm: boolean }, { photos: number }>;
     };
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */

@@ -10,6 +10,7 @@ import { applyEvent } from "./jobs/store";
 import { inOrder } from "./lib/inOrder";
 import { paginate } from "./lib/paginate";
 import { dropSession } from "./sessions";
+import { noteRestore } from "../photos/write";
 
 /**
  * Running jobs one call reads: one more than a snapshot can hold, since a kind's cap bounds its
@@ -93,16 +94,19 @@ const pageArgs = { before: v.number(), cursor: v.string() };
  * its own backup job ran, and other jobs may have been running too. A running `server.backup` job
  * succeeds, since the archive being restored is its result; every other running job goes back to
  * the queue at once with no strike, instead of waiting for its lease to lapse, since the worker
- * that held it moved on. Queued jobs stay. Answers how many jobs the first page settled; later
- * pages run as scheduled calls. `before`, when the import started, leaves alone a job a live worker
- * claimed from the restored queue after it.
+ * that held it moved on. Queued jobs stay. It also has every photo in a trash start its 30 days
+ * anew, since people may have rescued some after the snapshot (ADR 0032). Answers how many jobs the
+ * first page settled; later pages run as scheduled calls. `before`, when the import started, leaves
+ * alone a job a live worker claimed from the restored queue after it.
  */
 export const settleRestoredJobs = internalMutation({
   args: { before: v.optional(v.number()) },
   returns: v.object({ settled: v.number() }),
-  handler: async (ctx, { before }) => ({
-    settled: await settlePage(ctx, before ?? Date.now(), null),
-  }),
+  handler: async (ctx, { before }) => {
+    await noteRestore(ctx);
+
+    return { settled: await settlePage(ctx, before ?? Date.now(), null) };
+  },
 });
 
 /** A later page of `settleRestoredJobs`. */

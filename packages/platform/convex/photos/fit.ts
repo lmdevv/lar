@@ -29,6 +29,7 @@ export const TABLE_BYTES = {
   photoAlbumDetails: 1024,
   photoAlbumItems: 1024,
   photoGarbage: 1024,
+  photoTrash: 1024,
   photoDisk: 1024,
 } as const satisfies { readonly [Table in keyof typeof photosTables]: number };
 

@@ -12,6 +12,7 @@ import { leaseAnswer, withJobLease } from "../core/jobs/held";
 import { lease } from "../core/jobs/model";
 import { paginate } from "../core/lib/paginate";
 import { serverMutation } from "../core/lib/serverFacing";
+import { BEFORE_ALL, stretchBelow } from "./stretch";
 import { dropGarbage } from "./write";
 
 /**
@@ -56,13 +57,51 @@ export const isWaiting = async (db: DatabaseReader, id: Id<"photos">): Promise<b
 /** Paths one call answers, each with what may name it read. */
 const DUE_PAGE = 100;
 
-const isDue = ({ at }: Doc<"photoGarbage">, now: number): boolean => at < now - UNUSED_KEPT_MS;
+/** Paths of a stretch, when there are more: a few pages, since each search for one costs reads. */
+const STRETCH_LEAST = 5 * DUE_PAGE;
+
+/** The latest `at` that is old enough to delete. */
+const dueAt = (now: number): number => now - UNUSED_KEPT_MS - 1;
+
+/** The stretch that ends at `through` and holds the newest `enough` paths up to there. */
+const pathsBelow = (db: DatabaseReader, through: number, enough: number) =>
+  stretchBelow<Doc<"photoGarbage">>(through, {
+    enough,
+    newest: (span, count) =>
+      db
+        .query("photoGarbage")
+        .withIndex("by_at", (q) => q.gt("at", span.after).lte("at", span.through))
+        .order("desc")
+        .take(count),
+    timeOf: ({ at }) => at,
+  });
 
 /** Whether any path is old enough to delete. */
-export const anyDue = async (db: DatabaseReader, now: number): Promise<boolean> => {
-  const oldest = await db.query("photoGarbage").withIndex("by_at").first();
+export const anyDue = async (db: DatabaseReader, now: number): Promise<boolean> =>
+  (await pathsBelow(db, dueAt(now), 1)).rows.length > 0;
 
-  return oldest !== null && isDue(oldest, now);
+/**
+ * Where a sweep stands: in the stretch of paths after `after` up to `through`, at Convex's cursor
+ * `inner`, which holds only for that range; or, with `after` null, before the stretch that ends at
+ * `through`.
+ */
+interface Passed {
+  readonly through: number;
+  readonly after: number | null;
+  readonly inner: string | null;
+}
+
+const cursorOf = ({ through, after, inner }: Passed): string =>
+  [through, after ?? "", inner ?? ""].join(":");
+
+const passedOf = (cursor: string): Passed => {
+  const [through, after = "", ...inner] = cursor.split(":");
+
+  return {
+    through: Number(through),
+    after: after === "" ? null : Number(after),
+    inner: inner.join(":") || null,
+  };
 };
 
 const photoNames = async (db: DatabaseReader, path: string): Promise<boolean> => {
@@ -109,19 +148,26 @@ export const due = serverMutation({
   ),
   handler: (ctx, { lease: held, cursor }) =>
     withJobLease(ctx, ["photos.sweep"], held, async () => {
-      const now = Date.now();
+      const passed =
+        cursor === null
+          ? { through: dueAt(Date.now()), after: null, inner: null }
+          : passedOf(cursor);
 
-      // No range: a cursor holds only for the range it came from, and what is due moves on.
+      const { through, inner } = passed;
+      const after = passed.after ?? (await pathsBelow(ctx.db, through, STRETCH_LEAST)).after;
+
       const found = await paginate(
         ctx.db,
-        { table: "photoGarbage", index: "by_at" },
-        { numItems: DUE_PAGE, cursor },
+        {
+          table: "photoGarbage",
+          index: "by_at",
+          range: (q) => q.gt("at", after).lte("at", through),
+        },
+        { numItems: DUE_PAGE, cursor: inner },
       );
 
-      const old = found.page.filter((row) => isDue(row, now));
-
       const checked = await Promise.all(
-        old.map(async (row) => ({ row, kept: await named(ctx.db, row) })),
+        found.page.map(async (row) => ({ row, kept: await named(ctx.db, row) })),
       );
 
       await dropGarbage(
@@ -135,8 +181,12 @@ export const due = serverMutation({
           unused: checked.flatMap(({ row, kept }) =>
             kept ? [] : [{ id: row._id, path: row.path }],
           ),
-          continueCursor: found.continueCursor,
-          isDone: found.isDone || old.length < found.page.length,
+          continueCursor: cursorOf(
+            found.isDone
+              ? { through: after, after: null, inner: null }
+              : { through, after, inner: found.continueCursor },
+          ),
+          isDone: found.isDone && after === BEFORE_ALL,
         },
       };
     }),

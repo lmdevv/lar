@@ -72,6 +72,13 @@ crons.interval(
   {},
 );
 
+crons.daily(
+  "delete photos whose time in the trash is over",
+  { hourUTC: 4, minuteUTC: 0 },
+  internal.photos.trash.sweep,
+  {},
+);
+
 crons.interval(
   "count explicit songs in music totals",
   { hours: 1 },

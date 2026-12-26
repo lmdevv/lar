@@ -8764,6 +8764,7 @@ const photos_assets_get = query({
         Schema.Literal("trash"),
         Schema.Literal("missing"),
       ]),
+      goesAt: Schema.Union([Schema.Finite, Schema.Null]),
       name: Schema.String,
       bytes: Schema.Finite,
       takenOffset: Schema.Union([Schema.Finite, Schema.Null]),
@@ -8904,11 +8905,13 @@ const photos_timeline_months = query({
   name: "photos.timeline.months",
   path: "photos/timeline:months",
   args: Schema.Struct({
-    shelf: Schema.Union([
-      Schema.Literal("timeline"),
-      Schema.Literal("archive"),
-      Schema.Literal("trash"),
-    ]),
+    shelf: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("timeline"),
+        Schema.Literal("archive"),
+        Schema.Literal("trash"),
+      ]),
+    ),
     place: Schema.optionalKey(
       Schema.Union([
         Schema.String.pipe(Schema.brand("Id<photoVaults>")),
@@ -8923,11 +8926,13 @@ const photos_timeline_page = query({
   name: "photos.timeline.page",
   path: "photos/timeline:page",
   args: Schema.Struct({
-    shelf: Schema.Union([
-      Schema.Literal("timeline"),
-      Schema.Literal("archive"),
-      Schema.Literal("trash"),
-    ]),
+    shelf: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("timeline"),
+        Schema.Literal("archive"),
+        Schema.Literal("trash"),
+      ]),
+    ),
     place: Schema.optionalKey(
       Schema.Union([
         Schema.String.pipe(Schema.brand("Id<photoVaults>")),
@@ -8965,6 +8970,7 @@ const photos_timeline_page = query({
           thumb: Schema.Union([Schema.String, Schema.Null]),
           preview: Schema.Union([Schema.String, Schema.Null]),
         }),
+        goesAt: Schema.Union([Schema.Finite, Schema.Null]),
       }),
     ),
     continueCursor: Schema.String,
@@ -8978,6 +8984,13 @@ const photos_timeline_page = query({
       ]),
     ),
   }),
+});
+
+const photos_trash_empty = mutation({
+  name: "photos.trash.empty",
+  path: "photos/trash:empty",
+  args: Schema.Struct({ confirm: Schema.Boolean }),
+  result: Schema.Struct({ photos: Schema.Finite }),
 });
 
 const photos_vault_get = query({
@@ -9678,11 +9691,11 @@ export const effectMethods = (method: EffectBuilder) => ({
       archive: method.mutation(photos_assets_archive),
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
       favorite: method.mutation(photos_assets_favorite),
-      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
+      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
       get: method.query(photos_assets_get),
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
       restore: method.mutation(photos_assets_restore),
-      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored. */
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. */
       trash: method.mutation(photos_assets_trash),
     },
     favorites: {
@@ -9694,10 +9707,14 @@ export const effectMethods = (method: EffectBuilder) => ({
       pass: method.mutation(photos_images_pass),
     },
     timeline: {
-      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
+      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place: those on the timeline unless you name the archive or the trash. */
       months: method.query(photos_timeline_months),
-      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month. */
+      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month: those on the timeline unless you name the archive or the trash, where goesAt is the earliest time each is deleted for good, in Unix milliseconds. */
       page: method.query(photos_timeline_page),
+    },
+    trash: {
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it. */
+      empty: method.mutation(photos_trash_empty),
     },
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
@@ -10388,11 +10405,11 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       archive: method.mutation(photos_assets_archive),
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
       favorite: method.mutation(photos_assets_favorite),
-      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
+      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
       get: method.query(photos_assets_get),
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
       restore: method.mutation(photos_assets_restore),
-      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored. */
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. */
       trash: method.mutation(photos_assets_trash),
     },
     favorites: {
@@ -10404,10 +10421,14 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       pass: method.mutation(photos_images_pass),
     },
     timeline: {
-      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
+      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place: those on the timeline unless you name the archive or the trash. */
       months: method.query(photos_timeline_months),
-      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month. */
+      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month: those on the timeline unless you name the archive or the trash, where goesAt is the earliest time each is deleted for good, in Unix milliseconds. */
       page: method.query(photos_timeline_page),
+    },
+    trash: {
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it. */
+      empty: method.mutation(photos_trash_empty),
     },
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */

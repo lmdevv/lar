@@ -26,13 +26,16 @@ const HostAnswer = Schema.fromJsonString(
   Schema.Struct({ status: Schema.Literal("success"), value: Schema.Unknown }),
 );
 
-/** Runs a host (internal) function on the core with its admin key, as the operator would. */
-export const runHost = async <A>(
+type Args = Readonly<Record<string, Schema.Json>>;
+
+/** Calls a function of the core with its admin key, at one of the endpoints for that. */
+const callAsAdmin = async <A>(
+  endpoint: "function" | "mutation",
   path: string,
-  args: Readonly<Record<string, Schema.Json>>,
+  args: Args,
   result: Schema.Decoder<A>,
 ): Promise<A> => {
-  const response = await fetch(`${coreUrl()}/api/function`, {
+  const response = await fetch(`${coreUrl()}/api/${endpoint}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -47,6 +50,27 @@ export const runHost = async <A>(
   if (Exit.isFailure(answer)) throw new Error(`${path} failed: ${text.slice(0, 500)}`);
 
   return Schema.decodeUnknownSync(result)(answer.value.value);
+};
+
+/** Runs a host (internal) function on the core with its admin key, as the operator would. */
+export const runHost = <A>(path: string, args: Args, result: Schema.Decoder<A>): Promise<A> =>
+  callAsAdmin("function", path, args, result);
+
+/**
+ * Sets `fields` on the documents `ids` of `table` by hand, with the function of the backend's own
+ * dashboard, which only the endpoint for mutations finds.
+ */
+export const patchByHand = async (
+  table: string,
+  ids: ReadonlyArray<string>,
+  fields: Args,
+): Promise<void> => {
+  await callAsAdmin(
+    "mutation",
+    "_system/frontend/patchDocumentsFields",
+    { table, ids, fields },
+    Schema.Unknown,
+  );
 };
 
 /**

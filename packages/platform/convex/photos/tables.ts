@@ -12,6 +12,7 @@ export const PHOTOS_TABLE_NAMES = [
   "photoAlbumDetails",
   "photoAlbumItems",
   "photoGarbage",
+  "photoTrash",
   "photoDisk",
 ] as const;
 

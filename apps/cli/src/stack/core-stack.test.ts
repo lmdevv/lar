@@ -1045,6 +1045,115 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     expect(gone.stderr).toContain("No such photo album");
   }, 60_000);
 
+  it("empties a person's trash once they confirm it, and for no API key", async () => {
+    const username = `tess-${id}`;
+
+    const created = await runCli(["admin", "users", "create", username], {
+      ...owner,
+      LAR_ARG_PASSWORD: PASSWORD,
+    });
+
+    expect(created.code, created.stderr).toBe(ExitCode.ok);
+
+    const home = await install();
+
+    expect((await login(home, username)).code).toBe(ExitCode.ok);
+
+    const session = await runCli(["auth", "sessions", "current"], home);
+    const { userId } = parse(Schema.Struct({ userId: Schema.String }))(session.stdout);
+
+    const place = Answered(Schema.String)(
+      await runInternal("photos/probe:vault", { ownerId: userId }),
+    ).value;
+
+    const [kept = "", ...trashed] = Answered(Schema.Array(Schema.String))(
+      await runInternal("photos/probe:add", {
+        place,
+        photos: [1, 2, 3].map((n) => ({ name: `tess-${n}.jpg`, takenAt: n * 1000 })),
+      }),
+    ).value;
+
+    const photos = async (...args: ReadonlyArray<string>): Promise<string> => {
+      const run = await runCli(["photos", ...args], home);
+
+      expect(run.code, run.stderr).toBe(ExitCode.ok);
+
+      return run.stdout;
+    };
+
+    const Months = parse(
+      Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Finite })),
+    );
+
+    const Page = parse(
+      Schema.Struct({
+        page: Schema.Array(
+          Schema.Struct({ id: Schema.String, goesAt: Schema.NullOr(Schema.Finite) }),
+        ),
+      }),
+    );
+
+    const inTrash = async () => Page(await photos("timeline", "page", "--shelf", "trash")).page;
+
+    await photos("assets", "trash", "--photo-ids", trashed.join(","));
+
+    const clock = Answered(
+      Schema.Struct({ notedAt: Schema.Finite, lived: Schema.Finite, from: Schema.Finite }),
+    )(await runInternal("photos/probe:trashState", {})).value;
+
+    /** 30 days after the photo was put there, by the server's clock. */
+    const goesAtOf = async (photoId: string): Promise<number> => {
+      const trashedAt = Answered(Schema.Finite)(
+        await runInternal("photos/probe:trashedAt", { photoId }),
+      ).value;
+
+      return clock.notedAt - clock.lived + Math.max(trashedAt, clock.from) + 2_592_000_000;
+    };
+
+    // A list that names no shelf is the timeline's.
+    expect(Months(await photos("timeline", "months"))).toEqual([{ month: "1970-01", count: 1 }]);
+    expect(Page(await photos("timeline", "page")).page).toEqual([{ id: kept, goesAt: null }]);
+
+    const listed = await inTrash();
+
+    expect(listed.map((photo) => photo.id).toSorted()).toEqual(trashed.toSorted());
+    expect(listed.map(({ goesAt }) => goesAt)).toEqual(
+      await Promise.all(listed.map(async (photo) => goesAtOf(photo.id))),
+    );
+
+    const unsure = await runCli(["photos", "trash", "empty"], home);
+
+    expect(unsure.code).toBe(ExitCode.usage);
+    expect(unsure.stderr).toContain("--confirm");
+
+    const no = await runCli(["photos", "trash", "empty", "--no-confirm"], home);
+
+    expect(errorCode(no.stderr)).toBe("invalid_args");
+
+    const issued = await runCli(
+      ["auth", "api-keys", "create", "--name", username, "--scopes", "photos:edit"],
+      home,
+    );
+
+    const { key } = parse(Schema.Struct({ key: Schema.String }))(issued.stdout);
+    const agent = await install();
+    const signedIn = await runCli(["auth", "login", "--server", url, "--api-key"], agent, key);
+
+    expect(signedIn.code, signedIn.stderr).toBe(ExitCode.ok);
+
+    const refused = await runCli(["photos", "trash", "empty", "--confirm"], agent);
+
+    expect(refused.code).toBe(ExitCode.forbidden);
+    expect(errorCode(refused.stderr)).toBe("forbidden");
+    expect(await inTrash()).toHaveLength(2);
+
+    const Emptied = parse(Schema.Struct({ photos: Schema.Finite }));
+
+    expect(Emptied(await photos("trash", "empty", "--confirm"))).toEqual({ photos: 2 });
+    await expect.poll(inTrash, { timeout: 30_000, interval: 250 }).toEqual([]);
+    expect(Page(await photos("timeline", "page")).page).toEqual([{ id: kept, goesAt: null }]);
+  }, 60_000);
+
   it("sets a new password from the host, which ends the old sessions", async () => {
     const person = `lucia-${id}`;
 

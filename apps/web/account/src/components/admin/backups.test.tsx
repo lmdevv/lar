@@ -81,11 +81,11 @@ describe("BackupsView", () => {
     expect(textOf(backups(loaded([nightly], true)))).not.toContain("kept");
   });
 
-  it("warns that everyone signs in again and agents from the internet go off before restoring", () => {
+  it("warns before restoring of new sign-ins, agents going off, and what comes back to the trash", () => {
     const text = textOf(backups(loaded([nightly, manual]), manual));
 
     expect(text).toContain(
-      "is replaced, everyone signs in again while the server restarts, and agents from the internet go off.",
+      "is replaced, everyone signs in again while the server restarts, and agents from the internet go off. The photo trash goes back to what it held then, and its 30 days start again.",
     );
     expect(text).toContain("Cancel Restore and restart");
   });

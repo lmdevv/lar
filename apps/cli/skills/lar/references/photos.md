@@ -139,14 +139,14 @@ Add up to 200 photos to your favorites, or take them out.
 
 ## `photos.assets.get`
 
-Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it.
+Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it.
 
 - CLI: `lar photos assets get`
 - Kind: query
 - Does: reads
 - Scope: photos:read
 - Arguments: `{ photoId: Id<"photos">; albumId?: Id<"photoAlbums"> }`
-- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; seenIn: "place"; shelf: "timeline" | "archive" | "trash" | "missing"; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } } | { id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: null }; seenIn: "album"; addedBy: { id: Id<"users">; name: string } | null }`
+- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; seenIn: "place"; shelf: "timeline" | "archive" | "trash" | "missing"; goesAt: number | null; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } } | { id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: null }; seenIn: "album"; addedBy: { id: Id<"users">; name: string } | null }`
 
 ## `photos.assets.restore`
 
@@ -161,7 +161,7 @@ Take up to 200 photos out of the trash, back to the timeline or archive they wer
 
 ## `photos.assets.trash`
 
-Move up to 200 photos in your vault to the trash, where they can still be restored.
+Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm.
 
 - CLI: `lar photos assets trash`
 - Kind: mutation
@@ -196,26 +196,39 @@ Get a ticket of up to 6 hours that loads the pictures and files of your photos f
 
 ## `photos.timeline.months`
 
-Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place.
+Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place: those on the timeline unless you name the archive or the trash.
 
 - CLI: `lar photos timeline months`
 - Kind: query
 - Does: reads
 - Scope: photos:read
-- Arguments: `{ shelf: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries"> }`
+- Arguments: `{ shelf?: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries"> }`
 - Result: `Array<{ month: string; count: number }>`
 
 ## `photos.timeline.page`
 
-List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month.
+List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month: those on the timeline unless you name the archive or the trash, where goesAt is the earliest time each is deleted for good, in Unix milliseconds.
 
 - CLI: `lar photos timeline page`
 - Kind: query
 - Does: reads
 - Scope: photos:read
-- Arguments: `{ shelf: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries">; month?: string; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Arguments: `{ shelf?: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries">; month?: string; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null }; goesAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `photos.trash.empty`
+
+Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it.
+
+- CLI: `lar photos trash empty`
+- Kind: mutation
+- Does: deletes
+- Scope: photos:edit
+- API keys: refused
+- Agent tool: never
+- Arguments: `{ confirm: boolean }`
+- Result: `{ photos: number }`
 
 ## `photos.vault.get`
 

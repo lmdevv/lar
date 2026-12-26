@@ -524,6 +524,7 @@ describe("lar mcp beside lar commands", () => {
       "core.auth.oauth.deny",
       "core.auth.oauth.lookup",
       "core.server.agents.configure",
+      "photos.trash.empty",
     ]);
     expect(Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations]))).toEqual(
       Object.fromEntries(

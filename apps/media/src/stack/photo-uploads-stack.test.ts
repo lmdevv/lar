@@ -729,6 +729,65 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
       expect((await shelf(who)).map(({ id }) => id)).toEqual([photoId]);
     });
 
+    it("deletes every byte of what is emptied out of the trash, and none of a neighbour's", async () => {
+      const [who, other] = await Promise.all([person(), person()]);
+
+      /** Uploads a picture, and answers the photo once its files are all there. */
+      const ready = async (owner: Person) => {
+        const made: { readonly photoId: string } = await upload(server, owner, await newPicture());
+
+        return eventually("the photo to be read", async () =>
+          Option.map(
+            Option.fromNullishOr(
+              (await shelf(owner)).find(
+                ({ id, state }) => id === made.photoId && state === "ready",
+              ),
+            ),
+            ({ id }) => id,
+          ),
+        );
+      };
+
+      const kept = await ready(who);
+      const keptOriginals = await originalsOf(server, await vaultOf(who));
+      const gone = await ready(who);
+      const theirs = await ready(other);
+
+      /** The files of these photos' pictures. */
+      const filesOf = async (...photoIds: ReadonlyArray<string>) =>
+        (await filesUnder(server, "derived")).filter((path) =>
+          photoIds.some((id) => path.includes(id)),
+        );
+
+      const spared = await filesOf(kept, theirs);
+      const theirOriginals = await originalsOf(server, await vaultOf(other));
+
+      expect(spared.length).toBeGreaterThan(1);
+      expect(theirOriginals).toHaveLength(1);
+      expect(await filesOf(gone)).not.toEqual([]);
+      expect(await originalsOf(server, await vaultOf(who))).toHaveLength(2);
+
+      await run(who.platform.photos.assets.trash({ photoIds: [gone] }));
+      await run(other.platform.photos.assets.trash({ photoIds: [theirs] }));
+      expect(await run(who.platform.photos.trash.empty({ confirm: true }))).toEqual({ photos: 1 });
+      await eventually("the photo's files to be deleted", async () => {
+        await settle([]);
+
+        const [pictures, originals] = await Promise.all([
+          filesOf(gone),
+          originalsOf(server, await vaultOf(who)),
+        ]);
+
+        return pictures.length === 0 && originals.length === 1 ? Option.some(true) : Option.none();
+      });
+
+      expect(await originalsOf(server, await vaultOf(who))).toEqual(keptOriginals);
+      expect(await originalsOf(server, await vaultOf(other))).toEqual(theirOriginals);
+      expect(await filesOf(kept, theirs)).toEqual(spared);
+      expect((await shelf(who)).map(({ id }) => id)).toEqual([kept]);
+      expect((await shelf(other, "trash")).map(({ id }) => id)).toEqual([theirs]);
+    });
+
     it("reads a photo again that failed all its tries, and takes a lost original again", async () => {
       const who = await person();
       const broken = noise(1000);

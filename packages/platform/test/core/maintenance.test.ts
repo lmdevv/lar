@@ -9,6 +9,7 @@ import { JOB_TEXT_MAX, RESTORED_ERROR } from "../../convex/core/jobs/machine";
 import { inOrder } from "../../convex/core/lib/inOrder";
 import { runFunction } from "../admin";
 import { member } from "../devices";
+import { ownsClock } from "../photos/trashing";
 import { runServer, runServerAs } from "../service";
 import { refusal, signIn, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -146,6 +147,9 @@ const domainsAs = (core: CoreStack, signedIn: Awaited<ReturnType<typeof signIn>>
   runServerAs(core, signedIn, api.core.scans.domains, {}, Schema.Unknown);
 
 describe.skipIf(stack === undefined)("restore maintenance", { timeout: 300_000 }, () => {
+  // Each restore sets it a day ahead.
+  ownsClock(stack);
+
   it("succeed the running backup and queue every other running job again with no strike", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "restore-admin", "admin");

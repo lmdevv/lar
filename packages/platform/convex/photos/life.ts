@@ -141,6 +141,15 @@ export const archived = (photo: VaultPhoto, into: boolean, now: number): Change 
   return !into && photo.shelf === "archive" ? to({ ...inVault(photo), shelf: "timeline" }) : SAME;
 };
 
+/**
+ * When a photo put into the trash of `vault` at `now` says it was, by the trash's clock: after its
+ * owner last emptied the trash, so it is never one of those to delete.
+ */
+export const trashTime = (
+  { emptiedAt }: Pick<Doc<"photoVaults">, "emptiedAt">,
+  now: number,
+): number => (emptiedAt === undefined ? now : Math.max(now, emptiedAt + 1));
+
 /** Into the trash, remembering whether it was archived. */
 export const trashed = (photo: VaultPhoto, now: number): Change => {
   if (photo.shelf === "timeline" || photo.shelf === "archive") {

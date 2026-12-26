@@ -11,14 +11,14 @@ import { requireCaller } from "../../convex/core/auth/caller";
 import type { Caller } from "../../convex/core/auth/caller";
 
 const monthsArgs = v.object({
-  shelf: v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash")),
+  shelf: v.optional(v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash"))),
   place: v.optional(v.union(v.id("photoVaults"), v.id("libraries"))),
 });
 
 const monthsResult = v.array(v.object({ month: v.string(), count: v.number() }));
 
 const pageArgs = v.object({
-  shelf: v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash")),
+  shelf: v.optional(v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash"))),
   place: v.optional(v.union(v.id("photoVaults"), v.id("libraries"))),
   month: v.optional(v.string()),
   paginationOpts: v.object({
@@ -48,6 +48,7 @@ const pageResult = v.object({
         thumb: v.union(v.string(), v.null()),
         preview: v.union(v.string(), v.null()),
       }),
+      goesAt: v.union(v.number(), v.null()),
     }),
   ),
   continueCursor: v.string(),
@@ -60,14 +61,14 @@ const pageResult = v.object({
 
 /** The handlers `convex/photos/timeline.ts` passes to `register`, one per `photos.timeline` command. */
 export interface Handlers {
-  /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
+  /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place: those on the timeline unless you name the archive or the trash. */
   readonly months: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof monthsArgs>,
     caller: Caller,
   ) => Infer<typeof monthsResult> | Promise<Infer<typeof monthsResult>>;
 
-  /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month. */
+  /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month: those on the timeline unless you name the archive or the trash, where goesAt is the earliest time each is deleted for good, in Unix milliseconds. */
   readonly page: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof pageArgs>,

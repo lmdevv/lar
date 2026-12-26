@@ -10,9 +10,20 @@ import { paginate } from "../core/lib/paginate";
 import { grantCreator } from "../core/permissions/grants";
 import { keptBy } from "../core/scans";
 import { fitPhoto } from "./fit";
-import { isVaultPhoto, purged } from "./life";
+import { isVaultPhoto, purged, trashTime } from "./life";
 import type { PhotoFields } from "./life";
 import { monthOf } from "./months";
+import {
+  NOTE_MS,
+  askedRun,
+  caughtUp,
+  continued,
+  livedBy,
+  noted,
+  startedAt,
+  startedRun,
+} from "./trashClock";
+import type { TrashState } from "./trashClock";
 
 /**
  * The only module that writes the photos tables, which the `media/photos-writer` lint rule keeps
@@ -375,6 +386,156 @@ export const makeVault = async (
   await grantCreator(ctx, { type: "photoVault", id: vaultId }, ownerId);
 
   return vaultId;
+};
+
+const stateIn = ({ notedAt, lived, from, run, wanted }: Doc<"photoTrash">): TrashState => ({
+  notedAt,
+  lived,
+  from,
+  run,
+  wanted,
+});
+
+const trashRow = (db: DatabaseReader): Promise<Doc<"photoTrash"> | null> =>
+  db.query("photoTrash").first();
+
+/** The clock that time in every trash is counted on, and the day's run of the purge. */
+export const trashStateOf = async (db: DatabaseReader): Promise<TrashState> => {
+  const row = await trashRow(db);
+
+  return row === null ? startedAt(Date.now()) : stateIn(row);
+};
+
+/** Whether the note a row names is still to come; one that is running finds itself in progress. */
+const isLatest = async (db: DatabaseReader, row: Doc<"photoTrash"> | null): Promise<boolean> => {
+  const call = row === null ? null : await db.system.get(row.note);
+
+  return call?.state.kind === "pending" || call?.state.kind === "inProgress";
+};
+
+/** The trash's clock, or null in a database that is not known to be the latest (`continued`). */
+export const latestTrashState = async (db: DatabaseReader): Promise<TrashState | null> => {
+  const row = await trashRow(db);
+
+  return row !== null && (await isLatest(db, row)) ? stateIn(row) : null;
+};
+
+/**
+ * Changes the trash's clock, and starts it, or its time anew, where it is to (`continued`). Then, and
+ * whenever `isNoted`, the next hourly note is scheduled, and the row names it. Writes nothing if all
+ * stays as it is.
+ */
+const changeTrashState = async (
+  { db, scheduler }: WriteCtx,
+  change: (state: TrashState) => TrashState,
+  isNoted = false,
+): Promise<TrashState> => {
+  const row = await trashRow(db);
+  const hasNoteToCome = await isLatest(db, row);
+  const state = continued(row === null ? null : stateIn(row), hasNoteToCome, Date.now());
+  const changed = change(state);
+
+  if (hasNoteToCome && !isNoted && changed === state) return state;
+
+  const note =
+    row !== null && hasNoteToCome && !isNoted
+      ? row.note
+      : await scheduler.runAfter(NOTE_MS, internal.photos.trash.noteTime, { lived: changed.lived });
+
+  if (row === null) await db.insert("photoTrash", { ...changed, note });
+  else await db.replace(row._id, { ...changed, note });
+
+  return changed;
+};
+
+/**
+ * Notes that the server is up, which is what lets time in the trash count, and begins the run that
+ * was asked for as `run` (`noted`). `lived` is what the clock said when this note was scheduled. If
+ * it says more now and has a note to come, a restore began that one, and this one ends.
+ */
+export const noteTrashTime = async (
+  ctx: WriteCtx,
+  { lived, run }: { readonly lived: number; readonly run: string },
+): Promise<TrashState> => {
+  const latest = await latestTrashState(ctx.db);
+
+  if (latest !== null && latest.lived > lived) return latest;
+
+  return changeTrashState(ctx, (state) => noted(state, { lived, now: Date.now(), run }), true);
+};
+
+/**
+ * Schedules an hourly note for `ms` from now that carries `lived`, and has the clock name it, for a
+ * test that does not wait an hour. In one transaction, so the note finds itself named as it comes.
+ */
+export const nameTrashNote = async (
+  { db, scheduler }: WriteCtx,
+  { lived, ms }: { readonly lived: number; readonly ms: number },
+): Promise<Id<"_scheduled_functions">> => {
+  const row = await trashRow(db);
+
+  if (row === null) throw new Error("The trash has no clock yet");
+
+  const note = await scheduler.runAfter(ms, internal.photos.trash.noteTime, { lived });
+
+  await db.patch(row._id, { note });
+
+  return note;
+};
+
+/** The trash's time for something that happens now and is to be counted from (`caughtUp`). */
+export const trashNow = async (ctx: WriteCtx): Promise<number> =>
+  livedBy(await changeTrashState(ctx, (state) => caughtUp(state, Date.now())), Date.now());
+
+/** Asks for the day's run of the purge (`askedRun`). */
+export const askForTrashRun = (ctx: WriteCtx): Promise<TrashState> =>
+  changeTrashState(ctx, askedRun);
+
+/** Takes note that the batches of the run that was asked for are started. */
+export const noteTrashRun = (ctx: WriteCtx): Promise<TrashState> =>
+  changeTrashState(ctx, startedRun);
+
+/**
+ * Takes note that a backup was restored. The note that the database names is cancelled, so its time
+ * starts anew (`continued`), as it does in every other database that names that note: also in one
+ * that an import still puts back after this, as Convex goes on with one that was cut off.
+ */
+export const noteRestore = async (ctx: WriteCtx): Promise<TrashState> => {
+  const row = await trashRow(ctx.db);
+
+  if (row !== null && (await isLatest(ctx.db, row))) await ctx.scheduler.cancel(row.note);
+
+  return changeTrashState(ctx, (state) => state);
+};
+
+/**
+ * Marks everything in a vault's trash as emptied by its owner: the mark is after the one before it,
+ * and no earlier than the newest photo there. `trashTime` puts the next photos after it. A photo is
+ * later than now only when it was put there shortly before the server's clock was set, so the look
+ * for one reads next to nothing in a trash of any size.
+ */
+export const markEmptied = async (ctx: WriteCtx, vault: Doc<"photoVaults">): Promise<void> => {
+  const { db } = ctx;
+  const mark = trashTime(vault, await trashNow(ctx));
+
+  const newest = await db
+    .query("photos")
+    .withIndex("by_place_shelf_trashed", (q) =>
+      q.eq("place", vault._id).eq("shelf", "trash").gt("trashedAt", mark),
+    )
+    .order("desc")
+    .first();
+
+  await db.patch(vault._id, {
+    emptiedAt: newest?.shelf === "trash" ? newest.trashedAt : mark,
+  });
+};
+
+/** Counts the time in a person's trash from now on, as they could not open it until now. */
+export const countTrashAnew = async (ctx: WriteCtx, ownerId: Id<"users">): Promise<void> => {
+  const vault = await vaultOf(ctx.db, ownerId);
+
+  if (vault !== null) await ctx.db.patch(vault._id, { trashFrom: await trashNow(ctx) });
 };
 
 /** Deletes a vault and its byte count, once every photo and upload it held is gone. */

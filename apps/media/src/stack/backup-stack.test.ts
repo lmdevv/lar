@@ -9,12 +9,13 @@ import {
   eventually,
   issueServiceKey,
   personIn,
+  patchByHand,
   runHost,
   signInAgain,
   startCoreServer,
 } from "../testing/core-stack.ts";
 import type { CoreServer, Person } from "../testing/core-stack.ts";
-import { makeWorkDir, removeDir } from "../testing/core-host.ts";
+import { importArchive, makeWorkDir, removeDir } from "../testing/core-host.ts";
 
 const platformRoot = join(import.meta.dirname, "..", "..", "..", "..", "packages", "platform");
 
@@ -127,6 +128,97 @@ const switchShows = async (person: Person, keyId: string) => {
 
   return page.find((key) => key.keyId === keyId)?.internet;
 };
+
+const onShelf = async (person: Person, shelf: "timeline" | "trash") =>
+  (
+    await run(
+      person.platform.photos.timeline.page({
+        shelf,
+        paginationOpts: { numItems: 10, cursor: null },
+      }),
+    )
+  ).page;
+
+/** Gives a person a vault with one photo, puts it in the trash, and answers its ID. */
+const trashedPhoto = async (person: Person) => {
+  const { userId } = await run(person.platform.core.auth.sessions.current());
+  const place = await runHost("photos/probe:vault", { ownerId: userId }, Schema.String);
+
+  await runHost(
+    "photos/probe:add",
+    { place, photos: [{ name: "rescued.jpg", takenAt: 1000 }] },
+    Schema.Array(Schema.String),
+  );
+
+  const photoIds = (await onShelf(person, "timeline")).map(({ id }) => id);
+
+  await run(person.platform.photos.assets.trash({ photoIds }));
+
+  return photoIds;
+};
+
+const trashClock = () =>
+  runHost(
+    "photos/probe:trashState",
+    {},
+    Schema.Struct({
+      id: Schema.String,
+      notedAt: Schema.Finite,
+      lived: Schema.Finite,
+      from: Schema.Finite,
+      run: Schema.NullOr(Schema.String),
+      wanted: Schema.Boolean,
+      note: Schema.String,
+    }),
+  );
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Has 40 days pass on the trash's clock, all of them counting, with a run under way, the day's next
+ * asked for, and an hour gone since the last note, so that the next one begins it. That one comes in
+ * `ms`.
+ */
+const passFortyDays = async (ms: number): Promise<void> => {
+  const { id, notedAt, lived } = await trashClock();
+  const later = lived + 40 * 24 * HOUR_MS;
+
+  await patchByHand("photoTrash", [id], {
+    lived: later,
+    from: 0,
+    run: "under-way",
+    wanted: true,
+    notedAt: notedAt - HOUR_MS,
+  });
+  await runHost("photos/probe:nameNote", { lived: later, ms }, Schema.String);
+};
+
+/** What the trash's clock said as each hourly note to come was scheduled. */
+const notesDue = async () =>
+  (
+    await runHost(
+      "photos/probe:trashNotes",
+      {},
+      Schema.Array(Schema.Struct({ lived: Schema.Finite })),
+    )
+  ).map(({ lived }) => lived);
+
+/** 30 days from when the trash's time last started anew, by the server's clock. */
+const goesAnew = async () => {
+  const { notedAt, lived, from } = await trashClock();
+
+  return notedAt - lived + from + 2_592_000_000;
+};
+
+/** Has the run that the backup holds start its batches, which it may not. */
+const expectRunEnded = async () => {
+  await runHost("photos/trash:vaults", { run: "under-way", cursor: null }, Schema.Null);
+  expect(await trashClock()).toMatchObject({ run: "under-way", wanted: true });
+};
+
+/** What else a restore does, for the tests after one that imports by hand. */
+const settleJobs = () =>
+  runHost("core/maintenance:settleRestoredJobs", {}, Schema.Struct({ settled: Schema.Finite }));
 
 describe.skipIf(core === undefined)(
   "backups and restores of the core",
@@ -338,6 +430,94 @@ describe.skipIf(core === undefined)(
 
       expect(page.map(({ message }) => message)).toContain("Restored from this backup");
       await setAddress(addressBefore);
+    });
+
+    it("gives a photo that was rescued since the backup 30 days more in the trash", async () => {
+      const owner = await personIn(scope, "admin", "rescuer");
+      const photoIds = await trashedPhoto(owner);
+      const taken = await backUp(owner);
+
+      await run(owner.platform.photos.assets.restore({ photoIds }));
+
+      const restored = await restore(owner, taken.id);
+
+      expect(restored.status, await restored.clone().text()).toBe(200);
+
+      const back = await onShelf(await signInAgain(scope, owner), "trash");
+
+      expect(back.map(({ id }) => id)).toEqual(photoIds);
+      expect(back[0]?.goesAt).toBe(await goesAnew());
+    });
+
+    it("gives it to one that an import by hand brought back while the day's run was due", async () => {
+      const owner = await personIn(scope, "admin", "importer");
+      const photoIds = await trashedPhoto(owner);
+
+      // The backup holds a photo whose 30 days are over, and a run that the next note begins.
+      await passFortyDays(20_000);
+
+      const taken = await backUp(owner);
+      const backedUp = await trashClock();
+
+      await run(owner.platform.photos.assets.restore({ photoIds }));
+
+      // The note comes as Convex runs it, and the backup is older from then on.
+      const { lived } = await eventually(
+        "the hourly note",
+        async () => {
+          const now = await trashClock();
+
+          return now.note === backedUp.note ? Option.none() : Option.some(now);
+        },
+        60_000,
+      );
+
+      expect(lived).toBeGreaterThan(backedUp.lived);
+
+      await importArchive(join(backupDir, taken.fileName));
+
+      const [back] = await onShelf(owner, "trash");
+
+      expect(back?.id).toBe(photoIds[0]);
+      expect(await trashClock()).toEqual(backedUp);
+      expect(await notesDue()).toContain(lived);
+      await expectRunEnded();
+
+      await runHost("photos/trash:noteTime", { lived }, Schema.Null);
+
+      const [anew] = await onShelf(owner, "trash");
+
+      expect(anew?.id).toBe(photoIds[0]);
+      expect(anew?.goesAt).toBe(await goesAnew());
+      expect(anew?.goesAt).toBeGreaterThan(back?.goesAt ?? Infinity);
+      expect((await trashClock()).lived).toBeGreaterThan(lived);
+      await settleJobs();
+    });
+
+    it("deletes nothing of a backup that an import puts back only after the restore's last step", async () => {
+      const owner = await personIn(scope, "admin", "hasty");
+      const photoIds = await trashedPhoto(owner);
+
+      // No note comes between the backup and the import.
+      await passFortyDays(24 * HOUR_MS);
+
+      const taken = await backUp(owner);
+      const backedUp = await trashClock();
+
+      await run(owner.platform.photos.assets.restore({ photoIds }));
+      await settleJobs();
+      await importArchive(join(backupDir, taken.fileName));
+      expect(await trashClock()).toEqual(backedUp);
+      await expectRunEnded();
+
+      // The day's run is asked for, and finds that the note of the backup was cancelled.
+      await runHost("photos/trash:sweep", {}, Schema.Null);
+
+      const [anew] = await onShelf(owner, "trash");
+
+      expect(anew?.id).toBe(photoIds[0]);
+      expect(anew?.goesAt).toBe(await goesAnew());
+      await settleJobs();
     });
 
     it("refuses a backup whose archive is gone", async () => {
