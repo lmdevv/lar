@@ -3,6 +3,7 @@ import { request as nodeRequest } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
+import { UPLOAD_CHUNK_BYTES } from "@lar-media/contracts/photo-uploads";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import {
   FetchHttpClient,
@@ -20,9 +21,9 @@ import * as Hardening from "./hardening.ts";
 
 class Site extends Context.Service<Site, { readonly baseUrl: string }>()("test/HardeningSite") {}
 
-const echo = (path: `/${string}`) =>
+const echo = (path: `/${string}`, method: "POST" | "PATCH" = "POST") =>
   HttpRouter.add(
-    "POST",
+    method,
     path,
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
@@ -35,7 +36,15 @@ const echo = (path: `/${string}`) =>
 const siteLayer = Layer.unwrap(
   Effect.sync(() => {
     const server = HttpRouter.serve(
-      Layer.mergeAll(echo("/echo"), echo("/api/oauth/register"), echo("/mcp"), Hardening.layer),
+      Layer.mergeAll(
+        echo("/echo"),
+        echo("/echo", "PATCH"),
+        echo("/api/oauth/register"),
+        echo("/mcp"),
+        echo("/api/photos/uploads/:uploadId"),
+        echo("/api/photos/uploads/:uploadId", "PATCH"),
+        Hardening.layer,
+      ),
       {
         disableLogger: true,
         disableListenLog: true,
@@ -44,6 +53,7 @@ const siteLayer = Layer.unwrap(
       Layer.provide(
         testConfigLayer({
           LAR_BASE_URL: "http://media.test:4300",
+          LAR_GUEST_URL: "https://guest.test",
           CONVEX_PUBLIC_URL: "https://convex.test",
         }),
       ),
@@ -67,6 +77,33 @@ const postText = Effect.fn(function* (body: string) {
   ).pipe(Effect.orDie);
 
   return { status: response.status, headers: response.headers };
+});
+
+/** The status of a request of `bytes` with a length, at the door `host` names. */
+const statusOf = Effect.fn(function* (
+  method: "POST" | "PATCH",
+  path: string,
+  bytes: number,
+  host: string = "media.test:4300",
+) {
+  const { baseUrl } = yield* Site;
+
+  return yield* Effect.callback<number>((resume) => {
+    const outgoing = nodeRequest(
+      `${baseUrl}${path}`,
+      { method, headers: { host, "content-length": String(bytes) } },
+      (incoming) => {
+        incoming.resume();
+        incoming.on("end", () => {
+          resume(Effect.succeed(incoming.statusCode ?? 0));
+        });
+      },
+    );
+
+    // A refused body is not read, so its connection may close while the rest of it is sent.
+    outgoing.on("error", () => undefined);
+    outgoing.end("a".repeat(bytes));
+  });
 });
 
 /** Posts a chunked body with Node's client, which `fetch` cannot send without a stream. */
@@ -128,6 +165,19 @@ describe("hardening", () => {
           [413, "reset"],
           yield* postChunked("/mcp", Hardening.MAX_REQUEST_BODY_BYTES + 1),
         );
+      }),
+    );
+
+    served.effect("takes a larger body only for a chunk of an upload, from the household", () =>
+      Effect.gen(function* () {
+        const upload = "/api/photos/uploads/u1";
+        const larger = Hardening.MAX_REQUEST_BODY_BYTES + 1;
+
+        assert.strictEqual(yield* statusOf("PATCH", upload, UPLOAD_CHUNK_BYTES), 200);
+        assert.strictEqual(yield* statusOf("PATCH", upload, UPLOAD_CHUNK_BYTES + 1), 413);
+        assert.strictEqual(yield* statusOf("PATCH", upload, larger, "guest.test"), 413);
+        assert.strictEqual(yield* statusOf("POST", upload, larger), 413);
+        assert.strictEqual(yield* statusOf("PATCH", "/echo", larger), 413);
       }),
     );
 

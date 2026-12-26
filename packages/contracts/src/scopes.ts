@@ -51,7 +51,7 @@ export type ApiKeyScope = typeof ApiKeyScope.Type;
  */
 export const CommandAccess = Schema.Union([
   Scope,
-  Schema.Literals(["public", "authenticated", "music:read", "music:edit"]),
+  Schema.Literals(["public", "authenticated", "music:read", "music:edit", "photos:edit"]),
 ]);
 
 /** Who may call a command. */
@@ -68,6 +68,7 @@ export const CORE_SCOPE = {
   authenticated: "signed-in",
   "music:read": "music:read",
   "music:edit": "music:edit",
+  "photos:edit": "photos:edit",
   read: "movies:read",
   play: "movies:play",
   manage: "movies:edit",

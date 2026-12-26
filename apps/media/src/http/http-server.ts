@@ -2,6 +2,7 @@ import { createServer, type Server, ServerResponse } from "node:http";
 
 import { NodeHttpServer, NodeHttpServerRequest } from "@effect/platform-node";
 import { MusicStreamTimingHeader } from "@lar-media/contracts/music-playback";
+import { UPLOAD_OFFSET_HEADER } from "@lar-media/contracts/photo-uploads";
 import { Duration, Effect, Layer, Option } from "effect";
 import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
 
@@ -26,6 +27,7 @@ export const cors = HttpRouter.cors({
     "if-range",
     "if-none-match",
     "x-request-id",
+    UPLOAD_OFFSET_HEADER,
   ],
   exposedHeaders: [
     "content-range",

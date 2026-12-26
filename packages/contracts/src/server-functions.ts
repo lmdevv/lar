@@ -33,6 +33,13 @@ import {
   ScannedTrack,
 } from "./models/music";
 import { KnownPhoto, PhotoReading, PhotoToRead, ScannedPhoto, VisiblePhoto } from "./models/photos";
+import {
+  CheckedOriginal,
+  OriginalFile,
+  UploadCancel,
+  UploadDone,
+  UploadFile,
+} from "./photo-uploads";
 import { ImportId } from "./models/migration";
 import {
   CatalogFile,
@@ -864,7 +871,7 @@ export const serverFunctions = {
     args: Schema.Struct({ lease: Lease, cursor: Cursor }),
     result: LeaseAnswer(
       Schema.Struct({
-        /** Paths inside `PHOTOS_DIR` that no photo names any more. */
+        /** Paths inside `PHOTOS_DIR` that nothing names any more. */
         unused: Schema.Array(Schema.Struct({ id: PhotoGarbageId, path: Schema.String })),
         continueCursor: Schema.String,
         isDone: Schema.Boolean,
@@ -893,6 +900,106 @@ export const serverFunctions = {
       ),
     }),
     result: Schema.Array(Schema.NullOr(VisiblePhoto)),
+  }),
+  /** The mark of the photos folder the server uses (`DISK_MARK`); null before it first used one. */
+  photosDisk: serverQuery({
+    name: "photos.disk.current",
+    path: "photos/disk:current",
+    args: Schema.Struct({}),
+    result: Schema.NullOr(Schema.String),
+  }),
+  /** Keeps the mark of the photos folder unless one is kept, and answers the kept one. */
+  photosDiskKeep: serverMutation({
+    name: "photos.disk.keep",
+    path: "photos/disk:keep",
+    args: Schema.Struct({ diskId: Schema.String }),
+    result: Schema.String,
+  }),
+  photosUploadStart: serverMutation({
+    name: "photos.uploads.start",
+    path: "photos/uploads:start",
+    args: Schema.Struct({
+      userId: UserId,
+      name: Schema.String,
+      bytes: Bytes,
+      sha256: Schema.NullOr(Schema.String),
+      modifiedAt: EpochMillis,
+      /** What the server found of the original of a `check`. */
+      checked: Schema.NullOr(CheckedOriginal),
+      /** What the disk has beyond what is left free; below 0 when it is past full. */
+      free: Schema.Finite,
+      /** The files of uploads that are not whole, with their bytes. */
+      parts: Schema.Array(Schema.Struct({ uploadId: Schema.String, bytes: Bytes })),
+    }),
+    result: Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("check"),
+        match: OriginalFile,
+        photoId: PhotoId,
+        /** Whether a photo with a whole original stays as it is, so there is nothing more to ask. */
+        settled: Schema.Boolean,
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("have"),
+        photoId: PhotoId,
+        restored: Schema.Boolean,
+      }),
+      Schema.Struct({ kind: Schema.Literal("send"), upload: UploadFile }),
+      Schema.Struct({ kind: Schema.Literal("full") }),
+    ]),
+  }),
+  photosUploadOpen: serverMutation({
+    name: "photos.uploads.open",
+    path: "photos/uploads:open",
+    args: Schema.Struct({ userId: UserId, uploadId: Schema.String }),
+    result: Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("open"),
+        upload: UploadFile,
+        /** The original the vault has of the hash the client gave. */
+        match: Schema.NullOr(OriginalFile),
+      }),
+      UploadDone,
+    ]),
+  }),
+  photosUploadCommit: serverMutation({
+    name: "photos.uploads.commit",
+    path: "photos/uploads:commit",
+    args: Schema.Struct({
+      userId: UserId,
+      uploadId: Schema.String,
+      sha256: Schema.String,
+      checked: Schema.NullOr(CheckedOriginal),
+    }),
+    result: Schema.Union([
+      Schema.Struct({ kind: Schema.Literal("check"), match: Schema.NullOr(OriginalFile) }),
+      UploadDone,
+    ]),
+  }),
+  photosUploadCancel: serverMutation({
+    name: "photos.uploads.cancel",
+    path: "photos/uploads:cancel",
+    args: Schema.Struct({ userId: UserId, uploadId: Schema.String }),
+    result: UploadCancel,
+  }),
+  /** Unfinished uploads that expired by `before`, each with whose it is. */
+  photosUploadsDue: serverMutation({
+    name: "photos.uploads.due",
+    path: "photos/uploads:due",
+    args: Schema.Struct({ lease: Lease, before: EpochMillis, cursor: Cursor }),
+    result: LeaseAnswer(
+      Schema.Struct({
+        uploads: Schema.Array(Schema.Struct({ userId: UserId, upload: UploadFile })),
+        continueCursor: Schema.String,
+        isDone: Schema.Boolean,
+      }),
+    ),
+  }),
+  photosUploadDrop: serverMutation({
+    name: "photos.uploads.drop",
+    path: "photos/uploads:drop",
+    args: Schema.Struct({ lease: Lease, uploadId: Schema.String }),
+    result: LeaseAnswer(Schema.Null),
   }),
   resolveTrack: serverQuery({
     name: "music.tracks.resolve",

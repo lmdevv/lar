@@ -21,7 +21,9 @@ import * as EncoderSlots from "../../playback/encoder-slots.ts";
 import { makeFakeCore, reply } from "../../testing/fake-core.ts";
 import { testConfigLayer } from "../../testing/test-config.ts";
 import * as PhotoFiles from "../photo-files.ts";
+import * as PhotoMount from "../photo-mount.ts";
 import * as PhotoStore from "../photo-store.ts";
+import * as PhotoUploads from "../photo-uploads.ts";
 
 /** The lease of attempt `attempt` of the job the tests run. */
 const leaseOf = (attempt = 1): Lease => Schema.decodeSync(Lease)({ jobId: "job1", attempt });
@@ -35,10 +37,15 @@ export interface CoreState {
   gone: ReadonlyArray<string>;
   /** The versions of the job's photos that people may be looking at. */
   named: ReadonlyArray<{ readonly photoId: string; readonly versions: ReadonlyArray<string> }>;
+  /** The mark of the photos folder the core keeps. */
+  diskId: string | null;
   /** Whether the core cannot be reached when a photo is saved. */
   unreachable: boolean;
   video: PhotoToRead | null;
-  garbage: ReadonlyArray<{ readonly id: string; readonly path: string }>;
+  /** What nothing names any more, a page each. */
+  garbage: ReadonlyArray<ReadonlyArray<{ readonly id: string; readonly path: string }>>;
+  /** Runs before the core names the photos to read, the video, a page of garbage, or the mark. */
+  before: (asked: "photos" | "video" | "garbage" | "mark") => Effect.Effect<void>;
   /** What the core answers of a lease from the `leaseLasts`th save on. */
   leaseLasts: number;
   readonly upserted: Array<{
@@ -49,6 +56,8 @@ export interface CoreState {
   readonly readings: Array<{ readonly photoId: string; readonly reading: PhotoReading }>;
   readonly settled: Array<"made" | "failed" | "denied" | "left" | "no-room">;
   readonly removed: Array<string>;
+  /** How often it was asked for the uploads that expired. */
+  dueAsked: number;
   held: number;
 }
 
@@ -59,15 +68,18 @@ export const emptyCore = (): CoreState => ({
   toRead: [],
   gone: [],
   named: [],
+  diskId: null,
   unreachable: false,
   video: null,
   garbage: [],
+  before: () => Effect.void,
   leaseLasts: Number.POSITIVE_INFINITY,
   upserted: [],
   missing: [],
   readings: [],
   settled: [],
   removed: [],
+  dueAsked: 0,
   held: 0,
 });
 
@@ -76,8 +88,11 @@ const held = <Value>(value: Value) => ({ outcome: "held" as const, value });
 const answering = <Value>(value: () => Value) => Effect.sync(() => held(value()));
 
 /** The core session over `state`. */
-const coreOver = (state: CoreState) =>
-  makeFakeCore([
+const coreOver = (state: CoreState) => {
+  const before = (asked: Parameters<CoreState["before"]>[0]) =>
+    Effect.suspend(() => state.before(asked));
+
+  return makeFakeCore([
     reply(serverFunctions.scanTarget, () =>
       answering(() => ({ libraryId: LibraryId.make("library1"), folders: state.folders })),
     ),
@@ -106,19 +121,22 @@ const coreOver = (state: CoreState) =>
       }),
     ),
     reply(serverFunctions.photosToRead, () =>
-      answering(() => ({
-        photos: state.toRead,
-        gone: state.gone.map((id) => PhotoId.make(id)),
-        named: [
-          ...state.toRead.flatMap(({ photoId }) =>
-            state.named.some((one) => one.photoId === photoId) ? [] : [{ photoId, versions: [] }],
-          ),
-          ...state.named.map(({ photoId, versions }) => ({
-            photoId: PhotoId.make(photoId),
-            versions,
-          })),
-        ],
-      })),
+      Effect.andThen(
+        before("photos"),
+        answering(() => ({
+          photos: state.toRead,
+          gone: state.gone.map((id) => PhotoId.make(id)),
+          named: [
+            ...state.toRead.flatMap(({ photoId }) =>
+              state.named.some((one) => one.photoId === photoId) ? [] : [{ photoId, versions: [] }],
+            ),
+            ...state.named.map(({ photoId, versions }) => ({
+              photoId: PhotoId.make(photoId),
+              versions,
+            })),
+          ],
+        })),
+      ),
     ),
     reply(serverFunctions.photosCommit, ({ photoId, reading }) =>
       Effect.gen(function* () {
@@ -144,7 +162,12 @@ const coreOver = (state: CoreState) =>
         return null;
       }),
     ),
-    reply(serverFunctions.photosVideoTarget, () => answering(() => state.video)),
+    reply(serverFunctions.photosVideoTarget, () =>
+      Effect.andThen(
+        before("video"),
+        answering(() => state.video),
+      ),
+    ),
     reply(serverFunctions.photosVideoSettle, ({ copy }) =>
       answering(() => {
         state.settled.push(copy);
@@ -152,13 +175,32 @@ const coreOver = (state: CoreState) =>
         return null;
       }),
     ),
-    reply(serverFunctions.photosGarbage, () =>
-      answering(() => ({
-        unused: state.garbage.map(({ id, path }) => ({ id: PhotoGarbageId.make(id), path })),
-        continueCursor: "",
-        isDone: true,
-      })),
+    reply(serverFunctions.photosDisk, () => Effect.map(before("mark"), () => state.diskId)),
+    reply(serverFunctions.photosDiskKeep, ({ diskId }) =>
+      Effect.sync(() => (state.diskId ??= diskId)),
     ),
+    reply(serverFunctions.photosUploadsDue, () =>
+      answering(() => {
+        state.dueAsked += 1;
+
+        return { uploads: [], continueCursor: "", isDone: true };
+      }),
+    ),
+    reply(serverFunctions.photosGarbage, ({ cursor }) => {
+      const page = Number(cursor ?? "0");
+
+      return Effect.andThen(
+        before("garbage"),
+        answering(() => ({
+          unused: (state.garbage[page] ?? []).map(({ id, path }) => ({
+            id: PhotoGarbageId.make(id),
+            path,
+          })),
+          continueCursor: String(page + 1),
+          isDone: page + 1 >= state.garbage.length,
+        })),
+      );
+    }),
     reply(serverFunctions.photosGarbageRemoved, ({ ids }) =>
       answering(() => {
         state.removed.push(...ids);
@@ -167,6 +209,7 @@ const coreOver = (state: CoreState) =>
       }),
     ),
   ]);
+};
 
 /** What the jobs' handlers run on: the tools of this machine, and `settings` for the folders. */
 const photoServices = (settings: Readonly<Record<string, string>>) =>
@@ -190,14 +233,26 @@ type ServiceIds = Layer.Success<ReturnType<typeof photoServices>>;
 
 /** Runs a job with `payload` over the stand-in core `state`, on `services`. */
 export const runJob = Effect.fnUntraced(function* (
-  setup: Effect.Effect<CoreJobs.AnyHandler, never, ServiceIds | CoreSession.Service>,
+  setup: Effect.Effect<
+    CoreJobs.AnyHandler,
+    never,
+    ServiceIds | CoreSession.Service | PhotoMount.Service | PhotoUploads.Service
+  >,
   payload: Parameters<CoreJobs.AnyHandler["run"]>[0]["payload"],
   state: CoreState,
   services: Context.Context<ServiceIds>,
   attempt?: number,
 ) {
   const core = yield* coreOver(state);
-  const session = yield* Layer.build(core.layer);
+
+  const session = yield* Layer.build(
+    PhotoUploads.layer.pipe(
+      Layer.provideMerge(PhotoMount.layer),
+      Layer.provideMerge(core.layer),
+      Layer.provide(Layer.succeedContext(services)),
+    ),
+  );
+
   const job = yield* setup.pipe(Effect.provideContext(Context.merge(services, session)));
 
   return yield* job.run({ lease: leaseOf(attempt), payload }, () => Effect.void);

@@ -80,6 +80,14 @@ export class PlaybackRefused extends Schema.TaggedError<
   }
 }
 
+/** `lar photos upload` could not upload every file. Its summary, on stdout, says which. */
+export class UploadsFailed extends Schema.TaggedError<
+  UploadsFailed,
+  { readonly brand: unique symbol }
+>()("UploadsFailed", {
+  message: Schema.String,
+}) {}
+
 /** Every expected failure the CLI reports. */
 export type CliError =
   | CallError
@@ -88,7 +96,8 @@ export type CliError =
   | ConfigFileError
   | NotLoggedIn
   | LoginRefused
-  | LaunchError;
+  | LaunchError
+  | UploadsFailed;
 
 /** Process exit codes. Stable: agents branch on them. */
 export const ExitCode = {
@@ -125,6 +134,7 @@ export const exitCodeOf: (error: CliError) => ExitCode = Match.type<CliError>().
     ProtocolError: () => ExitCode.failed,
     ConfigFileError: () => ExitCode.failed,
     LaunchError: () => ExitCode.failed,
+    UploadsFailed: () => ExitCode.failed,
     PlaybackRefused: (error) =>
       error.recovery === "retry-later" ? ExitCode.unavailable : ExitCode.failed,
   }),
@@ -151,6 +161,7 @@ export const reportOf: (error: CliError) => ErrorReport = Match.type<CliError>()
     NotLoggedIn: (error) => ({ code: "not_logged_in", message: error.message }),
     LoginRefused: (error) => ({ code: "login_refused", message: error.message }),
     LaunchError: (error) => ({ code: "launch_failed", message: error.message }),
+    UploadsFailed: (error) => ({ code: "uploads_failed", message: error.message }),
     PlaybackRefused: (error) => ({
       code: `playback_${error.recovery.replaceAll("-", "_")}`,
       message: error.message,

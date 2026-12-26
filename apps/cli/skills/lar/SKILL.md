@@ -1,6 +1,6 @@
 ---
 name: lar
-description: Control a Lar server (the user's self-hosted movies, shows, music, and photos) from the terminal with the `lar` CLI. Use when asked to find, play, or track movies and shows, play music or manage playlists, likes, and the queue, look through, archive, favorite, or trash photos, manage libraries, scans, backups, accounts, users, invites, API keys, or device sign-ins, reset a password on the server host, or find out why playback stalled.
+description: Control a Lar server (the user's self-hosted movies, shows, music, and photos) from the terminal with the `lar` CLI. Use when asked to find, play, or track movies and shows, play music or manage playlists, likes, and the queue, upload, look through, archive, favorite, or trash photos, manage libraries, scans, backups, accounts, users, invites, API keys, or device sign-ins, reset a password on the server host, or find out why playback stalled.
 ---
 
 # Lar CLI
@@ -153,6 +153,14 @@ without the `media.` prefix. Keep credentials in the environment.
   request carries over: repeat `--max-height`, `--client`, and `--burn-subtitle`. Stop a stream you
   no longer play: `POST <origin>/api/playback/stop` with `{"token": <ticket>, "streamId":
   <.streamId>}`.
+- **Upload photos and videos.** `lar photos upload <path...>` sends files, and folders with all under
+  them, from this computer to the private vault of whoever is signed in, with a session or key that
+  holds `photos:edit`. It prints `.uploaded`, `.had` (the vault had them), `.restored` (back from the
+  trash), `.skipped` (no photo or video by name), and `.failed` with each file's `path`, `code`, and
+  `message`; any failed file makes the exit code 1. Exit code 8 is most often about the server's
+  photos disk, which is full or not mounted: `error.message` says so, and waiting does not help. Run
+  the same command again to go on after a stop: nothing is sent twice. Hidden files and links are left out. MCP has no tool for this, since a
+  tool cannot read the person's files.
 - **Why playback stalled.** `lar diagnostics sessions [--since 2d]` lists recent playback
   sessions; `lar diagnostics playback <session-id>` prints one's timeline. For a song, pass any
   playback id of its start (`music.play.start`'s `playbackId`): the timeline joins the start's
@@ -199,7 +207,7 @@ it does: `reads`, `adds`, `edits`, or `deletes`, the most severe it can do.
 | 5    | Not found (hidden titles also report this)                    | Check the ID or name; list again              |
 | 6    | Conflict or stale revision                                    | Read the state again and retry                |
 | 7    | Expired code, invite, or key                                  | Start over with a new one                     |
-| 8    | Rate limited, or the media service is busy                    | Wait and retry                                |
+| 8    | Rate limited, media service busy, or no room for uploads      | Wait and retry; for uploads, see the message  |
 | 9    | Server unreachable                                            | Check the URL; a mutation may still have run  |
 
 `not_logged_in` names the server and `lar auth login`, also when the session ended elsewhere:

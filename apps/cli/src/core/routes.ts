@@ -7,6 +7,7 @@ import type { CatalogEntry, CoreGroup, CoreShortcut, ListedCommand, ListedGroup 
 import { coreGroups } from "../generated/groups";
 import { catalogEntry, mediaCommand, pad, shortcutSynopsis } from "./command";
 import { hostCommands } from "./host";
+import { photosCommands } from "./photos-commands";
 import { moviesCommands } from "./stream";
 
 const mediaListed: ReadonlyArray<ListedCommand> = availableMediaCommands.map(mediaCommand);
@@ -28,7 +29,7 @@ export const CoreEntry = Data.taggedEnum<CoreEntry>();
 
 /** Every command in the core groups, hand-written first. */
 export const coreEntries: ReadonlyArray<CoreEntry> = [
-  ...[...authCommands, ...hostCommands, ...moviesCommands].map((command) =>
+  ...[...authCommands, ...hostCommands, ...moviesCommands, ...photosCommands].map((command) =>
     CoreEntry.HandWritten({ command }),
   ),
   ...generatedCommands.map((command) => CoreEntry.Generated({ command })),
@@ -79,7 +80,8 @@ const SUMMARIES = {
     "Manage the core's users, invites, reset links, groups, and restrictions; reset a password on the server host",
   movies: "Movies and shows",
   music: "Music",
-  photos: "Photos: your private vault, and the photo libraries shared with you",
+  photos:
+    "Photos: your private vault, which `lar photos upload` fills, and the photo libraries shared with you",
 } as const satisfies { readonly [Group in CoreGroup]: string };
 
 const EMPTY = {

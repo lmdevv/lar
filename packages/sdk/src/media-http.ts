@@ -2,6 +2,7 @@ import { CommandFailure, RateLimited, commandError } from "@lar-media/contracts/
 import type { CommandError, ErrorCode, RequestIdentity } from "@lar-media/contracts/errors";
 import { REQUEST_ID_HEADER, RequestId } from "@lar-media/contracts/request-id";
 import { PlaybackApiError } from "@lar-media/contracts/media-playback";
+import { UPLOAD_OFFSET_HEADER } from "@lar-media/contracts/photo-uploads";
 import { Context, Effect, Option, Redacted, Schema, Stream } from "effect";
 
 import type { CallError } from "./sdk-errors";
@@ -48,9 +49,11 @@ export interface MediaRequest {
   /** What the request does, for errors and traces, such as `playback.negotiate`. */
   readonly operation: string;
   readonly url: string;
-  readonly method: "GET" | "POST";
+  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
   /** The JSON body; none for requests without one. */
   readonly body: Option.Option<Schema.Json>;
+  /** A chunk of a file sent as the body instead of JSON, and where in the file it starts. */
+  readonly chunk?: { readonly bytes: Blob | Uint8Array<ArrayBuffer>; readonly offset: number };
   /** The caller's Convex auth token, sent as a bearer token. */
   readonly bearer: Option.Option<Redacted.Redacted>;
   /**
@@ -171,6 +174,11 @@ const fetchResponse = (
 
     if (Option.isSome(request.body)) headers.set("content-type", "application/json");
 
+    if (request.chunk !== undefined) {
+      headers.set("content-type", "application/octet-stream");
+      headers.set(UPLOAD_OFFSET_HEADER, String(request.chunk.offset));
+    }
+
     if (Option.isSome(request.bearer)) {
       headers.set("authorization", `Bearer ${Redacted.value(request.bearer.value)}`);
     }
@@ -183,7 +191,7 @@ const fetchResponse = (
           signal,
           keepalive: request.keepalive ?? false,
           ...Option.match(request.body, {
-            onNone: () => ({}),
+            onNone: () => (request.chunk === undefined ? {} : { body: request.chunk.bytes }),
             onSome: (body) => ({ body: JSON.stringify(body) }),
           }),
         }),
@@ -261,7 +269,8 @@ export const commandFailureOf = (request: MediaRequest, response: MediaResponse)
   );
 };
 
-const decodeSuccess = <A>(
+/** The body of a successful answer as `result` reads it. */
+export const decodeSuccess = <A>(
   request: MediaRequest,
   result: Schema.Codec<A, unknown>,
   response: MediaResponse,

@@ -65,3 +65,32 @@ export const originalPath = (upload: {
 
   return `originals/${upload.vaultId}/${upload.uploadId}.${extension !== null && KINDS.has(extension) ? extension : "bin"}`;
 };
+
+/** Where the bytes of an upload wait until all of them are there, inside `PHOTOS_DIR`. */
+export const partPath = (uploadId: string): string => `incoming/${uploadId}.part`;
+
+/**
+ * The file at the top of `PHOTOS_DIR` that marks the folder as the server's own. No dot starts its
+ * name, so that a copy of everything in the folder has it.
+ */
+export const DISK_MARK = "lar-photos-id";
+
+/**
+ * How long a file stays on the disk after nothing names it. An answer still being sent can end, and
+ * an original put in its place after its upload was forgotten is deleted all the same.
+ */
+export const UNUSED_KEPT_MS = 10 * 60 * 1000;
+
+const UPLOADED = /^(?:originals\/[^/]+|(?<incoming>incoming))\/(?<uploadId>[^/.]+)\.[^/]+$/u;
+
+/** Which upload's file a path of `originalPath` or `partPath` is; null for any other path. */
+export const uploadedFile = (
+  path: string,
+): { readonly kind: "original" | "part"; readonly uploadId: string } | null => {
+  const groups = UPLOADED.exec(path)?.groups;
+  const uploadId = groups?.["uploadId"];
+
+  return uploadId === undefined
+    ? null
+    : { kind: groups?.["incoming"] === undefined ? "original" : "part", uploadId };
+};

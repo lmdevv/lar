@@ -297,9 +297,13 @@ jobs:
       - run: scripts/dev-stack.sh up
       - if: matrix.media
         run: docker pull jellyfin/jellyfin:12.2@sha256:357724bf0ae27a672c7cbaa899db2d9abeb13dbd8657ccce750258a4c059d037
+      # The full disk test mounts a small disk in an unprivileged user namespace.
+      - if: matrix.media
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: ${{ matrix.run }}
         env:
           LAR_JELLYFIN_DOCKER: "1"
+          LAR_REQUIRE_SMALL_DISK: "1"
       - if: always()
         run: scripts/dev-stack.sh destroy
 

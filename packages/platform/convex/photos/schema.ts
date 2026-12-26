@@ -120,6 +120,10 @@ export const photosTables = {
     .index("by_place_shelf_taken", ["place", "shelf", "takenAt", "tie"])
     /** A library's photos by their files' paths. */
     .index("by_place_path", ["place", "source.path"])
+    /** A vault's photos by the hash of their originals, to find a file it has already. */
+    .index("by_place_sha", ["place", "source.sha256"])
+    /** The photo an upload became, which is the one that names its original. */
+    .index("by_upload", ["source.uploadId"])
     /** The photos waiting to be read, by the job that is to read them. */
     .index("by_batch", ["batch"])
     /** The videos whose copy is still to be made. */
@@ -150,8 +154,40 @@ export const photosTables = {
     .index("by_user_photo", ["userId", "photoId"])
     .index("by_photo", ["photoId"]),
 
-  /** A folder inside `PHOTOS_DIR` that no photo names since `at`, for the server to delete. */
+  /**
+   * A file on its way into a vault. Its bytes and how many arrived are on the server's disk, by this
+   * row's ID; the row says whose it is, and holds its place on the disk until it is `done`. A done
+   * one is the receipt a repeated finish gets.
+   */
+  photoUploads: defineTable({
+    vaultId: v.id("photoVaults"),
+    name: v.string(),
+    bytes: v.number(),
+    /** What the client says the file hashes to; null when it could not tell. */
+    sha256: nullable(v.string()),
+    /** When the file was last changed where it came from. */
+    modifiedAt: v.number(),
+    expiresAt: v.number(),
+    state: v.union(
+      v.object({ kind: v.literal("open") }),
+      v.object({
+        kind: v.literal("done"),
+        photoId: v.id("photos"),
+        /** Whether the vault had the photo already. */
+        had: v.boolean(),
+        /** Whether that took it out of the trash. */
+        restored: v.boolean(),
+      }),
+    ),
+  })
+    .index("by_state_expiry", ["state.kind", "expiresAt"])
+    .index("by_vault_state", ["vaultId", "state.kind"]),
+
+  /** A file or folder in `PHOTOS_DIR` that nothing names since `at`, for the server to delete. */
   photoGarbage: defineTable({ path: v.string(), at: v.number() })
     .index("by_at", ["at"])
     .index("by_path", ["path"]),
+
+  /** Singleton row: what the server wrote into its `PHOTOS_DIR` when it first used the folder. */
+  photoDisk: defineTable({ diskId: v.string() }),
 } satisfies Record<PhotosTableName, TableDefinition>;

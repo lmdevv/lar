@@ -13,6 +13,7 @@ import { paginate } from "../core/lib/paginate";
 import { anyDue } from "./garbage";
 import { fieldsOf } from "./life";
 import { batchesFrom, copyJob, copyVideo, holdsFor, libraryOf, readPhotos } from "./queue";
+import { anyExpired } from "./uploads";
 
 /**
  * What a photo job that ended without its last word leaves (ADR 0032): photos waiting for a job
@@ -152,14 +153,21 @@ export const videos = internalMutation({
   },
 });
 
-/** Starts the hourly sweep, and queues the job that deletes unused folders when there are any. */
+/**
+ * Starts the hourly sweep, and queues the job that settles expired uploads and deletes unused files
+ * when there are any.
+ */
 export const sweep = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
     const now = Date.now();
 
-    if (await anyDue(ctx.db, now)) await enqueue(ctx, { kind: "photos.sweep" });
+    if ((await anyDue(ctx.db, now)) || (await anyExpired(ctx.db, now))) {
+      await enqueue(ctx, { kind: "photos.sweep" });
+    }
+
+    await ctx.scheduler.runAfter(0, internal.photos.uploads.forget, {});
 
     await ctx.scheduler.runAfter(0, internal.photos.leftovers.photos, {
       after: null,

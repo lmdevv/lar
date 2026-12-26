@@ -202,7 +202,7 @@ everyone signs in again.
 
 **The backup does not cover photos.** Lar keeps the photos people put in it, and the previews it
 makes, in `/data/server/media/photos` in the `lar-data` volume (`photosDir`, `dataDir/server/photos`
-by default, on NixOS). Back that folder up yourself.
+by default, on NixOS). Back that folder up yourself: photos people upload exist nowhere else in Lar.
 
 Archives hold password hashes; store copies as carefully as the server. See
 [docs/operations.md](docs/operations.md) for restoring onto a new machine or without the media

@@ -1,6 +1,10 @@
+import {
+  UNUSED_KEPT_MS,
+  derivedFolder,
+  uploadedFile,
+  versionFolder,
+} from "@lar-media/contracts/photos";
 import { v } from "convex/values";
-
-import { derivedFolder, versionFolder } from "@lar-media/contracts/photos";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
@@ -11,12 +15,9 @@ import { serverMutation } from "../core/lib/serverFacing";
 import { dropGarbage } from "./write";
 
 /**
- * What the server's `photos.sweep` job calls (ADR 0032): the folders of `PHOTOS_DIR` that no photo
- * names any more, to delete, and which of them it deleted.
+ * What the server's `photos.sweep` job calls (ADR 0032): the files and folders of `PHOTOS_DIR` that
+ * nothing names any more, to delete, and which of them it deleted.
  */
-
-/** How long a folder stays after its photo stopped naming it, for an answer still being sent. */
-const GRACE_MS = 10 * 60 * 1000;
 
 /**
  * The most versions `namedVersions` answers, the newest: many times what a photo is read in the ten
@@ -52,23 +53,19 @@ export const isWaiting = async (db: DatabaseReader, id: Id<"photos">): Promise<b
     .withIndex("by_path", (q) => q.eq("path", derivedFolder(id)))
     .first()) !== null;
 
-/** Folders one call answers, each with its photo read. */
+/** Paths one call answers, each with what may name it read. */
 const DUE_PAGE = 100;
 
-const isDue = ({ at }: Doc<"photoGarbage">, now: number): boolean => at < now - GRACE_MS;
+const isDue = ({ at }: Doc<"photoGarbage">, now: number): boolean => at < now - UNUSED_KEPT_MS;
 
-/** Whether any folder is old enough to delete. */
+/** Whether any path is old enough to delete. */
 export const anyDue = async (db: DatabaseReader, now: number): Promise<boolean> => {
   const oldest = await db.query("photoGarbage").withIndex("by_at").first();
 
   return oldest !== null && isDue(oldest, now);
 };
 
-/**
- * Whether a photo still names the folder: its version's, or all of a photo there is. Only a restored
- * backup, which brings back photos and garbage of another time, can make that so.
- */
-const named = async (db: DatabaseReader, { path }: Doc<"photoGarbage">): Promise<boolean> => {
+const photoNames = async (db: DatabaseReader, path: string): Promise<boolean> => {
   const [, id = "", version] = path.split("/");
   const photoId = db.normalizeId("photos", id);
   const photo = photoId === null ? null : await db.get(photoId);
@@ -76,7 +73,31 @@ const named = async (db: DatabaseReader, { path }: Doc<"photoGarbage">): Promise
   return photo !== null && (version === undefined || version === photo.version);
 };
 
-/** A page of the folders to delete, from `cursor`; those a photo names are forgotten instead. */
+/**
+ * Whether something still names the path: for an upload's file the upload while it is open, or the
+ * photo it became, whatever shelf that is on; for what was made of a photo, the photo by its
+ * version, or all of it by a photo there is. Only a restored backup, which brings back rows and
+ * garbage of another time, can make that so.
+ */
+const named = async (db: DatabaseReader, { path }: Doc<"photoGarbage">): Promise<boolean> => {
+  const file = uploadedFile(path);
+
+  if (file === null) return photoNames(db, path);
+
+  const uploadId = db.normalizeId("photoUploads", file.uploadId);
+  const upload = uploadId === null ? null : await db.get(uploadId);
+
+  if (upload?.state.kind === "open") return true;
+
+  const photo = await db
+    .query("photos")
+    .withIndex("by_upload", (q) => q.eq("source.uploadId", file.uploadId))
+    .first();
+
+  return file.kind === "original" && photo !== null;
+};
+
+/** A page of the paths to delete, from `cursor`; those something names are forgotten instead. */
 export const due = serverMutation({
   args: { lease, cursor: v.union(v.string(), v.null()) },
   returns: leaseAnswer(
@@ -121,14 +142,14 @@ export const due = serverMutation({
     }),
 });
 
-/** Forgets folders the server deleted. */
+/** Forgets paths the server deleted. */
 export const removed = serverMutation({
   args: { lease, ids: v.array(v.id("photoGarbage")) },
   returns: leaseAnswer(v.null()),
   handler: (ctx, { lease: held, ids }) =>
     withJobLease(ctx, ["photos.sweep"], held, async () => {
       if (ids.length > DUE_PAGE) {
-        throw new Error(`A call forgets at most ${DUE_PAGE} folders; got ${ids.length}`);
+        throw new Error(`A call forgets at most ${DUE_PAGE} paths; got ${ids.length}`);
       }
 
       await dropGarbage(ctx.db, ids);
