@@ -79,8 +79,8 @@ a stream closes once its encoder has been stopped and unused for ten times this)
 `STREAM_BUFFER_AHEAD_SECONDS` (120: ffmpeg pauses this far ahead of the player),
 `MIN_FREE_TRANSCODE_MB` (2048), `LIBRARY_RECONCILE_MINUTES` (360), `LIBRARY_WATCH` (`auto`: file
 events on local disks, polling on NFS, SMB/CIFS, 9p and FUSE mounts; `events`; `poll`),
-`LIBRARY_POLL_SECONDS` (60), `PROBE_TIMEOUT_SECONDS` (60: ffprobe probes, artwork resizes, and
-other short tool runs), `FILE_SCAN_TIMEOUT_SECONDS` (900: keyframe scans and embedded subtitle
+`LIBRARY_POLL_SECONDS` (60), `PROBE_TIMEOUT_SECONDS` (60: ffprobe probes, artwork resizes, each
+photo, and other short tool runs), `FILE_SCAN_TIMEOUT_SECONDS` (900: keyframe scans and embedded subtitle
 extraction, which read a whole file), `CACHE_MAX_MB` (2048: provider responses, keyframe indexes,
 subtitles, artwork, and music's cached transcodes under `DATA_DIR`, pruned hourly, least recently
 used first; music's artwork under `DATA_DIR/music/art`, and the transcodes still being written
@@ -115,6 +115,9 @@ tickets the core signs with it, ADR 0011), `CONVEX_SELF_HOSTED_ADMIN_KEY` (the c
 and `CONVEX_BACKEND_DIR` (the deployed `packages/platform` folder, whose Convex CLI exports and
 imports the core for backups and restores).
 
+`src/photos` runs `heif-dec`, `heif-info` (libheif, with its HEVC and AV1 decoders), and `exiftool`
+from `PATH`; the image, the NixOS module, and the Nix dev shell carry them.
+
 QSV needs an ffmpeg built with libvpl; the Nix dev shell uses `ffmpeg-full` for that. ffmpeg and
 ffprobe see `LIBVA_DRIVER_NAME`, `LIBVA_DRIVERS_PATH`, and `ONEVPL_SEARCH_PATH` when they are set.
 The installs expose every setting: `deploy/compose/.env.example`, the NixOS module's options, and
@@ -122,8 +125,8 @@ the README's configuration table (`scripts/check-deploy.sh` keeps them in step).
 
 Every response carries a content security policy (scripts from this origin only), `nosniff`,
 `Referrer-Policy: no-referrer` (media URLs carry tokens), and `frame-ancestors 'none'`. Request
-bodies must declare a `Content-Length` of at most 128 KiB. ffmpeg and ffprobe run with a minimal
-environment, so a crafted file that exploits them finds no credentials.
+bodies must declare a `Content-Length` of at most 128 KiB. ffmpeg, ffprobe, and the photo
+tools run with a minimal environment, so a crafted file that exploits them finds no credentials.
 
 `/artwork`, `/api/health`, and `/api/client-config` are rate limited per client. The client is the
 direct peer, or, from a loopback peer, the last `X-Forwarded-For` entry, which the installs' Caddy
