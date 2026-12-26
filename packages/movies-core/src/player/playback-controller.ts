@@ -5,7 +5,7 @@ import { Playback, PlayerDiagnostics, ProgressReport, StallWatchdog } from "@lar
 import { Data, Effect, Exit, Option, Result, Scope, Struct } from "effect";
 import type { VideoMetadata, VideoPlayer, VideoPlayerEvents, VideoSource } from "expo-video";
 
-import { nativeSubtitleUrl, watchNativeSubtitle } from "./airplay-subtitles";
+import { nativeSubtitleUrl, refuseNativeSubtitles, watchNativeSubtitle } from "./airplay-subtitles";
 import { StreamLifecycle } from "./app-state";
 import type { AppStatus, HeldStream, LifecycleStep } from "./app-state";
 import { capabilitiesOn } from "./capabilities";
@@ -252,6 +252,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #generation = 0;
   #negotiation = 0;
   #recoveries = 0;
+  /** Whether this start asks for the file's default audio in place of the track picked. */
+  #audioGivenUp = false;
   #stallTimer: ReturnType<typeof setInterval> | undefined;
   #stallWatch: StallWatchdog.StallWatch = StallWatchdog.watching(0, monotonicNow());
   #external = false;
@@ -628,7 +630,9 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
           if (generation === this.#generation && this.#snapshot.subtitleId === subtitleId)
             this.#burnAirPlayFallback();
         })
-      : undefined;
+      : this.#options.platform === "tvos"
+        ? refuseNativeSubtitles(video)
+        : undefined;
 
     this.#videoSubscriptions.set(video, {
       remove: () => {
@@ -962,7 +966,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
           ? Struct.evolve(this.#capabilities, { containers: () => [] })
           : this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
-        Option.fromNullishOr(this.#snapshot.audioStreamIndex),
+        Option.fromNullishOr(this.#audioGivenUp ? null : this.#snapshot.audioStreamIndex),
         this.#choices(replacing),
       ),
     );
@@ -1012,12 +1016,25 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     }
 
     if (Result.isFailure(negotiated)) {
-      await this.#follow(
-        afterPlaybackFailure(negotiated.failure),
-        positionMs,
-        negotiated.failure.message,
-        replacing,
-      );
+      const step = afterPlaybackFailure(negotiated.failure);
+
+      const givesUp = PlaybackStep.$is("Stop")(step) || this.#recoveries >= Playback.MAX_RECOVERIES;
+
+      // Before anything plays, the file's default audio is better than no film.
+      if (
+        givesUp &&
+        !this.#audioGivenUp &&
+        isUnhonoured(negotiated.failure) &&
+        this.#playback === null &&
+        this.#snapshot.audioStreamIndex !== null
+      ) {
+        this.#audioGivenUp = true;
+        await this.#renegotiate(positionMs, { replacing });
+
+        return;
+      }
+
+      await this.#follow(step, positionMs, negotiated.failure.message, replacing);
 
       return;
     }
@@ -1032,6 +1049,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       );
     }
 
+    this.#audioGivenUp = false;
     this.#diagnostics?.recorder.reached("negotiated");
     this.#startReporting();
     this.#load({ started, stream: negotiated.success }, positionMs, {
@@ -1057,6 +1075,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     );
   }
 
+  /** Gives up a choice the service refused, and says whether there was one to give up. */
   #dropChoices(): boolean {
     if (this.#snapshot.quality === "auto" && this.#burnIn === null) return false;
 
@@ -1241,6 +1260,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (streamIndex === before) return;
 
+    this.#audioGivenUp = false;
     this.#update({ audioStreamIndex: streamIndex });
     void this.#renegotiate(this.#positionNow(), {
       revert: () => {
@@ -1569,6 +1589,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
    */
   retry(): void {
     this.#recoveries = 0;
+    this.#audioGivenUp = false;
     this.#update({
       phase: this.#frameShown ? PlayerPhase.Playing() : PlayerPhase.Preparing(),
       recovering: false,

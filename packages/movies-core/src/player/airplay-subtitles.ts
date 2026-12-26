@@ -24,6 +24,25 @@ interface SubtitlePlayer extends Pick<VideoPlayer, "subtitleTrack"> {
 const CONFIRM_MS = 5_000;
 
 /**
+ * Turns off the text tracks a file or stream brings along whenever AVPlayer has one on, for a
+ * player whose app draws the subtitles itself. Returns the function that stops it.
+ */
+export const refuseNativeSubtitles = (video: SubtitlePlayer): (() => void) => {
+  const source = video.addListener("sourceLoad", () => {
+    video.subtitleTrack = null;
+  });
+
+  const selection = video.addListener("subtitleTrackChange", ({ subtitleTrack }) => {
+    if (subtitleTrack !== null) video.subtitleTrack = null;
+  });
+
+  return () => {
+    source.remove();
+    selection.remove();
+  };
+};
+
+/**
  * Selects the single rendition in a Lar subtitle playlist. Expo identifies options by
  * localized label and locale, which can coincide for two tracks in the same language.
  * Acknowledgement means AVPlayer selected the track. A TV can still hide the captions.

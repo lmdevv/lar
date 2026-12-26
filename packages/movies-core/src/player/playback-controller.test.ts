@@ -6,6 +6,7 @@ import {
   NegotiateResponse,
   SeekResponse,
   TranscodeCapacityReached,
+  UnsupportedPlayback,
 } from "@lar-media/contracts/media-playback";
 import { Brand, Result, Schema } from "effect";
 import type { SubtitleTrack, VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
@@ -270,16 +271,28 @@ const copy = (base: string, name: string, startSeconds = 0) =>
     expiresAt: 4_102_444_800_000,
   });
 
+/** The file itself, which AVPlayer opens with every track in it. */
+const directFile = (base: string) => ({
+  ...copy(base, "movie"),
+  mode: "direct" as const,
+  streamId: undefined,
+  generation: undefined,
+  url: `${base}/media/direct/${fileId}`,
+});
+
 /**
  * One answer of the media service to a negotiation, and how long it takes: a stream, or a refusal
- * for want of a free transcode slot.
+ * for want of a free transcode slot or of a way to play the track.
  */
 type Answer = (
   | { readonly stream: NegotiateResponse }
   | { readonly refused: TranscodeCapacityReached }
+  | { readonly unplayable: UnsupportedPlayback }
 ) & { readonly delayMs?: number };
 
 const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
+
+const encodeUnplayable = Schema.encodeSync(Schema.toCodecJson(UnsupportedPlayback));
 
 const bodyOf = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -338,6 +351,10 @@ const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) =>
           return reply(response, 503, JSON.stringify(encodeRefusal(answer.refused)));
         }
 
+        if ("unplayable" in answer) {
+          return reply(response, 422, JSON.stringify(encodeUnplayable(answer.unplayable)));
+        }
+
         return reply(response, 200, JSON.stringify(encodeStream(answer.stream)));
       }
 
@@ -391,7 +408,13 @@ const eventually = (check: () => boolean): Promise<void> =>
  * A controller of the start against `base` on an SDR screen, or an HDR one, at `quality`, with
  * every player it made.
  */
-const playing = (base: string, hdrScreen = false, quality: QualityChoice = "auto") => {
+const playing = (
+  base: string,
+  hdrScreen = false,
+  quality: QualityChoice = "auto",
+  platform: "ios" | "tvos" = "ios",
+  audioStreamIndex: number | null = null,
+) => {
   const videos: Array<TestVideo> = [];
 
   const controller = new PlayerController({
@@ -413,11 +436,12 @@ const playing = (base: string, hdrScreen = false, quality: QualityChoice = "auto
     play: true,
     background: false,
     hdrScreen,
+    platform,
   });
 
   const play = Result.getOrThrow(startedPlay(coreStart, base));
 
-  controller.start(PlaySource.Streamed({ play, atMs: 0, audioStreamIndex: null }));
+  controller.start(PlaySource.Streamed({ play, atMs: 0, audioStreamIndex }));
 
   return { controller, videos };
 };
@@ -506,6 +530,120 @@ describe("PlayerController's downloaded subtitles", () => {
       controller.dispose();
     }
   });
+});
+
+describe("PlayerController's subtitles from a file AVPlayer opens itself", () => {
+  const inFile = { language: "en", label: "English" };
+
+  it("turns them off on Apple TV, where the app draws them, whenever one is on", async () => {
+    const service = await mediaService((base) => [{ stream: directFile(base) }]);
+    const { controller, videos } = playing(service.base, false, "auto", "tvos");
+
+    try {
+      await eventually(() => videos.length === 1);
+      const [video] = videos;
+
+      assert.isDefined(video);
+      video.requestedSubtitle = inFile;
+      video.fireSource(inFile);
+      expect(video.requestedSubtitle).toBeNull();
+
+      video.requestedSubtitle = inFile;
+      video.confirmSubtitle();
+      expect(video.requestedSubtitle).toBeNull();
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("leaves AVPlayer's choice alone on iPhone", async () => {
+    const service = await mediaService((base) => [{ stream: directFile(base) }]);
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await eventually(() => videos.length === 1);
+      const [video] = videos;
+
+      assert.isDefined(video);
+      video.requestedSubtitle = inFile;
+      video.fireSource(inFile);
+      video.confirmSubtitle();
+      expect(video.subtitleTrack).toEqual(inFile);
+      expect(video.requestedSubtitle).toEqual(inFile);
+    } finally {
+      controller.dispose();
+    }
+  });
+});
+
+/** The audio track each negotiation asked for; undefined for the file's default. */
+const askedAudio = (service: Awaited<ReturnType<typeof mediaService>>) =>
+  service.negotiations.map((asked) => asked.audioStreamIndex);
+
+describe("PlayerController's first audio track", () => {
+  const refused = new TranscodeCapacityReached({ limit: 2 });
+
+  /** Four askings two seconds apart, then one for the default. */
+  const GIVES_UP = { timeout: 9000, interval: 10 };
+
+  it("waits for a slot rather than change the track asked for", async () => {
+    const service = await mediaService((base) => [{ refused }, { stream: directFile(base) }]);
+    const { controller, videos } = playing(service.base, false, "auto", "ios", 2);
+
+    try {
+      await vi.waitFor(() => expect(videos).toHaveLength(1), { timeout: 4000 });
+      expect(askedAudio(service)).toStrictEqual([2, 2]);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("does not ask again for a track the server cannot play", async () => {
+    const unplayable = new UnsupportedPlayback({ reason: "audio-track-not-found" });
+
+    const service = await mediaService((base) => [
+      { unplayable },
+      { refused },
+      { stream: directFile(base) },
+    ]);
+
+    const { controller, videos } = playing(service.base, false, "auto", "tvos", 2);
+
+    try {
+      await vi.waitFor(() => expect(videos).toHaveLength(1), { timeout: 4000 });
+      expect(askedAudio(service)).toStrictEqual([2, undefined, undefined]);
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("plays the file's default only in place of stopping, and a retry asks for the track again", async () => {
+    const full = [{ refused }, { refused }, { refused }, { refused }];
+
+    const [freeing, staying] = await Promise.all([
+      mediaService((base) => [...full, { stream: directFile(base) }]),
+      mediaService((base) => [...full, { refused }, { stream: directFile(base) }]),
+    ]);
+
+    const film = playing(freeing.base, false, "auto", "tvos", 2);
+    const stopped = playing(staying.base, false, "auto", "tvos", 2);
+
+    try {
+      await vi.waitFor(() => {
+        expect(film.videos).toHaveLength(1);
+        expect(PlayerPhase.$is("Stopped")(stopped.controller.getSnapshot().phase)).toBe(true);
+      }, GIVES_UP);
+      expect(askedAudio(freeing)).toStrictEqual([2, 2, 2, 2, undefined]);
+      expect(askedAudio(staying)).toStrictEqual([2, 2, 2, 2, undefined]);
+
+      stopped.controller.retry();
+      await eventually(() => stopped.videos.length === 1);
+      expect(askedAudio(staying).at(-1)).toBe(2);
+    } finally {
+      film.controller.dispose();
+      stopped.controller.dispose();
+    }
+  }, 15_000);
 });
 
 describe("PlayerController's AirPlay subtitles", () => {

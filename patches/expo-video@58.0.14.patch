@@ -1,8 +1,30 @@
 diff --git a/build/VideoView.types.d.ts b/build/VideoView.types.d.ts
-index f2970f5943aac4b2c80cb29765e7140752f75e36..9307c24f12aaf39d4aa1437d553a282dfdefccc5 100644
+index f2970f5943aac4b2c80cb29765e7140752f75e36..6caf21d1b0b08637300f1dfa9ebacb6b905f478c 100644
 --- a/build/VideoView.types.d.ts
 +++ b/build/VideoView.types.d.ts
-@@ -133,6 +133,12 @@ export interface VideoViewProps extends ViewProps {
+@@ -16,6 +16,21 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
+  * @platform android
+  */
+ export type SurfaceType = 'textureView' | 'surfaceView';
++/**
++ * A menu the app adds to the native controls. `icon` names an SF Symbol.
++ * @platform tvos
++ */
++export type TransportMenu = {
++    readonly id: string;
++    readonly title: string;
++    readonly icon: string;
++    readonly items: ReadonlyArray<{
++        readonly id: string;
++        readonly title: string;
++        readonly selected: boolean;
++    }>;
++};
++
+ export interface VideoViewProps extends ViewProps {
+     /**
+      * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup-playerbuilderoptions) hook to create one.
+@@ -133,6 +148,27 @@ export interface VideoViewProps extends ViewProps {
       * > **Note:** This event may also be called during playback when the current video track changes (for example when the player switches video quality).
       */
      onFirstFrameRender?: () => void;
@@ -12,14 +34,42 @@ index f2970f5943aac4b2c80cb29765e7140752f75e36..9307c24f12aaf39d4aa1437d553a282d
 +     * @platform tvos
 +     */
 +    onUserSeek?: (event: { nativeEvent: { fromSeconds: number; positionSeconds: number } }) => void;
++    /**
++     * Menus of the app's own in the native controls, beside the system's.
++     * @platform tvos
++     */
++    transportMenus?: ReadonlyArray<TransportMenu>;
++    /**
++     * Called when the viewer picks an item of `transportMenus`.
++     * @platform tvos
++     */
++    onTransportMenuSelect?: (event: { nativeEvent: { menuId: string; itemId: string } }) => void;
++    /**
++     * Called when the bar of the native controls is about to show or hide.
++     * @platform tvos
++     */
++    onTransportBarVisibilityChange?: (event: { nativeEvent: { visible: boolean } }) => void;
      /**
       * Determines whether the player should use the default ExoPlayer shutter that covers the `VideoView` before the first video frame is rendered.
       * Setting this property to `false` makes the Android behavior the same as iOS.
+diff --git a/build/index.d.ts b/build/index.d.ts
+index 35d93476ff66548faa8fc27191301b24d770ecc2..8709950ea16cb310af8a4c90756af206d8463048 100644
+--- a/build/index.d.ts
++++ b/build/index.d.ts
+@@ -1,7 +1,7 @@
+ export { isPictureInPictureSupported, clearVideoCacheAsync, setVideoCacheSizeAsync, getCurrentVideoCacheSize, } from './VideoModule';
+ export { VideoView } from './VideoView';
+ export { useVideoPlayer } from './VideoPlayer';
+-export type { VideoContentFit, VideoViewProps, SurfaceType, ButtonOptions, } from './VideoView.types';
++export type { VideoContentFit, VideoViewProps, SurfaceType, ButtonOptions, TransportMenu, } from './VideoView.types';
+ export type { VideoThumbnail } from './VideoThumbnail';
+ export { createVideoPlayer } from './VideoPlayer';
+ export { default as VideoAirPlayButton } from './VideoAirPlayButton';
 diff --git a/ios/OrientationAVPlayerViewController.swift b/ios/OrientationAVPlayerViewController.swift
-index c66e0fae98a838732c9a2deab6c5e2a0b7e5abc1..94e7b22721761e9ec550636ce8177f34da9c8548 100644
+index c66e0fae98a838732c9a2deab6c5e2a0b7e5abc1..fd72ab82c2a4c26f3e1f6ef32ad7499ceee31071 100644
 --- a/ios/OrientationAVPlayerViewController.swift
 +++ b/ios/OrientationAVPlayerViewController.swift
-@@ -226,6 +226,14 @@ internal class OrientationAVPlayerViewController: AVPlayerViewController, AVPlay
+@@ -226,6 +226,22 @@ internal class OrientationAVPlayerViewController: AVPlayerViewController, AVPlay
    }
  
    #if os(tvOS)
@@ -31,9 +81,76 @@ index c66e0fae98a838732c9a2deab6c5e2a0b7e5abc1..94e7b22721761e9ec550636ce8177f34
 +    return forwardDelegate?.playerViewController?(playerViewController, timeToSeekAfterUserNavigatedFrom: oldTime, to: targetTime) ?? targetTime
 +  }
 +
++  func playerViewController(
++    _ playerViewController: AVPlayerViewController,
++    willTransitionToVisibilityOfTransportBar visible: Bool,
++    with coordinator: any AVPlayerViewControllerAnimationCoordinator
++  ) {
++    forwardDelegate?.playerViewController?(playerViewController, willTransitionToVisibilityOfTransportBar: visible, with: coordinator)
++  }
++
    func playerViewControllerWillBeginDismissalTransition(_ playerViewController: AVPlayerViewController) {
      forwardDelegate?.playerViewControllerWillBeginDismissalTransition?(playerViewController)
    }
+diff --git a/ios/OrientationAVPlayerViewControllerWrapper.swift b/ios/OrientationAVPlayerViewControllerWrapper.swift
+index ca097c3a9cb26a7f0e962ef346fc14c668bd5ae9..f29069c4ef10b49c8ed55ee609717c7fb5644404 100644
+--- a/ios/OrientationAVPlayerViewControllerWrapper.swift
++++ b/ios/OrientationAVPlayerViewControllerWrapper.swift
+@@ -129,6 +129,7 @@ internal final class OrientationAVPlayerViewControllerWrapper: VideoPlayerObserv
+     #if os(tvOS)
+     newController.isSkipForwardEnabled = oldController.isSkipForwardEnabled
+     newController.isSkipBackwardEnabled = oldController.isSkipBackwardEnabled
++    newController.transportBarCustomMenuItems = oldController.transportBarCustomMenuItems
+     #else
+     newController.canStartPictureInPictureAutomaticallyFromInline = oldController.canStartPictureInPictureAutomaticallyFromInline
+     if #available(iOS 16.0, macCatalyst 18.0, *) {
+@@ -145,7 +146,11 @@ internal final class OrientationAVPlayerViewControllerWrapper: VideoPlayerObserv
+     controller.view.frame = view.bounds
+     controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+     controller.view.backgroundColor = .clear
+-    #if !os(tvOS)
++    #if os(tvOS)
++    // The app offers and draws the subtitles. No track is in "zxx", the code for no language, so
++    // the system player offers none of its own.
++    controller.allowedSubtitleOptionLanguages = ["zxx"]
++    #else
+     controller.updatesNowPlayingInfoCenter = false
+     applyFullscreenOptions(to: controller)
+     #endif
+diff --git a/ios/Records/TransportMenu.swift b/ios/Records/TransportMenu.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e3ba87c95c8fd31094e6e4edfba8f32bd7a488a
+--- /dev/null
++++ b/ios/Records/TransportMenu.swift
+@@ -0,0 +1,28 @@
++// Copyright 2026-present 650 Industries. All rights reserved.
++
++#if os(tvOS)
++import ExpoModulesCore
++
++/// A menu the app adds to the system player's transport bar.
++internal struct TransportMenu: Record, Equatable {
++  @Field var id: String = ""
++  @Field var title: String = ""
++  /// The name of an SF Symbol.
++  @Field var icon: String = ""
++  @Field var items: [TransportMenuItem] = []
++
++  static func == (lhs: TransportMenu, rhs: TransportMenu) -> Bool {
++    return lhs.id == rhs.id && lhs.title == rhs.title && lhs.icon == rhs.icon && lhs.items == rhs.items
++  }
++}
++
++internal struct TransportMenuItem: Record, Equatable {
++  @Field var id: String = ""
++  @Field var title: String = ""
++  @Field var selected: Bool = false
++
++  static func == (lhs: TransportMenuItem, rhs: TransportMenuItem) -> Bool {
++    return lhs.id == rhs.id && lhs.title == rhs.title && lhs.selected == rhs.selected
++  }
++}
++#endif
 diff --git a/ios/Records/VideoMetadata.swift b/ios/Records/VideoMetadata.swift
 index f897db1c14bb76ccbbb419f797d19d73b46fa9a7..82ec501b9bd58e1aa08209282fdd726bb68de925 100644
 --- a/ios/Records/VideoMetadata.swift
@@ -73,20 +190,35 @@ index f897db1c14bb76ccbbb419f797d19d73b46fa9a7..82ec501b9bd58e1aa08209282fdd726b
  }
  // swiftlint:enable redundant_optional_initialization
 diff --git a/ios/VideoModule.swift b/ios/VideoModule.swift
-index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..912bba5a63ae787325e36ed4e5f3a9ecd21af9a6 100644
+index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..6563af7756e04edf8f5d54d71d9ebd32b85adaac 100644
 --- a/ios/VideoModule.swift
 +++ b/ios/VideoModule.swift
-@@ -33,7 +33,8 @@ public final class VideoModule: Module {
+@@ -33,7 +33,10 @@ public final class VideoModule: Module {
          "onPictureInPictureStop",
          "onFullscreenEnter",
          "onFullscreenExit",
 -        "onFirstFrameRender"
 +        "onFirstFrameRender",
-+        "onUserSeek"
++        "onUserSeek",
++        "onTransportMenuSelect",
++        "onTransportBarVisibilityChange"
        )
  
        Prop("player") { (view, player: VideoPlayer?) in
-@@ -190,7 +191,13 @@ public final class VideoModule: Module {
+@@ -48,6 +51,12 @@ public final class VideoModule: Module {
+         #endif
+       }
+ 
++      #if os(tvOS)
++      Prop("transportMenus") { (view, transportMenus: [TransportMenu]?) in
++        view.transportMenus = transportMenus ?? []
++      }
++      #endif
++
+       Prop("contentFit") { (view, contentFit: VideoContentFit?) in
+         view.playerViewController.videoGravity = contentFit?.toVideoGravity() ?? .resizeAspect
+       }
+@@ -190,7 +199,13 @@ public final class VideoModule: Module {
        }
        .set { (player, time: Double) in
          // Only clamp the lower limit, AVPlayer automatically clamps the upper limit.
@@ -100,7 +232,7 @@ index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..912bba5a63ae787325e36ed4e5f3a9ec
        }
  
        Property("currentLiveTimestamp") { player -> Double? in
-@@ -218,7 +225,13 @@ public final class VideoModule: Module {
+@@ -218,7 +233,13 @@ public final class VideoModule: Module {
          return player.playbackRate
        }
        .set { (player, playbackRate: Float) in
@@ -114,7 +246,23 @@ index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..912bba5a63ae787325e36ed4e5f3a9ec
        }
  
        Property("isLive") { player -> Bool in
-@@ -338,11 +351,23 @@ public final class VideoModule: Module {
+@@ -297,8 +318,14 @@ public final class VideoModule: Module {
+       Property("subtitleTrack") { player -> SubtitleTrack? in
+         return player.subtitles.currentSubtitleTrack
+       }
+-      .set { player, subtitleTrack in
++      .set { (player, subtitleTrack: SubtitleTrack?) in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.subtitles.selectSubtitleTrack(subtitleTrack: subtitleTrack)
++        }
++        #else
+         player.subtitles.selectSubtitleTrack(subtitleTrack: subtitleTrack)
++        #endif
+       }
+ 
+       Property("availableAudioTracks") { player -> [AudioTrack] in
+@@ -338,11 +365,23 @@ public final class VideoModule: Module {
        }
  
        Function("play") { player in
@@ -138,7 +286,7 @@ index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..912bba5a63ae787325e36ed4e5f3a9ec
        }
  
        Function("replace") { (player, source: Either<String, VideoSource>?) in
-@@ -356,14 +381,28 @@ public final class VideoModule: Module {
+@@ -356,14 +395,28 @@ public final class VideoModule: Module {
        }
  
        Function("seekBy") { (player, seconds: Double) in
@@ -168,7 +316,7 @@ index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..912bba5a63ae787325e36ed4e5f3a9ec
  
        AsyncFunction("generateThumbnailsAsync") { (player: VideoPlayer, times: [CMTime]?, options: VideoThumbnailOptions?) -> [VideoThumbnail] in
 diff --git a/ios/VideoPlayer.swift b/ios/VideoPlayer.swift
-index 3c2fde463a10c78546947dacd8c0fda67f0494c7..cd5bb9c2bf057708ac1f6b7666b9c34038f8658a 100644
+index 3c2fde463a10c78546947dacd8c0fda67f0494c7..0f3b299a8be1fcbda6bf6d14f974020cb578e642 100644
 --- a/ios/VideoPlayer.swift
 +++ b/ios/VideoPlayer.swift
 @@ -35,7 +35,14 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
@@ -186,6 +334,18 @@ index 3c2fde463a10c78546947dacd8c0fda67f0494c7..cd5bb9c2bf057708ac1f6b7666b9c340
      }
    }
  
+@@ -190,6 +197,11 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
+     // Disable automatic subtitle selection
+     let selectionCriteria = AVPlayerMediaSelectionCriteria(preferredLanguages: [], preferredMediaCharacteristics: [.legible])
+     ref.setMediaSelectionCriteria(selectionCriteria, forMediaCharacteristic: .legible)
++
++    #if os(tvOS)
++    // Plays the file's default audio track, not the one in the Apple TV's language. The app picks.
++    ref.appliesMediaSelectionCriteriaAutomatically = false
++    #endif
+   }
+ 
+   deinit {
 diff --git a/ios/VideoPlayerItem.swift b/ios/VideoPlayerItem.swift
 index fe34ffac1f93735a89a738bf1a4c63fa379fb37a..f9ef5745f3183a3e69b3d184d222f8ee9c63a4ab 100644
 --- a/ios/VideoPlayerItem.swift
@@ -211,18 +371,47 @@ index fe34ffac1f93735a89a738bf1a4c63fa379fb37a..f9ef5745f3183a3e69b3d184d222f8ee
      self.createTracksLoadingTask()
    }
 diff --git a/ios/VideoView.swift b/ios/VideoView.swift
-index 152c74e72c65a447e01e468b137ea8d193771faf..f1fb0fd8fdc25df901856a753f69183a0741a3b5 100644
+index 152c74e72c65a447e01e468b137ea8d193771faf..5f540d685f8cdc793040010a8133d370f6731cd5 100644
 --- a/ios/VideoView.swift
 +++ b/ios/VideoView.swift
-@@ -43,6 +43,7 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+@@ -14,6 +14,10 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+       if playerViewControllerWrapper.setPlayer(player) {
+         removeFirstFrameObserver()
+         addFirstFrameObserver()
++        #if os(tvOS)
++        // A new controller starts with its transport bar hidden.
++        onTransportBarVisibilityChange(["visible": false])
++        #endif
+       }
+     }
+   }
+@@ -22,6 +26,15 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+   var wasPlaying: Bool = false
+   let startPictureInPictureAutomatically = false
+   var isFullscreen: Bool = false
++
++  /// The app's menus in the transport bar. Assigning them closes an open one, so only a change does.
++  var transportMenus: [TransportMenu] = [] {
++    didSet {
++      if transportMenus != oldValue {
++        showTransportMenus()
++      }
++    }
++  }
+   #else
+   var startPictureInPictureAutomatically = false {
+     didSet {
+@@ -43,6 +56,9 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
    let onFullscreenEnter = EventDispatcher()
    let onFullscreenExit = EventDispatcher()
    let onFirstFrameRender = EventDispatcher()
 +  let onUserSeek = EventDispatcher()
++  let onTransportMenuSelect = EventDispatcher()
++  let onTransportBarVisibilityChange = EventDispatcher()
  
    var firstFrameObserver: NSKeyValueObservation?
  
-@@ -103,6 +104,22 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+@@ -103,6 +119,41 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
    // MARK: - AVPlayerViewControllerDelegate
  
    #if os(tvOS)
@@ -242,14 +431,55 @@ index 152c74e72c65a447e01e468b137ea8d193771faf..f1fb0fd8fdc25df901856a753f69183a
 +    return oldTime
 +  }
 +
++  public func playerViewController(
++    _ playerViewController: AVPlayerViewController,
++    willTransitionToVisibilityOfTransportBar visible: Bool,
++    with coordinator: any AVPlayerViewControllerAnimationCoordinator
++  ) {
++    onTransportBarVisibilityChange(["visible": visible])
++  }
++
++  private func showTransportMenus() {
++    playerViewController.transportBarCustomMenuItems = transportMenus.map { menu in
++      let actions = menu.items.map { item in
++        UIAction(title: item.title, state: item.selected ? .on : .off) { [weak self] _ in
++          self?.onTransportMenuSelect(["menuId": menu.id, "itemId": item.id])
++        }
++      }
++      return UIMenu(title: menu.title, image: UIImage(systemName: menu.icon), options: .singleSelection, children: actions)
++    }
++  }
++
    // TV actually presents the playerViewController, so it implements the view controller
    // dismissal delegate methods
    public func playerViewControllerWillBeginDismissalTransition(_ playerViewController: AVPlayerViewController) {
 diff --git a/src/VideoView.types.ts b/src/VideoView.types.ts
-index 0602ad659298136cdf6bbf2e9d603bedf98a980a..b03327495f54464ab42648127d92cfe9a3bc165a 100644
+index 0602ad659298136cdf6bbf2e9d603bedf98a980a..65e3e523c4cda7e402785f0b843a04563335b9d8 100644
 --- a/src/VideoView.types.ts
 +++ b/src/VideoView.types.ts
-@@ -152,6 +152,13 @@ export interface VideoViewProps extends ViewProps {
+@@ -20,6 +20,21 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
+  */
+ export type SurfaceType = 'textureView' | 'surfaceView';
+ 
++/**
++ * A menu the app adds to the native controls. `icon` names an SF Symbol.
++ * @platform tvos
++ */
++export type TransportMenu = {
++  readonly id: string;
++  readonly title: string;
++  readonly icon: string;
++  readonly items: ReadonlyArray<{
++    readonly id: string;
++    readonly title: string;
++    readonly selected: boolean;
++  }>;
++};
++
+ export interface VideoViewProps extends ViewProps {
+   /**
+    * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup-playerbuilderoptions) hook to create one.
+@@ -152,6 +167,31 @@ export interface VideoViewProps extends ViewProps {
     */
    onFirstFrameRender?: () => void;
  
@@ -260,6 +490,36 @@ index 0602ad659298136cdf6bbf2e9d603bedf98a980a..b03327495f54464ab42648127d92cfe9
 +   */
 +  onUserSeek?: (event: { nativeEvent: { fromSeconds: number; positionSeconds: number } }) => void;
 +
++  /**
++   * Menus of the app's own in the native controls, beside the system's.
++   * @platform tvos
++   */
++  transportMenus?: ReadonlyArray<TransportMenu>;
++
++  /**
++   * Called when the viewer picks an item of `transportMenus`.
++   * @platform tvos
++   */
++  onTransportMenuSelect?: (event: { nativeEvent: { menuId: string; itemId: string } }) => void;
++
++  /**
++   * Called when the bar of the native controls is about to show or hide.
++   * @platform tvos
++   */
++  onTransportBarVisibilityChange?: (event: { nativeEvent: { visible: boolean } }) => void;
++
    /**
     * Determines whether the player should use the default ExoPlayer shutter that covers the `VideoView` before the first video frame is rendered.
     * Setting this property to `false` makes the Android behavior the same as iOS.
+diff --git a/src/index.ts b/src/index.ts
+index 3da4211d02bbfdc60b9c4b51313ca711bb5aa34e..f50dfc1bf869ad99d39639e90ecc2a5e297a913c 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -12,6 +12,7 @@ export type {
+   VideoViewProps,
+   SurfaceType,
+   ButtonOptions,
++  TransportMenu,
+ } from './VideoView.types';
+ export type { VideoThumbnail } from './VideoThumbnail';
+ 

@@ -751,6 +751,10 @@ LRCLIB switch (`music.lyrics.configure`).
   enrolled as a shared device, both apps resume an active saved session on launch and show the
   household tile picker when signed out or switching profiles, supporting 4-to-7 digit unlock
   codes, adult phone approvals, and password fallback.
+- **Audio and subtitles in the system player.** Movies plays in tvOS's own player. A film starts in
+  the languages saved in the person's account, and the bar's Subtitles and Audio menus change them
+  through a tvOS part of the `expo-video` patch. The app draws text subtitles itself, in the
+  person's saved style, and keeps AVPlayer from showing the text tracks inside a file.
 - **Out of scope on tvOS v1.** Offline downloads, camera QR scanning, owner/admin setup screens,
   and direct mobile-only native plugins (`expo-camera`, `expo-brightness`, `expo-haptics`,
   `expo-screen-orientation`, `expo-battery`, `expo-clipboard`, `@expo/ui`) stay out of `apps/tv/*`.

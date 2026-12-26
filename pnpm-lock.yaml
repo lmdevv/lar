@@ -235,7 +235,7 @@ overrides:
 patchedDependencies:
   '@tanstack/router-core@1.173.1': 11bc1ab928a75bffcc6e703df64428048583ef36006a0a3dc44e72bde50f498e
   expo-dev-launcher@58.1.1: f21a51042276407eaeb1ebd563868077a6263201d12c78f36789662933ffd97c
-  expo-video@58.0.14: 1ccc8415dcc53991fa6651cce3e86efe563a18115b04b91738d9fd4a6ed05292
+  expo-video@58.0.14: fe46196277cf856cdd5d375dcb7e7df55ec92fd229ef176df631fafebb704158
 
 importers:
 
@@ -500,7 +500,7 @@ importers:
         version: 58.0.7(d858f0a7219090516f95d70c77bf5419)
       expo-video:
         specifier: ~58.0.14
-        version: 58.0.14(patch_hash=1ccc8415dcc53991fa6651cce3e86efe563a18115b04b91738d9fd4a6ed05292)(cdfa05fc3e2c2a98228603d9670937bf)
+        version: 58.0.14(patch_hash=fe46196277cf856cdd5d375dcb7e7df55ec92fd229ef176df631fafebb704158)(cdfa05fc3e2c2a98228603d9670937bf)
       lucide-react-native:
         specifier: 1.97.0
         version: 1.97.0(@types/react@19.3.4)(react-native-svg@15.16.0(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -751,7 +751,7 @@ importers:
         version: 58.0.7(766dd3c5b66d5e49895e5a36efbc8fb3)
       expo-video:
         specifier: ~58.0.14
-        version: 58.0.14(patch_hash=1ccc8415dcc53991fa6651cce3e86efe563a18115b04b91738d9fd4a6ed05292)(5f1c86ecbf62a78f5feb64cd66faec68)
+        version: 58.0.14(patch_hash=fe46196277cf856cdd5d375dcb7e7df55ec92fd229ef176df631fafebb704158)(5f1c86ecbf62a78f5feb64cd66faec68)
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -1270,15 +1270,21 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
       expo:
         specifier: ~58.1.5
         version: 58.1.5(3552bb0f1f920b5508e6466fa2d0e9f7)
       expo-video:
         specifier: ~58.0.14
-        version: 58.0.14(patch_hash=1ccc8415dcc53991fa6651cce3e86efe563a18115b04b91738d9fd4a6ed05292)(cdfa05fc3e2c2a98228603d9670937bf)
+        version: 58.0.14(patch_hash=fe46196277cf856cdd5d375dcb7e7df55ec92fd229ef176df631fafebb704158)(cdfa05fc3e2c2a98228603d9670937bf)
       fast-check:
         specifier: 5.0.1
         version: 5.0.1
+      react:
+        specifier: 'catalog:'
+        version: 19.3.0
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -14614,7 +14620,7 @@ snapshots:
       - react-native-screens
       - react-native-worklets
 
-  expo-video@58.0.14(patch_hash=1ccc8415dcc53991fa6651cce3e86efe563a18115b04b91738d9fd4a6ed05292)(5f1c86ecbf62a78f5feb64cd66faec68):
+  expo-video@58.0.14(patch_hash=fe46196277cf856cdd5d375dcb7e7df55ec92fd229ef176df631fafebb704158)(5f1c86ecbf62a78f5feb64cd66faec68):
     dependencies:
       expo: 58.1.5(e5b5ddbe54c3a14a471ab42d3f12fd98)
       react: 19.3.0
@@ -14635,7 +14641,7 @@ snapshots:
       - react-native-screens
       - react-native-worklets
 
-  expo-video@58.0.14(patch_hash=1ccc8415dcc53991fa6651cce3e86efe563a18115b04b91738d9fd4a6ed05292)(cdfa05fc3e2c2a98228603d9670937bf):
+  expo-video@58.0.14(patch_hash=fe46196277cf856cdd5d375dcb7e7df55ec92fd229ef176df631fafebb704158)(cdfa05fc3e2c2a98228603d9670937bf):
     dependencies:
       expo: 58.1.5(3552bb0f1f920b5508e6466fa2d0e9f7)
       react: 19.3.0
