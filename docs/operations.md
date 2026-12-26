@@ -132,6 +132,32 @@ The media service (`POST /api/backups/restore`) then:
 The restore replaces everything in the core: accounts, libraries, catalogs, history, and settings.
 Files on disk are not touched; the next library scan reconciles them.
 
+Once step 1 starts, the server goes through all four steps even if the browser or the agent that asked
+is gone. Until they end, another backup or restore answers "Backup busy". `Backups.restored` in the
+server's log says that steps 2 and 3 are done.
+
+**Do not stop or restart Lar during a restore.** The media service has 5 seconds to stop, whatever
+longer limit Compose or systemd gives it, and an import can take minutes.
+
+### After a restore that failed or was cut off
+
+This is for a restore that answered an error, and for one during which Lar was stopped or killed or
+the power went. Convex may finish an import nobody waits for any more, also after a restart. Then the
+old database is back, but steps 2 and 3 have not run: old sign-ins work, agents from the internet may
+be on, and jobs wait for a server that forgot them. In the log, `Backups.restore_started` with no
+`Backups.restored` after it means the same; `Backups.restore_failed` says why, unless the server was
+stopped first.
+
+- Restore the same archive again, once the core answers. Sign in as the archive's accounts do if the
+  import went through.
+- Or, if the import went through and you want to keep what changed since, run steps 2 and 3 by hand:
+  the two `run core/maintenance:…` lines of
+  [Restoring without the media service](#restoring-without-the-media-service), without the `import`
+  line, then restart Lar.
+
+An archive that is not a whole ZIP file is refused before anything is replaced. The answer then says
+"invalid zip file", and there is nothing to do.
+
 ## Account suspension and deletion
 
 Manage accounts from **Admin** → **Users** in the account client, or from the CLI (`lar admin users

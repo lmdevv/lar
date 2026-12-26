@@ -75,7 +75,10 @@ export interface Interface {
   ) => Effect.Effect<ReadonlyArray<string>, BackupFolderFailed | CallError>;
   /** Makes the Convex `backups` table list exactly the archives in the folder. */
   readonly sync: Effect.Effect<void, BackupFolderFailed | CallError>;
-  /** Replaces the whole database with a backup, then ends every session. */
+  /**
+   * Replaces the whole database with a backup, then ends every session. Once the import starts it
+   * runs to its end, also for a caller that is interrupted; a second caller fails `BackupBusy`.
+   */
   readonly restore: (backupId: BackupId) => Effect.Effect<void, RestoreError>;
 }
 
@@ -243,40 +246,67 @@ const make = Effect.gen(function* () {
     return real;
   });
 
-  const restore = Effect.fn("Backups.restore")(function* (backupId: BackupId) {
-    yield* exclusively(
+  const archiveOf = Effect.fnUntraced(function* (backupId: BackupId) {
+    const { fileName } = yield* catalog.fileOf(backupId);
+
+    return { fileName, archive: yield* archivePath(fileName) };
+  });
+
+  /** Replaces the core with an archive, and says in the log how that ended. */
+  const replaceCore = (fileName: string, archive: string) =>
+    Effect.gen(function* () {
+      const importedFrom = yield* Clock.currentTimeMillis;
+
+      yield* cli.importSnapshot(archive);
+
+      // The snapshot caught its own backup job, and maybe others, mid-run, and carries the
+      // sessions it was taken with. Every session that existed before the import ends, the
+      // server's own included; `CoreSession` signs in again with its key, which works only if
+      // the snapshot holds it (ADR 0010). The same call turns agents from the internet off,
+      // every key's switch with it, so a failure there fails the restore with neither left
+      // live.
+      const settled = yield* cli.run("core/maintenance:settleRestoredJobs", {
+        before: importedFrom,
+      });
+
+      const ended = yield* cli.run("core/maintenance:endAllSessions", {
+        before: importedFrom,
+      });
+
+      yield* Effect.logWarning("Backups.restored").pipe(
+        Effect.annotateLogs({ fileName, jobs: compact(settled), sessions: compact(ended) }),
+      );
+    }).pipe(
+      Effect.tapCause((cause) =>
+        Effect.logError("Backups.restore_failed", cause).pipe(Effect.annotateLogs({ fileName })),
+      ),
+    );
+
+  const restore = Effect.fn("Backups.restore")((backupId: BackupId) =>
+    // Convex finishes an import whose CLI was stopped, so from its start on nobody who leaves, nor
+    // an agent call's time limit, ends the restore: the database would be replaced, with old
+    // sign-ins live and agents from the internet on.
+    Effect.uninterruptibleMask((leavable) =>
       Effect.gen(function* () {
-        const { fileName } = yield* catalog.fileOf(backupId);
-        const archive = yield* archivePath(fileName);
+        yield* exclusively(
+          Effect.gen(function* () {
+            const { fileName, archive } = yield* leavable(archiveOf(backupId));
 
-        yield* Effect.logWarning("Backups.restore_started").pipe(Effect.annotateLogs({ fileName }));
+            yield* Effect.logWarning("Backups.restore_started").pipe(
+              Effect.annotateLogs({ fileName }),
+            );
 
-        const importedFrom = yield* Clock.currentTimeMillis;
+            yield* replaceCore(fileName, archive);
+          }),
+        );
 
-        yield* cli.importSnapshot(archive);
-
-        // The snapshot caught its own backup job, and maybe others, mid-run, and carries the
-        // sessions it was taken with. Every session that existed before the import ends, the
-        // server's own included; `CoreSession` signs in again with its key, which works only if the
-        // snapshot holds it (ADR 0010). The same call turns agents from the internet off, every
-        // key's switch with it, so a failure there fails the restore with neither left live.
-        const settled = yield* cli.run("core/maintenance:settleRestoredJobs", {
-          before: importedFrom,
-        });
-
-        const ended = yield* cli.run("core/maintenance:endAllSessions", { before: importedFrom });
-
-        yield* Effect.logWarning("Backups.restored").pipe(
-          Effect.annotateLogs({ fileName, jobs: compact(settled), sessions: compact(ended) }),
+        yield* sync.pipe(
+          Effect.retry(Schedule.exponential("1 second").pipe(Schedule.upTo({ times: 5 }))),
+          Effect.catch((error) => Effect.logWarning("Backups.sync_after_restore_failed", error)),
         );
       }),
-    );
-
-    yield* sync.pipe(
-      Effect.retry(Schedule.exponential("1 second").pipe(Schedule.upTo({ times: 5 }))),
-      Effect.catch((error) => Effect.logWarning("Backups.sync_after_restore_failed", error)),
-    );
-  });
+    ),
+  );
 
   return Service.of({ create, prune, sync, restore });
 });

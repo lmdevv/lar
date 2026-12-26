@@ -70,7 +70,7 @@ const backUp = async (person: Person): Promise<Listed> => {
   );
 };
 
-const restore = async (person: Person, backupId: string) => {
+const restore = async (person: Person, backupId: string, signal?: AbortSignal) => {
   const token = await run(person.platform.session.accessToken);
 
   return fetch(`${server.baseUrl}/api/backups/restore`, {
@@ -83,6 +83,7 @@ const restore = async (person: Person, backupId: string) => {
       }),
     },
     body: JSON.stringify({ backupId }),
+    signal: signal ?? null,
   });
 };
 
@@ -292,6 +293,51 @@ describe.skipIf(core === undefined)(
       await allowAgents(again, false);
       await setAddress(addressBefore);
       await run(again.platform.core.auth.apiKeys.revoke({ keyId }));
+    });
+
+    it("finishes a restore whose client left during the import", async () => {
+      const owner = await personIn(scope, "admin", "leaver");
+      const addressBefore = (await run(owner.platform.core.guests.status())).address;
+
+      await setAddress(GUEST_URL);
+      await run(owner.platform.core.server.agents.configure({ internet: true }));
+
+      const taken = await backUp(owner);
+      const lines = server.logged().length;
+      const leaving = new AbortController();
+      const answered = restore(owner, taken.id, leaving.signal);
+
+      const hasLogged = (event: string) => async () =>
+        server
+          .logged()
+          .slice(lines)
+          .some((line) => line.includes(event))
+          ? Option.some(true)
+          : Option.none();
+
+      await eventually("the import to start", hasLogged("Backups.restore_started"), 60_000, 10);
+      leaving.abort();
+      await expect(answered).rejects.toThrow("aborted");
+
+      // The last step ends the sessions there were, and turns agents from the internet off.
+      await eventually("the restore's last step", hasLogged("Backups.restored"), 120_000);
+      await eventually("the session to end", async () =>
+        Exit.isFailure(await run(Effect.exit(owner.platform.core.auth.sessions.current())))
+          ? Option.some(true)
+          : Option.none(),
+      );
+
+      const again = await signInAgain(scope, owner);
+
+      expect((await run(again.platform.core.server.agents.status())).internet).toBe(false);
+
+      // The step before it ends the backup's own job, which the archive holds as running.
+      const { page } = await run(
+        again.platform.core.jobs.list({ paginationOpts: { numItems: 200, cursor: null } }),
+      );
+
+      expect(page.map(({ message }) => message)).toContain("Restored from this backup");
+      await setAddress(addressBefore);
     });
 
     it("refuses a backup whose archive is gone", async () => {

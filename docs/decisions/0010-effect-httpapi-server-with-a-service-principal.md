@@ -124,6 +124,12 @@ old movies adapters in `apps/media/src/convex/`. The server reads one Convex URL
      first call also turns agents from the internet off, which ends every key's internet switch
      (ADR 0030), whatever the archive held; a failure there fails the restore.
   4. The server lists the archives on disk again, since the snapshot's backup list is older.
+
+  Convex finishes an import whose CLI is stopped. So from step 1 on, the restore runs to its end
+  whoever leaves: a closed browser, or an agent whose call ran out of time. Only finding the archive
+  before it can be given up. A stop of the server still cuts it off after the 5 seconds a stop has,
+  and [operations](../operations.md#after-a-restore-that-failed-or-was-cut-off) says what to do then.
+
 - **A restored archive holds only the service keys issued before it was taken.** After restoring
   an archive older than the server's key, or one from another install, the core refuses the key,
   and the server cannot sign in until the operator issues a new one. On the image and the NixOS
