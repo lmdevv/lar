@@ -432,12 +432,10 @@ while any workspace package or iOS app's `expo.version` (in `apps/mobile/*/app.j
 another version, and when the version is not a semantic version without build metadata (`0.5.0`,
 `0.5.0-rc.1`), the only versions the iOS apps compare.
 
-1. On `main`, set every package's version, then commit and merge it:
+1. In a pull request of its own, set every package's version, then merge it:
 
    ```sh
-   pnpm -r exec npm pkg set version=0.5.0
-   node -e 'const fs = require("node:fs"); for (const f of process.argv.slice(1)) { const app = JSON.parse(fs.readFileSync(f, "utf8")); app.expo.version = "0.5.0"; fs.writeFileSync(f, `${JSON.stringify(app, null, 2)}\n`); }' apps/mobile/*/app.json
-   scripts/check-version.sh     # 0.5.0
+   scripts/set-release.sh 0.5.0     # 0.5.0
    ```
 
 2. Tag the merged commit and push the tag:
@@ -448,8 +446,8 @@ another version, and when the version is not a semantic version without build me
 
 The tag runs two workflows, and each refuses a tag that does not name the package version:
 
-- `image.yml` runs the packaged-stack smoke test and publishes the multi-arch image, labelled
-  `org.opencontainers.image.version` with the version.
+- `image.yml` runs the packaged-stack smoke test, waits for `ci.yml` to pass on the commit, and
+  publishes the multi-arch image, labelled `org.opencontainers.image.version` with the version.
 - `release.yml` builds the standalone binaries on their own runners (`linux-x64`, `linux-arm64`,
   and `darwin-arm64`, signed ad hoc, from a pinned Node version) and checks each one's
   `--version`. It then waits for the tag's `image.yml` run. Only once that run has published the

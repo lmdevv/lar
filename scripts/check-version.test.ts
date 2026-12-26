@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-const scripts = ["check-version.sh", "set-release.sh"] as const;
+const scripts = ["check-version.sh", "release-only.sh", "set-release.sh"] as const;
 
 /**
  * The environment without git's own variables. A commit hook sets them to this repository's index,
@@ -114,5 +114,41 @@ describe("set-release.sh", { timeout: 30_000 }, () => {
       expect(refused.stderr).toContain("0.99.0+build.1 is not a semantic version");
       expect(onDisk(root)).toEqual(manifests("0.11.1"));
     });
+  });
+});
+
+/** What release-only.sh exits with once `edit` has changed a stamped 0.11.1 and it is committed. */
+const releaseOnly = (edit: (root: string) => void): number | null =>
+  inRepository("0.11.1", (root) => {
+    const git = (...args: ReadonlyArray<string>) =>
+      execFileSync("git", ["-c", "user.name=lar", "-c", "user.email=lar@localhost", ...args], {
+        cwd: root,
+        env,
+      });
+
+    git("commit", "--quiet", "--message=base");
+    run(root, "set-release.sh", "0.12.0");
+    edit(root);
+    git("add", ".");
+    git("commit", "--quiet", "--message=release");
+
+    return run(root, "release-only.sh", "HEAD^1").status;
+  });
+
+describe("release-only.sh", { timeout: 30_000 }, () => {
+  it("passes a commit that only stamps a release", () => {
+    expect(releaseOnly(() => undefined)).toBe(0);
+  });
+
+  it.each([
+    ["adds a file", "notes.txt", "new"],
+    ["changes the stamp script", "scripts/set-release.sh", "#!/bin/sh\n"],
+    [
+      "changes another field",
+      "packages/platform/package.json",
+      json({ name: "@lar-media/other", version: "0.12.0" }),
+    ],
+  ])("refuses a stamp that also %s", (_change, path, text) => {
+    expect(releaseOnly((root) => writeFileSync(join(root, path), text))).not.toBe(0);
   });
 });

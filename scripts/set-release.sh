@@ -13,7 +13,9 @@ version="${1:?usage: scripts/set-release.sh <version>}"
 
 # The same manifests check-version.sh reads, from a command substitution so a git failure stops here.
 tracked="$(git ls-files -- ':(glob)apps/**/package.json' ':(glob)packages/**/package.json' ':(glob)apps/**/app.json')"
-mapfile -t manifests <<<"$tracked"
+manifests=()
+# macOS runs this with bash 3.2, which has no mapfile.
+while IFS= read -r path; do manifests+=("$path"); done <<<"$tracked"
 
 kept="$(mktemp -d)"
 trap 'rm -rf "$kept"' EXIT

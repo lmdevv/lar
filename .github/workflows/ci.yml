@@ -22,11 +22,11 @@ jobs:
     name: changed workspaces
     runs-on: ubuntu-latest
     outputs:
-      workspaces: ${{ steps.scope.outputs.workspaces }}
+      workspaces: ${{ steps.scope.outputs.workspaces || '[]' }}
       verify-media: ${{ steps.skill.outputs.changed }}
       e2e-groups: ${{ steps.e2e.outputs.groups }}
       ios-bundle: ${{ steps.ios.outputs.bundle }}
-      ios-build: ${{ steps.ios.outputs.build }}
+      ios-build: ${{ steps.stamp.outputs.only && '[]' || steps.ios.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +38,13 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter=. --ignore-scripts
+      # main runs every job on a release's commit before the release publishes, so a pull request to it
+      # that only stamps a version leaves the stack, media, Nix, and native iOS jobs to it.
+      - id: stamp
+        if: github.base_ref == 'main'
+        run: if scripts/release-only.sh HEAD^1; then echo "only=true" >> "$GITHUB_OUTPUT"; fi
       - id: scope
+        if: steps.stamp.outputs.only != 'true'
         run: |
           workspaces="$(scripts/changed-packages.sh $CHANGED)"
           echo "workspaces=$(jq -Rsc 'split("\n") | map(select(. != ""))' <<<"$workspaces")" >> "$GITHUB_OUTPUT"
@@ -182,10 +188,13 @@ jobs:
       # package's contents, this file the build's own steps, and the Xcode and runner image
       # versions the toolchain. No Podfile.lock is committed, so prebuild resolves the pods anew
       # and a pod's patch release can change the build under the same inputs. The key holds the
-      # ISO week, so a build runs at least once a week.
+      # ISO week, so a build runs at least once a week. The release's version compiles into no native
+      # code, so the fingerprint reads a fixed one and a release reuses the build before it.
       - id: inputs
         run: |
-          fingerprint="$(pnpm --filter "@lar-media/mobile-$APP" exec fingerprint fingerprint:generate --platform ios | jq -er .hash)"
+          scripts/set-release.sh 0.0.0
+          fingerprint="$(pnpm --config.verify-deps-before-run=false --filter "@lar-media/mobile-$APP" exec fingerprint fingerprint:generate --platform ios | jq -er .hash)"
+          git checkout -- apps packages
           toolchain="$(xcodebuild -version | tr -s ' \n' '-')$ImageVersion"
           echo "key=ios-built-$APP-$(date -u +%G-%V)-$toolchain-$fingerprint" >> "$GITHUB_OUTPUT"
       - id: built
