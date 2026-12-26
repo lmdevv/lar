@@ -73,9 +73,10 @@ group sessions and downloads.
   `apps/web/music` and `apps/mobile/music`.
 - **Photos** owns each person's private vault, the photos in vaults and photo libraries, the count
   of each month, and favorites. The server scans photo libraries and makes each photo's
-  previews and each video's web copy, in `PHOTOS_DIR`, which the nightly backup does not hold. The
-  server serves them, and the originals, after asking the core about each request. The CLI and agents
-  reach the domain (ADR 0032). It has no client, and nothing takes an upload yet.
+  previews and each video's web copy, and takes uploads into vaults in chunks over its own routes.
+  Originals and pictures are in `PHOTOS_DIR`, which the nightly backup does not hold and which needs
+  a backup of its own. The server serves both after asking the core about each request. The CLI
+  uploads and manages photos, and agents manage them (ADR 0032). It has no client.
 
 Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
 sessions for their own domain only (ADR 0017).

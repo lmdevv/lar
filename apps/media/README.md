@@ -66,7 +66,9 @@ sign-in route signs only guests in there (`src/http/doors.ts`).
 Optional with defaults: `LIBRARY_ROOTS` (comma list of approved mounts; none approves nothing, so
 every scan is refused), `PORT` (4300), `HOST` (all interfaces), `BACKUP_DIR` (`/data/backups`;
 `/data/core/backups` in the image), `PHOTOS_DIR` (`DATA_DIR/photos`: the previews and video copies
-made of photos in `derived/`, never pruned, and people's vaults; no backup of the core holds it),
+made of photos in `derived/`, never pruned, the originals of people's vaults in `originals/`, and
+unfinished uploads in `incoming/`, and the file `lar-photos-id` that says the folder is this server's,
+without which photos wait; no backup of the core holds it, so back it up yourself),
 `OPENSUBTITLES` (set to `off` to disable), `OPENSUBTITLES_API_KEY`
 (optional override for Lar's built-in key), `TMDB` (`on` or `off`: metadata and artwork from TMDB), `TMDB_API_KEY` (v3 key or v4 read token
 used instead of the built-in key, which works with no setup), `OMDB_API_KEY`
@@ -122,6 +124,11 @@ imports the core for backups and restores).
 from `PATH`; the image, the NixOS module, and the Nix dev shell carry them. Without them its tests
 skip on your machine and fail in CI, which sets `CI`.
 
+A person puts files into their vault through `POST /api/photos/uploads` and `PATCH` (or `DELETE`, to
+give one up) of `/api/photos/uploads/:uploadId` (`src/photos/photo-upload-routes.ts`, ADR 0032), with a session
+that holds `photos:edit` at the household's address. `packages/contracts/src/photo-uploads.ts` has the
+protocol, and `PhotoUploads.upload` in `@lar-media/sdk/effect` is its client.
+
 QSV needs an ffmpeg built with libvpl; the Nix dev shell uses `ffmpeg-full` for that. ffmpeg and
 ffprobe see `LIBVA_DRIVER_NAME`, `LIBVA_DRIVERS_PATH`, and `ONEVPL_SEARCH_PATH` when they are set.
 The installs expose every setting: `deploy/compose/.env.example`, the NixOS module's options, and
@@ -130,7 +137,7 @@ the README's configuration table (`scripts/check-deploy.sh` keeps them in step).
 Every response carries a content security policy (scripts from this origin only, and none for a
 photo's file), `nosniff`,
 `Referrer-Policy: no-referrer` (media URLs carry tokens), and `frame-ancestors 'none'`. Request
-bodies must declare a `Content-Length` of at most 128 KiB. ffmpeg, ffprobe, and the photo
+bodies must declare a `Content-Length` of at most 128 KiB, or 8 MiB for a chunk of a photo upload. ffmpeg, ffprobe, and the photo
 tools run with a minimal environment, so a crafted file that exploits them finds no credentials.
 
 `/artwork`, `/api/health`, and `/api/client-config` are rate limited per client. The client is the

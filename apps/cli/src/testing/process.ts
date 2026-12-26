@@ -1,6 +1,16 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -120,6 +130,21 @@ export const writeExecutable = async (path: string, text: string): Promise<void>
   await writeFile(path, text);
   await chmod(path, 0o700);
 };
+
+/** Creates a folder. */
+export const makeFolder = async (path: string): Promise<void> => {
+  await mkdir(path);
+};
+
+/** Replaces what a file has with `text`, or creates it. */
+export const writeText = (path: string, text: string): Promise<void> => writeFile(path, text);
+
+/** Adds `text` to the end of a file. */
+export const appendText = (path: string, text: string): Promise<void> => appendFile(path, text);
+
+/** Takes every right to a folder away, also its owner's, or gives the owner all of them back. */
+export const lockFolder = (path: string, locked: boolean): Promise<void> =>
+  chmod(path, locked ? 0 : 0o700);
 
 /** Every file and directory under `path`, relative to it, sorted. */
 export const listTree = async (path: string): Promise<ReadonlyArray<string>> =>

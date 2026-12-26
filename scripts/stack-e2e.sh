@@ -434,12 +434,16 @@ photo_file="/photos/image/e2ephoto/0/original/k1.e2eseal?ticket=e2epass"
 curl -s -o /dev/null "${LAR_BASE_URL}${photo_file}" || true
 curl -s -o /dev/null --request-target "${LAR_BASE_URL}${photo_file}" "$LAR_BASE_URL" || true
 curl -s -o /dev/null "${LAR_BASE_URL}/movies${photo_file}" || true
+curl -s -o /dev/null -X PATCH -d e2ebytes "$LAR_BASE_URL/api/photos/uploads/e2eupload" || true
 sleep 1
 check "a media service killed with SIGKILL leaves no ffmpeg running a second later" \
   '[[ -z "$(running_ffmpeg)" ]]'
 check "Caddy logs a photo's file without saying which" \
   '[[ "$(compose logs --no-color lar 2>&1 | grep -cF "/photos/image/REDACTED")" == 2 ]] &&
     ! compose logs --no-color lar 2>&1 | found -F -e e2ephoto -e e2eseal -e e2epass'
+check "Caddy logs an upload without saying which" \
+  'compose logs --no-color lar 2>&1 | found -F "/api/photos/uploads/REDACTED" &&
+    ! compose logs --no-color lar 2>&1 | found -F e2eupload'
 for _ in $(seq 1 60); do
   restarted="$(media_pid)"
   [[ -n "$restarted" && "$restarted" != "$crashed" ]] && healthy && break

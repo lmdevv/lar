@@ -18,7 +18,7 @@ import {
 } from "effect/http";
 
 import { redactText } from "../observability.ts";
-import { PHOTO_FILES, ticketedPathOf } from "./ticketed-paths.ts";
+import { PHOTO_FILES, PHOTO_UPLOADS, ticketedPathOf } from "./ticketed-paths.ts";
 
 const MAX_PATH = 128;
 
@@ -27,7 +27,9 @@ const PLAIN_WORD = /^[A-Za-z0-9_-]{1,64}$/u;
 const LOOKS_LIKE_SERVER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 const pathOf = (url: string): string => {
-  if (ticketedPathOf(url) === PHOTO_FILES) return `${PHOTO_FILES}…`;
+  const under = ticketedPathOf(url);
+
+  if (under === PHOTO_FILES || under === PHOTO_UPLOADS) return `${under}…`;
 
   const path = url.split(/[?#]/u, 1)[0] ?? "";
 

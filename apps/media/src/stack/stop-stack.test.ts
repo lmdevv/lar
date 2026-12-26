@@ -10,7 +10,13 @@ import { ffmpegHangingOnName } from "../music/testing/hanging-ffmpeg.ts";
 import { resizeFile, writeSong } from "../music/testing/music-songs.ts";
 import { STOP_DEADLINE } from "../shutdown-deadline.ts";
 import { freePort, makeWorkDir, removeDir, ticketKeysText } from "../testing/core-host.ts";
-import { core, eventually, issueServiceKey, personIn } from "../testing/core-stack.ts";
+import {
+  core,
+  eventually,
+  issueServiceKey,
+  makePhotosFolder,
+  personIn,
+} from "../testing/core-stack.ts";
 import type { Person } from "../testing/core-stack.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { buildService, startMedia, waitForBody } from "../testing/stack-processes.ts";
@@ -99,6 +105,7 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       const port = await freePort();
       const baseUrl = `http://127.0.0.1:${String(port)}`;
 
+      await makePhotosFolder(join(workDir, "data", "photos"));
       media = startMedia({
         CONVEX_URL: core?.url ?? "",
         LAR_SERVICE_API_KEY: Redacted.value(await issueServiceKey()),

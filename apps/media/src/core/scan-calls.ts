@@ -10,7 +10,9 @@ import * as CoreJobs from "./core-jobs.ts";
 import { JobFailed } from "./core-jobs.ts";
 import type { JobStopped } from "./core-jobs.ts";
 
-const backendFailure = (error: CallError) => new JobFailed({ message: error.message, retry: true });
+/** A job's failure when the core did not answer a call, to be tried again. */
+export const backendFailure = (error: CallError) =>
+  new JobFailed({ message: error.message, retry: true });
 
 /**
  * `openLibraryFolder` for a scan's job, whose failure on a folder it could not use leaves its library

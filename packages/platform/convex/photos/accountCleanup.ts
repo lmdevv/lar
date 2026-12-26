@@ -2,7 +2,14 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { deleteGrantsBatch } from "../core/permissions/grants";
 import { photosLeft } from "./walk";
-import { DROPPED_MAX, deleteVault, dropFavoritesOf, dropPhotos, vaultOf } from "./write";
+import {
+  DROPPED_MAX,
+  deleteVault,
+  dropFavoritesOf,
+  dropPhotos,
+  dropUploadsOf,
+  vaultOf,
+} from "./write";
 
 type CleanupCtx = Pick<MutationCtx, "db" | "scheduler">;
 
@@ -19,14 +26,18 @@ interface CleanupStep {
 const FAVORITES_BATCH = 500;
 
 /**
- * Deletes one batch of a vault's photos, on every shelf, with what points at them, and the vault
- * itself with its counts once none is left. Run again from the same vault it goes on where it was.
+ * Deletes one batch of a vault's photos, on every shelf, with what points at them, then of its
+ * uploads, and the vault itself with its counts once none is left. The files of both become
+ * garbage. Run again from the same vault it goes on where it was.
  */
 const purgeVaultStep = async (ctx: CleanupCtx, vaultId: Id<"photoVaults">): Promise<void> => {
   const photos = await photosLeft(ctx.db, vaultId, DROPPED_MAX);
 
-  if (photos.length === 0) await deleteVault(ctx.db, vaultId);
-  else await dropPhotos(ctx, photos);
+  if (photos.length > 0) {
+    await dropPhotos(ctx, photos);
+  } else if ((await dropUploadsOf(ctx.db, vaultId, DROPPED_MAX)) === 0) {
+    await deleteVault(ctx.db, vaultId);
+  }
 };
 
 /**

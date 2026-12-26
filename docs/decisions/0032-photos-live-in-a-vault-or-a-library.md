@@ -14,9 +14,9 @@ ADR 0002 left a light seam for later products and ruled out writable storage, be
 needed it. This one does.
 
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
-scan of photo folders, reading files into dates, previews, and web copies, and serving them. Parts
-marked **not built** below are decided here and come later: uploads, the trash's purge, the web
-client, and albums.
+scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads into
+a vault, and deleting a vault's files. Parts marked **not built** below are decided here and come
+later: the trash's purge, the web client, and albums.
 
 ## Decision
 
@@ -154,6 +154,80 @@ Commands on a selection take 1 to 200 different photos and change all of them or
 curation commands do. Doing one again changes nothing. There is no command that starts an upload:
 uploads start at the server, which alone knows how much disk is left.
 
+### Filling a vault
+
+A client sends a file to the server's own routes in chunks (`@lar-media/contracts/photo-uploads`
+says how; the SDK's `PhotoUploads.upload` and `lar photos upload` do it). The server holds the bytes
+and says how many there are. The core says whose an upload is, what the vault has, and what becomes of
+it (`photos/uploads.ts`).
+
+- **Start, chunks, end.** `POST /api/photos/uploads` with the file's name, size, date, and SHA-256
+  answers that the vault has it, or an upload and the offset to go on from. Each `PATCH` adds at most
+  8 MiB at its `Upload-Offset`. The last one finishes the upload and answers its photo. A chunk
+  without bytes answers how far the upload is, and finishes one that has them all, so a client needs
+  no other call after a dropped connection. The answer is kept for seven days, so asking again gives
+  the same one.
+- **An offset is a promise.** Bytes wait in `incoming/<upload>.part`, and the server answers their
+  number only once they are flushed to the disk. A chunk that starts anywhere else is refused with the
+  right offset, so a chunk sent twice counts once. What came of a chunk that was cut off is kept.
+- **One request at a time** writes or finishes an upload; another gets 423 and asks again. Decisions
+  about room and about which photo a hash has are made one at a time in the whole server, which is the
+  only one (ADR 0014). Someone else who names the upload gets 404 whatever is going on with it, and
+  cannot hold its person up.
+- **The original is in place before the photo exists.** The server hashes the bytes, renames them to
+  `originals/<vault>/<upload>.<ext>`, flushes the folders, and only then tells the core, which adds
+  the photo and queues its reading in one transaction. A server that dies in between leaves an open
+  upload whose next chunk, or whose expiry, finishes it. An original that is there with all of its
+  bytes is never written over, and one cut short is replaced. A rename needs both folders on one
+  disk and in one mount, so an upload is refused (507) when they are not.
+- **The core has the last word on which original is kept.** The server says which original it looked
+  at and whether that was whole. When the photo has another by then, or is gone, the core writes
+  nothing and names the one to look at. So a file is never answered as kept when its only bytes are
+  those of a photo that is being deleted. The upload's own bytes go once the core has answered.
+- **A vault has each file once.** The hash the server takes of what arrived decides. A client's own
+  hash saves it the sending, joins it to an earlier unfinished upload of the same file, and has the
+  server refuse other bytes. It may be left out, since a browser at a plain HTTP address cannot hash.
+- **Sending a file again is the way back.** It takes the photo out of the trash. It has one that
+  failed all its tries, or whose video copy did, read again. And when the original is gone from the
+  disk or cut short, the new bytes take its place under the same photo.
+- **Room is decided in one place.** What every unfinished upload is still to bring, and 2 GiB, must
+  fit on the disk, or the upload does not start. A part that no unfinished upload has takes room and
+  promises nothing. A chunk is refused too when the disk has filled up since; those that arrive
+  together may go into the 2 GiB by a few chunks at most. The answer is 507. The 2 GiB are what photo
+  jobs leave free as well, since the core's database shares the disk by default.
+  A vault has at most 100 unfinished uploads.
+- **An unfinished upload waits one day** from its last use, its room promised to it meanwhile. Then
+  `photos.sweep` finishes it if all its bytes are there, and otherwise deletes them. One it can do
+  neither with stays, and holds none of the others up.
+- **A client may give an upload up.** `DELETE /api/photos/uploads/<id>` frees its room and deletes its
+  bytes at once, for the same person and scope as a chunk; bytes that a server which died had already
+  put among the originals go with the next sweep. One that is done answers its photo, which stays.
+  `lar photos upload` does so for a file that changed while it was sent, and not when it is stopped,
+  since running it again goes on.
+- **Photos are worked on only in the server's own folder.** An empty mount point reads as a folder
+  whose originals are all lost: files sent again would "repair" photos there, and the sweep would
+  then delete the originals on the disk that was not mounted. So the first use of `PHOTOS_DIR` puts a
+  file with an ID there, `lar-photos-id`, and the core keeps the ID (`photos/disk.ts`). With the file
+  missing or another in its place, uploads get 507, photos wait to be read without a try counted, and
+  nothing is deleted. A disk may also go in the middle of the work, so the ID is looked at again
+  right before the core hears of a photo, its pictures, or a deleted file. The server never marks a
+  folder again by itself. An owner who starts with a new one says so on the host
+  (`docs/operations.md`).
+- **A client's file name is only ever shown.** Every path is made of the core's IDs and an ending from
+  a fixed list. A name with a folder in it, or that is no photo's or video's, is refused.
+- **Only the vault's owner uploads,** with `photos:edit`, at the household's address. The core checks
+  the owner on each call and answers `not_found` for another person's upload. Shared devices and
+  guests hold no photos scope, and the guest address has no upload route.
+- **Logs name no file, no upload, and no vault.** A failure on the disk is logged by the system's
+  error code alone, since its own message has the path. An upload's ID names its original on the
+  disk, so the server's log and Caddy's hide all that comes after `/api/photos/uploads/`.
+- **Who may upload can measure the free room,** by the size that is refused, and so learn that
+  somebody uploads and how much, but not who or what. A server that says when it is full tells that.
+- **An agent over MCP cannot upload.** A tool's arguments are text the model writes. It has no way to
+  read a file on the person's computer, and a tool that took a path or an address would have the
+  server read its own disk or fetch for a stranger. An agent with a shell runs `lar photos upload`,
+  with a key that holds `photos:edit`. Over MCP it still lists, archives, trashes, and restores.
+
 ### Filling a library
 
 - `photos.scan` lists a library's folders as music's scan does (ADR 0024) and tells the core of the
@@ -202,10 +276,13 @@ uploads start at the server, which alone knows how much disk is left.
   saves nothing for it, and the photos beside it go on. The purge deletes it.
 - **A changed file ends the work on the old one.** The version before stays on show until the file is
   read, and a copy it has goes on playing. A copy still to be made is not made.
-- `photos.sweep` deletes what no photo names any more: the version a reading replaced, and the folder
-  of a photo that was deleted. The core lists those (`photoGarbage`) in the transaction that lets go
-  of them, and the server deletes them ten minutes later or more, so a page that is open can finish.
-  A job deletes at once only what no photo ever named, such as what a stopped attempt left.
+- `photos.sweep` deletes what nothing names any more: the version a reading replaced, the folder and
+  the original of a photo that was deleted, and the files of an upload that came to nothing. The core
+  lists those (`photoGarbage`) in the transaction that lets go of them, and the server deletes them ten
+  minutes later or more, so a page that is open can finish. This list is the only way an original is
+  deleted. The sweep skips a path that a photo or an open upload still names, which a restored backup
+  can bring about. A job deletes at once only what no photo ever named, such as what a stopped attempt
+  left.
   A cron also queues again, each hour, the photos and videos whose job is gone.
 - **Lar writes and deletes only where a folder really is.** Each folder of `PHOTOS_DIR` a job is to
   write in or delete is first resolved. One that a link leads elsewhere, `derived` itself included, is
@@ -218,13 +295,15 @@ uploads start at the server, which alone knows how much disk is left.
 
 ### Service state in `PHOTOS_DIR`
 
-Lar keeps uploaded originals (**not built**) and the pictures it makes in `PHOTOS_DIR`, `DATA_DIR/photos` unless
-set. That is the server's own state, not a media mount. The rule that Lar never writes to a media
-mount stands.
+Lar keeps uploaded originals and the pictures it makes in `PHOTOS_DIR`, `DATA_DIR/photos` unless set.
+That is the server's own state, not a media mount. The rule that Lar never writes to a media mount
+stands.
 
 **Lar's nightly backup covers Convex only. The originals in `PHOTOS_DIR` need a backup of their
-own.** A full scan of a library makes its previews again. Restoring a Convex backup brings the trash back as it was then, so a photo rescued since is
-in the trash again. Check the trash after a restore.
+own.** A full scan of a library makes its previews again. Restoring a Convex backup brings the trash
+back as it was then, so a photo rescued since is in the trash again. Check the trash after a restore.
+A photo uploaded since the backup has no row after the restore, and its original stays on the disk
+unnamed, as do the bytes of an upload that was open. Uploading the file again brings the photo back.
 
 - A picture made from a photo carries no metadata but its colour profile: no place, camera, date, or
   comment.
@@ -252,7 +331,8 @@ Removing a photo library deletes its photos through the purge every library has.
 
 Both purges find their photos through the month counts (`photos/walk.ts`), one index range a month
 and as many months as fill a batch. One range over the whole place would cost its photos squared.
-Deleting the files behind them comes with uploads (**not built**).
+A vault's unfinished uploads and receipts go after its photos. The same transactions list the files
+behind them for `photos.sweep`, which deletes them at its next hourly run.
 
 ## Consequences
 
@@ -263,8 +343,16 @@ Deleting the files behind them comes with uploads (**not built**).
 - A person's favorites keep rows for photos no longer shared with them. Lists leave those out, and
   they return when the photo is shared again.
 
+- An unfinished upload keeps its room for a day after its last use unless its client gives it up. The
+  same person sending the same file goes on with it instead of starting another.
+- `PHOTOS_DIR` is one disk, and moving it means moving `lar-photos-id` with it.
+
 ## Alternatives rejected
 
+- Sending uploads through Convex's file storage. The originals would then be in the core's database
+  folder and in each nightly export, and would be copied to be read by a tool.
+- The tus protocol. It has parts Lar does not need, and its client would be one more dependency in
+  every app. The routes take its idea of an offset.
 - A vault as a private library. An admin would make it, see it in their lists, and get it when the
   owner's account is deleted.
 - Letting a shared device open a vault behind a code. Adult tiles open freely by default, and a

@@ -24,7 +24,9 @@ export const TABLE_BYTES = {
   photos: 8 * 1024,
   photoMonths: 1024,
   photoFavorites: 1024,
+  photoUploads: 2 * 1024,
   photoGarbage: 1024,
+  photoDisk: 1024,
 } as const satisfies { readonly [Table in keyof typeof photosTables]: number };
 
 /** The first moment a photo can have been taken, as `takenAt` writes it. */
