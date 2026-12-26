@@ -1,4 +1,4 @@
-import { PlaylistId } from "@/lib/ids";
+import { PlaylistId } from "@lar-media/music-core/ids";
 import { can } from "@/lib/capabilities";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { router, useLocalSearchParams } from "expo-router";
@@ -16,7 +16,7 @@ import { useCloseAfter } from "@/components/playlists/use-close-after";
 import { Row, RowCheck } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
-import { ownershipLine } from "@/lib/playlist-format";
+import { ownershipLine } from "@lar-media/music-core/playlist-format";
 import { playlistActionKeys, playlistActionLabel, playlistActionReady } from "@/lib/row-actions";
 import type { PlaylistActionKey, PlaylistContext } from "@/lib/row-actions";
 import { useMaybeMe } from "@/session/me";

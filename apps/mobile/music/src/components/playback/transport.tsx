@@ -15,7 +15,7 @@ import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
-import { REPEAT_LABELS, playsOn } from "@/lib/playback-format";
+import { REPEAT_LABELS, playsOn } from "@lar-media/music-core/playback-format";
 import { usePlayer, usePlayerActions } from "@/player";
 
 import { Slider } from "./slider";

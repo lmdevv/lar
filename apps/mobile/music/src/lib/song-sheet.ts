@@ -2,7 +2,7 @@ import { Option, Schema, Struct } from "effect";
 
 import { AlbumId, ArtistId, TrackCredits, TrackId } from "@/downloads/sync/models";
 
-import type { Track } from "./models";
+import type { Track } from "@lar-media/music-core/models";
 
 /** What the sheet needs to know about the song. */
 export type SheetSong = Pick<

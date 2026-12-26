@@ -1,7 +1,7 @@
 import type { HouseholdUser, PendingInvite } from "@lar-media/mobile-core/accounts";
 import { describe, expect, it } from "vitest";
 
-import { InviteId, UserId } from "./ids";
+import { InviteId, UserId } from "@lar-media/music-core/ids";
 import {
   accountLine,
   assignedRole,

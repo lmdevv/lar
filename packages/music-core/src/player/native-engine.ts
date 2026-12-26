@@ -665,6 +665,13 @@ export class NativeEngine implements PlayerEngine {
       for (const settle of stream.waiters) settle(status.loaded);
     }
 
+    if (!this.#isCurrent(slot) && status.error !== null) {
+      // A player reports its failure once and never plays again: the song opens anew at its turn.
+      this.#releaseStream(slot);
+
+      return;
+    }
+
     if (!this.#isCurrent(slot) || slot.source === null || slot.reopening !== null) return;
 
     if (status.loaded && !wasLoaded) this.#showLockScreen();
@@ -914,7 +921,7 @@ export class NativeEngine implements PlayerEngine {
     }
 
     if (!isLive(stream) && reopening.positionMs > 0) {
-      await stream.output.seek(reopening.positionMs);
+      await this.#seekReopened(slot, stream, reopening);
 
       if (slot.reopening !== reopening) return;
     }
@@ -924,7 +931,22 @@ export class NativeEngine implements PlayerEngine {
     this.#showLockScreen();
 
     if (reopening.play) this.#play(stream);
-    else this.#emit({ type: "time", positionMs: this.#positionOf(slot) });
+    else {
+      // A pause can come after the stream opened to play, and the next seek reads this.
+      stream.reported = "paused";
+      this.#emit({ type: "time", positionMs: this.#positionOf(slot) });
+    }
+  }
+
+  /** Seeks to where `reopening` stands, and again when a newer seek moved it meanwhile. */
+  async #seekReopened(slot: Slot, stream: Stream, reopening: Reopening): Promise<void> {
+    const target = reopening.positionMs;
+
+    await stream.output.seek(target);
+
+    if (slot.reopening === reopening && reopening.positionMs !== target) {
+      await this.#seekReopened(slot, stream, reopening);
+    }
   }
 
   #showLockScreen(): void {

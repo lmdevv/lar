@@ -2,7 +2,7 @@ import { View } from "react-native";
 
 import { Row } from "@/components/ui/row";
 import type { DownloadedLine } from "@/lib/downloaded";
-import { formatBytes } from "@/lib/format";
+import { formatBytes } from "@lar-media/music-core/format";
 
 import { TrackDownloadGlyph } from "./download-glyphs";
 import { RemovableRow } from "./removable-row";

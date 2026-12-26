@@ -16,8 +16,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Page } from "@/components/ui/page";
 import { Row } from "@/components/ui/row";
-import { nameOf } from "@/lib/models";
-import type { Me } from "@/lib/models";
+import { nameOf } from "@lar-media/music-core/models";
+import type { Me } from "@lar-media/music-core/models";
 import { useQueryState } from "@/lib/platform";
 
 const TITLE = "Approve sign-in";

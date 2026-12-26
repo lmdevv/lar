@@ -1,5 +1,5 @@
-import { AlbumId } from "@/lib/ids";
-import type { AlbumDetail, ArtistId } from "@/lib/models";
+import { AlbumId } from "@lar-media/music-core/ids";
+import type { AlbumDetail, ArtistId } from "@lar-media/music-core/models";
 import { Option, Schema } from "effect";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ellipsis } from "lucide-react-native";
@@ -22,7 +22,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { albumMeta } from "@/lib/album-meta";
 import { useScreenOpenMark } from "@/lib/app-events";
-import { creditArtists, creditText } from "@/lib/credits";
+import { creditArtists, creditText } from "@lar-media/music-core/credits";
 import { useAlbumDetail } from "@/lib/details";
 import { detailStateOf } from "@/lib/detail-state";
 import { creditedArtist, pageContent } from "@/lib/handoff";

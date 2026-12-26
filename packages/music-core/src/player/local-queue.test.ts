@@ -2,8 +2,8 @@ import type { QueueState } from "@lar-media/player/playback-controller";
 import { nextIndex } from "@lar-media/player/queue-order";
 import { describe, expect, it } from "vitest";
 
-import type { Track } from "@/lib/models";
-import { trackOf } from "@/lib/test-fixtures";
+import type { Track } from "../models";
+import { trackOf } from "../test-fixtures";
 
 import {
   addLocal,

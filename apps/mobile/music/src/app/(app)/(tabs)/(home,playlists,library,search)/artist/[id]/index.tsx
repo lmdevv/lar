@@ -1,4 +1,6 @@
 import { resolveArtistHero } from "@lar-media/contracts/artist-artwork";
+import { ArtistId } from "@lar-media/music-core/ids";
+import type { AlbumId, ArtistDetail, Track } from "@lar-media/music-core/models";
 import { useLoadableArtist } from "@lar-media/sdk/react";
 import { Option, Schema } from "effect";
 import { LinearGradient } from "expo-linear-gradient";
@@ -38,9 +40,7 @@ import { detailStateOf } from "@/lib/detail-state";
 import { useArtistDetail } from "@/lib/details";
 import { pageContent } from "@/lib/handoff";
 import type { ArtistLine } from "@/lib/handoff";
-import { ArtistId } from "@/lib/ids";
 import { fitsSideBySide } from "@/lib/layout";
-import type { AlbumId, ArtistDetail, Track } from "@/lib/models";
 import { useMusic } from "@/lib/platform";
 import { artistMenu } from "@/lib/row-actions";
 import { artistOpsOf } from "@/lib/row-ops";

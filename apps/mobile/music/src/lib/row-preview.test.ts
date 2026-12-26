@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { asArtistId, asPlaylistId, asUserId } from "./models";
-import type { Playlist } from "./models";
+import { asArtistId, asPlaylistId, asUserId } from "@lar-media/music-core/models";
+import type { Playlist } from "@lar-media/music-core/models";
 import { previewCardOf } from "./row-preview";
-import { albumOf, artistOf } from "./test-fixtures";
+import { albumOf, artistOf } from "@lar-media/music-core/test-fixtures";
 
 const playlistOf = (overrides: Partial<Playlist> = {}): Playlist => ({
   id: asPlaylistId("pl-1"),

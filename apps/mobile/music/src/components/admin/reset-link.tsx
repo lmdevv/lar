@@ -1,4 +1,4 @@
-import type { UserId } from "@/lib/ids";
+import type { UserId } from "@lar-media/music-core/ids";
 import { Key, Lock, Share } from "lucide-react-native";
 import { View } from "react-native";
 

@@ -4,8 +4,8 @@ import type { Paged } from "@lar-media/mobile-core/pages";
 import { useHousehold } from "@lar-media/mobile-core/use-accounts";
 import { usePlatform } from "@lar-media/sdk/react";
 
-import type { InviteId, LibraryId, UserId } from "@/lib/ids";
-import type { Row } from "@/lib/models";
+import type { InviteId, LibraryId, UserId } from "@lar-media/music-core/ids";
+import type { Row } from "@lar-media/music-core/models";
 import { useCore } from "@/lib/platform";
 import { useMusicLibraries } from "@/lib/use-libraries";
 import type { LibraryView } from "@/lib/first-scan";

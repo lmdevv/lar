@@ -1,10 +1,10 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { Option } from "effect";
 
-import { withDeadline } from "@/player/deadline";
+import { withDeadline } from "@lar-media/music-core/player/deadline";
 import { SERVER_AWAY } from "@/player/phone-sources";
 
-import type { TrackId } from "./models";
+import type { TrackId } from "@lar-media/music-core/models";
 
 /** How long a mix's songs may take to come before the tap gives up on the server. */
 const MIX_DEADLINE_MS = 10_000;

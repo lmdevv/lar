@@ -1,10 +1,10 @@
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { creditText } from "@/lib/credits";
-import { asArtistId, asPlaylistId, asUserId } from "@/lib/models";
-import type { Playlist, PlaylistEntry } from "@/lib/models";
-import { albumOf, trackOf } from "@/lib/test-fixtures";
+import { creditText } from "@lar-media/music-core/credits";
+import { asArtistId, asPlaylistId, asUserId } from "@lar-media/music-core/models";
+import type { Playlist, PlaylistEntry } from "@lar-media/music-core/models";
+import { albumOf, trackOf } from "@lar-media/music-core/test-fixtures";
 
 import { manifestOf } from "./manifest";
 import type { CoreKept } from "./manifest";

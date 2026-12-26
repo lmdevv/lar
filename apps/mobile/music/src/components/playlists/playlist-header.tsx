@@ -1,5 +1,5 @@
-import type { TrackId } from "@/lib/models";
-import type { Playlist } from "@/lib/models";
+import type { TrackId } from "@lar-media/music-core/models";
+import type { Playlist } from "@lar-media/music-core/models";
 import { canEditPlaylistItems } from "@/lib/capabilities";
 import { router } from "expo-router";
 import { Link, Lock, Plus, Share, Users } from "lucide-react-native";
@@ -18,7 +18,7 @@ import {
   playlistReach,
   reachLabel,
   sharedByLine,
-} from "@/lib/playlist-format";
+} from "@lar-media/music-core/playlist-format";
 
 import { PlayButtons } from "./play-buttons";
 import type { PlayButtonsProps } from "./play-buttons";

@@ -1,4 +1,4 @@
-import type { PlaylistDetail, PlaylistId } from "@/lib/models";
+import type { PlaylistDetail, PlaylistId } from "@lar-media/music-core/models";
 
 import { detailStateOf } from "@/lib/detail-state";
 import type { DetailState } from "@/lib/detail-state";

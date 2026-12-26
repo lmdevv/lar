@@ -2,8 +2,8 @@ import { router } from "expo-router";
 
 import { useDownloadPresses } from "@/components/downloads/download-row";
 import { useCopyLink } from "@/components/playlists/copy-link";
-import type { AlbumId, PlaylistId } from "@/lib/models";
-import { fileDetails } from "@/lib/playback-format";
+import type { AlbumId, PlaylistId } from "@lar-media/music-core/models";
+import { fileDetails } from "@lar-media/music-core/playback-format";
 import { useMusic } from "@/lib/platform";
 import type { AlbumOps, PlaylistOps, SongOps } from "@/lib/row-actions";
 import { albumOpsOf, playlistOpsOf, songOpsOf } from "@/lib/row-ops";

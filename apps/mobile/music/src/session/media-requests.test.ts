@@ -7,8 +7,8 @@ import { ProtocolError } from "@lar-media/sdk/effect";
 import { Schema } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FakeOutput } from "@/player/fake-output";
-import { NativeEngine, observedOpen } from "@/player/native-engine";
+import { FakeOutput } from "@lar-media/music-core/player/fake-output";
+import { NativeEngine, observedOpen } from "@lar-media/music-core/player/native-engine";
 
 import {
   releaseReread,

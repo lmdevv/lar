@@ -1,7 +1,7 @@
-import { creditText } from "./credits";
+import { creditText } from "@lar-media/music-core/credits";
 import type { AlbumLine, ArtistLine } from "./handoff";
-import type { Playlist } from "./models";
-import { playlistLine } from "./playlist-format";
+import type { Playlist } from "@lar-media/music-core/models";
+import { playlistLine } from "@lar-media/music-core/playlist-format";
 
 /** A touch-and-hold target that opens a page and draws a compact preview card. */
 export type PreviewTarget =

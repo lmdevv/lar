@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { SectionHeader } from "@/components/ui/section-header";
 import { can } from "@/lib/capabilities";
-import { countOf } from "@/lib/format";
+import { countOf } from "@lar-media/music-core/format";
 import { useScanning } from "@/lib/use-libraries";
 import { useMaybeMe } from "@/session/me";
 

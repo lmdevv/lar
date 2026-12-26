@@ -1,5 +1,5 @@
-import { PlaylistId } from "@/lib/ids";
-import type { Playlist, PlaylistSharing, PlaylistVisibility } from "@/lib/models";
+import { PlaylistId } from "@lar-media/music-core/ids";
+import type { Playlist, PlaylistSharing, PlaylistVisibility } from "@lar-media/music-core/models";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import type { ErrorBoundaryProps } from "expo-router";
 import { router, useLocalSearchParams } from "expo-router";
@@ -20,7 +20,7 @@ import { Row, RowChevron } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
 import { useMusic, useRead } from "@/lib/platform";
-import { ownershipLine, roleName } from "@/lib/playlist-format";
+import { ownershipLine, roleName } from "@lar-media/music-core/playlist-format";
 
 const VISIBILITIES = [
   { value: "private", label: "Private" },

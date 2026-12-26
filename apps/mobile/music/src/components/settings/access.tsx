@@ -1,6 +1,6 @@
 import { can, forbiddenMessage } from "@/lib/capabilities";
 import type { Capability } from "@/lib/capabilities";
-import type { Me } from "@/lib/models";
+import type { Me } from "@lar-media/music-core/models";
 import { useMaybeMe } from "@/session/me";
 import { Lock } from "lucide-react-native";
 import type { ReactNode } from "react";

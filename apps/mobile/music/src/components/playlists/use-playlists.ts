@@ -2,9 +2,9 @@ import { useAllPages } from "@lar-media/mobile-core/pages";
 
 import { usePlatform } from "@lar-media/sdk/react";
 
-import type { DirectoryPerson, Playlist, UserId } from "@/lib/models";
+import type { DirectoryPerson, Playlist, UserId } from "@lar-media/music-core/models";
 import { useMusic } from "@/lib/platform";
-import { sortedBy } from "@/lib/sorted-by";
+import { sortedBy } from "@lar-media/music-core/sorted-by";
 
 const PAGE_ROWS = 200;
 

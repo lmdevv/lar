@@ -5,7 +5,7 @@ import { Result } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { DownloadedCopies } from "@/downloads";
-import { trackOf } from "@/lib/test-fixtures";
+import { trackOf } from "@lar-media/music-core/test-fixtures";
 
 import { NOT_DOWNLOADED, phoneSources } from "./phone-sources";
 

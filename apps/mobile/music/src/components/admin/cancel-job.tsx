@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { SheetLayout } from "@/components/ui/sheet-layout";
-import type { JobId } from "@/lib/ids";
+import type { JobId } from "@lar-media/music-core/ids";
 import { useCore } from "@/lib/platform";
 
 const decodeAttempt = Schema.decodeUnknownOption(Schema.FiniteFromString);

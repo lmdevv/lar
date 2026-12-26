@@ -5,8 +5,8 @@ import type { ReactElement } from "react";
 import { Pressable, View } from "react-native";
 import type { GestureResponderEvent } from "react-native";
 
-import { creditArtists } from "@/lib/credits";
-import type { ArtistId } from "@/lib/models";
+import { creditArtists } from "@lar-media/music-core/credits";
+import type { ArtistId } from "@lar-media/music-core/models";
 
 const FILL = { alignSelf: "stretch" } as const;
 

@@ -1335,7 +1335,15 @@ export class PlaybackController {
       // way, plays or pauses as asked.
       const here = this.playingHere();
 
-      if (here === null) return;
+      if (here === null) {
+        // The first queue is still being written; it starts as the listener last chose.
+        if (this.#early?.itemId === null) {
+          this.#choose(ask === "toggle" ? !this.#chosen : ask === "play");
+        }
+
+        return;
+      }
+
       const play = ask === "toggle" ? !here.playing : ask === "play";
 
       if (play) this.#unlockOutput();
@@ -2865,7 +2873,9 @@ export class PlaybackController {
 
       this.#setPosition(start);
       this.#engineGeneration = generation;
-      await this.#engine.load(resolved.source, start, this.#wantPlaying);
+      const plays = this.#wantPlaying;
+
+      await this.#engine.load(resolved.source, start, plays);
 
       if (generation !== this.#generation || this.#snapshot.engineStatus === "error") return;
 
@@ -2875,6 +2885,10 @@ export class PlaybackController {
       this.#update({ ready: { itemId: entry.itemId, load: generation } });
 
       if (this.#snapshot.engineStatus !== "playing" && this.#snapshot.engineStatus !== "paused") {
+        // A start that still buffers plays by itself once it can, so a pause that came during the
+        // load has to reach the engine now.
+        if (plays && !this.#wantPlaying) this.#enginePause();
+
         return;
       }
 

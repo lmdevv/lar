@@ -1,7 +1,7 @@
 import { usePages } from "@lar-media/mobile-core/pages";
 import { useEffect } from "react";
 
-import type { Track } from "@/lib/models";
+import type { Track } from "@lar-media/music-core/models";
 import { useMusic } from "@/lib/platform";
 
 const PAGE_SIZE = 200;

@@ -1,4 +1,4 @@
-import type { ArtistId, Playlist, TrackId } from "./models";
+import type { ArtistId, Playlist, TrackId } from "@lar-media/music-core/models";
 import { canEditPlaylistItems, canManagePlaylist } from "./capabilities";
 import type { DownloadRowLabel } from "./download-row";
 
