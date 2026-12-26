@@ -1228,7 +1228,12 @@ in
       wants = [ "network-online.target" ];
       # setpriv starts every ffmpeg with a parent-death signal, so none outlives the service. The
       # default KillMode (control-group) also stops anything left when the service exits.
-      path = [ pkgs.util-linux ];
+      # libheif's heif-dec and exiftool read photos.
+      path = [
+        pkgs.util-linux
+        pkgs.libheif
+        pkgs.exiftool
+      ];
 
       environment = {
         NODE_ENV = "production";

@@ -199,9 +199,6 @@ interface ClipUnusable {
 /** The key a step exercises, the domain it runs in, and what it needs from the build. */
 type Target = Pick<Step, "on" | "needs"> & { readonly key: CapabilityKey };
 
-/** What a shell that could not run ffmpeg exits with: not executable, or not found. */
-const NOT_RUN: ReadonlySet<number> = new Set([126, 127]);
-
 const DEVICE_FAILED =
   /Device creation failed|for option 'init_hw_device'|Failed to (?:open|initialise) VAAPI|Cannot load libcuda|Could not dynamically load CUDA|CUDA_ERROR_(?:NO_DEVICE|INVALID_DEVICE|SYSTEM_DRIVER_MISMATCH|NOT_INITIALIZED)|cu(?:Init|DeviceGet|CtxCreate)\([^)]*\) failed/u;
 
@@ -298,7 +295,7 @@ const probeOutcome = (
 
   if (signal !== null) return CRASH_SIGNALS.has(signal) ? "crashed" : "inconclusive";
 
-  if (exitCode === null || NOT_RUN.has(exitCode)) return "inconclusive";
+  if (exitCode === null || MediaTools.NOT_RUN.has(exitCode)) return "inconclusive";
 
   return firstLine(stderrHead) === "" ||
     ENDED_BY_SIGNAL.test(stderrHead) ||

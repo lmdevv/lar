@@ -1712,6 +1712,7 @@ describe("TranscodeCapabilities NVENC session exhaustion", () => {
             ffmpegLog: () => Effect.succeed(""),
             startFfmpeg: () => Effect.die("unused"),
             startFfmpegPiped: () => Effect.die("unused"),
+            photoTool: () => Effect.die("unused"),
           }),
         );
 
