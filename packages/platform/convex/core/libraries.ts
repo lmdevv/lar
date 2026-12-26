@@ -7,6 +7,7 @@ import { internalMutation } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
 import { releaseClaims, takeWaiters } from "./folderClaims";
 import { claimFolders, foldersOf, parseFolders, releaseFolders } from "./folders";
+import { isScan } from "./jobs/kinds";
 import { progressOf } from "./jobs/machine";
 import { cancel } from "./jobs/queue";
 import type { Enqueued, JobCtx } from "./jobs/store";
@@ -94,9 +95,7 @@ export const makeLibrary = async (
 };
 
 const scannedLibrary = (job: Doc<"jobs">): Id<"libraries"> | null =>
-  job.payload.kind === "movies.scan" || job.payload.kind === "music.scan"
-    ? job.payload.libraryId
-    : null;
+  isScan(job.payload) ? job.payload.libraryId : null;
 
 export const { create, list, get, rename, setFolders, scan, cancelScan, remove } = register({
   create: async (ctx, { name, kind, folders }, caller) => {

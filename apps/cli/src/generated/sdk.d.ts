@@ -511,6 +511,7 @@ export type Lar = { media: Media } & {
               | "grants"
               | "movies"
               | "music"
+              | "photos"
               | "done";
             cleaned: number;
             startedAt: number;
@@ -575,6 +576,9 @@ export type Lar = { media: Media } & {
               | "music:read"
               | "music:play"
               | "music:edit"
+              | "photos:read"
+              | "photos:play"
+              | "photos:edit"
             >;
             expiresInDays?: number;
           },
@@ -607,6 +611,9 @@ export type Lar = { media: Media } & {
                 | "music:read"
                 | "music:play"
                 | "music:edit"
+                | "photos:read"
+                | "photos:play"
+                | "photos:edit"
               >;
               createdAt: number;
               expiresAt: number | null;
@@ -640,6 +647,9 @@ export type Lar = { media: Media } & {
               | "music:read"
               | "music:play"
               | "music:edit"
+              | "photos:read"
+              | "photos:play"
+              | "photos:edit"
             >;
           },
           null
@@ -675,6 +685,9 @@ export type Lar = { media: Media } & {
               | "music:read"
               | "music:play"
               | "music:edit"
+              | "photos:read"
+              | "photos:play"
+              | "photos:edit"
             >;
             expiresInDays?: number;
           },
@@ -717,6 +730,9 @@ export type Lar = { media: Media } & {
               | "music:read"
               | "music:play"
               | "music:edit"
+              | "photos:read"
+              | "photos:play"
+              | "photos:edit"
             >;
             device: null | { deviceId: Id<"devices">; joinSequence: number };
             internet: boolean;
@@ -753,6 +769,9 @@ export type Lar = { media: Media } & {
                 | "music:read"
                 | "music:play"
                 | "music:edit"
+                | "photos:read"
+                | "photos:play"
+                | "photos:edit"
               >;
               signedInAt: number;
               expiresAt: number;
@@ -1295,6 +1314,7 @@ export type Lar = { media: Media } & {
             kind:
               | "movies.scan"
               | "music.scan"
+              | "photos.scan"
               | "movies.metadata"
               | "movies.person"
               | "movies.trickplay"
@@ -1344,7 +1364,7 @@ export type Lar = { media: Media } & {
         {
           libraryId: Id<"libraries">;
           name: string;
-          kind: "movies" | "music";
+          kind: "movies" | "music" | "photos";
           level: "view" | "edit" | "manage";
           items: number | null;
           folders: Array<string> | null;
@@ -1378,7 +1398,7 @@ export type Lar = { media: Media } & {
           page: Array<{
             libraryId: Id<"libraries">;
             name: string;
-            kind: "movies" | "music";
+            kind: "movies" | "music" | "photos";
             level: "view" | "edit" | "manage";
             scan?: {
               jobId: Id<"jobs">;
@@ -5306,6 +5326,130 @@ export type Lar = { media: Media } & {
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
         }
       >;
+    };
+  };
+  photos: {
+    assets: {
+      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
+      archive: Call<{ photoIds: Array<Id<"photos">>; archived: boolean }, null>;
+      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
+      favorite: Call<{ photoIds: Array<Id<"photos">>; favorite: boolean }, null>;
+      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, and its place. */
+      get: Call<
+        { photoId: Id<"photos"> },
+        {
+          id: Id<"photos">;
+          version: string | null;
+          takenAt: number;
+          kind: "image" | "video";
+          width: number | null;
+          height: number | null;
+          durationMs: number | null;
+          blur: string | null;
+          favorite: boolean;
+          state: "processing" | "ready" | "failed";
+          shelf: "timeline" | "archive" | "trash" | "missing";
+          name: string;
+          bytes: number;
+          takenOffset: number | null;
+          takenFrom: "exif" | "filename" | "modified";
+          camera: {
+            make: string | null;
+            model: string | null;
+            lens: string | null;
+            aperture: number | null;
+            exposureSeconds: number | null;
+            iso: number | null;
+            focalLengthMm: number | null;
+          } | null;
+          position: { lat: number; lng: number } | null;
+          place:
+            | { kind: "vault"; id: Id<"photoVaults"> }
+            | { kind: "library"; id: Id<"libraries">; name: string };
+        }
+      >;
+      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
+      restore: Call<{ photoIds: Array<Id<"photos">> }, null>;
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored. */
+      trash: Call<{ photoIds: Array<Id<"photos">> }, null>;
+    };
+    favorites: {
+      /** `photos.favorites.list` (query, photos:read): List your favorite photos by the date they were taken, newest first. */
+      list: Call<
+        {
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            id: Id<"photos">;
+            version: string | null;
+            takenAt: number;
+            kind: "image" | "video";
+            width: number | null;
+            height: number | null;
+            durationMs: number | null;
+            blur: string | null;
+            favorite: boolean;
+            state: "processing" | "ready" | "failed";
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+    };
+    timeline: {
+      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
+      months: Call<
+        { shelf: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries"> },
+        Array<{ month: string; count: number }>
+      >;
+      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month. */
+      page: Call<
+        {
+          shelf: "timeline" | "archive" | "trash";
+          place?: Id<"photoVaults"> | Id<"libraries">;
+          month?: string;
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            id: Id<"photos">;
+            version: string | null;
+            takenAt: number;
+            kind: "image" | "video";
+            width: number | null;
+            height: number | null;
+            durationMs: number | null;
+            blur: string | null;
+            favorite: boolean;
+            state: "processing" | "ready" | "failed";
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+    };
+    vault: {
+      /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
+      get: Call<{}, { id: Id<"photoVaults">; bytes: number } | null>;
     };
   };
 };

@@ -209,6 +209,7 @@ const core_accounts_users_deletionStatus = query({
       Schema.Literal("grants"),
       Schema.Literal("movies"),
       Schema.Literal("music"),
+      Schema.Literal("photos"),
       Schema.Literal("done"),
     ]),
     cleaned: Schema.Finite,
@@ -319,6 +320,9 @@ const core_auth_apiKeys_create = action({
         Schema.Literal("music:read"),
         Schema.Literal("music:play"),
         Schema.Literal("music:edit"),
+        Schema.Literal("photos:read"),
+        Schema.Literal("photos:play"),
+        Schema.Literal("photos:edit"),
       ]),
     ),
     expiresInDays: Schema.optionalKey(Schema.Finite),
@@ -365,6 +369,9 @@ const core_auth_apiKeys_list = query({
             Schema.Literal("music:read"),
             Schema.Literal("music:play"),
             Schema.Literal("music:edit"),
+            Schema.Literal("photos:read"),
+            Schema.Literal("photos:play"),
+            Schema.Literal("photos:edit"),
           ]),
         ),
         createdAt: Schema.Finite,
@@ -420,6 +427,9 @@ const core_auth_deviceCodes_approve = mutation({
         Schema.Literal("music:read"),
         Schema.Literal("music:play"),
         Schema.Literal("music:edit"),
+        Schema.Literal("photos:read"),
+        Schema.Literal("photos:play"),
+        Schema.Literal("photos:edit"),
       ]),
     ),
   }),
@@ -477,6 +487,9 @@ const core_auth_oauth_approve = action({
         Schema.Literal("music:read"),
         Schema.Literal("music:play"),
         Schema.Literal("music:edit"),
+        Schema.Literal("photos:read"),
+        Schema.Literal("photos:play"),
+        Schema.Literal("photos:edit"),
       ]),
     ),
     expiresInDays: Schema.optionalKey(Schema.Finite),
@@ -546,6 +559,9 @@ const core_auth_sessions_current = query({
         Schema.Literal("music:read"),
         Schema.Literal("music:play"),
         Schema.Literal("music:edit"),
+        Schema.Literal("photos:read"),
+        Schema.Literal("photos:play"),
+        Schema.Literal("photos:edit"),
       ]),
     ),
     device: Schema.Union([
@@ -615,6 +631,9 @@ const core_auth_sessions_list = query({
             Schema.Literal("music:read"),
             Schema.Literal("music:play"),
             Schema.Literal("music:edit"),
+            Schema.Literal("photos:read"),
+            Schema.Literal("photos:play"),
+            Schema.Literal("photos:edit"),
           ]),
         ),
         signedInAt: Schema.Finite,
@@ -1714,6 +1733,7 @@ const core_jobs_list = query({
         kind: Schema.Union([
           Schema.Literal("movies.scan"),
           Schema.Literal("music.scan"),
+          Schema.Literal("photos.scan"),
           Schema.Literal("movies.metadata"),
           Schema.Literal("movies.person"),
           Schema.Literal("movies.trickplay"),
@@ -1807,7 +1827,11 @@ const core_libraries_get = query({
   result: Schema.Struct({
     libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")),
     name: Schema.String,
-    kind: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
+    kind: Schema.Union([
+      Schema.Literal("movies"),
+      Schema.Literal("music"),
+      Schema.Literal("photos"),
+    ]),
     level: Schema.Union([Schema.Literal("view"), Schema.Literal("edit"), Schema.Literal("manage")]),
     items: Schema.Union([Schema.Finite, Schema.Null]),
     folders: Schema.Union([Schema.Array(Schema.String), Schema.Null]),
@@ -1853,7 +1877,11 @@ const core_libraries_list = query({
       Schema.Struct({
         libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")),
         name: Schema.String,
-        kind: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
+        kind: Schema.Union([
+          Schema.Literal("movies"),
+          Schema.Literal("music"),
+          Schema.Literal("photos"),
+        ]),
         level: Schema.Union([
           Schema.Literal("view"),
           Schema.Literal("edit"),
@@ -8239,6 +8267,237 @@ const music_tracks_list = query({
   }),
 });
 
+const photos_assets_archive = mutation({
+  name: "photos.assets.archive",
+  path: "photos/assets:archive",
+  args: Schema.Struct({
+    photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
+    archived: Schema.Boolean,
+  }),
+  result: Schema.Null,
+});
+
+const photos_assets_favorite = mutation({
+  name: "photos.assets.favorite",
+  path: "photos/assets:favorite",
+  args: Schema.Struct({
+    photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
+    favorite: Schema.Boolean,
+  }),
+  result: Schema.Null,
+});
+
+const photos_assets_get = query({
+  name: "photos.assets.get",
+  path: "photos/assets:get",
+  args: Schema.Struct({ photoId: Schema.String.pipe(Schema.brand("Id<photos>")) }),
+  result: Schema.Struct({
+    id: Schema.String.pipe(Schema.brand("Id<photos>")),
+    version: Schema.Union([Schema.String, Schema.Null]),
+    takenAt: Schema.Finite,
+    kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
+    width: Schema.Union([Schema.Finite, Schema.Null]),
+    height: Schema.Union([Schema.Finite, Schema.Null]),
+    durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+    blur: Schema.Union([Schema.String, Schema.Null]),
+    favorite: Schema.Boolean,
+    state: Schema.Union([
+      Schema.Literal("processing"),
+      Schema.Literal("ready"),
+      Schema.Literal("failed"),
+    ]),
+    shelf: Schema.Union([
+      Schema.Literal("timeline"),
+      Schema.Literal("archive"),
+      Schema.Literal("trash"),
+      Schema.Literal("missing"),
+    ]),
+    name: Schema.String,
+    bytes: Schema.Finite,
+    takenOffset: Schema.Union([Schema.Finite, Schema.Null]),
+    takenFrom: Schema.Union([
+      Schema.Literal("exif"),
+      Schema.Literal("filename"),
+      Schema.Literal("modified"),
+    ]),
+    camera: Schema.Union([
+      Schema.Struct({
+        make: Schema.Union([Schema.String, Schema.Null]),
+        model: Schema.Union([Schema.String, Schema.Null]),
+        lens: Schema.Union([Schema.String, Schema.Null]),
+        aperture: Schema.Union([Schema.Finite, Schema.Null]),
+        exposureSeconds: Schema.Union([Schema.Finite, Schema.Null]),
+        iso: Schema.Union([Schema.Finite, Schema.Null]),
+        focalLengthMm: Schema.Union([Schema.Finite, Schema.Null]),
+      }),
+      Schema.Null,
+    ]),
+    position: Schema.Union([
+      Schema.Struct({ lat: Schema.Finite, lng: Schema.Finite }),
+      Schema.Null,
+    ]),
+    place: Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("vault"),
+        id: Schema.String.pipe(Schema.brand("Id<photoVaults>")),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("library"),
+        id: Schema.String.pipe(Schema.brand("Id<libraries>")),
+        name: Schema.String,
+      }),
+    ]),
+  }),
+});
+
+const photos_assets_restore = mutation({
+  name: "photos.assets.restore",
+  path: "photos/assets:restore",
+  args: Schema.Struct({ photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))) }),
+  result: Schema.Null,
+});
+
+const photos_assets_trash = mutation({
+  name: "photos.assets.trash",
+  path: "photos/assets:trash",
+  args: Schema.Struct({ photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))) }),
+  result: Schema.Null,
+});
+
+const photos_favorites_list = query({
+  name: "photos.favorites.list",
+  path: "photos/favorites:list",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<photos>")),
+        version: Schema.Union([Schema.String, Schema.Null]),
+        takenAt: Schema.Finite,
+        kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
+        width: Schema.Union([Schema.Finite, Schema.Null]),
+        height: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        blur: Schema.Union([Schema.String, Schema.Null]),
+        favorite: Schema.Boolean,
+        state: Schema.Union([
+          Schema.Literal("processing"),
+          Schema.Literal("ready"),
+          Schema.Literal("failed"),
+        ]),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const photos_timeline_months = query({
+  name: "photos.timeline.months",
+  path: "photos/timeline:months",
+  args: Schema.Struct({
+    shelf: Schema.Union([
+      Schema.Literal("timeline"),
+      Schema.Literal("archive"),
+      Schema.Literal("trash"),
+    ]),
+    place: Schema.optionalKey(
+      Schema.Union([
+        Schema.String.pipe(Schema.brand("Id<photoVaults>")),
+        Schema.String.pipe(Schema.brand("Id<libraries>")),
+      ]),
+    ),
+  }),
+  result: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Finite })),
+});
+
+const photos_timeline_page = query({
+  name: "photos.timeline.page",
+  path: "photos/timeline:page",
+  args: Schema.Struct({
+    shelf: Schema.Union([
+      Schema.Literal("timeline"),
+      Schema.Literal("archive"),
+      Schema.Literal("trash"),
+    ]),
+    place: Schema.optionalKey(
+      Schema.Union([
+        Schema.String.pipe(Schema.brand("Id<photoVaults>")),
+        Schema.String.pipe(Schema.brand("Id<libraries>")),
+      ]),
+    ),
+    month: Schema.optionalKey(Schema.String),
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<photos>")),
+        version: Schema.Union([Schema.String, Schema.Null]),
+        takenAt: Schema.Finite,
+        kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
+        width: Schema.Union([Schema.Finite, Schema.Null]),
+        height: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        blur: Schema.Union([Schema.String, Schema.Null]),
+        favorite: Schema.Boolean,
+        state: Schema.Union([
+          Schema.Literal("processing"),
+          Schema.Literal("ready"),
+          Schema.Literal("failed"),
+        ]),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const photos_vault_get = query({
+  name: "photos.vault.get",
+  path: "photos/vault:get",
+  args: Schema.Struct({}),
+  result: Schema.Union([
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<photoVaults>")),
+      bytes: Schema.Finite,
+    }),
+    Schema.Null,
+  ]),
+});
+
 /**
  * Every command as an Effect method, nested by name: `core.server.info` is
  * `platform.core.server.info()`.
@@ -8882,6 +9141,34 @@ export const effectMethods = (method: EffectBuilder) => ({
       list: method.query(music_tracks_list),
     },
   },
+  photos: {
+    assets: {
+      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
+      archive: method.mutation(photos_assets_archive),
+      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
+      favorite: method.mutation(photos_assets_favorite),
+      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, and its place. */
+      get: method.query(photos_assets_get),
+      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
+      restore: method.mutation(photos_assets_restore),
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored. */
+      trash: method.mutation(photos_assets_trash),
+    },
+    favorites: {
+      /** `photos.favorites.list` (query, photos:read): List your favorite photos by the date they were taken, newest first. */
+      list: method.query(photos_favorites_list),
+    },
+    timeline: {
+      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
+      months: method.query(photos_timeline_months),
+      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month. */
+      page: method.query(photos_timeline_page),
+    },
+    vault: {
+      /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
+      get: method.query(photos_vault_get),
+    },
+  },
 });
 
 /** Every command as a Promise method, nested by name as `effectMethods` is. */
@@ -9522,6 +9809,34 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       get: method.query(music_tracks_get),
       /** `music.tracks.list` (query, music:read): List the songs you may play, by title. */
       list: method.query(music_tracks_list),
+    },
+  },
+  photos: {
+    assets: {
+      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
+      archive: method.mutation(photos_assets_archive),
+      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
+      favorite: method.mutation(photos_assets_favorite),
+      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, and its place. */
+      get: method.query(photos_assets_get),
+      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
+      restore: method.mutation(photos_assets_restore),
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored. */
+      trash: method.mutation(photos_assets_trash),
+    },
+    favorites: {
+      /** `photos.favorites.list` (query, photos:read): List your favorite photos by the date they were taken, newest first. */
+      list: method.query(photos_favorites_list),
+    },
+    timeline: {
+      /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
+      months: method.query(photos_timeline_months),
+      /** `photos.timeline.page` (query, photos:read): List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month. */
+      page: method.query(photos_timeline_page),
+    },
+    vault: {
+      /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
+      get: method.query(photos_vault_get),
     },
   },
 });

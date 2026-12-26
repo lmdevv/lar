@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Infer, ObjectType, PropertyValidators } from "convex/values";
 
+import { contentDomain } from "../../../commands/scopes";
 import type { ContentDomain } from "../../../commands/scopes";
 
 export const importSource = v.union(v.literal("jellyfin"), v.literal("plex"));
@@ -27,6 +28,7 @@ type JobPool =
   | "movies.import"
   | "music"
   | "music.background"
+  | "photos"
   | "server"
   | "probe";
 
@@ -191,6 +193,7 @@ export const KINDS = [
   }),
   scanKind("movies"),
   scanKind("music"),
+  scanKind("photos"),
   defineKind("movies.metadata", {
     payload: {
       titleId: v.id("titles"),
@@ -307,6 +310,18 @@ export const jobKind = v.union(...KINDS.map((def) => v.literal(def.kind)));
 export const jobPayload = v.union(...KINDS.map((def) => def.payload));
 
 export type JobPayload = Infer<typeof jobPayload>;
+
+/** The payload of a job that scans a library, whatever the library's kind. */
+type ScanPayload = Extract<JobPayload, { readonly kind: ScanKind }>;
+
+const SCAN_KINDS: ReadonlySet<JobKind> = new Set(
+  contentDomain.members.map(({ value }) => scanKindOf(value)),
+);
+
+// SAFETY: a type predicate, not checked by the compiler. `SCAN_KINDS` holds the scan kind of every
+// content domain, which is every `ScanKind`, and a payload is a union tagged by its `kind`.
+/** Whether a job scans a library, and so names it. */
+export const isScan = (payload: JobPayload): payload is ScanPayload => SCAN_KINDS.has(payload.kind);
 
 export type PayloadOf<Kind extends JobKind> = Extract<JobPayload, { readonly kind: Kind }>;
 

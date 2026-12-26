@@ -6,11 +6,12 @@ import type {
   Restrictions,
   resourceTypes,
 } from "../../../commands/access";
-import { domainScopes, roleScopes, serviceScopes } from "../../../commands/scopes";
+import { domainScopes, playableScopes, roleScopes, serviceScopes } from "../../../commands/scopes";
 import type {
   ContentDomain,
   ContentVerb,
   CredentialScope,
+  PlayableDomain,
   Role,
   ServiceScope,
 } from "../../../commands/scopes";
@@ -76,7 +77,8 @@ export type Rating =
 /** The facts restrictions read about one thing, by its domain. */
 export type ContentFacts =
   | { readonly domain: "movies"; readonly rating: Rating }
-  | { readonly domain: "music"; readonly explicit: boolean };
+  | { readonly domain: "music"; readonly explicit: boolean }
+  | { readonly domain: "photos" };
 
 /**
  * Where a thing sits, which decides what a kid's restrictions do to it. Each variant states both
@@ -87,9 +89,9 @@ export type ContentFacts =
  * - `item`: a thing in exactly one library, such as a title or a track. Both checks apply, and an
  *   unrated movie is the fact `unrated`, which `hideUnrated` hides.
  * - `radio`: a live station with no fixed library or guarantee about explicit content.
- * - `unplaced`: a thing in no one library, such as a playlist. Its type says what a set
- *   allowed-libraries list does to it, `hides` or `allows` (its contents are then checked one by
- *   one), and whether it carries facts of its own or is a `container`.
+ * - `unplaced`: a thing in no one library, such as a playlist or a photo vault. Its type says what
+ *   a set allowed-libraries list does to it, `hides` or `allows` (its contents are then checked one
+ *   by one), and whether it carries facts of its own or is a `container`.
  */
 export type Placement =
   | { readonly in: "radio" }
@@ -151,6 +153,14 @@ const placements: Placements = {
   radioStation: () => ({
     domain: "music",
     placement: { in: "radio" },
+  }),
+  /**
+   * A person's own photos, in no library, so a kid's allowed-libraries list leaves their vault to
+   * them (ADR 0032).
+   */
+  photoVault: () => ({
+    domain: "photos",
+    placement: { in: "unplaced", libraryList: "allows", facts: "container" },
   }),
 };
 
@@ -476,6 +486,8 @@ const outsideList = (limits: Restrictions, library: LibraryId): boolean =>
 
 /** Whether the rating filter hides an item in a library the person can already see. */
 export const ratingHides = (limits: Restrictions, facts: ContentFacts): boolean => {
+  if (facts.domain === "photos") return false;
+
   if (facts.domain === "music") return facts.explicit && limits.hideExplicitMusic;
 
   return facts.rating.kind === "unrated"
@@ -801,7 +813,7 @@ export interface DeviceResource {
   readonly on: "device";
   readonly relation: DeviceRelation;
   /** The domain the device plays now, or null when it plays nothing; for `load`, what it would. */
-  readonly domain: ContentDomain | null;
+  readonly domain: PlayableDomain | null;
   readonly session: DeviceSession | null;
 }
 
@@ -827,11 +839,11 @@ const scopeOf = (domain: ContentDomain, verb: ContentVerb): CredentialScope => `
 
 const holdsVerb = (
   scopes: ReadonlyArray<CredentialScope>,
-  domain: ContentDomain | null,
+  domain: PlayableDomain | null,
   verb: ContentVerb,
 ): boolean =>
   domain === null
-    ? domainScopes.some((scope) => scope.endsWith(`:${verb}`) && scopes.includes(scope))
+    ? playableScopes.some((scope) => scope.endsWith(`:${verb}`) && scopes.includes(scope))
     : scopes.includes(scopeOf(domain, verb));
 
 /** Guests reach a device only through the live group session it plays, as its `control` rule allows (D35). */
@@ -893,7 +905,7 @@ export type SettingAction = (typeof settingActions)[number];
 export interface SettingResource {
   readonly on: "setting";
   readonly owner: Id<"users">;
-  readonly domains: ReadonlyArray<ContentDomain>;
+  readonly domains: ReadonlyArray<PlayableDomain>;
 }
 
 /**
@@ -977,7 +989,7 @@ export type TogetherPlace = "outside" | "blocked" | "pending" | "guest" | "host"
 /** A group session as `can` sees it for the principal. */
 export interface TogetherResource {
   readonly on: "together";
-  readonly domain: ContentDomain;
+  readonly domain: PlayableDomain;
   /** Null for a session the principal would start, or when they are in none. */
   readonly session: {
     readonly live: boolean;
@@ -1640,15 +1652,15 @@ export function can(
 
 const NO_SCOPES: ReadonlyArray<CredentialScope> = [];
 
-const DOMAIN_SCOPES: ReadonlyArray<CredentialScope> = domainScopes;
+const PLAYABLE_SCOPES: ReadonlyArray<CredentialScope> = playableScopes;
 
 const allowedScopes = (user: Doc<"users">): ReadonlyArray<CredentialScope> =>
   user.kind === "service" || isSuspended(user) ? NO_SCOPES : roleScopes[user.role];
 
 /**
  * The credential scopes a session holds now: a password, device grant, or guest session holds its
- * role's, a tile on a shared device only its role's content scopes, and an API key or a device
- * sign-in the ones it was given that its role still allows. A service holds none.
+ * role's, a tile on a shared device only its role's scopes in the playable domains, and an API key
+ * or a device sign-in the ones it was given that its role still allows. A service holds none.
  */
 export const heldScopes = (
   session: Doc<"authSessions">,
@@ -1658,7 +1670,7 @@ export const heldScopes = (
 
   if (session.kind === "password" || session.kind === "grant") return [...allowed];
 
-  if (session.kind === "tile") return allowed.filter((scope) => DOMAIN_SCOPES.includes(scope));
+  if (session.kind === "tile") return allowed.filter((scope) => PLAYABLE_SCOPES.includes(scope));
 
   if (session.kind === "guest") return [...allowed];
 

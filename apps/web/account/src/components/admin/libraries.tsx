@@ -13,11 +13,12 @@ import { usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import { ItemRow, ListSkeleton, PagedList, Section, SelectField, pageArgs } from "./parts";
 import type { Choice } from "./parts";
-import type { Level, Library, LibraryKind } from "./types";
+import type { CreatableKind, Level, Library, LibraryKind } from "./types";
 
 export const KIND_LABELS: Readonly<Record<LibraryKind, string>> = {
   movies: "Movies",
   music: "Music",
+  photos: "Photos",
 };
 
 export const LEVEL_LABELS: Readonly<Record<Level, string>> = {
@@ -26,7 +27,7 @@ export const LEVEL_LABELS: Readonly<Record<Level, string>> = {
   manage: "Manages",
 };
 
-const KIND_CHOICES: ReadonlyArray<Choice<LibraryKind>> = [
+const KIND_CHOICES: ReadonlyArray<Choice<NewLibrary["kind"]>> = [
   { value: "movies", label: "Movies" },
   { value: "music", label: "Music" },
 ];
@@ -41,7 +42,7 @@ export const foldersOf = (text: string): Array<string> =>
 /** A new library as the form holds it. */
 export interface NewLibrary {
   readonly name: string;
-  readonly kind: LibraryKind;
+  readonly kind: CreatableKind;
   readonly folders: string;
 }
 

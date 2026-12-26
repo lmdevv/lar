@@ -3,7 +3,7 @@ import type { GenericValidator, PropertyValidators } from "convex/values";
 import type { Scope } from "./scopes.ts";
 
 /** The domains: one folder each in the one Convex schema (ADR 0008). */
-export const domains = ["core", "movies", "music"] as const;
+export const domains = ["core", "movies", "music", "photos"] as const;
 
 /** A domain, the first part of every command name. */
 export type Domain = (typeof domains)[number];

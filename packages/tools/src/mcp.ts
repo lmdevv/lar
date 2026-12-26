@@ -22,7 +22,7 @@ export const protocols: Arr.NonEmptyReadonlyArray<McpProtocol.ProtocolAdapter> =
 
 /** What the server tells an agent when it connects: what the tools reach and how they behave. */
 export const instructions = [
-  "Lar is this person's self-hosted server for movies, shows, and music.",
+  "Lar is this person's self-hosted server for movies, shows, music, and photos.",
   "Each tool runs one command as the person who connected and is named as the command with its dots as underscores: music_playlists_create runs music.playlists.create.",
   "IDs come from earlier results; never invent them.",
   "A list takes paginationOpts {numItems, cursor}, with cursor null for the first page, and answers page, continueCursor, and isDone.",

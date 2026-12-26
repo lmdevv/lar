@@ -20,6 +20,7 @@ export const accountDeletionStages = [
   "grants",
   "movies",
   "music",
+  "photos",
   "done",
 ] as const;
 

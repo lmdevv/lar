@@ -97,7 +97,7 @@ export const LeaseAnswer = <Value extends Schema.Top>(value: Value) =>
   ]);
 
 /** The content domains, each with its own worker pools (ADR 0014). */
-export const ContentDomain = Schema.Literals(["movies", "music"]);
+export const ContentDomain = Schema.Literals(["movies", "music", "photos"]);
 
 /** A content domain. */
 export type ContentDomain = typeof ContentDomain.Type;
@@ -588,8 +588,8 @@ export const serverFunctions = {
     result: Schema.Struct({ queued: Schema.Int }),
   }),
   /**
-   * A page of the movies and music libraries with their folders as recorded, for the server to
-   * watch each folder at the path its library names.
+   * A page of the libraries of every kind with their folders as recorded, for the server to watch
+   * each folder at the path its library names.
    */
   scanWatched: serverQuery({
     name: "core.scans.watched",

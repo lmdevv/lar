@@ -2,7 +2,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../../_generated/server";
 import { inOrder } from "../lib/inOrder";
-import { kindDef } from "./kinds";
+import { isScan, kindDef } from "./kinds";
 import type { JobKind, JobPayload } from "./kinds";
 import { ITEM_BATCH_MAX, pickClaim, step } from "./machine";
 import type { ItemWrite, JobEvent, KindQueue, Step } from "./machine";
@@ -296,7 +296,7 @@ const followUpScan = async (
   payload: JobPayload,
   status: Doc<"jobs">["status"],
 ): Promise<void> => {
-  if (payload.kind !== "movies.scan" && payload.kind !== "music.scan") return;
+  if (!isScan(payload)) return;
 
   const library = await ctx.db.get("libraries", payload.libraryId);
 

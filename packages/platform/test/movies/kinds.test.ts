@@ -17,6 +17,7 @@ describe("movies job kinds", () => {
       "movies.import.jellyfin": "movies.import",
       "movies.import.plex": "movies.import",
       "music.scan": "music",
+      "photos.scan": "photos",
       "music.lyrics": "music.background",
       "server.backup": "server",
     });

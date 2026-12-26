@@ -3,6 +3,7 @@ import type { Level } from "../../commands/access";
 import type { Doc, Id } from "../_generated/dataModel";
 import { trackFacts } from "../music/items";
 import { viewOf } from "./jobs/admin";
+import { isScan } from "./jobs/kinds";
 import { paginateAtMost } from "./lib/paginate";
 import { decidableRows, levelOn, reachOf } from "./permissions/grants";
 import { can, itemOf, resourceOf } from "./permissions/policy";
@@ -104,7 +105,7 @@ export const { list } = register({
           finishedAt: view.finishedAt,
         };
 
-        if (payload.kind === "movies.scan" || payload.kind === "music.scan") {
+        if (isScan(payload)) {
           const library = await libraryOf(payload.libraryId);
 
           return library === null

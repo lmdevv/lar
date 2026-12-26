@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { levels } from "../../../commands/access";
 import type { Level, LibraryId, Restrictions } from "../../../commands/access";
-import { credentialScopes, roleScopes } from "../../../commands/scopes";
+import { contentDomain, credentialScopes, roleScopes } from "../../../commands/scopes";
 import type { ContentDomain, CredentialScope, Role } from "../../../commands/scopes";
 import type { Doc, Id, TableNames } from "../../../convex/_generated/dataModel";
 import {
@@ -15,6 +15,7 @@ import {
   heldScopes,
   isKid,
   principalOf,
+  resourceOf,
   serverActions,
 } from "../../../convex/core/permissions/policy";
 import type {
@@ -230,6 +231,22 @@ const unplaced = (
   placement: { in: "unplaced", libraryList, facts },
 });
 
+/** A photo in a library. */
+const photo = (level: Level | null, library = library1): ContentResource => ({
+  on: "content",
+  domain: "photos",
+  level,
+  placement: { in: "item", library, facts: { domain: "photos" } },
+});
+
+/** Someone's photo vault as a stored row makes it, and so every photo in it. */
+const photoVault = (level: Level | null): ContentResource =>
+  resourceOf(
+    "photoVault",
+    { _id: idOf("photoVaults", "vault"), _creationTime: 0, ownerId: idOf("users", "member") },
+    level,
+  );
+
 type Expected = "allowed" | readonly ["hidden" | "forbidden", Because];
 
 const outcome = (decision: Decision): Expected =>
@@ -244,6 +261,83 @@ interface Row<Action, Resource> {
 }
 
 const contentRows: ReadonlyArray<Row<ContentAction, ContentResource>> = [
+  {
+    name: "a person manages their own photo vault",
+    principal: as.member,
+    action: "manage",
+    resource: photoVault("manage"),
+    expected: "allowed",
+  },
+  {
+    name: "an admin does not see another person's vault",
+    principal: as.admin,
+    action: "view",
+    resource: photoVault(null),
+    expected: ["hidden", "no-grant"],
+  },
+  {
+    name: "the owner of the server does not see another person's vault",
+    principal: as.owner,
+    action: "view",
+    resource: photoVault(null),
+    expected: ["hidden", "no-grant"],
+  },
+  {
+    name: "a kid keeps their own vault under an allowed-libraries list and every other limit",
+    principal: as.strictKid,
+    action: "edit",
+    resource: photoVault("manage"),
+    expected: "allowed",
+  },
+  {
+    name: "an allowed-libraries list hides a photo library outside it",
+    principal: as.strictKid,
+    action: "view",
+    resource: photo("view", library2),
+    expected: ["hidden", "restricted"],
+  },
+  {
+    name: "hiding unrated and explicit things hides no photo of an allowed library",
+    principal: as.strictKid,
+    action: "play",
+    resource: photo("view"),
+    expected: "allowed",
+  },
+  {
+    name: "a guest sees no vault",
+    principal: as.guest,
+    action: "view",
+    resource: photoVault(null),
+    expected: ["hidden", "no-grant"],
+  },
+  {
+    name: "a guest plays no photo even with a grant",
+    principal: as.guest,
+    action: "play",
+    resource: photo("view"),
+    expected: ["forbidden", "scope"],
+  },
+  {
+    name: "a service sees no vault",
+    principal: as.service,
+    action: "view",
+    resource: photoVault("manage"),
+    expected: ["hidden", "service"],
+  },
+  {
+    name: "a music key opens no photo in its person's vault",
+    principal: as.musicPlayKey,
+    action: "play",
+    resource: photoVault("manage"),
+    expected: ["forbidden", "scope"],
+  },
+  {
+    name: "a suspended person edits nothing in their vault",
+    principal: principalOf(rows.suspendedMember),
+    action: "edit",
+    resource: photoVault("manage"),
+    expected: ["forbidden", "scope"],
+  },
   {
     name: "a member views a movie shared with them",
     principal: as.member,
@@ -912,7 +1006,7 @@ const serverRows: ReadonlyArray<Row<ServerAction, typeof SERVER>> = [
   },
 ];
 
-const domains: ReadonlyArray<ContentDomain> = ["movies", "music"];
+const domains: ReadonlyArray<ContentDomain> = contentDomain.members.map(({ value }) => value);
 
 const resourcesAt = (level: Level | null): ReadonlyArray<ContentResource> => [
   movie(level, rated(0)),
@@ -922,6 +1016,10 @@ const resourcesAt = (level: Level | null): ReadonlyArray<ContentResource> => [
   song(level, false, library2),
   libraryAt("movies", level),
   libraryAt("music", level, library2),
+  photo(level),
+  photo(level, library2),
+  libraryAt("photos", level),
+  photoVault(level),
   unplaced("movies", level, "hides"),
   unplaced("music", level, "allows"),
   unplaced("movies", level, "allows", { domain: "movies", rating: rated(17) }),

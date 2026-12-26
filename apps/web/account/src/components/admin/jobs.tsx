@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { useActions } from "./action";
 import { KIND_LABELS } from "./libraries";
 import { ItemRow, ListSkeleton, PagedList, formatTime, pageArgs } from "./parts";
-import type { Job, LibraryId } from "./types";
+import type { Job, LibraryId, LibraryKind } from "./types";
 
 /** Which jobs the list shows: all of them, or the failed ones. */
 export type JobFilter = "all" | "failed";
@@ -32,8 +32,21 @@ const STATUS: Readonly<Record<Job["status"], string>> = {
   canceled: "Canceled",
 };
 
+type ScanKind = Extract<Job["kind"], `${string}.scan`>;
+
+/** The kind of library each scan reads. */
+const SCANNED: Readonly<Record<ScanKind, LibraryKind>> = {
+  "movies.scan": "movies",
+  "music.scan": "music",
+  "photos.scan": "photos",
+};
+
+// SAFETY: a type predicate, not checked by the compiler. `SCANNED` has a key for every scan kind
+// and for nothing else.
+const isScan = (kind: Job["kind"]): kind is ScanKind => Object.hasOwn(SCANNED, kind);
+
 /** What a job of each kind other than a scan is called; a scan is called by its library. */
-const KIND_TITLES: Readonly<Record<Exclude<Job["kind"], `${string}.scan`>, string>> = {
+const KIND_TITLES: Readonly<Record<Exclude<Job["kind"], ScanKind>, string>> = {
   "movies.metadata": "Metadata lookup",
   "movies.person": "Person lookup",
   "movies.trickplay": "Scrub thumbnails",
@@ -50,17 +63,14 @@ const isActive = (job: Pick<Job, "status">): boolean =>
 
 /** A job's name in the list: a scan's library, or what the job does. */
 export const jobTitle = (job: Job): string =>
-  job.kind === "movies.scan" || job.kind === "music.scan"
-    ? (job.library?.name ?? "Scan")
-    : KIND_TITLES[job.kind];
+  isScan(job.kind) ? (job.library?.name ?? "Scan") : KIND_TITLES[job.kind];
 
 /**
  * What a job's row says on its second line: its library's kind for a scan, its status, how far
  * it got while it runs, its attempt once it was tried again, and when it ended.
  */
 export const jobFacts = (job: Job): string => {
-  const kind =
-    job.library === null ? null : KIND_LABELS[job.kind === "music.scan" ? "music" : "movies"];
+  const kind = isScan(job.kind) && job.library !== null ? KIND_LABELS[SCANNED[job.kind]] : null;
 
   const progress =
     job.status === "running" ? ` · ${job.done}${job.total === null ? "" : ` / ${job.total}`}` : "";

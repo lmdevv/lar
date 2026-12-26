@@ -6,7 +6,7 @@ import { Effect, Option, Redacted } from "effect";
 import { NotLoggedIn } from "./cli-errors";
 import { resolveTarget, sessionOptions } from "./config";
 
-type Lar = Pick<PlatformSdk, "core" | "movies" | "music"> & {
+type Lar = Pick<PlatformSdk, "core" | "movies" | "music" | "photos"> & {
   readonly media: Pick<MediaServer, "run">;
 };
 
@@ -22,7 +22,7 @@ export const withLar = async <A>(run: (lar: Lar) => Promise<A>): Promise<A> => {
       throw new NotLoggedIn({ message: `Not signed in to ${options.url}. Run lar auth login.` });
     }
 
-    const { core, movies, music } = client;
+    const { core, movies, music, photos } = client;
 
     const { run: mediaRun } = createMediaServer({
       url: options.mediaUrl,
@@ -30,7 +30,7 @@ export const withLar = async <A>(run: (lar: Lar) => Promise<A>): Promise<A> => {
     });
 
     try {
-      return await run({ core, movies, music, media: { run: mediaRun } });
+      return await run({ core, movies, music, photos, media: { run: mediaRun } });
     } finally {
       if (Option.isSome(target.apiKey)) await client.session.signOut();
     }

@@ -6,6 +6,7 @@ import { internalMutation } from "../../_generated/server";
 import type { MutationCtx } from "../../_generated/server";
 import { DOCUMENT_BYTES } from "../../movies/fit";
 import { releaseTrickplayJob } from "../../movies/trickplayState";
+import { KINDS } from "./kinds";
 import type { JobKind } from "./kinds";
 import { ITEM_BATCH_MAX, JOB_TEXT_MAX } from "./machine";
 import { deleteFinishedJob } from "./store";
@@ -38,22 +39,30 @@ const BYTES_PER_CHAR_MAX = 3;
 const JOB_BYTES_MAX = 2 * JOB_TEXT_MAX * BYTES_PER_CHAR_MAX + 16 * 1024;
 
 /**
- * The kinds whose finished jobs nothing needs (ADR 0012, "Finished jobs"). Scans stay, because a
- * library's `lastScan` is its scan state, and so do imports, which an `imports` row names. A
- * trickplay job that a file still waits on is released from the file first. A lyrics lookup's
- * answer lives in `lrclibLyrics`, so its finished job is only a record.
+ * What happens to each kind's finished jobs (ADR 0012, "Finished jobs"): `swept` once old, when
+ * nothing needs them, or `kept`. Scans stay, because a library's `lastScan` is its scan state, and
+ * so do imports, which an `imports` row names. A trickplay job that a file still waits on is
+ * released from the file first. A lyrics lookup's answer lives in `lrclibLyrics`, so its finished
+ * job is only a record.
  */
-const SWEPT_KINDS = [
-  "movies.trickplay",
-  "movies.segments",
-  "movies.metadata",
-  "movies.person",
-  "music.lyrics",
-  "server.backup",
-  "probe.capped",
-  "probe.wide",
-  "probe.items",
-] as const satisfies ReadonlyArray<JobKind>;
+const FINISHED_JOBS = {
+  "movies.scan": "kept",
+  "music.scan": "kept",
+  "photos.scan": "kept",
+  "movies.import.jellyfin": "kept",
+  "movies.import.plex": "kept",
+  "movies.trickplay": "swept",
+  "movies.segments": "swept",
+  "movies.metadata": "swept",
+  "movies.person": "swept",
+  "music.lyrics": "swept",
+  "server.backup": "swept",
+  "probe.capped": "swept",
+  "probe.wide": "swept",
+  "probe.items": "swept",
+} as const satisfies { readonly [Kind in JobKind]: "swept" | "kept" };
+
+const SWEPT_KINDS = KINDS.flatMap(({ kind }) => (FINISHED_JOBS[kind] === "swept" ? [kind] : []));
 
 const FINISHED = ["succeeded", "failed", "canceled"] as const;
 
@@ -158,8 +167,8 @@ const sweepLanes = async (
 };
 
 /**
- * Deletes finished jobs of `SWEPT_KINDS` that finished more than 7 days ago, at most 256 jobs, 4,000
- * of their items, and 12 MiB of reads per call, each job's items before the job. It schedules
+ * Deletes finished jobs of the swept kinds that finished more than 7 days ago, at most 256 jobs,
+ * 4,000 of their items, and 12 MiB of reads per call, each job's items before the job. It schedules
  * itself again at once while a budget ran out. The hourly cron starts it; deleted jobs leave the
  * index it reads, so it needs no cursor, and two runs at once conflict and run one after the other.
  */

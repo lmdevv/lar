@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { GenericValidator, Infer, PropertyValidators } from "convex/values";
 
-import type { ContentDomain } from "./scopes.ts";
+import type { PlayableDomain } from "./scopes.ts";
 
 /**
  * Who holds a setting's value (ADR 0019): `user` follows the person to every device, `device` is
@@ -25,7 +25,7 @@ type SettingCheck =
 export interface Setting<V extends GenericValidator = GenericValidator> {
   readonly scope: SettingScope;
   /** The domains whose players read it; changing it needs `account` or one of their `play` scopes. */
-  readonly domains: readonly [ContentDomain, ...ReadonlyArray<ContentDomain>];
+  readonly domains: readonly [PlayableDomain, ...ReadonlyArray<PlayableDomain>];
   readonly value: V;
   readonly default: Infer<V>;
   readonly check: SettingCheck;

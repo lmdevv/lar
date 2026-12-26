@@ -1,0 +1,151 @@
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { Schema } from "effect";
+import { expect } from "vitest";
+
+import { api, internal } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { inOrder } from "../../convex/core/lib/inOrder";
+import { runFunction } from "../admin";
+import type { Member } from "../devices";
+import type { Session } from "../probe";
+import type { SignedIn } from "../sign-in";
+import type { CoreStack } from "../stack-env";
+
+// SAFETY: a type predicate, not checked by the compiler. A Convex id is an opaque string, and the
+// stack answered these through a validator of the id's table; the backend's `v.id(...)`
+// validators check each again whenever a test sends it back.
+const isPhotoId = (value: unknown): value is Id<"photos"> => Schema.is(Schema.String)(value);
+
+// SAFETY: as `isPhotoId`, for `photoVaults` ids.
+const isVaultId = (value: unknown): value is Id<"photoVaults"> => Schema.is(Schema.String)(value);
+
+// SAFETY: as `isPhotoId`, for `libraries` ids.
+const isLibraryId = (value: unknown): value is Id<"libraries"> => Schema.is(Schema.String)(value);
+
+/** A photo to seed. */
+export type Photo = FunctionArgs<typeof internal.photos.probe.add>["photos"][number];
+
+/** A vault or a photo library. */
+export type PlaceId = Id<"photoVaults"> | Id<"libraries">;
+
+/** Makes the vault of `ownerId`, or finds it. */
+export const makeVault = (stack: CoreStack, ownerId: Id<"users">): Promise<Id<"photoVaults">> =>
+  runFunction(stack, internal.photos.probe.vault, { ownerId }, Schema.declare(isVaultId));
+
+/** Makes an empty photo library that `manager` manages. */
+export const makeLibrary = (
+  stack: CoreStack,
+  manager: Session,
+  name: string,
+): Promise<Id<"libraries">> =>
+  runFunction(
+    stack,
+    internal.photos.probe.library,
+    { managerId: manager.userId, name },
+    Schema.declare(isLibraryId),
+  );
+
+const ADDED_AT_ONCE = 500;
+
+/** Adds photos to the timeline of a place, 500 a call, and answers their ids in order. */
+export const addPhotos = async (
+  stack: CoreStack,
+  place: PlaceId,
+  photos: ReadonlyArray<Photo>,
+): Promise<ReadonlyArray<Id<"photos">>> => {
+  const batches = Array.from({ length: Math.ceil(photos.length / ADDED_AT_ONCE) }, (_, n) =>
+    photos.slice(n * ADDED_AT_ONCE, (n + 1) * ADDED_AT_ONCE),
+  );
+
+  const added = await inOrder(batches, async (batch) =>
+    runFunction(
+      stack,
+      internal.photos.probe.add,
+      { place, photos: [...batch] },
+      Schema.Array(Schema.declare(isPhotoId)),
+    ),
+  );
+
+  return added.flat();
+};
+
+const Left = Schema.Struct({
+  place: Schema.Boolean,
+  vault: Schema.Boolean,
+  photos: Schema.Boolean,
+  months: Schema.Boolean,
+  bytes: Schema.Boolean,
+  grants: Schema.Boolean,
+  favorites: Schema.Boolean,
+});
+
+/** Which rows of a place, and of a person, are still there. */
+export const leftOf = (
+  stack: CoreStack,
+  place: PlaceId,
+  userId: Id<"users">,
+): Promise<typeof Left.Type> =>
+  runFunction(stack, internal.photos.probe.left, { place, userId }, Left);
+
+const Tallied = Schema.Struct({
+  months: Schema.Array(
+    Schema.Struct({ shelf: Schema.String, month: Schema.String, count: Schema.Finite }),
+  ),
+  bytes: Schema.Finite,
+  items: Schema.NullOr(Schema.Finite),
+});
+
+/** A place's counts and bytes as they are kept, and as its photos add up to. */
+export const tallyOf = (stack: CoreStack, place: PlaceId) =>
+  runFunction(
+    stack,
+    internal.photos.probe.tally,
+    { place },
+    Schema.Struct({ kept: Tallied, counted: Tallied }),
+  );
+
+/** A place's photos on a shelf, as a purge walks them and as their index holds them. */
+export const walkOf = (stack: CoreStack, place: PlaceId, count: number) =>
+  runFunction(
+    stack,
+    internal.photos.probe.walk,
+    { place, count },
+    Schema.Struct({
+      walked: Schema.Array(Schema.declare(isPhotoId)),
+      shelved: Schema.Array(Schema.declare(isPhotoId)),
+    }),
+  );
+
+/** Deletes `who`'s account as `admin`, and answers its record once the cleanup is done. */
+export const removeAccount = async (admin: Member, who: Member) => {
+  const { client } = admin.signedIn;
+
+  const { deletionId } = await client.mutation(api.core.accounts.users.remove, {
+    userId: who.userId,
+    confirmUsername: who.person.username,
+  });
+
+  const status = () => client.query(api.core.accounts.users.deletionStatus, { deletionId });
+
+  await expect
+    .poll(async () => (await status()).stage, { timeout: 60_000, interval: 100 })
+    .toBe("done");
+
+  return status();
+};
+
+type PageArgs = FunctionArgs<typeof api.photos.timeline.page>;
+
+/** A page of the timeline as a client reads it. */
+export type TimelinePage = FunctionReturnType<typeof api.photos.timeline.page>;
+
+/** One page of the timeline, 200 photos from the start unless `args` say otherwise. */
+export const timelinePage = (
+  { client }: SignedIn,
+  args: Partial<Omit<PageArgs, "paginationOpts">> = {},
+  paginationOpts: PageArgs["paginationOpts"] = { numItems: 200, cursor: null },
+): Promise<TimelinePage> =>
+  client.query(api.photos.timeline.page, { shelf: "timeline", ...args, paginationOpts });
+
+export const idsOf = (page: Pick<TimelinePage, "page">): ReadonlyArray<Id<"photos">> =>
+  page.page.map((photo) => photo.id);

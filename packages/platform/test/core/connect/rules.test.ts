@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Restrictions } from "../../../commands/access";
-import type { ContentDomain, CredentialScope, Role } from "../../../commands/scopes";
+import type { PlayableDomain, CredentialScope, Role } from "../../../commands/scopes";
 import type { Doc, Id, TableNames } from "../../../convex/_generated/dataModel";
 import { can, principalOf } from "../../../convex/core/permissions/policy";
 import type {
@@ -103,7 +103,7 @@ const ANOTHER: DeviceSession = { ...CONTROL, place: "outside" };
 
 const device = (
   relation: DeviceRelation,
-  domain: ContentDomain | null = "movies",
+  domain: PlayableDomain | null = "movies",
   session: DeviceSession | null = null,
 ): DeviceResource => ({ on: "device", relation, domain, session });
 

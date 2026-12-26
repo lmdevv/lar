@@ -13,7 +13,13 @@ import {
 import { action, mutation, query } from "./command.ts";
 import type { Command } from "./command.ts";
 import { track as musicTrack } from "./music.ts";
-import { assignableRoles, contentDomains, credentialScopes, roles } from "./scopes.ts";
+import {
+  assignableRoles,
+  contentDomains,
+  credentialScopes,
+  playableDomains,
+  roles,
+} from "./scopes.ts";
 import { downloadQuality, settingFields } from "./settings.ts";
 
 const credentialScope = v.union(...credentialScopes.map((scope) => v.literal(scope)));
@@ -38,10 +44,16 @@ const accountDeletionStage = v.union(
   v.literal("grants"),
   v.literal("movies"),
   v.literal("music"),
+  v.literal("photos"),
   v.literal("done"),
 );
 
 const contentDomain = v.union(...contentDomains.map((domain) => v.literal(domain)));
+
+const playableDomain = v.union(...playableDomains.map((domain) => v.literal(domain)));
+
+/** The kinds of library a caller can create: those the server scans. It scans no photos. */
+const creatableKind = v.union(v.literal("movies"), v.literal("music"));
 
 const libraryRow = {
   libraryId: v.id("libraries"),
@@ -89,6 +101,7 @@ const libraryScan = v.union(
 const listedJobKind = v.union(
   v.literal("movies.scan"),
   v.literal("music.scan"),
+  v.literal("photos.scan"),
   v.literal("movies.metadata"),
   v.literal("movies.person"),
   v.literal("movies.trickplay"),
@@ -281,7 +294,7 @@ const controlOp = v.union(
 /** What a share link names (ADR 0007): an item its maker can play, or a group session they host. */
 const shareTarget = v.union(
   v.object({ kind: v.literal("item"), item: domainItem }),
-  v.object({ kind: v.literal("session"), domain: contentDomain }),
+  v.object({ kind: v.literal("session"), domain: playableDomain }),
 );
 
 /**
@@ -903,7 +916,7 @@ export const core = [
     does: "adds",
     scope: "admin",
     refusesKeys: true,
-    args: { name: v.string(), kind: contentDomain, folders: v.array(v.string()) },
+    args: { name: v.string(), kind: creatableKind, folders: v.array(v.string()) },
     result: v.object({ libraryId: v.id("libraries"), scanJobId: v.id("jobs") }),
   }),
   query("core.libraries.list", {
@@ -1274,7 +1287,7 @@ export const core = [
         playback: v.union(
           v.null(),
           v.object({
-            domain: contentDomain,
+            domain: playableDomain,
             /** Null when you may not play it, such as a kid and an explicit song. */
             item: shownItem,
             ...anchoredTransport,
@@ -1437,14 +1450,14 @@ export const core = [
       "Join the group session a link opens, or wait for its host to let you in; leaves your other session in this domain",
     does: "adds",
     scope: "signed-in",
-    args: { domain: contentDomain, link: v.string() },
+    args: { domain: playableDomain, link: v.string() },
     result: v.object({ state: v.union(v.literal("joined"), v.literal("pending")) }),
   }),
   query("core.together.get", {
     summary:
       "Show your group session in a domain: its clock, item, members, settings, link, and what you may do",
     scope: "signed-in",
-    args: { domain: contentDomain },
+    args: { domain: playableDomain },
     result: v.union(
       v.null(),
       v.object({
@@ -1511,7 +1524,7 @@ export const core = [
     summary: "Keep yourself present in your group session in a domain and read the server clock",
     does: "adds",
     scope: "signed-in",
-    args: { domain: contentDomain },
+    args: { domain: playableDomain },
     result: v.object({ serverTime: v.number() }),
   }),
   mutation("core.together.control", {
@@ -1519,7 +1532,7 @@ export const core = [
       "Play, pause, seek, change the speed of, or skip to the next item in your group session",
     does: "adds",
     scope: "signed-in",
-    args: { domain: contentDomain, op: controlOp, sessionId: togetherSessionFence },
+    args: { domain: playableDomain, op: controlOp, sessionId: togetherSessionFence },
     result: togetherClock,
   }),
   mutation("core.together.ended", {
@@ -1528,7 +1541,7 @@ export const core = [
     does: "adds",
     scope: "signed-in",
     args: {
-      domain: contentDomain,
+      domain: playableDomain,
       /** The session the host's player played; it fails `conflict` once they left it. */
       sessionId: v.id("togetherSessions"),
       /**
@@ -1556,7 +1569,7 @@ export const core = [
   query("core.together.queue", {
     summary: "List what plays next in your group session in a domain",
     scope: "signed-in",
-    args: { domain: contentDomain, paginationOpts: paginationOptsValidator },
+    args: { domain: playableDomain, paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(
       v.object({
         entryId: v.id("togetherEntries"),
@@ -1595,7 +1608,7 @@ export const core = [
     does: "adds",
     scope: "signed-in",
     args: {
-      domain: contentDomain,
+      domain: playableDomain,
       /** The session the call was made for, required: it fails `conflict` once you left it. */
       sessionId: v.id("togetherSessions"),
       items: v.array(domainItem),
@@ -1607,7 +1620,7 @@ export const core = [
       "Take an entry out of your group session's queue: any as its host, your own as a guest",
     does: "adds",
     scope: "signed-in",
-    args: { domain: contentDomain, entryId: v.id("togetherEntries") },
+    args: { domain: playableDomain, entryId: v.id("togetherEntries") },
     result: v.null(),
   }),
   mutation("core.together.reorder", {
@@ -1616,7 +1629,7 @@ export const core = [
     does: "adds",
     scope: "signed-in",
     args: {
-      domain: contentDomain,
+      domain: playableDomain,
       entryId: v.id("togetherEntries"),
       afterEntryId: v.optional(v.id("togetherEntries")),
     },
@@ -1626,7 +1639,7 @@ export const core = [
     summary: "Let someone waiting to join your group session in, as its host",
     does: "adds",
     scope: "signed-in",
-    args: { domain: contentDomain, userId: v.id("users") },
+    args: { domain: playableDomain, userId: v.id("users") },
     result: v.null(),
   }),
   action("core.together.block", {
@@ -1634,7 +1647,7 @@ export const core = [
       "Remove someone from your group session or turn their request away, as its host; its join link no longer lets them in",
     does: "edits",
     scope: "signed-in",
-    args: { domain: contentDomain, userId: v.id("users") },
+    args: { domain: playableDomain, userId: v.id("users") },
     result: v.null(),
   }),
   mutation("core.together.configure", {
@@ -1642,14 +1655,14 @@ export const core = [
       "Set who may join your group session and whether its guests may control playback and add items",
     does: "edits",
     scope: "signed-in",
-    args: { domain: contentDomain, ...togetherSettings },
+    args: { domain: playableDomain, ...togetherSettings },
     result: v.null(),
   }),
   mutation("core.together.leave", {
     summary: "Leave your group session in a domain; when you host it, it ends for everyone",
     does: "deletes",
     scope: "signed-in",
-    args: { domain: contentDomain },
+    args: { domain: playableDomain },
     result: v.null(),
   }),
   query("core.guests.status", {
@@ -1717,7 +1730,7 @@ export const core = [
         linkId: v.id("shareLinks"),
         madeBy: v.string(),
         kind: v.union(v.literal("item"), v.literal("session")),
-        domain: contentDomain,
+        domain: playableDomain,
         /** What it names; only its maker sees this, so an admin never sees someone's content. */
         target: v.union(shareTarget, v.null()),
         state: linkState,

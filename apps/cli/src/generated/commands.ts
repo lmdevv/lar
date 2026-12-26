@@ -1275,4 +1275,49 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["photos.assets.archive"], {
+    path: ["photos", "assets", "archive"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.assets.favorite"], {
+    path: ["photos", "assets", "favorite"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.assets.get"], {
+    path: ["photos", "assets", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.assets.restore"], {
+    path: ["photos", "assets", "restore"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.assets.trash"], {
+    path: ["photos", "assets", "trash"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.favorites.list"], {
+    path: ["photos", "favorites", "list"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["photos.timeline.months"], {
+    path: ["photos", "timeline", "months"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.timeline.page"], {
+    path: ["photos", "timeline", "page"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["photos.vault.get"], {
+    path: ["photos", "vault", "get"],
+    secrets: [],
+    paginated: false,
+  }),
 ];

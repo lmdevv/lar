@@ -153,16 +153,17 @@ with no session kind.
 | guest  | `movies:play`, `music:play`                |
 
 - The domain scopes are `read`, `play`, and `edit` for each content domain: `movies:read`,
-  `movies:play`, `movies:edit`, `music:read`, `music:play`, `music:edit`. `play` does not need
-  `read`, so a key for a speaker plays and cannot browse. `edit` covers what the `manage` level
+  `movies:play`, `movies:edit`, `music:read`, `music:play`, `music:edit`, `photos:read`,
+  `photos:play`, `photos:edit`. `play` does not need `read`, so a key for a speaker plays and cannot
+  browse. `edit` covers what the `manage` level
   allows, sharing included.
 - `roleScopes` in `packages/commands/src/scopes.ts` is the only role-to-scope table.
   `heldScopes` in `policy.ts` gives a password session its role's scopes and cuts a key's or a
   device's stored scopes to its role's on every call.
 - Nobody assigns `guest`. Guest links make guests (ADR 0007). The role cannot browse, search,
   edit, or make keys.
-- The generator refuses a movies or music command that declares anything but a scope of its own
-  domain, and a core command that declares a domain scope (`domain-scope` in
+- The generator refuses a movies, music, or photos command that declares anything but a scope of its
+  own domain, and a core command that declares a domain scope (`domain-scope` in
   `packages/commands/src/check.ts`). So a key with only `music:play` fails every movies command's
   scope check before the command reads anything.
 - A role change that takes away any scope ends every session and API key of the person
