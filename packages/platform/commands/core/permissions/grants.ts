@@ -16,6 +16,7 @@ const listArgs = v.object({
     v.object({ type: v.literal("radioStation"), id: v.id("radioStations") }),
     v.object({ type: v.literal("videoPlaylist"), id: v.id("videoPlaylists") }),
     v.object({ type: v.literal("playlist"), id: v.id("playlists") }),
+    v.object({ type: v.literal("photoAlbum"), id: v.id("photoAlbums") }),
   ),
   paginationOpts: v.object({
     numItems: v.number(),
@@ -52,6 +53,7 @@ const removeArgs = v.object({
     v.object({ type: v.literal("radioStation"), id: v.id("radioStations") }),
     v.object({ type: v.literal("videoPlaylist"), id: v.id("videoPlaylists") }),
     v.object({ type: v.literal("playlist"), id: v.id("playlists") }),
+    v.object({ type: v.literal("photoAlbum"), id: v.id("photoAlbums") }),
   ),
   principal: v.union(
     v.object({ kind: v.literal("user"), userId: v.id("users") }),
@@ -68,6 +70,7 @@ const setArgs = v.object({
     v.object({ type: v.literal("radioStation"), id: v.id("radioStations") }),
     v.object({ type: v.literal("videoPlaylist"), id: v.id("videoPlaylists") }),
     v.object({ type: v.literal("playlist"), id: v.id("playlists") }),
+    v.object({ type: v.literal("photoAlbum"), id: v.id("photoAlbums") }),
   ),
   principal: v.union(
     v.object({ kind: v.literal("user"), userId: v.id("users") }),

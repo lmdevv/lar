@@ -22,8 +22,10 @@ const shelf = v.union(v.literal("timeline"), v.literal("archive"), v.literal("tr
  * What opens each picture of a photo, for the session that read it alone: null for one there is none
  * of. A seal goes in the photo's address on the media server, whose parts are
  * `/photos/image/<id>/<version>/<rendition>/<seal>?ticket=<ticket>`, with the version `0` while the
- * photo has none, and the ticket of `photos.images.pass`, asked for in the same session. A seal stays
- * the same until the version changes, and each request checks again that the person may see the photo.
+ * photo has none, and the ticket of `photos.images.pass`, asked for in the same session. A photo read
+ * from an album takes `&album=<album id>` too, which opens one the person sees only there. A seal
+ * stays the same until the version changes, and each request checks again that the person may see the
+ * photo.
  */
 const pictureSeals = v.object({
   /** A JPEG for a grid. */
@@ -66,6 +68,37 @@ const camera = v.object({
   exposureSeconds: nullable(v.number()),
   iso: nullable(v.number()),
   focalLengthMm: nullable(v.number()),
+});
+
+/** Someone named on an album: its owner, or who added a photo. */
+const contributor = v.object({ id: v.id("users"), name: v.string() });
+
+const albumId = v.id("photoAlbums");
+
+const album = v.object({
+  id: albumId,
+  name: v.string(),
+  /** Null while the album of an account that was deleted is deleted. */
+  owner: nullable(contributor),
+  /** What you may do with it. A collaborator also adds and removes photos. */
+  access: v.union(v.literal("owner"), v.literal("collaborator"), v.literal("viewer")),
+  /** Everyone on this server sees it (`shared`), or only its owner and people named (`private`). */
+  visibility: v.union(v.literal("private"), v.literal("shared")),
+  /** Whether it is shared with anyone by name, which a `private` album can be. */
+  sharedWithPeople: v.boolean(),
+  /**
+   * How many photos it holds, those you cannot see and those in the trash included, so it is not how
+   * many you see; null unless you own it or collaborate on it, so a viewer does not learn that there
+   * are more.
+   */
+  count: nullable(v.number()),
+  /**
+   * The newest photo in it that you may see; null when you see none, or none of its newest: a list
+   * looks at 20 or more photos of each album, and one album alone at its newest 1,000.
+   */
+  cover: nullable(tile),
+  /** When it was last renamed, shared, or given or rid of photos, even ones you cannot see. */
+  updatedAt: v.number(),
 });
 
 /** Up to 200 different photos, which the command changes all of or, when it refuses one, none. */
@@ -114,34 +147,51 @@ export const photos: ReadonlyArray<Command> = [
 
   query("photos.assets.get", {
     summary:
-      "Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files",
+      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it",
     scope: "photos:read",
-    args: { photoId: v.id("photos") },
-    result: v.object({
-      ...tile.fields,
-      /** Those of a list, and what opens the files a viewer plays and saves. */
-      seals: v.object({
-        ...pictureSeals.fields,
-        /** The copy of a video that browsers play. */
-        play: nullable(v.string()),
-        /** The file itself, which may hold where the photo was taken. */
-        original: nullable(v.string()),
+    args: { photoId: v.id("photos"), albumId: v.optional(v.id("photoAlbums")) },
+    result: v.union(
+      v.object({
+        ...tile.fields,
+        /** You see it in its place, your vault or a photo library. */
+        seenIn: v.literal("place"),
+        /** Those of a list, and what opens the files a viewer plays and saves. */
+        seals: v.object({
+          ...pictureSeals.fields,
+          /** The copy of a video that browsers play. */
+          play: nullable(v.string()),
+          /** The file itself, which may hold where the photo was taken. */
+          original: nullable(v.string()),
+        }),
+        /** `missing` is a photo in a library whose file is gone from its folder. */
+        shelf: v.union(...shelf.members, v.literal("missing")),
+        name: v.string(),
+        bytes: v.number(),
+        /** Minutes ahead of UTC where it was taken, or null when the file does not say. */
+        takenOffset: nullable(v.number()),
+        /** What `takenAt` was read from; `filename` and `modified` are guesses. */
+        takenFrom: v.union(v.literal("exif"), v.literal("filename"), v.literal("modified")),
+        camera: nullable(camera),
+        position: nullable(v.object({ lat: v.number(), lng: v.number() })),
+        place: v.union(
+          v.object({ kind: v.literal("vault"), id: v.id("photoVaults") }),
+          v.object({ kind: v.literal("library"), id: v.id("libraries"), name: v.string() }),
+        ),
       }),
-      /** `missing` is a photo in a library whose file is gone from its folder. */
-      shelf: v.union(...shelf.members, v.literal("missing")),
-      name: v.string(),
-      bytes: v.number(),
-      /** Minutes ahead of UTC where it was taken, or null when the file does not say. */
-      takenOffset: nullable(v.number()),
-      /** What `takenAt` was read from; `filename` and `modified` are guesses. */
-      takenFrom: v.union(v.literal("exif"), v.literal("filename"), v.literal("modified")),
-      camera: nullable(camera),
-      position: nullable(v.object({ lat: v.number(), lng: v.number() })),
-      place: v.union(
-        v.object({ kind: v.literal("vault"), id: v.id("photoVaults") }),
-        v.object({ kind: v.literal("library"), id: v.id("libraries"), name: v.string() }),
-      ),
-    }),
+      v.object({
+        ...tile.fields,
+        /** You see it only through the album, which lends it. */
+        seenIn: v.literal("album"),
+        /** The file itself stays with its owner, as it may hold where the photo was taken. */
+        seals: v.object({
+          ...pictureSeals.fields,
+          play: nullable(v.string()),
+          original: v.null(),
+        }),
+        /** Whose photo it is. */
+        addedBy: nullable(contributor),
+      }),
+    ),
   }),
   mutation("photos.assets.archive", {
     summary:
@@ -175,7 +225,7 @@ export const photos: ReadonlyArray<Command> = [
 
   mutation("photos.images.pass", {
     summary:
-      "Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own",
+      "Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>, with &album=<album id> after it for a photo you see in an album. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own",
     does: "adds",
     scope: "photos:read",
     // The guest address, which agents from the internet come in at, serves no photo.
@@ -189,5 +239,108 @@ export const photos: ReadonlyArray<Command> = [
     scope: "photos:read",
     args: { paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(tile),
+  }),
+
+  query("photos.albums.list", {
+    summary:
+      "List your photo albums and those shared with you or with everyone, each with a cover, in no order of their names or dates. One with visibility private and sharedWithPeople true is shared with people by name, not with everyone",
+    scope: "photos:read",
+    args: { paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(album),
+  }),
+  query("photos.albums.get", {
+    summary:
+      "Show a photo album: its name, owner, cover, what you may do with it, and who sees it: with visibility shared everyone on this server, with private only its owner, and people it is shared with by name when sharedWithPeople is true",
+    scope: "photos:read",
+    args: { albumId },
+    result: album,
+  }),
+  query("photos.albums.items", {
+    summary:
+      "List the photos of an album that you may see, by the date they were taken, oldest first. If the album changes between two pages, a photo can be missing or come twice",
+    scope: "photos:read",
+    args: { albumId, paginationOpts: paginationOptsValidator },
+    /**
+     * A page reads past the photos you cannot see and does not say so. It is shorter than asked at
+     * the end, or once it has looked at 1,000 photos, so go on until `isDone`.
+     */
+    result: paginationResultValidator(tile),
+  }),
+  mutation("photos.albums.create", {
+    summary: "Create an empty photo album that only you see until you share it",
+    does: "adds",
+    scope: "photos:edit",
+    args: {
+      /** 1 to 120 printable characters. */
+      name: v.string(),
+    },
+    result: v.object({ albumId }),
+  }),
+  mutation("photos.albums.rename", {
+    summary: "Rename a photo album you own",
+    does: "edits",
+    scope: "photos:edit",
+    args: { albumId, name: v.string() },
+    result: v.null(),
+  }),
+  mutation("photos.albums.remove", {
+    summary:
+      "Delete a whole photo album you own and stop sharing it; the photos in it stay where they are",
+    does: "deletes",
+    scope: "photos:edit",
+    args: { albumId },
+    result: v.null(),
+  }),
+  mutation("photos.albums.addPhotos", {
+    summary:
+      "Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library",
+    does: "adds",
+    scope: "photos:edit",
+    args: { albumId, photoIds },
+    /** How many were not in it yet. */
+    result: v.object({ added: v.number() }),
+  }),
+  mutation("photos.albums.removePhotos", {
+    summary:
+      "Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are",
+    does: "edits",
+    scope: "photos:edit",
+    args: { albumId, photoIds },
+    result: v.null(),
+  }),
+  mutation("photos.albums.share", {
+    summary:
+      "Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos",
+    does: "edits",
+    scope: "photos:edit",
+    refusesKeys: true,
+    args: {
+      albumId,
+      principal: v.union(
+        v.object({
+          kind: v.literal("user"),
+          userId: v.id("users"),
+          role: v.optional(v.union(v.literal("viewer"), v.literal("collaborator"))),
+        }),
+        v.object({ kind: v.literal("household") }),
+      ),
+    },
+    result: v.null(),
+  }),
+  mutation("photos.albums.unshare", {
+    summary:
+      "Stop sharing a photo album with a person or with everyone at once (household), or leave one shared with you; naming no one stops sharing it at all. The photos a collaborator added from their vault leave the album with them",
+    does: "edits",
+    scope: "photos:edit",
+    args: {
+      albumId,
+      principal: v.optional(
+        v.union(
+          v.object({ kind: v.literal("user"), userId: v.id("users") }),
+          v.object({ kind: v.literal("household") }),
+        ),
+      ),
+    },
+    result: v.null(),
   }),
 ];

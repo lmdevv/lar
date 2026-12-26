@@ -1994,6 +1994,10 @@ const core_permissions_grants_list = query({
         type: Schema.Literal("playlist"),
         id: Schema.String.pipe(Schema.brand("Id<playlists>")),
       }),
+      Schema.Struct({
+        type: Schema.Literal("photoAlbum"),
+        id: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+      }),
     ]),
     paginationOpts: Schema.Struct({
       numItems: Schema.Finite,
@@ -2061,6 +2065,10 @@ const core_permissions_grants_remove = mutation({
         type: Schema.Literal("playlist"),
         id: Schema.String.pipe(Schema.brand("Id<playlists>")),
       }),
+      Schema.Struct({
+        type: Schema.Literal("photoAlbum"),
+        id: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+      }),
     ]),
     principal: Schema.Union([
       Schema.Struct({
@@ -2097,6 +2105,10 @@ const core_permissions_grants_set = mutation({
       Schema.Struct({
         type: Schema.Literal("playlist"),
         id: Schema.String.pipe(Schema.brand("Id<playlists>")),
+      }),
+      Schema.Struct({
+        type: Schema.Literal("photoAlbum"),
+        id: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
       }),
     ]),
     principal: Schema.Union([
@@ -8273,6 +8285,252 @@ const music_tracks_list = query({
   }),
 });
 
+const photos_albums_addPhotos = mutation({
+  name: "photos.albums.addPhotos",
+  path: "photos/albums:addPhotos",
+  args: Schema.Struct({
+    albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+    photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
+  }),
+  result: Schema.Struct({ added: Schema.Finite }),
+});
+
+const photos_albums_create = mutation({
+  name: "photos.albums.create",
+  path: "photos/albums:create",
+  args: Schema.Struct({ name: Schema.String }),
+  result: Schema.Struct({ albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")) }),
+});
+
+const photos_albums_get = query({
+  name: "photos.albums.get",
+  path: "photos/albums:get",
+  args: Schema.Struct({ albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")) }),
+  result: Schema.Struct({
+    id: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+    name: Schema.String,
+    owner: Schema.Union([
+      Schema.Struct({ id: Schema.String.pipe(Schema.brand("Id<users>")), name: Schema.String }),
+      Schema.Null,
+    ]),
+    access: Schema.Union([
+      Schema.Literal("owner"),
+      Schema.Literal("collaborator"),
+      Schema.Literal("viewer"),
+    ]),
+    visibility: Schema.Union([Schema.Literal("private"), Schema.Literal("shared")]),
+    sharedWithPeople: Schema.Boolean,
+    count: Schema.Union([Schema.Finite, Schema.Null]),
+    cover: Schema.Union([
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<photos>")),
+        version: Schema.Union([Schema.String, Schema.Null]),
+        takenAt: Schema.Finite,
+        kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
+        width: Schema.Union([Schema.Finite, Schema.Null]),
+        height: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        blur: Schema.Union([Schema.String, Schema.Null]),
+        favorite: Schema.Boolean,
+        state: Schema.Union([
+          Schema.Literal("processing"),
+          Schema.Literal("ready"),
+          Schema.Literal("failed"),
+        ]),
+        seals: Schema.Struct({
+          thumb: Schema.Union([Schema.String, Schema.Null]),
+          preview: Schema.Union([Schema.String, Schema.Null]),
+        }),
+      }),
+      Schema.Null,
+    ]),
+    updatedAt: Schema.Finite,
+  }),
+});
+
+const photos_albums_items = query({
+  name: "photos.albums.items",
+  path: "photos/albums:items",
+  args: Schema.Struct({
+    albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<photos>")),
+        version: Schema.Union([Schema.String, Schema.Null]),
+        takenAt: Schema.Finite,
+        kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
+        width: Schema.Union([Schema.Finite, Schema.Null]),
+        height: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        blur: Schema.Union([Schema.String, Schema.Null]),
+        favorite: Schema.Boolean,
+        state: Schema.Union([
+          Schema.Literal("processing"),
+          Schema.Literal("ready"),
+          Schema.Literal("failed"),
+        ]),
+        seals: Schema.Struct({
+          thumb: Schema.Union([Schema.String, Schema.Null]),
+          preview: Schema.Union([Schema.String, Schema.Null]),
+        }),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const photos_albums_list = query({
+  name: "photos.albums.list",
+  path: "photos/albums:list",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+        name: Schema.String,
+        owner: Schema.Union([
+          Schema.Struct({ id: Schema.String.pipe(Schema.brand("Id<users>")), name: Schema.String }),
+          Schema.Null,
+        ]),
+        access: Schema.Union([
+          Schema.Literal("owner"),
+          Schema.Literal("collaborator"),
+          Schema.Literal("viewer"),
+        ]),
+        visibility: Schema.Union([Schema.Literal("private"), Schema.Literal("shared")]),
+        sharedWithPeople: Schema.Boolean,
+        count: Schema.Union([Schema.Finite, Schema.Null]),
+        cover: Schema.Union([
+          Schema.Struct({
+            id: Schema.String.pipe(Schema.brand("Id<photos>")),
+            version: Schema.Union([Schema.String, Schema.Null]),
+            takenAt: Schema.Finite,
+            kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
+            width: Schema.Union([Schema.Finite, Schema.Null]),
+            height: Schema.Union([Schema.Finite, Schema.Null]),
+            durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+            blur: Schema.Union([Schema.String, Schema.Null]),
+            favorite: Schema.Boolean,
+            state: Schema.Union([
+              Schema.Literal("processing"),
+              Schema.Literal("ready"),
+              Schema.Literal("failed"),
+            ]),
+            seals: Schema.Struct({
+              thumb: Schema.Union([Schema.String, Schema.Null]),
+              preview: Schema.Union([Schema.String, Schema.Null]),
+            }),
+          }),
+          Schema.Null,
+        ]),
+        updatedAt: Schema.Finite,
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const photos_albums_remove = mutation({
+  name: "photos.albums.remove",
+  path: "photos/albums:remove",
+  args: Schema.Struct({ albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")) }),
+  result: Schema.Null,
+});
+
+const photos_albums_removePhotos = mutation({
+  name: "photos.albums.removePhotos",
+  path: "photos/albums:removePhotos",
+  args: Schema.Struct({
+    albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+    photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
+  }),
+  result: Schema.Null,
+});
+
+const photos_albums_rename = mutation({
+  name: "photos.albums.rename",
+  path: "photos/albums:rename",
+  args: Schema.Struct({
+    albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+    name: Schema.String,
+  }),
+  result: Schema.Null,
+});
+
+const photos_albums_share = mutation({
+  name: "photos.albums.share",
+  path: "photos/albums:share",
+  args: Schema.Struct({
+    albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+    principal: Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("user"),
+        userId: Schema.String.pipe(Schema.brand("Id<users>")),
+        role: Schema.optionalKey(
+          Schema.Union([Schema.Literal("viewer"), Schema.Literal("collaborator")]),
+        ),
+      }),
+      Schema.Struct({ kind: Schema.Literal("household") }),
+    ]),
+  }),
+  result: Schema.Null,
+});
+
+const photos_albums_unshare = mutation({
+  name: "photos.albums.unshare",
+  path: "photos/albums:unshare",
+  args: Schema.Struct({
+    albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+    principal: Schema.optionalKey(
+      Schema.Union([
+        Schema.Struct({
+          kind: Schema.Literal("user"),
+          userId: Schema.String.pipe(Schema.brand("Id<users>")),
+        }),
+        Schema.Struct({ kind: Schema.Literal("household") }),
+      ]),
+    ),
+  }),
+  result: Schema.Null,
+});
+
 const photos_assets_archive = mutation({
   name: "photos.assets.archive",
   path: "photos/assets:archive",
@@ -8296,70 +8554,103 @@ const photos_assets_favorite = mutation({
 const photos_assets_get = query({
   name: "photos.assets.get",
   path: "photos/assets:get",
-  args: Schema.Struct({ photoId: Schema.String.pipe(Schema.brand("Id<photos>")) }),
-  result: Schema.Struct({
-    id: Schema.String.pipe(Schema.brand("Id<photos>")),
-    version: Schema.Union([Schema.String, Schema.Null]),
-    takenAt: Schema.Finite,
-    kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
-    width: Schema.Union([Schema.Finite, Schema.Null]),
-    height: Schema.Union([Schema.Finite, Schema.Null]),
-    durationMs: Schema.Union([Schema.Finite, Schema.Null]),
-    blur: Schema.Union([Schema.String, Schema.Null]),
-    favorite: Schema.Boolean,
-    state: Schema.Union([
-      Schema.Literal("processing"),
-      Schema.Literal("ready"),
-      Schema.Literal("failed"),
-    ]),
-    seals: Schema.Struct({
-      thumb: Schema.Union([Schema.String, Schema.Null]),
-      preview: Schema.Union([Schema.String, Schema.Null]),
-      play: Schema.Union([Schema.String, Schema.Null]),
-      original: Schema.Union([Schema.String, Schema.Null]),
-    }),
-    shelf: Schema.Union([
-      Schema.Literal("timeline"),
-      Schema.Literal("archive"),
-      Schema.Literal("trash"),
-      Schema.Literal("missing"),
-    ]),
-    name: Schema.String,
-    bytes: Schema.Finite,
-    takenOffset: Schema.Union([Schema.Finite, Schema.Null]),
-    takenFrom: Schema.Union([
-      Schema.Literal("exif"),
-      Schema.Literal("filename"),
-      Schema.Literal("modified"),
-    ]),
-    camera: Schema.Union([
-      Schema.Struct({
-        make: Schema.Union([Schema.String, Schema.Null]),
-        model: Schema.Union([Schema.String, Schema.Null]),
-        lens: Schema.Union([Schema.String, Schema.Null]),
-        aperture: Schema.Union([Schema.Finite, Schema.Null]),
-        exposureSeconds: Schema.Union([Schema.Finite, Schema.Null]),
-        iso: Schema.Union([Schema.Finite, Schema.Null]),
-        focalLengthMm: Schema.Union([Schema.Finite, Schema.Null]),
-      }),
-      Schema.Null,
-    ]),
-    position: Schema.Union([
-      Schema.Struct({ lat: Schema.Finite, lng: Schema.Finite }),
-      Schema.Null,
-    ]),
-    place: Schema.Union([
-      Schema.Struct({
-        kind: Schema.Literal("vault"),
-        id: Schema.String.pipe(Schema.brand("Id<photoVaults>")),
-      }),
-      Schema.Struct({
-        kind: Schema.Literal("library"),
-        id: Schema.String.pipe(Schema.brand("Id<libraries>")),
-        name: Schema.String,
-      }),
-    ]),
+  args: Schema.Struct({
+    photoId: Schema.String.pipe(Schema.brand("Id<photos>")),
+    albumId: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<photoAlbums>"))),
   }),
+  result: Schema.Union([
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<photos>")),
+      version: Schema.Union([Schema.String, Schema.Null]),
+      takenAt: Schema.Finite,
+      kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
+      width: Schema.Union([Schema.Finite, Schema.Null]),
+      height: Schema.Union([Schema.Finite, Schema.Null]),
+      durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+      blur: Schema.Union([Schema.String, Schema.Null]),
+      favorite: Schema.Boolean,
+      state: Schema.Union([
+        Schema.Literal("processing"),
+        Schema.Literal("ready"),
+        Schema.Literal("failed"),
+      ]),
+      seals: Schema.Struct({
+        thumb: Schema.Union([Schema.String, Schema.Null]),
+        preview: Schema.Union([Schema.String, Schema.Null]),
+        play: Schema.Union([Schema.String, Schema.Null]),
+        original: Schema.Union([Schema.String, Schema.Null]),
+      }),
+      seenIn: Schema.Literal("place"),
+      shelf: Schema.Union([
+        Schema.Literal("timeline"),
+        Schema.Literal("archive"),
+        Schema.Literal("trash"),
+        Schema.Literal("missing"),
+      ]),
+      name: Schema.String,
+      bytes: Schema.Finite,
+      takenOffset: Schema.Union([Schema.Finite, Schema.Null]),
+      takenFrom: Schema.Union([
+        Schema.Literal("exif"),
+        Schema.Literal("filename"),
+        Schema.Literal("modified"),
+      ]),
+      camera: Schema.Union([
+        Schema.Struct({
+          make: Schema.Union([Schema.String, Schema.Null]),
+          model: Schema.Union([Schema.String, Schema.Null]),
+          lens: Schema.Union([Schema.String, Schema.Null]),
+          aperture: Schema.Union([Schema.Finite, Schema.Null]),
+          exposureSeconds: Schema.Union([Schema.Finite, Schema.Null]),
+          iso: Schema.Union([Schema.Finite, Schema.Null]),
+          focalLengthMm: Schema.Union([Schema.Finite, Schema.Null]),
+        }),
+        Schema.Null,
+      ]),
+      position: Schema.Union([
+        Schema.Struct({ lat: Schema.Finite, lng: Schema.Finite }),
+        Schema.Null,
+      ]),
+      place: Schema.Union([
+        Schema.Struct({
+          kind: Schema.Literal("vault"),
+          id: Schema.String.pipe(Schema.brand("Id<photoVaults>")),
+        }),
+        Schema.Struct({
+          kind: Schema.Literal("library"),
+          id: Schema.String.pipe(Schema.brand("Id<libraries>")),
+          name: Schema.String,
+        }),
+      ]),
+    }),
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<photos>")),
+      version: Schema.Union([Schema.String, Schema.Null]),
+      takenAt: Schema.Finite,
+      kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
+      width: Schema.Union([Schema.Finite, Schema.Null]),
+      height: Schema.Union([Schema.Finite, Schema.Null]),
+      durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+      blur: Schema.Union([Schema.String, Schema.Null]),
+      favorite: Schema.Boolean,
+      state: Schema.Union([
+        Schema.Literal("processing"),
+        Schema.Literal("ready"),
+        Schema.Literal("failed"),
+      ]),
+      seals: Schema.Struct({
+        thumb: Schema.Union([Schema.String, Schema.Null]),
+        preview: Schema.Union([Schema.String, Schema.Null]),
+        play: Schema.Union([Schema.String, Schema.Null]),
+        original: Schema.Null,
+      }),
+      seenIn: Schema.Literal("album"),
+      addedBy: Schema.Union([
+        Schema.Struct({ id: Schema.String.pipe(Schema.brand("Id<users>")), name: Schema.String }),
+        Schema.Null,
+      ]),
+    }),
+  ]),
 });
 
 const photos_assets_restore = mutation({
@@ -9169,12 +9460,34 @@ export const effectMethods = (method: EffectBuilder) => ({
     },
   },
   photos: {
+    albums: {
+      /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. */
+      addPhotos: method.mutation(photos_albums_addPhotos),
+      /** `photos.albums.create` (mutation, photos:edit): Create an empty photo album that only you see until you share it. */
+      create: method.mutation(photos_albums_create),
+      /** `photos.albums.get` (query, photos:read): Show a photo album: its name, owner, cover, what you may do with it, and who sees it: with visibility shared everyone on this server, with private only its owner, and people it is shared with by name when sharedWithPeople is true. */
+      get: method.query(photos_albums_get),
+      /** `photos.albums.items` (query, photos:read): List the photos of an album that you may see, by the date they were taken, oldest first. If the album changes between two pages, a photo can be missing or come twice. */
+      items: method.query(photos_albums_items),
+      /** `photos.albums.list` (query, photos:read): List your photo albums and those shared with you or with everyone, each with a cover, in no order of their names or dates. One with visibility private and sharedWithPeople true is shared with people by name, not with everyone. */
+      list: method.query(photos_albums_list),
+      /** `photos.albums.remove` (mutation, photos:edit): Delete a whole photo album you own and stop sharing it; the photos in it stay where they are. */
+      remove: method.mutation(photos_albums_remove),
+      /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. */
+      removePhotos: method.mutation(photos_albums_removePhotos),
+      /** `photos.albums.rename` (mutation, photos:edit): Rename a photo album you own. */
+      rename: method.mutation(photos_albums_rename),
+      /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. */
+      share: method.mutation(photos_albums_share),
+      /** `photos.albums.unshare` (mutation, photos:edit): Stop sharing a photo album with a person or with everyone at once (household), or leave one shared with you; naming no one stops sharing it at all. The photos a collaborator added from their vault leave the album with them. */
+      unshare: method.mutation(photos_albums_unshare),
+    },
     assets: {
       /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
       archive: method.mutation(photos_assets_archive),
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
       favorite: method.mutation(photos_assets_favorite),
-      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files. */
+      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
       get: method.query(photos_assets_get),
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
       restore: method.mutation(photos_assets_restore),
@@ -9186,7 +9499,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       list: method.query(photos_favorites_list),
     },
     images: {
-      /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
+      /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>, with &album=<album id> after it for a photo you see in an album. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
       pass: method.mutation(photos_images_pass),
     },
     timeline: {
@@ -9843,12 +10156,34 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     },
   },
   photos: {
+    albums: {
+      /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. */
+      addPhotos: method.mutation(photos_albums_addPhotos),
+      /** `photos.albums.create` (mutation, photos:edit): Create an empty photo album that only you see until you share it. */
+      create: method.mutation(photos_albums_create),
+      /** `photos.albums.get` (query, photos:read): Show a photo album: its name, owner, cover, what you may do with it, and who sees it: with visibility shared everyone on this server, with private only its owner, and people it is shared with by name when sharedWithPeople is true. */
+      get: method.query(photos_albums_get),
+      /** `photos.albums.items` (query, photos:read): List the photos of an album that you may see, by the date they were taken, oldest first. If the album changes between two pages, a photo can be missing or come twice. */
+      items: method.query(photos_albums_items),
+      /** `photos.albums.list` (query, photos:read): List your photo albums and those shared with you or with everyone, each with a cover, in no order of their names or dates. One with visibility private and sharedWithPeople true is shared with people by name, not with everyone. */
+      list: method.query(photos_albums_list),
+      /** `photos.albums.remove` (mutation, photos:edit): Delete a whole photo album you own and stop sharing it; the photos in it stay where they are. */
+      remove: method.mutation(photos_albums_remove),
+      /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. */
+      removePhotos: method.mutation(photos_albums_removePhotos),
+      /** `photos.albums.rename` (mutation, photos:edit): Rename a photo album you own. */
+      rename: method.mutation(photos_albums_rename),
+      /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. */
+      share: method.mutation(photos_albums_share),
+      /** `photos.albums.unshare` (mutation, photos:edit): Stop sharing a photo album with a person or with everyone at once (household), or leave one shared with you; naming no one stops sharing it at all. The photos a collaborator added from their vault leave the album with them. */
+      unshare: method.mutation(photos_albums_unshare),
+    },
     assets: {
       /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
       archive: method.mutation(photos_assets_archive),
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
       favorite: method.mutation(photos_assets_favorite),
-      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files. */
+      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
       get: method.query(photos_assets_get),
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
       restore: method.mutation(photos_assets_restore),
@@ -9860,7 +10195,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       list: method.query(photos_favorites_list),
     },
     images: {
-      /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
+      /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>, with &album=<album id> after it for a photo you see in an album. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
       pass: method.mutation(photos_images_pass),
     },
     timeline: {

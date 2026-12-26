@@ -83,5 +83,8 @@ describe("a photo's seal", () => {
     expect(photoImagePath({ ...photo, version: null })).toBe(
       `/photos/image/photo1/${versionInAddress(null)}/original/k1.s?ticket=t1.a`,
     );
+    expect(photoImagePath({ ...photo, version: null, albumId: "album1" })).toMatch(
+      /\?ticket=t1\.a&album=album1$/u,
+    );
   });
 });

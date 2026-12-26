@@ -35,9 +35,6 @@ export type ArtistCard = Result<ArtistHandlers["list"]>["page"][number];
 /** A playlist's summary. */
 export type Playlist = Result<PlaylistHandlers["get"]>;
 
-/** Someone named on shared things. */
-export type Contributor = NonNullable<Playlist["owner"]>;
-
 /**
  * The path of a music artwork on the media server with its shareable `image` ticket (ADR 0011):
  * `/music/art/<hash>?ticket=<ticket>`. The ticket names `artworkTicketId(hash)`, the same string
@@ -233,30 +230,4 @@ export const likedAmong = async (
   );
 
   return new Set(found.flatMap((like) => (like === null ? [] : [like.trackId])));
-};
-
-/**
- * Names people for one call, reading each once: their display name, or their username. Null for
- * someone whose account is gone.
- */
-export const contributors = (
-  db: DatabaseReader,
-): ((userId: Id<"users">) => Promise<Contributor | null>) => {
-  const known = new Map<Id<"users">, Promise<Contributor | null>>();
-
-  return async (userId) => {
-    const cached = known.get(userId);
-
-    if (cached !== undefined) return cached;
-
-    const found = db
-      .get(userId)
-      .then((user) =>
-        user?.kind === "person" ? { id: user._id, name: user.displayName ?? user.username } : null,
-      );
-
-    known.set(userId, found);
-
-    return found;
-  };
 };

@@ -935,6 +935,116 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     expect(errorCode(refused.stderr)).toBe("forbidden");
   });
 
+  it("makes an album, shares it, and deletes it, as its owner and the person it is shared with", async () => {
+    const people = await Promise.all(
+      ["ana", "ben"].map(async (name) => {
+        const username = `${name}-${id}`;
+
+        const created = await runCli(["admin", "users", "create", username], {
+          ...owner,
+          LAR_ARG_PASSWORD: PASSWORD,
+        });
+
+        expect(created.code, created.stderr).toBe(ExitCode.ok);
+
+        const home = await install();
+
+        expect((await login(home, username)).code).toBe(ExitCode.ok);
+
+        const session = await runCli(["auth", "sessions", "current"], home);
+        const { userId } = parse(Schema.Struct({ userId: Schema.String }))(session.stdout);
+
+        const place = Answered(Schema.String)(
+          await runInternal("photos/probe:vault", { ownerId: userId }),
+        ).value;
+
+        const photos = Answered(Schema.Array(Schema.String))(
+          await runInternal("photos/probe:add", {
+            place,
+            photos: [1, 2, 3].map((n) => ({ name: `${name}-${n}.jpg`, takenAt: n * 1000 })),
+          }),
+        ).value;
+
+        return { home, userId, photos };
+      }),
+    );
+
+    const [ana, ben] = people;
+
+    if (ana === undefined || ben === undefined) throw new Error("no people");
+
+    const albums = (who: typeof ana, command: string, ...args: ReadonlyArray<string>) =>
+      runCli(["photos", "albums", command, ...args], who.home);
+
+    const answer = async (...call: Parameters<typeof albums>): Promise<string> => {
+      const run = await albums(...call);
+
+      expect(run.code, run.stderr).toBe(ExitCode.ok);
+
+      return run.stdout;
+    };
+
+    const { albumId } = parse(Schema.Struct({ albumId: Schema.String }))(
+      await answer(ana, "create", "--name", "Lisbon"),
+    );
+
+    const on = ["--album-id", albumId] as const;
+
+    const add = (who: typeof ana, photoIds: ReadonlyArray<string>) =>
+      answer(who, "add-photos", ...on, "--photo-ids", photoIds.join(","));
+
+    const Added = parse(Schema.Struct({ added: Schema.Finite }));
+
+    const Page = parse(
+      Schema.Struct({
+        page: Schema.Array(Schema.Struct({ id: Schema.String })),
+        isDone: Schema.Boolean,
+        continueCursor: Schema.String,
+      }),
+    );
+
+    const Album = parse(
+      Schema.Struct({
+        access: Schema.String,
+        visibility: Schema.String,
+        sharedWithPeople: Schema.Boolean,
+        count: Schema.NullOr(Schema.Finite),
+      }),
+    );
+
+    const principal = JSON.stringify({ kind: "user", userId: ben.userId, role: "collaborator" });
+
+    expect(Added(await add(ana, ana.photos))).toEqual({ added: 3 });
+    expect(errorCode((await albums(ben, "get", ...on)).stderr)).toBe("not_found");
+    await answer(ana, "share", ...on, "--principal", principal);
+
+    const first = Page(await answer(ben, "items", ...on, "--limit", "2"));
+
+    const second = Page(
+      await answer(ben, "items", ...on, "--limit", "2", "--cursor", first.continueCursor),
+    );
+
+    expect([first.isDone, second.isDone]).toEqual([false, true]);
+    expect([...first.page, ...second.page].map((photo) => photo.id)).toEqual(ana.photos);
+
+    expect(Added(await add(ben, ben.photos.slice(0, 1)))).toEqual({ added: 1 });
+    await answer(ben, "remove-photos", ...on, "--photo-ids", ana.photos.slice(1).join(","));
+    expect(Album(await answer(ana, "get", ...on))).toEqual({
+      access: "owner",
+      visibility: "private",
+      sharedWithPeople: true,
+      count: 2,
+    });
+
+    expect((await albums(ben, "remove", ...on)).code).toBe(ExitCode.forbidden);
+    await answer(ana, "remove", ...on);
+
+    const gone = await albums(ben, "items", ...on);
+
+    expect(errorCode(gone.stderr)).toBe("not_found");
+    expect(gone.stderr).toContain("No such photo album");
+  }, 60_000);
+
   it("sets a new password from the host, which ends the old sessions", async () => {
     const person = `lucia-${id}`;
 

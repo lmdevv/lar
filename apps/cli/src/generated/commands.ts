@@ -1275,6 +1275,56 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["photos.albums.addPhotos"], {
+    path: ["photos", "albums", "add-photos"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.albums.create"], {
+    path: ["photos", "albums", "create"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.albums.get"], {
+    path: ["photos", "albums", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.albums.items"], {
+    path: ["photos", "albums", "items"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["photos.albums.list"], {
+    path: ["photos", "albums", "list"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["photos.albums.remove"], {
+    path: ["photos", "albums", "remove"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.albums.removePhotos"], {
+    path: ["photos", "albums", "remove-photos"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.albums.rename"], {
+    path: ["photos", "albums", "rename"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.albums.share"], {
+    path: ["photos", "albums", "share"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.albums.unshare"], {
+    path: ["photos", "albums", "unshare"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["photos.assets.archive"], {
     path: ["photos", "assets", "archive"],
     secrets: [],

@@ -15,8 +15,8 @@ needed it. This one does.
 
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads into
-a vault, and deleting a vault's files. Parts marked **not built** below are decided here and come
-later: the trash's purge, the web client, and albums.
+a vault, deleting a vault's files, and albums with their commands. Parts marked **not built** below
+are decided here and come later: the trash's purge and the web client.
 
 ## Decision
 
@@ -41,11 +41,12 @@ applies to a photo.
 ### Access is decided on each photo, each time
 
 Photos have no grants of their own. `photos/access.ts` decides each one through `can()` at its
-place's level. A photo the caller may not see answers `not_found`, as one that is gone does.
+place's level, and `photos/lending.ts` decides what an album lends (below). A photo the caller may
+not see answers `not_found`, as one that is gone does.
 
 - `photos:read` views and downloads: every list, and every file, originals too.
 - `photos:play` only marks favorites. It opens no file, though in the other domains `play` does.
-- `photos:edit` archives, trashes, and restores.
+- `photos:edit` archives, trashes, and restores, and makes and changes albums.
 
 Pictures get the same check when their bytes are served. Album artwork's shareable ticket (ADR 0011)
 can outlive access by up to 14 days, which is fine for a record sleeve and not for a photo. So a
@@ -62,6 +63,9 @@ things:
   pass and the seals must come from one session. Its key derives from `LAR_TICKET_KEYS`, as sign-in
   passes' does, which both sides hold, so there is no second secret and it rotates with the
   tickets. An original of a photo with no version has the version `0` in its address.
+
+A photo seen in an album has `&album=<album>` after the ticket. Nothing signs it, since it grants
+nothing: it says which album to ask about, and Convex decides whether that one lends the photo.
 
 The server checks both, then asks Convex whether that person may see that photo now
 (`photos/images:visible`). It joins what a session asks within a few milliseconds, or while that
@@ -108,6 +112,11 @@ names those two, so a list of domains that can play cannot take photos in by acc
   bar over the whole timeline without reading it.
 - `photoFavorites`: each person's favorites, with the photo's date copied for their order. Only a
   `ready` photo becomes one. When a photo's date changes, the copies follow in batches.
+- `photoAlbums`: whose album it is, in a row that never changes. `photoAlbumDetails`: its name, how
+  many entries it has, when it last changed, and the latest date a photo in it had. Every read of
+  an album's photos depends on the first and none on the second, so a new name or one more photo does
+  not make the open pages of the album read again. `photoAlbumItems`: one entry for each photo in an
+  album, with who added it and the photo's date, which follows as a favorite's does.
 - `photoVaults`: whose vault it is. The bytes it holds are a sharded counter (ADR 0013), not a
   field, so an upload does not rewrite the row every access check reads.
 
@@ -311,28 +320,119 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
   original's own streams when they are H.264 and AAC, else a 1080p H.264 encode inside the server's
   one encoder limit (ADR 0014). `photos.video` makes it, one at a time, after the photo is shown.
 
-### Albums lend photos (not built)
+### Albums lend photos
 
-An album is shared as a playlist is. It lends a photo only while that photo is in the vault of the
-person who added it, and only while that person's account is active, they still own or may edit the
-album, and the photo is not in the trash or being deleted. A library's photo in an album still needs
-the viewer's own access to the library, so nobody can pass on a photo they only see. Someone who
-sees a photo only through an album gets neither its position nor its other albums, and never the
-original.
+An album (`photoAlbum`) is a resource as a playlist is, with the same sharing: a person gets `view`
+or `edit`, and the household `view`. Any photo someone sees in its own place can go into an album they
+may edit, once the server has read it, so a file just uploaded has to wait for that.
+
+**One function decides who sees a photo of an album**, `sight` in `photos/lending.ts`. The album's
+list, its cover, a photo's details, and the picture route all ask it, each time:
+
+- The photo is on the timeline or in the archive of its place, so not in the trash, missing, or being
+  deleted.
+- A library's photo needs the viewer's own access to that library. An album adds nothing to it, so
+  it does not matter who added it.
+- A vault's photo is lent while the one who added it is the one whose vault it is, their account is
+  active, and they still own or may edit the album. They see what everyone else in the album sees.
+
+**Nobody passes on a photo they only see.** Adding one takes seeing it in the person's own vault or a
+library they view. A photo lent by an album is in neither, so it goes into no other album.
+
+**A photo seen only through an album shows its pictures and little else**: what a grid draws (its
+date, size, kind, length, and blur), a video's web copy, and who added it, since people want to know
+whose photo they look at. It does not show its file name, bytes, camera, position, time zone,
+or place, nor that it is in another album. The original is refused, both its seal and its bytes,
+because the file holds all of those. The person cannot archive, trash, restore, or favorite it.
+`photos.assets.get` takes the album and says with `seenIn` which of the two it answers.
+
+**Someone who may no longer edit an album takes their photos with them.** When a grant is lowered or
+removed, a scheduled job deletes the entries of that person's own photos (`withdraw` in
+`photos/albums.ts`). The rule above hides them at once; the job makes sure that sharing the album
+with them again does not lend those photos again without their asking. It deletes every entry they
+had made by then, whatever they may do since, and none they make later. If they are let back in
+before the job is done, usually within a second, the photos it has not reached show until it is, and
+adding one of those again adds nothing. What they added from a library stays.
+
+**An upload changes no album's entries.** An entry names the photo, and the photo stays the same one
+when its file is sent again:
+
+- Out of the trash, it is back in each album that still has its entry, for everyone who sees the album
+  and with the same count and last change, as after `restore`. An album that let go of it meanwhile,
+  as when its owner may no longer edit it, does not get it back.
+- With a new original, it stays in its albums and shows the pictures it had until the new file is
+  read. When the date changes, its place in each album, and the cover, follow.
+- When the new file cannot be read, the photo stays in its albums without a picture, and at the date the
+  timeline then gives it, that of its first upload, until it is sent and read again.
+- Once a photo is deleted, or is being deleted, the same file makes a new photo, which is in no album.
+
+**An album goes oldest first**, by date and tie, where the timeline goes newest first. A timeline is
+opened to find something recent; an album tells one trip or one year from its start. Its cover is the
+newest photo that the viewer sees.
+
+**Counts.** An album's details keep how many entries it has, moved in the transaction that writes them.
+Its owner and collaborators see that count, so they can tell that it holds photos they cannot see. It
+holds those in the trash or missing too, so a client must not call it the number of photos one sees.
+A viewer gets `null`: the stored count would say how many are hidden from them, and counting what
+they see would read the whole album. `updatedAt` does move for a viewer when a photo they cannot see
+is added or taken out, so they can tell that something changed.
+
+**A full page does not tell a viewer of hidden photos.** It reads past them, looks for one photo more
+than the page holds, and stops its cursor at the last photo it shows. One call looks at up to 1,000
+entries, and a page that has looked at them all is short, which says that some are hidden. Its cursor
+still stops at the last photo it shows. Only a page that shows none ends at a hidden one, whose date
+is then in the cursor.
+
+**Each page is read on its own**, so an album that changes between two pages can miss a photo, or
+repeat one whose date changed. An open page that a client keeps live stays right.
+
+**Limits.** An album holds up to 10,000 photos. Convex's SQLite reads the whole of an index range,
+whatever is taken of it: about 55 ms for 10,000 entries on the dev stack. So a page whose end is known
+reads up to there, and only a new one reads to the album's end, which took 0.3 seconds for 200 photos.
+The search for a cover goes back from the newest date in steps, a second first, then 30 times further
+each time, so it asks for few entries whether an album has a photo a second or one a day. Listing 50
+albums of 10,000 photos took 0.05 to 0.11 seconds with a photo every second, and 0.05 to 0.18 seconds
+with one every 97 minutes, on the dev stack of a computer shared with other work. With the newest 10
+photos in the trash it took 0.1 to 0.3 seconds, and up to 1.8 seconds as the first call after a
+restart. An album whose newest photos the viewer cannot see, or that has thousands within one second,
+can still cost up to its whole range.
+
+A page of albums holds up to 50, and each looks at its share of the same 1,000 entries for a cover, 20
+or more. So an album whose newest 20 photos are all hidden can show a cover when it is opened and none
+in the list.
+
+**Agents.** The commands are `photos.albums.*`. As with playlists, an API key makes, fills, renames,
+unshares, and deletes albums, and shares none: `share` needs a session of the person's own. The
+summary of `addPhotos` says that a photo added to someone else's album can be shared further by its
+owner.
 
 ### Deleting
 
 Deleting an account deletes the vault it owns, on every shelf, with the vault's counts, bytes,
-favorites, and grants, in batches (`core/accounts/deletion.ts`). It never looks for someone to take a
+favorites, and grants, in batches (`core/accounts/deletion.ts`). It deletes the albums the account
+owns too, with their grants and entries. The photos its vault lent to other people's albums leave them
+with the vault. Those it added from a library stay, as they do when a person leaves. An album is not
+handed to a collaborator as a playlist is, since it holds what its owner chose to show of
+themselves and of others. It never looks for someone to take a
 vault over, whatever grants the vault has, and a grant on someone else's vault goes alone. The count
 of deleted rows that admins read leaves out everything of photos, so it does not say how many a
 person had, nor whether they had a vault. How long the cleanup took still grows with the vault.
 Removing a photo library deletes its photos through the purge every library has.
 
+Deleting an album deletes its row and grants at once and its entries in batches, and never a photo. A
+photo that is deleted, with its vault or library or alone, first leaves every album and each one's
+count.
+
 Both purges find their photos through the month counts (`photos/walk.ts`), one index range a month
 and as many months as fill a batch. One range over the whole place would cost its photos squared.
 A vault's unfinished uploads and receipts go after its photos. The same transactions list the files
 behind them for `photos.sweep`, which deletes them at its next hourly run.
+
+An account's photos go in this order: the vault's grants, its photos with up to five favorites and five
+album entries each, its uploads, the vault, the person's own albums, and their favorites of libraries.
+Each batch takes the first of these that is left and keeps no cursor, so one that runs after a stop
+goes on where the last ended, and every album's count is right in between. The largest batch, 100
+photos in 500 albums, read 3,600 documents and wrote 1,700.
 
 ## Consequences
 
@@ -342,10 +442,11 @@ behind them for `photos.sweep`, which deletes them at its next hourly run.
 - An admin who needs to know what fills the disk sees no one's vault size through a command.
 - A person's favorites keep rows for photos no longer shared with them. Lists leave those out, and
   they return when the photo is shared again.
-
 - An unfinished upload keeps its room for a day after its last use unless its client gives it up. The
   same person sending the same file goes on with it instead of starting another.
 - `PHOTOS_DIR` is one disk, and moving it means moving `lar-photos-id` with it.
+- An owner sees who added a photo that only their album shows them, and not who added one of a library
+  they see. They cannot stop a collaborator's photo from leaving when that person leaves.
 
 ## Alternatives rejected
 
@@ -357,6 +458,10 @@ behind them for `photos.sweep`, which deletes them at its next hourly run.
   owner's account is deleted.
 - Letting a shared device open a vault behind a code. Adult tiles open freely by default, and a
   person would have to know to add a lock.
+- An album that copies the photos put into it. It would double the disk they take, and go on showing a
+  photo that its owner deleted.
+- A signed album in the seal. Every photo would have a seal for each album it is in, and the core
+  would still have to decide on each load whether the album lends it.
 - Counting months by reading photos. A vault of 32,000 photos would fail the call.
 - One boolean each for archived, trashed, and deleting. A row could then be all three, and each read
   would have to say which wins.

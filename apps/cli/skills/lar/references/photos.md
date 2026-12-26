@@ -2,6 +2,119 @@
 
 # Photos commands
 
+## `photos.albums.addPhotos`
+
+Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library.
+
+- CLI: `lar photos albums add-photos`
+- Kind: mutation
+- Does: adds
+- Scope: photos:edit
+- Arguments: `{ albumId: Id<"photoAlbums">; photoIds: Array<Id<"photos">> }`
+- Result: `{ added: number }`
+
+## `photos.albums.create`
+
+Create an empty photo album that only you see until you share it.
+
+- CLI: `lar photos albums create`
+- Kind: mutation
+- Does: adds
+- Scope: photos:edit
+- Arguments: `{ name: string }`
+- Result: `{ albumId: Id<"photoAlbums"> }`
+
+## `photos.albums.get`
+
+Show a photo album: its name, owner, cover, what you may do with it, and who sees it: with visibility shared everyone on this server, with private only its owner, and people it is shared with by name when sharedWithPeople is true.
+
+- CLI: `lar photos albums get`
+- Kind: query
+- Does: reads
+- Scope: photos:read
+- Arguments: `{ albumId: Id<"photoAlbums"> }`
+- Result: `{ id: Id<"photoAlbums">; name: string; owner: { id: Id<"users">; name: string } | null; access: "owner" | "collaborator" | "viewer"; visibility: "private" | "shared"; sharedWithPeople: boolean; count: number | null; cover: { id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } } | null; updatedAt: number }`
+
+## `photos.albums.items`
+
+List the photos of an album that you may see, by the date they were taken, oldest first. If the album changes between two pages, a photo can be missing or come twice.
+
+- CLI: `lar photos albums items`
+- Kind: query
+- Does: reads
+- Scope: photos:read
+- Arguments: `{ albumId: Id<"photoAlbums">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `photos.albums.list`
+
+List your photo albums and those shared with you or with everyone, each with a cover, in no order of their names or dates. One with visibility private and sharedWithPeople true is shared with people by name, not with everyone.
+
+- CLI: `lar photos albums list`
+- Kind: query
+- Does: reads
+- Scope: photos:read
+- Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ id: Id<"photoAlbums">; name: string; owner: { id: Id<"users">; name: string } | null; access: "owner" | "collaborator" | "viewer"; visibility: "private" | "shared"; sharedWithPeople: boolean; count: number | null; cover: { id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } } | null; updatedAt: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `photos.albums.remove`
+
+Delete a whole photo album you own and stop sharing it; the photos in it stay where they are.
+
+- CLI: `lar photos albums remove`
+- Kind: mutation
+- Does: deletes
+- Scope: photos:edit
+- Arguments: `{ albumId: Id<"photoAlbums"> }`
+- Result: `null`
+
+## `photos.albums.removePhotos`
+
+Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are.
+
+- CLI: `lar photos albums remove-photos`
+- Kind: mutation
+- Does: edits
+- Scope: photos:edit
+- Arguments: `{ albumId: Id<"photoAlbums">; photoIds: Array<Id<"photos">> }`
+- Result: `null`
+
+## `photos.albums.rename`
+
+Rename a photo album you own.
+
+- CLI: `lar photos albums rename`
+- Kind: mutation
+- Does: edits
+- Scope: photos:edit
+- Arguments: `{ albumId: Id<"photoAlbums">; name: string }`
+- Result: `null`
+
+## `photos.albums.share`
+
+Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos.
+
+- CLI: `lar photos albums share`
+- Kind: mutation
+- Does: edits
+- Scope: photos:edit
+- API keys: refused
+- Arguments: `{ albumId: Id<"photoAlbums">; principal: { kind: "user"; userId: Id<"users">; role?: "viewer" | "collaborator" } | { kind: "household" } }`
+- Result: `null`
+
+## `photos.albums.unshare`
+
+Stop sharing a photo album with a person or with everyone at once (household), or leave one shared with you; naming no one stops sharing it at all. The photos a collaborator added from their vault leave the album with them.
+
+- CLI: `lar photos albums unshare`
+- Kind: mutation
+- Does: edits
+- Scope: photos:edit
+- Arguments: `{ albumId: Id<"photoAlbums">; principal?: { kind: "user"; userId: Id<"users"> } | { kind: "household" } }`
+- Result: `null`
+
 ## `photos.assets.archive`
 
 Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it.
@@ -26,14 +139,14 @@ Add up to 200 photos to your favorites, or take them out.
 
 ## `photos.assets.get`
 
-Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files.
+Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it.
 
 - CLI: `lar photos assets get`
 - Kind: query
 - Does: reads
 - Scope: photos:read
-- Arguments: `{ photoId: Id<"photos"> }`
-- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; shelf: "timeline" | "archive" | "trash" | "missing"; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } }`
+- Arguments: `{ photoId: Id<"photos">; albumId?: Id<"photoAlbums"> }`
+- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; seenIn: "place"; shelf: "timeline" | "archive" | "trash" | "missing"; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } } | { id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: null }; seenIn: "album"; addedBy: { id: Id<"users">; name: string } | null }`
 
 ## `photos.assets.restore`
 
@@ -71,7 +184,7 @@ List your favorite photos by the date they were taken, newest first.
 
 ## `photos.images.pass`
 
-Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own.
+Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>, with &album=<album id> after it for a photo you see in an album. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own.
 
 - CLI: `lar photos images pass`
 - Kind: mutation

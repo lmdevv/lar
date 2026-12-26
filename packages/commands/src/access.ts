@@ -22,10 +22,11 @@ interface ResourceTypeEntry {
 
 /**
  * Every resource type a grant can name, the table that holds its rows, and what a share may give.
- * A station can give the household view or edit access. Music and video playlists can give
- * individuals view or edit access and the household view access. Each playlist has one manager
- * and cannot be shared with a group. A photo vault is its owner's alone and is never shared (ADR
- * 0032). Titles, tracks, and photos inherit access from the library or vault that holds them.
+ * A station can give the household view or edit access. Music and video playlists and photo albums
+ * can give individuals view or edit access and the household view access. Each has one manager and
+ * cannot be shared with a group. A photo vault is its owner's alone and is never shared (ADR 0032).
+ * Titles, tracks, and photos inherit access from the library or vault that holds them, and an album
+ * lends photos of its contributors' vaults.
  */
 export const resourceTypes = {
   library: {
@@ -51,6 +52,10 @@ export const resourceTypes = {
   photoVault: {
     table: "photoVaults",
     shares: { user: [], group: [], household: [] },
+  },
+  photoAlbum: {
+    table: "photoAlbums",
+    shares: { user: ["view", "edit"], group: [], household: ["view"] },
   },
 } as const satisfies Readonly<Record<string, ResourceTypeEntry>>;
 

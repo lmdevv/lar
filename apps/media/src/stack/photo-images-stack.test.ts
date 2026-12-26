@@ -76,13 +76,19 @@ const passOf = async ({ platform }: Person): Promise<string> =>
   (await run(platform.photos.images.pass())).ticket;
 
 /** The address of a photo's file, made of nothing but what the photo's read and the pass gave. */
-const addressOf = ({ id, version, seals }: Addressed, rendition: PhotoRendition, ticket: string) =>
+const addressOf = (
+  { id, version, seals }: Addressed,
+  rendition: PhotoRendition,
+  ticket: string,
+  album: { readonly albumId?: string } = {},
+) =>
   `${server.baseUrl}${photoImagePath({
     photoId: id,
     version,
     rendition,
     seal: seals[rendition] ?? "none",
     ticket,
+    ...album,
   })}`;
 
 const load = (tile: Addressed, rendition: PhotoRendition, ticket: string, init: RequestInit = {}) =>
@@ -281,6 +287,50 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
       expect(await statusOf(load(await viewed(admin, "image"), "thumb", await passOf(admin)))).toBe(
         200,
       );
+    }, 60_000);
+
+    it("open through an album to whoever it is shared with, without the original, until it is not", async () => {
+      const owner = await personIn(scope, "member", "lender");
+      const friend = await personIn(scope, "member", "friend");
+      const { userId } = await run(owner.platform.core.auth.sessions.current());
+      const friends = await run(friend.platform.core.auth.sessions.current());
+      const vaultId = await runHost("photos/probe:vault", { ownerId: userId }, Schema.String);
+
+      const [photoId = ""] = await runHost(
+        "photos/probe:add",
+        { place: vaultId, photos: [{ name: "lent.jpg", takenAt: 0 }] },
+        Schema.Array(Schema.String),
+      );
+
+      const [tile] = await timelineOf(owner);
+
+      if (tile === undefined || tile.id !== photoId) throw new Error("the vault shows no photo");
+
+      const made = join(photosDir, versionFolder(tile.id, "seeded"));
+
+      await Disk.makeFolder(made);
+      await cornerPicture(join(made, DERIVED_FILES.thumb), 480, 360);
+
+      const { albums } = owner.platform.photos;
+      const { albumId } = await run(albums.create({ name: "Lent" }));
+      const principal = { kind: "user" as const, userId: friends.userId };
+
+      await run(albums.addPhotos({ albumId, photoIds: [tile.id] }));
+      await run(albums.share({ albumId, principal }));
+
+      const lent = await run(friend.platform.photos.assets.get({ photoId: tile.id, albumId }));
+      const ticket = await passOf(friend);
+
+      const opens = (rendition: PhotoRendition, album: { readonly albumId?: string }) =>
+        statusOf(fetch(addressOf(lent, rendition, ticket, album)));
+
+      expect(lent.seals.original).toBeNull();
+      expect(await opens("thumb", { albumId })).toBe(200);
+      expect(await opens("thumb", {})).toBe(404);
+      expect(await opens("original", { albumId })).toBe(404);
+
+      await run(albums.unshare({ albumId, principal }));
+      expect(await opens("thumb", { albumId })).toBe(404);
     }, 60_000);
 
     it("load 200 thumbnails asked for at once, and again from what the browser kept", async () => {

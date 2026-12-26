@@ -162,6 +162,14 @@ const placements: Placements = {
     domain: "photos",
     placement: { in: "unplaced", libraryList: "allows", facts: "container" },
   }),
+  /**
+   * An album holds photos of any vault or library. A kid's allowed-libraries list leaves the album
+   * itself visible and decides each library's photos on its own.
+   */
+  photoAlbum: () => ({
+    domain: "photos",
+    placement: { in: "unplaced", libraryList: "allows", facts: "container" },
+  }),
 };
 
 /** A row of a resource type as `can` sees it, at the level the principal's grants give them. */

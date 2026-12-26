@@ -57,8 +57,8 @@ const DIVIDER = "|";
 /**
  * Where `cursor` stands in `list`, or null for its start; a cursor this list never gave is refused.
  */
-export const positionOf = <Row extends Tied, K extends Key>(
-  list: MergedList<Row, K>,
+export const positionOf = <K extends Key>(
+  list: { readonly keyFrom: (text: string) => K | null },
   cursor: string | null | undefined,
 ): Position<K> | null => {
   if (cursor === undefined || cursor === null || cursor === "") return null;
@@ -249,6 +249,32 @@ export const mergeSources = async <Row extends Tied, K extends Key>(
   return step(merge, streams, []);
 };
 
+/**
+ * A page that stopped at `last`, with `complete` when nothing is left after it, up to `through` when
+ * the page has an end cursor.
+ */
+export const pageTo = <Row, K extends Key>(
+  shown: ReadonlyArray<Row>,
+  { last, complete }: { readonly last: Position<K> | null; readonly complete: boolean },
+  through: Position<K> | null,
+): PaginationResult<Row> => {
+  if (through === null) {
+    return { page: [...shown], isDone: complete, continueCursor: cursorOf(last) };
+  }
+
+  // A page reloaded up to its end cursor holds every row up to it, or asks to be split where
+  // this call stopped, as `visiblePage` does.
+  return complete
+    ? { page: [...shown], isDone: false, continueCursor: cursorOf(through) }
+    : {
+        page: [...shown],
+        isDone: false,
+        continueCursor: cursorOf(through),
+        splitCursor: cursorOf(last),
+        pageStatus: "SplitRequired",
+      };
+};
+
 /** A page of the rows a merge went past that show, and where the next page starts. */
 export const mergedPage = <Row extends Tied, K extends Key>(
   list: MergedList<Row, K>,
@@ -260,19 +286,5 @@ export const mergedPage = <Row extends Tied, K extends Key>(
   const lastRow = went.rows.at(-1);
   const last = lastRow === undefined ? after : placeOf(list, lastRow);
 
-  if (through === null) {
-    return { page: [...shown], isDone: went.complete, continueCursor: cursorOf(last) };
-  }
-
-  // A page reloaded up to its end cursor holds every row up to it, or asks to be split where
-  // this call stopped, as `visiblePage` does.
-  return went.complete
-    ? { page: [...shown], isDone: false, continueCursor: cursorOf(through) }
-    : {
-        page: [...shown],
-        isDone: false,
-        continueCursor: cursorOf(through),
-        splitCursor: cursorOf(last),
-        pageStatus: "SplitRequired",
-      };
+  return pageTo(shown, { last, complete: went.complete }, through);
 };
