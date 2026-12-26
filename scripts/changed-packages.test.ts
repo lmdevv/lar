@@ -19,6 +19,7 @@ const everyPackage = [
   "apps/media",
   "apps/mobile/movies",
   "apps/mobile/music",
+  "apps/tv/movies",
   "apps/web/account",
   "apps/web/movies",
   "apps/web/music",
@@ -32,6 +33,7 @@ const everyPackage = [
   "packages/player",
   "packages/sdk",
   "packages/tools",
+  "packages/tv-ui",
   "packages/ui",
 ];
 
@@ -54,6 +56,7 @@ describe("changed-packages.sh", { timeout: 30_000 }, () => {
       "apps/media",
       "apps/mobile/movies",
       "apps/mobile/music",
+      "apps/tv/movies",
       "apps/web/account",
       "apps/web/movies",
       "apps/web/music",
@@ -66,6 +69,7 @@ describe("changed-packages.sh", { timeout: 30_000 }, () => {
       "packages/player",
       "packages/sdk",
       "packages/tools",
+      "packages/tv-ui",
       "packages/ui",
     ]);
   });
