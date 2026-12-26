@@ -2,7 +2,7 @@
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-10 with the pools on the core and guests' streams.
   Amended 2026-11-13 with music's pool, its art lane, and its audio transcodes, and 2026-11-14
-  with music's background pool.
+  with music's background pool. Amended 2026-12-26 with photos' pools and background encodes.
 - Decisions: D29
 
 ## Context
@@ -79,6 +79,20 @@ mount media read-only.
   moves into the cache once it is whole; the server empties that folder when it starts. Artwork goes under
   `DATA_DIR/music/art`, which the pruner never touches: the catalog names each image by its hash,
   and only the art lane deletes one. Library folders stay read-only.
+
+## Photos on the server (amended 2026-12-26)
+
+- **The `photos` pool** runs `photos.scan`, `photos.ingest`, and `photos.sweep`, three jobs at once
+  on a server. The core allows two `photos.ingest` jobs at once, each of which decodes one photo at
+  a time, so a scan runs beside them. The pool always claims: people's vaults hold photos where
+  there is no photo library.
+- **The `photos.background` pool** runs `photos.video` (ADR 0032), one at a time, so an hour of
+  encoding keeps no photo from being read.
+- **Encodes nobody waits for come last under the transcode limit.** A `photos.video` job that
+  encodes takes a slot of the one limit, once there is room and no guest waits. Any stream that
+  finds the limit reached takes that slot back, a guest's too. The job then stops its encoder, waits
+  again, and starts over. A copy of a video's streams encodes nothing, so it takes no slot.
+- Photo tools run at the lowest CPU priority, each with limited time and memory.
 
 ## Consequences
 

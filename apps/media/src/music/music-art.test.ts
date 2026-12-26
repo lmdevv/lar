@@ -70,7 +70,13 @@ describe("MusicArt", { timeout: LAR_TEST_TIMEOUT }, () => {
         const scan = yield* art
           .scanning(
             scanLibrary(
-              { libraryId: "library", folders: [root], dataDir, mode: "incremental" },
+              {
+                libraryId: "library",
+                folders: [root],
+                dataDir,
+                photosDir: join(work, "photos"),
+                mode: "incremental",
+              },
               memory.catalog,
               progress,
               art.released,

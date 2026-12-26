@@ -23,7 +23,7 @@ const cancelScanResult = v.union(
 
 const createArgs = v.object({
   name: v.string(),
-  kind: v.union(v.literal("movies"), v.literal("music")),
+  kind: v.union(v.literal("movies"), v.literal("music"), v.literal("photos")),
   folders: v.array(v.string()),
 });
 
@@ -140,7 +140,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof cancelScanResult> | Promise<Infer<typeof cancelScanResult>>;
 
-  /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies or music from folders on the server and scan it. */
+  /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies, music, or photos from folders on the server and scan it. */
   readonly create: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof createArgs>,

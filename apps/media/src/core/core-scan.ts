@@ -29,6 +29,7 @@ import { bootId, folderChain, folderSource } from "../platform/folder-identity.t
 import * as CoreJobs from "./core-jobs.ts";
 import { JobFailed, JobStopped } from "./core-jobs.ts";
 import * as CoreSession from "./core-session.ts";
+import { everyFile } from "./scan-calls.ts";
 
 const PROGRESS_EVERY = Duration.seconds(2);
 
@@ -376,23 +377,12 @@ const makeSink = Effect.fnUntraced(function* (
 const knownFiles = (
   session: CoreSession.Interface,
   lease: Lease,
-): Effect.Effect<ReadonlyArray<IndexedFile>, JobFailed | JobStopped> => {
-  const from = (
-    cursor: string | null,
-    found: ReadonlyArray<IndexedFile>,
-  ): Effect.Effect<ReadonlyArray<IndexedFile>, JobFailed | JobStopped> =>
-    session.call(serverFunctions.moviesKnown, { lease, cursor }).pipe(
-      Effect.mapError(backendFailure),
-      Effect.flatMap(CoreJobs.held),
-      Effect.flatMap((page) =>
-        page.isDone
-          ? Effect.succeed([...found, ...page.files])
-          : from(page.continueCursor, [...found, ...page.files]),
-      ),
-    );
-
-  return from(null, []);
-};
+): Effect.Effect<ReadonlyArray<IndexedFile>, JobFailed | JobStopped> =>
+  everyFile((cursor) =>
+    session
+      .call(serverFunctions.moviesKnown, { lease, cursor })
+      .pipe(Effect.mapError(backendFailure), Effect.flatMap(CoreJobs.held)),
+  );
 
 const claimFailure = (folder: string) =>
   new JobFailed({

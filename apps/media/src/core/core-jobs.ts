@@ -138,6 +138,13 @@ const POOLS = {
    * and never waits for one; their claims never read music's scan queue (ADR 0014).
    */
   "music.background": { domain: "music", kinds: ["music.lyrics"] },
+  /**
+   * Whether or not photos has a library: people's vaults hold photos without one, and what a
+   * deleted library left is still to be deleted (ADR 0032).
+   */
+  photos: { domain: null, kinds: ["photos.scan", "photos.ingest", "photos.sweep"] },
+  /** Copies of videos that browsers play, which take long and keep no photo from being read. */
+  "photos.background": { domain: null, kinds: ["photos.video"] },
   server: { domain: null, kinds: ["server.backup"] },
 } as const satisfies Record<
   string,
@@ -153,6 +160,8 @@ const POOL_NAMES: ReadonlyArray<Pool> = [
   "movies.import",
   "music",
   "music.background",
+  "photos",
+  "photos.background",
   "server",
 ];
 

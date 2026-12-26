@@ -15,6 +15,7 @@ restores, upgrades, hardware acceleration, and telemetry. The README has the qui
 | Media service key | `lar-data` volume, `/data/core/secrets`, root only          | `dataDir/core/secrets`, root only              |
 | Service state     | `lar-data` volume, `/data/server/media`                     | `dataDir/server`                               |
 | Backups           | `lar-data` volume, `/data/core/backups`                     | `backupDir` (`dataDir/core/backups`)           |
+| Photos            | `lar-data` volume, `/data/server/media/photos`              | `photosDir` (`dataDir/server/photos`)          |
 | HLS segments      | `lar-transcode` volume                                      | `transcodeDir` (`/var/cache/lar/transcode`)    |
 | Libraries         | bind mounts under `/media`, read-only                       | `libraryDirs`, read-only to the service        |
 
@@ -71,6 +72,17 @@ On NixOS, run the same commands as root with `lar-core-convex` (from the package
 - Archives are `0600` in a `0700` folder owned by the service user: they hold every account's
   password hash and the hashes of the API keys, the media service's included. Copy them off the
   machine with the same care.
+- **A backup does not hold the photos folder** (`PHOTOS_DIR`, in the table above): only the
+  database's list of photos. Back the folder up yourself, with the core's archives. `originals/` in
+  it holds people's vaults, which exist nowhere else; `derived/` holds the previews and video
+  copies, which a full scan of a photo library makes again. No library may hold this folder or lie in
+  it, through a mount either: its scan fails with "overlaps PHOTOS_DIR". With `/srv/lar-photos`
+  mounted as the photos folder, mount `/srv/photos` as a library, not `/srv`.
+  Two btrfs subvolumes in one NFS export look like one folder to Lar, so a library in one can be
+  refused beside photos in the other: export each with an `fsid=` of its own.
+- **Photos Lar has no permission to read** show as failed, or as they were when Lar read them before,
+  and the library's scan says how many there are. Let the server's user read them, and the next scan
+  does.
 - After a new backup succeeds, archives older than `BACKUP_RETENTION_DAYS` (14) are deleted. The
   new archive is never deleted, and nothing is pruned after a failed backup.
 - Back up now: **Admin** → **Backups** in the account client, or `lar admin backups run`.
@@ -228,13 +240,14 @@ nixos-rebuild switch
 journalctl -u lar-server -f
 ```
 
-Evaluation refuses a `dataDir`, `backupDir`, or `transcodeDir` that overlaps a library.
+Evaluation refuses a `dataDir`, `backupDir`, `photosDir`, or `transcodeDir` that overlaps a
+library.
 
 Before every start, `lar-server-folders` checks the folders, and the media service and the
 core's Convex container start only if it passes. As root, it refuses a `dataDir` that is a
 symlink, a mount point, or under a folder another user can change, then makes the folders that
 are missing. As `lar-server`, it refuses to start unless `dataDir/server`, `backupDir`,
-and `transcodeDir` are plain folders of `lar-server`'s, with everything in them: no symlink on
+`photosDir`, and `transcodeDir` are plain folders of `lar-server`'s, with everything in them: no symlink on
 their paths, no mount at or inside them, and no folder above them that a user other than root or
 `lar-server` can change. `journalctl -u lar-server-folders` says which check failed and how
 to fix it.

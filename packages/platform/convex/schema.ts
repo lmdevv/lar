@@ -662,6 +662,9 @@ export default defineSchema({
     /** Queued jobs waiting for a retry's time, for `core/jobs/leases:wakeDue`. */
     .index("by_status_wait", ["status", "waitUntil"])
     .index("by_status", ["status"])
+    /** The jobs that commands list, which are not `hidden`: all of them, and by status. */
+    .index("by_hidden", ["hidden"])
+    .index("by_hidden_status", ["hidden", "status"])
     .index("by_status_lease", ["status", "leaseExpiresAt"])
     .index("by_kind", ["payload.kind"])
     .index("by_dedupe_status", ["dedupeKey", "status"])

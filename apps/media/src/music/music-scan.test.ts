@@ -10,7 +10,6 @@ import {
   describeScan,
   LibraryEmpty,
   LibraryUnavailable,
-  pathRanges,
   scanLibrary,
   storedFingerprint,
   type ScanProgress,
@@ -20,6 +19,7 @@ import {
   coreFingerprint,
   makeDirectory,
   LAR_TEST_TIMEOUT,
+  linkTo,
   memoryCatalog,
   type MemoryCatalog,
   moveFile,
@@ -27,6 +27,7 @@ import {
   removeDirectory,
   replaceInPlace,
   setFileTime,
+  setMode,
   sizeOf,
   writeBytes,
   writeSong,
@@ -52,7 +53,13 @@ const scanOnce = (
     const released = yield* Ref.make(HashSet.empty<string>());
 
     return yield* scanLibrary(
-      { libraryId: "library", folders, dataDir: join(work, "data"), mode },
+      {
+        libraryId: "library",
+        folders,
+        dataDir: join(work, "data"),
+        photosDir: join(work, "photos"),
+        mode,
+      },
       memory.catalog,
       progress,
       released,
@@ -68,19 +75,6 @@ describe("storedFingerprint", () => {
     expect(storedFingerprint(long)).toBe(coreFingerprint(long));
     expect(storedFingerprint(long)).toHaveLength(1023);
     expect(storedFingerprint(`${long}c`)).not.toBe(storedFingerprint(long));
-  });
-});
-
-describe("pathRanges", () => {
-  it("covers every path once, in the core's code point order", () => {
-    const paths = ["/m/b", "/m/\u{1F3B5}", "/m/Ａ", "/m/a", "/m/c"];
-    const ranges = pathRanges(paths, 2);
-
-    expect(ranges).toEqual([
-      { from: undefined, to: "/m/c" },
-      { from: "/m/c", to: "/m/\u{1F3B5}" },
-      { from: "/m/\u{1F3B5}", to: undefined },
-    ]);
   });
 });
 
@@ -316,5 +310,55 @@ describe("scanLibrary", { timeout: LAR_TEST_TIMEOUT }, () => {
     );
 
     expect(unreadable).toBeInstanceOf(LibraryUnavailable);
+  });
+
+  it("stops without marking anything missing when a folder does not let it look at its files", async () => {
+    const root = join(work, "music");
+    const blocked = join(root, "blocked");
+
+    await writeSong(join(root, "Song.flac"), { seconds: 1 });
+    await writeSong(join(blocked, "Still here.flac"), { seconds: 1 });
+
+    const memory = await Effect.runPromise(memoryCatalog);
+
+    await Effect.runPromise(scanOnce(memory, [root]));
+    await setMode(blocked, 0o444);
+
+    const failed = await Effect.runPromise(Effect.flip(scanOnce(memory, [root])));
+
+    await setMode(blocked, 0o755);
+
+    expect(failed).toBeInstanceOf(LibraryUnavailable);
+    expect(failed.message).toContain("permission denied");
+    expect((await Effect.runPromise(memory.writes)).missing).toEqual([]);
+  });
+
+  it("leaves out PHOTOS_DIR, where Lar keeps files of its own", async () => {
+    await writeSong(join(work, "Song.flac"), { seconds: 1 });
+    await writeSong(join(work, "photos", "originals", "Private.flac"), { seconds: 1 });
+
+    const memory = await Effect.runPromise(memoryCatalog);
+
+    expect(await Effect.runPromise(scanOnce(memory, [work]))).toMatchObject({ files: 1 });
+  });
+
+  it("passes over links that lead nowhere, back to themselves, or where it may not go", async () => {
+    const root = join(work, "music");
+    const closed = join(work, "closed");
+
+    await writeSong(join(root, "Song.flac"), { seconds: 1 });
+    await writeSong(join(closed, "Private.flac"), { seconds: 1 });
+    await linkTo(join(closed, "Private.flac"), join(root, "Closed.flac"));
+    await linkTo(join(root, "gone.flac"), join(root, "Dangling.flac"));
+    await linkTo(join(root, "Loop.flac"), join(root, "Loop.flac"));
+
+    await setMode(closed, 0);
+
+    const memory = await Effect.runPromise(memoryCatalog);
+    const scanned = await Effect.runPromiseExit(scanOnce(memory, [root]));
+
+    await setMode(closed, 0o755);
+
+    expect(scanned).toMatchObject({ value: { files: 1 } });
   });
 });

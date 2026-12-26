@@ -40,6 +40,12 @@ import * as MusicTranscoder from "../music/transcoder.ts";
 import * as CoreImportJob from "../migration/core-import-job.ts";
 import * as CoreImports from "../migration/core-imports.ts";
 import * as ImportRoutes from "../migration/import-routes.ts";
+import * as PhotoFiles from "../photos/photo-files.ts";
+import * as PhotoIngestJob from "../photos/photo-ingest-job.ts";
+import * as PhotoScanJob from "../photos/photo-scan-job.ts";
+import * as PhotoStore from "../photos/photo-store.ts";
+import * as PhotoSweepJob from "../photos/photo-sweep-job.ts";
+import * as PhotoVideoJob from "../photos/photo-video-job.ts";
 import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
@@ -112,6 +118,10 @@ const jobs = (sealKey: Redacted.Redacted) =>
       CoreBackups.handler,
       MusicScanJob.handler,
       LyricsJob.handler,
+      PhotoScanJob.handler,
+      PhotoIngestJob.handler,
+      PhotoVideoJob.handler,
+      PhotoSweepJob.handler,
     ]);
 
     const imports = yield* CoreImportJob.handlers(sealKey);
@@ -124,6 +134,10 @@ const jobs = (sealKey: Redacted.Redacted) =>
       music: 1,
       // One LRCLIB lookup at a time (ADR 0014).
       "music.background": 1,
+      // The core allows two jobs that read photos at once; a scan or a sweep runs beside them.
+      photos: 3,
+      // One video at a time (ADR 0032).
+      "photos.background": 1,
       server: 1,
     };
 
@@ -198,6 +212,8 @@ export const layer = (
             TrackSources.layer,
             MusicTranscoder.layer,
             LrclibClient.layer,
+            PhotoFiles.layer,
+            PhotoStore.layer,
           ),
         ),
         Layer.provideMerge(CachePruner.layer),

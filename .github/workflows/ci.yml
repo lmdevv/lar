@@ -279,7 +279,9 @@ jobs:
               pnpm --filter @lmdevv/lar test:stack
           - suite: media server
             media: true
-            run: pnpm --filter @lar-media/server test:stack
+            run: |
+              nix shell --option flake-registry '' --inputs-from . nixpkgs#libheif nixpkgs#exiftool --command \
+                pnpm --filter @lar-media/server test:stack
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -466,7 +468,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           unshare --user --map-root-user --pid --fork --mount-proc true
           nix shell --option flake-registry '' --inputs-from . nixpkgs#libheif nixpkgs#exiftool --command \
-            pnpm exec vitest run apps/media/src/media/tool-lifetime.test.ts apps/media/src/platform/folder-identity.test.ts apps/media/src/photos/photo-disk.test.ts
+            pnpm exec vitest run apps/media/src/media/tool-lifetime.test.ts apps/media/src/platform/folder-identity.test.ts apps/media/src/platform/opened-file.test.ts apps/media/src/photos/photo-disk.test.ts
       # The runner has no login session, so start a user manager for systemd-run --user.
       - run: |
           sudo loginctl enable-linger "$USER"

@@ -17,6 +17,8 @@ import {
   OAuthAuthRequestId,
   OAuthClientId,
   PersonId,
+  PhotoGarbageId,
+  PhotoId,
   TitleId,
   TrackId,
   UserId,
@@ -30,6 +32,7 @@ import {
   ScannedLyrics,
   ScannedTrack,
 } from "./models/music";
+import { KnownPhoto, PhotoReading, PhotoToRead, ScannedPhoto } from "./models/photos";
 import { ImportId } from "./models/migration";
 import {
   CatalogFile,
@@ -158,6 +161,10 @@ export const CoreJobKind = Schema.Literals([
   "movies.import.jellyfin",
   "movies.import.plex",
   "music.lyrics",
+  "photos.scan",
+  "photos.ingest",
+  "photos.video",
+  "photos.sweep",
   "server.backup",
 ]);
 
@@ -220,6 +227,27 @@ export const CoreJobPayload = Schema.Union([
     /** The tags LRCLIB is asked with. */
     query: LyricsQuery,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("photos.scan"),
+    libraryId: LibraryId,
+    mode: Schema.optionalKey(Schema.Literal("full")),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("photos.ingest"),
+    /** Names this job on the photos it reads, and starts the version it gives them. */
+    batch: Schema.String,
+    photoIds: Schema.Array(PhotoId),
+    /** The library that holds them; null for a vault. */
+    libraryId: Schema.NullOr(LibraryId),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("photos.video"),
+    photoId: PhotoId,
+    /** The version of the photo the copy is made for. */
+    version: Schema.String,
+    libraryId: Schema.NullOr(LibraryId),
+  }),
+  Schema.Struct({ kind: Schema.Literal("photos.sweep") }),
   Schema.Struct({ kind: Schema.Literal("server.backup"), trigger: BackupTrigger }),
 ]);
 
@@ -740,6 +768,114 @@ export const serverFunctions = {
       }),
     ),
   }),
+  photosKnown: serverMutation({
+    name: "photos.scanner.known",
+    path: "photos/scanner:known",
+    args: Schema.Struct({
+      lease: Lease,
+      cursor: Cursor,
+      /** The page holds paths from `from` up to, not including, `to`, in code point order. */
+      from: Schema.optionalKey(Schema.String),
+      to: Schema.optionalKey(Schema.String),
+    }),
+    result: LeaseAnswer(
+      Schema.Struct({
+        files: Schema.Array(KnownPhoto),
+        continueCursor: Schema.String,
+        isDone: Schema.Boolean,
+      }),
+    ),
+  }),
+  photosUpsert: serverMutation({
+    name: "photos.scanner.upsert",
+    path: "photos/scanner:upsert",
+    args: Schema.Struct({
+      lease: Lease,
+      files: Schema.Array(ScannedPhoto),
+      /** Whether to read files again that are as the core knows them. */
+      reread: Schema.Boolean,
+    }),
+    result: LeaseAnswer(Schema.Struct({ added: Schema.Int, reading: Schema.Int })),
+  }),
+  photosMissing: serverMutation({
+    name: "photos.scanner.missing",
+    path: "photos/scanner:missing",
+    args: Schema.Struct({ lease: Lease, paths: Schema.Array(Schema.String) }),
+    result: LeaseAnswer(Schema.Struct({ marked: Schema.Int })),
+  }),
+  photosToRead: serverMutation({
+    name: "photos.ingest.target",
+    path: "photos/ingest:target",
+    args: Schema.Struct({ lease: Lease }),
+    result: LeaseAnswer(
+      Schema.Struct({
+        photos: Schema.Array(PhotoToRead),
+        /**
+         * The versions of each photo of the job there is that people may be looking at, whether it
+         * still waits for the job or not. No photo names any other.
+         */
+        named: Schema.Array(
+          Schema.Struct({ photoId: PhotoId, versions: Schema.Array(Schema.String) }),
+        ),
+        /** Photos of the job deleted since, whose folders may be left on disk with no one to delete them. */
+        gone: Schema.Array(PhotoId),
+      }),
+    ),
+  }),
+  photosCommit: serverMutation({
+    name: "photos.ingest.commit",
+    path: "photos/ingest:commit",
+    args: Schema.Struct({ lease: Lease, photoId: PhotoId, reading: PhotoReading }),
+    /** Whether the photo took the reading: not when it changed or was deleted meanwhile. */
+    result: LeaseAnswer(Schema.Struct({ taken: Schema.Boolean })),
+  }),
+  /** Puts a photo job back with no strike, and pauses its kind: the server cannot do it now. */
+  photosHold: serverMutation({
+    name: "photos.ingest.hold",
+    path: "photos/ingest:hold",
+    args: Schema.Struct({ lease: Lease, pauseMs: Schema.Int }),
+    result: LeaseAnswer(Schema.Null),
+  }),
+  photosVideoTarget: serverMutation({
+    name: "photos.video.target",
+    path: "photos/video:target",
+    args: Schema.Struct({ lease: Lease }),
+    /** Null when the photo was deleted or read again since. */
+    result: LeaseAnswer(Schema.NullOr(PhotoToRead)),
+  }),
+  /**
+   * Ends a copy's job. The core tries one that `failed` again a few times. The library's next scan
+   * settles one whose original changed or went away (`left`), or that Lar has no permission to read
+   * (`denied`), and one there is `no-room` for is tried again within the hour; none uses up a try.
+   */
+  photosVideoSettle: serverMutation({
+    name: "photos.video.settle",
+    path: "photos/video:settle",
+    args: Schema.Struct({
+      lease: Lease,
+      copy: Schema.Literals(["made", "failed", "denied", "left", "no-room"]),
+    }),
+    result: LeaseAnswer(Schema.Null),
+  }),
+  photosGarbage: serverMutation({
+    name: "photos.garbage.due",
+    path: "photos/garbage:due",
+    args: Schema.Struct({ lease: Lease, cursor: Cursor }),
+    result: LeaseAnswer(
+      Schema.Struct({
+        /** Paths inside `PHOTOS_DIR` that no photo names any more. */
+        unused: Schema.Array(Schema.Struct({ id: PhotoGarbageId, path: Schema.String })),
+        continueCursor: Schema.String,
+        isDone: Schema.Boolean,
+      }),
+    ),
+  }),
+  photosGarbageRemoved: serverMutation({
+    name: "photos.garbage.removed",
+    path: "photos/garbage:removed",
+    args: Schema.Struct({ lease: Lease, ids: Schema.Array(PhotoGarbageId) }),
+    result: LeaseAnswer(Schema.Null),
+  }),
   resolveTrack: serverQuery({
     name: "music.tracks.resolve",
     path: "music/tracks:resolve",
@@ -1238,6 +1374,12 @@ export const IMPORT_MEMBERS_MAX = 1000;
  * takes (ADR 0024).
  */
 export const SCANNER_BATCH_MAX = 500;
+
+/**
+ * The most files or paths one `photos/scanner:*` write takes, all of which it writes: at most 8 KiB
+ * each (`photos/fit.ts`), so 2 MiB of the 16 MiB one call may write.
+ */
+export const PHOTOS_SCANNED_MAX = 256;
 
 /** The most hashes one `music/art:inUse` call checks. */
 export const MUSIC_ART_IN_USE_MAX = 200;

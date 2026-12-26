@@ -114,22 +114,25 @@ export const resolveWithin = (
     ),
   );
 
-/** Why a walk failed, as its scan reports it: the folder it could not read, or the root's error. */
+/** Why a walk failed, as its scan reports it: what it could not look at, or the root's error. */
 export const walkFailureOf = (error: FileError): string =>
-  error.cause instanceof NodeFiles.UnreadableFolder ? error.cause.message : error.message;
+  error.cause instanceof NodeFiles.Unreadable ? error.cause.message : error.message;
 
 /**
  * Lists the regular files under `root` whose names pass `include`. Entries whose names start with a
  * dot and file system folders such as `lost+found` are skipped. A link to a file counts only when
- * its target resolves inside `root`, so a link cannot pull outside files into the library; links to
- * folders are never followed, which also rules out loops. A folder that cannot be read fails the
- * walk instead of being skipped, since skipping it would make every song under it look deleted. A
- * folder that vanishes mid-walk is skipped.
+ * its target resolves inside `root`, so a link cannot pull outside files into the library, and one
+ * whose target cannot be found or entered counts as outside; links to folders are never followed,
+ * which also rules out loops. A folder that cannot be read, or a file
+ * that cannot be looked at, fails the walk instead of being skipped, since skipping it would make
+ * what is there look deleted. What vanishes mid-walk is skipped, and so is the folder `except`, which
+ * is `PHOTOS_DIR`: what Lar keeps there is in no library.
  */
 export const walkTree = (
   root: string,
   include: (name: string) => boolean,
+  except: string,
 ): Effect.Effect<ReadonlyArray<NodeFiles.WalkedFile>, FileError> =>
   Effect.flatMap(ScanActivity, (recordActivity) =>
-    attempt("walk", root, () => NodeFiles.walk(root, include, recordActivity)),
+    attempt("walk", root, () => NodeFiles.walk(root, include, recordActivity, except)),
   );

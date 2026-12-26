@@ -123,9 +123,9 @@ export const realPath = (path: string): Promise<string> => realpath(path);
 export const isWithin = (root: string, path: string): boolean =>
   path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
 
-/** A folder a walk could not read; its message says why, for the scan's failure. */
-export class UnreadableFolder extends Error {
-  override readonly name = "UnreadableFolder";
+/** A folder, or a file in one, that a walk could not look at; its message says why. */
+export class Unreadable extends Error {
+  override readonly name = "Unreadable";
 
   constructor(path: string, cause: unknown) {
     const code = cause instanceof Error && "code" in cause ? String(cause.code) : "error";
@@ -149,6 +149,7 @@ export const walk = async (
   root: string,
   include: (name: string) => boolean,
   recordActivity: () => void,
+  except: string,
 ): Promise<ReadonlyArray<WalkedFile>> => {
   const onRead = <A>(value: A): A => {
     recordActivity();
@@ -162,14 +163,14 @@ export const walk = async (
   if (!rootInfo.isDirectory()) throw new Error(`Not a directory: ${root}`);
 
   const base = await realpath(root).then(onRead);
+  const left = await realpath(except).catch(() => except);
 
-  const linkedFileInside = async (path: string): Promise<boolean> => {
-    const target = await realpath(path)
-      .then(onRead)
-      .catch(() => null);
-
-    return target !== null && isWithin(base, target);
-  };
+  // A link that leads nowhere, or where the server may not go, says nothing of the library's files.
+  const linkedFileInside = (path: string): Promise<boolean> =>
+    realpath(path).then(
+      (target) => isWithin(base, onRead(target)),
+      () => false,
+    );
 
   const visit = async (directory: string, prefix: string): Promise<void> => {
     const entries = await readdir(directory, { withFileTypes: true })
@@ -177,7 +178,7 @@ export const walk = async (
       .catch((cause: unknown) => {
         if (directory !== root && isMissing(cause)) return [];
 
-        throw new UnreadableFolder(directory, cause);
+        throw new Unreadable(directory, cause);
       });
 
     await Promise.all(
@@ -188,21 +189,27 @@ export const walk = async (
         const relative = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
 
         if (entry.isDirectory()) {
-          if (SYSTEM_FOLDERS.has(entry.name)) return;
+          if (SYSTEM_FOLDERS.has(entry.name) || join(base, relative) === left) return;
 
           await visit(absolute, relative);
 
           return;
         }
 
+        if (!include(entry.name)) return;
+
         const candidate =
           entry.isFile() || (entry.isSymbolicLink() && (await linkedFileInside(absolute)));
 
-        if (!candidate || !include(entry.name)) return;
+        if (!candidate) return;
 
         const info = await stat(absolute)
           .then(onRead)
-          .catch(() => null);
+          .catch((cause: unknown) => {
+            if (isMissing(cause)) return null;
+
+            throw new Unreadable(absolute, cause);
+          });
 
         if (info?.isFile() === true) {
           found.push({ relativePath: relative, size: info.size, mtimeMs: info.mtimeMs });

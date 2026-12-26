@@ -64,7 +64,9 @@ that names its host comes in at the guest door: the URLs answered to it start wi
 sign-in route signs only guests in there (`src/http/doors.ts`).
 Optional with defaults: `LIBRARY_ROOTS` (comma list of approved mounts; none approves nothing, so
 every scan is refused), `PORT` (4300), `HOST` (all interfaces), `BACKUP_DIR` (`/data/backups`;
-`/data/core/backups` in the image), `OPENSUBTITLES` (set to `off` to disable), `OPENSUBTITLES_API_KEY`
+`/data/core/backups` in the image), `PHOTOS_DIR` (`DATA_DIR/photos`: the previews and video copies
+made of photos in `derived/`, never pruned, and people's vaults; no backup of the core holds it),
+`OPENSUBTITLES` (set to `off` to disable), `OPENSUBTITLES_API_KEY`
 (optional override for Lar's built-in key), `TMDB` (`on` or `off`: metadata and artwork from TMDB), `TMDB_API_KEY` (v3 key or v4 read token
 used instead of the built-in key, which works with no setup), `OMDB_API_KEY`
 (IMDb, Rotten Tomatoes, and Metacritic scores; without it titles keep TMDB's), `WEB_DIST_DIR`,
@@ -116,7 +118,8 @@ and `CONVEX_BACKEND_DIR` (the deployed `packages/platform` folder, whose Convex 
 imports the core for backups and restores).
 
 `src/photos` runs `heif-dec`, `heif-info` (libheif, with its HEVC and AV1 decoders), and `exiftool`
-from `PATH`; the image, the NixOS module, and the Nix dev shell carry them.
+from `PATH`; the image, the NixOS module, and the Nix dev shell carry them. Without them its tests
+skip on your machine and fail in CI, which sets `CI`.
 
 QSV needs an ffmpeg built with libvpl; the Nix dev shell uses `ffmpeg-full` for that. ffmpeg and
 ffprobe see `LIBVA_DRIVER_NAME`, `LIBVA_DRIVERS_PATH`, and `ONEVPL_SEARCH_PATH` when they are set.

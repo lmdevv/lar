@@ -1,9 +1,14 @@
-import type { PlaybackSessionId } from "@lar-media/contracts/ids";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { TranscodeCapacityReached } from "@lar-media/contracts/media-playback";
-import { Data, Deferred, Effect, Option, Predicate, Ref, Scope } from "effect";
+import { Context, Data, Deferred, Effect, Layer, Option, Predicate, Ref, Scope } from "effect";
+
+import * as MediaConfig from "../media-config.ts";
 
 /** Who a stream plays for, which sets its priority under a limit (ADR 0007, ADR 0014). */
 export type Audience = "household" | "guest";
+
+/** Who a slot is for: a stream's audience, or work nobody waits for, which any stream goes before. */
+type Rank = Audience | "background";
 
 export interface Claimant {
   /** A newer stream of a session takes over the places its session's older streams hold. */
@@ -31,8 +36,9 @@ export interface Held {
    */
   readonly ready: Effect.Effect<void>;
   /**
-   * Completes when a household stream takes this slot. The holder then stops its encoder and keeps
-   * its session. Never completes for a household holder.
+   * Completes when a household stream takes this slot, or any stream that of background work. The
+   * holder then stops its encoder; a stream keeps its session. Never completes for a household
+   * holder.
    */
   readonly displaced: Effect.Effect<void>;
   readonly isLost: Effect.Effect<boolean>;
@@ -46,12 +52,13 @@ export interface Held {
   readonly renew: (scope: Scope.Scope) => Effect.Effect<Held>;
 }
 
-interface Pool {
+/** A limit on the encoders that run at once. */
+export interface Pool {
   readonly limit: number;
   /**
    * Takes a slot until `scope` closes, without waiting. When the limit is reached, takes the slots
-   * of the newest guests, running guests' before starting ones', until it fits. Fails, taking
-   * none, when guests' slots are not enough. On a scope that already closed, or for a claimant a
+   * of background work, then of the newest guests, running guests' before starting ones', until it
+   * fits. Fails, taking none, when those are not enough. On a scope that already closed, or for a claimant a
    * newer stream of its session superseded, it takes nothing, and the slot it returns is
    * displaced, so its holder starts no encoder.
    */
@@ -62,18 +69,25 @@ interface Pool {
   /**
    * Takes a slot until `scope` closes, first waiting in a line served lowest ticket first while the
    * limit is reached or an older guest waits. A waiter whose session already holds a slot fits
-   * sooner and is seated ahead of older waiters that do not fit. The wait can be interrupted, and
+   * sooner and is seated ahead of older waiters that do not fit. A guest takes the slot of background
+   * work rather than wait. The wait can be interrupted, and
    * the caller bounds it. Closing `scope` leaves the line, ending the wait, or frees the slot. On a
    * scope that already closed, or once a newer stream of its session holds a slot, it takes
    * nothing, and the slot it returns is displaced.
    */
   readonly guest: (scope: Scope.Scope, claimant: Claimant) => Effect.Effect<Held>;
+  /**
+   * Takes a slot for work nobody waits for, until `scope` closes, once there is room and no guest
+   * waits. Any stream that finds the limit reached takes the slot back, so its holder must be able
+   * to start over.
+   */
+  readonly background: (scope: Scope.Scope) => Effect.Effect<Held>;
 }
 
 interface Slot {
   readonly id: number;
   readonly claimant: Claimant;
-  readonly audience: Audience;
+  readonly rank: Rank;
   readonly freed: Deferred.Deferred<void>;
   readonly displaced: Deferred.Deferred<void>;
   readonly takenOverBy: number | null;
@@ -131,14 +145,16 @@ const newest = (slots: ReadonlyArray<Slot>): Slot | undefined =>
 const runningFirst = (guests: ReadonlyArray<Slot>): Slot | undefined =>
   newest(guests.filter((slot) => slot.running)) ?? newest(guests);
 
+const backgroundOf = (slots: ReadonlyArray<Slot>): Slot | undefined =>
+  slots.find((slot) => slot.rank === "background");
+
 const decideHousehold = (state: State, claimant: Claimant, limit: number): HouseholdDecision => {
   const places = placesAgainst(state.slots, claimant);
   const victims: Array<Slot> = [];
 
   while (places.length - victims.length >= limit) {
-    const victim = runningFirst(
-      places.filter((slot) => slot.audience === "guest" && !victims.includes(slot)),
-    );
+    const left = places.filter((slot) => !victims.includes(slot));
+    const victim = backgroundOf(left) ?? runningFirst(left.filter((slot) => slot.rank === "guest"));
 
     if (victim === undefined) return HouseholdDecision.Full();
     victims.push(victim);
@@ -167,27 +183,53 @@ interface Filled {
   readonly seated: ReadonlyArray<Waiter>;
   /** Waiters a newer stream of their session took over while they waited; they take nothing. */
   readonly superseded: ReadonlyArray<Waiter>;
+  /** Background work whose slots the seated guests took. */
+  readonly displaced: ReadonlyArray<Slot>;
 }
+
+/** The background work whose slots let `waiter` fit, none when it fits already, or undefined. */
+const roomFor = (
+  slots: ReadonlyMap<number, Slot>,
+  { slot }: Waiter,
+  limit: number,
+): ReadonlyArray<Slot> | undefined => {
+  const places = placesAgainst(slots, slot.claimant);
+  const excess = Math.max(0, places.length - limit + 1);
+
+  const victims =
+    slot.rank === "background"
+      ? []
+      : places.filter((place) => place.rank === "background").slice(0, excess);
+
+  return victims.length === excess ? victims : undefined;
+};
 
 const fillLine = (state: State, limit: number): readonly [Filled, State] => {
   let slots = state.slots;
   const seated: Array<Waiter> = [];
   const superseded: Array<Waiter> = [];
+  const displaced: Array<Slot> = [];
   const line: Array<Waiter> = [];
 
   for (const waiter of state.line) {
     if (supersedes(slots, waiter.slot.claimant)) {
       superseded.push(waiter);
-    } else if (placesAgainst(slots, waiter.slot.claimant).length < limit) {
-      slots = seat(slots, waiter.slot, []);
-      seated.push(waiter);
-    } else {
+      continue;
+    }
+
+    const victims = roomFor(slots, waiter, limit);
+
+    if (victims === undefined) {
       line.push(waiter);
+    } else {
+      slots = seat(slots, waiter.slot, victims);
+      seated.push(waiter);
+      displaced.push(...victims);
     }
   }
 
   return [
-    { seated, superseded },
+    { seated, superseded, displaced },
     { slots, line },
   ];
 };
@@ -202,7 +244,7 @@ const joinLine = (state: State, waiter: Waiter): State => {
 
 const remove = (state: State, id: number): readonly [ReadonlyArray<Slot>, State] => {
   const taker = state.slots.get(id)?.takenOverBy ?? null;
-  const toHousehold = taker !== null && state.slots.get(taker)?.audience === "household";
+  const toHousehold = taker !== null && state.slots.get(taker)?.rank === "household";
   const slots = new Map<number, Slot>();
   const displaced: Array<Slot> = [];
 
@@ -210,7 +252,7 @@ const remove = (state: State, id: number): readonly [ReadonlyArray<Slot>, State]
     if (slot.id === id) continue;
 
     if (slot.takenOverBy === id) {
-      if (toHousehold && slot.audience === "guest") displaced.push(slot);
+      if (toHousehold && slot.rank !== "household") displaced.push(slot);
       slots.set(slot.id, { ...slot, takenOverBy: taker });
     } else {
       slots.set(slot.id, slot);
@@ -244,10 +286,10 @@ const settle = (waiters: ReadonlyArray<Waiter>) =>
 const displace = (slots: ReadonlyArray<Slot>) =>
   Effect.forEach(slots, (slot) => Deferred.succeed(slot.displaced, undefined), { discard: true });
 
-const NOTHING_FILLED: Filled = { seated: [], superseded: [] };
+const NOTHING_FILLED: Filled = { seated: [], superseded: [], displaced: [] };
 
-const settleFilled = ({ seated, superseded }: Filled) =>
-  displace(superseded.map((waiter) => waiter.slot)).pipe(
+const settleFilled = ({ seated, superseded, displaced }: Filled) =>
+  displace([...displaced, ...superseded.map((waiter) => waiter.slot)]).pipe(
     Effect.andThen(settle([...superseded, ...seated])),
   );
 
@@ -256,7 +298,7 @@ export const make = Effect.fnUntraced(function* (limit: number) {
   const state = yield* Ref.make<State>({ slots: new Map(), line: [] });
   const ids = yield* Ref.make(0);
 
-  const slotFor = (claimant: Claimant, audience: Audience) =>
+  const slotFor = (claimant: Claimant, rank: Rank) =>
     Effect.all({
       id: Ref.getAndUpdate(ids, (id) => id + 1),
       freed: Deferred.make<void>(),
@@ -265,7 +307,7 @@ export const make = Effect.fnUntraced(function* (limit: number) {
       Effect.map(({ id, freed, displaced }): Slot => ({
         id,
         claimant,
-        audience,
+        rank,
         freed,
         displaced,
         takenOverBy: null,
@@ -306,7 +348,7 @@ export const make = Effect.fnUntraced(function* (limit: number) {
 
   const heldBy = (slot: Slot): Held => ({
     ready: ready(slot),
-    displaced: slot.audience === "guest" ? Deferred.await(slot.displaced) : Effect.never,
+    displaced: slot.rank === "household" ? Effect.never : Deferred.await(slot.displaced),
     isLost: Effect.all([
       Deferred.isDone(slot.displaced),
       Deferred.isDone(slot.freed),
@@ -322,7 +364,7 @@ export const make = Effect.fnUntraced(function* (limit: number) {
 
   const renew = (previous: Slot, scope: Scope.Scope) =>
     Effect.gen(function* () {
-      const slot = yield* slotFor(previous.claimant, previous.audience);
+      const slot = yield* slotFor(previous.claimant, previous.rank);
 
       const renewed = yield* Ref.modify(state, (current) => {
         const place = current.slots.get(previous.id);
@@ -391,10 +433,10 @@ export const make = Effect.fnUntraced(function* (limit: number) {
       });
     }).pipe(Effect.uninterruptible);
 
-  const guest = (scope: Scope.Scope, claimant: Claimant) =>
+  const waitInLine = (scope: Scope.Scope, claimant: Claimant, rank: "guest" | "background") =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
-        const slot = yield* slotFor(claimant, "guest");
+        const slot = yield* slotFor(claimant, rank);
 
         if (Predicate.isTagged(scope.state, "Closed")) {
           yield* Deferred.succeed(slot.displaced, undefined);
@@ -421,5 +463,37 @@ export const make = Effect.fnUntraced(function* (limit: number) {
       }),
     );
 
-  return { limit, household, guest } satisfies Pool;
+  const background = (scope: Scope.Scope) =>
+    Ref.getAndUpdate(ids, (id) => id + 1).pipe(
+      Effect.flatMap((id) =>
+        waitInLine(
+          scope,
+          {
+            sessionId: PlaybackSessionId.make(`background-${String(id)}`),
+            ticket: Number.MAX_SAFE_INTEGER,
+          },
+          "background",
+        ),
+      ),
+    );
+
+  return {
+    limit,
+    household,
+    guest: (scope, claimant) => waitInLine(scope, claimant, "guest"),
+    background,
+  } satisfies Pool;
 });
+
+/** The server's limit on encoders that make video (`MAX_CONCURRENT_TRANSCODES`), for all of them. */
+export class Transcodes extends Context.Service<Transcodes, Pool>()(
+  "@lar-media/server/Transcodes",
+) {}
+
+/** The server's limit on encoders that make video. */
+export const transcodesLayer: Layer.Layer<Transcodes, never, MediaConfig.Service> = Layer.effect(
+  Transcodes,
+  Effect.flatMap(MediaConfig.Service, ({ maxConcurrentTranscodes }) =>
+    make(maxConcurrentTranscodes),
+  ),
+);

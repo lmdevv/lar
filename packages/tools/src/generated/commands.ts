@@ -2107,7 +2107,7 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library",
+      "List the server's jobs of every kind, newest first, with their attempts; a library's scan, a song's lyrics lookup, and the reading of a library's photos show only where you see the library",
     args: Schema.Struct({
       status: Schema.optionalKey(
         Schema.Union([
@@ -2142,6 +2142,8 @@ export const coreCommands = {
             Schema.Literal("movies.import.jellyfin"),
             Schema.Literal("movies.import.plex"),
             Schema.Literal("music.lyrics"),
+            Schema.Literal("photos.ingest"),
+            Schema.Literal("photos.video"),
             Schema.Literal("server.backup"),
           ]),
           status: Schema.Union([
@@ -2220,10 +2222,14 @@ export const coreCommands = {
     scope: "admin",
     refusesKeys: true,
     tool: "anywhere",
-    summary: "Create a library of movies or music from folders on the server and scan it",
+    summary: "Create a library of movies, music, or photos from folders on the server and scan it",
     args: Schema.Struct({
       name: Schema.String,
-      kind: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
+      kind: Schema.Union([
+        Schema.Literal("movies"),
+        Schema.Literal("music"),
+        Schema.Literal("photos"),
+      ]),
       folders: Schema.Array(Schema.String),
     }),
     result: Schema.Struct({

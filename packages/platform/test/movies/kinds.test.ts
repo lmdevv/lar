@@ -18,6 +18,9 @@ describe("movies job kinds", () => {
       "movies.import.plex": "movies.import",
       "music.scan": "music",
       "photos.scan": "photos",
+      "photos.ingest": "photos",
+      "photos.video": "photos.background",
+      "photos.sweep": "photos",
       "music.lyrics": "music.background",
       "server.backup": "server",
     });
