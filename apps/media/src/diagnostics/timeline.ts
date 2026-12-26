@@ -645,7 +645,10 @@ const countsOf = (entries: ReadonlyArray<TimelineEntry>): DiagnosticsCounts => (
 });
 
 const isPlatform = (value: Schema.Json | undefined): value is ClientPlatform =>
-  value === "web" || value === "ios";
+  value === "web" || value === "ios" || value === "tvos";
+
+const isApplePlatform = (platform: ClientPlatform | null): boolean =>
+  platform === "ios" || platform === "tvos";
 
 const platformOf = (records: ReadonlyArray<LogRecord>): ClientPlatform | null =>
   records.map((record) => record.annotations["platform"]).find(isPlatform) ?? null;
@@ -766,7 +769,7 @@ const missingEvidence = (
     ...(fromPlayer && !engines.has("hls.js")
       ? ["Segment load times come from hls.js only; this player does not report them."]
       : []),
-    ...(platform === "ios" ? ["Dropped frames: AVPlayer does not report them."] : []),
+    ...(isApplePlatform(platform) ? ["Dropped frames: AVPlayer does not report them."] : []),
     ...(unplacedLoads > 0
       ? [
           `The player reported ${plural(unplacedLoads, "segment load")} during startup but no startup that ended, so they are not shown.`,
@@ -822,14 +825,13 @@ const driftOf = (
     };
   }
 
-  const reason =
-    platform === "ios"
-      ? "AVPlayer through expo-video exposes neither the times of the frames it shows nor its audio clock, so the iOS app cannot measure audio/video drift."
-      : LogLevel.isGreaterThan(logLevel, "Info")
-        ? `The media service logs at ${logLevel.toUpperCase()} and above (LOG_LEVEL=${logLevel.toLowerCase()}), so it keeps no drift samples, which are INFO records.`
-        : fromPlayer
-          ? "The browser sent no drift samples: it lacks requestVideoFrameCallback, it never played for 10 s, or the web app predates drift sampling."
-          : "The player sent no diagnostics, so drift is not measured. Stalls, dropped frames, encoder restarts, and stream changes around the time it was noticed are the evidence available.";
+  const reason = isApplePlatform(platform)
+    ? "AVPlayer through expo-video exposes neither the times of the frames it shows nor its audio clock, so Apple apps cannot measure audio/video drift."
+    : LogLevel.isGreaterThan(logLevel, "Info")
+      ? `The media service logs at ${logLevel.toUpperCase()} and above (LOG_LEVEL=${logLevel.toLowerCase()}), so it keeps no drift samples, which are INFO records.`
+      : fromPlayer
+        ? "The browser sent no drift samples: it lacks requestVideoFrameCallback, it never played for 10 s, or the web app predates drift sampling."
+        : "The player sent no diagnostics, so drift is not measured. Stalls, dropped frames, encoder restarts, and stream changes around the time it was noticed are the evidence available.";
 
   return { status: "not-measured", reason };
 };

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ClientDiagnosticsRequest,
+  ClientPlatform,
   DeviceEventsRequest,
   MAX_DEVICE_EVENTS,
   MAX_DEVICE_SPAN_MS,
@@ -350,5 +351,16 @@ describe("music diagnostics", () => {
 
     expect(Result.isSuccess(decode({ ...timeline, app: "music" }))).toBe(true);
     expect(Result.isFailure(decode({ ...timeline, app: "account" }))).toBe(true);
+    expect(Schema.decodeSync(ClientPlatform)("tvos")).toBe("tvos");
+
+    expect(
+      Result.isSuccess(
+        Schema.decodeUnknownResult(PlaybackDiagnostics)({
+          ...timeline,
+          platform: "tvos",
+          app: "music",
+        }),
+      ),
+    ).toBe(true);
   });
 });
