@@ -313,7 +313,8 @@ for (const [name, options] of [
       await target.mouse.down();
       await target.mouse.move(box.x + box.width * 0.92, box.y + box.height / 2, { steps: 5 });
       await target.mouse.up();
-      await expectPositionNear(target, 92, 2);
+      // The scrubber moves in steps of 5 s, and how far it had played decides between 90 and 95.
+      await expectPositionNear(target, 92.5, 3);
 
       const trigger = target.getByRole("button", { name: "Chapters" });
       const menu = target.getByRole("dialog", { name: "Chapters" });

@@ -44,6 +44,12 @@ const SETUP_TIMEOUT_MS = 240_000;
 /** Members of a session stay within a quarter second of each other. */
 const IN_STEP_MS = 250;
 
+/**
+ * A player up to 1.5 s behind its session catches up at 1.05×, gaining 50 ms a second, and only then
+ * plays at the session's own speed.
+ */
+const CATCH_UP_TIMEOUT_MS = 35_000;
+
 const run = Date.now().toString(36);
 
 const MOVIE = "Harbor Lights";
@@ -307,7 +313,9 @@ test("a host and two members watch together in step, and only the host moves the
 
   const link = await startSession(hostPage);
 
-  await expect(hostPage.getByTestId("player-video")).toHaveJSProperty("playbackRate", 1);
+  await expect(hostPage.getByTestId("player-video")).toHaveJSProperty("playbackRate", 1, {
+    timeout: CATCH_UP_TIMEOUT_MS,
+  });
 
   await Promise.all([aiko.goto(link), mateo.goto(link)]);
   await Promise.all([expectPlayingPast(aiko, 3), expectPlayingPast(mateo, 3)]);
