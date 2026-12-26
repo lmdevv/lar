@@ -27,20 +27,65 @@ Delete this section only when the PR touches no client, contract, or user-trigge
 | Account web       |        |       |
 | Movies web        |        |       |
 | Movies iOS        |        |       |
+| Movies tvOS       |        |       |
 | Music web         |        |       |
 | Music iOS         |        |       |
+| Music tvOS        |        |       |
 | CLI and MCP       |        |       |
 | Server and Convex |        |       |
 | Shared packages   |        |       |
 
 ## Agents used
 
-<!-- Delete lines that do not apply. -->
+<!-- Fill this in from the reviewers' own reports. Never invent a verdict, score, or round.
 
-- **Authoring:** <!-- model(s) and harness that wrote the code -->
-- **Review:** <!-- model(s) or bots that reviewed the diff, plus number of passes -->
-- **Swarm / panels:** <!-- worker or panel models, worker count, shape (slices, race, arena, interrogate), and passes -->
-- **Skills and references:** <!-- Poteto mode (yes/no), pstack or other skills used, and reference repos or docs used for inspiration -->
+Verdict box: use [!TIP] only when every reviewer approved the final commit. Otherwise use [!WARNING] and say what is missing.
+Cells: ✅ approved, ⛔ N must-fix (findings the reviewer would hold the merge for), or ➖ not run (say why in the box, such as quota).
+App code and Tests: the PR's added lines as that round saw them, without docs and generated files. Count each round's commit with
+`git diff --numstat <base>...<commit>`. Amended commits are still in `git reflog` and the PR's force-push history, and the thread's
+history names what each round reviewed. Write "?" for a count you cannot recover.
+
+Delete what does not apply:
+- Nobody reviewed it: keep the box ("Not reviewed.") and the "Built by" line.
+- One round and nothing to fix: keep the box and the "Built by" line.
+- No arena: delete "Versions compared". An arena without review rounds: delete the rounds table, the rounds, and "Left open".
+Without a rounds table, end the "Built by" line with **Size** +N −N app, +N tests. -->
+
+> [!WARNING]
+> **Not reviewed.** <!-- Or: **Approved in N rounds** by whom, on the final code. Or: **Not fully approved after N rounds.** Who approved, who did not, and whether anyone reviewed the last fixes. -->
+
+**Built by** <!-- model(s) and harness, with any helper agents --> · **Skills** <!-- Poteto mode, other skills, and reference repos or docs -->
+
+| Round     | <!-- Reviewer: model or bot --> | <!-- Reviewer: model or bot --> | App code | Tests |
+| --------- | :-----------------------------: | :-----------------------------: | -------: | ----: |
+| 1         |                                 |                                 |          |       |
+| **Final** |                                 |                                 |          |       |
+
+<!-- One block per round, and one line per finding. -->
+
+<details>
+<summary><b>Round 1</b>: N must-fix, all fixed</summary>
+
+**Reviewer**
+
+- What was wrong → what changed
+
+</details>
+
+**Left open**
+
+- <!-- Each finding not fixed, and why. "Nothing" if there are none. -->
+
+### Versions compared
+
+<!-- Arena only. Mark the winner with 🏆, and each judge's score with ✅ or ⛔. -->
+
+|               | Version A | Version B |
+| ------------- | --------- | --------- |
+| Size          |           |           |
+| Judge model   |           |           |
+| Why           |           |           |
+| Taken from it |           |           |
 
 ## Verifiable evidence
 
