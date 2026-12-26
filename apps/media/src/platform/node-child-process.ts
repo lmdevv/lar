@@ -45,7 +45,8 @@ export interface RunningChild {
 export interface ChildOptions {
   /** The child's whole environment; nothing is inherited. */
   readonly env: Readonly<Record<string, string>>;
-  readonly cwd?: string;
+  /** Where it runs; by default where this process does. */
+  readonly cwd?: string | undefined;
   /** Run at the lowest CPU priority. */
   readonly background?: boolean;
   /** How many trailing characters of standard error to keep. */

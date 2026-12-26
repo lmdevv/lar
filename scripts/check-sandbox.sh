@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Runs the media service's tests (with real ffmpeg: encoders started, released, restarted, and
-# closed, library scans, backups, downloads, subtitles burned in) under the system call sandbox
-# nix/module.nix gives lar-server.service, on the Node, ffmpeg, and fonts that unit runs. A
-# system call the filter denies, such as the fchown inside libuv's copyfile, kills the process here
-# instead of failing one call, so the run fails on any denied call the service or ffmpeg makes.
+# closed, library scans, backups, downloads, subtitles burned in; and real heif-dec and exiftool)
+# under the system call sandbox nix/module.nix gives lar-server.service, on the Node, ffmpeg, photo
+# tools, and fonts that unit runs. A system call the filter denies, such as the fchown inside
+# libuv's copyfile, kills the process here instead of failing one call, so the run fails on any
+# denied call the service or a tool makes.
 #
 #   scripts/check-sandbox.sh                                  # every media test
 #   scripts/check-sandbox.sh apps/media/src/playback          # some test files or folders
 #
 # Needs Nix with flakes and a systemd user manager (`systemd-run --user`). The filter, Node, and
-# ffmpeg are the module's own, read with `nix eval`; group contents such as @system-service come
+# tools are the module's own, read with `nix eval`; group contents such as @system-service come
 # from the host's systemd.
 set -euo pipefail
 
@@ -38,6 +39,10 @@ let
     ];
   };
   inherit (evaluated) config;
+  onPath = name: lib.getBin (
+    lib.findFirst (p: lib.hasInfix name (lib.getName p)) (throw "lar-server.service has no \${name} on its path")
+      config.systemd.services.lar-server.path
+  );
 in
 $1
 EOF
@@ -47,7 +52,9 @@ built_all() {
   nix build --no-link --impure --expr "$(module '[
     config.services.lar.package.nodejs
     (lib.getBin config.services.lar.ffmpegPackage)
-    (lib.getBin (lib.findFirst (p: lib.getName p == "util-linux") null config.systemd.services.lar-server.path))
+    (onPath "util-linux")
+    (onPath "libheif")
+    (onPath "ExifTool")
     config.systemd.services.lar-server.environment.FONTCONFIG_FILE
   ]')" >/dev/null
 }
@@ -89,50 +96,55 @@ eval_sandbox() {
     builtins.concatStringsSep "\n" [
       "${config.services.lar.package.nodejs}"
       "${lib.getBin config.services.lar.ffmpegPackage}"
-      "${lib.getBin (lib.findFirst (p: lib.getName p == "util-linux") null config.systemd.services.lar-server.path)}"
+      "${onPath "util-linux"}"
+      "${onPath "libheif"}"
+      "${onPath "ExifTool"}"
       "${config.systemd.services.lar-server.environment.FONTCONFIG_FILE}"
       (builtins.toJSON sandbox)
     ]
   ')"
 }
 
-load_cached() {
-  [[ -f "$cache_file" ]] || return 1
-  mapfile -t parsed <"$cache_file"
-  ((${#parsed[@]} == 5)) || return 1
-  [[ -n "${parsed[0]}" && -n "${parsed[1]}" && -n "${parsed[2]}" && -n "${parsed[3]}" && -n "${parsed[4]}" ]] || return 1
-  [[ -x "${parsed[0]}/bin/node" && -x "${parsed[1]}/bin/ffmpeg" && -x "${parsed[1]}/bin/ffprobe" &&
-    -x "${parsed[2]}/bin/setpriv" && -f "${parsed[3]}" ]] || return 1
-  "${parsed[0]}/bin/node" -e '
-    const s = JSON.parse(process.argv[1]);
-    if (!s || !Array.isArray(s.SystemCallFilter) || s.SystemCallFilter.length === 0) process.exit(1);
-  ' "${parsed[4]}" 2>/dev/null || return 1
+# Reads what eval_sandbox prints, one value a line, from standard input.
+parse() {
+  local parsed line
+  mapfile -t parsed
+  ((${#parsed[@]} == 7)) || return 1
+  for line in "${parsed[@]}"; do [[ -n "$line" ]] || return 1; done
+  node_dir="${parsed[0]}/bin"
+  ffmpeg_dir="${parsed[1]}/bin"
+  setpriv_dir="${parsed[2]}/bin"
+  heif_dir="${parsed[3]}/bin"
+  exiftool_dir="${parsed[4]}/bin"
+  fonts_conf="${parsed[5]}"
+  sandbox="${parsed[6]}"
+  # What the unit must find on PATH, in this order. Tests make HEIC files with heif-enc.
+  tools=("$node_dir/node" "$ffmpeg_dir/ffmpeg" "$ffmpeg_dir/ffprobe" "$setpriv_dir/setpriv"
+    "$heif_dir/heif-dec" "$heif_dir/heif-info" "$heif_dir/heif-enc" "$exiftool_dir/exiftool")
 }
 
-parsed=()
-if load_cached; then
-  node_dir="${parsed[0]}/bin"
-  ffmpeg_dir="${parsed[1]}/bin"
-  setpriv_dir="${parsed[2]}/bin"
-  fonts_conf="${parsed[3]}"
-  sandbox="${parsed[4]}"
-else
+# Says which of the tools and the fonts file is not in the store.
+missing() {
+  local tool
+  for tool in "${tools[@]}"; do [[ -x "$tool" ]] || echo "no ${tool##*/} in ${tool%/*}"; done
+  [[ -f "$fonts_conf" ]] || echo "no fonts file at $fonts_conf"
+}
+
+load_cached() {
+  [[ -f "$cache_file" ]] || return 1
+  parse <"$cache_file" || return 1
+  [[ -z "$(missing)" ]] || return 1
+  "$node_dir/node" -e '
+    const s = JSON.parse(process.argv[1]);
+    if (!s || !Array.isArray(s.SystemCallFilter) || s.SystemCallFilter.length === 0) process.exit(1);
+  ' "$sandbox" 2>/dev/null || return 1
+}
+
+if ! load_cached; then
   metadata="$(eval_sandbox)"
-  mapfile -t parsed <<<"$metadata"
-  ((${#parsed[@]} == 5)) || fail "could not parse Nix sandbox metadata"
-  node_dir="${parsed[0]}/bin"
-  ffmpeg_dir="${parsed[1]}/bin"
-  setpriv_dir="${parsed[2]}/bin"
-  fonts_conf="${parsed[3]}"
-  sandbox="${parsed[4]}"
-  if [[ ! -x "$node_dir/node" || ! -x "$ffmpeg_dir/ffmpeg" || ! -x "$ffmpeg_dir/ffprobe" ||
-    ! -x "$setpriv_dir/setpriv" || ! -f "$fonts_conf" ]]; then
-    built_all
-  fi
-  [[ -x "$node_dir/node" ]] || fail "no node in $node_dir"
-  [[ -x "$ffmpeg_dir/ffmpeg" && -x "$ffmpeg_dir/ffprobe" ]] || fail "no ffmpeg in $ffmpeg_dir"
-  [[ -x "$setpriv_dir/setpriv" ]] || fail "no setpriv in $setpriv_dir"
-  [[ -f "$fonts_conf" ]] || fail "no fonts file at $fonts_conf"
+  parse <<<"$metadata" || fail "could not parse Nix sandbox metadata"
+  [[ -z "$(missing)" ]] || built_all
+  [[ -z "$(missing)" ]] || fail "$(missing)"
   mkdir -p "$cache_dir"
   tmp_cache="$(mktemp "$cache_dir/.${cache_key}.XXXXXX")"
   printf '%s\n' "$metadata" >"$tmp_cache"
@@ -160,9 +172,10 @@ done < <(
 )
 
 # The service finds ffmpeg and ffprobe on PATH unless FFMPEG_PATH and FFPROBE_PATH say otherwise,
-# and tests start it with their own settings, so the module's ffmpeg goes first on PATH too.
+# and tests start it with their own settings, so the module's ffmpeg goes first on PATH too. It
+# finds the photo tools on PATH only.
 environment=(
-  -E "PATH=$node_dir:$ffmpeg_dir:$setpriv_dir:$PATH"
+  -E "PATH=$node_dir:$ffmpeg_dir:$setpriv_dir:$heif_dir:$exiftool_dir:$PATH"
   -E "HOME=$HOME"
   -E CI=1
   -E "FFMPEG_PATH=$ffmpeg_dir/ffmpeg"
@@ -193,10 +206,11 @@ canary="$1"
 node -e 'require("node:fs").chownSync(process.argv[1], process.getuid(), process.getgid())' "$0" 2>/dev/null
 printf '%s\n' "$?" >"$canary/chown.status"
 
-command -v node ffmpeg ffprobe setpriv >"$canary/tools.out"
+command -v node ffmpeg ffprobe setpriv heif-dec heif-info heif-enc exiftool >"$canary/tools.out"
 launch() { setpriv --pdeathsig KILL -- /bin/sh -c '[ "$PPID" = "$1" ] || exit 1; shift; exec "$@"' sh "$$" "$@"; }
 tools_rc=0
-launch ffmpeg -hide_banner -version >/dev/null && launch ffprobe -hide_banner -version >/dev/null || tools_rc=1
+launch ffmpeg -hide_banner -version >/dev/null && launch ffprobe -hide_banner -version >/dev/null &&
+  launch heif-dec --version >/dev/null && launch exiftool -ver >/dev/null || tools_rc=1
 printf '%s\n' "$tools_rc" >"$canary/tools.rc"
 
 script="$canary/fallback.ass"
@@ -223,11 +237,10 @@ status="$(<"$canary/chown.status")"
   fail "a chown under the filter exited with $status, not SIGSYS (159), so the filter is not in force"
 
 [[ "$(<"$canary/tools.rc")" == 0 ]] ||
-  fail "ffmpeg or ffprobe does not run under the filter behind setpriv"
-tools="$(<"$canary/tools.out")"
-expected="$(printf '%s\n' "$node_dir/node" "$ffmpeg_dir/ffmpeg" "$ffmpeg_dir/ffprobe" "$setpriv_dir/setpriv")"
-[[ "$tools" == "$expected" ]] ||
-  fail "the unit finds ${tools//$'\n'/ } on PATH, not the module's node, ffmpeg and setpriv"
+  fail "ffmpeg, ffprobe, heif-dec, or exiftool does not run under the filter behind setpriv"
+found="$(<"$canary/tools.out")"
+[[ "$found" == "$(printf '%s\n' "${tools[@]}")" ]] ||
+  fail "the unit finds ${found//$'\n'/ } on PATH, not the module's ${tools[*]}"
 
 read -r err_rc info_rc <"$canary/libass.rc"
 said="$(<"$canary/error.log")"

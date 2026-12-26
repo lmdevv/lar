@@ -460,10 +460,13 @@ jobs:
       # AppArmor refuses unprivileged user namespaces by default; allowing them lets these tests
       # run instead of skip.
       - if: matrix.shard == 1
+        env:
+          LAR_REQUIRE_SMALL_DISK: "1"
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           unshare --user --map-root-user --pid --fork --mount-proc true
-          pnpm exec vitest run apps/media/src/media/tool-lifetime.test.ts apps/media/src/platform/folder-identity.test.ts
+          nix shell --option flake-registry '' --inputs-from . nixpkgs#libheif nixpkgs#exiftool --command \
+            pnpm exec vitest run apps/media/src/media/tool-lifetime.test.ts apps/media/src/platform/folder-identity.test.ts apps/media/src/photos/photo-disk.test.ts
       # The runner has no login session, so start a user manager for systemd-run --user.
       - run: |
           sudo loginctl enable-linger "$USER"

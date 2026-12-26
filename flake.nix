@@ -27,6 +27,8 @@
             pkgs.pnpm
             # ffmpeg-full carries libvpl (Intel QSV); the default ffmpeg does not.
             pkgs.ffmpeg-full
+            pkgs.libheif
+            pkgs.exiftool
             pkgs.curl
             pkgs.unzip
             pkgs.dvdauthor
