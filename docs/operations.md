@@ -562,7 +562,8 @@ during a stream, first on the GPU without it and then in software.
   and `lar logs` says since when. A folder that comes back, such as a late mount, is listed
   again at once, so the files already in it count against the cap.
 - Each HTTP response logs `HttpServer.response` at `DEBUG` with its method, status, time taken,
-  and path (no query string, cut to 128 characters), so at the default `info` nothing a caller
+  and path (no query string, cut to 128 characters, and for a photo's file only
+  `/photos/image/…`), so at the default `info` nothing a caller
   sends without a token reaches the retained log. A handler that died logs
   `HttpServer.handler_died` at `ERROR` with its cause. Every request gets a fresh UUID: each line
   logged while serving it carries it as `requestId`, and every response, a failed one too, sends

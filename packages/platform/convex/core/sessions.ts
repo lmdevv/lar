@@ -147,12 +147,18 @@ const fitsUser = async (
   return linkHolds(db, user, now);
 };
 
+/** A session that is live, and its user. */
+export interface LiveSession {
+  readonly session: Session;
+  readonly user: Doc<"users">;
+}
+
 /** A session and its user when the session is live, or null. */
 export const liveSession = async (
   db: DatabaseReader,
   sessionId: Id<"authSessions">,
   now: number,
-): Promise<{ readonly session: Session; readonly user: Doc<"users"> } | null> => {
+): Promise<LiveSession | null> => {
   const session = await db.get(sessionId);
   const user = session === null ? null : await db.get(session.userId);
 

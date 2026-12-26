@@ -13,13 +13,20 @@ import { listings, member, openTile, sharedAdmin, sharedDevice } from "../device
 import type { Member } from "../devices";
 import { guestOf } from "../guests";
 import { importGrants, movie, seedLibrary, share } from "../probe";
-import type { Session } from "../probe";
 import { runServer } from "../service";
-import { refusal, signIn, unique } from "../sign-in";
+import { refusal, unique } from "../sign-in";
 import type { SignedIn } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
-import { addPhotos, idsOf, makeLibrary, makeVault, removeAccount, timelinePage } from "./seed";
+import {
+  addPhotos,
+  idsOf,
+  keyFor,
+  makeLibrary,
+  makeVault,
+  removeAccount,
+  timelinePage,
+} from "./seed";
 
 const stack = coreStackFromEnvFile();
 
@@ -61,19 +68,6 @@ const answersAbout = async (
 
 const every = (code: string, commands = 7): ReadonlyArray<string> =>
   Array.from({ length: commands }, () => code);
-
-const keyFor = async (
-  core: CoreStack,
-  owner: Session,
-  scopes: ReadonlyArray<"photos:read" | "photos:play" | "photos:edit" | "music:read">,
-): Promise<SignedIn> => {
-  const { key } = await owner.signedIn.client.action(api.core.auth.apiKeys.create, {
-    name: `photos ${unique()}`,
-    scopes: [...scopes],
-  });
-
-  return signIn(core, "apiKey", { key });
-};
 
 const sharing = (name: "list" | "remove" | "set") => `core/permissions/grants:${name}`;
 
