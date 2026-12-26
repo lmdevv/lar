@@ -446,6 +446,12 @@ const InitializeAnswer = Schema.fromJsonString(
   }),
 );
 
+const ToolsAnswer = Schema.fromJsonString(
+  Schema.Struct({
+    result: Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) }),
+  }),
+);
+
 const Frame = Schema.fromJsonString(
   Schema.Struct({
     jsonrpc: Schema.Literal("2.0"),
@@ -466,6 +472,13 @@ const Catalog = Schema.fromJsonString(
   ),
 );
 
+/** The scopes of `commands`, each once. The others ask for a signed-in caller, or no one. */
+const everyScope = (commands: ReadonlyArray<{ readonly scope: string }>): ReadonlyArray<string> => [
+  ...new Set(
+    commands.flatMap(({ scope }) => (scope === "public" || scope === "signed-in" ? [] : [scope])),
+  ),
+];
+
 /** The hints a tool carries for its command's label. */
 const hinted = (does: string) => ({
   readOnlyHint: does === "reads",
@@ -483,17 +496,7 @@ describe("lar mcp beside lar commands", () => {
       const callable = commandsListed.filter((entry) => entry.tool !== "never");
 
       await Effect.runPromise(
-        fake.reply(
-          "core/auth/sessions:current",
-          currentSession("password", [
-            ...new Set(
-              callable.flatMap(({ scope }) =>
-                // Every command asks for a credential scope, a signed-in caller, or no one.
-                scope === "public" || scope === "signed-in" ? [] : [scope],
-              ),
-            ),
-          ]),
-        ),
+        fake.reply("core/auth/sessions:current", currentSession("password", everyScope(callable))),
       );
 
       const client = await connectMcp(env);
@@ -580,6 +583,31 @@ describe("lar mcp over raw stdio", () => {
       expect(code).toBe(ExitCode.ok);
       expect(stderr).toContain('"code":"update_cli"');
     }
+  });
+
+  it("lists every tool to a client that asks before the server has started", async () => {
+    const { listed, expected } = await withServers(async (fake, mediaUrl) => {
+      const env = await signedInHome(fake, mediaUrl);
+      const commands = Schema.decodeSync(Catalog)((await runCli(["commands"], env)).stdout);
+      const callable = commands.filter(({ kind, tool }) => kind !== "shortcut" && tool !== "never");
+
+      await Effect.runPromise(
+        fake.reply("core/auth/sessions:current", currentSession("password", everyScope(callable))),
+      );
+
+      const { lines } = await rawSession(env, [
+        initialize("2025-11-25"),
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        { jsonrpc: "2.0", id: 2, method: "tools/list" },
+      ]);
+
+      return {
+        listed: Schema.decodeSync(ToolsAnswer)(lines[1] ?? "").result.tools,
+        expected: callable.map(({ name }) => name.replaceAll(".", "_")),
+      };
+    });
+
+    expect(listed.map((tool) => tool.name).toSorted()).toEqual(expected.toSorted());
   });
 
   it("keeps a secret argument out of every frame and off stderr when its call fails", async () => {
