@@ -27,6 +27,8 @@ jobs:
       e2e-groups: ${{ steps.e2e.outputs.groups }}
       ios-bundle: ${{ steps.ios.outputs.bundle }}
       ios-build: ${{ steps.fast.outputs.only && '[]' || steps.ios.outputs.build }}
+      tv-bundle: ${{ steps.tv.outputs.bundle }}
+      tv-build: ${{ steps.fast.outputs.only && '[]' || steps.tv.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +36,7 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup
       - run: pnpm install --frozen-lockfile --filter=. --ignore-scripts
-      # Two kinds of pull request leave the stack, media, Nix, and native iOS jobs to a later run.
+      # Two kinds of pull request leave the stack, media, Nix, and native build jobs to a later run.
       # One stacked on another pull request's branch gets them on the first push after its base
       # becomes main, which it needs to merge. One to main that only stamps a version gets them on
       # main, which runs every job on a release's commit before the release publishes.
@@ -51,6 +53,8 @@ jobs:
           echo "workspaces=$(jq -Rsc 'split("\n") | map(select(. != ""))' <<<"$workspaces")" >> "$GITHUB_OUTPUT"
       - id: ios
         run: scripts/ios-apps.sh $CHANGED >> "$GITHUB_OUTPUT"
+      - id: tv
+        run: scripts/tv-apps.sh $CHANGED >> "$GITHUB_OUTPUT"
       # The verify-media skill lives outside the workspaces, so its tests key off its own paths.
       - id: skill
         run: |
@@ -230,6 +234,109 @@ jobs:
           build -quiet
       - if: steps.built.outputs.cache-hit != 'true'
         run: date -u > .ios-built
+      - if: >-
+          github.ref == 'refs/heads/main' && steps.built.outputs.cache-hit != 'true'
+          && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+
+  # scripts/tv-apps.sh scopes both tvOS jobs: the bundle job to each TV app a diff affects, and
+  # the build job to the TV apps whose native code or generated project it can change.
+  tv-bundle:
+    name: tvOS bundle (${{ matrix.app }})
+    needs: changes
+    if: needs.changes.outputs.tv-bundle != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.tv-bundle) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Bundle and its size
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          bytes() { find "apps/tv/$APP/dist/_expo/static/js/ios" -name "$1" -exec cat {} + | wc -c | tr -d ' '; }
+          pnpm --filter "@lar-media/tv-$APP" bundle
+          bytecode="$(bytes '*.hbc')"
+          pnpm --filter "@lar-media/tv-$APP" bundle --no-bytecode
+          grep -rq 'validAttributesForTVProps' "apps/tv/$APP/dist/_expo/static/js/ios"
+          {
+            echo "| $APP tvOS bundle | bytes |"
+            echo "| --- | ---: |"
+            echo "| Hermes bytecode | $bytecode |"
+            echo "| JavaScript | $(bytes '*.js') |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # An unsigned Debug build for the Apple TV simulator: EXPO_TV=1 prebuild, CocoaPods, and every
+  # shared native module compile against the tvOS SDK.
+  tv-build:
+    name: tvOS build (${{ matrix.app }})
+    needs: changes
+    if: needs.changes.outputs.tv-build != '[]'
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.tv-build) }}
+    env:
+      APP: ${{ matrix.app }}
+      EXPO_TV: "1"
+      REACT_NATIVE_NODE_MODULES_DIR: ${{ github.workspace }}/apps/tv/${{ matrix.app }}/node_modules
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: |
+          xcode="$(printf '%s\n' /Applications/Xcode_*.app | grep -E '/Xcode_[0-9.]+\.app$' | sort -V | tail -1)"
+          sudo xcode-select --switch "$xcode"
+          xcodebuild -version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # Keyed like the iOS build, plus the images the TV config plugin reads, which the fingerprint
+      # leaves out.
+      - id: inputs
+        run: |
+          scripts/set-release.sh 0.0.0
+          fingerprint="$(pnpm --config.verify-deps-before-run=false --filter "@lar-media/tv-$APP" exec fingerprint fingerprint:generate --platform ios | jq -er .hash)"
+          git checkout -- apps packages
+          toolchain="$(xcodebuild -version | tr -s ' \n' '-')$ImageVersion"
+          echo "key=tv-built-$APP-$(date -u +%G-%V)-$toolchain-$fingerprint" >> "$GITHUB_OUTPUT"
+      - id: built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tv-built
+          key: ${{ steps.inputs.outputs.key }}-${{ hashFiles(format('apps/tv/{0}/assets/**', matrix.app), 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.github/workflows/ci.yml', '.github/actions/setup/**') }}
+      - id: downloads
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: tv-downloads-${{ matrix.app }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: tv-downloads-${{ matrix.app }}-
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: pnpm --filter "@lar-media/tv-$APP" exec expo prebuild --platform ios --clean
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: >-
+          cd "apps/tv/$APP/ios" &&
+          xcodebuild -workspace "$APP.xcworkspace" -scheme "$APP"
+          -configuration Debug -sdk appletvsimulator -destination "generic/platform=tvOS Simulator"
+          -derivedDataPath "$RUNNER_TEMP/derived-data" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          build -quiet
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: date -u > .tv-built
       - if: >-
           github.ref == 'refs/heads/main' && steps.built.outputs.cache-hit != 'true'
           && steps.downloads.outputs.cache-hit != 'true'
@@ -528,6 +635,8 @@ jobs:
         unit,
         ios-bundle,
         ios-build,
+        tv-bundle,
+        tv-build,
         verify-media-skill,
         stack,
         web-stack,
