@@ -8,7 +8,7 @@ for the dev stack, stack suites, and CI.
 
 ## Surfaces and scope
 
-Surfaces: web (account, movies, and music, desktop and mobile browsers, Chromium and Safari),
+Surfaces: web (account, movies, music, and photos, desktop and mobile browsers, Chromium and Safari),
 iOS (movies and music), CLI and MCP, media server, Convex backend, deploy, and docs.
 
 - **Evaluate all surfaces first.** State the inferred scope in one line before designing or

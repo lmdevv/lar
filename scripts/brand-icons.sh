@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes every icon the apps ship from the Lar marks in brand/: the account client's and the docs
-# site's favicons (the Flat logo), the movies and music web clients' favicons, touch icons, app icons and
-# manifests, and the iOS apps' icons and splash images. Rerun it after a mark changes and commit
+# site's favicons (the Flat logo), the movies, music, and photos web clients' favicons, touch icons,
+# app icons and manifests, and the iOS apps' icons and splash images. Rerun it after a mark changes and commit
 # the outputs; reruns write identical files.
 #
 # Needs ImageMagick 7 with its librsvg delegate; without `magick` on PATH it reruns itself in a
@@ -80,12 +80,14 @@ cp "$account/favicon.svg" "$account/favicon.ico" "$docs/"
 # the app: the cube as is where a transparent icon works (browser tabs, installed web apps, the
 # splash), and the cube on the account client's dark ground where the platform needs an opaque
 # square (iOS, touch, and maskable icons). On the ground the cube spans 64% of the square, inside
-# the central circle of 80% diameter that every mask keeps.
+# the central circle of 80% diameter that every mask keeps. The iOS icon and splash image are written
+# only for an app with an iOS client.
 app_icons() {
   local app="$1" name="$2" description="$3" background="$4"
   local cube="$brand/lar-$app.svg" public="$root/apps/web/$app/public"
-  local images="$root/apps/mobile/$app/assets/images"
-  mkdir -p "$public" "$images"
+  local mobile="$root/apps/mobile/$app"
+  local images="$mobile/assets/images"
+  mkdir -p "$public"
 
   replace_once "$cube" '<g id="mark">' \
     "<rect width=\"100\" height=\"100\" fill=\"$ground\"/><g id=\"mark\" transform=\"translate(50 50) scale(.64) translate(-50 -50)\">" \
@@ -98,10 +100,13 @@ app_icons() {
   render "$work/$app-ground.svg" 512 "$public/icon-maskable-512.png"
   render "$work/$app-ground.svg" 180 "$public/apple-touch-icon.png"
 
-  render "$work/$app-ground.svg" 1024 "$work/$app-icon.png"
-  magick "$work/$app-icon.png" -alpha off -strip -define png:exclude-chunks=date,time \
-    "$images/icon.png"
-  render "$cube" 600 "$images/splash.png"
+  if [[ -d "$mobile" ]]; then
+    mkdir -p "$images"
+    render "$work/$app-ground.svg" 1024 "$work/$app-icon.png"
+    magick "$work/$app-icon.png" -alpha off -strip -define png:exclude-chunks=date,time \
+      "$images/icon.png"
+    render "$cube" 600 "$images/splash.png"
+  fi
 
   cat >"$public/manifest.webmanifest" <<EOF
 {
@@ -134,5 +139,7 @@ app_icons movies "Lar Movies" "Your movies and shows, streamed from your own lib
   "$(token "$styles/globals.css" dark-bg)"
 app_icons music "Lar Music" "Your own music library, streamed from your server" \
   "$(token "$styles/music.css" dark-bg)"
+app_icons photos "Lar Photos" "Your photos and home videos, on your own server" \
+  "$(token "$styles/globals.css" dark-bg)"
 
 echo "brand-icons: wrote the web clients' and iOS apps' icons from brand/"

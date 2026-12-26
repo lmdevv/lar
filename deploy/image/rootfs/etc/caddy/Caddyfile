@@ -66,8 +66,9 @@
 	}
 }
 
-# A web client's static files at the root of `{args[0]}`: the account client at `/` and the music
-# client at `/music/` (ADR 0020), with `{args[1]}` the script sources it loads besides its own.
+# A web client's static files at the root of `{args[0]}`: the account client at `/`, the music
+# client at `/music/`, and the photos client at `/photos/` (ADR 0020), with `{args[1]}` the script
+# sources it loads besides its own.
 # `media-src blob:` lets music's gapless player play a MediaSource.
 (web-client) {
 	encode zstd gzip
@@ -235,6 +236,13 @@
 	# allows the movies client (apps/media/src/http/hardening.ts), and from no more of that host.
 	handle_path /music/* {
 		import web-client {$LAR_MUSIC_DIR:/app/music} "www.gstatic.com/cv/js/sender/v1/ www.gstatic.com/cast/sdk/libs/sender/1.0/ www.gstatic.com/eureka/clank/"
+	}
+
+	redir /photos /photos/ 308
+
+	# The photos client (ADR 0020), served as the account client is, on the browser's one session.
+	handle_path /photos/* {
+		import web-client {$LAR_PHOTOS_DIR:/app/photos} ""
 	}
 
 	handle {

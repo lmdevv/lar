@@ -1,6 +1,6 @@
 ---
 name: verify-media
-description: Run disposable Lar stacks built from this checkout and from main, each Lar's all-in-one image (the real Compose install: the account client, the core's Convex backend with movies and music in it, the media service, the scanner, ffmpeg, and real video and audio, on one port) on one demo library, then drive the movies and music web apps in one Chromium, the `lar` CLI as each seeded person, and the movies and music iOS apps on a Mac simulator to prove a change works the way a user sees it. Captures before/after screenshots and H.264 videos and publishes them to the PR description. Use to verify a web, CLI, backend, media, music, or iOS change end to end, to reproduce a user-facing bug, or to put visual evidence on a PR.
+description: Run disposable Lar stacks built from this checkout and from main, each Lar's all-in-one image (the real Compose install: the account client, the core's Convex backend with movies and music in it, the media service, the scanner, ffmpeg, and real video and audio, on one port) on one demo library, then drive the movies, music, and photos web apps in one Chromium, the `lar` CLI as each seeded person, and the movies and music iOS apps on a Mac simulator to prove a change works the way a user sees it. Captures before/after screenshots and H.264 videos and publishes them to the PR description. Use to verify a web, CLI, backend, media, music, or iOS change end to end, to reproduce a user-facing bug, or to put visual evidence on a PR.
 ---
 
 # Verify Lar
@@ -14,6 +14,8 @@ This skill runs the real products on one demo library, mounted read-only:
 - **Music.** The image serves the music client (`/app/music`) at `/music` on the same port and
   session as movies, with its data in the core: `up` records `music_core`. An image without
   `/app/music`, `--library fixtures`, or `up --no-music` runs movies alone.
+- **Photos.** The image serves the photos client (`/app/photos`) at `/photos` on the same port and
+  session. The server stores no photos yet, so it shows its empty state.
 
 A run has two sides, each its own Compose project with one container, the image, for both
 products:
@@ -23,8 +25,8 @@ products:
 
 Each side runs its own revision's `deploy/compose`, copied into its state folder: the checkout's
 for `after`, `origin/main`'s for `before`, so a change to the deploy shape still compares before
-and after. On both sides everyone is a core user who signs in once at `/`; `/movies` and `/music`
-use that session, and the iOS apps sign in to the core with a username.
+and after. On both sides everyone is a core user who signs in once at `/`; `/movies`,
+`/music`, and `/photos` use that session, and the iOS apps sign in to the core with a username.
 
 You drive a side through three surfaces: a Chromium that stays open between commands and opens
 pages in either app, the built `lar` CLI signed in as each seeded person, and the movies or
@@ -297,15 +299,15 @@ again.
 
 ### Browser
 
-`$S browser [--side S] [--app movies|music|account] <command> [flags]` sends one action to the
+`$S browser [--side S] [--app movies|music|photos|account] <command> [flags]` sends one action to the
 open Chromium and prints the result. A failed action exits 1 with Playwright's message. A host
 that doesn't answer makes it exit 124 a second after its `--timeout`, or after 5 minutes without
 one (20 for `setup`). URLs are
 paths inside the page's app: a movies page opens `/title/<id>` at `/movies/title/<id>`.
 
 Each page belongs to one app, which `--app` picks when the page is created: `movies` (the default),
-`music`, or `account`, the account client at `/`. A later command on the page needs no `--app`. With `--app music`, `--page` defaults to
-`music` instead of `main`, and with `--app account` to `account`; `up` signs `music` in as Lucía. A command that names a page with the
+`music`, `photos`, or `account`, the account client at `/`. A later command on the page needs no `--app`. With `--app music`, `--page` defaults to
+`music` instead of `main`, and with `--app photos` or `--app account` to that name; `up` signs `music` in as Lucía. A command that names a page with the
 other app fails, so give each app's pages their own names.
 
 Name an element with exactly one of these flags, the way the app's ARIA tree names it:

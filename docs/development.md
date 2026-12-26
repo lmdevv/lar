@@ -24,6 +24,7 @@ backend published on other ports is recreated on `up`, keeping its data. From th
 | +4     | account client                                             |
 | +5     | sign-in boundary, which every stack suite signs in through |
 | +6     | music web                                                  |
+| +7     | photos web                                                 |
 
 The stack's backend lifts Convex's 4 MiB/s write limit (`MAX_BYTES_WRITTEN_PER_SECOND`) so
 back-to-back test seeds never meet `TooManyWrites`. The image and the NixOS module keep the
@@ -36,8 +37,10 @@ With the stack up:
 - `pnpm --filter <pkg> test:stack` for `@lar-media/platform`, `@lar-media/sdk`, `@lmdevv/lar`, and
   `@lar-media/server`.
 - `pnpm --filter @lar-media/web-movies exec playwright test`. Each app's Playwright uses `E2E_PORT`,
-  else the stack's port for that app (`MOVIES_PORT`, `MUSIC_PORT`, `ACCOUNT_PORT`), else 3011 or 3012. `E2E_GROUP=<group>` runs one of the groups CI runs in separate jobs, each on its own
-  stack; the groups are in `apps/web/movies/playwright.config.ts`.
+  else the stack's port for that app (`MOVIES_PORT`, `MUSIC_PORT`, `PHOTOS_PORT`, `ACCOUNT_PORT`),
+  else 3011 for movies, 3012 for music or the account client, or 3017 for photos.
+  `E2E_GROUP=<group>` runs one of the groups CI runs in separate jobs, each on its own stack; the
+  groups are in `apps/web/movies/playwright.config.ts`.
 - Migration suites: `docker pull` the `jellyfin/jellyfin:12.2@sha256:…` reference in
   `.github/workflows/ci.yml` and set `LAR_JELLYFIN_DOCKER=1`. Without the image the media suite
   skips the real-Jellyfin case silently, but the web migration spec starts Jellyfin anyway,

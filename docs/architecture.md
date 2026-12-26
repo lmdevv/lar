@@ -23,14 +23,14 @@ one address (ADR 0015). Media mounts are read-only. A new install scans them in 
 Inspect the workspace folders directly for the current file layout. At the boundary level, the
 product spans six surfaces over one backend:
 
-| Surface         | Owners and entry points                                                                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web clients     | `apps/web/account` (`/` and invite, device, reset, guest flows), `apps/web/movies` (`/movies`), `apps/web/music` (`/music`), across desktop and mobile browsers |
-| iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`                                                                                        |
-| CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                       |
-| Backend         | `packages/platform/convex` (`core`, `movies`, `music` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg)       |
-| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/config`                            |
-| Deploy and docs | `deploy/` (all-in-one image and Compose), `nix/` (NixOS module), and `apps/docs` (public Astro Starlight docs site)                                             |
+| Surface         | Owners and entry points                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web clients     | `apps/web/account` (`/` and invite, device, reset, guest flows), `apps/web/movies` (`/movies`), `apps/web/music` (`/music`), `apps/web/photos` (`/photos`), across desktop and mobile browsers |
+| iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`                                                                                                                       |
+| CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                                                      |
+| Backend         | `packages/platform/convex` (`core`, `movies`, `music` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg)                                      |
+| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/config`                                                           |
+| Deploy and docs | `deploy/` (all-in-one image and Compose), `nix/` (NixOS module), and `apps/docs` (public Astro Starlight docs site)                                                                            |
 
 The server keeps its folder, `apps/media`, under the package name `@lar-media/server`. Moving it to
 `apps/server` would only rewrite the paths that the Dockerfile, the Nix packages, CI, the scripts,
@@ -104,6 +104,7 @@ The image serves every path from one port.
 | `/guest`   | `apps/web/account`, a guest link, its code in the fragment                   |
 | `/movies`  | `apps/web/movies`, served by `@lar-media/server`, with no sign-in of its own |
 | `/music`   | `apps/web/music`, with no sign-in of its own                                 |
+| `/photos`  | `apps/web/photos`, with no sign-in of its own                                |
 | `/convex`  | the core's Convex backend, the only one                                      |
 | `/api`     | `@lar-media/server`, its HttpApi routes                                      |
 | `/media`   | `@lar-media/server`, byte-serving routes that take a ticket                  |
@@ -113,7 +114,7 @@ The image serves every path from one port.
 signed-out browser to `/` to sign in (ADR 0020). `/music` serves the music client on the same
 session, its player playing the core's queue with tickets (ADR 0020).
 
-The account, movies, and music web apps send bounded error reports with their in-memory session
+The account, movies, music, and photos web apps send bounded error reports with their in-memory session
 token and `fetch`'s `keepalive`. This lets a report start without waiting for browser storage and
 finish after navigation or tab closure. Delivery depends on an available session, network access,
 and space in the browser's shared 64 KiB keepalive budget. Reports are ephemeral, including when

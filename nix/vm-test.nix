@@ -150,6 +150,8 @@ testers.runNixOSTest {
         assert "/movies/assets/" in page("http://127.0.0.1:8080/movies/some/client/route")
         assert "<title>Lar Music</title>" in page("http://127.0.0.1:8080/music/")
         assert "/music/assets/" in page("http://127.0.0.1:8080/music/albums/some-album")
+        assert "<title>Lar Photos</title>" in page("http://127.0.0.1:8080/photos/")
+        assert "/photos/assets/" in page("http://127.0.0.1:8080/photos/some/client/route")
         status, jwks = machine.execute("curl -fsS http://127.0.0.1:8080/convex/.well-known/jwks.json")
         assert status != 0 or "keys" not in jwks
 

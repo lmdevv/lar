@@ -44,6 +44,7 @@ stdenv.mkDerivation (finalAttrs: {
   pnpmWorkspaces = [
     "@lar-media/web-movies..."
     "@lar-media/web-music..."
+    "@lar-media/web-photos..."
     "@lar-media/web-account..."
     "@lar-media/server..."
     "@lar-media/platform..."
@@ -58,7 +59,7 @@ stdenv.mkDerivation (finalAttrs: {
       ;
     inherit pnpm;
     fetcherVersion = 4;
-    hash = "sha256-KdrWDzsjIf7dUdB1RFkf4RKg93lIwzICVg4dyV1Q+aY=";
+    hash = "sha256-ePRx/f+hi32YCEmQmWT1y9nOz7L0I+wRFyr0pGCEs04=";
   };
 
   nativeBuildInputs = [
@@ -74,6 +75,7 @@ stdenv.mkDerivation (finalAttrs: {
 
     pnpm --filter @lar-media/web-movies build --base=/movies/
     pnpm --filter @lar-media/web-music build
+    pnpm --filter @lar-media/web-photos build
     pnpm --filter @lar-media/web-account build
     pnpm --filter @lar-media/server build
     # The core's configure script imports TypeScript from a workspace package, which Node does not
@@ -111,6 +113,7 @@ stdenv.mkDerivation (finalAttrs: {
     cp -r apps/media/dist $lib/media/dist
     cp -r apps/web/movies/dist $lib/web
     cp -r apps/web/music/dist $lib/music
+    cp -r apps/web/photos/dist $lib/photos
     cp -r apps/web/account/dist $lib/account
 
     # Without --enable-source-maps and with two malloc arenas, as in the image's run file
