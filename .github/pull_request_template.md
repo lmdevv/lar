@@ -27,8 +27,10 @@ Delete this section only when the PR touches no client, contract, or user-trigge
 | Account web       |        |       |
 | Movies web        |        |       |
 | Movies iOS        |        |       |
+| Movies tvOS       |        |       |
 | Music web         |        |       |
 | Music iOS         |        |       |
+| Music tvOS        |        |       |
 | CLI and MCP       |        |       |
 | Server and Convex |        |       |
 | Shared packages   |        |       |
