@@ -1,4 +1,4 @@
-import { derivedFolder, versionFolder } from "@lar-media/contracts/photos";
+import { derivedFolder, originalPath, partPath, versionFolder } from "@lar-media/contracts/photos";
 import type { WithoutSystemFields } from "convex/server";
 import { ConvexError } from "convex/values";
 
@@ -249,23 +249,41 @@ const heldBytes = (photo: PhotoFields | null): number =>
 const onDisk = (photo: PhotoFields | null): boolean =>
   photo !== null && photo.shelf !== "purging" && photo.shelf !== "missing";
 
-/**
- * The folder of `PHOTOS_DIR` that a photo's change leaves unused: a version's when it has another
- * now, and all of a deleted photo's, which a job that was reading it may have written since.
- */
-const unusedFolder = (before: Doc<"photos">, after: PhotoFields | null): ReadonlyArray<string> => {
-  if (after === null) return [derivedFolder(before._id)];
+/** Where the original of a vault's photo is, inside `PHOTOS_DIR`; none for a library's. */
+const originalOf = (photo: PhotoFields): ReadonlyArray<string> =>
+  isVaultPhoto(photo)
+    ? [
+        originalPath({
+          vaultId: photo.place,
+          uploadId: photo.source.uploadId,
+          name: photo.name,
+        }),
+      ]
+    : [];
 
-  return before.version === null || before.version === after.version
-    ? []
-    : [versionFolder(before._id, before.version)];
+/**
+ * What a photo's change leaves unused in `PHOTOS_DIR`: the folder of a version when it has another
+ * now, and its original when it has another; and of a deleted photo its original and its whole
+ * folder, which a job that was reading it may have written since.
+ */
+const unused = (before: Doc<"photos">, after: PhotoFields | null): ReadonlyArray<string> => {
+  if (after === null) return [derivedFolder(before._id), ...originalOf(before)];
+
+  const kept = originalOf(after);
+
+  return [
+    ...(before.version === null || before.version === after.version
+      ? []
+      : [versionFolder(before._id, before.version)]),
+    ...originalOf(before).filter((path) => !kept.includes(path)),
+  ];
 };
 
 /**
  * The one writer of photos: inserts, rewrites, and deletes each photo of `moves`, and moves its
  * months' counts and its vault's bytes by the difference, with one write for each month touched.
  * When a photo's date changes, the dates its favorites copied follow in scheduled batches. The
- * pictures of a version no photo has any more become garbage.
+ * pictures of a version, and the originals, that no photo has any more become garbage.
  *
  * It reads each photo it changes again, each place it keeps photos in with a library's folders and
  * claims, and a month's row and a counter's shard for each it moves.
@@ -323,7 +341,7 @@ export const movePhotos = async (
     ...months.map(async ({ entry, by }) => moveMonth(ctx.db, entry, by)),
     ...bytes.map(async ({ entry, by }) => incrementCounter(ctx.db, vaultBytes(entry), by)),
     ...written
-      .flatMap(({ before, after }) => (before === null ? [] : unusedFolder(before, after)))
+      .flatMap(({ before, after }) => (before === null ? [] : unused(before, after)))
       .map(async (path) => ctx.db.insert("photoGarbage", { path, at: now })),
   ]);
 
@@ -358,10 +376,97 @@ export const makeVault = async (
   return vaultId;
 };
 
-/** Deletes a vault and its byte count, once every photo it held is gone. */
+/** Deletes a vault and its byte count, once every photo and upload it held is gone. */
 export const deleteVault = async (db: Db, vaultId: Id<"photoVaults">): Promise<void> => {
   await deleteCounter(db, vaultBytes(vaultId));
   await db.delete(vaultId);
+};
+
+/** An upload's fields, as `photoUploads` holds them. */
+export type UploadFields = WithoutSystemFields<Doc<"photoUploads">>;
+
+/** Adds an upload to a vault. */
+export const addUpload = (db: Db, upload: UploadFields): Promise<Id<"photoUploads">> =>
+  db.insert("photoUploads", upload);
+
+/** Has an open upload wait for its bytes until `expiresAt`. */
+export const renewUpload = (
+  db: Db,
+  upload: Doc<"photoUploads">,
+  expiresAt: number,
+): Promise<void> => db.patch(upload._id, { expiresAt });
+
+/** What an upload may have on disk while no photo names its original. */
+const filesOf = ({ _id, vaultId, name }: Doc<"photoUploads">): ReadonlyArray<string> => [
+  partPath(_id),
+  originalPath({ vaultId, uploadId: _id, name }),
+];
+
+/** Has the server delete these paths, some time after `at`. */
+export const discard = async (
+  db: Db,
+  paths: ReadonlyArray<string>,
+  at = Date.now(),
+): Promise<void> => {
+  await Promise.all(paths.map(async (path) => db.insert("photoGarbage", { path, at })));
+};
+
+/** What the server's photos folder is marked with; null before it first used one. */
+export const diskIdOf = async (db: DatabaseReader): Promise<string | null> =>
+  (await db.query("photoDisk").first())?.diskId ?? null;
+
+/** Keeps the mark of the photos folder, unless there is one, and answers the one there is. */
+export const keepDisk = async (db: Db, diskId: string): Promise<string> => {
+  const kept = await diskIdOf(db);
+
+  if (kept === null) await db.insert("photoDisk", { diskId });
+
+  return kept ?? diskId;
+};
+
+/** Forgets the mark of the photos folder, so that the next one the server uses is kept. */
+export const forgetDisk = async (db: Db): Promise<void> => {
+  const kept = await db.query("photoDisk").first();
+
+  if (kept !== null) await db.delete(kept._id);
+};
+
+/** What an upload came to. */
+export type Receipt = Extract<UploadFields["state"], { readonly kind: "done" }>;
+
+/** Ends an open upload with its receipt. The files of one the vault had already become garbage. */
+export const settleUpload = async (
+  db: Db,
+  upload: Doc<"photoUploads">,
+  receipt: Receipt,
+  expiresAt: number,
+): Promise<void> => {
+  await db.patch(upload._id, { state: receipt, expiresAt });
+
+  if (receipt.had) await discard(db, filesOf(upload));
+};
+
+/** Forgets an upload. The files of one that was still open become garbage. */
+export const dropUpload = async (db: Db, upload: Doc<"photoUploads">): Promise<void> => {
+  await db.delete(upload._id);
+
+  if (upload.state.kind === "open") await discard(db, filesOf(upload));
+};
+
+/** Forgets up to `rows` uploads of a vault, and answers how many. */
+export const dropUploadsOf = async (
+  db: Db,
+  vaultId: Id<"photoVaults">,
+  rows: number,
+): Promise<number> => {
+  const found = await db
+    .query("photoUploads")
+    .withIndex("by_vault_state", (q) => q.eq("vaultId", vaultId))
+    .take(rows);
+
+  await Promise.all(found.map(async (upload) => dropUpload(db, upload)));
+
+  return found.length;
 };
 
 const favoriteOf = (

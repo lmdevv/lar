@@ -1,6 +1,9 @@
 import { spawn } from "node:child_process";
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { pipeline } from "node:stream/promises";
 
 const isMissing = (cause: unknown): boolean =>
   cause instanceof Error && "code" in cause && cause.code === "ENOENT";
@@ -51,3 +54,77 @@ export const runAttached = (program: string, args: ReadonlyArray<string>): Promi
       resolve(code ?? 1);
     });
   });
+
+/** What a walk finds: a file and whether it is a plain one, or a folder it could not read. */
+export type Walked =
+  | { readonly path: string; readonly plain: boolean }
+  | { readonly path: string; readonly unread: unknown };
+
+/**
+ * The files in a folder and the folders under it, in name order. It leaves out names that start
+ * with a dot, which are the system's or hidden, and follows no link, which may lead anywhere. A
+ * folder that cannot be read, or is gone by its turn, does not end the walk.
+ */
+export async function* walk(folder: string): AsyncGenerator<Walked, void> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch((cause: unknown) => ({
+    unread: cause,
+  }));
+
+  if ("unread" in entries) {
+    yield { path: folder, unread: entries.unread };
+
+    return;
+  }
+
+  const shown = entries
+    .filter((entry) => !entry.name.startsWith("."))
+    .toSorted((left, right) => (left.name < right.name ? -1 : 1));
+
+  for (const entry of shown) {
+    const path = join(folder, entry.name);
+
+    if (entry.isDirectory()) yield* walk(path);
+    else yield { path, plain: entry.isFile() };
+  }
+}
+
+/** The SHA-256 of a file, in lower-case hex. */
+export const hashFile = async (path: string): Promise<string> => {
+  const hash = createHash("sha256");
+
+  await pipeline(createReadStream(path), hash);
+
+  return hash.digest("hex");
+};
+
+/** The bytes of a file from `start` to before `end`; fewer when it ends before. */
+export const readRange = async (
+  path: string,
+  start: number,
+  end: number,
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const bytes = new Uint8Array(new ArrayBuffer(end - start));
+  let read = 0;
+
+  for await (const chunk of createReadStream(path, { start, end: end - 1 })) {
+    const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), "utf8");
+
+    bytes.set(part, read);
+    read += part.length;
+  }
+
+  return bytes.subarray(0, read);
+};
+
+/** What is at a path: a folder or not, its size, and when it was last changed, in milliseconds. */
+export const infoOf = async (
+  path: string,
+): Promise<{ readonly folder: boolean; readonly bytes: number; readonly modifiedAt: number }> => {
+  const info = await stat(path);
+
+  return {
+    folder: info.isDirectory(),
+    bytes: info.size,
+    modifiedAt: info.mtimeMs,
+  };
+};

@@ -1,7 +1,8 @@
 /**
  * Limits and headers every response carries. Request bodies are capped before anything reads
  * them: Effect reads a body whole and has no limit by default, and the playback routes take JSON
- * from callers that have not proven anything yet. Node enforces declared lengths.
+ * from callers that have not proven anything yet. Node enforces declared lengths. Only a chunk of a
+ * photo upload may be larger, at the household's address, and its route reads it as it arrives.
  * Household MCP clients can also stream a POST with the same byte limit. Responses carry a
  * content security policy and the usual hardening headers; the policy matters for the web app
  * this service serves, whose auth tokens live in `localStorage`, and for library-sourced bytes
@@ -12,6 +13,7 @@ import {
   OAUTH_REVOKE_PATH,
   OAUTH_TOKEN_PATH,
 } from "@lar-media/contracts/mcp-oauth";
+import { PHOTO_UPLOADS_PATH, UPLOAD_CHUNK_BYTES } from "@lar-media/contracts/photo-uploads";
 import { Brand, Effect, Layer, Option, Result, Schema } from "effect";
 import {
   HttpIncomingMessage,
@@ -30,7 +32,10 @@ const CHUNKED_POST_PATHS: ReadonlySet<string> = new Set([
   OAUTH_REVOKE_PATH,
 ]);
 
-/** The largest request body any route accepts; control and command bodies are a few kilobytes. */
+/**
+ * The largest request body any route but a photo upload's accepts; control and command bodies are a
+ * few kilobytes.
+ */
 export const MAX_REQUEST_BODY_BYTES = 128 * 1024;
 
 type BodyLimit = NonNullable<typeof HttpIncomingMessage.MaxBodySize.Service>;
@@ -44,14 +49,25 @@ const refuse = (status: 411 | 413, message: string) =>
     HttpServerResponse.text(message, { status, headers: { "cache-control": "no-store" } }),
   );
 
-const bodyRefusal = (headers: Readonly<Record<string, string | undefined>>) => {
+/** The most bytes the body of a request may have. */
+const bodyMax = (
+  { method, url, headers }: HttpServerRequest.HttpServerRequest,
+  addresses: Parameters<typeof doorOf>[1],
+): number =>
+  method === "PATCH" &&
+  url.startsWith(`${PHOTO_UPLOADS_PATH}/`) &&
+  doorOf(headers["host"], addresses).kind === "household"
+    ? UPLOAD_CHUNK_BYTES
+    : MAX_REQUEST_BODY_BYTES;
+
+const bodyRefusal = ({ headers }: HttpServerRequest.HttpServerRequest, max: number) => {
   if (headers["transfer-encoding"] !== undefined) {
     return refuse(411, "Send request bodies with a Content-Length");
   }
 
   const declared = Number(headers["content-length"] ?? "0");
 
-  return Number.isFinite(declared) && declared <= MAX_REQUEST_BODY_BYTES
+  return Number.isFinite(declared) && declared <= max
     ? Option.none()
     : refuse(413, "The request body is too large");
 };
@@ -174,7 +190,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | MediaConfi
               return yield* httpEffect;
             }
 
-            const refused = bodyRefusal(request.headers);
+            const refused = bodyRefusal(request, bodyMax(request, config));
 
             return Option.isSome(refused) ? refused.value : yield* httpEffect;
           }).pipe(

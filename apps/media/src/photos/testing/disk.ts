@@ -110,3 +110,11 @@ export const namesIn = async (...parts: ReadonlyArray<string>): Promise<Readonly
     return [];
   }
 };
+
+/** Writes a file, and the folders on the way to it. */
+export const writeBytes = async (path: string, bytes: Uint8Array): Promise<void> => {
+  await makeFolder(dirname(path));
+  await writeFile(path, bytes);
+};
+
+export const readBytes = (path: string): Promise<Uint8Array> => readFile(path);

@@ -20,6 +20,7 @@ import { leased } from "../core/scan-calls.ts";
 import * as MediaConfig from "../media-config.ts";
 import * as PhotoFiles from "./photo-files.ts";
 import type { PhotoMetadata } from "./photo-metadata.ts";
+import * as PhotoMount from "./photo-mount.ts";
 import * as PhotoStore from "./photo-store.ts";
 import {
   holdBack,
@@ -87,6 +88,7 @@ export const handler = Effect.gen(function* () {
   const files = yield* PhotoFiles.Service;
   const store = yield* PhotoStore.Service;
   const fs = yield* FileSystem.FileSystem;
+  const mount = yield* PhotoMount.Service;
 
   /** Reads the metadata of open originals. */
   const describe = Effect.fnUntraced(function* (opened: ReadonlyArray<OpenedPhoto>) {
@@ -111,6 +113,8 @@ export const handler = Effect.gen(function* () {
   return CoreJobs.handler({
     kind: "photos.ingest",
     run: Effect.fn("PhotoIngestJob.run")(function* ({ lease, payload }, report) {
+      if (!(yield* mount.usable)) return yield* holdBack(session, lease);
+
       const { photos, named, gone } = yield* session
         .call(serverFunctions.photosToRead, { lease })
         .pipe(leased);
@@ -149,6 +153,9 @@ export const handler = Effect.gen(function* () {
       const save = Effect.fnUntraced(function* (photo: PhotoToRead, reading: PhotoReading) {
         const isReady = reading.outcome === "ready";
 
+        // Pictures or an original in another folder say nothing of the photo.
+        if (!(yield* mount.usable)) return yield* new ServerFault();
+
         // Before the core is told, which may not answer: what is left then looks like a photo the
         // server died reading.
         if (!isReady) yield* discard(photo);
@@ -166,7 +173,8 @@ export const handler = Effect.gen(function* () {
         yield* dropEarlier(photo.photoId);
 
         done += 1;
-        yield* report({ done, total });
+
+        return yield* report({ done, total });
       });
 
       const saveUnread = (

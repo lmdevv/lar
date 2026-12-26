@@ -10,6 +10,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { DISK_MARK } from "@lar-media/contracts/photos";
 import { TICKET_KEYS_SETTING } from "@lar-media/contracts/ticket";
 
 const platformRoot = join(import.meta.dirname, "..", "..", "..", "..", "packages", "platform");
@@ -41,6 +42,12 @@ export const freePort = async (): Promise<number> => {
 
 /** A new empty folder under the system's temporary folder. */
 export const makeWorkDir = (prefix: string): Promise<string> => mkdtemp(join(tmpdir(), prefix));
+
+/** Makes `folder` with the mark `diskId`, as the folder a server keeps its photos in has it. */
+export const markPhotosFolder = async (folder: string, diskId: string): Promise<void> => {
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, DISK_MARK), `${diskId}\n`);
+};
 
 /** Removes a folder and everything in it. */
 export const removeDir = (path: string): Promise<void> =>

@@ -1216,8 +1216,148 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
     );
   });
 
+  describe("a photos folder that is not the server's", () => {
+    it.effect("has its jobs wait, and nothing written, deleted, or counted as a try", () =>
+      Effect.gen(function* () {
+        const folders = yield* newFolders;
+        const path = join(folders.library, "beach.jpg");
+
+        yield* picture(path);
+        yield* made(() => Disk.makeFolder(folders.photos));
+
+        const waiting: CoreState = {
+          ...emptyCore(),
+          diskId: "the mark of a disk that is not mounted",
+          toRead: [yield* fileToRead(folders, path, "p1")],
+          video: yield* fileToRead(folders, path, "p1"),
+          garbage: [[{ id: "g1", path: "originals/vault1/u1.jpg" }]],
+        };
+
+        yield* ingest(folders, waiting);
+        expect(waiting).toMatchObject({ held: 1, readings: [] });
+
+        const services = yield* servicesWith(folders.settings);
+
+        const video = {
+          kind: "photos.video" as const,
+          photoId: PhotoId.make("p1"),
+          version: photoVersion(BATCH, 1),
+          libraryId: null,
+        };
+
+        yield* runJob(PhotoVideoJob.handler, video, waiting, services);
+        expect(waiting).toMatchObject({ held: 2, settled: [] });
+
+        const swept = yield* runJob(
+          PhotoSweepJob.handler,
+          { kind: "photos.sweep" },
+          waiting,
+          services,
+        ).pipe(Effect.flip);
+
+        expect(swept).toMatchObject({
+          message:
+            "The server's photos folder is not the one it keeps photos in. Is its disk mounted?",
+          retry: false,
+        });
+        expect(waiting).toMatchObject({ dueAsked: 0, removed: [] });
+        expect(yield* made(() => Disk.namesIn(folders.photos))).toEqual([]);
+      }),
+    );
+
+    it.effect("has nothing said of photos and files on a disk that goes away meanwhile", () =>
+      Effect.gen(function* () {
+        const folders = yield* newFolders;
+        const path = join(folders.library, "beach.jpg");
+        const original = "originals/vault1/u1.jpg";
+        const version = photoVersion(BATCH, 1);
+
+        yield* picture(path);
+        yield* made(() => Disk.writeText(join(folders.photos, original)));
+
+        const unmount = made(async () => {
+          await Disk.moveTo(folders.photos, `${folders.photos} disk`);
+          await Disk.makeFolder(folders.photos);
+        });
+
+        const mount = made(async () => {
+          await Disk.remove(folders.photos);
+          await Disk.moveTo(`${folders.photos} disk`, folders.photos);
+        });
+
+        const vault = { kind: "upload" as const, uploadId: "u1", vaultId: "vault1" };
+
+        const state: CoreState = {
+          ...emptyCore(),
+          toRead: [
+            yield* fileToRead(folders, path, "p1"),
+            yield* fileToRead(folders, path, "p2", { source: vault }),
+          ],
+          video: yield* fileToRead(folders, path, "p2", { source: vault }),
+        };
+
+        const services = yield* servicesWith(folders.settings);
+        const video = { photoId: PhotoId.make("p2"), version, libraryId: null };
+
+        const sweep = (garbage: CoreState["garbage"]) => {
+          state.garbage = garbage;
+
+          return runJob(PhotoSweepJob.handler, { kind: "photos.sweep" }, state, services);
+        };
+
+        /** Has the disk go before the core is asked for `asked` for the `turn`th time. */
+        const goesAt = (asked: Parameters<CoreState["before"]>[0], turn = 1) => {
+          let left = turn;
+
+          state.before = (what) => {
+            if (what === asked) left -= 1;
+
+            return what === asked && left === 0 ? unmount : Effect.void;
+          };
+        };
+
+        // The first use marks the folder.
+        yield* sweep([]);
+
+        goesAt("photos");
+        yield* ingest(folders, state);
+        yield* mount;
+        goesAt("video");
+        yield* runJob(PhotoVideoJob.handler, { kind: "photos.video", ...video }, state, services);
+        yield* mount;
+
+        expect(state).toMatchObject({ held: 2, readings: [], settled: [] });
+
+        const [first, last] = [
+          { id: "g1", path: "derived/p9" },
+          { id: "g2", path: original },
+        ];
+
+        // Another folder is there by the second page, with a file of the same name.
+        goesAt("garbage", 2);
+        yield* sweep([[first], [last]]).pipe(Effect.flip);
+        yield* made(() => Disk.writeText(join(folders.photos, original)));
+        yield* sweep([[last]]).pipe(Effect.flip);
+        expect(yield* made(() => Disk.namesIn(folders.photos, "originals", "vault1"))).toHaveLength(
+          1,
+        );
+        yield* mount;
+
+        // Nor is a file off the list when the disk is gone once it was looked for.
+        goesAt("mark", 3);
+        yield* sweep([[last]]).pipe(Effect.flip);
+        yield* mount;
+        expect(state.removed).toEqual(["g1"]);
+
+        yield* sweep([[last]]);
+        expect(state.removed).toEqual(["g1", "g2"]);
+        expect(yield* made(() => Disk.namesIn(folders.photos, "originals"))).toEqual([]);
+      }),
+    );
+  });
+
   describe("photos.sweep", () => {
-    it.effect("deletes unused folders, and refuses every path that is no photo's folder", () =>
+    it.effect("deletes what is unused, and refuses every path that is no photo's or upload's", () =>
       Effect.gen(function* () {
         const folders = yield* newFolders;
         const outside = join(folders.root, "outside");
@@ -1225,8 +1365,12 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
         yield* made(async () => {
           await Disk.makeFolder(folders.photos, "derived", "p1", "v1");
           await Disk.makeFolder(folders.photos, "derived", "p1", "v2");
-          await Disk.makeFolder(folders.photos, "originals", "vault1");
-          await Disk.makeFolder(outside, "v1");
+          await Disk.writeText(join(folders.photos, "originals", "vault1", "u1.jpg"));
+          await Disk.writeText(join(folders.photos, "originals", "vault1", "u2.jpg"));
+          await Disk.writeText(join(folders.photos, "originals", "vault2", "u3.jpg"));
+          await Disk.writeText(join(folders.photos, "incoming", "u4.part"));
+          await Disk.writeText(join(outside, "v1", "u5.jpg"));
+          await Disk.linkTo(join(outside, "v1"), join(folders.photos, "originals", "linked"));
           await Disk.linkTo(outside, join(folders.photos, "derived", "linked"));
         });
 
@@ -1236,13 +1380,18 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
           up: "derived/../originals",
           all: "derived",
           absolute: outside,
-          original: "originals/vault1",
+          vault: "originals/vault1",
           linked: "derived/linked/v1",
+          linkedVault: "originals/linked/u5.jpg",
+          original: "originals/vault1/u1.jpg",
+          lastOriginal: "originals/vault2/u3.jpg",
+          noOriginal: "originals/vault3/u9.jpg",
+          part: "incoming/u4.part",
         };
 
         const state = {
           ...emptyCore(),
-          garbage: Object.entries(paths).map(([id, path]) => ({ id, path })),
+          garbage: [Object.entries(paths).map(([id, path]) => ({ id, path }))],
         };
 
         const failure = yield* runJob(
@@ -1253,13 +1402,28 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
         ).pipe(Effect.flip);
 
         expect(failure).toMatchObject({
-          message: "Deleted 2 unused folders; 5 could not be deleted",
+          message: "Deleted 6 unused files and folders; 6 could not be deleted",
           retry: false,
         });
-        expect(state.removed).toEqual(["unused", "absent"]);
+        expect(state.removed).toEqual([
+          "unused",
+          "absent",
+          "original",
+          "lastOriginal",
+          "noOriginal",
+          "part",
+        ]);
         expect(yield* versionsOf(folders, "p1")).toEqual(["v2"]);
         expect(yield* made(() => Disk.namesIn(outside))).toEqual(["v1"]);
-        expect(yield* made(() => Disk.namesIn(folders.photos, "originals"))).toEqual(["vault1"]);
+        expect(yield* made(() => Disk.namesIn(outside, "v1"))).toEqual(["u5.jpg"]);
+        expect(yield* made(() => Disk.namesIn(folders.photos, "originals"))).toEqual([
+          "linked",
+          "vault1",
+        ]);
+        expect(yield* made(() => Disk.namesIn(folders.photos, "originals", "vault1"))).toEqual([
+          "u2.jpg",
+        ]);
+        expect(yield* made(() => Disk.namesIn(folders.photos, "incoming"))).toEqual([]);
       }),
     );
   });

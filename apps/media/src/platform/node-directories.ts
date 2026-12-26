@@ -1,12 +1,12 @@
 /**
  * Node file system primitives Effect's `FileSystem` service does not expose: directory entries
  * with their types (so a scan can spot symbolic links without a system call per entry), free
- * space on a volume, the kind of file system a folder lives on, and a watch registered before the
- * call returns. This Effect-free leaf may reject or throw; its Effect callers translate those into
+ * space on a volume, the kind of file system a folder lives on, the removal of a folder only when
+ * it is empty, and a watch registered before the call returns. This Effect-free leaf may reject or throw; its Effect callers translate those into
  * typed errors.
  */
 import { watch } from "node:fs";
-import { readdir, statfs } from "node:fs/promises";
+import { readdir, rmdir, statfs } from "node:fs/promises";
 
 /** What a directory entry is, without following symbolic links. */
 export type EntryKind = "file" | "directory" | "symlink" | "other";
@@ -46,6 +46,17 @@ export const fileSystemType = async (path: string): Promise<number> => (await st
 /** The Node error code of a rejection, such as `ENOENT` or `EACCES`. */
 export const errorCode = (cause: unknown): string =>
   cause instanceof Error && "code" in cause ? String(cause.code) : "UNKNOWN";
+
+const NOT_EMPTY: ReadonlySet<string> = new Set(["ENOTEMPTY", "EEXIST", "ENOENT"]);
+
+/** Deletes a folder that has nothing in it, and leaves any other. */
+export const removeIfEmpty = async (path: string): Promise<void> => {
+  try {
+    await rmdir(path);
+  } catch (error) {
+    if (!NOT_EMPTY.has(errorCode(error))) throw error;
+  }
+};
 
 /**
  * Calls `renamed` for each name that `wanted` accepts when it is renamed into or out of

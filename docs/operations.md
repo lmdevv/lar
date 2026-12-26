@@ -74,15 +74,37 @@ On NixOS, run the same commands as root with `lar-core-convex` (from the package
   machine with the same care.
 - **A backup does not hold the photos folder** (`PHOTOS_DIR`, in the table above): only the
   database's list of photos. Back the folder up yourself, with the core's archives. `originals/` in
-  it holds people's vaults, which exist nowhere else; `derived/` holds the previews and video
-  copies, which a full scan of a photo library makes again. No library may hold this folder or lie in
-  it, through a mount either: its scan fails with "overlaps PHOTOS_DIR". With `/srv/lar-photos`
-  mounted as the photos folder, mount `/srv/photos` as a library, not `/srv`.
+  it holds people's vaults, which exist nowhere else. `derived/` holds the previews and video
+  copies: a full scan makes those of a photo library again, and nothing makes a vault's again, so
+  back it up too. `incoming/` holds uploads that have not ended, which need no backup. Back up the
+  core first and the folder after it, so every photo in the database has its original in the copy.
+  Include the file `lar-photos-id` at the top of the folder.
+- **No library may hold the photos folder or lie in it**, through a mount either: its scan fails with
+  "overlaps PHOTOS_DIR". With `/srv/lar-photos` mounted as the photos folder, mount `/srv/photos` as a
+  library, not `/srv`.
   Two btrfs subvolumes in one NFS export look like one folder to Lar, so a library in one can be
   refused beside photos in the other: export each with an `fsid=` of its own.
 - **Photos Lar has no permission to read** show as failed, or as they were when Lar read them before,
   and the library's scan says how many there are. Let the server's user read them, and the next scan
   does.
+- **Lar works on photos only in the folder it knows.** It puts `lar-photos-id` into `PHOTOS_DIR` on
+  first use and keeps the same ID in the database. Without that file, as when the disk is not mounted,
+  or with another ID in it, uploads are refused (HTTP 507), new photos wait, and nothing is deleted;
+  the log has `PhotoMount.unusable`. Mount the disk, restart Lar if it runs in a container, which
+  does not see a disk that is mounted later, and photos go on within ten minutes. Moving the folder,
+  or restoring it from a copy, needs the file too.
+- **To have Lar take another photos folder**, such as after losing the disk, or the right one that
+  lost only its `lar-photos-id`, first put the folder in its place: on Compose, change the line that
+  mounts `/data/server/media/photos` and leave `PHOTOS_DIR` alone; elsewhere, mount the disk or set
+  `PHOTOS_DIR`. Restart, look that the folder is the one you mean, and only then run
+  [the command above](#run-convex-cli-commands-against-the-core) with `run photos/disk:startNew` in
+  place of `env list`: Lar takes the folder it finds next as its own, also an empty mount point.
+  Originals that are not in it are gone for Lar: their photos stay in the vaults, and uploading a
+  file again gives its photo the original back.
+- An upload is refused (HTTP 507) when it would leave less than 2 GiB free on the disk of
+  `PHOTOS_DIR`, counting what other unfinished uploads are still to bring. An unfinished one keeps
+  its place for a day after its last use, unless its client gives it up. The folder must be on one
+  disk, in one mount: with `incoming/` and `originals/` on two, uploads are refused as well.
 - After a new backup succeeds, archives older than `BACKUP_RETENTION_DAYS` (14) are deleted. The
   new archive is never deleted, and nothing is pruned after a failed backup.
 - Back up now: **Admin** → **Backups** in the account client, or `lar admin backups run`.
@@ -562,8 +584,8 @@ during a stream, first on the GPU without it and then in software.
   and `lar logs` says since when. A folder that comes back, such as a late mount, is listed
   again at once, so the files already in it count against the cap.
 - Each HTTP response logs `HttpServer.response` at `DEBUG` with its method, status, time taken,
-  and path (no query string, cut to 128 characters, and for a photo's file only
-  `/photos/image/…`), so at the default `info` nothing a caller
+  and path (no query string, cut to 128 characters, and for a photo's file or an upload only
+  `/photos/image/…` or `/api/photos/uploads/…`), so at the default `info` nothing a caller
   sends without a token reaches the retained log. A handler that died logs
   `HttpServer.handler_died` at `ERROR` with its cause. Every request gets a fresh UUID: each line
   logged while serving it carries it as `requestId`, and every response, a failed one too, sends

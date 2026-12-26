@@ -43,9 +43,12 @@ import * as ImportRoutes from "../migration/import-routes.ts";
 import * as ImageRoutes from "../photos/image-routes.ts";
 import * as PhotoFiles from "../photos/photo-files.ts";
 import * as PhotoIngestJob from "../photos/photo-ingest-job.ts";
+import * as PhotoMount from "../photos/photo-mount.ts";
 import * as PhotoScanJob from "../photos/photo-scan-job.ts";
 import * as PhotoStore from "../photos/photo-store.ts";
 import * as PhotoSweepJob from "../photos/photo-sweep-job.ts";
+import * as PhotoUploadRoutes from "../photos/photo-upload-routes.ts";
+import * as PhotoUploads from "../photos/photo-uploads.ts";
 import * as PhotoVideoJob from "../photos/photo-video-job.ts";
 import * as PhotoVisibility from "../photos/photo-visibility.ts";
 import * as EndedSessions from "../playback/ended-sessions.ts";
@@ -105,6 +108,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     MusicRoutes.layer,
     RadioRoutes.layer,
     ImageRoutes.layer,
+    PhotoUploadRoutes.layer,
     McpRoute.layer({ coreUrl }),
     OAuthRoutes.layer,
   );
@@ -216,7 +220,10 @@ export const layer = (
             MusicTranscoder.layer,
             LrclibClient.layer,
             PhotoFiles.layer,
-            PhotoStore.layer,
+            PhotoUploads.layer.pipe(
+              Layer.provideMerge(PhotoMount.layer),
+              Layer.provideMerge(PhotoStore.layer),
+            ),
             PhotoVisibility.layer,
           ),
         ),

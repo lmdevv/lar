@@ -7,7 +7,9 @@ export const PHOTOS_TABLE_NAMES = [
   "photos",
   "photoMonths",
   "photoFavorites",
+  "photoUploads",
   "photoGarbage",
+  "photoDisk",
 ] as const;
 
 export type PhotosTableName = (typeof PHOTOS_TABLE_NAMES)[number];

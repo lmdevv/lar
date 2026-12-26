@@ -88,6 +88,7 @@ const Left = Schema.Struct({
   place: Schema.Boolean,
   vault: Schema.Boolean,
   photos: Schema.Boolean,
+  uploads: Schema.Boolean,
   months: Schema.Boolean,
   bytes: Schema.Boolean,
   grants: Schema.Boolean,

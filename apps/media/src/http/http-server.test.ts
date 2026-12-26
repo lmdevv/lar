@@ -32,6 +32,7 @@ describe("server spans", () => {
       "/music/art/0123?ticket=x",
       "/artwork/0123?ticket=x",
       "/photos/image/abc/0/thumb/k1.s?ticket=x",
+      "/api/photos/uploads/abc",
       "/./artwork/0123?ticket=x",
       // Other spellings the router reads as the same path.
       "/Photos/Image/abc/0/thumb/k1.s?ticket=x",

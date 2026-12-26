@@ -217,7 +217,8 @@ export const hold = serverMutation({
       async (): Promise<LeaseAnswer<null>> => {
         await endHeld(ctx, held, {
           outcome: "deferred",
-          error: "The server cannot work on photos now: its disk is full, or a tool does not run",
+          error:
+            "The server cannot work on photos now: its photos disk is full or not mounted, or a tool does not run",
           pauseMs,
         });
 
