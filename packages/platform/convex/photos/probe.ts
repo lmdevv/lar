@@ -11,6 +11,7 @@ import { activeJobFor, holdKind } from "../core/jobs/store";
 import { inOrder } from "../core/lib/inOrder";
 import { deleteGrantsBatch, grantCreator } from "../core/permissions/grants";
 import { itemCount, withLibraryItems } from "../core/scans";
+import { purgeUserPhotosBatch } from "./accountCleanup";
 import { archived, fieldsOf, isVaultPhoto, purged, restored, trashed } from "./life";
 import type { Change, PhotoFields } from "./life";
 import { jobFor } from "./leftovers";
@@ -20,7 +21,10 @@ import { readPhotos } from "./queue";
 import { photosAfter } from "./walk";
 import type { Passed } from "./walk";
 import {
+  ALBUM_MAX,
+  addEntries,
   bytesIn,
+  detailsOf,
   discard,
   dropGarbage,
   dropPhotos,
@@ -607,11 +611,13 @@ export const left = internalQuery({
     bytes: v.boolean(),
     grants: v.boolean(),
     favorites: v.boolean(),
+    albums: v.boolean(),
+    entries: v.boolean(),
   }),
   handler: async (ctx, { place, userId }) => {
     const vaultId = ctx.db.normalizeId("photoVaults", place);
 
-    const [unfinished, photo, month, shard, grant, favorite] = await Promise.all([
+    const [unfinished, photo, month, shard, grant, favorite, album, entry] = await Promise.all([
       vaultId === null
         ? null
         : ctx.db
@@ -642,6 +648,14 @@ export const left = internalQuery({
         .query("photoFavorites")
         .withIndex("by_user_taken", (q) => q.eq("userId", userId))
         .first(),
+      ctx.db
+        .query("photoAlbums")
+        .withIndex("by_owner", (q) => q.eq("ownerId", userId))
+        .first(),
+      ctx.db
+        .query("photoAlbumItems")
+        .withIndex("by_adder_album", (q) => q.eq("addedBy", userId))
+        .first(),
     ]);
 
     return {
@@ -653,8 +667,103 @@ export const left = internalQuery({
       bytes: shard !== null,
       grants: grant !== null,
       favorites: favorite !== null,
+      albums: album !== null,
+      entries: entry !== null,
     };
   },
+});
+
+/**
+ * An album as it is stored: its details' ID and count, null once they are gone, how many entries it
+ * has, its first entries, and the grants on it.
+ */
+export const album = internalQuery({
+  args: { albumId: v.id("photoAlbums") },
+  returns: v.object({
+    detailsId: v.union(v.id("photoAlbumDetails"), v.null()),
+    count: v.union(v.number(), v.null()),
+    entries: v.number(),
+    first: v.array(
+      v.object({
+        id: v.id("photoAlbumItems"),
+        photoId: v.id("photos"),
+        addedBy: v.id("users"),
+        takenAt: v.number(),
+        addedAt: v.number(),
+      }),
+    ),
+    grants: v.array(v.object({ id: v.id("grants"), principal: v.string(), level: v.string() })),
+  }),
+  handler: async (ctx, { albumId }) => {
+    const [row, entries, grants] = await Promise.all([
+      detailsOf(ctx.db, albumId),
+      ctx.db
+        .query("photoAlbumItems")
+        .withIndex("by_album_taken", (q) => q.eq("albumId", albumId))
+        .take(ALBUM_MAX + 1),
+      ctx.db
+        .query("grants")
+        .withIndex("by_resource_principal", (q) =>
+          q.eq("resourceType", "photoAlbum").eq("resourceId", albumId),
+        )
+        .take(SEED_MAX),
+    ]);
+
+    return {
+      detailsId: row?._id ?? null,
+      count: row?.count ?? null,
+      entries: entries.length,
+      first: entries
+        .slice(0, SEED_MAX)
+        .map(({ _id, photoId, addedBy, takenAt, _creationTime }) => ({
+          id: _id,
+          photoId,
+          addedBy,
+          takenAt,
+          addedAt: _creationTime,
+        })),
+      grants: grants.map(({ _id, principal, level }) => ({ id: _id, principal, level })),
+    };
+  },
+});
+
+/** Photos one `fill` adds. */
+const FILL_BATCH = 2000;
+
+/**
+ * Puts up to 2,000 photos of a place's timeline taken after `after` into an album, and answers the
+ * date of the last, or null once there are no more. Their dates must differ.
+ */
+export const fill = internalMutation({
+  args: { albumId: v.id("photoAlbums"), place: placeId, after: v.number() },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, { albumId, place, after }) => {
+    const row = await ctx.db.get(albumId);
+
+    if (row === null) throw new Error(`No album ${albumId}`);
+
+    const photos = await ctx.db
+      .query("photos")
+      .withIndex("by_place_shelf_taken", (q) =>
+        q.eq("place", place).eq("shelf", "timeline").gt("takenAt", after),
+      )
+      .take(FILL_BATCH);
+
+    const last = photos.at(-1);
+
+    if (last === undefined) return null;
+
+    await addEntries(ctx.db, albumId, row.ownerId, photos);
+
+    return last.takenAt;
+  },
+});
+
+/** Runs one batch of what a deleted account's cleanup does for photos, and schedules nothing. */
+export const purgeBatch = internalMutation({
+  args: { userId: v.id("users") },
+  returns: v.boolean(),
+  handler: async (ctx, { userId }) => (await purgeUserPhotosBatch(ctx, userId)).done,
 });
 
 /** Runs one page of the photos purge of a library, and schedules nothing. */

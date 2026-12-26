@@ -22,6 +22,16 @@ export const isVaultPhoto = <Photo extends Pick<PhotoFields, "source">>(
 ): photo is Extract<Photo, { readonly source: { readonly kind: "upload" } }> =>
   photo.source.kind === "upload";
 
+/**
+ * Whether a photo is where favorites and albums show it: on the timeline or in the archive, and not
+ * in the trash, being deleted, or without its file.
+ */
+export const onShow = ({ shelf }: Pick<PhotoFields, "shelf">): boolean =>
+  shelf === "timeline" || shelf === "archive";
+
+/** Whether a photo can be made a favorite or put in an album: read by the server, and `onShow`. */
+export const keepable = (photo: Doc<"photos">): boolean => photo.state === "ready" && onShow(photo);
+
 /** A photo's fields without the two Convex adds. */
 export const fieldsOf = (photo: Doc<"photos">): PhotoFields => {
   const { _id, _creationTime, ...fields } = photo;

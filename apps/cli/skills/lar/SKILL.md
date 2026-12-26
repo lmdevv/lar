@@ -1,6 +1,6 @@
 ---
 name: lar
-description: Control a Lar server (the user's self-hosted movies, shows, music, and photos) from the terminal with the `lar` CLI. Use when asked to find, play, or track movies and shows, play music or manage playlists, likes, and the queue, upload, look through, archive, favorite, or trash photos, manage libraries, scans, backups, accounts, users, invites, API keys, or device sign-ins, reset a password on the server host, or find out why playback stalled.
+description: Control a Lar server (the user's self-hosted movies, shows, music, and photos) from the terminal with the `lar` CLI. Use when asked to find, play, or track movies and shows, play music or manage playlists, likes, and the queue, upload, look through, archive, favorite, or trash photos, make and fill photo albums, manage libraries, scans, backups, accounts, users, invites, API keys, or device sign-ins, reset a password on the server host, or find out why playback stalled.
 ---
 
 # Lar CLI
@@ -17,7 +17,7 @@ so they always match the CLI.
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | Movies and shows (`lar movies`): home rows, titles, search, versions, people, collections, continue watching, history, your list, starting playback, imports, and metadata edits                                             | `references/movies.md` |
 | Music (`lar music`): home, albums, artists, songs, search, playlists and sharing them, likes, history, your queue, lyrics, and starting playback                                                                             | `references/music.md`  |
-| Photos (`lar photos`): your private vault, the timeline by month, one photo's details, the archive, the trash, and favorites                                                                                                 | `references/photos.md` |
+| Photos (`lar photos`): your private vault, the timeline by month, one photo's details, the archive, the trash, favorites, and albums                                                                                         | `references/photos.md` |
 | Everything else (`lar auth`, `lar admin`): sign-in, sessions, API keys, device sign-ins, your account, libraries and scans, users, roles, invites, reset links, groups, restrictions, backups, downloads, and group sessions | `references/core.md`   |
 | The media service (`lar call media.*`): playback diagnostics, the server log, restoring a backup, importing from Jellyfin or Plex, library folders on the host, and metadata matches                                         | `references/media.md`  |
 

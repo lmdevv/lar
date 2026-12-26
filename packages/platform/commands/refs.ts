@@ -61,6 +61,7 @@ import type { Refs as music_queue } from "./music/queue";
 import type { Refs as music_radio } from "./music/radio";
 import type { Refs as music_sleep } from "./music/sleep";
 import type { Refs as music_tracks } from "./music/tracks";
+import type { Refs as photos_albums } from "./photos/albums";
 import type { Refs as photos_assets } from "./photos/assets";
 import type { Refs as photos_favorites } from "./photos/favorites";
 import type { Refs as photos_images } from "./photos/images";
@@ -394,6 +395,17 @@ export const commandRefs = {
   "music.sleep.set": api.music.sleep.set satisfies music_sleep["set"],
   "music.tracks.get": api.music.tracks.get satisfies music_tracks["get"],
   "music.tracks.list": api.music.tracks.list satisfies music_tracks["list"],
+  "photos.albums.addPhotos": api.photos.albums.addPhotos satisfies photos_albums["addPhotos"],
+  "photos.albums.create": api.photos.albums.create satisfies photos_albums["create"],
+  "photos.albums.get": api.photos.albums.get satisfies photos_albums["get"],
+  "photos.albums.items": api.photos.albums.items satisfies photos_albums["items"],
+  "photos.albums.list": api.photos.albums.list satisfies photos_albums["list"],
+  "photos.albums.remove": api.photos.albums.remove satisfies photos_albums["remove"],
+  "photos.albums.removePhotos": api.photos.albums
+    .removePhotos satisfies photos_albums["removePhotos"],
+  "photos.albums.rename": api.photos.albums.rename satisfies photos_albums["rename"],
+  "photos.albums.share": api.photos.albums.share satisfies photos_albums["share"],
+  "photos.albums.unshare": api.photos.albums.unshare satisfies photos_albums["unshare"],
   "photos.assets.archive": api.photos.assets.archive satisfies photos_assets["archive"],
   "photos.assets.favorite": api.photos.assets.favorite satisfies photos_assets["favorite"],
   "photos.assets.get": api.photos.assets.get satisfies photos_assets["get"],

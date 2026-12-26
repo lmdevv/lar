@@ -72,11 +72,12 @@ group sessions and downloads.
   person's listening stats, which Home's personal shelves and mixes read. Its clients are
   `apps/web/music` and `apps/mobile/music`.
 - **Photos** owns each person's private vault, the photos in vaults and photo libraries, the count
-  of each month, and favorites. The server scans photo libraries and makes each photo's
-  previews and each video's web copy, and takes uploads into vaults in chunks over its own routes.
-  Originals and pictures are in `PHOTOS_DIR`, which the nightly backup does not hold and which needs
-  a backup of its own. The server serves both after asking the core about each request. The CLI
-  uploads and manages photos, and agents manage them (ADR 0032). It has no client.
+  of each month, favorites, and albums, which lend the photos in them to the people they are shared
+  with. The server scans photo libraries and makes each photo's previews and each video's web copy,
+  and takes uploads into vaults in chunks over its own routes. Originals and pictures are in
+  `PHOTOS_DIR`, which the nightly backup does not hold and which needs a backup of its own. The
+  server serves both after asking the core about each request. The CLI uploads and manages photos, and
+  agents manage them (ADR 0032). It has no client.
 
 Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
 sessions for their own domain only (ADR 0017).
@@ -94,7 +95,8 @@ sessions for their own domain only (ADR 0017).
   key and subscribes outward (ADR 0010).
 - **Every access check confirms a live session.** A JWT alone is not enough (ADR 0004).
 - **Admins manage accounts, not content.** A private resource stays invisible to admins in the
-  apps (ADR 0005). A photo vault is its owner's alone, and is deleted with their account.
+  apps (ADR 0005). A photo vault is its owner's alone. It and their photo albums are deleted
+  with their account.
 - **Clients stay clean.** The SDK core has no Node filesystem or DOM imports. Server and backend
   modules never reach browser bundles.
 

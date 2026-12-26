@@ -1,11 +1,15 @@
 import { register } from "../../commands/photos/assets";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import type { Caller } from "../core/auth/caller";
+import { contributors } from "../core/lib/contributors";
 import { fail } from "../core/lib/errors";
+import { reachOf } from "../core/permissions/grants";
 import type { Principal } from "../core/permissions/policy";
-import { requirePhoto, requirePhotos, selection } from "./access";
+import { placesOf, requirePhoto, requirePhotos, selection, views } from "./access";
 import type { Place } from "./access";
-import { archived, isVaultPhoto, restored, trashed } from "./life";
+import { lendingFor } from "./lending";
+import { archived, isVaultPhoto, keepable, restored, trashed } from "./life";
 import type { Change, VaultPhoto } from "./life";
 import { tileFor } from "./present";
 import { fileSeals } from "./renditions";
@@ -41,17 +45,52 @@ const reshelve = async (
   return null;
 };
 
-/** Whether a photo can be made a favorite: read by the server, and somewhere a list shows it. */
-const favorable = (photo: Doc<"photos">): boolean =>
-  photo.state === "ready" && (photo.shelf === "timeline" || photo.shelf === "archive");
-
 const shownPlace = (place: Place) =>
   place.kind === "vault"
     ? { kind: place.kind, id: place.doc._id }
     : { kind: place.kind, id: place.doc._id, name: place.doc.name };
 
+/**
+ * A photo the caller sees only through an album, or null when it is not lent to them there: what a
+ * grid shows of it, a video's copy, and whose it is. Its name, camera, and place, and the file that
+ * holds them, stay with its owner (ADR 0032).
+ */
+const lentPhoto = async (
+  db: DatabaseReader,
+  caller: Caller,
+  photoId: Id<"photos">,
+  albumId: Id<"photoAlbums">,
+) => {
+  const reach = await reachOf(db, caller);
+  const places = placesOf(db, reach);
+  const photo = await db.get(photoId);
+
+  if (photo === null || views(caller, await places(photo.place))) return null;
+
+  const entry = await lendingFor(db, reach, places).lentIn(albumId, photo);
+
+  if (entry === null) return null;
+
+  const [tile, { play }, addedBy] = await Promise.all([
+    tileFor(db, caller, photo),
+    fileSeals(caller.sessionId, photo),
+    contributors(db)(entry.addedBy),
+  ]);
+
+  return {
+    ...tile,
+    seenIn: "album" as const,
+    seals: { ...tile.seals, play, original: null },
+    addedBy,
+  };
+};
+
 export const { get, archive, trash, restore, favorite } = register({
-  get: async (ctx, { photoId }, caller) => {
+  get: async (ctx, { photoId, albumId }, caller) => {
+    const lent = albumId === undefined ? null : await lentPhoto(ctx.db, caller, photoId, albumId);
+
+    if (lent !== null) return lent;
+
     const { photo, place } = await requirePhoto(ctx.db, caller, "view", photoId);
 
     if (photo.shelf === "purging") return fail("not_found", "No such photo");
@@ -63,6 +102,7 @@ export const { get, archive, trash, restore, favorite } = register({
 
     return {
       ...tile,
+      seenIn: "place" as const,
       seals: { ...tile.seals, ...files },
       shelf: photo.shelf,
       name: photo.name,
@@ -98,7 +138,7 @@ export const { get, archive, trash, restore, favorite } = register({
 
     const found = await requirePhotos(ctx.db, caller, "play", photoIds);
 
-    if (!found.every(({ photo }) => favorable(photo))) {
+    if (!found.every(({ photo }) => keepable(photo))) {
       return fail(
         "conflict",
         "Only a photo that is ready, and not missing or in the trash, can be a favorite",

@@ -16,7 +16,7 @@ const passResult = v.object({ ticket: v.string(), expiresAt: v.number() });
 
 /** The handlers `convex/photos/images.ts` passes to `register`, one per `photos.images` command. */
 export interface Handlers {
-  /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
+  /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>, with &album=<album id> after it for a photo you see in an album. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
   readonly pass: (
     ctx: Omit<MutationCtx, "auth">,
     args: Record<string, never>,

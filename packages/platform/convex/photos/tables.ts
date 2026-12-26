@@ -8,6 +8,9 @@ export const PHOTOS_TABLE_NAMES = [
   "photoMonths",
   "photoFavorites",
   "photoUploads",
+  "photoAlbums",
+  "photoAlbumDetails",
+  "photoAlbumItems",
   "photoGarbage",
   "photoDisk",
 ] as const;

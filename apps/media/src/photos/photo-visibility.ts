@@ -39,12 +39,17 @@ const ANSWER_WAIT = Duration.seconds(5);
 /** Why there is no answer: the core could not be asked, or took too long. */
 type Unanswered = Platform.PlatformError | Cause.TimeoutError;
 
+/** A photo's file as an address asks for it: `albumId` is the album they see it in, if they name one. */
+export interface AskedFile extends PhotoFile {
+  readonly albumId: string | null;
+}
+
 /** Whether a person may load photos' files. */
 export interface Interface {
   /** Where to find a file `principal` may load now, or null when they may not or it is not there. */
   readonly find: (
     principal: SessionPrincipal,
-    file: PhotoFile,
+    file: AskedFile,
   ) => Effect.Effect<VisiblePhoto | null, Unanswered>;
 }
 
@@ -55,7 +60,7 @@ export class Service extends Context.Service<Service, Interface>()(
 
 /** One file someone waits to hear of. Its answer is interrupted when they stop waiting. */
 interface Question {
-  readonly file: PhotoFile;
+  readonly file: AskedFile;
   readonly answer: Deferred.Deferred<VisiblePhoto | null, Unanswered>;
 }
 
