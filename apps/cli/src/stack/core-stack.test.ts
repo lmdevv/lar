@@ -226,10 +226,23 @@ const Uploads = parse(
   }),
 );
 
-/** What a media server says of a file: take it, the vault has it, or a refusal's status. */
+/** What a media server says of a file: take it, the vault has it, or a refusal. */
 type UploadAnswer = "send" | "had" | "restored" | keyof typeof REFUSALS;
 
-const REFUSALS = { 400: "invalid_args", 404: "not_found", 507: "rate_limited" } as const;
+const REFUSALS = {
+  invalid: { status: 400, code: "invalid_args", message: "Refused" },
+  nowhere: { status: 404, code: "not_found", message: "Refused" },
+  full: {
+    status: 507,
+    code: "rate_limited",
+    message: "The server's disk has no room for this file",
+  },
+  unmounted: {
+    status: 507,
+    code: "internal",
+    message: "The server's photos folder is not the one it keeps photos in. Is its disk mounted?",
+  },
+} as const;
 
 const FileName = parse(
   Schema.Struct({ name: Schema.String, bytes: Schema.Finite, sha256: Schema.String }),
@@ -331,10 +344,9 @@ const withUploads = async <A>(
       } else if (answer === "had" || answer === "restored") {
         reply(200, { kind: "have", photoId: "p", restored: answer === "restored" });
       } else {
-        reply(answer, {
-          code: REFUSALS[answer],
-          message: "Refused",
-        });
+        const { status, code, message } = REFUSALS[answer];
+
+        reply(status, { code, message });
       }
     });
   }, use);
@@ -648,7 +660,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     const special = new Map<string, UploadAnswer>([
       ["trashed.jpg", "restored"],
-      ["refused.jpg", 400],
+      ["refused.jpg", "invalid"],
     ]);
 
     const first = await run([folder, "--json"], (name) => special.get(name) ?? "send");
@@ -706,9 +718,16 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
       return result;
     };
 
-    const [full, nowhere] = [await run(507), await run(404)];
+    const [full, unmounted, nowhere] = [
+      await run("full"),
+      await run("unmounted"),
+      await run("nowhere"),
+    ];
 
     expect(full.code).toBe(ExitCode.rateLimited);
+    expect(full.stderr).toContain(REFUSALS.full.message);
+    expect(unmounted.code).toBe(ExitCode.failed);
+    expect(unmounted.stderr).toContain(REFUSALS.unmounted.message);
     expect(nowhere.code).toBe(ExitCode.failed);
     expect(nowhere.stderr).toContain("Nothing takes photo uploads at this address");
   });
@@ -823,7 +842,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
       () => {
         refusals += 1;
 
-        return refusals === 1 ? 400 : "send";
+        return refusals === 1 ? "invalid" : "send";
       },
       (mediaUrl) =>
         runCli(["photos", "upload", folder, "--json"], { ...home, LAR_SERVER_URL: mediaUrl }),

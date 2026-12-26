@@ -50,7 +50,10 @@ const unwritten = refusal(500, {
   message: "The server could not write to its photos folder",
 });
 
-/** An error's answer. None names the file, its folder, or whose vault it is. */
+/**
+ * An error's answer. None names the file, its folder, or whose vault it is. Of those with status 507
+ * only a full disk is `rate_limited`: a smaller file may fit.
+ */
 const refusalOf = Match.type<RouteError>().pipe(
   Match.tags({
     UploadBusy: ({ message }) =>
@@ -58,8 +61,8 @@ const refusalOf = Match.type<RouteError>().pipe(
     UploadMoved: ({ message, offset }) => refusal(409, { code: "conflict", message, offset }),
     UploadDiffers: ({ message }) => refusal(422, { code: "invalid_args", message }),
     UploadsFull: ({ message }) => refusal(507, { code: "rate_limited", message }),
-    WrongPhotosFolder: ({ message }) => refusal(507, { code: "rate_limited", message }),
-    UploadsApart: ({ message }) => refusal(507, { code: "rate_limited", message }),
+    WrongPhotosFolder: ({ message }) => refusal(507, { code: "internal", message }),
+    UploadsApart: ({ message }) => refusal(507, { code: "internal", message }),
     ChunkCutOff: () =>
       refusal(408, { code: "internal", message: "The rest of the chunk did not arrive in time" }),
     NotAPhotoFolder: () => unwritten,

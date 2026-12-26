@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import type { ViewName } from "@/library/lists";
 import type { ListFailure } from "@/library/photo-list";
+import { UploadButton } from "@/upload/upload-button";
 
 /** Each screen's name; the timeline is the app itself. */
 export const TITLES = {
@@ -43,6 +44,7 @@ export function NoPhotos({ view }: { readonly view: ViewName }) {
       <CalmState
         visual={<Icon className="size-12 text-text-muted" strokeWidth={1.25} aria-hidden />}
         title={title}
+        actions={view === "timeline" ? <UploadButton kind="button" /> : undefined}
       />
     </Centered>
   );
@@ -79,7 +81,7 @@ export function LoadTrouble({ failure }: { readonly failure: ListFailure }) {
   return (
     <div
       role="alert"
-      className="fixed inset-x-0 bottom-6 z-20 mx-auto flex w-fit max-w-vw-inset items-center gap-4 rounded-pill bg-surface-raised px-5 py-2 text-label/label font-medium shadow-overlay"
+      className="fixed inset-x-0 bottom-(--toast-bottom) z-20 mx-auto flex w-fit max-w-vw-inset items-center gap-4 rounded-pill bg-surface-raised px-5 py-2 text-label/label font-medium shadow-overlay"
     >
       {failure.kind === "crowded" ? (
         CROWDED

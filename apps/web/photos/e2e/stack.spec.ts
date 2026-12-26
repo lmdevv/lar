@@ -20,7 +20,7 @@ test("a signed-out person is sent to sign in", async ({ page }) => {
   await expect(page.getByLabel("Username")).toBeVisible();
 });
 
-test("a person without photos has no way to them at home, and sees there are none", async ({
+test("a person without photos finds the way to them at home, and sees there are none", async ({
   page,
 }) => {
   await ensureOwner(running());
@@ -28,9 +28,11 @@ test("a person without photos has no way to them at home, and sees there are non
   const person = await createPerson(running(), "member");
 
   await signIn(page, person);
-  await expect(page.getByRole("main").getByRole("link", { name: "Movies" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Photos/u })).toHaveCount(0);
-
+  // The server sends /photos on to /photos/; the dev server does not.
+  await expect(page.getByRole("main").getByRole("link", { name: "Photos" })).toHaveAttribute(
+    "href",
+    "/photos",
+  );
   await page.goto("/photos/");
   await expect(page.getByRole("heading", { name: "No photos yet" })).toBeVisible();
   await expect(page).toHaveTitle("Lar Photos");

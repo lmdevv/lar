@@ -16,8 +16,8 @@ needed it. This one does.
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
 into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
-and the web client. The web client shows no albums, takes no uploads, and does not empty the trash
-or say when a photo in it goes. Those are **not built**, and come later.
+and the web client. The web client shows no albums, and does not empty the trash or say when a photo
+in it goes. Those are **not built**, and come later.
 
 ## Decision
 
@@ -176,9 +176,9 @@ command that takes them from two, moves only those on the shelf its `from` names
 ### Filling a vault
 
 A client sends a file to the server's own routes in chunks (`@lar-media/contracts/photo-uploads`
-says how; the SDK's `PhotoUploads.upload` and `lar photos upload` do it). The server holds the bytes
-and says how many there are. The core says whose an upload is, what the vault has, and what becomes of
-it (`photos/uploads.ts`).
+says how; the SDK's `PhotoUploads.upload` does it, for the web client and `lar photos upload`). The
+server holds the bytes and says how many there are. The core says whose an upload is, what the vault
+has, and what becomes of it (`photos/uploads.ts`).
 
 - **Start, chunks, end.** `POST /api/photos/uploads` with the file's name, size, date, and SHA-256
   answers that the vault has it, or an upload and the offset to go on from. Each `PATCH` adds at most
@@ -205,7 +205,7 @@ it (`photos/uploads.ts`).
   those of a photo that is being deleted. The upload's own bytes go once the core has answered.
 - **A vault has each file once.** The hash the server takes of what arrived decides. A client's own
   hash saves it the sending, joins it to an earlier unfinished upload of the same file, and has the
-  server refuse other bytes. It may be left out, since a browser at a plain HTTP address cannot hash.
+  server refuse other bytes. A client that cannot take one may leave it out.
 - **Sending a file again is the way back.** It takes the photo out of the trash. It has one that
   failed all its tries, or whose video copy did, read again. And when the original is gone from the
   disk or cut short, the new bytes take its place under the same photo.
@@ -363,8 +363,49 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
   draws. The rest show their own pixels, and Download always gives the file itself.
 - **A person who sees more than 16 places is told there are too many photo libraries to show
   together.** The client has no way to choose among them yet.
-- **Photos shows on the account home only for a person with a vault or a photo library.** A person's
-  tile on a shared device holds no photos scope, so the client asks for nothing there and says so.
+- **Files are uploaded by a button or by dropping files and folders anywhere on the page,** and one
+  place in a corner of every screen says how it goes until the person closes it. The button is on
+  every screen too, but on a small phone only on the timeline: the other screens' bars have no room
+  for it beside their name. The state is a plain module (`upload/uploads.ts`) that lives as long as
+  the session's screens, so nothing the person opens or leaves touches it, and it stops only when
+  the session is over or is another one: a server that cannot say whose session it is stops nothing.
+  A session without `photos:edit` has no button and takes nothing dropped. A folder is part of the
+  uploads from the moment it is dropped: its files go while the rest is still looked for, and Stop
+  ends the looking too.
+- **The browser takes each file's hash first, in JavaScript in a worker.** At a plain HTTP address
+  it has no `crypto.subtle`, which would also want the file whole. A file is read 4 MiB at a time to
+  be hashed and a chunk of 8 MiB at a time to be sent, so no more than that of it is in use at once.
+  One of 4.5 GiB took 80 seconds to a server on the same computer, about 27 of them for the hash. The
+  worker's code loads five seconds after a page opened, so the first file can wait for a server that
+  is then out of reach as any other does.
+- **Four files are hashed and sent at once.** Twelve photos of 4 MB took 6.3 seconds one by one over
+  an emulated 100 Mbit/s with 5 ms of latency, 4.6 three at a time, 4.4 with four, and 4.3 with six;
+  on 20 Mbit/s with 40 ms, twelve of 1 MB took 8.0, 6.0, 5.5, and 5.5. A browser opens six
+  connections to a server at a plain HTTP address, and the page's pictures need some of them.
+- **A failure stops only the files that would meet the same.** With the disk full those are the
+  files at least as large, since a smaller one may fit. That answer is `rate_limited`; a photos
+  folder that is missing or on two disks is `internal`, and like the end of the session it stops all
+  of them. Either holds for the files a folder still gives, until the person tries again or begins
+  anew. A file's size is asked of the browser only once its turn has come, since the first such
+  question takes about 0.2 ms a file and thousands of them would hold the page up.
+- **A server out of reach is no failure.** The page says that it reconnects until the server has more
+  of a file than before, and goes on from its offset. The SDK's upload has the one rule for the
+  waits: with someone there to see it, it never gives up. It asks again after half a second and then
+  twice as long each time, up to 10 seconds, and sends bytes again that the line broke on up to a
+  minute later, so a line that breaks on each chunk carries little for nothing. It goes on at once
+  when the browser is back on a network. The CLI, with nobody to stop it, gives up after two minutes.
+- **A refused token is renewed once,** as for any other call, and the file goes on if the session is
+  the same.
+- **Stop gives what is unfinished up at the server,** which frees its room, and so does a file that
+  changed while it was sent. Nothing new is asked after it: a wait for the server ends at once, and
+  only a start that is on its way is heard, to give up what it began. A page that closes gives up
+  nothing, so the same files picked again go on where they were. While files go, the browser asks
+  before it closes the page.
+- **Files are sent only as the person who picked them.** When another tab signs out or signs in as
+  someone else, the page stops them.
+- **Photos shows on the account home for each session that may put photos there,** also before the
+  person has any, since that is where the first ones go in. A person's tile on a shared device holds
+  no photos scope, so the home leaves Photos out, and the client asks for nothing there and says so.
 
 ### Albums lend photos
 

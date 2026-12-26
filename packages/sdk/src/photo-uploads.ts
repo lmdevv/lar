@@ -40,6 +40,9 @@ const FIRST_WAIT = Duration.millis(500);
 
 const LONGEST_WAIT = Duration.seconds(10);
 
+/** The longest wait before bytes are sent again over a line that broke with them each time. */
+const LONGEST_RESEND_WAIT = Duration.minutes(1);
+
 /** How long an upload waits at the least for a server that is busy with it. */
 const BUSY_WAIT_SECONDS = 1;
 
@@ -54,6 +57,12 @@ const RESTARTS_MAX = 1;
 
 /** Answers of a server that is starting, stopping, or in trouble, which may pass. */
 const PASSING: ReadonlySet<number> = new Set([408, 429, 500, 503]);
+
+/**
+ * Those that tell no more than no answer does: the line stood still, or the server, or a proxy in
+ * front of it, takes nothing from anyone for now.
+ */
+const AWAY: ReadonlySet<number> = new Set([408, 429, 503]);
 
 const MOVED = 409;
 
@@ -130,16 +139,33 @@ interface Trouble {
   waits: number;
 }
 
+const troubleOf = (limit: Duration.Duration): Trouble => ({ limit, since: null, waits: 0 });
+
+/** Twice as long as the last wait of `trouble`, `longest` at the most, and at least `asked`. */
+const longer = (
+  { waits }: Trouble,
+  longest: Duration.Duration,
+  asked: Option.Option<number>,
+): Duration.Duration =>
+  Duration.max(
+    Duration.min(Duration.times(FIRST_WAIT, 2 ** waits), longest),
+    Duration.seconds(Option.getOrElse(asked, () => 0)),
+  );
+
 const calm = (trouble: Trouble): void => {
   trouble.since = null;
   trouble.waits = 0;
 };
 
-/** Waits, unless `trouble` would then have lasted past its limit: that fails with `error` now. */
+/**
+ * Waits, or until `sooner` ends. When `trouble` would then have lasted past its limit it fails with
+ * `error` now. It can be interrupted, also in what cannot be otherwise.
+ */
 const waitIn = Effect.fnUntraced(function* <F>(
   trouble: Trouble,
   wait: Duration.Duration,
   error: F,
+  sooner: Effect.Effect<void> = Effect.never,
 ) {
   const now = yield* Clock.currentTimeMillis;
 
@@ -151,19 +177,10 @@ const waitIn = Effect.fnUntraced(function* <F>(
 
   trouble.waits += 1;
 
-  return yield* Effect.sleep(wait);
-});
-
-/** The answer to a request, or null after waiting for the server to be reached again. */
-const answerOf = (
-  request: MediaRequest,
-  waitAfter: <F>(error: F, retryAfter: Option.Option<number>) => Effect.Effect<void, F>,
-): Effect.Effect<MediaResponse | null, TransportError | ProtocolError> =>
-  send(request, fetchJudged).pipe(
-    Effect.catchTag("TransportError", (error) =>
-      waitAfter(error, Option.none()).pipe(Effect.as(null)),
-    ),
+  return yield* Effect.interruptible(
+    Effect.timeoutOrElse(sooner, { duration: wait, orElse: () => Effect.void }),
   );
+});
 
 /**
  * Sends `file`, whose bytes from `start` to before `end` are `read(start, end)`, into the vault of
@@ -172,12 +189,20 @@ const answerOf = (
  *
  * A file whose `sha256` is given is not sent when the vault has it, and goes on where an earlier
  * upload of it stopped, by this client or another.
+ *
+ * An upload gives up after two minutes in which the server took nothing. With `whileAway` it never
+ * does so while the server is out of reach or takes nothing from anyone: it waits, longer each time
+ * until the server has more of the file than before. `whileAway` runs during each such wait, and the
+ * upload goes on at once when it ends, as when the network is back. Interrupted, such an upload ends
+ * at once but for a start that is on its way: it hears that answer first, so that `onSent` has named
+ * the upload there is to `cancel`.
  */
 export const upload = Effect.fn("PhotoUploads.upload")(function* <E>(
   options: Options,
   file: PhotoFile,
   read: (start: number, end: number) => Effect.Effect<ChunkBytes, E>,
   onSent: (bytes: number, uploadId: string) => Effect.Effect<void> = () => Effect.void,
+  whileAway: Effect.Effect<void> | null = null,
 ): Effect.fn.Return<Uploaded, MediaRouteError | E> {
   const body = yield* encodeJson(PhotoFile, file);
 
@@ -211,23 +236,50 @@ export const upload = Effect.fn("PhotoUploads.upload")(function* <E>(
   let most = -1;
   let restarts = 0;
 
-  const failing: Trouble = { limit: GIVE_UP_AFTER, since: null, waits: 0 };
+  const failing = troubleOf(GIVE_UP_AFTER);
 
-  const busy: Trouble = {
-    limit: Duration.sum(GIVE_UP_AFTER, Duration.seconds(file.bytes / HASHED_IN_A_SECOND)),
-    since: null,
-    waits: 0,
-  };
+  const busy = troubleOf(
+    Duration.sum(GIVE_UP_AFTER, Duration.seconds(file.bytes / HASHED_IN_A_SECOND)),
+  );
+
+  /** With `whileAway`: requests without bytes that did not reach the server since it was last well. */
+  const away = troubleOf(Duration.infinity);
+
+  /** With `whileAway`: bytes that did not reach the server since it last had more of the file. */
+  const resending = troubleOf(Duration.infinity);
 
   /** Waits for a failure that may pass: longer each time, and at least as long as the server asked. */
-  const waitAfter = <F>(error: F, retryAfter: Option.Option<number>) =>
-    waitIn(
-      failing,
-      Duration.max(
-        Duration.min(Duration.times(FIRST_WAIT, 2 ** failing.waits), LONGEST_WAIT),
-        Duration.seconds(Option.getOrElse(retryAfter, () => 0)),
+  const waitAfter = <F>(error: F, retryAfter: Option.Option<number> = Option.none()) =>
+    waitIn(failing, longer(failing, LONGEST_WAIT, retryAfter), error);
+
+  /** Waits after a `request` that the server did not get, or took nothing of. */
+  const waitAway = Effect.fnUntraced(function* <F>(
+    { chunk }: MediaRequest,
+    error: F,
+    retryAfter: Option.Option<number> = Option.none(),
+  ) {
+    if (whileAway === null) return yield* waitAfter(error, retryAfter);
+
+    const hadBytes = chunk !== undefined && chunk.bytes !== NOTHING;
+    const trouble = hadBytes ? resending : away;
+    const wait = longer(trouble, hadBytes ? LONGEST_RESEND_WAIT : LONGEST_WAIT, retryAfter);
+
+    calm(failing);
+
+    return yield* waitIn(trouble, wait, error, whileAway);
+  });
+
+  /** The answer to a request, or null after waiting for the server to be reached again. */
+  const answerOf = (
+    request: MediaRequest,
+  ): Effect.Effect<MediaResponse | null, TransportError | ProtocolError> =>
+    send(request, fetchJudged).pipe(
+      Effect.tap(({ status }) =>
+        Effect.sync(() => {
+          if (!PASSING.has(status)) calm(away);
+        }),
       ),
-      error,
+      Effect.catchTag("TransportError", (error) => waitAway(request, error).pipe(Effect.as(null))),
     );
 
   /**
@@ -256,20 +308,25 @@ export const upload = Effect.fn("PhotoUploads.upload")(function* <E>(
       );
     }
 
-    return yield* PASSING.has(response.status)
-      ? waitAfter(commandFailureOf(request, response), response.retryAfterSeconds)
-      : lasting;
+    if (!PASSING.has(response.status)) return yield* lasting;
+
+    const failure = commandFailureOf(request, response);
+
+    return yield* AWAY.has(response.status)
+      ? waitAway(request, failure, response.retryAfterSeconds)
+      : waitAfter(failure, response.retryAfterSeconds);
   });
 
   /**
    * Goes on from the `offset` the server says it has. Only more bytes than it ever had end the
-   * trouble before them, so a server that answers and takes nothing is given up too.
+   * trouble before them: an answer alone does not.
    */
   const reached = Effect.fnUntraced(function* (from: Omit<Place, "offset">, offset: number) {
     if (offset > most) {
       most = offset;
       calm(failing);
       calm(busy);
+      calm(resending);
       yield* onSent(offset, from.uploadId);
     }
 
@@ -289,19 +346,17 @@ export const upload = Effect.fn("PhotoUploads.upload")(function* <E>(
       restarts += 1;
       most = -1;
     } else if (offset === most) {
-      yield* waitAfter(error, Option.none());
+      yield* waitAfter(error);
     }
 
     return yield* reached(place, offset);
   });
 
   /** Starts the upload, and answers where it is, or the photo the vault has. */
-  const start = Effect.gen(function* (): Effect.fn.Return<
-    Place | Uploaded | null,
-    MediaRouteError
-  > {
-    const request = yield* startRequest;
-    const response = yield* answerOf(request, waitAfter);
+  const startBy = Effect.fnUntraced(function* (
+    request: MediaRequest,
+  ): Effect.fn.Return<Place | Uploaded | null, MediaRouteError> {
+    const response = yield* answerOf(request);
 
     if (response === null) return null;
 
@@ -322,12 +377,16 @@ export const upload = Effect.fn("PhotoUploads.upload")(function* <E>(
     return null;
   });
 
+  const start = Effect.flatMap(startRequest, (request) =>
+    whileAway === null ? startBy(request) : Effect.uninterruptible(startBy(request)),
+  );
+
   /** Sends the next chunk, and answers where the upload is then; null for one to start again. */
   const sendFrom = Effect.fnUntraced(function* (
     place: Place,
   ): Effect.fn.Return<Place | Uploaded | null, MediaRouteError | E> {
     const request = yield* chunkRequest(place);
-    const response = yield* answerOf(request, waitAfter);
+    const response = yield* answerOf(request);
     const unsure: Place = { ...place, offset: null };
 
     if (response === null) return unsure;
@@ -405,7 +464,7 @@ export const cancel = Effect.fn("PhotoUploads.cancel")(function* (
   options: Options,
   uploadId: string,
 ): Effect.fn.Return<void, MediaRouteError> {
-  const busy: Trouble = { limit: CANCEL_WITHIN, since: null, waits: 0 };
+  const busy = troubleOf(CANCEL_WITHIN);
 
   for (;;) {
     const request: MediaRequest = {

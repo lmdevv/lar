@@ -16,7 +16,7 @@ import { nameOf, useMe } from "@/session/me";
 import { availableOf } from "./admin/updates";
 import { Cube, CubeField, TONES } from "./cube";
 import { LarWordmark } from "./lar-mark";
-import { ProductCube, useProducts } from "./products";
+import { ProductCube, productsFor } from "./products";
 
 /**
  * The approvals this person can answer now, such as their own locked tile on a shared device. They
@@ -95,7 +95,6 @@ export function Shell({
   readonly children: ReactNode;
 }) {
   const me = useMe();
-  const products = useProducts();
   const { signOut } = useAccountActions();
   const [leaving, setLeaving] = useState(false);
 
@@ -121,7 +120,7 @@ export function Shell({
               <LarWordmark />
             </Link>
           }
-          nav={products.map((product) => (
+          nav={productsFor(me).map((product) => (
             <TopBarLink
               key={product.href}
               href={product.href}

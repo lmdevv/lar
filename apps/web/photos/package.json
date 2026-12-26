@@ -15,6 +15,7 @@
     "@lar-media/contracts": "workspace:*",
     "@lar-media/sdk": "workspace:*",
     "@lar-media/ui": "workspace:*",
+    "@noble/hashes": "2.5.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-router": "^1.170.32",
     "effect": "catalog:",

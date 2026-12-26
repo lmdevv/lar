@@ -38,6 +38,9 @@ export default defineConfig(({ mode }) => {
     server: { port: parsePort(env["PHOTOS_PORT"]), headers: SECURITY_HEADERS, proxy },
     preview: { headers: SECURITY_HEADERS },
     resolve: { tsconfigPaths: true },
+    // Only the upload worker imports these. Found when it starts, they would reload the page, which
+    // ends the uploads.
+    optimizeDeps: { include: ["@noble/hashes/sha2.js", "@noble/hashes/utils.js"] },
     plugins: [
       tailwindcss(),
       tanstackRouter({ target: "react", autoCodeSplitting: true, routeTreeFileHeader: [] }),

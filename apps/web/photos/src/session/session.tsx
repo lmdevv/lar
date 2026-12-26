@@ -2,7 +2,7 @@ import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar-media/sdk/react";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { sessionAccess, useIdentityRetry } from "@lar-media/ui/lib/session-identity";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { UnreachableScreen } from "@/shell/states";
@@ -12,6 +12,36 @@ export type Session = Awaited<ReturnType<PlatformSdk["core"]["auth"]["sessions"]
 
 /** Where a browser without a household session goes: the account client at the root (ADR 0020). */
 const ACCOUNT_PATH = "/";
+
+/** What the server says of the browser's session, and what that lets the page show. */
+const useSessionAccess = () => {
+  const status = usePlatformStatus();
+  const platform = usePlatform();
+
+  const me = usePlatformQuery(
+    platform.core.auth.sessions.current,
+    ...(status === "signedIn" ? [] : (["skip"] as const)),
+  );
+
+  return { me, access: sessionAccess(status, me) };
+};
+
+/**
+ * The household member's session, for what goes on behind the screens. It stays while the server
+ * cannot be asked, until the browser is signed out or in as someone else. Null without one.
+ */
+export const useLastSession = (): Session | null => {
+  const { me, access } = useSessionAccess();
+  const [last, setLast] = useState<Session | null>(null);
+  let now = last;
+
+  if (access === "signedOut" || access === "guest") now = null;
+  else if (access === "household" && me.status === "success") now = me.data;
+
+  if (now !== last) setLast(now);
+
+  return now;
+};
 
 /**
  * Renders `children` for a household member on the browser's one session, which the account
@@ -23,16 +53,10 @@ export function RequireSession({
 }: {
   readonly children: (session: Session) => ReactNode;
 }) {
-  const status = usePlatformStatus();
-  const platform = usePlatform();
-
-  const me = usePlatformQuery(
-    platform.core.auth.sessions.current,
-    ...(status === "signedIn" ? [] : (["skip"] as const)),
-  );
+  const { me, access } = useSessionAccess();
 
   useIdentityRetry(me);
-  const access = sessionAccess(status, me);
+
   const leaves = access === "signedOut" || access === "guest";
 
   useEffect(() => {

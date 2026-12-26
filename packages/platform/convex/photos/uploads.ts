@@ -271,7 +271,7 @@ export const start = serverMutation({
       if (open.length === OPEN_MAX) {
         return fail(
           "conflict",
-          `You have ${OPEN_MAX} unfinished uploads; finish some of them first`,
+          `You have ${OPEN_MAX} unfinished uploads. Upload those files again to finish them, or wait a day until they are gone.`,
         );
       }
     }

@@ -77,8 +77,8 @@ group sessions and downloads.
   The server scans photo libraries and makes each photo's previews and each video's web copy,
   and takes uploads into vaults in chunks over its own routes. Originals and pictures are in
   `PHOTOS_DIR`, which the nightly backup does not hold and which needs a backup of its own. The
-  server serves both after asking the core about each request. Its client is `apps/web/photos`; the
-  CLI uploads and manages photos, and agents manage them (ADR 0032).
+  server serves both after asking the core about each request. Its client is `apps/web/photos`,
+  which uploads and manages photos as the CLI does; agents only manage them (ADR 0032).
 
 Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
 sessions for their own domain only (ADR 0017).
