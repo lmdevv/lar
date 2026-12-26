@@ -40,6 +40,7 @@ playback events are logged. `CONVEX_URL` without the key refuses to start.
 | `GET /artwork/:key?w=`                                   | Artwork by sealed key, original or resized (185–1280), no token     |
 | `GET, HEAD /media/music/stream/:trackId?ticket=&p=`      | A song: original or a transcode profile; `&start=` or `&finished=1` |
 | `GET /music/art/:hash?ticket=`                           | Music artwork by hash, to its shareable ticket                      |
+| `GET /photos/image/:id/:version/:kind/:seal?ticket=`     | A photo's file, to its seal and a photo pass (ADR 0032)             |
 | `POST /api/metadata/candidates`                          | `metadata.searchCandidates` command (bearer Convex token, `manage`) |
 | `POST /api/migration/connect`                            | `migration.connect` command (bearer Convex token, `admin`)          |
 | `POST /api/migration/dry-run`                            | `migration.dryRun` command (bearer Convex token, `admin`)           |
@@ -126,7 +127,8 @@ ffprobe see `LIBVA_DRIVER_NAME`, `LIBVA_DRIVERS_PATH`, and `ONEVPL_SEARCH_PATH` 
 The installs expose every setting: `deploy/compose/.env.example`, the NixOS module's options, and
 the README's configuration table (`scripts/check-deploy.sh` keeps them in step).
 
-Every response carries a content security policy (scripts from this origin only), `nosniff`,
+Every response carries a content security policy (scripts from this origin only, and none for a
+photo's file), `nosniff`,
 `Referrer-Policy: no-referrer` (media URLs carry tokens), and `frame-ancestors 'none'`. Request
 bodies must declare a `Content-Length` of at most 128 KiB. ffmpeg, ffprobe, and the photo
 tools run with a minimal environment, so a crafted file that exploits them finds no credentials.

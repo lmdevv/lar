@@ -19,6 +19,20 @@ const place = v.union(v.id("photoVaults"), v.id("libraries"));
 const shelf = v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash"));
 
 /**
+ * What opens each picture of a photo, for the session that read it alone: null for one there is none
+ * of. A seal goes in the photo's address on the media server, whose parts are
+ * `/photos/image/<id>/<version>/<rendition>/<seal>?ticket=<ticket>`, with the version `0` while the
+ * photo has none, and the ticket of `photos.images.pass`, asked for in the same session. A seal stays
+ * the same until the version changes, and each request checks again that the person may see the photo.
+ */
+const pictureSeals = v.object({
+  /** A JPEG for a grid. */
+  thumb: nullable(v.string()),
+  /** A JPEG for a screen. */
+  preview: nullable(v.string()),
+});
+
+/**
  * What a photo's row in a grid needs. `takenAt` is the wall-clock time where it was taken, written
  * as if that were UTC, so a holiday photo files under the day its people lived. A photo the server
  * has not read yet is `processing`, and one it could not read is `failed`; either has no size,
@@ -40,6 +54,7 @@ const tile = v.object({
   /** Whether it is one of your favorites. */
   favorite: v.boolean(),
   state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
+  seals: pictureSeals,
 });
 
 const camera = v.object({
@@ -98,11 +113,20 @@ export const photos: ReadonlyArray<Command> = [
   }),
 
   query("photos.assets.get", {
-    summary: "Show a photo: its name, size, camera, where and when it was taken, and its place",
+    summary:
+      "Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files",
     scope: "photos:read",
     args: { photoId: v.id("photos") },
     result: v.object({
       ...tile.fields,
+      /** Those of a list, and what opens the files a viewer plays and saves. */
+      seals: v.object({
+        ...pictureSeals.fields,
+        /** The copy of a video that browsers play. */
+        play: nullable(v.string()),
+        /** The file itself, which may hold where the photo was taken. */
+        original: nullable(v.string()),
+      }),
       /** `missing` is a photo in a library whose file is gone from its folder. */
       shelf: v.union(...shelf.members, v.literal("missing")),
       name: v.string(),
@@ -147,6 +171,17 @@ export const photos: ReadonlyArray<Command> = [
     scope: "photos:play",
     args: { photoIds, favorite: v.boolean() },
     result: v.null(),
+  }),
+
+  mutation("photos.images.pass", {
+    summary:
+      "Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own",
+    does: "adds",
+    scope: "photos:read",
+    // The guest address, which agents from the internet come in at, serves no photo.
+    tool: "household",
+    args: {},
+    result: v.object({ ticket: v.string(), expiresAt: v.number() }),
   }),
 
   query("photos.favorites.list", {

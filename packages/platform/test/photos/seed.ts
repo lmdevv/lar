@@ -8,6 +8,7 @@ import { inOrder } from "../../convex/core/lib/inOrder";
 import { runFunction } from "../admin";
 import type { Member } from "../devices";
 import type { Session } from "../probe";
+import { signIn, unique } from "../sign-in";
 import type { SignedIn } from "../sign-in";
 import type { CoreStack } from "../stack-env";
 
@@ -27,6 +28,20 @@ export type Photo = FunctionArgs<typeof internal.photos.probe.add>["photos"][num
 
 /** A vault or a photo library. */
 export type PlaceId = Id<"photoVaults"> | Id<"libraries">;
+
+/** Signs in with a new API key of `owner` that holds `scopes` alone. */
+export const keyFor = async (
+  core: CoreStack,
+  owner: Session,
+  scopes: ReadonlyArray<"photos:read" | "photos:play" | "photos:edit" | "music:read">,
+): Promise<SignedIn> => {
+  const { key } = await owner.signedIn.client.action(api.core.auth.apiKeys.create, {
+    name: `photos ${unique()}`,
+    scopes: [...scopes],
+  });
+
+  return signIn(core, "apiKey", { key });
+};
 
 /** Makes the vault of `ownerId`, or finds it. */
 export const makeVault = (stack: CoreStack, ownerId: Id<"users">): Promise<Id<"photoVaults">> =>

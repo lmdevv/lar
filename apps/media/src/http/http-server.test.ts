@@ -13,7 +13,13 @@ const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise
 
 describe("server spans", () => {
   it("traces paths on this server outside ticketed and OAuth routes", () => {
-    for (const url of ["/api/health", "/invite/code", "/%5Cinvite/code", "/sign-in?redirect=x"]) {
+    for (const url of [
+      "/api/health",
+      "/invite/code",
+      "/photos/timeline",
+      "/%5Cinvite/code",
+      "/sign-in?redirect=x",
+    ]) {
       expect(tracesRequest(url), url).toBe(true);
     }
   });
@@ -25,7 +31,17 @@ describe("server spans", () => {
       "/media/music/stream/abc?ticket=x&p=fmp4-aac",
       "/music/art/0123?ticket=x",
       "/artwork/0123?ticket=x",
+      "/photos/image/abc/0/thumb/k1.s?ticket=x",
       "/./artwork/0123?ticket=x",
+      // Other spellings the router reads as the same path.
+      "/Photos/Image/abc/0/thumb/k1.s?ticket=x",
+      "/photos/%69mage/abc/0/thumb/k1.s?ticket=x",
+      "/photos//image/abc/0/thumb/k1.s?ticket=x",
+      "/photos/image/../0/thumb/k1.s?ticket=x",
+      "/%4dedia/hls/abc/1/index.m3u8?token=x",
+      "/MUSIC/art/0123?ticket=x",
+      "/Artwork/0123?ticket=x",
+      "/api/OAuth/authorize?client_id=mc_1&state=s",
       "/api/oauth/authorize?client_id=mc_1&state=s",
       "//invite/code",
       "/\\invite/code",

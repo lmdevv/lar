@@ -14,6 +14,7 @@ import { fail } from "../lib/errors";
 import { heldScopes, heldServiceScopes, restrictionsOf } from "../permissions/policy";
 import type { PersonDoc } from "../permissions/policy";
 import { boundDevice, liveSession } from "../sessions";
+import type { LiveSession } from "../sessions";
 
 const callerValidator = v.object({
   kind: v.literal("person"),
@@ -43,6 +44,22 @@ const callerValidator = v.object({
 /** The signed-in person a scoped command runs as, checked live on this call. */
 export type Caller = Infer<typeof callerValidator>;
 
+/** The person a live session belongs to, as a call of theirs runs; null for a service's. */
+export const personOf = ({ session, user }: LiveSession): Caller | null =>
+  user.kind === "service"
+    ? null
+    : {
+        kind: "person",
+        userId: user._id,
+        username: user.username,
+        role: user.role,
+        sessionId: session._id,
+        sessionKind: session.kind,
+        scopes: heldScopes(session, user),
+        restrictions: restrictionsOf(user),
+        deviceId: boundDevice(session)?.id ?? null,
+      };
+
 /**
  * The caller of a session, or a refusal: `unauthenticated` when the session is not live,
  * `forbidden` for a service's session or one that lacks `scope`. Everything `requireCaller` does
@@ -57,23 +74,11 @@ export const callerOfSession = async (
 
   if (live === null) return fail("unauthenticated", "This session has ended; sign in again");
 
-  const { session, user } = live;
+  const caller = personOf(live);
 
-  if (user.kind === "service") {
+  if (caller === null) {
     return fail("forbidden", "A service principal runs only server functions");
   }
-
-  const caller: Caller = {
-    kind: "person",
-    userId: user._id,
-    username: user.username,
-    role: user.role,
-    sessionId,
-    sessionKind: session.kind,
-    scopes: heldScopes(session, user),
-    restrictions: restrictionsOf(user),
-    deviceId: boundDevice(session)?.id ?? null,
-  };
 
   return holdsScope(caller.scopes, scope)
     ? caller

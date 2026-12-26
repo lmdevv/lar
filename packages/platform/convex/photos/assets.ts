@@ -8,6 +8,7 @@ import type { Place } from "./access";
 import { archived, isVaultPhoto, restored, trashed } from "./life";
 import type { Change, VaultPhoto } from "./life";
 import { tileFor } from "./present";
+import { fileSeals } from "./renditions";
 import { addFavorite, dropFavorite, movePhotos } from "./write";
 import type { PhotoMove } from "./write";
 
@@ -55,8 +56,14 @@ export const { get, archive, trash, restore, favorite } = register({
 
     if (photo.shelf === "purging") return fail("not_found", "No such photo");
 
+    const [tile, files] = await Promise.all([
+      tileFor(ctx.db, caller, photo),
+      fileSeals(caller.sessionId, photo),
+    ]);
+
     return {
-      ...(await tileFor(ctx.db, caller.userId, photo)),
+      ...tile,
+      seals: { ...tile.seals, ...files },
       shelf: photo.shelf,
       name: photo.name,
       bytes: photo.bytes,

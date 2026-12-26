@@ -1,12 +1,20 @@
+import { loadPhotoSeals } from "@lar-media/contracts/photo-seal";
+import type { PhotoSeals } from "@lar-media/contracts/photo-seal";
 import { loadPassKeys } from "@lar-media/contracts/sign-in";
 import type { PassKeys } from "@lar-media/contracts/sign-in";
-import { loadTicketKeyRing, TICKET_KEYS_SETTING } from "@lar-media/contracts/ticket";
+import {
+  loadTicketKeyRing,
+  PERSONAL_TICKET_MIN_MS,
+  TICKET_KEYS_SETTING,
+} from "@lar-media/contracts/ticket";
 import type {
   ArtworkResource,
   IssuedTicket,
   TicketKeyRing,
+  TicketKeysInvalid,
   TicketPurpose,
   TicketResource,
+  TicketResult,
 } from "@lar-media/contracts/ticket";
 import { v } from "convex/values";
 
@@ -16,69 +24,56 @@ import { fail } from "./lib/errors";
 import { serverQuery } from "./lib/serverFacing";
 import { liveSession } from "./sessions";
 
-const importRing = async (text: string): Promise<TicketKeyRing> => {
-  const loaded = await loadTicketKeyRing(text);
+/**
+ * What `load` makes of the ticket keys, made once per setting value, so a query that signs many
+ * tickets or seals imports the keys once. A failure is not kept.
+ */
+const oncePerSetting = <Keys>(
+  load: (text: string) => Promise<TicketResult<Keys, TicketKeysInvalid>>,
+): (() => Promise<Keys>) => {
+  const read = async (text: string): Promise<Keys> => {
+    const loaded = await load(text);
 
-  if (!loaded.ok) {
-    throw new Error(
-      `${TICKET_KEYS_SETTING} is not usable on this deployment: ${loaded.error.problem}`,
-    );
-  }
+    if (!loaded.ok) {
+      throw new Error(
+        `${TICKET_KEYS_SETTING} is not usable on this deployment: ${loaded.error.problem}`,
+      );
+    }
 
-  return loaded.value;
+    return loaded.value;
+  };
+
+  let made: { readonly text: string; readonly keys: Promise<Keys> } | undefined;
+
+  return () => {
+    const text = process.env[TICKET_KEYS_SETTING] ?? "";
+
+    if (made?.text !== text) {
+      const keys = read(text);
+
+      made = { text, keys };
+      keys.catch(() => {
+        if (made?.keys === keys) made = undefined;
+      });
+    }
+
+    return made.keys;
+  };
 };
 
-let imported: { readonly text: string; readonly ring: Promise<TicketKeyRing> } | undefined;
-
-/** Imports the keys once per setting value, so a query that signs many tickets imports them once. */
-const keyRing = (): Promise<TicketKeyRing> => {
-  const text = process.env[TICKET_KEYS_SETTING] ?? "";
-
-  if (imported?.text !== text) {
-    const ring = importRing(text);
-
-    imported = { text, ring };
-    ring.catch(() => {
-      if (imported?.ring === ring) imported = undefined;
-    });
-  }
-
-  return imported.ring;
-};
-
-const importPassKeys = async (text: string): Promise<PassKeys> => {
-  const loaded = await loadPassKeys(text);
-
-  if (!loaded.ok) {
-    throw new Error(
-      `${TICKET_KEYS_SETTING} is not usable on this deployment: ${loaded.error.problem}`,
-    );
-  }
-
-  return loaded.value;
-};
-
-let importedPasses: { readonly text: string; readonly keys: Promise<PassKeys> } | undefined;
+const keyRing: () => Promise<TicketKeyRing> = oncePerSetting(loadTicketKeyRing);
 
 /**
- * The sign-in pass keys, which derive from the ticket keys (`@lar-media/contracts/sign-in`, ADR 0007),
- * derived once per setting value. The sign-in providers check passes with them
- * (`core/auth/passes.ts`).
+ * The sign-in pass keys, which derive from the ticket keys (`@lar-media/contracts/sign-in`, ADR 0007).
+ * The sign-in providers check passes with them (`core/auth/passes.ts`).
  */
-export const passKeys = (): Promise<PassKeys> => {
-  const text = process.env[TICKET_KEYS_SETTING] ?? "";
+export const passKeys: () => Promise<PassKeys> = oncePerSetting(loadPassKeys);
 
-  if (importedPasses?.text !== text) {
-    const keys = importPassKeys(text);
-
-    importedPasses = { text, keys };
-    keys.catch(() => {
-      if (importedPasses?.keys === keys) importedPasses = undefined;
-    });
-  }
-
-  return importedPasses.keys;
-};
+/**
+ * The keys of photos' seals, which derive from the ticket keys too
+ * (`@lar-media/contracts/photo-seal`, ADR 0032).
+ */
+export const photoSeals: () => Promise<PhotoSeals> = oncePerSetting(loadPhotoSeals);
 
 interface PersonalTicketFor {
   /** The one playback the ticket starts, signed into it, such as `movies.play.start`'s id. */
@@ -86,6 +81,12 @@ interface PersonalTicketFor {
   readonly resource: TicketResource;
   readonly purpose: TicketPurpose;
   readonly lifetimeMs?: number | undefined;
+  /**
+   * Dates the ticket back to the last whole multiple of this many milliseconds, so every call in
+   * that time answers the same text: for addresses a browser is to know again, since it keeps what
+   * it loaded by its whole address. The ticket's lifetime counts from there.
+   */
+  readonly sameForMs?: number | undefined;
 }
 
 /**
@@ -116,14 +117,15 @@ export const issuePersonalTicket = async (
     playback: request.playback,
     resource: request.resource,
     purpose: request.purpose,
-    now,
+    now: request.sameForMs === undefined ? now : now - (now % request.sameForMs),
     lifetimeMs: request.lifetimeMs,
     notAfter: live.session.expirationTime,
   });
 
-  if (issued.ok) return issued.value;
+  // One dated back can end before now, with a session that is about to.
+  if (issued.ok && issued.value.expiresAt - now >= PERSONAL_TICKET_MIN_MS) return issued.value;
 
-  return issued.error.problem === "lifetime"
+  return !issued.ok && issued.error.problem === "lifetime"
     ? fail("invalid_args", "A ticket lasts at least 1 second, in whole milliseconds")
     : fail("unauthenticated", "This session ends too soon for a ticket; sign in again");
 };

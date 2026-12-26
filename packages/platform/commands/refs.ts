@@ -63,6 +63,7 @@ import type { Refs as music_sleep } from "./music/sleep";
 import type { Refs as music_tracks } from "./music/tracks";
 import type { Refs as photos_assets } from "./photos/assets";
 import type { Refs as photos_favorites } from "./photos/favorites";
+import type { Refs as photos_images } from "./photos/images";
 import type { Refs as photos_timeline } from "./photos/timeline";
 import type { Refs as photos_vault } from "./photos/vault";
 
@@ -399,6 +400,7 @@ export const commandRefs = {
   "photos.assets.restore": api.photos.assets.restore satisfies photos_assets["restore"],
   "photos.assets.trash": api.photos.assets.trash satisfies photos_assets["trash"],
   "photos.favorites.list": api.photos.favorites.list satisfies photos_favorites["list"],
+  "photos.images.pass": api.photos.images.pass satisfies photos_images["pass"],
   "photos.timeline.months": api.photos.timeline.months satisfies photos_timeline["months"],
   "photos.timeline.page": api.photos.timeline.page satisfies photos_timeline["page"],
   "photos.vault.get": api.photos.vault.get satisfies photos_vault["get"],

@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { isReceiverCredential } from "@lar-media/contracts/cast";
 import { MediaFileId, PlaybackSessionId, UserId } from "@lar-media/contracts/ids";
 import { PlaybackSessionEnded, PlaybackTokenInvalid } from "@lar-media/contracts/media-playback";
+import { loadPhotoSeals } from "@lar-media/contracts/photo-seal";
 import { serverFunctions } from "@lar-media/contracts/server-functions";
 import type { SessionStatus } from "@lar-media/contracts/server-functions";
 import {
@@ -39,6 +40,7 @@ import {
 
 import * as ArtworkGate from "../artwork/artwork-gate.ts";
 import * as RadioGate from "../music/radio/gate.ts";
+import * as PhotoGate from "../photos/photo-gate.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
 import type { PlaybackGrant, TokenPurpose } from "../playback/playback-grants.ts";
 import * as SessionReports from "../playback/session-reports.ts";
@@ -194,6 +196,7 @@ const sessionForLog = (claims: TicketClaims | undefined, playback: PlaybackSessi
 interface Built {
   readonly tokens: PlaybackToken.Interface;
   readonly radio: RadioGate.Interface;
+  readonly photos: PhotoGate.Interface;
   readonly reports: SessionReports.Interface;
   readonly ring: TicketKeyRing;
   readonly readSession: (principal: SessionPrincipal) => Promise<SessionState>;
@@ -207,7 +210,14 @@ const make = Effect.fn("CoreTickets.make")(function* (options: Options) {
 
   if (!loaded.ok) return yield* new TicketKeysUnusable({ problem: loaded.error.problem });
 
+  const loadedSeals = yield* Effect.promise(() =>
+    loadPhotoSeals(Redacted.value(options.ticketKeys)),
+  );
+
+  if (!loadedSeals.ok) return yield* new TicketKeysUnusable({ problem: loadedSeals.error.problem });
+
   const ring = loaded.value;
+  const seals = loadedSeals.value;
   const entries = new Map<PlaybackSessionId, Entry>();
   // Receiver credentials (ADR 0011): each names the playback it was lent for, and each playback
   // keeps the one it lent last.
@@ -588,17 +598,60 @@ const make = Effect.fn("CoreTickets.make")(function* (options: Options) {
     }),
   });
 
-  return { tokens, reports, ring, readSession, radio } satisfies Built;
+  const photos = PhotoGate.Service.of({
+    admit: Effect.fnUntraced(function* (pass) {
+      const ticket = Redacted.value(pass);
+      const now = yield* Clock.currentTimeMillis;
+      const [, , , , , , , id = ""] = ticket.split(".");
+
+      const result = yield* Effect.promise(() =>
+        ring.admit(
+          { ticket, route: { purposes: ["image"], resource: { kind: "photos", id } }, readSession },
+          now,
+        ),
+      );
+
+      if (!result.ok) return yield* Effect.fail(result.error.reason);
+
+      const { claims } = result.value;
+
+      // A pass opens its own person's view of photos, and names no one else's.
+      if (claims.kind !== "personal" || claims.resource.id !== claims.principal.userId) {
+        return yield* Effect.fail("wrong_resource" as const);
+      }
+
+      const status = yield* statusOf(claims.principal);
+
+      if (Option.isNone(status)) return yield* Effect.fail("session_unavailable" as const);
+
+      if (status.value.state === "ended" || status.value.guest) {
+        return yield* Effect.fail("session_ended" as const);
+      }
+
+      return {
+        principal: claims.principal,
+        sessionEnded: Stream.runDrain(endOf(claims.principal)),
+      };
+    }),
+    opens: (seal, { sessionId }, file) => Effect.promise(() => seals.opens(seal, sessionId, file)),
+  });
+
+  return { tokens, reports, ring, readSession, radio, photos } satisfies Built;
 });
 
 /**
  * The byte routes' grants from core tickets (`PlaybackToken.Service`), their streams' session
- * reports from the core's session watch, and the artwork gate for shareable tickets.
+ * reports from the core's session watch, the artwork gate for shareable tickets, and the gates of
+ * radio and photos.
  */
 export const layer = (
   options: Options,
 ): Layer.Layer<
-  PlaybackToken.Service | SessionReports.Service | ArtworkGate.Service | RadioGate.Service,
+  | PlaybackToken.Service
+  | SessionReports.Service
+  | ArtworkGate.Service
+  | RadioGate.Service
+  | PhotoGate.Service,
   TicketKeysUnusable,
   CoreSession.Service | StreamOwners.Service
 > =>
@@ -630,6 +683,7 @@ export const layer = (
         Context.add(SessionReports.Service, built.reports),
         Context.add(ArtworkGate.Service, gate),
         Context.add(RadioGate.Service, built.radio),
+        Context.add(PhotoGate.Service, built.photos),
       );
     }),
   );

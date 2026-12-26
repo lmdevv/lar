@@ -34,6 +34,10 @@ const listResult = v.object({
       blur: v.union(v.string(), v.null()),
       favorite: v.boolean(),
       state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
+      seals: v.object({
+        thumb: v.union(v.string(), v.null()),
+        preview: v.union(v.string(), v.null()),
+      }),
     }),
   ),
   continueCursor: v.string(),

@@ -65,6 +65,18 @@ export const PhotoToRead = Schema.Struct({
 /** A photo a job reads. */
 export interface PhotoToRead extends Schema.Schema.Type<typeof PhotoToRead> {}
 
+/**
+ * A photo file a person may load: one the server made, in the photo's folder of the version asked
+ * for, or the photo's own file.
+ */
+export const VisiblePhoto = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("made") }),
+  Schema.Struct({ kind: Schema.Literal("original"), photo: PhotoToRead }),
+]);
+
+/** A photo file a person may load. */
+export type VisiblePhoto = typeof VisiblePhoto.Type;
+
 /** What a photo's file was read into, beside the pictures made from it. */
 export const PhotoFacts = Schema.Struct({
   kind: Schema.Literals(["image", "video"]),

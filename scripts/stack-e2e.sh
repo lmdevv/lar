@@ -130,6 +130,18 @@ check "/ is the account client" 'answers / "<title>Lar</title>"'
 check "/movies is the movies client" \
   '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_BASE_URL}/movies")" == "308 ${LAR_BASE_URL}/movies/" ]] &&
     answers /movies/ "<title>Lar Movies</title>" && answers /movies/title/x "/movies/assets/"'
+# The media service answers a photo's address with 401 for want of a pass.
+photo_status() { curl -s --path-as-is -o /dev/null -w "%{http_code}" "${LAR_BASE_URL}$1/a/0/thumb/b"; }
+photos_only_there() {
+  local path
+  [[ "$(photo_status /photos/image)" == 401 ]] || return 1
+  for path in /{movies,music,convex}/photos/image /movies/photos/%69mage /movies//Photos/image \
+    /photos/%69mage /PHOTOS/image //photos/image /movies/../photos/image; do
+    [[ "$(photo_status "$path")" == 404 ]] || return 1
+  done
+}
+check "a photo's file is served only where the address begins /photos/image/, spelled so" \
+  photos_only_there
 check "/music is the music client, and its art is the media service's" \
   '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_BASE_URL}/music")" == "308 ${LAR_BASE_URL}/music/" ]] &&
     answers /music/ "<title>Lar Music</title>" && answers /music/albums/x "/music/assets/" &&
@@ -416,9 +428,18 @@ long_ticket="$(cli_ticket "Long Fixture")" && long_url="$(negotiate "$long_ticke
 check "the media service runs ffmpeg before it crashes" '[[ -n "$(running_ffmpeg)" ]]'
 crashed="$(media_pid)"
 in_media sh -c "kill -KILL $crashed"
+# Caddy logs a request it cannot pass on, and an admin may not learn of a photo from that (ADR 0032).
+# The second names the whole URL in its request line, as a client of a proxy does.
+photo_file="/photos/image/e2ephoto/0/original/k1.e2eseal?ticket=e2epass"
+curl -s -o /dev/null "${LAR_BASE_URL}${photo_file}" || true
+curl -s -o /dev/null --request-target "${LAR_BASE_URL}${photo_file}" "$LAR_BASE_URL" || true
+curl -s -o /dev/null "${LAR_BASE_URL}/movies${photo_file}" || true
 sleep 1
 check "a media service killed with SIGKILL leaves no ffmpeg running a second later" \
   '[[ -z "$(running_ffmpeg)" ]]'
+check "Caddy logs a photo's file without saying which" \
+  '[[ "$(compose logs --no-color lar 2>&1 | grep -cF "/photos/image/REDACTED")" == 2 ]] &&
+    ! compose logs --no-color lar 2>&1 | found -F -e e2ephoto -e e2eseal -e e2epass'
 for _ in $(seq 1 60); do
   restarted="$(media_pid)"
   [[ -n "$restarted" && "$restarted" != "$crashed" ]] && healthy && break

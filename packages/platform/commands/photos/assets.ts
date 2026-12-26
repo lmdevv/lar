@@ -31,6 +31,12 @@ const getResult = v.object({
   blur: v.union(v.string(), v.null()),
   favorite: v.boolean(),
   state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
+  seals: v.object({
+    thumb: v.union(v.string(), v.null()),
+    preview: v.union(v.string(), v.null()),
+    play: v.union(v.string(), v.null()),
+    original: v.union(v.string(), v.null()),
+  }),
   shelf: v.union(
     v.literal("timeline"),
     v.literal("archive"),
@@ -84,7 +90,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof favoriteResult> | Promise<Infer<typeof favoriteResult>>;
 
-  /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, and its place. */
+  /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof getArgs>,

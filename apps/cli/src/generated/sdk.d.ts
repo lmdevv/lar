@@ -5336,7 +5336,7 @@ export type Lar = { media: Media } & {
       archive: Call<{ photoIds: Array<Id<"photos">>; archived: boolean }, null>;
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
       favorite: Call<{ photoIds: Array<Id<"photos">>; favorite: boolean }, null>;
-      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, and its place. */
+      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files. */
       get: Call<
         { photoId: Id<"photos"> },
         {
@@ -5350,6 +5350,12 @@ export type Lar = { media: Media } & {
           blur: string | null;
           favorite: boolean;
           state: "processing" | "ready" | "failed";
+          seals: {
+            thumb: string | null;
+            preview: string | null;
+            play: string | null;
+            original: string | null;
+          };
           shelf: "timeline" | "archive" | "trash" | "missing";
           name: string;
           bytes: number;
@@ -5400,6 +5406,7 @@ export type Lar = { media: Media } & {
             blur: string | null;
             favorite: boolean;
             state: "processing" | "ready" | "failed";
+            seals: { thumb: string | null; preview: string | null };
           }>;
           continueCursor: string;
           isDone: boolean;
@@ -5407,6 +5414,10 @@ export type Lar = { media: Media } & {
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
         }
       >;
+    };
+    images: {
+      /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
+      pass: Call<{}, { ticket: string; expiresAt: number }>;
     };
     timeline: {
       /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
@@ -5441,6 +5452,7 @@ export type Lar = { media: Media } & {
             blur: string | null;
             favorite: boolean;
             state: "processing" | "ready" | "failed";
+            seals: { thumb: string | null; preview: string | null };
           }>;
           continueCursor: string;
           isDone: boolean;

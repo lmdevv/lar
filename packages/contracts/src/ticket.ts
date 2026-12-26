@@ -37,8 +37,18 @@ export const ticketPurposes = ["play", "download", "image"] as const;
 /** What a ticket lets its holder do. */
 export type TicketPurpose = (typeof ticketPurposes)[number];
 
-/** The kinds of resource a ticket can name. */
-export const ticketResourceKinds = ["file", "track", "artwork", "radio", "radiotest"] as const;
+/**
+ * The kinds of resource a ticket can name. `photos` is every photo a person may see, named by their
+ * user id: which photo a request may load is the seal's to say (`photo-seal.ts`).
+ */
+export const ticketResourceKinds = [
+  "file",
+  "track",
+  "artwork",
+  "radio",
+  "radiotest",
+  "photos",
+] as const;
 
 /** A kind of resource a ticket can name. */
 export type TicketResourceKind = (typeof ticketResourceKinds)[number];
@@ -298,7 +308,8 @@ export const fromCanonicalBase64Url = (
   return bytes.length === size && toBase64Url(bytes) === text ? bytes : null;
 };
 
-const constantTimeEqual = (left: string, right: string): boolean => {
+/** Whether two texts are equal, in a time that does not tell where they differ. */
+export const constantTimeEqual = (left: string, right: string): boolean => {
   const a = encoder.encode(left);
   const b = encoder.encode(right);
   let difference = a.length ^ b.length;
