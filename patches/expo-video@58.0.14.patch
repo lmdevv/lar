@@ -1,0 +1,203 @@
+diff --git a/build/VideoView.types.d.ts b/build/VideoView.types.d.ts
+index f2970f5943aac4b2c80cb29765e7140752f75e36..9307c24f12aaf39d4aa1437d553a282dfdefccc5 100644
+--- a/build/VideoView.types.d.ts
++++ b/build/VideoView.types.d.ts
+@@ -133,6 +133,12 @@ export interface VideoViewProps extends ViewProps {
+      * > **Note:** This event may also be called during playback when the current video track changes (for example when the player switches video quality).
+      */
+     onFirstFrameRender?: () => void;
++    /**
++     * Called when the viewer skips or scrubs with the native controls. The player stays where it
++     * was, at `fromSeconds`: the app moves it to `positionSeconds`.
++     * @platform tvos
++     */
++    onUserSeek?: (event: { nativeEvent: { fromSeconds: number; positionSeconds: number } }) => void;
+     /**
+      * Determines whether the player should use the default ExoPlayer shutter that covers the `VideoView` before the first video frame is rendered.
+      * Setting this property to `false` makes the Android behavior the same as iOS.
+diff --git a/ios/OrientationAVPlayerViewController.swift b/ios/OrientationAVPlayerViewController.swift
+index c66e0fae98a838732c9a2deab6c5e2a0b7e5abc1..94e7b22721761e9ec550636ce8177f34da9c8548 100644
+--- a/ios/OrientationAVPlayerViewController.swift
++++ b/ios/OrientationAVPlayerViewController.swift
+@@ -226,6 +226,14 @@ internal class OrientationAVPlayerViewController: AVPlayerViewController, AVPlay
+   }
+ 
+   #if os(tvOS)
++  func playerViewController(
++    _ playerViewController: AVPlayerViewController,
++    timeToSeekAfterUserNavigatedFrom oldTime: CMTime,
++    to targetTime: CMTime
++  ) -> CMTime {
++    return forwardDelegate?.playerViewController?(playerViewController, timeToSeekAfterUserNavigatedFrom: oldTime, to: targetTime) ?? targetTime
++  }
++
+   func playerViewControllerWillBeginDismissalTransition(_ playerViewController: AVPlayerViewController) {
+     forwardDelegate?.playerViewControllerWillBeginDismissalTransition?(playerViewController)
+   }
+diff --git a/ios/VideoModule.swift b/ios/VideoModule.swift
+index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..912bba5a63ae787325e36ed4e5f3a9ecd21af9a6 100644
+--- a/ios/VideoModule.swift
++++ b/ios/VideoModule.swift
+@@ -33,7 +33,8 @@ public final class VideoModule: Module {
+         "onPictureInPictureStop",
+         "onFullscreenEnter",
+         "onFullscreenExit",
+-        "onFirstFrameRender"
++        "onFirstFrameRender",
++        "onUserSeek"
+       )
+ 
+       Prop("player") { (view, player: VideoPlayer?) in
+@@ -190,7 +191,13 @@ public final class VideoModule: Module {
+       }
+       .set { (player, time: Double) in
+         // Only clamp the lower limit, AVPlayer automatically clamps the upper limit.
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.currentTime = time
++        }
++        #else
+         player.currentTime = time
++        #endif
+       }
+ 
+       Property("currentLiveTimestamp") { player -> Double? in
+@@ -218,7 +225,13 @@ public final class VideoModule: Module {
+         return player.playbackRate
+       }
+       .set { (player, playbackRate: Float) in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.playbackRate = playbackRate
++        }
++        #else
+         player.playbackRate = playbackRate
++        #endif
+       }
+ 
+       Property("isLive") { player -> Bool in
+@@ -338,11 +351,23 @@ public final class VideoModule: Module {
+       }
+ 
+       Function("play") { player in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.ref.play()
++        }
++        #else
+         player.ref.play()
++        #endif
+       }
+ 
+       Function("pause") { player in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.ref.pause()
++        }
++        #else
+         player.ref.pause()
++        #endif
+       }
+ 
+       Function("replace") { (player, source: Either<String, VideoSource>?) in
+@@ -356,14 +381,28 @@ public final class VideoModule: Module {
+       }
+ 
+       Function("seekBy") { (player, seconds: Double) in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          let newTime = player.ref.currentTime() + CMTime(seconds: seconds, preferredTimescale: .max)
++          player.seeker.seek(to: newTime)
++        }
++        #else
+         let newTime = player.ref.currentTime() + CMTime(seconds: seconds, preferredTimescale: .max)
+ 
+         player.seeker.seek(to: newTime)
++        #endif
+       }
+ 
+       Function("replay") { player in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.seeker.seek(to: CMTime.zero)
++          player.ref.play()
++        }
++        #else
+         player.seeker.seek(to: CMTime.zero)
+         player.ref.play()
++        #endif
+       }
+ 
+       AsyncFunction("generateThumbnailsAsync") { (player: VideoPlayer, times: [CMTime]?, options: VideoThumbnailOptions?) -> [VideoThumbnail] in
+diff --git a/ios/VideoPlayer.swift b/ios/VideoPlayer.swift
+index 3c2fde463a10c78546947dacd8c0fda67f0494c7..cd5bb9c2bf057708ac1f6b7666b9c34038f8658a 100644
+--- a/ios/VideoPlayer.swift
++++ b/ios/VideoPlayer.swift
+@@ -35,7 +35,14 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
+       if #available(iOS 16.0, tvOS 16.0, *) {
+         ref.defaultRate = playbackRate
+       }
++      #if os(tvOS)
++      // Setting the rate starts a paused player. `defaultRate` applies when it next plays.
++      if ref.timeControlStatus != .paused {
++        ref.rate = playbackRate
++      }
++      #else
+       ref.rate = playbackRate
++      #endif
+     }
+   }
+ 
+diff --git a/ios/VideoView.swift b/ios/VideoView.swift
+index 152c74e72c65a447e01e468b137ea8d193771faf..f1fb0fd8fdc25df901856a753f69183a0741a3b5 100644
+--- a/ios/VideoView.swift
++++ b/ios/VideoView.swift
+@@ -43,6 +43,7 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+   let onFullscreenEnter = EventDispatcher()
+   let onFullscreenExit = EventDispatcher()
+   let onFirstFrameRender = EventDispatcher()
++  let onUserSeek = EventDispatcher()
+ 
+   var firstFrameObserver: NSKeyValueObservation?
+ 
+@@ -103,6 +104,22 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+   // MARK: - AVPlayerViewControllerDelegate
+ 
+   #if os(tvOS)
++  // The app moves the player: a server that converts as it plays must hear of a seek first.
++  public func playerViewController(
++    _ playerViewController: AVPlayerViewController,
++    timeToSeekAfterUserNavigatedFrom oldTime: CMTime,
++    to targetTime: CMTime
++  ) -> CMTime {
++    guard targetTime.isNumeric else {
++      return targetTime
++    }
++    onUserSeek([
++      "fromSeconds": oldTime.isNumeric ? oldTime.seconds : 0,
++      "positionSeconds": targetTime.seconds
++    ])
++    return oldTime
++  }
++
+   // TV actually presents the playerViewController, so it implements the view controller
+   // dismissal delegate methods
+   public func playerViewControllerWillBeginDismissalTransition(_ playerViewController: AVPlayerViewController) {
+diff --git a/src/VideoView.types.ts b/src/VideoView.types.ts
+index 0602ad659298136cdf6bbf2e9d603bedf98a980a..b03327495f54464ab42648127d92cfe9a3bc165a 100644
+--- a/src/VideoView.types.ts
++++ b/src/VideoView.types.ts
+@@ -152,6 +152,13 @@ export interface VideoViewProps extends ViewProps {
+    */
+   onFirstFrameRender?: () => void;
+ 
++  /**
++   * Called when the viewer skips or scrubs with the native controls. The player stays where it
++   * was, at `fromSeconds`: the app moves it to `positionSeconds`.
++   * @platform tvos
++   */
++  onUserSeek?: (event: { nativeEvent: { fromSeconds: number; positionSeconds: number } }) => void;
++
+   /**
+    * Determines whether the player should use the default ExoPlayer shutter that covers the `VideoView` before the first video frame is rendered.
+    * Setting this property to `false` makes the Android behavior the same as iOS.
