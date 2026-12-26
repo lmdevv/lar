@@ -312,11 +312,9 @@ const runStart = (command: EncodeSource): RunStart => {
 /**
  * Subtitles that started before the seek point are still on screen there, but a seek skips
  * their packets. A run that burns one in after a seek therefore reads the picture and the subtitle
- * together from `SUBTITLE_LEAD` earlier, and the filter graph trims the picture back to `from`;
- * audio keeps its own reading from the seek. Picture and subtitle must share a reading: ffmpeg
- * 8.0.1 loses a subtitle's end of file that arrives before the first picture frame, then waits on
- * that input forever, and a reading of its own can reach the end first. A run from the start reads
- * once.
+ * together from `SUBTITLE_LEAD` earlier, and the filter graph trims the picture back to `from`.
+ * Picture and subtitle must share an input. With a separate subtitle input, ffmpeg 8.0.1 can
+ * miss its end of file if it arrives before the first picture frame and wait forever.
  */
 const SUBTITLE_LEAD = 30;
 
@@ -364,8 +362,13 @@ export const hlsCommand = (command: HlsCommand): HlsRun => {
       ? Math.max(0, end - command.sourceStart - AUDIO_END_MARGIN)
       : undefined;
 
-  const audioInput =
-    audioTail !== undefined || (subtitles.seeked && !AudioPlan.$is("None")(command.audio)) ? 1 : 0;
+  // The packet filter discards the subtitle lead only when copied audio runs past the seek.
+  // Keep conversions separate so a missing audio packet cannot hold up video until EOF.
+  const separateAudio =
+    AudioPlan.$is("Aac")(command.audio) ||
+    (AudioPlan.$is("Copy")(command.audio) && start.dropCopiedAudio?.by !== "end");
+
+  const audioInput = audioTail !== undefined || (subtitles.seeked && separateAudio) ? 1 : 0;
 
   const video = command.video;
   const encoded = VideoPlan.$is("Encode")(video) ? rendered(command, video) : undefined;
