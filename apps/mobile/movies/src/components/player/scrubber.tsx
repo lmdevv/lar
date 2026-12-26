@@ -5,8 +5,8 @@ import type { GestureResponderEvent, HostInstance } from "react-native";
 
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import { formatClock, formatTimeLeft } from "@/lib/player/clock";
-import type { ScrubTile } from "@/lib/player/scrubbing";
+import { formatClock, formatTimeLeft } from "@lar-media/movies-core/player/clock";
+import type { ScrubTile } from "@lar-media/movies-core/player/scrubbing";
 
 const PREVIEW_WIDTH = 184;
 

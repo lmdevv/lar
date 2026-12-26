@@ -12,7 +12,7 @@ import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
-import type { Collection, CollectionId } from "@/lib/catalog";
+import type { Collection, CollectionId } from "@lar-media/movies-core/catalog";
 import { useMe } from "@/session/me";
 
 /** Offers creation even when the library has no collections to browse. */

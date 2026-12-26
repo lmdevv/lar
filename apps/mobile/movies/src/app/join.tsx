@@ -16,7 +16,7 @@ import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
 import { passwordProblem } from "@/lib/account";
-import { displayHost } from "@/lib/local-network";
+import { displayHost } from "@lar-media/movies-core/local-network";
 import { useConnection, useServer } from "@/session/connection";
 import { usePendingInvite } from "@/session/pending-invite";
 import { useSignIn } from "@/session/sign-in";

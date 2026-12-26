@@ -2,7 +2,7 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Check, Download } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 
-import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
+import type { EpisodeId, MediaFileId, TitleId } from "@lar-media/movies-core/catalog";
 import { statusOf } from "@/lib/downloads/model";
 import type { DownloadRecord } from "@/lib/downloads/model";
 import { downloadHref } from "@/lib/routes";

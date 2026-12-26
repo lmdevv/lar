@@ -20,8 +20,8 @@ import {
   titleCount,
   watchStates,
 } from "./browse";
-import { asEpisodeId, asTitleId } from "./catalog";
-import type { Episode, Home, Progress, TitleCard } from "./catalog";
+import { asEpisodeId, asTitleId } from "@lar-media/movies-core/catalog";
+import type { Episode, Home, Progress, TitleCard } from "@lar-media/movies-core/catalog";
 import type { BrowseFilters } from "./browse";
 
 const asSeasonId = Brand.nominal<Episode["seasonId"]>();

@@ -1,7 +1,7 @@
 import { Brand, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { MediaFileId, TitleId } from "../catalog";
+import type { MediaFileId, TitleId } from "@lar-media/movies-core/catalog";
 import { DownloadEvent, EMPTY_STORE, keptPlaybackOf, reduce } from "./model";
 import { downloadPlayback } from "./playback";
 

@@ -12,7 +12,7 @@ import { ListRow } from "@/components/ui/list-row";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { TextField } from "@/components/ui/text-field";
-import { displayHost } from "@/lib/local-network";
+import { displayHost } from "@lar-media/movies-core/local-network";
 import { useServer } from "@/session/connection";
 import { useMe } from "@/session/me";
 import type { Me } from "@/session/me";

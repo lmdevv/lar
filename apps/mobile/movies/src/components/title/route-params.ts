@@ -1,4 +1,4 @@
-import { asEpisodeId, asMediaFileId, asTitleId } from "@/lib/catalog";
+import { asEpisodeId, asMediaFileId, asTitleId } from "@lar-media/movies-core/catalog";
 
 type RawParam = string | ReadonlyArray<string> | undefined;
 

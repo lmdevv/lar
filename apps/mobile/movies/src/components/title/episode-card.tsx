@@ -1,4 +1,4 @@
-import type { Episode } from "@/lib/catalog";
+import type { Episode } from "@lar-media/movies-core/catalog";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { Ellipsis, Play } from "lucide-react-native";
@@ -8,8 +8,8 @@ import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
-import { progressFraction } from "@/lib/format";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
+import { progressFraction } from "@lar-media/movies-core/format";
 import { watchHref } from "@/lib/routes";
 import { useThemeColor } from "@/lib/theme-color";
 import { useServer } from "@/session/connection";

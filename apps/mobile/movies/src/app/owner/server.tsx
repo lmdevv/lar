@@ -23,7 +23,7 @@ import { Linking } from "react-native";
 import { Loading, OwnerScreen, useNow } from "@/components/owner/parts";
 import { ListRow } from "@/components/ui/list-row";
 import { Text } from "@/components/ui/text";
-import { displayHost } from "@/lib/local-network";
+import { displayHost } from "@lar-media/movies-core/local-network";
 import { capabilityDetail, formatCount } from "@/lib/owner-format";
 import { useServer } from "@/session/connection";
 

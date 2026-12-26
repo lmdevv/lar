@@ -1,7 +1,7 @@
 import { View } from "react-native";
 
 import { ListRow } from "@/components/ui/list-row";
-import type { PreferenceOption } from "@/lib/preferences";
+import type { PreferenceOption } from "@lar-media/movies-core/preferences";
 
 /** Props for `OptionList`. */
 export interface OptionListProps<A> {

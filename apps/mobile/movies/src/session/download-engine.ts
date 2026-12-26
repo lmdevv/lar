@@ -8,7 +8,7 @@ import { measureClockOffset } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Effect, Option, Predicate, Result } from "effect";
 
-import { artworkUrl } from "@/lib/artwork";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { byteCount } from "@/lib/downloads/disk";
 import type { DownloadDisk, Transfer } from "@/lib/downloads/disk";
 import {
@@ -74,7 +74,7 @@ import {
 } from "@/lib/downloads/storage";
 import type { Piece, Removal, Served } from "@/lib/downloads/storage";
 import { coreQueue } from "@/lib/downloads/core-queue";
-import { IOS_CAPABILITIES } from "@/lib/player/capabilities";
+import { IOS_CAPABILITIES } from "@lar-media/movies-core/player/capabilities";
 
 type DownloadReady = Extract<PrepareDownloadResponse, { readonly _tag: "Ready" }>;
 
