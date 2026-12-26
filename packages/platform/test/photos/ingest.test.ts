@@ -30,6 +30,7 @@ import {
   settleCopy,
   storedOf,
   toRead,
+  unusedFiles,
   videoTarget,
 } from "./worker";
 import type { PhotoLease } from "./worker";
@@ -201,8 +202,11 @@ const knownOf = async (core: CoreStack, { lease }: OpenScan) => {
   return answer.outcome === "held" ? answer.value.files : never();
 };
 
-const nameOf = async ({ admin }: OpenScan, photoId: Id<"photos">): Promise<string> =>
-  (await admin.signedIn.client.query(api.photos.assets.get, { photoId })).name;
+const nameOf = async ({ admin }: OpenScan, photoId: Id<"photos">): Promise<string> => {
+  const photo = await admin.signedIn.client.query(api.photos.assets.get, { photoId });
+
+  return photo.seenIn === "place" ? photo.name : never();
+};
 
 describe.skipIf(stack === undefined)("reading photos", { timeout: 180_000 }, () => {
   it("adds what a scan finds, reads again what changed, and keeps what vanished", async () => {
@@ -1027,18 +1031,10 @@ describe.skipIf(stack === undefined)("reading photos", { timeout: 180_000 }, () 
 
     const sweep = await claimJob(stack, "photos.sweep", () => true);
 
-    const due = await retrying(() =>
-      runServer(
-        stack,
-        api.photos.garbage.due,
-        { lease: sweep.lease, cursor: null },
-        serverFunctions.photosGarbage.result,
-      ),
-    );
-
-    if (due.outcome !== "held") throw new Error("The sweep lost its lease");
-
-    expect(due.value.unused).toContainEqual({ id: garbage[0]?.id, path: `derived/${a}` });
+    expect(await unusedFiles(stack, sweep.lease)).toContainEqual({
+      id: garbage[0]?.id,
+      path: `derived/${a}`,
+    });
 
     await retrying(() =>
       runServer(

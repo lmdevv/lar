@@ -1,3 +1,5 @@
+import { photoRenditions } from "@lar-media/contracts/photo-seal";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { Schema } from "effect";
 import { expect } from "vitest";
@@ -8,6 +10,7 @@ import { inOrder } from "../../convex/core/lib/inOrder";
 import { runFunction } from "../admin";
 import type { Member } from "../devices";
 import type { Session } from "../probe";
+import { runServer } from "../service";
 import { signIn, unique } from "../sign-in";
 import type { SignedIn } from "../sign-in";
 import type { CoreStack } from "../stack-env";
@@ -15,13 +18,27 @@ import type { CoreStack } from "../stack-env";
 // SAFETY: a type predicate, not checked by the compiler. A Convex id is an opaque string, and the
 // stack answered these through a validator of the id's table; the backend's `v.id(...)`
 // validators check each again whenever a test sends it back.
-const isPhotoId = (value: unknown): value is Id<"photos"> => Schema.is(Schema.String)(value);
+export const isPhotoId = (value: unknown): value is Id<"photos"> => Schema.is(Schema.String)(value);
 
 // SAFETY: as `isPhotoId`, for `photoVaults` ids.
 const isVaultId = (value: unknown): value is Id<"photoVaults"> => Schema.is(Schema.String)(value);
 
 // SAFETY: as `isPhotoId`, for `libraries` ids.
 const isLibraryId = (value: unknown): value is Id<"libraries"> => Schema.is(Schema.String)(value);
+
+// SAFETY: as `isPhotoId`, for `photoAlbumItems` ids.
+const isEntryId = (value: unknown): value is Id<"photoAlbumItems"> =>
+  Schema.is(Schema.String)(value);
+
+// SAFETY: as `isPhotoId`, for `photoAlbumDetails` ids.
+const isDetailsId = (value: unknown): value is Id<"photoAlbumDetails"> =>
+  Schema.is(Schema.String)(value);
+
+// SAFETY: as `isPhotoId`, for `grants` ids.
+const isGrantId = (value: unknown): value is Id<"grants"> => Schema.is(Schema.String)(value);
+
+// SAFETY: as `isPhotoId`, for `users` ids.
+const isUserId = (value: unknown): value is Id<"users"> => Schema.is(Schema.String)(value);
 
 /** A photo to seed. */
 export type Photo = FunctionArgs<typeof internal.photos.probe.add>["photos"][number];
@@ -93,6 +110,8 @@ const Left = Schema.Struct({
   bytes: Schema.Boolean,
   grants: Schema.Boolean,
   favorites: Schema.Boolean,
+  albums: Schema.Boolean,
+  entries: Schema.Boolean,
 });
 
 /** Which rows of a place, and of a person, are still there. */
@@ -165,3 +184,128 @@ export const timelinePage = (
 
 export const idsOf = (page: Pick<TimelinePage, "page">): ReadonlyArray<Id<"photos">> =>
   page.page.map((photo) => photo.id);
+
+/** The version the seam gives every photo it adds. */
+export const SEEDED = "seeded";
+
+/** A photo's file as the media server asks about it. */
+export type Asked = FunctionArgs<typeof api.photos.images.visible>["files"][number];
+
+/** Every file of a photo, seen in its place or in an album. */
+export const everyRendition = (
+  photoId: string,
+  version = SEEDED,
+  albumId: string | null = null,
+): ReadonlyArray<Asked> =>
+  photoRenditions.map((rendition) => ({ photoId, version, rendition, albumId }));
+
+/** What the media server hears about `files` for one session, as the kinds of its answers. */
+export const heard = async (
+  core: CoreStack,
+  { userId, sessionId }: Pick<Session, "userId" | "sessionId">,
+  files: ReadonlyArray<Asked>,
+) =>
+  (
+    await runServer(
+      core,
+      api.photos.images.visible,
+      { userId, sessionId, files: [...files] },
+      serverFunctions.photosVisible.result,
+    )
+  ).map((answer) => answer?.kind ?? null);
+
+/** Makes an album of `owner` that holds `photoIds`, 200 a call. */
+export const makeAlbum = async (
+  owner: Session,
+  photoIds: ReadonlyArray<Id<"photos">> = [],
+  name = `Album ${unique()}`,
+): Promise<Id<"photoAlbums">> => {
+  const { albumId } = await owner.signedIn.client.mutation(api.photos.albums.create, { name });
+
+  await putIn(owner, albumId, photoIds);
+
+  return albumId;
+};
+
+/** Adds photos to an album as `who`, 200 a call. */
+export const putIn = async (
+  who: Session,
+  albumId: Id<"photoAlbums">,
+  photoIds: ReadonlyArray<Id<"photos">>,
+): Promise<void> => {
+  await inOrder(
+    Array.from({ length: Math.ceil(photoIds.length / 200) }, (_, n) =>
+      photoIds.slice(n * 200, (n + 1) * 200),
+    ),
+    async (batch) =>
+      who.signedIn.client.mutation(api.photos.albums.addPhotos, { albumId, photoIds: batch }),
+  );
+};
+
+/** Puts every photo of a place's timeline into an album as its owner's, 2,000 a call. */
+export const fillAlbum = async (
+  stack: CoreStack,
+  albumId: Id<"photoAlbums">,
+  place: PlaceId,
+  after = -Infinity,
+): Promise<void> => {
+  const last = await runFunction(
+    stack,
+    internal.photos.probe.fill,
+    { albumId, place, after },
+    Schema.NullOr(Schema.Finite),
+  );
+
+  if (last !== null) await fillAlbum(stack, albumId, place, last);
+};
+
+/** Shares an album as its owner with a person in a role, or with the household. */
+export const shareAlbum = async (
+  owner: Session,
+  albumId: Id<"photoAlbums">,
+  who: Session | "household",
+  role: "viewer" | "collaborator" = "viewer",
+): Promise<void> => {
+  await owner.signedIn.client.mutation(api.photos.albums.share, {
+    albumId,
+    principal:
+      who === "household" ? { kind: "household" } : { kind: "user", userId: who.userId, role },
+  });
+};
+
+/** One page of an album's photos, 200 from the start unless `paginationOpts` say otherwise. */
+export const albumPage = (
+  { signedIn }: Session,
+  albumId: Id<"photoAlbums">,
+  paginationOpts: PageArgs["paginationOpts"] = { numItems: 200, cursor: null },
+): Promise<TimelinePage> =>
+  signedIn.client.query(api.photos.albums.items, { albumId, paginationOpts });
+
+/** An album as it is stored. */
+export const storedAlbum = (stack: CoreStack, albumId: Id<"photoAlbums">) =>
+  runFunction(
+    stack,
+    internal.photos.probe.album,
+    { albumId },
+    Schema.Struct({
+      detailsId: Schema.NullOr(Schema.declare(isDetailsId)),
+      count: Schema.NullOr(Schema.Finite),
+      entries: Schema.Finite,
+      first: Schema.Array(
+        Schema.Struct({
+          id: Schema.declare(isEntryId),
+          photoId: Schema.declare(isPhotoId),
+          addedBy: Schema.declare(isUserId),
+          takenAt: Schema.Finite,
+          addedAt: Schema.Finite,
+        }),
+      ),
+      grants: Schema.Array(
+        Schema.Struct({
+          id: Schema.declare(isGrantId),
+          principal: Schema.String,
+          level: Schema.String,
+        }),
+      ),
+    }),
+  );

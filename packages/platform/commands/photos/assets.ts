@@ -18,53 +18,76 @@ const favoriteArgs = v.object({ photoIds: v.array(v.id("photos")), favorite: v.b
 
 const favoriteResult = v.null();
 
-const getArgs = v.object({ photoId: v.id("photos") });
+const getArgs = v.object({ photoId: v.id("photos"), albumId: v.optional(v.id("photoAlbums")) });
 
-const getResult = v.object({
-  id: v.id("photos"),
-  version: v.union(v.string(), v.null()),
-  takenAt: v.number(),
-  kind: v.union(v.literal("image"), v.literal("video")),
-  width: v.union(v.number(), v.null()),
-  height: v.union(v.number(), v.null()),
-  durationMs: v.union(v.number(), v.null()),
-  blur: v.union(v.string(), v.null()),
-  favorite: v.boolean(),
-  state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
-  seals: v.object({
-    thumb: v.union(v.string(), v.null()),
-    preview: v.union(v.string(), v.null()),
-    play: v.union(v.string(), v.null()),
-    original: v.union(v.string(), v.null()),
-  }),
-  shelf: v.union(
-    v.literal("timeline"),
-    v.literal("archive"),
-    v.literal("trash"),
-    v.literal("missing"),
-  ),
-  name: v.string(),
-  bytes: v.number(),
-  takenOffset: v.union(v.number(), v.null()),
-  takenFrom: v.union(v.literal("exif"), v.literal("filename"), v.literal("modified")),
-  camera: v.union(
-    v.object({
-      make: v.union(v.string(), v.null()),
-      model: v.union(v.string(), v.null()),
-      lens: v.union(v.string(), v.null()),
-      aperture: v.union(v.number(), v.null()),
-      exposureSeconds: v.union(v.number(), v.null()),
-      iso: v.union(v.number(), v.null()),
-      focalLengthMm: v.union(v.number(), v.null()),
+const getResult = v.union(
+  v.object({
+    id: v.id("photos"),
+    version: v.union(v.string(), v.null()),
+    takenAt: v.number(),
+    kind: v.union(v.literal("image"), v.literal("video")),
+    width: v.union(v.number(), v.null()),
+    height: v.union(v.number(), v.null()),
+    durationMs: v.union(v.number(), v.null()),
+    blur: v.union(v.string(), v.null()),
+    favorite: v.boolean(),
+    state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
+    seals: v.object({
+      thumb: v.union(v.string(), v.null()),
+      preview: v.union(v.string(), v.null()),
+      play: v.union(v.string(), v.null()),
+      original: v.union(v.string(), v.null()),
     }),
-    v.null(),
-  ),
-  position: v.union(v.object({ lat: v.number(), lng: v.number() }), v.null()),
-  place: v.union(
-    v.object({ kind: v.literal("vault"), id: v.id("photoVaults") }),
-    v.object({ kind: v.literal("library"), id: v.id("libraries"), name: v.string() }),
-  ),
-});
+    seenIn: v.literal("place"),
+    shelf: v.union(
+      v.literal("timeline"),
+      v.literal("archive"),
+      v.literal("trash"),
+      v.literal("missing"),
+    ),
+    name: v.string(),
+    bytes: v.number(),
+    takenOffset: v.union(v.number(), v.null()),
+    takenFrom: v.union(v.literal("exif"), v.literal("filename"), v.literal("modified")),
+    camera: v.union(
+      v.object({
+        make: v.union(v.string(), v.null()),
+        model: v.union(v.string(), v.null()),
+        lens: v.union(v.string(), v.null()),
+        aperture: v.union(v.number(), v.null()),
+        exposureSeconds: v.union(v.number(), v.null()),
+        iso: v.union(v.number(), v.null()),
+        focalLengthMm: v.union(v.number(), v.null()),
+      }),
+      v.null(),
+    ),
+    position: v.union(v.object({ lat: v.number(), lng: v.number() }), v.null()),
+    place: v.union(
+      v.object({ kind: v.literal("vault"), id: v.id("photoVaults") }),
+      v.object({ kind: v.literal("library"), id: v.id("libraries"), name: v.string() }),
+    ),
+  }),
+  v.object({
+    id: v.id("photos"),
+    version: v.union(v.string(), v.null()),
+    takenAt: v.number(),
+    kind: v.union(v.literal("image"), v.literal("video")),
+    width: v.union(v.number(), v.null()),
+    height: v.union(v.number(), v.null()),
+    durationMs: v.union(v.number(), v.null()),
+    blur: v.union(v.string(), v.null()),
+    favorite: v.boolean(),
+    state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
+    seals: v.object({
+      thumb: v.union(v.string(), v.null()),
+      preview: v.union(v.string(), v.null()),
+      play: v.union(v.string(), v.null()),
+      original: v.null(),
+    }),
+    seenIn: v.literal("album"),
+    addedBy: v.union(v.object({ id: v.id("users"), name: v.string() }), v.null()),
+  }),
+);
 
 const restoreArgs = v.object({ photoIds: v.array(v.id("photos")) });
 
@@ -90,7 +113,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof favoriteResult> | Promise<Infer<typeof favoriteResult>>;
 
-  /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files. */
+  /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof getArgs>,

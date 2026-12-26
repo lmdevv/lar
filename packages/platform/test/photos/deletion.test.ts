@@ -27,6 +27,8 @@ const NOTHING = {
   bytes: false,
   grants: false,
   favorites: false,
+  albums: false,
+  entries: false,
 };
 
 const photosFrom = (count: number, from = JULY) =>
@@ -472,8 +474,7 @@ describe.skipIf(stack === undefined)("deleting photos", { timeout: 180_000 }, ()
     ]);
     expect(await client.query(api.photos.vault.get, {})).toEqual({ id: vaultId, bytes: 1000 });
 
-    expect(await drop()).toBe(false);
-    expect(await drop()).toBe(true);
+    await expect.poll(drop, { timeout: 30_000, interval: 10 }).toBe(true);
     expect(await shelfOf(stack, first)).toBeNull();
 
     const { kept, counted } = await tallyOf(stack, vaultId);

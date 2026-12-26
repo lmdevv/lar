@@ -170,6 +170,23 @@ export const storedOf = (stack: CoreStack, photoIds: ReadonlyArray<Id<"photos">>
 export const hurry = (stack: CoreStack, photoId: Id<"photos">) =>
   runFunction(stack, internal.photos.probe.hurry, { photoId }, Schema.NullOr(Schema.Finite));
 
+/** Every file the held sweep is to delete, over as many pages as it takes. */
+export const unusedFiles = async (
+  stack: CoreStack,
+  lease: PhotoLease,
+  cursor: string | null = null,
+): Promise<ReadonlyArray<{ readonly id: string; readonly path: string }>> => {
+  const due = await retrying(() =>
+    runServer(stack, photos.garbage.due, { lease, cursor }, serverFunctions.photosGarbage.result),
+  );
+
+  if (due.outcome !== "held") throw new Error("The sweep lost its lease");
+
+  const { unused, isDone, continueCursor } = due.value;
+
+  return isDone ? unused : [...unused, ...(await unusedFiles(stack, lease, continueCursor))];
+};
+
 /** The video the held job is to copy, or null when it has nothing to do. */
 export const videoTarget = (stack: CoreStack, lease: PhotoLease) =>
   retrying(() =>

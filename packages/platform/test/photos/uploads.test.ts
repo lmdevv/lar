@@ -15,8 +15,31 @@ import { runServer } from "../service";
 import { refusal } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
-import { leftOf, makeVault, removeAccount, tallyOf } from "./seed";
-import { claimJob, finish } from "./worker";
+import {
+  addPhotos,
+  albumPage,
+  everyRendition,
+  heard,
+  idsOf,
+  isPhotoId,
+  leftOf,
+  makeAlbum,
+  makeVault,
+  putIn,
+  removeAccount,
+  shareAlbum,
+  storedAlbum,
+  tallyOf,
+} from "./seed";
+import {
+  claimJob,
+  claimReading,
+  commit as commitReading,
+  finish,
+  hurry,
+  ready,
+  unusedFiles,
+} from "./worker";
 import type { PhotoLease } from "./worker";
 
 const stack = coreStackFromEnvFile();
@@ -148,24 +171,10 @@ const sweep = async <A>(
 
   const { lease } = await claimJob(core, "photos.sweep", () => true);
 
-  const paths = async (cursor: string | null): Promise<ReadonlyArray<string>> => {
-    const due = await retrying(() =>
-      runServer(
-        core,
-        api.photos.garbage.due,
-        { lease, cursor },
-        serverFunctions.photosGarbage.result,
-      ),
-    );
-
-    if (due.outcome !== "held") throw new Error("The sweep lost its lease");
-
-    const found = due.value.unused.map(({ path }) => path);
-
-    return due.value.isDone ? found : [...found, ...(await paths(due.value.continueCursor))];
-  };
-
-  const answer = await use(lease, await paths(null));
+  const answer = await use(
+    lease,
+    (await unusedFiles(core, lease)).map(({ path }) => path),
+  );
 
   await finish(core, lease);
 
@@ -555,5 +564,284 @@ describe.skipIf(stack === undefined)("uploads", { timeout: 120_000 }, () => {
     expect(await current()).toBeNull();
     expect(await keep(kept)).toBe(kept);
     expect(await current()).toBe(kept);
+  });
+});
+
+const photoIdOf = (value: string): Id<"photos"> => {
+  if (!isPhotoId(value)) throw new Error("A photo has an ID");
+
+  return value;
+};
+
+/** Has the server read a photo that waits for it, as taken at `takenAt`. */
+const readAt = async (core: CoreStack, photoId: Id<"photos">, takenAt: number): Promise<void> => {
+  const { lease } = await claimReading(core, photoId);
+
+  expect(await commitReading(core, lease, photoId, ready(takenAt))).toMatchObject({
+    value: { taken: true },
+  });
+  await finish(core, lease);
+};
+
+/** Has every try the server gives a photo fail. */
+const failReading = async (core: CoreStack, photoId: Id<"photos">): Promise<void> => {
+  await inOrder([1, 2, 3], async (time) => {
+    if (time > 1) await hurry(core, photoId);
+
+    const { lease } = await claimReading(core, photoId);
+
+    await commitReading(core, lease, photoId, { outcome: "failed" });
+    await finish(core, lease);
+  });
+};
+
+/** What someone sees of an album, and of one photo in it. */
+const lookAt = async (
+  core: CoreStack,
+  who: Member,
+  albumId: Id<"photoAlbums">,
+  photoId: Id<"photos">,
+) => {
+  const [page, { cover, count, updatedAt }] = await Promise.all([
+    albumPage(who, albumId),
+    who.signedIn.client.query(api.photos.albums.get, { albumId }),
+  ]);
+
+  const tile = page.page.find(({ id }) => id === photoId);
+
+  return {
+    ids: idsOf(page),
+    cover: cover?.id ?? null,
+    count,
+    updatedAt,
+    state: tile?.state ?? null,
+    hasPicture: (tile?.seals.thumb ?? null) !== null,
+  };
+};
+
+const versionOf = async (who: Member, photoId: Id<"photos">): Promise<string> => {
+  const { version } = await who.signedIn.client.query(api.photos.assets.get, { photoId });
+
+  if (version === null) throw new Error("The photo has no pictures");
+
+  return version;
+};
+
+/** An album its owner shares with a viewer, of an older photo and one uploaded and read. */
+const albumOfUpload = async (core: CoreStack, label: string) => {
+  const [owner, viewer] = await Promise.all([
+    member(core, `${label}-owner`),
+    member(core, `${label}-viewer`),
+  ]);
+
+  const vaultId = await makeVault(core, owner.userId);
+  const [older] = await addPhotos(core, vaultId, [{ name: "older", takenAt: JULY }]);
+  const sha256 = hashNow();
+  const uploadId = await begin(core, owner, { sha256 });
+  const photoId = photoIdOf((await committed(core, owner, uploadId, sha256)).photoId);
+
+  if (older === undefined) throw new Error("no photo");
+
+  await readAt(core, photoId, JULY + DAY_MS);
+
+  const albumId = await makeAlbum(owner, [older, photoId]);
+
+  await shareAlbum(owner, albumId, viewer);
+
+  return { owner, viewer, vaultId, albumId, older, photoId, sha256, uploadId };
+};
+
+describe.skipIf(stack === undefined)("a file sent again", { timeout: 120_000 }, () => {
+  it.each(["restored", "sent again", "sent whole again"] as const)(
+    "has its photo back from the trash (%s) in the albums that held it, as it was",
+    async (how) => {
+      if (stack === undefined) return;
+
+      const { owner, viewer, albumId, older, photoId, sha256, uploadId } = await albumOfUpload(
+        stack,
+        "back",
+      );
+
+      const files = everyRendition(photoId, await versionOf(owner, photoId), albumId);
+
+      const seen = async () => ({
+        owner: await lookAt(stack, owner, albumId, photoId),
+        viewer: await lookAt(stack, viewer, albumId, photoId),
+        files: await heard(stack, viewer, files),
+      });
+
+      const before = await seen();
+
+      expect(before.viewer).toMatchObject({
+        ids: [older, photoId],
+        cover: photoId,
+        hasPicture: true,
+      });
+      expect(before.owner.count).toBe(2);
+
+      await owner.signedIn.client.mutation(api.photos.assets.trash, { photoIds: [photoId] });
+
+      const trashed = await seen();
+
+      expect(trashed.viewer).toMatchObject({ ids: [older], cover: older });
+      expect(trashed.owner).toMatchObject({ ids: [older], cover: older, count: 2 });
+      expect(trashed.files).not.toEqual(before.files);
+
+      if (how === "restored") {
+        await owner.signedIn.client.mutation(api.photos.assets.restore, { photoIds: [photoId] });
+      } else if (how === "sent again") {
+        expect(await start(stack, owner, { sha256, checked: foundAt(uploadId) })).toEqual({
+          kind: "have",
+          photoId,
+          restored: true,
+        });
+      } else {
+        const copy = await begin(stack, owner);
+
+        expect(await commit(stack, owner, copy, sha256, foundAt(uploadId))).toMatchObject({
+          photoId,
+          had: true,
+          restored: true,
+        });
+      }
+
+      expect(await seen()).toEqual(before);
+    },
+  );
+
+  it("keeps a photo with a new original in its albums, and moves it there by its new date", async () => {
+    if (stack === undefined) return;
+
+    const { owner, viewer, albumId, older, photoId, sha256, uploadId } = await albumOfUpload(
+      stack,
+      "repaired",
+    );
+
+    const old = everyRendition(photoId, await versionOf(owner, photoId), albumId);
+    const before = await lookAt(stack, owner, albumId, photoId);
+    const files = await heard(stack, viewer, old);
+    const copy = await begin(stack, owner, { name: "other.jpg", modifiedAt: JULY - 2 * DAY_MS });
+
+    // Out of the trash at once, too.
+    await owner.signedIn.client.mutation(api.photos.assets.trash, { photoIds: [photoId] });
+    expect(await commit(stack, owner, copy, sha256, foundAt(uploadId, false))).toMatchObject({
+      photoId,
+      had: false,
+      restored: true,
+    });
+
+    // Until the new original is read, the album shows what was read of the one before.
+    expect(await lookAt(stack, owner, albumId, photoId)).toEqual({
+      ...before,
+      state: "processing",
+    });
+    expect(await heard(stack, viewer, old)).toEqual(files);
+
+    await readAt(stack, photoId, JULY - DAY_MS);
+
+    await expect
+      .poll(() => lookAt(stack, owner, albumId, photoId), { timeout: 20_000, interval: 100 })
+      .toEqual({ ...before, ids: [photoId, older], cover: older });
+    expect((await lookAt(stack, viewer, albumId, photoId)).ids).toEqual([photoId, older]);
+  });
+
+  it("keeps a photo that cannot be read in its albums, with no picture until it is sent again", async () => {
+    if (stack === undefined) return;
+
+    const { owner, viewer, albumId, older, photoId, sha256, uploadId } = await albumOfUpload(
+      stack,
+      "unread",
+    );
+
+    const before = await lookAt(stack, viewer, albumId, photoId);
+    const copy = await begin(stack, owner, { modifiedAt: JULY - DAY_MS });
+
+    await commit(stack, owner, copy, sha256, foundAt(uploadId, false));
+    await failReading(stack, photoId);
+
+    /** The photo's date in the album. */
+    const dated = async () =>
+      (await storedAlbum(stack, albumId)).first.find((entry) => entry.photoId === photoId)?.takenAt;
+
+    // Nothing says when it was taken now, so it has the date of its first upload, as on the timeline.
+    await expect
+      .poll(dated, { timeout: 20_000, interval: 100 })
+      .toBeGreaterThan(Date.now() - DAY_MS);
+    expect(await lookAt(stack, viewer, albumId, photoId)).toMatchObject({
+      ids: before.ids,
+      state: "failed",
+      hasPicture: false,
+    });
+    expect((await storedAlbum(stack, albumId)).count).toBe(2);
+
+    expect(await start(stack, owner, { sha256, checked: foundAt(copy) })).toMatchObject({
+      kind: "have",
+      photoId,
+    });
+    await readAt(stack, photoId, JULY + DAY_MS);
+
+    await expect.poll(dated, { timeout: 20_000, interval: 100 }).toBe(JULY + DAY_MS);
+    expect(await lookAt(stack, viewer, albumId, photoId)).toEqual(before);
+    expect(before).toMatchObject({ ids: [older, photoId], state: "ready", hasPicture: true });
+  });
+
+  it("is a new photo, in no album, once the one it was is deleted", async () => {
+    if (stack === undefined) return;
+
+    const { owner, viewer, vaultId, albumId, older, photoId, sha256 } = await albumOfUpload(
+      stack,
+      "deleted",
+    );
+
+    await runFunction(
+      stack,
+      internal.photos.probe.drop,
+      { place: vaultId, photoIds: [photoId] },
+      Schema.Boolean,
+    );
+
+    const next = await committed(stack, owner, await begin(stack, owner), sha256);
+
+    const nextId = photoIdOf(next.photoId);
+
+    expect(next).toMatchObject({ had: false, restored: false });
+    expect(nextId).not.toBe(photoId);
+    await readAt(stack, nextId, JULY + DAY_MS);
+
+    expect(await lookAt(stack, viewer, albumId, nextId)).toMatchObject({
+      ids: [older],
+      cover: older,
+    });
+    expect(await storedAlbum(stack, albumId)).toMatchObject({ count: 1, entries: 1 });
+  });
+
+  it("lends its photo to no album that let go of it while it was in the trash", async () => {
+    if (stack === undefined) return;
+
+    const { owner, photoId, sha256, uploadId } = await albumOfUpload(stack, "let-go");
+    const host = await member(stack, "let-go-host");
+    const albumId = await makeAlbum(host);
+
+    await shareAlbum(host, albumId, owner, "collaborator");
+    await putIn(owner, albumId, [photoId]);
+    await owner.signedIn.client.mutation(api.photos.assets.trash, { photoIds: [photoId] });
+    await host.signedIn.client.mutation(api.photos.albums.unshare, {
+      albumId,
+      principal: { kind: "user", userId: owner.userId },
+    });
+    await expect
+      .poll(async () => (await storedAlbum(stack, albumId)).entries, {
+        timeout: 20_000,
+        interval: 100,
+      })
+      .toBe(0);
+    await shareAlbum(host, albumId, owner, "collaborator");
+
+    expect(await start(stack, owner, { sha256, checked: foundAt(uploadId) })).toMatchObject({
+      kind: "have",
+      restored: true,
+    });
+    expect(idsOf(await albumPage(host, albumId))).toEqual([]);
+    expect(idsOf(await albumPage(owner, albumId))).toEqual([]);
   });
 });

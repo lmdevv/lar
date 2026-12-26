@@ -241,7 +241,7 @@ export const requireContent = async <T extends ResourceType>(
   action: ContentAction,
   ref: ResourceRef<T>,
 ): Promise<Visible<T>> => {
-  const missing = `No such ${ref.type}`;
+  const missing = `No such ${inWords(ref.type)}`;
   const [found, reach] = await Promise.all([ctx.db.get(ref.id), reachOf(ctx.db, caller)]);
   const doc = found ?? fail("not_found", missing);
   const level = await levelOn(ctx.db, reach, ref);
@@ -322,6 +322,7 @@ const idReaders: IdReaders = {
   videoPlaylist: (db, raw) => db.normalizeId("videoPlaylists", raw),
   playlist: (db, raw) => db.normalizeId("playlists", raw),
   photoVault: (db, raw) => db.normalizeId("photoVaults", raw),
+  photoAlbum: (db, raw) => db.normalizeId("photoAlbums", raw),
 };
 
 const boundOf = <T extends ResourceType>(
@@ -502,6 +503,10 @@ const sharable = (type: ResourceType, principal: GrantPrincipal, level: Level): 
   return allowed.includes(level);
 };
 
+/** A resource type in words: `photo album` for `photoAlbum`. */
+const inWords = (type: ResourceType): string =>
+  type.replaceAll(/[A-Z]/gu, (capital) => ` ${capital.toLowerCase()}`);
+
 const refusedShare = (type: ResourceType, principal: GrantPrincipal, level: Level): never => {
   if (level === "manage" && principal.kind !== "user") {
     return fail("invalid_args", "Only a person can manage something");
@@ -512,8 +517,47 @@ const refusedShare = (type: ResourceType, principal: GrantPrincipal, level: Leve
   return fail(
     "invalid_args",
     allowed.length === 0
-      ? `A ${type} is never shared with a ${principal.kind}`
-      : `A ${type} gives a ${principal.kind} only ${allowed.join(" or ")}`,
+      ? `A ${inWords(type)} is never shared with a ${principal.kind}`
+      : `A ${inWords(type)} gives a ${principal.kind} only ${allowed.join(" or ")}`,
+  );
+};
+
+/**
+ * Follows the grants that stopped letting people edit `ref`: what they lent to a photo album from
+ * their vaults until now leaves it, in scheduled batches (ADR 0032). The last entry each of them made
+ * says what that is. It is read in the call that takes the grant away, so an entry they make at the
+ * same moment is either before it, or refused.
+ */
+const afterEditing = async <T extends ResourceType>(
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
+  ref: ResourceRef<T>,
+  lost: ReadonlyArray<Doc<"grants">>,
+): Promise<void> => {
+  const albumId = ref.type === "photoAlbum" ? ctx.db.normalizeId("photoAlbums", ref.id) : null;
+
+  if (albumId === null) return;
+
+  await Promise.all(
+    lost.map(async ({ principal, level }) => {
+      const userId = level === "view" ? null : ctx.db.normalizeId("users", principal);
+
+      if (userId === null) return;
+
+      const last = await ctx.db
+        .query("photoAlbumItems")
+        .withIndex("by_adder_album", (q) => q.eq("addedBy", userId).eq("albumId", albumId))
+        .order("desc")
+        .first();
+
+      if (last === null) return;
+
+      await ctx.scheduler.runAfter(0, internal.photos.albums.withdraw, {
+        albumId,
+        userId,
+        until: last._creationTime,
+        cursor: null,
+      });
+    }),
   );
 };
 
@@ -524,7 +568,7 @@ const refusedShare = (type: ResourceType, principal: GrantPrincipal, level: Leve
  * `conflict`.
  */
 export const grant = async <T extends ResourceType>(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
   ref: ResourceRef<T>,
   principal: GrantPrincipal,
@@ -545,6 +589,8 @@ export const grant = async <T extends ResourceType>(
     if (level !== "manage") await refuseLosingLastManager(ctx.db, grants, existing);
 
     await ctx.db.patch(existing._id, { level });
+
+    if (level === "view") await afterEditing(ctx, ref, [existing]);
 
     return;
   }
@@ -567,7 +613,7 @@ export const grant = async <T extends ResourceType>(
  * grant is no change.
  */
 export const revoke = async <T extends ResourceType>(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
   ref: ResourceRef<T>,
   principal: GrantPrincipal,
@@ -583,6 +629,7 @@ export const revoke = async <T extends ResourceType>(
   await refuseLosingLastManager(ctx.db, await grantsOn(ctx.db, ref), existing);
 
   await ctx.db.delete(existing._id);
+  await afterEditing(ctx, ref, [existing]);
 };
 
 /**
@@ -591,7 +638,7 @@ export const revoke = async <T extends ResourceType>(
  * and deletes at most that many.
  */
 export const unshareAll = async <T extends ResourceType>(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
   ref: ResourceRef<T>,
 ): Promise<void> => {
@@ -600,6 +647,7 @@ export const unshareAll = async <T extends ResourceType>(
   const leaving = (await grantsOn(ctx.db, ref)).filter((row) => row.level !== "manage");
 
   await Promise.all(leaving.map(async (row) => ctx.db.delete(row._id)));
+  await afterEditing(ctx, ref, leaving);
 };
 
 /**

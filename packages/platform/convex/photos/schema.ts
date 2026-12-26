@@ -105,8 +105,8 @@ const photoDocument = v.union(
 
 /**
  * The photos domain (ADR 0032): each person's vault, every photo in a vault or a photo library, how
- * many each month holds, and what each person favors. `write.ts` is its only writer, and keeps each
- * document within its bound in `fit.ts`.
+ * many each month holds, what each person favors, and albums. `write.ts` is its only writer, and
+ * keeps each document within its bound in `fit.ts`.
  */
 export const photosTables = {
   /**
@@ -153,6 +153,42 @@ export const photosTables = {
     .index("by_user_taken", ["userId", "takenAt", "tie"])
     .index("by_user_photo", ["userId", "photoId"])
     .index("by_photo", ["photoId"]),
+
+  /**
+   * A person's album, shared as a playlist is, by grants on the type `photoAlbum`. The row never
+   * changes, since every read of the album's photos depends on it.
+   */
+  photoAlbums: defineTable({ ownerId: v.id("users") }).index("by_owner", ["ownerId"]),
+
+  /** What changes about an album, one row each, which no read of its photos depends on. */
+  photoAlbumDetails: defineTable({
+    albumId: v.id("photoAlbums"),
+    name: v.string(),
+    /** How many entries it has, whoever may see them. */
+    count: v.number(),
+    /**
+     * The latest date a photo had when it was added; null before the first. The search for a cover
+     * starts there, so it may be wrong once that photo left or got another date.
+     */
+    newest: nullable(v.number()),
+    updatedAt: v.number(),
+  }).index("by_album", ["albumId"]),
+
+  /**
+   * A photo in an album, at most once each, with its date and tie, so the album is in the photos'
+   * order. It gives no one the photo by itself: `lending.ts` decides who sees it.
+   */
+  photoAlbumItems: defineTable({
+    albumId: v.id("photoAlbums"),
+    photoId: v.id("photos"),
+    addedBy: v.id("users"),
+    takenAt: v.number(),
+    tie: v.string(),
+  })
+    .index("by_album_taken", ["albumId", "takenAt", "tie"])
+    .index("by_album_photo", ["albumId", "photoId"])
+    .index("by_photo", ["photoId"])
+    .index("by_adder_album", ["addedBy", "albumId"]),
 
   /**
    * A file on its way into a vault. Its bytes and how many arrived are on the server's disk, by this

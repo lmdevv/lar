@@ -247,6 +247,14 @@ const photoVault = (level: Level | null): ContentResource =>
     level,
   );
 
+/** An album as a stored row makes it. */
+const photoAlbum = (level: Level | null): ContentResource =>
+  resourceOf(
+    "photoAlbum",
+    { _id: idOf("photoAlbums", "album"), _creationTime: 0, ownerId: idOf("users", "member") },
+    level,
+  );
+
 type Expected = "allowed" | readonly ["hidden" | "forbidden", Because];
 
 const outcome = (decision: Decision): Expected =>
@@ -287,6 +295,34 @@ const contentRows: ReadonlyArray<Row<ContentAction, ContentResource>> = [
     principal: as.strictKid,
     action: "edit",
     resource: photoVault("manage"),
+    expected: "allowed",
+  },
+  {
+    name: "an admin does not see an album no one shared with them",
+    principal: as.admin,
+    action: "view",
+    resource: photoAlbum(null),
+    expected: ["hidden", "no-grant"],
+  },
+  {
+    name: "someone an album is shared with to look at does not edit it",
+    principal: as.member,
+    action: "edit",
+    resource: photoAlbum("view"),
+    expected: ["forbidden", "level"],
+  },
+  {
+    name: "a collaborator edits an album and does not manage it",
+    principal: as.member,
+    action: "manage",
+    resource: photoAlbum("edit"),
+    expected: ["forbidden", "level"],
+  },
+  {
+    name: "a kid sees an album shared with them under every limit",
+    principal: as.strictKid,
+    action: "view",
+    resource: photoAlbum("view"),
     expected: "allowed",
   },
   {
@@ -1020,6 +1056,7 @@ const resourcesAt = (level: Level | null): ReadonlyArray<ContentResource> => [
   photo(level, library2),
   libraryAt("photos", level),
   photoVault(level),
+  photoAlbum(level),
   unplaced("movies", level, "hides"),
   unplaced("music", level, "allows"),
   unplaced("movies", level, "allows", { domain: "movies", rating: rated(17) }),
