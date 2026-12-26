@@ -213,6 +213,7 @@ describe("the timeline's view", () => {
       photo({
         id: `${100 + index}`,
         takenAt: Date.parse("2024-07-28T00:00:00Z") - Math.floor(index / 7) * 3_600_000,
+        tie: String(9999 - index),
       }),
     );
 

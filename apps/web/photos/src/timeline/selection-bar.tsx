@@ -9,19 +9,19 @@ import type { Selection } from "./selection";
  * Covers the top bar while photos are selected: how many, a way to clear them, and what can be done
  * with them. It says the number to a screen reader each time it changes.
  *
- * @param actionsFor - Draws the actions on the selected photos. It is not asked while a range is still
+ * @param actions - What can be done with the selected photos. It is hidden while a range is still
  *   loading, so no action reaches a part of one.
  */
 export function SelectionBar({
   selection,
   onSelectionChange,
   height,
-  actionsFor,
+  actions,
 }: {
   readonly selection: Selection;
   readonly onSelectionChange: (selection: Selection) => void;
   readonly height: number;
-  readonly actionsFor?: (ids: ReadonlySet<string>) => ReactNode;
+  readonly actions?: ReactNode;
 }) {
   const count = selection.photos.size;
 
@@ -51,7 +51,7 @@ export function SelectionBar({
           </span>
           {selection.gathering === null ? null : <Spinner label="Selecting" />}
           <div className="ml-auto flex items-center gap-1">
-            {selection.gathering === null ? actionsFor?.(selection.ids) : null}
+            {selection.gathering === null ? actions : null}
           </div>
         </div>
       ) : null}

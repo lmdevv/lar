@@ -10020,6 +10020,8 @@ export const coreCommands = {
           id: Schema.String.pipe(Schema.brand("Id<photos>")),
           version: Schema.Union([Schema.String, Schema.Null]),
           takenAt: Schema.Finite,
+          tie: Schema.String,
+          inVault: Schema.Boolean,
           kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
           width: Schema.Union([Schema.Finite, Schema.Null]),
           height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -10068,6 +10070,8 @@ export const coreCommands = {
           id: Schema.String.pipe(Schema.brand("Id<photos>")),
           version: Schema.Union([Schema.String, Schema.Null]),
           takenAt: Schema.Finite,
+          tie: Schema.String,
+          inVault: Schema.Boolean,
           kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
           width: Schema.Union([Schema.Finite, Schema.Null]),
           height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -10142,6 +10146,8 @@ export const coreCommands = {
               id: Schema.String.pipe(Schema.brand("Id<photos>")),
               version: Schema.Union([Schema.String, Schema.Null]),
               takenAt: Schema.Finite,
+              tie: Schema.String,
+              inVault: Schema.Boolean,
               kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
               width: Schema.Union([Schema.Finite, Schema.Null]),
               height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -10277,12 +10283,21 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it",
+      "Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. Answers each photo it moved and its shelf",
     args: Schema.Struct({
       photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
       archived: Schema.Boolean,
     }),
-    result: Schema.Null,
+    result: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<photos>")),
+        shelf: Schema.Union([
+          Schema.Literal("timeline"),
+          Schema.Literal("archive"),
+          Schema.Literal("trash"),
+        ]),
+      }),
+    ),
     method: (platform) => platform.photos.assets.archive,
   }),
   "photos.assets.favorite": coreCommand({
@@ -10292,12 +10307,13 @@ export const coreCommands = {
     scope: "photos:play",
     refusesKeys: false,
     tool: "anywhere",
-    summary: "Add up to 200 photos to your favorites, or take them out",
+    summary:
+      "Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out",
     args: Schema.Struct({
       photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
       favorite: Schema.Boolean,
     }),
-    result: Schema.Null,
+    result: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
     method: (platform) => platform.photos.assets.favorite,
   }),
   "photos.assets.get": coreCommand({
@@ -10318,6 +10334,8 @@ export const coreCommands = {
         id: Schema.String.pipe(Schema.brand("Id<photos>")),
         version: Schema.Union([Schema.String, Schema.Null]),
         takenAt: Schema.Finite,
+        tie: Schema.String,
+        inVault: Schema.Boolean,
         kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -10383,6 +10401,8 @@ export const coreCommands = {
         id: Schema.String.pipe(Schema.brand("Id<photos>")),
         version: Schema.Union([Schema.String, Schema.Null]),
         takenAt: Schema.Finite,
+        tie: Schema.String,
+        inVault: Schema.Boolean,
         kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -10416,9 +10436,19 @@ export const coreCommands = {
     scope: "photos:edit",
     refusesKeys: false,
     tool: "anywhere",
-    summary: "Take up to 200 photos out of the trash, back to the timeline or archive they were in",
+    summary:
+      "Take up to 200 photos out of the trash, back to the timeline or archive they were in. Answers each photo it moved and its shelf",
     args: Schema.Struct({ photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))) }),
-    result: Schema.Null,
+    result: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<photos>")),
+        shelf: Schema.Union([
+          Schema.Literal("timeline"),
+          Schema.Literal("archive"),
+          Schema.Literal("trash"),
+        ]),
+      }),
+    ),
     method: (platform) => platform.photos.assets.restore,
   }),
   "photos.assets.trash": coreCommand({
@@ -10429,9 +10459,23 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm",
-    args: Schema.Struct({ photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))) }),
-    result: Schema.Null,
+      "Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. With from, moves only those on that shelf now. Answers each photo it moved and its shelf",
+    args: Schema.Struct({
+      photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
+      from: Schema.optionalKey(
+        Schema.Union([Schema.Literal("timeline"), Schema.Literal("archive")]),
+      ),
+    }),
+    result: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<photos>")),
+        shelf: Schema.Union([
+          Schema.Literal("timeline"),
+          Schema.Literal("archive"),
+          Schema.Literal("trash"),
+        ]),
+      }),
+    ),
     method: (platform) => platform.photos.assets.trash,
   }),
   "photos.favorites.list": coreCommand({
@@ -10458,6 +10502,8 @@ export const coreCommands = {
           id: Schema.String.pipe(Schema.brand("Id<photos>")),
           version: Schema.Union([Schema.String, Schema.Null]),
           takenAt: Schema.Finite,
+          tie: Schema.String,
+          inVault: Schema.Boolean,
           kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
           width: Schema.Union([Schema.Finite, Schema.Null]),
           height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -10567,6 +10613,8 @@ export const coreCommands = {
           id: Schema.String.pipe(Schema.brand("Id<photos>")),
           version: Schema.Union([Schema.String, Schema.Null]),
           takenAt: Schema.Finite,
+          tie: Schema.String,
+          inVault: Schema.Boolean,
           kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
           width: Schema.Union([Schema.Finite, Schema.Null]),
           height: Schema.Union([Schema.Finite, Schema.Null]),

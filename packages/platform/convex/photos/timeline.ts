@@ -139,7 +139,7 @@ export const { months, page } = register({
 
     const tiles = await Promise.all(
       went.rows.map(async (photo) => ({
-        ...(await tileFor(ctx.db, caller, photo)),
+        ...(await tileFor(ctx.db, caller, { photo, sight: "place" })),
         goesAt: clock !== null && photo.shelf === "trash" ? goesAt(clock, photo.trashedAt) : null,
       })),
     );

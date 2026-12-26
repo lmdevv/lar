@@ -1,10 +1,14 @@
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Avatar } from "@lar-media/ui/components/avatar";
 import { TopBar } from "@lar-media/ui/components/top-bar";
+import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
+import { ArchiveIcon, HeartIcon, Trash2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import mark from "../../../../../brand/lar-photos.svg";
+
+import { ConnectionSign } from "./connection";
 
 /** The top bar's height in pixels. It stays over the page, so screens start and scroll below it. */
 export const TOP_BAR_HEIGHT = 56;
@@ -19,21 +23,67 @@ function AccountLink() {
   const name = me.data.displayName ?? me.data.username;
 
   return (
-    <a href="/" aria-label={`${name}: Lar home`} title="Lar home" className="rounded-pill">
+    <a href="/" aria-label={`${name}: Lar home`} title="Lar home" className="ml-1 rounded-pill">
       <Avatar name={name} round centered decorative className="bg-surface" />
     </a>
   );
 }
 
+const FAVORITES = { to: "/favorites", name: "Favorites", icon: HeartIcon } as const;
+
+const SECTIONS = [
+  FAVORITES,
+  { to: "/archive", name: "Archive", icon: ArchiveIcon },
+  { to: "/trash", name: "Trash", icon: Trash2Icon },
+] as const;
+
 /**
- * The top bar around every screen: the app's mark, and the way back to the person's Lar.
+ * The screens beside the timeline, as icons. Only a person with a vault has an archive and a trash:
+ * the photos of a library stay as its folder has them.
+ */
+function Sections() {
+  const { photos } = usePlatform();
+  const vault = usePlatformQuery(photos.vault.get);
+  const hasVault = vault.status === "success" && vault.data !== null;
+
+  return (
+    <nav aria-label="Sections" className="flex items-center">
+      {(hasVault ? SECTIONS : [FAVORITES]).map(({ to, name, icon: Icon }) => (
+        <Link
+          key={to}
+          to={to}
+          aria-label={name}
+          title={name}
+          className="flex size-10 items-center justify-center rounded-pill transition-colors hover:bg-text/10"
+          activeProps={{ className: "text-text" }}
+          inactiveProps={{ className: "text-text-muted" }}
+        >
+          {({ isActive }) => (
+            <Icon
+              className={cn("size-5", isActive && "fill-current/20")}
+              strokeWidth={isActive ? 2.25 : 1.75}
+              aria-hidden
+            />
+          )}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * The top bar around every screen: the app's mark, which goes to the timeline, the other screens,
+ * and the way back to the person's Lar.
  *
+ * @param title - The screen's name, beside the mark; the timeline has none.
  * @param covered - Whether another bar is over the top bar, which then can't be reached.
  */
 export function AppShell({
+  title,
   covered = false,
   children,
 }: {
+  readonly title?: string | undefined;
   readonly covered?: boolean;
   readonly children: ReactNode;
 }) {
@@ -47,11 +97,22 @@ export function AppShell({
         <TopBar
           className="h-full"
           brand={
-            <Link to="/" aria-label="Lar Photos" className="rounded-bar">
-              <img src={mark} alt="" className="size-8 shrink-0" />
-            </Link>
+            <div className="flex min-w-0 items-center gap-3">
+              <Link to="/" aria-label="Lar Photos" className="shrink-0 rounded-bar">
+                <img src={mark} alt="" className="size-8" />
+              </Link>
+              {title === undefined ? null : (
+                <h1 className="truncate text-lead/body font-semibold">{title}</h1>
+              )}
+            </div>
           }
-          actions={<AccountLink />}
+          actions={
+            <div className="flex items-center gap-1">
+              <ConnectionSign />
+              <Sections />
+              <AccountLink />
+            </div>
+          }
         />
       </div>
       {children}

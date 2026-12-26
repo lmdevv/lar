@@ -16,6 +16,8 @@ export interface WholeMonth {
 /** A ready photo. */
 export const photo = (over: Partial<Tile> & Pick<Tile, "id">): Tile => ({
   takenAt: Date.UTC(2024, 6, 3, 14, 5),
+  tie: over.id,
+  inVault: true,
   kind: "photo",
   width: 4032,
   height: 3024,
@@ -23,7 +25,8 @@ export const photo = (over: Partial<Tile> & Pick<Tile, "id">): Tile => ({
   blur: null,
   favorite: false,
   state: "ready",
-  src: `/${over.id}`,
+  thumb: { photoId: over.id, version: "1", rendition: "thumb", seal: "seal" },
+  preview: null,
   ...over,
 });
 
@@ -32,12 +35,18 @@ const monthName = (index: number): string =>
 
 const side = fc.integer({ min: 0, max: 9000 });
 
+/** How far into a month a photo is: any moment, or one of a few that many photos share. */
+const intoMonth = fc.oneof(
+  fc.integer({ min: 0, max: MONTH_MS - 1 }),
+  fc.integer({ min: 0, max: 2 }).map((at) => at * 86_400_000),
+);
+
 const monthOf = (index: number): fc.Arbitrary<WholeMonth> =>
   fc
-    .array(
-      fc.record({ into: fc.integer({ min: 0, max: MONTH_MS - 1 }), width: side, height: side }),
-      { minLength: 1, maxLength: 60 },
-    )
+    .array(fc.record({ into: intoMonth, width: side, height: side }), {
+      minLength: 1,
+      maxLength: 60,
+    })
     .map((shots) => {
       const month = monthName(index);
 
@@ -48,6 +57,8 @@ const monthOf = (index: number): fc.Arbitrary<WholeMonth> =>
           .map(({ into, width, height }, at) =>
             photo({
               id: `${month}-${at}`,
+              // No other photo has it, so two that come to have one date still have an order.
+              tie: `${99 - at} ${month}`,
               takenAt: Date.parse(`${month}-01T00:00:00Z`) + into,
               width,
               height,

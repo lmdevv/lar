@@ -1,7 +1,10 @@
 import { cn } from "@lar-media/ui/lib/utils";
 import { CheckIcon, HeartIcon, ImageOffIcon, PlayIcon } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import type { MouseEvent } from "react";
+
+import { FileImage } from "@/library/file-image";
+import { useFile } from "@/library/pictures";
 
 import { blurImage } from "./blur";
 import { momentTitle } from "./dates";
@@ -50,10 +53,10 @@ export const nameOfTile = (tile: Tile): string => {
 };
 
 function Picture({ tile }: { readonly tile: Tile }) {
-  const [lost, setLost] = useState<string | null>(null);
+  const file = useFile(tile.thumb);
   const blur = useMemo(() => (tile.blur === null ? null : blurImage(tile.blur)), [tile.blur]);
 
-  if (tile.state === "failed" || (tile.src !== null && lost === tile.src)) {
+  if (tile.state === "failed" || file.unreadable) {
     return (
       <span className="flex size-full items-center justify-center text-text-muted">
         <ImageOffIcon className="size-6" strokeWidth={1.5} aria-hidden />
@@ -63,17 +66,13 @@ function Picture({ tile }: { readonly tile: Tile }) {
 
   const background = blur === null ? undefined : { backgroundImage: `url("${blur}")` };
 
-  if (tile.src === null) {
+  if (file.address === null) {
     return <span className="block size-full bg-cover bg-center" style={background} />;
   }
 
   return (
-    <img
-      src={tile.src}
-      alt=""
-      decoding="async"
-      draggable={false}
-      onError={() => setLost(tile.src)}
+    <FileImage
+      file={file}
       className="block size-full bg-cover bg-center object-cover [-webkit-touch-callout:none]"
       style={background}
     />

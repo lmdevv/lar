@@ -15,7 +15,7 @@ This skill runs the real products on one demo library, mounted read-only:
   session as movies, with its data in the core: `up` records `music_core`. An image without
   `/app/music`, `--library fixtures`, or `up --no-music` runs movies alone.
 - **Photos.** The image serves the photos client (`/app/photos`) at `/photos` on the same port and
-  session. The server stores no photos yet, so it shows its empty state.
+  session. The demo library holds no photos, so it shows its empty state.
 
 A run has two sides, each its own Compose project with one container, the image, for both
 products:

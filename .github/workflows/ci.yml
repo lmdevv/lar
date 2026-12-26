@@ -444,6 +444,7 @@ jobs:
     needs: changes
     if: >-
       contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/photos')
+      || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/media')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/account')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'packages/platform')
     runs-on: ubuntu-latest
@@ -456,10 +457,13 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @lar-media/web-photos exec playwright install chromium
       - run: scripts/dev-stack.sh up
-      - run: pnpm --filter @lar-media/web-photos exec playwright test
+      - run: |
+          nix shell --option flake-registry '' --inputs-from . nixpkgs#libheif nixpkgs#exiftool --command \
+            pnpm --filter @lar-media/web-photos exec playwright test
       - if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -8,6 +8,7 @@ import { Brand } from "effect";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { PRODUCTS } from "@/components/products";
 import type { Me } from "@/session/platform-types";
 
 import { HomeView } from "./home";
@@ -20,7 +21,7 @@ const router = createRouter({
 const render = (me: Me): string =>
   renderToStaticMarkup(
     <RouterContextProvider router={router}>
-      <HomeView me={me} />
+      <HomeView me={me} products={PRODUCTS} />
     </RouterContextProvider>,
   );
 

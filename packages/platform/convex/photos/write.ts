@@ -648,13 +648,16 @@ export const isFavorite = async (
   photoId: Id<"photos">,
 ): Promise<boolean> => (await favoriteOf(db, userId, photoId)) !== null;
 
-/** Makes a photo one of the person's favorites, with its date and tie, unless it is already. */
+/**
+ * Makes a photo one of the person's favorites, with its date and tie, unless it is already. Says
+ * whether it did.
+ */
 export const addFavorite = async (
   db: Db,
   userId: Id<"users">,
   photo: Doc<"photos">,
-): Promise<void> => {
-  if (await isFavorite(db, userId, photo._id)) return;
+): Promise<boolean> => {
+  if (await isFavorite(db, userId, photo._id)) return false;
 
   await db.insert("photoFavorites", {
     userId,
@@ -662,17 +665,23 @@ export const addFavorite = async (
     takenAt: photo.takenAt,
     tie: photo.tie,
   });
+
+  return true;
 };
 
-/** Takes a photo out of the person's favorites, if it is there. */
+/** Takes a photo out of the person's favorites, if it is there. Says whether it was. */
 export const dropFavorite = async (
   db: Db,
   userId: Id<"users">,
   photoId: Id<"photos">,
-): Promise<void> => {
+): Promise<boolean> => {
   const row = await favoriteOf(db, userId, photoId);
 
-  if (row !== null) await db.delete(row._id);
+  if (row === null) return false;
+
+  await db.delete(row._id);
+
+  return true;
 };
 
 /** Deletes up to `rows` of what a person favors, and answers how many. */

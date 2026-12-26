@@ -3,6 +3,7 @@
  * change their date, and months the app unloads. The harness and the property tests share these, so
  * both replay the same changes.
  */
+import { isNewer } from "../timeline/tile";
 import type { MonthBucket, MonthTiles, Tile } from "../timeline/tile";
 
 /** One change to a collection. */
@@ -34,7 +35,7 @@ type ReadMonth = (month: string) => ReadonlyArray<Tile>;
 const monthOfDate = (takenAt: number): string => new Date(takenAt).toISOString().slice(0, 7);
 
 const inOrder = (tiles: ReadonlyArray<Tile>): ReadonlyArray<Tile> =>
-  tiles.toSorted((one, other) => other.takenAt - one.takenAt);
+  tiles.toSorted((one, other) => (isNewer(one, other) ? -1 : 1));
 
 const swapDates = (tiles: ReadonlyArray<Tile>, one: string, other: string): ReadonlyArray<Tile> => {
   const first = tiles.find(({ id }) => id === one);
@@ -42,11 +43,13 @@ const swapDates = (tiles: ReadonlyArray<Tile>, one: string, other: string): Read
 
   if (first === undefined || second === undefined) return tiles;
 
-  return tiles.map((tile) => {
-    if (tile === first) return { ...second, takenAt: first.takenAt };
+  return inOrder(
+    tiles.map((tile) => {
+      if (tile === first) return { ...second, takenAt: first.takenAt };
 
-    return tile === second ? { ...first, takenAt: second.takenAt } : tile;
-  });
+      return tile === second ? { ...first, takenAt: second.takenAt } : tile;
+    }),
+  );
 };
 
 /** The whole of each month `edit` changes, as it is after. */
@@ -84,9 +87,12 @@ const monthsAfter = (read: ReadMonth, edit: Edit): ReadonlyMap<string, ReadonlyA
 const reloaded = (had: MonthTiles, tiles: ReadonlyArray<Tile>): MonthTiles => {
   if (had.done) return { tiles, done: true };
 
-  const end = had.tiles.at(-1)?.takenAt ?? Number.POSITIVE_INFINITY;
+  const end = had.tiles.at(-1);
 
-  return { tiles: tiles.filter(({ takenAt }) => takenAt >= end), done: false };
+  return {
+    tiles: end === undefined ? [] : tiles.filter((tile) => !isNewer(end, tile)),
+    done: false,
+  };
 };
 
 /** The months after some of them changed to hold `changed`; a month left empty is gone. */

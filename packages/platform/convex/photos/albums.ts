@@ -198,7 +198,7 @@ export const { list, get, items, create, rename, remove, addPhotos, removePhotos
       const shown = await photosShown(ctx.db, lending, albumId, { after, through, rows });
 
       const tiles = await Promise.all(
-        shown.photos.map(async (photo) => tileFor(ctx.db, caller, photo)),
+        shown.photos.map(async (seen) => tileFor(ctx.db, caller, seen)),
       );
 
       return pageTo(tiles, shown, through);

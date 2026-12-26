@@ -378,7 +378,7 @@ const changed = (
 
   if (!isVaultPhoto(photo)) return fieldsOf(photo);
 
-  if (asked.kind === "trash") return reshelved(photo, trashed(photo, NOW));
+  if (asked.kind === "trash") return reshelved(photo, trashed(photo, NOW, undefined));
 
   if (asked.kind === "restore") return reshelved(photo, restored(photo));
 

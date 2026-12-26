@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
-import type { CDPSession, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
+import { fingerOn } from "./finger";
 import {
   allSelected,
   arrivalsBy,
@@ -17,29 +18,6 @@ import {
   viewIsDrawn,
   inTurn,
 } from "./harness";
-
-type Point = readonly [x: number, y: number];
-
-/** Fingers, moved by the browser's own input so holds, drags, and scrolls are real ones. */
-const fingerOn = async (page: Page) => {
-  const session: CDPSession = await page.context().newCDPSession(page);
-
-  const send = (type: "touchStart" | "touchMove" | "touchEnd", points: ReadonlyArray<Point>) =>
-    session.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: points.map(([x, y], id) => ({ x, y, id })),
-    });
-
-  return {
-    down: (x: number, y: number) => send("touchStart", [[x, y]]),
-    /** Puts a second finger down beside the first. */
-    both: (first: Point, second: Point) => send("touchStart", [first, second]),
-    move: (x: number, y: number) => send("touchMove", [[x, y]]),
-    up: () => send("touchEnd", []),
-    swipe: (x: number, y: number, by: number) =>
-      session.send("Input.synthesizeScrollGesture", { x, y, yDistance: by, speed: 3000 }),
-  };
-};
 
 /** Longer than a long press takes. */
 const HOLD_MS = 650;

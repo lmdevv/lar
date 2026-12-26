@@ -15,21 +15,21 @@ import { tileFor } from "./present";
 import { fileSeals } from "./renditions";
 import { goesAt, trashClockOf } from "./trashClock";
 import { addFavorite, dropFavorite, movePhotos, trashNow, trashStateOf } from "./write";
-import type { PhotoMove } from "./write";
 
 /**
- * Changes the shelf of each photo of a selection, all of them or none. A photo already where it is
- * going is left as it is, so a call made twice changes nothing more.
+ * Changes the shelf of each photo of a selection, all of them or none, and answers the ones it moved
+ * with their shelf now. A photo already where it is going is left as it is, so a call made twice
+ * changes nothing more.
  */
 const reshelve = async (
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
   photoIds: ReadonlyArray<Id<"photos">>,
   change: (photo: VaultPhoto, place: Place) => Change,
-): Promise<null> => {
+) => {
   const found = await requirePhotos(ctx.db, caller, "edit", photoIds);
 
-  const moves = found.flatMap(({ photo, place }): ReadonlyArray<PhotoMove> => {
+  const moves = found.flatMap(({ photo, place }) => {
     if (!isVaultPhoto(photo)) {
       return fail("forbidden", "A photo library shows its folder as it is; change the files there");
     }
@@ -38,12 +38,14 @@ const reshelve = async (
 
     if (changed.kind === "refused") return fail("conflict", changed.because);
 
-    return changed.kind === "same" ? [] : [{ before: photo, after: changed.fields }];
+    return changed.kind === "same"
+      ? []
+      : [{ before: photo, after: changed.fields, shelf: changed.shelf }];
   });
 
   await movePhotos(ctx, moves);
 
-  return null;
+  return moves.map(({ before, shelf }) => ({ id: before._id, shelf }));
 };
 
 const shownPlace = (place: Place) =>
@@ -73,7 +75,7 @@ const lentPhoto = async (
   if (entry === null) return null;
 
   const [tile, { play }, addedBy] = await Promise.all([
-    tileFor(db, caller, photo),
+    tileFor(db, caller, { photo, sight: "album" }),
     fileSeals(caller.sessionId, photo),
     contributors(db)(entry.addedBy),
   ]);
@@ -97,7 +99,7 @@ export const { get, archive, trash, restore, favorite } = register({
     if (photo.shelf === "purging") return fail("not_found", "No such photo");
 
     const [tile, files] = await Promise.all([
-      tileFor(ctx.db, caller, photo),
+      tileFor(ctx.db, caller, { photo, sight: "place" }),
       fileSeals(caller.sessionId, photo),
     ]);
 
@@ -124,11 +126,11 @@ export const { get, archive, trash, restore, favorite } = register({
 
     return reshelve(ctx, caller, photoIds, (photo) => archived(photo, into, now));
   },
-  trash: async (ctx, { photoIds }, caller) => {
+  trash: async (ctx, { photoIds, from }, caller) => {
     const now = await trashNow(ctx);
 
     return reshelve(ctx, caller, photoIds, (photo, place) =>
-      trashed(photo, place.kind === "vault" ? trashTime(place.doc, now) : now),
+      trashed(photo, place.kind === "vault" ? trashTime(place.doc, now) : now, from),
     );
   },
   restore: (ctx, { photoIds }, caller) => reshelve(ctx, caller, photoIds, restored),
@@ -136,11 +138,13 @@ export const { get, archive, trash, restore, favorite } = register({
     // Taking out one's own favorite needs no sight of the photo, which may have stopped being
     // shared.
     if (!wanted) {
-      await Promise.all(
-        selection(photoIds).map(async (id) => dropFavorite(ctx.db, caller.userId, id)),
+      const dropped = await Promise.all(
+        selection(photoIds).map(async (id) =>
+          (await dropFavorite(ctx.db, caller.userId, id)) ? [id] : [],
+        ),
       );
 
-      return null;
+      return dropped.flat();
     }
 
     const found = await requirePhotos(ctx.db, caller, "play", photoIds);
@@ -152,8 +156,12 @@ export const { get, archive, trash, restore, favorite } = register({
       );
     }
 
-    await Promise.all(found.map(async ({ photo }) => addFavorite(ctx.db, caller.userId, photo)));
+    const added = await Promise.all(
+      found.map(async ({ photo }) =>
+        (await addFavorite(ctx.db, caller.userId, photo)) ? [photo._id] : [],
+      ),
+    );
 
-    return null;
+    return added.flat();
   },
 });

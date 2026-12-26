@@ -81,3 +81,20 @@ export function PageNotFound() {
     </Screen>
   );
 }
+
+/** The page for a session that may see no photos, as a person's tile on a shared device. */
+export function SharedDeviceScreen() {
+  return (
+    <Screen>
+      <CalmState
+        title="Photos stay private here"
+        description="Open them on a device of your own."
+        actions={
+          <a href="/" className={buttonVariants()}>
+            Lar home
+          </a>
+        }
+      />
+    </Screen>
+  );
+}

@@ -50,7 +50,10 @@ With the stack up:
 - `pnpm --filter @lar-media/web-movies exec playwright test`. Each app's Playwright uses `E2E_PORT`,
   else the stack's port for that app (`MOVIES_PORT`, `MUSIC_PORT`, `PHOTOS_PORT`, `ACCOUNT_PORT`),
   else 3011 for movies, 3012 for music or the account client, or 3017 for photos.
-  `E2E_GROUP=<group>` runs one of the groups CI runs in separate jobs, each on its own stack; the
+  The photos suite starts a media server over photos it draws, and skips those tests without
+  `exiftool` and `heif-dec`: run it in
+  `nix shell --option flake-registry '' --inputs-from . nixpkgs#libheif nixpkgs#exiftool --command`.
+  `E2E_GROUP=<group>` runs one of the movies groups CI runs in separate jobs, each on its own stack; the
   groups are in `apps/web/movies/playwright.config.ts`.
 - Migration suites: `docker pull` the `jellyfin/jellyfin:12.2@sha256:…` reference in
   `.github/workflows/ci.yml` and set `LAR_JELLYFIN_DOCKER=1`. Without the image the media suite

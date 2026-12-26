@@ -110,6 +110,10 @@ export interface TimelineProps {
   readonly onSelectionChange: (selection: Selection) => void;
   /** Hears the photo a person opens. */
   readonly onOpen: (spot: Spot) => void;
+  /** Whether a photo is open over the timeline, which then leaves every key to it. */
+  readonly covered?: boolean;
+  /** The photo open over the timeline, which keeps it in view, for when the person comes back. */
+  readonly at?: Spot | null;
   /** The height of the bar that stays over the top of the page, right above the timeline. */
   readonly insetTop: number;
 }
@@ -126,6 +130,8 @@ export function Timeline({
   selection,
   onSelectionChange,
   onOpen,
+  covered = false,
+  at = null,
   insetTop,
 }: TimelineProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -303,7 +309,7 @@ export function Timeline({
     for (const { month, tiles: loaded } of layout?.blocks ?? []) {
       const tile = loaded.find((each) => each.id === id);
 
-      if (tile !== undefined) return { month, id: tile.id, takenAt: tile.takenAt };
+      if (tile !== undefined) return { ...tile, month };
     }
 
     return null;
@@ -386,8 +392,8 @@ export function Timeline({
     return seen >= Math.min(found.row.height, size.height) / 2;
   };
 
-  /** Focuses a photo, with its whole row, date included, in view. */
-  const goTo = (spot: Spot): void => {
+  /** Puts the cursor on a photo, with its whole row, date included, in view. */
+  const bringIntoView = (spot: Spot): void => {
     const found = layout === null ? null : findTile(layout, spot);
 
     if (found === null) return;
@@ -396,15 +402,23 @@ export function Timeline({
     const rowTop = found.block.top + (found.rowIndex === 0 ? 0 : found.row.top);
     const rowEnd = found.block.top + rowBottom(found.row);
 
-    flushSync(() => {
-      setCursor(spot);
+    setCursor(spot);
 
-      if (rowTop < top) tell({ kind: "shown", top: rowTop });
-      else if (rowEnd > top + size.height) tell({ kind: "shown", top: rowEnd - size.height });
-    });
+    if (rowTop < top) tell({ kind: "shown", top: rowTop });
+    else if (rowEnd > top + size.height) tell({ kind: "shown", top: rowEnd - size.height });
+  };
 
+  /** Focuses a photo, in view. */
+  const goTo = (spot: Spot): void => {
+    flushSync(() => bringIntoView(spot));
     focusOn(spot.id);
   };
+
+  const followOpen = useEffectEvent(() => {
+    if (at !== null) bringIntoView(at);
+  });
+
+  useEffect(() => followOpen(), [layout, at?.id]);
 
   /** Tab enters at the last photo used while it is in view, else at the first one that is. */
   const setTabStop = (): void => {
@@ -416,7 +430,7 @@ export function Timeline({
   };
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (layout === null) return;
+    if (layout === null || covered) return;
 
     const presses = event.key === " " || event.key === "Enter";
     const { target } = event;
@@ -442,8 +456,8 @@ export function Timeline({
 
     if (direction !== undefined) {
       unlessYielding(() => {
-        const at = cursor === null ? null : pickedAt(layout, cursor);
-        const from = at !== null && (focused || inView(at)) ? at : null;
+        const last = cursor === null ? null : pickedAt(layout, cursor);
+        const from = last !== null && (focused || inView(last)) ? last : null;
 
         // With nowhere to go yet, the photo comes back into view, and those beside it load.
         const to = from === null ? firstInView() : (stepFrom(layout, from, direction) ?? from);

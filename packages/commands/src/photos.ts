@@ -55,6 +55,13 @@ const tile = v.object({
   /** Names the pictures made from the file, and changes when they are made again. */
   version: nullable(v.string()),
   takenAt: v.number(),
+  /** Orders photos of one moment. Lists go by `takenAt` and then by this text, the greatest first. */
+  tie: v.string(),
+  /**
+   * Whether it is in your vault, where you can archive it or put it in the trash: not one of a photo
+   * library, nor one that an album lends you.
+   */
+  inVault: v.boolean(),
   kind: v.union(v.literal("image"), v.literal("video")),
   /** Size in pixels as it is shown, after any rotation. */
   width: nullable(v.number()),
@@ -110,6 +117,12 @@ const album = v.object({
   /** When it was last renamed, shared, or given or rid of photos, even ones you cannot see. */
   updatedAt: v.number(),
 });
+
+/**
+ * Each photo a command moved and the shelf it is on now. One that was there already is left out, so
+ * whoever takes the change back takes back no more than it did.
+ */
+const moved = v.array(v.object({ id: v.id("photos"), shelf }));
 
 /** Up to 200 different photos, which the command changes all of or, when it refuses one, none. */
 const photoIds = v.array(v.id("photos"));
@@ -206,33 +219,39 @@ export const photos: ReadonlyArray<Command> = [
   }),
   mutation("photos.assets.archive", {
     summary:
-      "Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it",
+      "Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. Answers each photo it moved and its shelf",
     does: "edits",
     scope: "photos:edit",
     args: { photoIds, archived: v.boolean() },
-    result: v.null(),
+    result: moved,
   }),
   mutation("photos.assets.trash", {
     summary:
-      "Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm",
+      "Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. With from, moves only those on that shelf now. Answers each photo it moved and its shelf",
     does: "deletes",
     scope: "photos:edit",
-    args: { photoIds },
-    result: v.null(),
+    args: {
+      photoIds,
+      from: v.optional(v.union(v.literal("timeline"), v.literal("archive"))),
+    },
+    result: moved,
   }),
   mutation("photos.assets.restore", {
-    summary: "Take up to 200 photos out of the trash, back to the timeline or archive they were in",
+    summary:
+      "Take up to 200 photos out of the trash, back to the timeline or archive they were in. Answers each photo it moved and its shelf",
     does: "edits",
     scope: "photos:edit",
     args: { photoIds },
-    result: v.null(),
+    result: moved,
   }),
   mutation("photos.assets.favorite", {
-    summary: "Add up to 200 photos to your favorites, or take them out",
+    summary:
+      "Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out",
     does: "adds",
     scope: "photos:play",
     args: { photoIds, favorite: v.boolean() },
-    result: v.null(),
+    /** One that was a favorite already, or none, is left out. */
+    result: photoIds,
   }),
 
   mutation("photos.trash.empty", {

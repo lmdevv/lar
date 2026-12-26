@@ -5414,6 +5414,8 @@ export type Lar = { media: Media } & {
             id: Id<"photos">;
             version: string | null;
             takenAt: number;
+            tie: string;
+            inVault: boolean;
             kind: "image" | "video";
             width: number | null;
             height: number | null;
@@ -5444,6 +5446,8 @@ export type Lar = { media: Media } & {
             id: Id<"photos">;
             version: string | null;
             takenAt: number;
+            tie: string;
+            inVault: boolean;
             kind: "image" | "video";
             width: number | null;
             height: number | null;
@@ -5484,6 +5488,8 @@ export type Lar = { media: Media } & {
               id: Id<"photos">;
               version: string | null;
               takenAt: number;
+              tie: string;
+              inVault: boolean;
               kind: "image" | "video";
               width: number | null;
               height: number | null;
@@ -5527,10 +5533,13 @@ export type Lar = { media: Media } & {
       >;
     };
     assets: {
-      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
-      archive: Call<{ photoIds: Array<Id<"photos">>; archived: boolean }, null>;
-      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
-      favorite: Call<{ photoIds: Array<Id<"photos">>; favorite: boolean }, null>;
+      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. Answers each photo it moved and its shelf. */
+      archive: Call<
+        { photoIds: Array<Id<"photos">>; archived: boolean },
+        Array<{ id: Id<"photos">; shelf: "timeline" | "archive" | "trash" }>
+      >;
+      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out. */
+      favorite: Call<{ photoIds: Array<Id<"photos">>; favorite: boolean }, Array<Id<"photos">>>;
       /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
       get: Call<
         { photoId: Id<"photos">; albumId?: Id<"photoAlbums"> },
@@ -5538,6 +5547,8 @@ export type Lar = { media: Media } & {
             id: Id<"photos">;
             version: string | null;
             takenAt: number;
+            tie: string;
+            inVault: boolean;
             kind: "image" | "video";
             width: number | null;
             height: number | null;
@@ -5576,6 +5587,8 @@ export type Lar = { media: Media } & {
             id: Id<"photos">;
             version: string | null;
             takenAt: number;
+            tie: string;
+            inVault: boolean;
             kind: "image" | "video";
             width: number | null;
             height: number | null;
@@ -5593,10 +5606,16 @@ export type Lar = { media: Media } & {
             addedBy: { id: Id<"users">; name: string } | null;
           }
       >;
-      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
-      restore: Call<{ photoIds: Array<Id<"photos">> }, null>;
-      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. */
-      trash: Call<{ photoIds: Array<Id<"photos">> }, null>;
+      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. Answers each photo it moved and its shelf. */
+      restore: Call<
+        { photoIds: Array<Id<"photos">> },
+        Array<{ id: Id<"photos">; shelf: "timeline" | "archive" | "trash" }>
+      >;
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. With from, moves only those on that shelf now. Answers each photo it moved and its shelf. */
+      trash: Call<
+        { photoIds: Array<Id<"photos">>; from?: "timeline" | "archive" },
+        Array<{ id: Id<"photos">; shelf: "timeline" | "archive" | "trash" }>
+      >;
     };
     favorites: {
       /** `photos.favorites.list` (query, photos:read): List your favorite photos by the date they were taken, newest first. */
@@ -5616,6 +5635,8 @@ export type Lar = { media: Media } & {
             id: Id<"photos">;
             version: string | null;
             takenAt: number;
+            tie: string;
+            inVault: boolean;
             kind: "image" | "video";
             width: number | null;
             height: number | null;
@@ -5662,6 +5683,8 @@ export type Lar = { media: Media } & {
             id: Id<"photos">;
             version: string | null;
             takenAt: number;
+            tie: string;
+            inVault: boolean;
             kind: "image" | "video";
             width: number | null;
             height: number | null;

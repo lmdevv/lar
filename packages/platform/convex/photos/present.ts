@@ -1,8 +1,9 @@
-import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import type { Caller } from "../core/auth/caller";
 import { readsOf } from "../movies/reads";
 import type { Reads } from "../movies/reads";
+import type { Seen } from "./lending";
+import { isVaultPhoto } from "./life";
 import { pictureSeals } from "./renditions";
 import { isFavorite } from "./write";
 
@@ -12,11 +13,14 @@ export const TILE_READS: Reads = readsOf(1, 1);
 /** Who a photo is shown to: seals open it for their session alone. */
 type Viewer = Pick<Caller, "userId" | "sessionId">;
 
-/** A photo's tile, given whether it is the caller's favorite. */
-export const tileOf = async (viewer: Viewer, photo: Doc<"photos">, favorite: boolean) => ({
+/** The tile of a photo as `viewer` sees it, given whether it is a favorite of theirs. */
+export const tileOf = async (viewer: Viewer, { photo, sight }: Seen, favorite: boolean) => ({
   id: photo._id,
   version: photo.version,
   takenAt: photo.takenAt,
+  tie: photo.tie,
+  // A vault opens to its owner alone, so one seen in its vault is in the viewer's own.
+  inVault: sight === "place" && isVaultPhoto(photo),
   kind: photo.kind,
   width: photo.width,
   height: photo.height,
@@ -28,5 +32,5 @@ export const tileOf = async (viewer: Viewer, photo: Doc<"photos">, favorite: boo
 });
 
 /** A photo's tile for `viewer`. */
-export const tileFor = async (db: DatabaseReader, viewer: Viewer, photo: Doc<"photos">) =>
-  tileOf(viewer, photo, await isFavorite(db, viewer.userId, photo._id));
+export const tileFor = async (db: DatabaseReader, viewer: Viewer, seen: Seen) =>
+  tileOf(viewer, seen, await isFavorite(db, viewer.userId, seen.photo._id));

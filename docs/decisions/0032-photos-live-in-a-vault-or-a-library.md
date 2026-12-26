@@ -15,8 +15,9 @@ needed it. This one does.
 
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
-into a vault, deleting a vault's files, albums with their commands, and the trash that empties
-itself. The web client is **not built**: it is decided here and comes later.
+into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
+and the web client. The web client shows no albums, takes no uploads, and does not empty the trash
+or say when a photo in it goes. Those are **not built**, and come later.
 
 ## Decision
 
@@ -166,6 +167,11 @@ scan.
 Commands on a selection take 1 to 200 different photos and change all of them or none, as the movies
 curation commands do. Doing one again changes nothing. There is no command that starts an upload:
 uploads start at the server, which alone knows how much disk is left.
+
+Each command answers the photos it did change, and a move the shelf each is on now, so taking a
+change back takes back what it did and no more. A photo that has gone elsewhere since stays there:
+the way back from each shelf takes photos from that shelf alone, and `photos.assets.trash`, the one
+command that takes them from two, moves only those on the shelf its `from` names.
 
 ### Filling a vault
 
@@ -326,6 +332,40 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
   original's own streams when they are H.264 and AAC, else a 1080p H.264 encode inside the server's
   one encoder limit (ADR 0014). `photos.video` makes it, one at a time, after the photo is shown.
 
+### The web client
+
+- **One screen for each list:** the timeline, favorites, the archive, and the trash. The archive and
+  the trash show only for a person with a vault, since a library's photos have neither.
+- **An open photo is `?photo=<id>` on its screen's address,** so back closes it, and the address opens
+  it for anyone in the household who may see it. Others read that the photo is gone.
+- **The client puts photos in the server's order:** each tile carries `takenAt` and `tie`, which the
+  timeline sorts by, so a range over photos of one moment takes the ones it shows.
+- **One pass opens every picture.** The page asks for the next one before it ends, and at once when the
+  server refuses it. A video whose pass ended goes on from its place.
+- **Undo takes back what the newest change did, by the server's answer,** and only where the photo is
+  still as that change left it. Ctrl+Z belongs to a change from the moment it is made, and waits for
+  its answer. It never falls through to the change before. For hearts the last wish wins, and an Undo
+  is a wish like any press. A photo that was deleted meanwhile, as from an emptied trash, is said to
+  be gone.
+- **What is asked of a photo waits for what was asked of it before.** A change can take several
+  commands, as for more than 200 photos or one the server refuses, and a later change must not come in
+  between. Changes to other photos do not wait.
+- **A press in the viewer is for the photo that was at rest on the screen when it began,** and counts
+  only if it ends on the same control, with that photo still at rest. Older and Newer are the same
+  control whichever photo is open. One rule decides that for the pointer, the keyboard, and a screen
+  reader. A second click within half a second does nothing when the first brought up something else to
+  press, and a press that did nothing starts no new half second.
+- **Each request for a picture or a video ends, and the tries are few.** After them the picture waits
+  for a reason to try again: the connection or the page is back, or the person opens the photo or
+  presses Play. Returns within ten seconds of the last count as one, for the pictures that were there
+  when it came.
+- **Zooming into a HEIC shows its 1440 px picture for now,** as for any file that not every browser
+  draws. The rest show their own pixels, and Download always gives the file itself.
+- **A person who sees more than 16 places is told there are too many photo libraries to show
+  together.** The client has no way to choose among them yet.
+- **Photos shows on the account home only for a person with a vault or a photo library.** A person's
+  tile on a shared device holds no photos scope, so the client asks for nothing there and says so.
+
 ### Albums lend photos
 
 An album (`photoAlbum`) is a resource as a playlist is, with the same sharing: a person gets `view`
@@ -349,7 +389,8 @@ library they view. A photo lent by an album is in neither, so it goes into no ot
 date, size, kind, length, and blur), a video's web copy, and who added it, since people want to know
 whose photo they look at. It does not show its file name, bytes, camera, position, time zone,
 or place, nor that it is in another album. The original is refused, both its seal and its bytes,
-because the file holds all of those. The person cannot archive, trash, restore, or favorite it.
+because the file holds all of those. The person cannot archive, trash, restore, or favorite it, and
+its `inVault` is false for everyone but its owner, so a client offers them no change.
 `photos.assets.get` takes the album and says with `seenIn` which of the two it answers.
 
 **Someone who may no longer edit an album takes their photos with them.** When a grant is lowered or
@@ -446,7 +487,8 @@ trash (`photos/trash.ts`). It may be the only copy there is, so one rule stands 
   server's clock as `goesAt`, on each photo of the trash's list and on the photo itself, and the
   purge goes by the same one. It is the earliest it can be: it moves back by the time the server is
   off. A client shows "gone in 12 days" without knowing of the 30.
-- **The 30 days are without a break.** A photo that is restored and trashed again starts anew.
+- **The 30 days are without a break.** A photo that is restored and trashed again starts anew, also
+  when taking back a restore puts it there, and no emptying from before that takes it.
 - **A cron asks for the day's run at 04:00 UTC**, an hour after the nightly backup is asked for, and
   the next hourly note begins it (below). One that is asked for and not begun, as on a server that
   went off, waits for a later note. Each vault has batches of its own, one after the other with a

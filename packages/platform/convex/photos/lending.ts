@@ -15,6 +15,12 @@ import { entryOf } from "./write";
  */
 export type Sight = "place" | "album";
 
+/** A photo, and how the person it is shown to sees it. */
+export interface Seen {
+  readonly photo: Doc<"photos">;
+  readonly sight: Sight;
+}
+
 type Entry = Doc<"photoAlbumItems">;
 
 /**
@@ -143,7 +149,7 @@ async function* entriesIn(
 
 /** What a page of an album holds. */
 export interface Shown {
-  readonly photos: ReadonlyArray<Doc<"photos">>;
+  readonly photos: ReadonlyArray<Seen>;
   /** Whether the caller sees no photo after them: up to the page's end cursor, or at all. */
   readonly complete: boolean;
   /** Where the next page goes on: after the last photo shown, or the last looked at when none is. */
@@ -163,7 +169,7 @@ export const photosShown = async (
   albumId: Id<"photoAlbums">,
   { after, through, rows }: Stretch & { readonly rows: number },
 ): Promise<Shown> => {
-  const photos: Array<Doc<"photos">> = [];
+  const photos: Array<Seen> = [];
   let last = after;
   let looked = after;
   let looks = 0;
@@ -181,11 +187,13 @@ export const photosShown = async (
 
     const photo = await db.get(entry.photoId);
 
-    if (photo === null || (await lending.sight(entry, photo)) === null) continue;
+    const sight = await lending.sight(entry, photo);
+
+    if (photo === null || sight === null) continue;
 
     if (photos.length === rows) return { photos, complete: false, last };
 
-    photos.push(photo);
+    photos.push({ photo, sight });
     last = looked;
   }
 
@@ -231,7 +239,7 @@ export const newestShown = async (
   lending: Lending,
   { albumId, newest }: Pick<Doc<"photoAlbumDetails">, "albumId" | "newest">,
   looks: number,
-): Promise<Doc<"photos"> | null> => {
+): Promise<Seen | null> => {
   if (newest === null) return null;
 
   let looked = 0;
@@ -243,7 +251,9 @@ export const newestShown = async (
 
     const photo = await db.get(entry.photoId);
 
-    if (photo !== null && (await lending.sight(entry, photo)) !== null) return photo;
+    const sight = await lending.sight(entry, photo);
+
+    if (photo !== null && sight !== null) return { photo, sight };
   }
 
   return null;

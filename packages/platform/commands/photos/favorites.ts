@@ -27,6 +27,8 @@ const listResult = v.object({
       id: v.id("photos"),
       version: v.union(v.string(), v.null()),
       takenAt: v.number(),
+      tie: v.string(),
+      inVault: v.boolean(),
       kind: v.union(v.literal("image"), v.literal("video")),
       width: v.union(v.number(), v.null()),
       height: v.union(v.number(), v.null()),

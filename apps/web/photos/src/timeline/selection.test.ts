@@ -29,6 +29,7 @@ import {
   wantsOfSelection,
 } from "./selection";
 import type { Selection } from "./selection";
+import { isNewer } from "./tile";
 import type { Picked } from "./tile";
 
 const WIDTH = 1200;
@@ -43,17 +44,11 @@ const layoutOf = (
 
 /** Every photo loaded in a layout, in order. */
 const loadedIn = (layout: TimelineLayout): ReadonlyArray<Picked> =>
-  layout.blocks.flatMap(({ month, tiles }) =>
-    tiles.map(({ id, takenAt }) => ({ month, id, takenAt })),
-  );
+  layout.blocks.flatMap(({ month, tiles }) => tiles.map((tile) => ({ ...tile, month })));
 
 const sorted = (ids: Iterable<string>): ReadonlyArray<string> => [...ids].toSorted();
 
-const at = (id: string, month = "2024-07"): Picked => {
-  const { takenAt } = photo({ id });
-
-  return { month, id, takenAt };
-};
+const at = (id: string, month = "2024-07"): Picked => ({ ...photo({ id }), month });
 
 /** A month of photos an hour apart, the first one the newest. */
 const monthOf = (month: string, ids: ReadonlyArray<string>) => ({
@@ -87,11 +82,18 @@ const rangeOver = (world: World, start: string, end: string): Selection =>
 const settled = (selection: Selection, world: World): Selection =>
   settleSelection(selection, layoutOf(world), null);
 
+/** A selection once `world` changed to `later` on the page it was made on. */
+const settledFrom = (selection: Selection, world: World, later: World): Selection => {
+  const before = layoutOf(world);
+
+  return settleSelection(selection, layoutOf(later, before, true), before);
+};
+
 /** The ids of a selection, which must be whole. */
 const idsOf = (selection: Selection): ReadonlyArray<string> => {
   if (selection.gathering !== null) throw new Error("A range is still loading");
 
-  return sorted(selection.ids);
+  return sorted(selection.photos.keys());
 };
 
 /** Which photos of a world a selection marks, still loading or not. */
@@ -208,7 +210,7 @@ describe("where a range starts", () => {
     const again = settled(through(moved, left, "b"), loadedTo(moved, "2024-07", 9));
 
     expect(idsOf(again)).toEqual(["a", "b"]);
-    expect(again.start).toEqual({ month: "2024-06", id: "b", takenAt });
+    expect(again.start).toMatchObject({ month: "2024-06", id: "b", takenAt });
   });
 
   it("stays while the photo is only not loaded", () => {
@@ -243,14 +245,68 @@ describe("where a range starts", () => {
   });
 });
 
+describe("a month whose loaded part has only photos that arrived since", () => {
+  const july = [monthOf("2024-07", ["a", "b", "c"]), monthOf("2024-06", ["m"])];
+  const { takenAt } = pickedIn(worldFrom(july, ALL), "a");
+
+  /** The photo loaded in July goes, and one arrives before it. */
+  const replaced = (world: World): World =>
+    edited(world, [
+      { kind: "add", tile: photo({ id: "new", takenAt: takenAt + 5 }) },
+      { kind: "remove", month: "2024-07", id: "a" },
+    ]);
+
+  it("keeps a selected photo that is only not loaded", () => {
+    const part = loadedTo(worldFrom(july, ALL), "2024-07", 1);
+    const start = togglePhoto(NOTHING, pickedIn(worldFrom(july, ALL), "c"));
+
+    expect(idsOf(settledFrom(start, part, replaced(part)))).toEqual(["c"]);
+  });
+
+  it("lets go of its last selected photo, and of the rest of a range that it had", () => {
+    const part = loadedTo(worldFrom(july, ALL), "2024-07", 1);
+    const range = rangeOver(part, "a", "m");
+
+    const emptied = edited(replaced(part), [
+      { kind: "remove", month: "2024-07", id: "b" },
+      { kind: "remove", month: "2024-07", id: "c" },
+    ]);
+
+    expect(range.gathering).not.toBeNull();
+    expect(idsOf(settledFrom(range, part, emptied))).toEqual(["m"]);
+  });
+
+  it("has a selected photo that gets a date in it let go", () => {
+    const whole = worldFrom(july, ALL);
+    const start = togglePhoto(togglePhoto(NOTHING, pickedIn(whole, "b")), pickedIn(whole, "m"));
+
+    const emptied = edited(whole, [
+      { kind: "unload", month: "2024-07" },
+      { kind: "add", tile: photo({ id: "new", takenAt: pickedIn(whole, "m").takenAt + 5 }) },
+      { kind: "remove", month: "2024-06", id: "m" },
+    ]);
+
+    const before = layoutOf(emptied, layoutOf(whole), true);
+    const left = settleSelection(start, before, layoutOf(whole));
+
+    const moved = edited(emptied, [
+      { kind: "redate", month: "2024-07", id: "b", takenAt: pickedIn(whole, "m").takenAt },
+    ]);
+
+    expect(before.blocks.map(({ month }) => month)).toEqual(["2024-07"]);
+    expect(idsOf(left)).toEqual(["b"]);
+    expect(settleSelection(left, layoutOf(moved, before, true), before)).toEqual(NOTHING);
+  });
+});
+
 describe("a selection that is still loading", () => {
-  it("has no ids to act on", () => {
+  it("says so until it is whole", () => {
     expectTypeOf<Selection>().not.toHaveProperty("ids");
 
     const range = rangeOver(gap, "a", "c");
 
-    expect(range).not.toHaveProperty("ids");
-    expect(settled(range, withJune(gap))).toHaveProperty("ids");
+    expect(range.gathering).not.toBeNull();
+    expect(settled(range, withJune(gap)).gathering).toBeNull();
   });
 });
 
@@ -506,11 +562,10 @@ describe("a range across months that are not loaded", () => {
             layout = next;
 
             // Nobody picked anything, so only the rest of the range may come.
-            for (const { id, month, takenAt } of selection.photos.values()) {
-              if (!had.has(id)) {
-                expect(waited.has(month)).toBe(true);
-                expect(takenAt).toBeLessThanOrEqual(newer.takenAt);
-                expect(takenAt).toBeGreaterThanOrEqual(older.takenAt);
+            for (const picked of selection.photos.values()) {
+              if (!had.has(picked.id)) {
+                expect(waited.has(picked.month)).toBe(true);
+                expect(isNewer(newer, picked) && isNewer(picked, older)).toBe(true);
               }
             }
 
@@ -521,9 +576,22 @@ describe("a range across months that are not loaded", () => {
             for (const { month } of world.months)
               if (!world.tiles.has(month)) doneNow.delete(month);
 
-            const exists = new Set(world.months.map(({ month }) => month));
+            // One that arrived among the photos on the page is not there to be selected.
+            const shown = new Set(loadedIn(layout).map(({ id }) => id));
 
-            for (const [id, { month, takenAt }] of expected) {
+            // A month that holds nothing but such arrivals has none of its photos left, though the
+            // app has not heard yet that it is all loaded.
+            const exists = new Set(
+              world.months.flatMap(({ month, count }) => {
+                const loadedNow = world.tiles.get(month)?.tiles ?? [];
+
+                return count > loadedNow.filter(({ id }) => !shown.has(id)).length ? [month] : [];
+              }),
+            );
+
+            for (const [id, picked] of expected) {
+              const { month, takenAt } = picked;
+
               const now = [...world.tiles].flatMap(([held, { tiles }]) =>
                 tiles.flatMap((tile) =>
                   tile.id === id ? [held === month && tile.takenAt === takenAt] : [],
@@ -531,7 +599,7 @@ describe("a range across months that are not loaded", () => {
               );
 
               const edge = world.tiles.get(month)?.tiles.at(-1);
-              const passed = edge !== undefined && edge.takenAt < takenAt;
+              const passed = edge !== undefined && isNewer(picked, edge);
 
               const lost = !exists.has(month) || doneNow.has(month) || passed;
 
@@ -541,34 +609,18 @@ describe("a range across months that are not loaded", () => {
               }
             }
 
-            // One that arrived among the photos on the page is not there to be selected.
-            const shown = new Set(loadedIn(layout).map(({ id }) => id));
-
             for (const [month, edge] of due) {
               if (!exists.has(month)) due.delete(month);
               else if (doneNow.has(month)) {
                 due.delete(month);
 
-                const tiles = world.whole(month);
-
-                const placeOf = (photoAt: Picked | undefined): number =>
-                  tiles.findIndex(
-                    ({ id, takenAt }) => id === photoAt?.id && takenAt === photoAt.takenAt,
-                  );
-
-                const [endAt, newerAt, olderAt] = [placeOf(edge), placeOf(newer), placeOf(older)];
-
-                // Beside an end that is still there, photos of its moment go by their order.
-                for (const [index, { id, takenAt }] of tiles.entries()) {
-                  const inside =
-                    (newerAt === -1 ? takenAt < newer.takenAt : index > newerAt) &&
-                    (olderAt === -1 ? takenAt > older.takenAt : index < olderAt);
-
-                  const unseen =
-                    edge === undefined || (endAt === -1 ? takenAt < edge.takenAt : index > endAt);
+                for (const tile of world.whole(month)) {
+                  const { id } = tile;
+                  const inside = isNewer(newer, tile) && isNewer(tile, older);
+                  const unseen = edge === undefined || isNewer(edge, tile);
 
                   if (inside && unseen && shown.has(id) && !never.has(id)) {
-                    expected.set(id, { month, id, takenAt });
+                    expected.set(id, { ...tile, month });
                   }
                 }
               }
@@ -654,10 +706,9 @@ describe("any gestures while the collection changes", () => {
 
             if (kind === "through" && start !== null) {
               // A start that is not loaded is the only one that has no place in the order.
-              const inside = ({ takenAt }: Picked, spot: number): boolean =>
+              const inside = (each: Picked, spot: number): boolean =>
                 startAt === -1
-                  ? takenAt <= Math.max(start.takenAt, photoOn.takenAt) &&
-                    takenAt >= Math.min(start.takenAt, photoOn.takenAt)
+                  ? isNewer(start, each) !== isNewer(photoOn, each)
                   : spot >= Math.min(startAt, spotAt) && spot <= Math.max(startAt, spotAt);
 
               for (const [spot, each] of order.entries())
@@ -820,5 +871,44 @@ describe("the photo with the focus", () => {
 
     expect(followPhoto(layoutOf(world), layoutOf(unloaded), spot)).toBeNull();
     expect(pickedAt(layoutOf(unloaded), spot)).toBeNull();
+  });
+});
+
+describe("photos of one moment", () => {
+  const moment = Date.parse("2026-12-10T00:00:00Z");
+
+  /** Five photos of one time, in the server's order. */
+  const burst = worldFrom(
+    [
+      {
+        month: "2026-12",
+        tiles: ["a", "b", "c", "d", "e"].map((id, index) =>
+          photo({ id, takenAt: moment, tie: String(9 - index) }),
+        ),
+      },
+    ],
+    ALL,
+  );
+
+  it("are all in a range whose start is not loaded", () => {
+    const start = togglePhoto(NOTHING, pickedIn(burst, "e"));
+    const part = loadedTo(burst, "2026-12", 3);
+    const range = selectThrough(settled(start, part), pickedIn(part, "a"), layoutOf(part));
+
+    expect(range.gathering).not.toBeNull();
+    expect(idsOf(settled(range, burst))).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  it("are in a range between two that are gone", () => {
+    const part = loadedTo(burst, "2026-12", 3);
+    const start = settled(togglePhoto(NOTHING, pickedIn(burst, "e")), part);
+    const range = selectThrough(start, pickedIn(part, "b"), layoutOf(part));
+
+    const without = edited(loadedWhole(burst), [
+      { kind: "remove", month: "2026-12", id: "b" },
+      { kind: "remove", month: "2026-12", id: "e" },
+    ]);
+
+    expect(idsOf(settled(range, without))).toEqual(["c", "d"]);
   });
 });

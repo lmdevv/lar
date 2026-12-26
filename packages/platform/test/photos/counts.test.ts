@@ -209,6 +209,65 @@ describe.skipIf(stack === undefined)("a place's counts", { timeout: 120_000 }, (
     expect(await client.query(api.photos.vault.get, {})).toEqual({ id: vaultId, bytes: 3000 });
   });
 
+  it("answer what they moved, and take from the one shelf they are asked to", async () => {
+    if (stack === undefined) return;
+
+    const owner = await member(stack, "shelf-answers");
+    const vaultId = await makeVault(stack, owner.userId);
+    const { client } = owner.signedIn;
+
+    const [a, b, c] = await addPhotos(
+      stack,
+      vaultId,
+      ["a", "b", "c"].map((name) => ({ name, takenAt: Date.UTC(2024, 6, 1) })),
+    );
+
+    if (a === undefined || b === undefined || c === undefined) throw new Error("three photos");
+
+    const { archive, restore, trash } = api.photos.assets;
+    const all = [a, b, c];
+
+    expect(await client.mutation(archive, { photoIds: [a], archived: true })).toEqual([
+      { id: a, shelf: "archive" },
+    ]);
+    // One archived already, and one put in the trash already, are not counted as moved.
+    expect(await client.mutation(archive, { photoIds: [a, b], archived: true })).toEqual([
+      { id: b, shelf: "archive" },
+    ]);
+    expect(await client.mutation(archive, { photoIds: all, archived: false })).toEqual([
+      { id: a, shelf: "timeline" },
+      { id: b, shelf: "timeline" },
+    ]);
+    await client.mutation(archive, { photoIds: [b], archived: true });
+    await client.mutation(trash, { photoIds: [a] });
+    expect(await client.mutation(trash, { photoIds: all })).toEqual([
+      { id: b, shelf: "trash" },
+      { id: c, shelf: "trash" },
+    ]);
+
+    const restored = await client.mutation(restore, { photoIds: all });
+
+    expect(restored).toEqual([
+      { id: a, shelf: "timeline" },
+      { id: b, shelf: "archive" },
+      { id: c, shelf: "timeline" },
+    ]);
+
+    // One archived since it was restored stays there when the restore is taken back.
+    await client.mutation(archive, { photoIds: [a], archived: true });
+    expect(await client.mutation(trash, { photoIds: [a, c], from: "timeline" })).toEqual([
+      { id: c, shelf: "trash" },
+    ]);
+    expect(await client.mutation(trash, { photoIds: [b], from: "archive" })).toEqual([
+      { id: b, shelf: "trash" },
+    ]);
+    expect(await client.mutation(trash, { photoIds: [b], from: "archive" })).toEqual([]);
+
+    const archived = await timelinePage(owner.signedIn, { shelf: "archive" });
+
+    expect(archived.page.map(({ id }) => id)).toEqual([a]);
+  });
+
   it("change for a whole selection or for none of it", async () => {
     if (stack === undefined) return;
 

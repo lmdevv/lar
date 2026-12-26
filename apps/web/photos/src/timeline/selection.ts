@@ -3,13 +3,14 @@
  *
  * A range is fixed when it is made. Of the photos loaded then, it takes the ones between its ends and
  * leaves out the others for good. The part of a month that was not loaded gives, once it is, the
- * photos dated between the two ends, whose dates are kept from when the person picked them. So
+ * photos between the two ends, whose places are kept from when the person picked them. So
  * photos that arrive, leave, or change their date later never move a range, and an end that is gone
  * still ends it.
  *
  * What a person does with a selection may not be undone, so in doubt it holds too little.
  */
-import type { TimelineLayout } from "./layout";
+import type { Block, TimelineLayout } from "./layout";
+import { isNewer } from "./tile";
 import type { Picked, Spot, Tile, Want } from "./tile";
 
 /** The photos after one and before another, neither of them included; null for no limit. */
@@ -38,14 +39,13 @@ interface Parts {
 }
 
 /**
- * The selected photos. Only a selection that is whole has `ids`, which is what an action takes: one
- * whose range is still loading has a part of its photos.
+ * The selected photos. One whose range is still loading has a part of them, so an action takes only
+ * one with nothing left to gather.
  */
-export type Selection = Parts &
-  (
-    | { readonly gathering: null; readonly ids: ReadonlySet<string> }
-    | { readonly gathering: PendingRange }
-  );
+export interface Selection extends Parts {
+  /** The range that is still loading, or null. */
+  readonly gathering: PendingRange | null;
+}
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -55,11 +55,8 @@ const selectionOf = (
   gathering: PendingRange | null,
 ): Selection => {
   const from = start === null ? null : (photos.get(start.id) ?? null);
-  const parts = { photos, start: from, range };
 
-  return gathering === null
-    ? { ...parts, gathering, ids: new Set(photos.keys()) }
-    : { ...parts, gathering };
+  return { photos, start: from, range, gathering };
 };
 
 /** Nothing selected. */
@@ -91,34 +88,25 @@ const withPhoto = (selection: Selection, photo: Picked, selected: boolean): Sele
 export const togglePhoto = (selection: Selection, photo: Picked): Selection =>
   withPhoto(selection, photo, !selection.photos.has(photo.id));
 
-/** The loaded photos of a stretch. An end that is gone, or has another date, ends it by its date. */
-const tilesIn = (tiles: ReadonlyArray<Tile>, { after, before }: Stretch): ReadonlyArray<Tile> => {
-  const indexOf = (end: Picked | null): number =>
-    tiles.findIndex(({ id, takenAt }) => id === end?.id && takenAt === end.takenAt);
-
-  const [first, last] = [indexOf(after), indexOf(before)];
-
-  return tiles
-    .slice(first + 1, last === -1 ? undefined : last)
-    .filter(
-      ({ takenAt }) =>
-        (first !== -1 || after === null || takenAt < after.takenAt) &&
-        (last !== -1 || before === null || takenAt > before.takenAt),
-    );
-};
+/** The loaded photos of a stretch, whose ends hold their places when they are gone. */
+const tilesIn = (tiles: ReadonlyArray<Tile>, { after, before }: Stretch): ReadonlyArray<Tile> =>
+  tiles.filter(
+    (tile) =>
+      (after === null || isNewer(after, tile)) && (before === null || isNewer(tile, before)),
+  );
 
 /** The photo at `spot` as it is now; null when it is not loaded. */
 export const pickedAt = (layout: TimelineLayout, { month, id }: Spot): Picked | null => {
   const block = layout.blocks.find((each) => each.month === month);
   const tile = block?.tiles.find((each) => each.id === id);
 
-  return tile === undefined ? null : { month, id, takenAt: tile.takenAt };
+  return tile === undefined ? null : { ...tile, month };
 };
 
 /**
  * The selected photos that are gone: another date or month has them now, or their month is all loaded
- * without them, or its loaded part goes past their date without them. One that is only not loaded
- * stays.
+ * without them, or holds only photos that arrived since, or its loaded part goes past their place
+ * without them. One that is only not loaded stays.
  *
  * @param since - A layout that none was gone from, whose unchanged months are not looked at.
  */
@@ -127,32 +115,43 @@ const goneFrom = (
   layout: TimelineLayout,
   since: TimelineLayout | null,
 ): ReadonlyArray<string> => {
-  const before = new Map(since?.blocks.map(({ month, from }) => [month, from.loaded]));
-  /** The date the loaded part of each month goes down to. */
-  const ends = new Map<string, number>();
+  const before = new Map(
+    [...(since?.blocks ?? []), ...(since?.heldOut ?? [])].map(({ month, from }) => [
+      month,
+      from.loaded,
+    ]),
+  );
+
+  const isChanged = ({ month, from }: Block): boolean => before.get(month) !== from.loaded;
+  /** The last loaded photo of each month that is there and not all loaded, null for none. */
+  const ends = new Map<string, Tile | null>();
   const found = new Map<string, Picked>();
 
-  for (const { month, from } of layout.blocks) {
-    const { tiles, done } = from.loaded ?? { tiles: [], done: false };
-    const changed = before.get(month) !== from.loaded;
-    const last = changed ? tiles.at(-1)?.takenAt : undefined;
+  for (const block of layout.blocks) {
+    const { tiles, done } = block.from.loaded ?? { tiles: [], done: false };
+    const changed = isChanged(block);
 
-    ends.set(
-      month,
-      changed && done ? Number.NEGATIVE_INFINITY : (last ?? Number.POSITIVE_INFINITY),
-    );
+    if (!changed || !done) ends.set(block.month, changed ? (tiles.at(-1) ?? null) : null);
+  }
 
-    for (const { id, takenAt } of changed ? tiles : []) {
-      if (photos.has(id)) found.set(id, { month, id, takenAt });
+  // A selected photo may have gone to a month that shows none of its photos.
+  for (const { month, from } of [...layout.blocks, ...layout.heldOut].filter(isChanged)) {
+    for (const tile of from.loaded?.tiles ?? []) {
+      if (photos.has(tile.id)) found.set(tile.id, { ...tile, month });
     }
   }
 
-  return [...photos.values()].flatMap(({ month, id, takenAt }) => {
-    const now = found.get(id);
-    const end = ends.get(month) ?? Number.NEGATIVE_INFINITY;
-    const gone = now === undefined ? end < takenAt : now.month !== month || now.takenAt !== takenAt;
+  return [...photos.values()].flatMap((photo) => {
+    const now = found.get(photo.id);
 
-    return gone ? [id] : [];
+    if (now !== undefined) {
+      return now.month === photo.month && now.takenAt === photo.takenAt ? [] : [photo.id];
+    }
+
+    const end = ends.get(photo.month);
+    const passed = end === undefined || (end !== null && isNewer(photo, end));
+
+    return passed ? [photo.id] : [];
   });
 };
 
@@ -185,11 +184,13 @@ export const settleSelection = (
   for (const [month, stretch] of due) {
     waiting.delete(month);
 
-    for (const { id, takenAt } of tilesIn(blocks.get(month)?.tiles ?? [], stretch)) {
+    for (const tile of tilesIn(blocks.get(month)?.tiles ?? [], stretch)) {
+      const { id } = tile;
+
       if (!leftOut.has(id)) {
         if (gathering?.latest === true && !photos.has(id)) range.add(id);
 
-        photos.set(id, { month, id, takenAt });
+        photos.set(id, { ...tile, month });
       }
     }
   }
@@ -228,16 +229,7 @@ export const selectThrough = (
     photos.set(photo.id, photo);
   };
 
-  const beside = layout.blocks.find(({ month }) => month === end.month)?.tiles ?? [];
-  const startAt = beside.findIndex(({ id }) => id === start.id);
-
-  // A start that is not loaded is older than all of its month that is.
-  const startIsNewer =
-    start.month === end.month
-      ? startAt !== -1 && startAt < beside.findIndex(({ id }) => id === end.id)
-      : start.month > end.month;
-
-  const [newer, older] = startIsNewer ? [start, end] : [end, start];
+  const [newer, older] = isNewer(start, end) ? [start, end] : [end, start];
 
   for (const { month, tiles, done } of layout.blocks) {
     if (month <= newer.month && month >= older.month) {
@@ -245,15 +237,15 @@ export const selectThrough = (
       const before = month === older.month ? older : null;
       const seen = tilesIn(tiles, { after, before });
 
-      for (const { id, takenAt } of seen) add({ month, id, takenAt });
+      for (const tile of seen) add({ ...tile, month });
 
-      if (!done && !tiles.some(({ id }) => id === before?.id)) {
+      const oldest = tiles.at(-1);
+
+      // Loaded down to the older end or past it, a month has no more to give.
+      if (!done && (before === null || oldest === undefined || isNewer(oldest, before))) {
         const last = seen.at(-1);
 
-        waiting.set(month, {
-          after: last === undefined ? after : { month, id: last.id, takenAt: last.takenAt },
-          before,
-        });
+        waiting.set(month, { after: last === undefined ? after : { ...last, month }, before });
       }
     }
   }

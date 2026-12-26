@@ -2,7 +2,6 @@ import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { Match } from "effect";
 
 import { PRODUCTS, ProductCube } from "@/components/products";
-import type { Product } from "@/components/products";
 import { BlankPage, UnreachableScreen } from "@/screens/states";
 
 import type { InviteAppLinks } from "./app-links";
@@ -51,7 +50,7 @@ const signsOut = (invite: Invite, here: SignedInHere): string | undefined => {
 const APP_OF = {
   "/movies": "movies",
   "/music": "music",
-} as const satisfies Record<Product["href"], keyof InviteAppLinks>;
+} as const satisfies Record<(typeof PRODUCTS)[number]["href"], keyof InviteAppLinks>;
 
 /** Opens the invite in the Movies or Music app instead, on an iPhone or iPad. */
 function OpenInApps({ apps }: { readonly apps: InviteAppLinks }) {

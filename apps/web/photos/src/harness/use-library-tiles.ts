@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { withoutSpares } from "../library/spares";
 import type { MonthBucket, MonthTiles, Want } from "../timeline/tile";
 import { editCollection } from "./edits";
 import type { Edit, LiveCollection } from "./edits";
@@ -9,9 +10,6 @@ const PAGE = 200;
 
 const AT_ONCE = 3;
 
-/** The most tiles kept that nothing asks for. */
-const SPARE_TILES = 10_000;
-
 /** What is loaded of a collection, and the ways to load and change it. */
 export interface LibraryTiles {
   readonly months: ReadonlyArray<MonthBucket>;
@@ -20,36 +18,6 @@ export interface LibraryTiles {
   /** Changes the collection as other devices would, in one update. */
   readonly edit: (edits: ReadonlyArray<Edit>) => void;
 }
-
-/**
- * Lets go of the months no want names, those loaded longest ago first, past the spare tiles. A month
- * that turned out empty stays, as the timeline asks of whoever gives it its tiles.
- */
-export const withoutSpares = (
-  tiles: ReadonlyMap<string, MonthTiles>,
-  wants: ReadonlyArray<Want>,
-): ReadonlyMap<string, MonthTiles> => {
-  const wanted = new Set(wants.map(({ month }) => month));
-
-  const spare = [...tiles].filter(
-    ([month, { tiles: held }]) => held.length > 0 && !wanted.has(month),
-  );
-
-  let over = spare.reduce((sum, [, { tiles: held }]) => sum + held.length, 0) - SPARE_TILES;
-
-  if (over <= 0) return tiles;
-
-  const kept = new Map(tiles);
-
-  for (const [month, { tiles: held }] of spare) {
-    if (over <= 0) break;
-
-    kept.delete(month);
-    over -= held.length;
-  }
-
-  return kept;
-};
 
 /**
  * Loads a collection the way a server's cursor would: a month's tiles in pages from the newest on,

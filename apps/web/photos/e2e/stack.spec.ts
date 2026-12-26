@@ -20,18 +20,25 @@ test("a signed-out person is sent to sign in", async ({ page }) => {
   await expect(page.getByLabel("Username")).toBeVisible();
 });
 
-test("a signed-in person sees that there are no photos yet", async ({ page }) => {
+test("a person without photos has no way to them at home, and sees there are none", async ({
+  page,
+}) => {
   await ensureOwner(running());
 
   const person = await createPerson(running(), "member");
 
   await signIn(page, person);
+  await expect(page.getByRole("main").getByRole("link", { name: "Movies" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Photos/u })).toHaveCount(0);
+
   await page.goto("/photos/");
   await expect(page.getByRole("heading", { name: "No photos yet" })).toBeVisible();
   await expect(page).toHaveTitle("Lar Photos");
+  await page.getByRole("link", { name: "Favorites" }).click();
+  await expect(page.getByRole("heading", { name: "No favorites yet" })).toBeVisible();
 
   await page.goto("/photos/nowhere");
-  await expect(page.getByText("No photos yet")).toHaveCount(0);
+  await expect(page.getByText("There's nothing here")).toBeVisible();
 
   await page.getByRole("link", { name: /Lar home$/u }).click();
   await expect(page.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();

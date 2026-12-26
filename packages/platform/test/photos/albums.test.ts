@@ -163,18 +163,20 @@ const cases: ReadonlyArray<Case> = [
   {
     when: "its owner archives it",
     source: "vault",
-    change: ({ adder, photoId }) =>
-      adder.signedIn.client.mutation(api.photos.assets.archive, {
+    change: async ({ adder, photoId }) => {
+      await adder.signedIn.client.mutation(api.photos.assets.archive, {
         photoIds: [photoId],
         archived: true,
-      }),
+      });
+    },
     seen: { owner: LENT, viewer: LENT },
   },
   {
     when: "its owner moves it to the trash",
     source: "vault",
-    change: ({ adder, photoId }) =>
-      adder.signedIn.client.mutation(api.photos.assets.trash, { photoIds: [photoId] }),
+    change: async ({ adder, photoId }) => {
+      await adder.signedIn.client.mutation(api.photos.assets.trash, { photoIds: [photoId] });
+    },
     seen: { owner: NOT_SEEN, viewer: NOT_SEEN },
   },
   {
@@ -357,6 +359,27 @@ describe.skipIf(stack === undefined)("a photo in an album", { timeout: 120_000 }
     expect(await heard(stack, viewer, [thumb])).toEqual([null]);
   });
 
+  it("says of a photo that it is in one's own vault to its owner alone", async () => {
+    if (stack === undefined) return;
+    const { owner, adder, viewer, photoId, albumId } = await lentFrom(stack, "vault");
+
+    const said = async (who: Session) => {
+      const { client } = who.signedIn;
+
+      const [page, album, details] = await Promise.all([
+        albumPage(who, albumId),
+        client.query(api.photos.albums.get, { albumId }),
+        client.query(api.photos.assets.get, { photoId, albumId }),
+      ]);
+
+      return [...page.page, album.cover, details].map((tile) => tile?.inVault);
+    };
+
+    expect(await said(adder)).toEqual([true, true, true]);
+    expect(await said(owner)).toEqual([false, false, false]);
+    expect(await said(viewer)).toEqual([false, false, false]);
+  });
+
   it("shows whoever it is lent to its pictures and date, and nothing its file says", async () => {
     if (stack === undefined) return;
     const { viewer, adder, photoId, albumId } = await lentFrom(stack, "vault");
@@ -372,16 +395,19 @@ describe.skipIf(stack === undefined)("a photo in an album", { timeout: 120_000 }
       "favorite",
       "height",
       "id",
+      "inVault",
       "kind",
       "seals",
       "seenIn",
       "state",
       "takenAt",
+      "tie",
       "version",
       "width",
     ]);
     expect(details).toMatchObject({
       seenIn: "album",
+      inVault: false,
       addedBy: { id: adder.userId, name: adder.username },
       takenAt: JULY,
       seals: { original: null },
