@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 
+import type { Doc } from "../../_generated/dataModel";
 import { internalMutation, internalQuery } from "../../_generated/server";
 import { inOrder } from "../lib/inOrder";
 import { kindDef } from "./kinds";
@@ -7,6 +8,7 @@ import type { JobKind } from "./kinds";
 import { lease } from "./model";
 import { cancel, enqueue as enqueueJob } from "./queue";
 import { applyEvent } from "./store";
+import type { JobCtx } from "./store";
 
 const probeRunKind = v.union(
   v.literal("probe.capped"),
@@ -150,3 +152,14 @@ export const claimPastCap = internalMutation({
     return [...leases];
   },
 });
+
+/** Ends a queued job's wait now, and answers how much longer it was; null for one that waits not. */
+export const wakeNow = async (ctx: JobCtx, job: Doc<"jobs">): Promise<number | null> => {
+  if (job.status !== "queued" || job.waitUntil === undefined) return null;
+
+  const now = Date.now();
+
+  await applyEvent(ctx, { ...job, waitUntil: now }, { type: "wake", attempt: null });
+
+  return job.waitUntil - now;
+};

@@ -45,6 +45,7 @@ class Folders extends Context.Service<
     readonly outside: string;
     readonly escaping: string;
     readonly unmounted: string;
+    readonly photos: string;
   }
 >()("test/CoreRescans/Folders") {}
 
@@ -65,11 +66,16 @@ const foldersLayer = Layer.unwrap(
     yield* fs.symlink(outside, escaping);
 
     const unmounted = path.join(base, "nas", "films");
+    const photos = path.join(approved, "lar", "photos");
+
+    yield* fs.makeDirectory(photos, { recursive: true });
 
     return Layer.succeed(
       Folders,
-      Folders.of({ inside, linked, outside, escaping, unmounted }),
-    ).pipe(Layer.merge(testConfigLayer({ LIBRARY_ROOTS: approved, DATA_DIR: base })));
+      Folders.of({ inside, linked, outside, escaping, unmounted, photos }),
+    ).pipe(
+      Layer.merge(testConfigLayer({ LIBRARY_ROOTS: approved, DATA_DIR: base, PHOTOS_DIR: photos })),
+    );
   }),
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
@@ -78,10 +84,10 @@ describe("CoreRescans.foldersToWatch", () => {
 
   layer(foldersLayer, { excludeTestServices: true })((test) => {
     test.effect(
-      "watches each folder once whatever path names it, a link at its own path, and none outside",
+      "watches each folder once whatever path names it, a link at its own path, and none refused",
       () =>
         Effect.gen(function* () {
-          const { inside, linked, outside, escaping, unmounted } = yield* Folders;
+          const { inside, linked, outside, escaping, unmounted, photos } = yield* Folders;
 
           const watched = yield* foldersToWatch([
             { libraryId, folders: [inside, linked, outside, escaping, unmounted] },
@@ -102,9 +108,14 @@ describe("CoreRescans.foldersToWatch", () => {
 
           assert.deepStrictEqual(across, [{ libraryId, roots: [inside] }]);
 
-          const outsideOnly = yield* foldersToWatch([{ libraryId, folders: [outside, escaping] }]);
+          const refused = yield* foldersToWatch([
+            {
+              libraryId,
+              folders: [outside, escaping, photos, photos.slice(0, photos.lastIndexOf("/"))],
+            },
+          ]);
 
-          assert.deepStrictEqual(outsideOnly, []);
+          assert.deepStrictEqual(refused, []);
         }),
     );
   });

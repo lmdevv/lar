@@ -1299,7 +1299,7 @@ export type Lar = { media: Media } & {
       status: Call<{}, { enabled: boolean; address: string | null; mayShare: boolean }>;
     };
     jobs: {
-      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library. */
+      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, a song's lyrics lookup, and the reading of a library's photos show only where you see the library. */
       list: Call<
         {
           status?: "queued" | "running" | "succeeded" | "failed" | "canceled";
@@ -1327,6 +1327,8 @@ export type Lar = { media: Media } & {
               | "movies.import.plex"
               | "music.lyrics"
               | "music.artistArtwork"
+              | "photos.ingest"
+              | "photos.video"
               | "server.backup";
             status: "queued" | "running" | "succeeded" | "failed" | "canceled";
             library: {
@@ -1358,9 +1360,9 @@ export type Lar = { media: Media } & {
         | { outcome: "canceling" }
         | { outcome: "movedOn" }
       >;
-      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies or music from folders on the server and scan it. */
+      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies, music, or photos from folders on the server and scan it. */
       create: Call<
-        { name: string; kind: "movies" | "music"; folders: Array<string> },
+        { name: string; kind: "movies" | "music" | "photos"; folders: Array<string> },
         { libraryId: Id<"libraries">; scanJobId: Id<"jobs"> }
       >;
       /** `core.libraries.get` (query, signed-in): Show a library, how many items it holds, its latest scan, and to its managers its folders. */

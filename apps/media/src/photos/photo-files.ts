@@ -175,14 +175,17 @@ const damaged = (cause: unknown) => new Unreadable({ problem: "damaged", cause }
  */
 const FFMPEG_REFUSED = { memory: 244, thread: 245 };
 
-/** What a failed run comes to: `PhotoWorkFailed` only for what is certainly not the file's fault. */
-const toolFailure = (error: MediaTools.MediaToolFailed): PhotoWorkFailed | Unreadable => {
+/** Whether a run of a tool failed for what is certainly not its file's fault. */
+export const isServerFault = (error: MediaTools.MediaToolFailed): boolean => {
   const neverStarted = error.exitCode === null && error.signal === null && error.cause !== null;
   const diskFull = DISK_FULL.test(error.stderrHead) || DISK_FULL.test(error.stderr);
 
-  if (neverStarted || diskFull || MediaTools.NOT_RUN.has(error.exitCode ?? 0)) {
-    return new PhotoWorkFailed({ cause: error });
-  }
+  return neverStarted || diskFull || MediaTools.NOT_RUN.has(error.exitCode ?? 0);
+};
+
+/** What a failed run comes to: `PhotoWorkFailed` only for what is certainly not the file's fault. */
+const toolFailure = (error: MediaTools.MediaToolFailed): PhotoWorkFailed | Unreadable => {
+  if (isServerFault(error)) return new PhotoWorkFailed({ cause: error });
 
   return error.tool === "ffmpeg" && error.exitCode === FFMPEG_REFUSED.memory
     ? new Unreadable({ problem: "too-large", cause: error })

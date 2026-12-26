@@ -5,13 +5,18 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { claimFolders } from "../core/folders";
+import { wakeNow } from "../core/jobs/probe";
+import { cancel, enqueue } from "../core/jobs/queue";
+import { activeJobFor } from "../core/jobs/store";
 import { inOrder } from "../core/lib/inOrder";
 import { deleteGrantsBatch, grantCreator } from "../core/permissions/grants";
 import { itemCount, withLibraryItems } from "../core/scans";
-import { archived, isVaultPhoto, purged, restored, trashed } from "./life";
+import { archived, fieldsOf, isVaultPhoto, purged, restored, trashed } from "./life";
 import type { Change, PhotoFields } from "./life";
+import { jobFor } from "./leftovers";
 import { monthOf } from "./months";
 import { photosPage } from "./purge";
+import { readPhotos } from "./queue";
 import { photosAfter } from "./walk";
 import type { Passed } from "./walk";
 import { bytesIn, dropPhotos, makeVault, movePhotos, vaultOf } from "./write";
@@ -52,6 +57,11 @@ const factsOf = ({ name, takenAt, bytes = 1000, state = "ready" }: SeededPhoto) 
   durationMs: null,
   blur: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w",
   version: "seeded",
+  batch: null,
+  tries: 0,
+  denied: false,
+  stale: false,
+  play: null,
   camera: {
     make: "Seed",
     model: "Seed Phone 1",
@@ -138,6 +148,127 @@ export const add = internalMutation({
   },
 });
 
+/** Adds photos to a vault as finished uploads: waiting for the job this queues. */
+export const upload = internalMutation({
+  args: {
+    vaultId: v.id("photoVaults"),
+    names: v.array(v.string()),
+    /** The size of each file; 1,000 bytes when absent. */
+    bytes: v.optional(v.number()),
+  },
+  returns: v.array(v.id("photos")),
+  handler: async (ctx, { vaultId, names, bytes = 1000 }) => {
+    const { inserted } = await readPhotos(
+      ctx,
+      names.map((name) => ({
+        before: null,
+        after: {
+          ...newPhoto(ctx.db, vaultId, { name, takenAt: 0, bytes, state: "processing" }),
+          version: null,
+        },
+      })),
+    );
+
+    return [...inserted];
+  },
+});
+
+/** What each photo waits for and shows, null for one that is gone. */
+export const stored = internalQuery({
+  args: { photoIds: v.array(v.id("photos")) },
+  returns: v.array(
+    v.union(
+      v.object({
+        shelf: v.string(),
+        state: v.string(),
+        version: v.union(v.string(), v.null()),
+        batch: v.union(v.string(), v.null()),
+        tries: v.number(),
+        play: v.union(v.string(), v.null()),
+      }),
+      v.null(),
+    ),
+  ),
+  handler: (ctx, { photoIds }) =>
+    Promise.all(
+      photoIds.map(async (id) => {
+        const photo = await ctx.db.get(id);
+
+        if (photo === null) return null;
+
+        const { shelf, state, version, batch, tries, play } = photo;
+
+        return { shelf, state, version, batch, tries, play };
+      }),
+    ),
+});
+
+/** Starts the batch of every job `crowd` queues. */
+const CROWD = "probe-";
+
+/** Queues jobs that read no photo, as many as a large library's scan leaves waiting. */
+export const crowd = internalMutation({
+  args: { jobs: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { jobs }) => {
+    await inOrder(
+      Array.from({ length: jobs }, () => `${CROWD}${crypto.randomUUID()}`),
+      (batch) => enqueue(ctx, { kind: "photos.ingest", batch, photoIds: [], libraryId: null }),
+    );
+
+    return null;
+  },
+});
+
+/** Cancels what `crowd` queued, up to 500 jobs. */
+export const disperse = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const queued = await ctx.db
+      .query("jobs")
+      .withIndex("by_kind_ready", (q) =>
+        q.eq("payload.kind", "photos.ingest").eq("status", "queued"),
+      )
+      .take(500);
+
+    await inOrder(
+      queued.filter(
+        ({ payload }) => payload.kind === "photos.ingest" && payload.batch.startsWith(CROWD),
+      ),
+      (job) => cancel(ctx, job._id, null),
+    );
+
+    return null;
+  },
+});
+
+/**
+ * Lets a photo's next try begin now, and answers how much longer it was to wait; null when
+ * none waits.
+ */
+export const hurry = internalMutation({
+  args: { photoId: v.id("photos") },
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx, { photoId }) => {
+    const photo = await ctx.db.get(photoId);
+    const payload = photo === null ? null : jobFor(photo);
+    const job = payload === null ? null : await activeJobFor(ctx.db, payload);
+
+    return job === null ? null : wakeNow(ctx, job);
+  },
+});
+
+/** The folders of a photo that wait to be deleted, among the latest 1,000. */
+export const garbageOf = internalQuery({
+  args: { photoId: v.id("photos") },
+  returns: v.array(v.object({ id: v.id("photoGarbage"), path: v.string() })),
+  handler: async (ctx, { photoId }) =>
+    (await ctx.db.query("photoGarbage").withIndex("by_at").order("desc").take(SEED_MAX))
+      .filter(({ path }) => path.split("/")[1] === photoId)
+      .map(({ _id, path }) => ({ id: _id, path })),
+});
+
 /** Writes a photo again with another date, as a changed file is read again. */
 export const retake = internalMutation({
   args: { photoId: v.id("photos"), takenAt: v.number() },
@@ -152,13 +283,6 @@ export const retake = internalMutation({
     return null;
   },
 });
-
-/** A photo's fields without the two Convex adds. */
-const fieldsOf = (photo: Doc<"photos">): PhotoFields => {
-  const { _id, _creationTime, ...fields } = photo;
-
-  return fields;
-};
 
 const withDate = (photo: Doc<"photos">, takenAt: number): PhotoFields => ({
   ...fieldsOf(photo),

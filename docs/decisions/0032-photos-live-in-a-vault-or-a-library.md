@@ -13,9 +13,10 @@ folder an admin mounted, so Lar has to keep the originals. And a family TV must 
 ADR 0002 left a light seam for later products and ruled out writable storage, because no product
 needed it. This one does.
 
-The work lands in parts. The backend is built: the tables, the vault, the timeline, and the
-commands on photos. Parts marked **not built** below are decided here and come later: reading files
-and making pictures, scanning photo folders, uploads, the trash's purge, the web client, and albums.
+The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
+scan of photo folders, and reading files into dates, previews, and web copies. Parts marked **not
+built** below are decided here and come later: serving pictures, uploads, the trash's purge, the web
+client, and albums.
 
 ## Decision
 
@@ -32,8 +33,7 @@ A photo's place owns it and decides who sees it.
   vault never passes to anyone. It is deleted with its owner's account.
 - **A library** of kind `photos` is an ordinary library over read-only folders, with the grants,
   folder claims, and scans every library has (ADR 0024). Lar never writes to its folders, so its
-  photos cannot be archived or put in the trash. Nothing scans one yet, so no client or command
-  offers to create one.
+  photos cannot be archived or put in the trash.
 
 A kid's allowed-libraries list applies to photo libraries. A kid's own vault is theirs. No rating
 applies to a photo.
@@ -113,21 +113,83 @@ Commands on a selection take 1 to 200 different photos and change all of them or
 curation commands do. Doing one again changes nothing. There is no command that starts an upload:
 uploads start at the server, which alone knows how much disk is left.
 
-### Service state in `PHOTOS_DIR` (not built)
+### Filling a library
 
-Lar keeps uploaded originals and the pictures it makes in `PHOTOS_DIR`, `DATA_DIR/photos` unless
+- `photos.scan` lists a library's folders as music's scan does (ADR 0024) and tells the core of the
+  files that are new, changed, or gone. It opens only the ones
+  Lar had no permission to read, to see whether it has now. It stops before it writes anything
+  when a folder cannot be read, or is empty while the library knows photos in it, which is what an
+  unmounted drive looks like. A file that is gone makes its photo `missing`, never deleted, and it
+  comes back as it was when the file does. A file that was moved or renamed is a new photo, and its
+  old one is `missing`.
+- `photos.ingest` reads up to 32 photos, two jobs at once, and saves each as soon as it is read. Each
+  attempt writes into a folder named by its job and attempt, `derived/<photo>/<version>`, that
+  nothing names until the core takes it, and the core takes it only from the job that holds the
+  photo. So a stale worker shows nothing, and no address ever changes what it shows.
+- **An original is opened once.** A path in a library can lead to another file the next moment, such
+  as a link to a vault's original. So `openOriginal` opens the file first and then checks what it
+  opened: a regular file, really in the library's folder and `LIBRARY_ROOTS` and never in
+  `PHOTOS_DIR`, with the size and time the scan saw. The tools get that open file, by its name under
+  `/proc`, and never the path. The size and time are compared again once it is read.
+- **No library overlaps `PHOTOS_DIR`.** A scan of any kind refuses a folder that is it, lies in it, or
+  holds it, wherever links and mounts lead, a bind mount of `PHOTOS_DIR` alone or a disk mounted
+  inside the library included: it would show people's vaults, or Lar's previews as new photos
+  without end. The walk leaves `PHOTOS_DIR` out besides, and so do playback and the folder browser.
+  `LIBRARY_ROOTS` may still hold it, as a root such as `/srv` does.
+- **One file never holds back others.** A photo whose reading fails, whatever the error, is tried
+  three times in all: again after ten minutes and after another hour, each in a job of its own. Then
+  it is `failed`, until a scan finds its file changed and reads it again. A file that goes away and
+  comes back as it was brings no new tries. One that failed keeps nothing of a file it showed before:
+  neither its date, its camera, nor its place. The copy of a video is tried in the same way.
+- **A file Lar has no permission to read uses no more tries, and is looked at by each scan.** Giving
+  permission changes neither its size nor its time, so the photo is marked `denied`, and each scan
+  tries to open the marked files, writes nothing of those it cannot, and has the others read. Such a
+  photo is `failed`, unless its pictures are of the file as it still is: then it stays as it was, so
+  a full scan while a disk's permissions are wrong costs no library its previews. The
+  messages of the scan and of the reading job say how many there are, and the log says
+  `permission-denied`. A video whose copy was denied is read again in the same way.
+- **Only the photo being read uses up a try.** A fault of the server itself would fail every photo
+  alike: a tool that cannot start, a folder that cannot be written, or a disk with less than 2 GiB to
+  spare. The job then goes back as it was, and photo jobs wait ten minutes. A call to the core that
+  fails costs no try either; the job is claimed again. The server deletes what it did not finish
+  whenever it stops a reading or a copy itself, so an unfinished one that is there when a job begins
+  again is what it died of, and counts as a try of that photo alone.
+- **A video whose disk is away, or whose copy does not fit, loses no try.** The library's next scan
+  that finds the file asks for its copy again. The hourly sweep asks for one there was no room for, so
+  a video too large for the disk holds up no other.
+- **A photo whose folder the library let go of is left alone.** `movePhotos` refuses it, so a job
+  saves nothing for it, and the photos beside it go on. The purge deletes it.
+- **A changed file ends the work on the old one.** The version before stays on show until the file is
+  read, and a copy it has goes on playing. A copy still to be made is not made.
+- `photos.sweep` deletes what no photo names any more: the version a reading replaced, and the folder
+  of a photo that was deleted. The core lists those (`photoGarbage`) in the transaction that lets go
+  of them, and the server deletes them ten minutes later or more, so a page that is open can finish.
+  A job deletes at once only what no photo ever named, such as what a stopped attempt left.
+  A cron also queues again, each hour, the photos and videos whose job is gone.
+- **Lar writes and deletes only where a folder really is.** Each folder of `PHOTOS_DIR` a job is to
+  write in or delete is first resolved. One that a link leads elsewhere, `derived` itself included, is
+  refused, so a link in `PHOTOS_DIR` never exposes a library's files. To keep the folder on another
+  disk, set `PHOTOS_DIR` or mount the disk there.
+- **Admins see the jobs of libraries they see, and none of a vault's.** `core.jobs.list` leaves out a
+  vault's jobs, and `photos.sweep`, which runs for vaults too, as either would say that someone has a
+  vault. Such a job is marked `hidden` when it is queued, and the list's indexes leave it out, so no
+  page is short of it either. The server's log names photos by ID.
+
+### Service state in `PHOTOS_DIR`
+
+Lar keeps uploaded originals (**not built**) and the pictures it makes in `PHOTOS_DIR`, `DATA_DIR/photos` unless
 set. That is the server's own state, not a media mount. The rule that Lar never writes to a media
 mount stands.
 
 **Lar's nightly backup covers Convex only. The originals in `PHOTOS_DIR` need a backup of their
-own.** Restoring a Convex backup brings the trash back as it was then, so a photo rescued since is
+own.** A full scan of a library makes its previews again. Restoring a Convex backup brings the trash back as it was then, so a photo rescued since is
 in the trash again. Check the trash after a restore.
 
 - A picture made from a photo carries no metadata but its colour profile: no place, camera, date, or
   comment.
 - A browser cannot play every phone's video, so each video also gets a web copy, `play.mp4`: the
   original's own streams when they are H.264 and AAC, else a 1080p H.264 encode inside the server's
-  one encoder limit (ADR 0014).
+  one encoder limit (ADR 0014). `photos.video` makes it, one at a time, after the photo is shown.
 
 ### Albums lend photos (not built)
 

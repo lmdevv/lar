@@ -96,6 +96,11 @@ export interface Interface {
   readonly libraryRoots: ReadonlyArray<string>;
   /** Absolute folder for service state, such as the metadata and keyframe caches. */
   readonly dataDir: string;
+  /**
+   * Absolute folder for the photos domain (ADR 0032): what is made from each photo, and the
+   * originals of people's vaults. The nightly backup does not hold it.
+   */
+  readonly photosDir: string;
   /** Absolute folder for disposable HLS output. Each stream session owns a subfolder. */
   readonly transcodeDir: string;
   /** Absolute folder for nightly backups. */
@@ -239,6 +244,11 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
     );
 
     const dataDir = yield* Config.NonEmptyString("DATA_DIR");
+
+    const photosDir = yield* Config.NonEmptyString("PHOTOS_DIR").pipe(
+      Config.withDefault(`${dataDir}/photos`),
+    );
+
     const transcodeDir = yield* Config.NonEmptyString("TRANSCODE_DIR");
 
     const backupDir = yield* Config.NonEmptyString("BACKUP_DIR").pipe(
@@ -384,6 +394,7 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       guestUrl,
       libraryRoots: libraryRoots.map(absolute),
       dataDir: absolute(dataDir),
+      photosDir: absolute(photosDir),
       transcodeDir: absolute(transcodeDir),
       backupDir: absolute(backupDir),
       backupRetention: Duration.days(backupRetentionDays),

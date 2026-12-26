@@ -143,6 +143,10 @@ let
       path = cfg.backupDir;
     }
     {
+      name = "photosDir";
+      path = cfg.photosDir;
+    }
+    {
       name = "transcodeDir";
       path = cfg.transcodeDir;
     }
@@ -161,6 +165,10 @@ let
       path = cfg.backupDir;
     }
     {
+      name = "photosDir";
+      path = cfg.photosDir;
+    }
+    {
       name = "transcodeDir";
       path = cfg.transcodeDir;
     }
@@ -168,6 +176,11 @@ let
   # Sorted, so the check reaches a folder before any service folder inside it, which only the
   # service user may make.
   serviceDirs = lib.sort lib.lessThan (map (folder: folder.path) serviceFolders);
+  # Those inside no other. Root makes only these: a library may be mounted at the outer folder, which
+  # only the check finds, before the service user makes what is missing inside it.
+  outerServiceDirs = lib.filter (
+    dir: !lib.any (outer: lib.hasPrefix "${toString outer}/" (toString dir)) serviceDirs
+  ) serviceDirs;
   libraryClashes = overlaps ownedFolders (named "the library" libraries);
   coreClashes = overlaps serviceFolders (
     named "the core's database" [ convexDataDir ] ++ named "the core's secrets" [ secretsDir ]
@@ -187,6 +200,7 @@ let
     [
       cfg.dataDir
       cfg.backupDir
+      cfg.photosDir
       cfg.transcodeDir
     ]
     ++ cfg.libraryDirs
@@ -266,7 +280,7 @@ let
       done
 
       service_uid="$(id -u -- ${lib.escapeShellArg cfg.user})"
-      for dir in ${lib.escapeShellArgs serviceDirs}; do
+      for dir in ${lib.escapeShellArgs outerServiceDirs}; do
         { [ -e "$dir" ] || [ -L "$dir" ]; } && continue
         parent="$(unsafe_parent "$dir")"
         if [ -n "$parent" ] && [ -d "$parent" ] && [ ! -L "$parent" ] &&
@@ -356,6 +370,9 @@ let
       }
 
       for dir in ${lib.escapeShellArgs serviceDirs}; do
+        # The fix below for a folder re-owns what is in it, such as photosDir in the state folder,
+        # which the next start then checks, or makes.
+        for outer in "''${foreign[@]}"; do [[ "$dir" != "$outer"/* ]] || continue 2; done
         parent="$(unsafe_parent "$dir")"
         if [ -n "$parent" ]; then
           problems+=("$parent, on the way to $dir, $(why_unsafe "$parent" "$dir")")
@@ -638,6 +655,17 @@ in
         Nightly backups of the core's database (Convex exports with file storage). A plain folder of
         the service user's: no symlink on its path, not a mount point, and only root or the service
         user may be able to change the folders above it.
+      '';
+    };
+
+    photosDir = lib.mkOption {
+      type = lib.types.path;
+      default = "${cfg.dataDir}/server/photos";
+      defaultText = lib.literalExpression ''"''${config.services.lar.dataDir}/server/photos"'';
+      description = ''
+        The photos domain's files: the previews and video copies Lar makes of every photo, and the
+        originals people keep in their vaults. The nightly backup does not hold this folder: back it
+        up yourself. A plain folder of the service user's, like backupDir.
       '';
     };
 
@@ -1059,8 +1087,8 @@ in
       {
         assertion = unnormalized == [ ];
         message = ''
-          services.lar: dataDir, backupDir, transcodeDir, and libraryDirs take absolute paths
-          without `.`, `..`, `//`, or a trailing `/`: ${toString unnormalized}
+          services.lar: dataDir, backupDir, photosDir, transcodeDir, and libraryDirs take absolute
+          paths without `.`, `..`, `//`, or a trailing `/`: ${toString unnormalized}
         '';
       }
       {
@@ -1068,7 +1096,7 @@ in
         message = ''
           services.lar: a folder the service owns overlaps a library, which must stay read-only:
           ${lib.concatStringsSep "\n" libraryClashes}
-          Keep dataDir, backupDir, and transcodeDir apart from every libraryDirs entry.
+          Keep dataDir, backupDir, photosDir, and transcodeDir apart from every libraryDirs entry.
         '';
       }
       {
@@ -1077,8 +1105,8 @@ in
           services.lar: a folder the service owns overlaps the core's database or secrets, which
           stay root's:
           ${lib.concatStringsSep "\n" coreClashes}
-          Keep backupDir and transcodeDir out of dataDir/core/convex and dataDir/core/secrets, and
-          neither may hold them.
+          Keep backupDir, photosDir, and transcodeDir out of dataDir/core/convex and
+          dataDir/core/secrets, and none of them may hold those.
         '';
       }
       {
@@ -1247,6 +1275,7 @@ in
         CONVEX_BACKEND_DIR = "${cfg.package}/lib/lar/platform";
         DATA_DIR = serverDataDir;
         BACKUP_DIR = cfg.backupDir;
+        PHOTOS_DIR = cfg.photosDir;
         BACKUP_RETENTION_DAYS = toString cfg.backupRetentionDays;
         TRANSCODE_DIR = cfg.transcodeDir;
         WEB_DIST_DIR = "${cfg.package}/lib/lar/web";
@@ -1317,6 +1346,7 @@ in
         ReadWritePaths = [
           serverDataDir
           cfg.backupDir
+          cfg.photosDir
           cfg.transcodeDir
         ];
         ReadOnlyPaths = cfg.libraryDirs;

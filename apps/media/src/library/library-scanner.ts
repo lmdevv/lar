@@ -10,7 +10,6 @@ import {
   Match,
   Option,
   Path,
-  type PlatformError,
   Schema,
   Stream,
   Struct,
@@ -35,6 +34,12 @@ import {
   seasonPoster,
   showArtwork,
 } from "./artwork.ts";
+import {
+  type LibraryRootNotApproved,
+  LibraryRootUnavailable,
+  openLibraryFolder,
+  platformReason,
+} from "./library-folder.ts";
 import * as LibrarySink from "./library-sink.ts";
 import { MediaName, parseMediaPath } from "./media-naming.ts";
 
@@ -84,35 +89,6 @@ export interface ScanSummary {
   readonly failures: ReadonlyArray<ScanFailure>;
 }
 
-/** The library folder is not inside an approved `LIBRARY_ROOTS` entry. */
-export class LibraryRootNotApproved extends Schema.TaggedError<
-  LibraryRootNotApproved,
-  { readonly brand: unique symbol }
->()("LibraryRootNotApproved", { root: Schema.String }) {
-  override get message(): string {
-    return `${SCAN_FAILURE_PREFIXES.rootNotApproved}: ${this.root} is outside LIBRARY_ROOTS`;
-  }
-}
-
-/** The library folder cannot be read right now. Its files are not marked missing. */
-export class LibraryRootUnavailable extends Schema.TaggedError<
-  LibraryRootUnavailable,
-  { readonly brand: unique symbol }
->()("LibraryRootUnavailable", {
-  root: Schema.String,
-  reason: Schema.Literals([
-    "missing",
-    "not-a-directory",
-    "permission-denied",
-    "unreadable",
-    "empty",
-  ]),
-}) {
-  override get message(): string {
-    return `${SCAN_FAILURE_PREFIXES.rootUnavailable}: ${this.root} (${this.reason}); known files were left untouched`;
-  }
-}
-
 class LibraryFolderUnreadable extends Schema.TaggedError<
   LibraryFolderUnreadable,
   { readonly brand: unique symbol }
@@ -132,11 +108,7 @@ export type ScanError =
 /** Scans libraries. */
 export interface Interface {
   readonly scan: (request: ScanRequest) => Effect.Effect<ScanSummary, ScanError>;
-  /**
-   * The real path of a library folder a scan may read: one that resolves, is a folder, and lies
-   * inside `LIBRARY_ROOTS`. A scan checks this itself; a caller checks it before claiming the
-   * folder, so an unapproved or missing folder fails the same way either side of the claim.
-   */
+  /** `openLibraryFolder` of a folder, which a scan checks itself and its caller before the claim. */
   readonly openRoot: (
     root: string,
   ) => Effect.Effect<string, LibraryRootNotApproved | LibraryRootUnavailable>;
@@ -270,15 +242,6 @@ const stemsOf = (lowerName: string): ReadonlyArray<string> => {
   return stems;
 };
 
-const platformReason = (
-  error: PlatformError.PlatformError,
-): "missing" | "permission-denied" | "unreadable" =>
-  Match.value(error.reason).pipe(
-    Match.tag("NotFound", () => "missing" as const),
-    Match.tag("PermissionDenied", () => "permission-denied" as const),
-    Match.orElse(() => "unreadable" as const),
-  );
-
 const kindOfTarget = (type: FileSystem.File.Type): EntryKind =>
   Match.value(type).pipe(
     Match.when("Directory", () => "directory" as const),
@@ -392,41 +355,23 @@ export const make = Effect.gen(function* () {
   const resolver = yield* MetadataResolver.Service;
   const tools = yield* MediaTools.Service;
 
-  const openRoot = Effect.fn("LibraryScanner.openRoot")(function* (root: string) {
-    const realRoot = yield* fs
-      .realPath(root)
-      .pipe(
-        Effect.mapError(
-          (error) => new LibraryRootUnavailable({ root, reason: platformReason(error) }),
-        ),
-      );
-
-    const approved = yield* Effect.forEach(config.libraryRoots, (approvedRoot) =>
-      fs.realPath(approvedRoot).pipe(Effect.option),
+  const openRoot = (root: string) =>
+    openLibraryFolder(root).pipe(
+      Effect.provideService(MediaConfig.Service, config),
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
     );
-
-    const isApproved = approved.some(
-      (candidate) => Option.isSome(candidate) && isWithin(candidate.value, realRoot, path.sep),
-    );
-
-    if (!isApproved) return yield* new LibraryRootNotApproved({ root });
-
-    const info = yield* fs
-      .stat(realRoot)
-      .pipe(Effect.mapError(() => new LibraryRootUnavailable({ root, reason: "unreadable" })));
-
-    if (info.type !== "Directory") {
-      return yield* new LibraryRootUnavailable({ root, reason: "not-a-directory" });
-    }
-
-    return realRoot;
-  });
 
   const walk = Effect.fn("LibraryScanner.walk")(function* (root: string, realRoot: string) {
     const onRead = Effect.tap(Effect.sync(yield* ScanActivity));
     const folders = new Map<string, ReadonlyArray<string>>();
     const media: Array<string> = [];
     const visited = new Set<string>();
+
+    const photosDir = yield* fs
+      .realPath(config.photosDir)
+      .pipe(Effect.option, Effect.map(Option.getOrNull));
+
     let rejectedLinks = 0;
 
     const resolveEntry = Effect.fnUntraced(function* (child: string, kind: EntryKind) {
@@ -458,7 +403,7 @@ export const make = Effect.gen(function* () {
         const absolute = relative === "" ? root : path.join(root, relative);
         const real = yield* fs.realPath(absolute).pipe(onRead, Effect.option);
 
-        if (Option.isNone(real) || visited.has(real.value)) return;
+        if (Option.isNone(real) || real.value === photosDir || visited.has(real.value)) return;
         visited.add(real.value);
 
         const entries = yield* Effect.tryPromise({

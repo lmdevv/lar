@@ -40,6 +40,7 @@
     "./cast": "./src/cast.ts",
     "./direct-play": "./src/direct-play.ts",
     "./library-folder": "./src/library-folder.ts",
+    "./photos": "./src/photos.ts",
     "./scan-failure": "./src/scan-failure.ts",
     "./search-text": "./src/search-text.ts",
     "./artist-credits": "./src/artist-credits.ts",
