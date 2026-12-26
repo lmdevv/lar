@@ -47,19 +47,21 @@ const runnerOf = (connection: Connection): Runner => ({
 /**
  * Serves the caller's tools until the client closes stdin. The stdio server ends by interrupting
  * the fiber that started it, so it runs in a fiber of its own and its interruption is the end.
+ *
+ * Every tool is registered before the server reads its first message, since a client that asks at
+ * once would otherwise hear of some of them only.
  */
 const serve = Effect.fnUntraced(function* (caller: Caller, runner: Runner) {
-  const server = McpTools.layer(caller, runner).pipe(
-    Layer.provide(
-      McpServer.layerStdio({
-        name: "lar",
-        version: packageJson.version,
-        protocols: McpTools.protocols,
-        instructions: McpTools.instructions,
-      }),
-    ),
-    Layer.provide(NodeStdio.layer),
-  );
+  // `layerStdio` provides this same layer, and the memo map builds it once, so the server starts with
+  // the registry that holds these tools.
+  const tools = McpTools.layer(caller, runner).pipe(Layer.provide(McpServer.McpServer.layer));
+
+  const server = McpServer.layerStdio({
+    name: "lar",
+    version: packageJson.version,
+    protocols: McpTools.protocols,
+    instructions: McpTools.instructions,
+  }).pipe(Layer.provide(tools), Layer.provide(NodeStdio.layer));
 
   const exit = yield* Fiber.await(yield* Effect.forkChild(Layer.launch(server)));
 
