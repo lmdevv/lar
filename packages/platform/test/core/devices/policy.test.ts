@@ -297,7 +297,9 @@ describe("answering a shared device's approval", () => {
   });
 
   it("needs a session that holds account, which a tile on a shared device never does", () => {
-    const media = roleScopes.member.filter((scope) => scope !== "account");
+    const media = roleScopes.member.filter(
+      (scope) => scope !== "account" && !scope.startsWith("photos:"),
+    );
 
     expect(answers(rows.dad, "open", rows.dad._id, true, media)).toEqual(
       refused("forbidden", "scope"),
@@ -345,8 +347,12 @@ describe("resetting an unlock code", () => {
 });
 
 describe("a tile session's scopes", () => {
-  it("are its person's content scopes, never account or admin", () => {
-    const content = roleScopes.member.filter((scope) => scope !== "account");
+  it("are its person's movies and music scopes, never photos, account, or admin", () => {
+    const content = roleScopes.member.filter(
+      (scope) => scope.startsWith("movies:") || scope.startsWith("music:"),
+    );
+
+    expect(content).toHaveLength(6);
 
     for (const user of [rows.owner, rows.admin, rows.dad, rows.lily]) {
       expect(heldScopes(tileSession(user), user)).toEqual(content);

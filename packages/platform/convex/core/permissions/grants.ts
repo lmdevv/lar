@@ -321,6 +321,7 @@ const idReaders: IdReaders = {
   radioStation: (db, raw) => db.normalizeId("radioStations", raw),
   videoPlaylist: (db, raw) => db.normalizeId("videoPlaylists", raw),
   playlist: (db, raw) => db.normalizeId("playlists", raw),
+  photoVault: (db, raw) => db.normalizeId("photoVaults", raw),
 };
 
 const boundOf = <T extends ResourceType>(

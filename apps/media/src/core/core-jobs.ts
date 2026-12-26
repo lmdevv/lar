@@ -175,6 +175,9 @@ const RENEW_EVERY = Duration.seconds(15);
 
 const SCAN_IDLE_LIMIT = Duration.minutes(10);
 
+/** Whether a job scans a library: every domain's scan is named `<domain>.scan`. */
+const isScan = (kind: CoreJobKind): boolean => kind.endsWith(".scan");
+
 interface JobProgress {
   value: Progress;
   changedAt: number;
@@ -220,10 +223,7 @@ const make = Effect.fn("CoreJobs.make")(function* ({
         const now = yield* Clock.currentTimeMillis;
         const kind = job.payload.kind;
 
-        if (
-          (kind === "movies.scan" || kind === "music.scan") &&
-          now - changedAt >= Duration.toMillis(SCAN_IDLE_LIMIT)
-        ) {
+        if (isScan(kind) && now - changedAt >= Duration.toMillis(SCAN_IDLE_LIMIT)) {
           return JobEnd.Failed({
             error: new JobFailed({
               message: "Library scan made no progress for 10 minutes",

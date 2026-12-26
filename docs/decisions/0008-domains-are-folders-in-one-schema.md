@@ -20,7 +20,8 @@ Domains are folders in one Convex schema:
 - `convex/core` for identity, permissions, devices, jobs, libraries, settings, downloads, together,
   connect, and guests,
 - `convex/movies`,
-- `convex/music`.
+- `convex/music`,
+- `convex/photos`.
 
 Domains are not Convex components.
 

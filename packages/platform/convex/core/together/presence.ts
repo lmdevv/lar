@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 
-import type { ContentDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import { internal } from "../../_generated/api";
 import { internalMutation, internalQuery } from "../../_generated/server";
 import type { MutationCtx } from "../../_generated/server";
@@ -28,7 +28,7 @@ interface SweepArgs {
 export const heartbeat = async (
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
 ): Promise<{ readonly serverTime: number }> => {
   const now = Date.now();
   const { session, member } = await requireTogether(ctx, caller, domain, "see");

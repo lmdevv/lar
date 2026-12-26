@@ -34,7 +34,7 @@ const getArgs = v.object({ libraryId: v.id("libraries") });
 const getResult = v.object({
   libraryId: v.id("libraries"),
   name: v.string(),
-  kind: v.union(v.literal("movies"), v.literal("music")),
+  kind: v.union(v.literal("movies"), v.literal("music"), v.literal("photos")),
   level: v.union(v.literal("view"), v.literal("edit"), v.literal("manage")),
   items: v.union(v.number(), v.null()),
   folders: v.union(v.array(v.string()), v.null()),
@@ -77,7 +77,7 @@ const listResult = v.object({
     v.object({
       libraryId: v.id("libraries"),
       name: v.string(),
-      kind: v.union(v.literal("movies"), v.literal("music")),
+      kind: v.union(v.literal("movies"), v.literal("music"), v.literal("photos")),
       level: v.union(v.literal("view"), v.literal("edit"), v.literal("manage")),
       scan: v.optional(
         v.union(

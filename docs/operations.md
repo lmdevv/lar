@@ -114,7 +114,8 @@ themselves or the owner.
 - **Permanent deletion** requires confirming the target's exact username. It deletes the user row
   and core credentials immediately, freeing the username and ending all active access, then purges
   sessions, refresh tokens, keys, grants, device settings, downloads metadata, share links (and
-  their guest sessions), and movies and music personal data in bounded, retry-safe batches.
+  their guest sessions), and movies, music, and photos personal data in bounded, retry-safe
+  batches. The person's photo vault is deleted with everything in it and passes to nobody.
   Original media files on disk and other users' data are never deleted; sole-managed libraries and
   shared radio stations transfer management to the server owner, and sole-managed shared playlists
   transfer management to an active collaborator (or a suspended collaborator on non-household

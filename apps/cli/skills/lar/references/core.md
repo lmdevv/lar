@@ -157,7 +157,7 @@ Show the cleanup progress of a permanently deleted account.
 - Does: reads
 - Scope: admin
 - Arguments: `{ deletionId: Id<"accountDeletions"> }`
-- Result: `{ deletionId: Id<"accountDeletions">; userId: Id<"users">; stage: "authSessions" | "apiKeys" | "deviceGrants" | "invites" | "resetLinks" | "tileApprovals" | "unlockStrikes" | "deviceSettings" | "downloads" | "shareLinks" | "grants" | "movies" | "music" | "done"; cleaned: number; startedAt: number; updatedAt: number; completedAt: number | null }`
+- Result: `{ deletionId: Id<"accountDeletions">; userId: Id<"users">; stage: "authSessions" | "apiKeys" | "deviceGrants" | "invites" | "resetLinks" | "tileApprovals" | "unlockStrikes" | "deviceSettings" | "downloads" | "shareLinks" | "grants" | "movies" | "music" | "photos" | "done"; cleaned: number; startedAt: number; updatedAt: number; completedAt: number | null }`
 
 ## `core.accounts.users.handOverOwnership`
 
@@ -241,7 +241,7 @@ Create an API key with some of this session's scopes and show its secret once.
 - Does: adds
 - Scope: account
 - API keys: refused
-- Arguments: `{ name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; expiresInDays?: number }`
+- Arguments: `{ name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit" | "photos:read" | "photos:play" | "photos:edit">; expiresInDays?: number }`
 - Result: `{ keyId: Id<"apiKeys">; key: string; expiresAt: number | null }`
 
 ## `core.auth.apiKeys.endAll`
@@ -265,7 +265,7 @@ List your API keys that still work or ran out, newest first, with their scopes, 
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ keyId: Id<"apiKeys">; name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; createdAt: number; expiresAt: number | null; lastUsedAt: number | null; internet: boolean; kind: "apiKey" | "oauth"; oauth: null | { redirectOrigin: string } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ keyId: Id<"apiKeys">; name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit" | "photos:read" | "photos:play" | "photos:edit">; createdAt: number; expiresAt: number | null; lastUsedAt: number | null; internet: boolean; kind: "apiKey" | "oauth"; oauth: null | { redirectOrigin: string } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.auth.apiKeys.revoke`
 
@@ -300,7 +300,7 @@ Sign a waiting device in as you, with some of this session's scopes.
 - Does: adds
 - Scope: account
 - API keys: refused
-- Arguments: `{ userCode: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit"> }`
+- Arguments: `{ userCode: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit" | "photos:read" | "photos:play" | "photos:edit"> }`
 - Result: `null`
 
 ## `core.auth.deviceCodes.deny`
@@ -346,7 +346,7 @@ Approve a pending MCP OAuth authorization request with chosen scopes and return 
 - Scope: account
 - API keys: refused
 - Agent tool: never
-- Arguments: `{ requestId: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; expiresInDays?: number }`
+- Arguments: `{ requestId: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit" | "photos:read" | "photos:play" | "photos:edit">; expiresInDays?: number }`
 - Result: `{ redirectUrl: string }`
 
 ## `core.auth.oauth.deny`
@@ -384,7 +384,7 @@ Show who is signed in, how, with which scopes, and on which device in what order
 - Does: reads
 - Scope: signed-in
 - Arguments: none
-- Result: `{ userId: Id<"users">; username: string; displayName: string | null; role: "owner" | "admin" | "member" | "guest"; sessionId: Id<"authSessions">; kind: "password" | "apiKey" | "deviceCode" | "tile" | "guest" | "grant"; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; device: null | { deviceId: Id<"devices">; joinSequence: number }; internet: boolean }`
+- Result: `{ userId: Id<"users">; username: string; displayName: string | null; role: "owner" | "admin" | "member" | "guest"; sessionId: Id<"authSessions">; kind: "password" | "apiKey" | "deviceCode" | "tile" | "guest" | "grant"; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit" | "photos:read" | "photos:play" | "photos:edit">; device: null | { deviceId: Id<"devices">; joinSequence: number }; internet: boolean }`
 
 ## `core.auth.sessions.end`
 
@@ -418,7 +418,7 @@ List your signed-in browsers, apps, devices, and API keys' sign-ins, newest firs
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ sessionId: Id<"authSessions">; kind: "password" | "apiKey" | "deviceCode" | "tile" | "grant"; name: string | null; device: null | { deviceId: Id<"devices">; name: string }; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; signedInAt: number; expiresAt: number; current: boolean }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ sessionId: Id<"authSessions">; kind: "password" | "apiKey" | "deviceCode" | "tile" | "grant"; name: string | null; device: null | { deviceId: Id<"devices">; name: string }; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit" | "photos:read" | "photos:play" | "photos:edit">; signedInAt: number; expiresAt: number; current: boolean }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.auth.sessions.revoke`
 
@@ -861,7 +861,7 @@ List the server's jobs of every kind, newest first, with their attempts; a libra
 - Scope: admin
 - Arguments: `{ status?: "queued" | "running" | "succeeded" | "failed" | "canceled"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ jobId: Id<"jobs">; kind: "movies.scan" | "music.scan" | "movies.metadata" | "movies.person" | "movies.trickplay" | "movies.segments" | "movies.import.jellyfin" | "movies.import.plex" | "music.lyrics" | "server.backup"; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; library: { libraryId: Id<"libraries">; name: string; level: "view" | "edit" | "manage" } | null; attempts: number; done: number; total: number | null; message: string | null; error: string | null; canceling: boolean; createdAt: number; finishedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ jobId: Id<"jobs">; kind: "movies.scan" | "music.scan" | "photos.scan" | "movies.metadata" | "movies.person" | "movies.trickplay" | "movies.segments" | "movies.import.jellyfin" | "movies.import.plex" | "music.lyrics" | "server.backup"; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; library: { libraryId: Id<"libraries">; name: string; level: "view" | "edit" | "manage" } | null; attempts: number; done: number; total: number | null; message: string | null; error: string | null; canceling: boolean; createdAt: number; finishedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.libraries.cancelScan`
 
@@ -895,7 +895,7 @@ Show a library, how many items it holds, its latest scan, and to its managers it
 - Does: reads
 - Scope: signed-in
 - Arguments: `{ libraryId: Id<"libraries"> }`
-- Result: `{ libraryId: Id<"libraries">; name: string; kind: "movies" | "music"; level: "view" | "edit" | "manage"; items: number | null; folders: Array<string> | null; scan: { jobId: Id<"jobs">; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; done: number | null; total: number | null; error: string | null; message: string | null; startedAt: number | null; attempt: number; canceling: boolean; finishedAt: number | null } | null }`
+- Result: `{ libraryId: Id<"libraries">; name: string; kind: "movies" | "music" | "photos"; level: "view" | "edit" | "manage"; items: number | null; folders: Array<string> | null; scan: { jobId: Id<"jobs">; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; done: number | null; total: number | null; error: string | null; message: string | null; startedAt: number | null; attempt: number; canceling: boolean; finishedAt: number | null } | null }`
 
 ## `core.libraries.list`
 
@@ -907,7 +907,7 @@ List the libraries shared with you, each with its latest scan.
 - Scope: signed-in
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ libraryId: Id<"libraries">; name: string; kind: "movies" | "music"; level: "view" | "edit" | "manage"; scan?: { jobId: Id<"jobs">; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; done: number | null; total: number | null; error: string | null; message: string | null; startedAt: number | null; attempt: number; canceling: boolean; finishedAt: number | null } | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ libraryId: Id<"libraries">; name: string; kind: "movies" | "music" | "photos"; level: "view" | "edit" | "manage"; scan?: { jobId: Id<"jobs">; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; done: number | null; total: number | null; error: string | null; message: string | null; startedAt: number | null; attempt: number; canceling: boolean; finishedAt: number | null } | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.libraries.remove`
 

@@ -26,6 +26,8 @@ import {
   contentVerbs,
   credentialScopes,
   domainScopes,
+  playableDomains,
+  playableScopes,
   roleScopes,
   roles,
   scopes,
@@ -230,8 +232,12 @@ const scopesFile = (): Emitted => {
           "export const keyScope = v.union(credentialScope, serviceScope);",
         ].join("\n"),
         [
-          "/** The content domains' scopes, the only scopes a session on a shared device holds. */",
+          "/** The content domains' scopes. */",
           `export const domainScopes = ${tuple(domainScopes)};`,
+        ].join("\n"),
+        [
+          "/** The playable domains' scopes, the only scopes a session on a shared device holds (ADR 0006). */",
+          `export const playableScopes = ${tuple(playableScopes)};`,
         ].join("\n"),
         [
           "/** A user's platform role. The owner is the admin who holds the server. */",
@@ -263,6 +269,14 @@ const scopesFile = (): Emitted => {
         [
           "/** `ContentDomain` as a Convex validator. */",
           `export const contentDomain = ${literalValidator(contentDomains)};`,
+        ].join("\n"),
+        [
+          "/** A domain whose items play on a device: in a group session, through Connect, or behind a share link. */",
+          `export type PlayableDomain = ${literalUnion(playableDomains)};`,
+        ].join("\n"),
+        [
+          "/** `PlayableDomain` as a Convex validator. */",
+          `export const playableDomain = ${literalValidator(playableDomains)};`,
         ].join("\n"),
         [
           "/** What a credential may do in a content domain: the part after the colon of its scope. */",

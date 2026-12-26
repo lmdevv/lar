@@ -217,8 +217,11 @@ export interface PurgeScope {
   readonly keeps: (path: string) => boolean;
 }
 
-/** Whether a path lies in one of the library's folders that it has not lost: three reads. */
-const keptBy = async (
+/**
+ * Whether a path lies in one of the library's folders that it has not lost: two index ranges. What
+ * it refuses, a purge deletes, so a domain that writes a row again without a scan's lease asks it.
+ */
+export const keptBy = async (
   db: DatabaseReader,
   libraryId: Id<"libraries">,
 ): Promise<(path: string) => boolean> => {
@@ -260,6 +263,7 @@ type PurgeHook = FunctionReference<
 const purgeHooks = {
   movies: internal.movies.purge.files,
   music: internal.music.purge.tracks,
+  photos: internal.photos.purge.photos,
 } satisfies { readonly [Kind in ContentDomain]: PurgeHook };
 
 /** Schedules the purge of the library's items outside its folders, or of all once it is gone. */
@@ -322,9 +326,9 @@ export const domains = serverQuery({
 const WATCHED_PAGE_MAX = 64;
 
 /**
- * Every library of a kind the server scans, movies and music, with its folders as recorded, a page
- * at a time, for the server to watch (ADR 0024). Folders, not approved roots, so a change under a
- * folder that links into a root names the library's own path and `changed` finds the library.
+ * Every library, whatever its kind, with its folders as recorded, a page at a time, for the server
+ * to watch (ADR 0024). Folders, not approved roots, so a change under a folder that links into a
+ * root names the library's own path and `changed` finds the library.
  */
 export const watched = serverQuery({
   // An open cursor only: a page reloaded to an `endCursor` may hold any number of libraries, as
@@ -430,9 +434,6 @@ export const claimFolders = serverMutation({
     ),
 });
 
-/** The kinds a changed file rescans: those with a scanner on the server. */
-const RESCANNED_KINDS: ReadonlySet<ContentDomain> = new Set(["movies", "music"]);
-
 /** Most characters of a changed path, the longest path Linux takes. */
 const CHANGED_PATH_CHARS_MAX = 4096;
 
@@ -467,8 +468,8 @@ const changedReach = (path: string): ChangedReach => {
 };
 
 /**
- * Queues a scan of each library of a kind with a scanner, joining one already queued or running.
- * Calls run one after another, as each enqueue reads and writes its kind's row.
+ * Queues a scan of each library, whatever its kind, joining one already queued or running. Calls
+ * run one after another, as each enqueue reads and writes its kind's row.
  */
 const rescan = async (
   ctx: Pick<MutationCtx, "db" | "scheduler">,
@@ -477,7 +478,7 @@ const rescan = async (
   const queued = await inOrder([...new Set(libraryIds)], async (libraryId) => {
     const library = await ctx.db.get(libraryId);
 
-    if (library === null || !RESCANNED_KINDS.has(library.kind)) return false;
+    if (library === null) return false;
 
     const scan = await queueScan(ctx, library);
 
@@ -525,9 +526,9 @@ const rescanInside = async (
  * Rescans after a change on the server's disk (ADR 0024): `path` is an absolute path that changed,
  * a file or a folder, or a library root the server approved, which it sends at startup, on its
  * reconcile interval, after its watcher restarts, and when a root it polls changed. Queues a scan
- * of every movies and music library with a folder that is `path`, holds it, or lies inside it, and
- * joins a scan already queued or running, as every scan is queued (`queueScan`). Each kind queues
- * on its own scan kind's row, so music's rescans never contend with movies' enqueues (ADR 0012).
+ * of every library with a folder that is `path`, holds it, or lies inside it, and joins a scan
+ * already queued or running, as every scan is queued (`queueScan`). Each kind queues on its own scan
+ * kind's row, so music's rescans never contend with movies' enqueues (ADR 0012).
  * Answers how many libraries this call queued or joined; the
  * folders inside `path` past its first page are rescanned by scheduled calls. A file name need not
  * be plain, since a change event carries whatever name the disk has: the folders that hold it are

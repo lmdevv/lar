@@ -34,14 +34,14 @@ describe("check", () => {
     const { scope: _, ...unscoped } = info;
 
     expect(refusalsOf([unscoped])).toEqual([
-      "core.server.info: refused, no scope (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit)",
+      "core.server.info: refused, no scope (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit, photos:read, photos:play, photos:edit)",
     ]);
   });
 
   it("refuses a scope or a kind it does not know", () => {
-    expect(refusalsOf([{ ...info, scope: "photos:read", kind: "subscription" }])).toEqual([
+    expect(refusalsOf([{ ...info, scope: "books:read", kind: "subscription" }])).toEqual([
       'core.server.info: refused, unknown kind "subscription" (declare it with query, mutation, or action)',
-      'core.server.info: refused, unknown scope "photos:read" (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit)',
+      'core.server.info: refused, unknown scope "books:read" (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit, photos:read, photos:play, photos:edit)',
     ]);
   });
 
@@ -205,7 +205,7 @@ describe("check", () => {
       refusalsOf(
         [
           "core.server",
-          "photos.server.info",
+          "books.server.info",
           "core.server.Info",
           "core.lib.info",
           "core.schema.info",
@@ -214,7 +214,7 @@ describe("check", () => {
       ),
     ).toEqual([
       "core.server: refused, bad name: a name is a domain, a module, and a function",
-      "photos.server.info: refused, bad name: a name starts with core, movies, or music",
+      "books.server.info: refused, bad name: a name starts with core, movies, music, or photos",
       'core.server.Info: refused, bad name: "Info" is not camelCase letters and digits',
       "core.lib.info: refused, bad name: lib and schema are reserved module names",
       "core.schema.info: refused, bad name: lib and schema are reserved module names",

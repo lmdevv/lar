@@ -61,6 +61,10 @@ import type { Refs as music_queue } from "./music/queue";
 import type { Refs as music_radio } from "./music/radio";
 import type { Refs as music_sleep } from "./music/sleep";
 import type { Refs as music_tracks } from "./music/tracks";
+import type { Refs as photos_assets } from "./photos/assets";
+import type { Refs as photos_favorites } from "./photos/favorites";
+import type { Refs as photos_timeline } from "./photos/timeline";
+import type { Refs as photos_vault } from "./photos/vault";
 
 /**
  * Every command's `api` reference by name. It fails to compile when a command's Convex module is
@@ -389,4 +393,13 @@ export const commandRefs = {
   "music.sleep.set": api.music.sleep.set satisfies music_sleep["set"],
   "music.tracks.get": api.music.tracks.get satisfies music_tracks["get"],
   "music.tracks.list": api.music.tracks.list satisfies music_tracks["list"],
+  "photos.assets.archive": api.photos.assets.archive satisfies photos_assets["archive"],
+  "photos.assets.favorite": api.photos.assets.favorite satisfies photos_assets["favorite"],
+  "photos.assets.get": api.photos.assets.get satisfies photos_assets["get"],
+  "photos.assets.restore": api.photos.assets.restore satisfies photos_assets["restore"],
+  "photos.assets.trash": api.photos.assets.trash satisfies photos_assets["trash"],
+  "photos.favorites.list": api.photos.favorites.list satisfies photos_favorites["list"],
+  "photos.timeline.months": api.photos.timeline.months satisfies photos_timeline["months"],
+  "photos.timeline.page": api.photos.timeline.page satisfies photos_timeline["page"],
+  "photos.vault.get": api.photos.vault.get satisfies photos_vault["get"],
 } as const;

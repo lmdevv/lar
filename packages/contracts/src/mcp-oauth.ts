@@ -15,6 +15,9 @@ export const OAUTH_ALLOWED_SCOPES = [
   "music:read",
   "music:play",
   "music:edit",
+  "photos:read",
+  "photos:play",
+  "photos:edit",
   "account",
   "admin",
 ] as const;

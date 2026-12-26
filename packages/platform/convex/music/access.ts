@@ -2,11 +2,12 @@ import type { DomainItem, Level } from "../../commands/access";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { fail } from "../core/lib/errors";
-import { PAGE_ROWS_MAX } from "../core/lib/paginate";
-import { levelOn, requireContent, visiblePage } from "../core/permissions/grants";
+import { levelOn, requireContent } from "../core/permissions/grants";
 import type { ItemGate, Reach, Visible } from "../core/permissions/grants";
 import { playableBy } from "../core/permissions/items";
-import { can, contentNeeds, itemOf, resourceOf } from "../core/permissions/policy";
+import { libraryGate, walkLibraries } from "../core/permissions/libraries";
+import type { Walked } from "../core/permissions/libraries";
+import { can, contentNeeds, itemOf } from "../core/permissions/policy";
 import type { ContentAction, ContentFacts, Principal } from "../core/permissions/policy";
 import { readsOf } from "../movies/reads";
 import type { ReadBudget } from "../movies/reads";
@@ -20,16 +21,7 @@ const gateFor = (
   action: ContentAction,
   library: Doc<"libraries">,
   level: Level | null,
-): ItemGate | null =>
-  library.kind !== "music" ||
-  level === null ||
-  !can(caller, action, resourceOf("library", library, level)).allowed
-    ? null
-    : {
-        library,
-        level,
-        admits: (facts) => can(caller, action, itemOf(library, level, facts)).allowed,
-      };
+): ItemGate | null => libraryGate("music", caller, action, library, level);
 
 /**
  * Whether `caller` may do one action to rows of a library, decided once per library and call
@@ -210,26 +202,15 @@ export const requirePlaylist = async (
 ): Promise<Visible<"playlist">> =>
   requireContent({ db }, caller, action, { type: "playlist", id: playlistId });
 
-/** The music libraries a walk found, and whether it reached the last library shared. */
-export interface Walked {
-  readonly gates: ReadonlyArray<ItemGate>;
-  readonly complete: boolean;
-  /** Where a walk that stopped short goes on from (`walkMusicLibrariesFrom`); null when complete. */
-  readonly cursor: string | null;
-}
-
 /**
- * Every music library shared with the caller of `reach` that they may view, in id order, each
- * with the gate `can()` decides its rows through, as `walkMovieLibraries` walks movies' (ADR
- * 0005). It pages the caller's grants with `visiblePage`, as many rows a step as `visiblePage`'s
- * own sizing and `budget` allow, so movies libraries never push a music library out, and stops at
- * the last library or when `budget` cannot pay for another step, and says which.
+ * Every music library shared with the caller of `reach` that they may view, as `walkLibraries`
+ * finds them (ADR 0005).
  */
-export const walkMusicLibraries = async (
+export const walkMusicLibraries = (
   db: DatabaseReader,
   reach: Reach,
   budget: ReadBudget,
-): Promise<Walked> => walkFrom(db, reach, budget, null, []);
+): Promise<Walked> => walkLibraries(db, reach, "music", budget);
 
 /** `walkMusicLibraries` from where an earlier walk that stopped short left off (`cursor`). */
 export const walkMusicLibrariesFrom = (
@@ -237,51 +218,7 @@ export const walkMusicLibrariesFrom = (
   reach: Reach,
   budget: ReadBudget,
   cursor: string | null,
-): Promise<Walked> => walkFrom(db, reach, budget, cursor, []);
-
-const walkFrom = async (
-  db: DatabaseReader,
-  reach: Reach,
-  budget: ReadBudget,
-  cursor: string | null,
-  found: ReadonlyArray<ItemGate>,
-): Promise<Walked> => {
-  const groups = reach.groups.length;
-  const keys = reach.direct.length + groups;
-  const room = budget.left();
-  const fits = Math.floor((PAGE_ROWS_MAX - groups - keys) / (keys + 1));
-  const documents = Math.min(room.documents, Math.floor(room.bytes / readsOf(0, 1).bytes));
-
-  // Every grant key's range may return each row of the page and one more, and each row is read.
-  const rows = Math.min(
-    fits,
-    room.ranges - 1 - keys,
-    Math.floor((documents - groups) / (keys + 1)) - 1,
-  );
-
-  const step = readsOf(1 + keys + rows, groups + keys * (rows + 1) + rows);
-
-  if (keys === 0 || rows < 1 || !budget.take(step)) {
-    return keys === 0
-      ? { gates: found, complete: true, cursor: null }
-      : { gates: found, complete: false, cursor };
-  }
-
-  const page = await visiblePage({ db }, reach.principal, "library", { numItems: rows, cursor });
-
-  const gates = [
-    ...found,
-    ...page.page.flatMap(({ doc, level }) => {
-      const gate = gateFor(reach.principal, "view", doc, level);
-
-      return gate === null ? [] : [gate];
-    }),
-  ];
-
-  return page.isDone
-    ? { gates, complete: true, cursor: null }
-    : walkFrom(db, reach, budget, page.continueCursor, gates);
-};
+): Promise<Walked> => walkLibraries(db, reach, "music", budget, cursor);
 
 const trackItem = (track: Doc<"tracks">): DomainItem => ({
   domain: "music",

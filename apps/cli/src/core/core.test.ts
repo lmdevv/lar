@@ -66,7 +66,7 @@ const storedFile = async (env: Readonly<Record<string, string>>) =>
   Schema.decodeSync(SessionFile)(await readText(sessionFile(env)));
 
 describe("lar's groups", () => {
-  it("lists auth, admin, movies, and music in lar --help", async () => {
+  it("lists auth, admin, movies, music, and photos in lar --help", async () => {
     const help = await lar(["--help"]);
 
     expect(help.code).toBe(ExitCode.ok);
@@ -77,7 +77,7 @@ describe("lar's groups", () => {
       return line.startsWith("  ") && word !== undefined && isCoreGroup(word) ? [word] : [];
     });
 
-    expect(groups).toEqual(["auth", "admin", "movies", "music"]);
+    expect(groups).toEqual(["auth", "admin", "movies", "music", "photos"]);
     expect(help.stdout).toContain("Usage: lar <group> <command> [flags]");
     expect(help.stdout).not.toContain("Usage: lar <command> [flags]");
   });

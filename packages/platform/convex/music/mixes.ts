@@ -9,7 +9,8 @@ import type { Reach } from "../core/permissions/grants";
 import { callBudget, plus, readBudget } from "../movies/reads";
 import type { ReadBudget, Reads } from "../movies/reads";
 import { ALBUM_FACTS, budgetedGates, walkMusicLibraries, walkedGates } from "./access";
-import type { Gates, Walked } from "./access";
+import type { Walked } from "../core/permissions/libraries";
+import type { Gates } from "./access";
 import { MUSIC_BOUNDS } from "./fit";
 import { trackFacts } from "./items";
 import {

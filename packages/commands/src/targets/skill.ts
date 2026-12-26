@@ -13,6 +13,7 @@ const TITLES = {
   core: "Core",
   movies: "Movies",
   music: "Music",
+  photos: "Photos",
 } as const satisfies { readonly [D in Domain]: string };
 
 /** Inline code that holds any text, backticks included, as CommonMark reads it. */

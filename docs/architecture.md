@@ -1,7 +1,8 @@
 # Lar architecture
 
 Lar is one self-hosted product. One server, one Convex database, and one account system serve
-a branded client for movies and another for music. This page describes Lar as built and the rules
+a branded client for movies and another for music. Photos has a backend and commands, and no
+client yet (ADR 0032). This page describes Lar as built and the rules
 that hold it together. The decisions behind it are in [`docs/decisions/`](decisions/), one record per
 area, each citing the decision numbers settled with the owner.
 
@@ -12,7 +13,7 @@ project, the server, the SDK, and the clients.
 
 The owner runs one install for the household. It holds one set of users, and each user sees movies
 and music through their own client. Domains are always on. A domain with no libraries runs no
-workers, and its crons do no work. Later products such as photos or books get a library `kind`, job
+workers, and its crons do no work. Later products such as books get a library `kind`, job
 kinds, and a command group. The core has no generic machinery for them (ADR 0002).
 
 The install is one all-in-one image with Convex, the server, and Caddy under s6, on one port and
@@ -23,14 +24,14 @@ one address (ADR 0015). Media mounts are read-only. A new install scans them in 
 Inspect the workspace folders directly for the current file layout. At the boundary level, the
 product spans six surfaces over one backend:
 
-| Surface         | Owners and entry points                                                                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web clients     | `apps/web/account` (`/` and invite, device, reset, guest flows), `apps/web/movies` (`/movies`), `apps/web/music` (`/music`), across desktop and mobile browsers |
-| iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`                                                                                        |
-| CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                       |
-| Backend         | `packages/platform/convex` (`core`, `movies`, `music` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg)       |
-| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/config`                            |
-| Deploy and docs | `deploy/` (all-in-one image and Compose), `nix/` (NixOS module), and `apps/docs` (public Astro Starlight docs site)                                             |
+| Surface         | Owners and entry points                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web clients     | `apps/web/account` (`/` and invite, device, reset, guest flows), `apps/web/movies` (`/movies`), `apps/web/music` (`/music`), across desktop and mobile browsers     |
+| iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`                                                                                            |
+| CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                           |
+| Backend         | `packages/platform/convex` (`core`, `movies`, `music`, `photos` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg) |
+| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/config`                                |
+| Deploy and docs | `deploy/` (all-in-one image and Compose), `nix/` (NixOS module), and `apps/docs` (public Astro Starlight docs site)                                                 |
 
 The server keeps its folder, `apps/media`, under the package name `@lar-media/server`. Moving it to
 `apps/server` would only rewrite the paths that the Dockerfile, the Nix packages, CI, the scripts,
@@ -70,9 +71,13 @@ group sessions and downloads.
 - **Music** owns tracks, albums, playlists, lyrics, crossfade, gapless playback, and each
   person's listening stats, which Home's personal shelves and mixes read. Its clients are
   `apps/web/music` and `apps/mobile/music`.
+- **Photos** owns each person's private vault, the photos in vaults and photo libraries, the count
+  of each month, and favorites. The CLI and agents reach it (ADR 0032). It has no client, and
+  nothing reads photo files, scans a photo library, or takes an upload yet, so no command creates a
+  photo library.
 
-Each client searches its own catalog only (ADR 0020), and runs group sessions for its own domain
-only (ADR 0017).
+Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
+sessions for their own domain only (ADR 0017).
 
 ## Ownership rules
 
@@ -87,7 +92,7 @@ only (ADR 0017).
   key and subscribes outward (ADR 0010).
 - **Every access check confirms a live session.** A JWT alone is not enough (ADR 0004).
 - **Admins manage accounts, not content.** A private resource stays invisible to admins in the
-  apps (ADR 0005).
+  apps (ADR 0005). A photo vault is its owner's alone, and is deleted with their account.
 - **Clients stay clean.** The SDK core has no Node filesystem or DOM imports. Server and backend
   modules never reach browser bundles.
 
@@ -160,6 +165,7 @@ supersedes ADR 0021's rejection of an MCP server, and the rest of ADR 0021 stand
 | [0029](decisions/0029-the-nixos-module-uses-media-names-beside-the-old-installs.md) | The NixOS module uses media names, so it runs beside the old installs          | D03, D58, D69                               |
 | [0030](decisions/0030-agents-reach-every-command-over-mcp.md)                       | Agents reach every command over MCP, as the person who connects them           | ADS-477, ADS-357                            |
 | [0031](decisions/0031-local-playback-segments.md)                                   | Detect playback segments on the server for each cut                            | Owner, 2026-12-18                           |
+| [0032](decisions/0032-photos-live-in-a-vault-or-a-library.md)                       | Keep each person's photos in a private vault, beside read-only photo libraries | Owner, 2026-12-25                           |
 
 D65, D67, D68, D70, D71, D72, D75, D76, and D77 decide how agents work on the repo and the owner's
 host, not how Lar works, so no ADR cites them. They are in the decisions register.

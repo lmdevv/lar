@@ -69,6 +69,7 @@ import type * as core_lib_counters from "../core/lib/counters.js";
 import type * as core_lib_deviceClock from "../core/lib/deviceClock.js";
 import type * as core_lib_errors from "../core/lib/errors.js";
 import type * as core_lib_inOrder from "../core/lib/inOrder.js";
+import type * as core_lib_merged from "../core/lib/merged.js";
 import type * as core_lib_names from "../core/lib/names.js";
 import type * as core_lib_paginate from "../core/lib/paginate.js";
 import type * as core_lib_passwords from "../core/lib/passwords.js";
@@ -85,6 +86,7 @@ import type * as core_permissions_authorize from "../core/permissions/authorize.
 import type * as core_permissions_grants from "../core/permissions/grants.js";
 import type * as core_permissions_groups from "../core/permissions/groups.js";
 import type * as core_permissions_items from "../core/permissions/items.js";
+import type * as core_permissions_libraries from "../core/permissions/libraries.js";
 import type * as core_permissions_policy from "../core/permissions/policy.js";
 import type * as core_restrictions from "../core/restrictions.js";
 import type * as core_scans from "../core/scans.js";
@@ -205,6 +207,22 @@ import type * as music_totals from "../music/totals.js";
 import type * as music_tracks from "../music/tracks.js";
 import type * as music_validators from "../music/validators.js";
 import type * as music_write from "../music/write.js";
+import type * as photos_access from "../photos/access.js";
+import type * as photos_accountCleanup from "../photos/accountCleanup.js";
+import type * as photos_assets from "../photos/assets.js";
+import type * as photos_dates from "../photos/dates.js";
+import type * as photos_favorites from "../photos/favorites.js";
+import type * as photos_fit from "../photos/fit.js";
+import type * as photos_life from "../photos/life.js";
+import type * as photos_months from "../photos/months.js";
+import type * as photos_present from "../photos/present.js";
+import type * as photos_probe from "../photos/probe.js";
+import type * as photos_purge from "../photos/purge.js";
+import type * as photos_tables from "../photos/tables.js";
+import type * as photos_timeline from "../photos/timeline.js";
+import type * as photos_vault from "../photos/vault.js";
+import type * as photos_walk from "../photos/walk.js";
+import type * as photos_write from "../photos/write.js";
 
 import type {
   ApiFromModules,
@@ -274,6 +292,7 @@ declare const fullApi: ApiFromModules<{
   "core/lib/deviceClock": typeof core_lib_deviceClock;
   "core/lib/errors": typeof core_lib_errors;
   "core/lib/inOrder": typeof core_lib_inOrder;
+  "core/lib/merged": typeof core_lib_merged;
   "core/lib/names": typeof core_lib_names;
   "core/lib/paginate": typeof core_lib_paginate;
   "core/lib/passwords": typeof core_lib_passwords;
@@ -290,6 +309,7 @@ declare const fullApi: ApiFromModules<{
   "core/permissions/grants": typeof core_permissions_grants;
   "core/permissions/groups": typeof core_permissions_groups;
   "core/permissions/items": typeof core_permissions_items;
+  "core/permissions/libraries": typeof core_permissions_libraries;
   "core/permissions/policy": typeof core_permissions_policy;
   "core/restrictions": typeof core_restrictions;
   "core/scans": typeof core_scans;
@@ -410,6 +430,22 @@ declare const fullApi: ApiFromModules<{
   "music/tracks": typeof music_tracks;
   "music/validators": typeof music_validators;
   "music/write": typeof music_write;
+  "photos/access": typeof photos_access;
+  "photos/accountCleanup": typeof photos_accountCleanup;
+  "photos/assets": typeof photos_assets;
+  "photos/dates": typeof photos_dates;
+  "photos/favorites": typeof photos_favorites;
+  "photos/fit": typeof photos_fit;
+  "photos/life": typeof photos_life;
+  "photos/months": typeof photos_months;
+  "photos/present": typeof photos_present;
+  "photos/probe": typeof photos_probe;
+  "photos/purge": typeof photos_purge;
+  "photos/tables": typeof photos_tables;
+  "photos/timeline": typeof photos_timeline;
+  "photos/vault": typeof photos_vault;
+  "photos/walk": typeof photos_walk;
+  "photos/write": typeof photos_write;
 }>;
 
 /**
