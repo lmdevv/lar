@@ -47,6 +47,7 @@ COPY apps/mobile/music/package.json apps/mobile/music/
 COPY apps/web/account/package.json apps/web/account/
 COPY apps/web/movies/package.json apps/web/movies/
 COPY apps/web/music/package.json apps/web/music/
+COPY apps/web/photos/package.json apps/web/photos/
 COPY packages/commands/package.json packages/commands/
 COPY packages/config/package.json packages/config/
 COPY packages/contracts/package.json packages/contracts/
@@ -85,6 +86,16 @@ COPY packages/sdk ./packages/sdk
 COPY packages/ui ./packages/ui
 COPY apps/web/music ./apps/web/music
 RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-music build
+
+FROM deps AS build-web-photos
+COPY tsconfig.json ./
+COPY brand ./brand
+COPY packages/config ./packages/config
+COPY packages/contracts ./packages/contracts
+COPY packages/sdk ./packages/sdk
+COPY packages/ui ./packages/ui
+COPY apps/web/photos ./apps/web/photos
+RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-photos build
 
 FROM deps AS build-web-account
 COPY tsconfig.json ./
@@ -203,6 +214,7 @@ COPY --from=build-platform /out/platform /app/platform
 COPY --from=build-media /src/apps/media/dist /app/media/dist
 COPY --from=build-web-movies /src/apps/web/movies/dist /app/web
 COPY --from=build-web-music /src/apps/web/music/dist /app/music
+COPY --from=build-web-photos /src/apps/web/photos/dist /app/photos
 COPY --from=build-web-account /src/apps/web/account/dist /app/account
 COPY --from=build-cli /out/cli /app/cli
 COPY deploy/image/lar-cli.sh /usr/local/bin/lar

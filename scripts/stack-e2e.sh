@@ -134,8 +134,12 @@ check "/music is the music client, and its art is the media service's" \
   '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_BASE_URL}/music")" == "308 ${LAR_BASE_URL}/music/" ]] &&
     answers /music/ "<title>Lar Music</title>" && answers /music/albums/x "/music/assets/" &&
     [[ "$(status_of /music/art/0000)" != 200 ]] && ! curl -s "${LAR_BASE_URL}/music/art/0000" | found -F "<html"'
+check "/photos is the photos client, on the household's address only" \
+  '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_BASE_URL}/photos")" == "308 ${LAR_BASE_URL}/photos/" ]] &&
+    answers /photos/ "<title>Lar Photos</title>" && answers /photos/x "/photos/assets/" &&
+    [[ "$(curl -s -o /dev/null -w "%{http_code}" "${LAR_GUEST_URL}/photos/")" == 404 ]]'
 check "no web client names an address, so each reaches the core where it is served" \
-  '! in_media grep -rqF "${core_convex_url}" /app/account /app/web /app/music'
+  '! in_media grep -rqF "${core_convex_url}" /app/account /app/web /app/music /app/photos'
 check "Convex HTTP actions stay inside the container" \
   '! curl -fsS "${LAR_BASE_URL}/convex/.well-known/jwks.json" 2>/dev/null | found -F "\"keys\"" &&
     in_media curl -fsS http://127.0.0.1:3211/.well-known/jwks.json | found -F "\"keys\""'
@@ -179,7 +183,7 @@ check "the library is read-only" '! in_media setpriv --reuid=0 touch /media/libr
 check "no secret is in the command line" \
   '! in_media cat "/proc/${media_pid}/cmdline" | tr "\0" "\n" | found "KEY\|SECRET"'
 check "the admin key is not in the web app" \
-  '! in_media sh -c "grep -rqF \"\$(sed -n s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p /run/lar/media.env)\" /app/account /app/web /app/music"'
+  '! in_media sh -c "grep -rqF \"\$(sed -n s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p /run/lar/media.env)\" /app/account /app/web /app/music /app/photos"'
 check "Convex refuses admin calls without the key" \
   '[[ "$(status_of /convex/api/check_admin_key)" =~ ^40[13]$ ]]'
 guest_status() { curl -s -o /dev/null -w "%{http_code}" "$@"; }

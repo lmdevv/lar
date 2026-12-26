@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs an isolated Lar development stack for the current worktree: the core's self-hosted
 # Convex backend (packages/platform) in Docker with its own volume and ports, plus the media
-# service's credentials and a temporary output directory. The media service and both web clients
+# service's credentials and a temporary output directory. The media service and the web clients
 # use the core. The media service's sign-in boundary also runs alone in a container, so the stack
 # suites and the web clients' development servers sign in through it (ADR 0007).
 #
@@ -25,6 +25,7 @@
 #   base + 4  account client dev server (apps/web/account)
 #   base + 5  sign-in boundary (the media service's /api/auth/sign-in route alone)
 #   base + 6  music web dev server (apps/web/music at /music/; every other path goes to base + 4)
+#   base + 7  photos web dev server (apps/web/photos at /photos/; every other path goes to base + 4)
 set -euo pipefail
 
 # Keep Convex CLI calls offline so they do not wait on Sentry or version.convex.dev.
@@ -52,6 +53,7 @@ core_site_port=$((base + 3))
 account_port=$((base + 4))
 boundary_port=$((base + 5))
 music_port=$((base + 6))
+photos_port=$((base + 7))
 core_container="media-platform-convex-${name}"
 boundary_container="media-boundary-${name}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/media-dev/${name}"
@@ -66,6 +68,7 @@ name=${name}
 media_url=http://127.0.0.1:${media_port}
 movies_url=http://localhost:${movies_port}/movies/
 music_url=http://localhost:${music_port}/music/
+photos_url=http://localhost:${photos_port}/photos/
 core_container=${core_container}
 core_convex_url=http://127.0.0.1:${core_port}
 core_convex_site_url=http://127.0.0.1:${core_site_port}
@@ -205,6 +208,14 @@ VITE_PLATFORM_URL=http://127.0.0.1:${core_port}
 VITE_MEDIA_BASE_URL=http://127.0.0.1:${media_port}
 VITE_SIGN_IN_URL=${sign_in_url}
 MUSIC_PORT=${music_port}
+ACCOUNT_DEV_URL=http://localhost:${account_port}
+ENV
+
+cat >"${root}/apps/web/photos/.env.local" <<ENV
+VITE_PLATFORM_URL=http://127.0.0.1:${core_port}
+VITE_MEDIA_BASE_URL=http://127.0.0.1:${media_port}
+VITE_SIGN_IN_URL=${sign_in_url}
+PHOTOS_PORT=${photos_port}
 ACCOUNT_DEV_URL=http://localhost:${account_port}
 ENV
 

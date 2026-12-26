@@ -712,7 +712,8 @@ in
       defaultText = lib.literalExpression ''"http://localhost:''${toString config.services.lar.port}"'';
       description = ''
         URL people use for Lar: the account client at its root, movies at `/movies`, music at
-        `/music`, and the core's Convex backend (`/convex`) and streams under it.
+        `/music`, photos at `/photos`, and the core's Convex backend (`/convex`) and streams under
+        it.
       '';
     };
 
@@ -1136,6 +1137,7 @@ in
         LAR_SERVICE = "127.0.0.1:${toString ports.media}";
         LAR_ACCOUNT_DIR = "${cfg.package}/lib/lar/account";
         LAR_MUSIC_DIR = "${cfg.package}/lib/lar/music";
+        LAR_PHOTOS_DIR = "${cfg.package}/lib/lar/photos";
         LAR_TRUSTED_PROXIES = lib.concatStringsSep " " cfg.trustedProxies;
         LAR_GUEST_HOST = guestDoorHost;
         HOME = "/run/lar-proxy";

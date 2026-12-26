@@ -8,7 +8,7 @@
 #   verify-media.sh hardware-matrix [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] [--grid-only]
 #   verify-media.sh apple-check [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] | apple-check FILE... | apple-check [--side S] --playlist URL
 #   verify-media.sh transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N] | transcode-bench compare [--allow-dirty] A B
-#   verify-media.sh browser [--side S] [--app movies|music|account] <command> [flags]
+#   verify-media.sh browser [--side S] [--app movies|music|photos|account] <command> [flags]
 #   verify-media.sh cli [--side S] [--as PERSON] -- <lar args>
 #   verify-media.sh logs [--side S] [lines]
 #   verify-media.sh lyrics-probe [--side S]
@@ -23,8 +23,9 @@
 # LAR_VERIFY_RUN names the run (default: the checkout's directory name). A run has two sides:
 # `after` is built from this checkout, `before` from main. Each side is its own Compose project,
 # media-verify-<run>-<side>: that side's own revision of deploy/compose, the all-in-one image on one
-# port, with the account client at /, the core's Convex at /convex, movies at /movies, and music at
-# /music when the image holds it (music_core). Every person is a core user who signs in once at /.
+# port, with the account client at /, the core's Convex at /convex, movies at /movies, photos at
+# /photos, and music at /music when the image holds it (music_core). Every person is a core user who
+# signs in once at /.
 set -euo pipefail
 
 skill="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

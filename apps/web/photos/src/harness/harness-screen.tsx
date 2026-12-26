@@ -1,0 +1,78 @@
+import { useEffect, useMemo, useState } from "react";
+
+import { AppShell, TOP_BAR_HEIGHT } from "@/shell/app-shell";
+import { NOTHING, isPicking } from "@/timeline/selection";
+import type { Selection } from "@/timeline/selection";
+import { SelectionBar } from "@/timeline/selection-bar";
+import { Timeline } from "@/timeline/timeline";
+
+import type { Edit } from "./edits";
+import { makeLibrary } from "./library";
+import type { Library } from "./library";
+import type { Picture } from "./pictures";
+import { useLibraryTiles } from "./use-library-tiles";
+
+declare global {
+  interface Window {
+    /** What a test reads from the harness, and what it changes, beside what a person can. */
+    timelineHarness?: {
+      /** Changes the collection as other devices would, in one update. */
+      readonly edit: (edits: ReadonlyArray<Edit>) => void;
+      /** All the selected ids, on the page or not; none while a range is still loading. */
+      readonly selected: () => ReadonlyArray<string>;
+      /** How many tiles are loaded. */
+      readonly loaded: () => number;
+      /** The collection as it was made. */
+      readonly library: Library;
+    };
+  }
+}
+
+/** The timeline over a made-up collection of `count` photos, each page of it `delay` away. */
+export function HarnessScreen({
+  pictures,
+  count,
+  months,
+  delay,
+}: {
+  readonly pictures: ReadonlyArray<Picture>;
+  readonly count: number;
+  readonly months: number;
+  readonly delay: number;
+}) {
+  const made = useMemo(() => makeLibrary(count, months, pictures), [count, months, pictures]);
+  const library = useLibraryTiles(made, delay);
+  const { tiles, want, edit } = library;
+  const [selection, setSelection] = useState<Selection>(NOTHING);
+  const [opened, setOpened] = useState("");
+
+  useEffect(() => {
+    window.timelineHarness = {
+      edit,
+      selected: () => (selection.gathering === null ? [...selection.ids] : []),
+      loaded: () => [...tiles.values()].reduce((sum, month) => sum + month.tiles.length, 0),
+      library: made,
+    };
+  }, [edit, made, selection, tiles]);
+
+  return (
+    <AppShell covered={isPicking(selection)}>
+      <main data-opened={opened}>
+        <Timeline
+          months={library.months}
+          tiles={tiles}
+          onWant={want}
+          selection={selection}
+          onSelectionChange={setSelection}
+          onOpen={(spot) => setOpened(spot.id)}
+          insetTop={TOP_BAR_HEIGHT}
+        />
+      </main>
+      <SelectionBar
+        selection={selection}
+        onSelectionChange={setSelection}
+        height={TOP_BAR_HEIGHT}
+      />
+    </AppShell>
+  );
+}
