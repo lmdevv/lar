@@ -1,0 +1,39 @@
+{
+  "name": "@lar-media/web-photos",
+  "version": "0.23.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "serve": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../../.. --project other apps/web/photos",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@lar-media/sdk": "workspace:*",
+    "@lar-media/ui": "workspace:*",
+    "@tailwindcss/vite": "^4.3.3",
+    "@tanstack/react-router": "^1.170.32",
+    "lucide-react": "catalog:",
+    "next-themes": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "thumbhash": "0.1.1"
+  },
+  "devDependencies": {
+    "@lar-media/config": "workspace:*",
+    "@playwright/test": "1.64.0",
+    "@tanstack/router-plugin": "^1.168.35",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.1.1",
+    "effect": "catalog:",
+    "fast-check": "4.10.2",
+    "typescript": "catalog:",
+    "vite": "^8.2.2",
+    "vitest": "5.0.3"
+  }
+}

@@ -6,11 +6,12 @@
 // `verify-media.sh browser`.
 //
 //   node browser.mjs serve --state <dir> --base <movies url> --account <url> [--music <url>]
-//   node browser.mjs <command> --state <dir> [--app movies|music|account] [flags]
+//   node browser.mjs <command> --state <dir> [--app movies|music|photos|account] [flags]
 //
 // The movies client has no sign-in of its own: it uses the session the account client at
 // --account keeps, so movies pages sign in, set up, invite, and join there. --music is the image's
-// own music client (`<base>/music`), on that same session and port.
+// own music client (`<base>/music`), and photos is at `/photos` beside the account client, both on that
+// same session and port.
 //
 // Where the host allows it, the browser runs in a private network namespace (see `isolate`),
 // because Chromium cancels its queued requests whenever any host interface gains or loses an
@@ -25,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const OWNER = { username: "lucia", password: "password123" };
-const APPS = ["movies", "music", "account"];
+const APPS = ["movies", "music", "photos", "account"];
 
 // Every socket lives in the side's state folder and is named relative to it: a socket address
 // holds at most 107 bytes, which a long TMPDIR and run name can pass.
@@ -122,7 +123,7 @@ if (flags.app !== undefined && !APPS.includes(flags.app)) {
   console.error(`--app must be ${APPS.join(" or ")}, not "${flags.app}"`);
   process.exit(2);
 }
-flags.page ??= flags.app === "music" || flags.app === "account" ? flags.app : "main";
+flags.page ??= flags.app === undefined || flags.app === "movies" ? "main" : flags.app;
 
 if (command === "serve") {
   await serve(flags);
@@ -312,7 +313,7 @@ async function drive({ base, account, music }, network, launchArgs) {
   /** @type {Map<string, {app: string, context: any, page: any, viewport: any, recording: any, streams: any, networkChanged: string[]}>} */
   const pages = new Map();
   // A base with a path, movies at /movies/, prefixes the app paths that commands open.
-  const bases = { movies: base, music, account };
+  const bases = { movies: base, music, photos: new URL("/photos", account).href, account };
   const prefixes = new WeakMap();
   const openAppPath = (page, path) => page.goto(path.startsWith("/") ? (prefixes.get(page) ?? "") + path : path);
   const appPathOf = (page, url) => url.pathname.slice((prefixes.get(page) ?? "").length) || "/";
@@ -806,9 +807,19 @@ async function drive({ base, account, music }, network, launchArgs) {
       return entry.page.url();
     },
   };
+  const photosCommands = {
+    ...accountCommands,
+    async "sign-in"(entry, options) {
+      await accountFlows.signIn(entry.page, options);
+      await openAppPath(entry.page, "/");
+      await entry.page.getByRole("link", { name: "Lar Photos" }).waitFor({ timeout: timeout(options) });
+      return entry.page.url();
+    },
+  };
   const appCommands = {
     movies: moviesCommands,
     music: musicCommands,
+    photos: photosCommands,
     account: accountCommands,
   };
 
