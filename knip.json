@@ -32,6 +32,10 @@
       "entry": ["src/app/**/*.tsx"],
       "project": ["src/**/*.{ts,tsx}"]
     },
+    "apps/tv/music": {
+      "entry": ["src/app/**/*.tsx"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
     "packages/movies-core": {},
     "packages/music-core": {},
     "packages/platform": {
