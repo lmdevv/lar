@@ -6,7 +6,7 @@ import type { Domain } from "./command.ts";
  * commands (ADR 0021), `auth` the rest of the core's, and each content domain its own; a content
  * domain's commands declare only that domain's scopes, so none is admin-scoped.
  */
-export const cliGroups = ["auth", "admin", "movies", "music"] as const;
+export const cliGroups = ["auth", "admin", "movies", "music", "photos"] as const;
 
 /** A generated command's group word. */
 export type CliGroup = (typeof cliGroups)[number];
@@ -15,6 +15,7 @@ const DOMAIN_GROUPS = {
   core: "auth",
   movies: "movies",
   music: "music",
+  photos: "photos",
 } as const satisfies { readonly [D in Domain]: CliGroup };
 
 const kebab = (segment: string): string =>

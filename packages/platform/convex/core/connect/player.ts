@@ -1,5 +1,5 @@
 import { register } from "../../../commands/core/connect/player";
-import type { ContentDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader } from "../../_generated/server";
 import { callerUser } from "../auth/caller";
@@ -53,7 +53,7 @@ const parseApplied = (applied: number, newestRevision: number): number => {
 const requireFollows = async (
   db: DatabaseReader,
   caller: Caller,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   sessionId: Id<"togetherSessions">,
 ): Promise<void> => {
   const [session, member] = await Promise.all([

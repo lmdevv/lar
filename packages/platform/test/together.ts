@@ -3,7 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { Schema } from "effect";
 
 import type { DomainItem } from "../commands/access";
-import type { ContentDomain } from "../commands/scopes";
+import type { PlayableDomain } from "../commands/scopes";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { member, sharedAdmin } from "./devices";
@@ -107,7 +107,7 @@ export const kidOf = async (stack: CoreStack, shelf: Catalog): Promise<Member> =
 };
 
 /** The view `who` has of their session in `domain`, which must be joined. */
-export const joinedView = async (who: Member, domain: ContentDomain): Promise<Joined> => {
+export const joinedView = async (who: Member, domain: PlayableDomain): Promise<Joined> => {
   const view = await who.signedIn.client.query(api.core.together.get, { domain });
 
   if (view?.state !== "joined") throw new Error(`expected a joined view, got ${view?.state}`);
@@ -124,7 +124,7 @@ export interface Watch {
 }
 
 /** Subscribes to `who`'s view of their session in `domain` over a WebSocket. */
-export const watch = (stack: CoreStack, who: Member, domain: ContentDomain): Watch => {
+export const watch = (stack: CoreStack, who: Member, domain: PlayableDomain): Watch => {
   const client = new ConvexClient(stack.url, { logger: false });
   const waiters = new Set<(view: View) => void>();
   let latest: View | undefined;

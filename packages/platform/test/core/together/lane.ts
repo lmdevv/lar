@@ -4,7 +4,7 @@ import { EpochMillis } from "@lar-media/contracts/units";
 import { ConvexClient } from "convex/browser";
 import type { FunctionArgs } from "convex/server";
 
-import type { ContentDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import { api } from "../../../convex/_generated/api";
 import { positionAt } from "../../../convex/core/together/clock";
 import { HEARTBEAT_MS } from "../../../convex/core/together/model";
@@ -61,7 +61,7 @@ export const trueNow = (): number => performance.timeOrigin + performance.now();
 export const laneMember = async (
   stack: CoreStack,
   who: Member,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   device: LaneDevice,
 ): Promise<LaneMember> => {
   const client = new ConvexClient(stack.url, { logger: false });

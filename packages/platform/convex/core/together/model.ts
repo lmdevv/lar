@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
 import { domainItem } from "../../../commands/access";
-import { contentDomain } from "../../../commands/scopes";
+import { playableDomain } from "../../../commands/scopes";
 
 /** Who may join: anyone with the link, anyone the host lets in, or no one new (ADR 0017). */
 export const joinSetting = v.union(v.literal("open"), v.literal("approval"), v.literal("locked"));
@@ -67,7 +67,7 @@ export const sessionDocument = v.union(
 export const factsDocument = v.object({
   sessionId: v.id("togetherSessions"),
   /** The session's domain, which never changes. */
-  domain: contentDomain,
+  domain: playableDomain,
   /** Never changes, as the session's. */
   hostId: v.id("users"),
   settings,
@@ -83,7 +83,7 @@ export const memberDocument = v.object({
   sessionId: v.id("togetherSessions"),
   userId: v.id("users"),
   /** The session's domain, copied once, for the one-row-per-domain lookup. */
-  domain: contentDomain,
+  domain: playableDomain,
   state: v.union(v.literal("pending"), v.literal("joined")),
   /** When they went away, or null while they are present. */
   awaySince: v.union(v.number(), v.null()),

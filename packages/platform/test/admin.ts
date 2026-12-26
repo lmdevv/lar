@@ -138,6 +138,16 @@ export const insertByHand = <Table extends TableNames>(
     documents: [...documents],
   });
 
+/** Deletes the documents `ids` of `table` by hand, as the dashboard does. */
+export const deleteByHand = <Table extends TableNames>(
+  stack: CoreStack,
+  table: Table,
+  ids: ReadonlyArray<Id<Table>>,
+): Promise<void> =>
+  runDashboardMutation(stack, "_system/frontend/deleteDocuments", {
+    toDelete: ids.map((id) => ({ id, tableName: table })),
+  });
+
 /** Runs a function with the deployment's admin key and decodes its result, as `callFunction`. */
 export const runFunction = <
   Callable extends AdminCallable,

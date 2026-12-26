@@ -23,8 +23,8 @@ the server keeps its file access until phase 4 (D50).
 
 ### Rows
 
-- A `libraries` row holds a name, a `kind`, and `lastScan`. The kind is the content domain (`movies`
-  or `music`), so a later product adds a domain and with it a kind. Names are not unique, because
+- A `libraries` row holds a name, a `kind`, and `lastScan`. The kind is the content domain (`movies`,
+  `music`, or `photos`), so a later product adds a domain and with it a kind. Names are not unique, because
   refusing a taken name would tell its creator that a private library exists. A name follows the
   device-name rule (ADR 0006): a manager types it, so one that breaks the rule is refused with
   `invalid_args`.
@@ -76,7 +76,7 @@ generic grant commands `core.permissions.grants.set`, `remove`, and `list` (ADR 
 
 ### Scans
 
-- `movies.scan` and `music.scan` are reported jobs with payload `{ libraryId }`, cap 2, 3 strikes,
+- `movies.scan`, `music.scan`, and `photos.scan` are reported jobs with payload `{ libraryId }`, cap 2, 3 strikes,
   and one active scan per library through the dedupe key. A scan's durable progress is the domain's
   own rows, which let a restarted attempt skip unchanged files, so a scan's paths never become job
   items.
@@ -120,16 +120,16 @@ never both write.
 
 ### Folders and removal
 
-- Removing a folder schedules the domain's purge, which deletes 500 rows a page that no current
-  folder holds and moves the count in the same mutation. It reads the folders again on each page,
-  so a folder added back keeps its rows. A scan's `known` page lists only rows inside the current
-  folders, so a running scan never reports a purged folder's rows missing.
+- Removing a folder schedules the domain's purge, which deletes 500 rows a page (100 of photos)
+  that no current folder holds and moves the count in the same mutation. It reads the folders again
+  on each page, so a folder added back keeps its rows. A scan's `known` page lists only rows inside
+  the current folders, so a running scan never reports a purged folder's rows missing.
 - Removing a library cancels `lastScan`, frees its folders, deletes its counter and its grants (at
   most 1,000), deletes the row, and schedules the purge, all in one mutation of about 1,050 reads
   and writes. Its items vanish with its grants, because an item's level is its library's. A kid's
   allowed-libraries list may keep the removed id, which matches nothing.
 - The per-domain purge hooks live in one table in `scans.ts`. Movies' hook is `movies/purge:files`;
-  music's is `music/purge:tracks`.
+  music's is `music/purge:tracks`; photos' is `photos/purge:photos`.
 
 ### No libraries, no workers
 
@@ -459,7 +459,7 @@ a file changes. It asks the core to queue a scan. Until now "Left for later unit
   2026-11-13): old music's media service watched its libraries' folders and rescanned them too.
   Each kind queues on its own scan kind's row, so music's rescans never contend with movies'.
 - The server's library monitor, `apps/media/src/core/core-rescans.ts`, watches each folder of
-  every movies and music library at the path the library names, as old movies watched each
+  every library at the path the library names, as old movies watched each
   library's folders as stored (amended in p4-movies-parity). It follows `core/scans:watched`, a
   server-facing query behind the media-service guard that pages the libraries (64 a page, each
   with its up to 16 folders), and hands the folders to `LibraryMonitor.track`

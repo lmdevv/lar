@@ -1,4 +1,4 @@
-import type { ContentDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../../_generated/server";
 import { heldScopes, principalOf } from "../permissions/policy";
@@ -141,7 +141,7 @@ export const deviceFor = async (
   device: Doc<"devices">,
   person: PersonDoc,
   playing: Playing | null,
-  domain: ContentDomain | null,
+  domain: PlayableDomain | null,
   now: number,
 ): Promise<DeviceResource> => {
   const [relation, session] = await Promise.all([

@@ -1,4 +1,4 @@
-import type { ContentDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, QueryCtx } from "../../_generated/server";
 import { isGuest, linkHolds } from "../guests/standing";
@@ -69,7 +69,7 @@ export const guestLinkDied = async (
 export const memberIn = (
   db: DatabaseReader,
   userId: Id<"users">,
-  domain: ContentDomain,
+  domain: PlayableDomain,
 ): Promise<MemberDoc | null> =>
   db
     .query("togetherMembers")
@@ -104,7 +104,7 @@ export interface Standing {
 
 /** What `can` reads about a session besides where someone stands in it. */
 interface Cold {
-  readonly domain: ContentDomain;
+  readonly domain: PlayableDomain;
   readonly live: boolean;
   readonly settings: Settings;
 }
@@ -132,7 +132,7 @@ export const factsOf = (
   );
 
 /** Fails `action` for a caller in no session in `domain`: `not_found`, or the refusal's own code. */
-const outside = (caller: Principal, action: TogetherAction, domain: ContentDomain): never => {
+const outside = (caller: Principal, action: TogetherAction, domain: PlayableDomain): never => {
   const decision = can(caller, action, { on: "together", domain, session: null });
 
   return decision.allowed ? fail("not_found", NOT_IN) : refuse(decision);
@@ -158,7 +158,7 @@ export interface InSession {
 export const requireTogether = async (
   ctx: Pick<QueryCtx, "db">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   action: Exclude<TogetherAction, "start" | "join" | "ask">,
   sessionId?: Id<"togetherSessions">,
 ): Promise<InSession> => {
@@ -202,7 +202,7 @@ export const factsIn = async (
 export const requireQueue = async (
   ctx: Pick<QueryCtx, "db">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
 ): Promise<InQueue> => {
   const member = await memberIn(ctx.db, caller.userId, domain);
 
