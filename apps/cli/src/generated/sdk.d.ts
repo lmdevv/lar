@@ -22,7 +22,7 @@ interface Media {
     entries: Array<{
       at: number;
       deviceId: string | null;
-      platform: "web" | "ios";
+      platform: "web" | "ios" | "tvos";
       playbackId: string | null;
       kind:
         | "stream-started"
@@ -89,7 +89,7 @@ interface Media {
     app: "movies" | "music";
     firstSeenAt: number;
     lastSeenAt: number;
-    platform: "web" | "ios" | null;
+    platform: "web" | "ios" | "tvos" | null;
     counts: {
       streams: number;
       stalls: number;
@@ -157,7 +157,7 @@ interface Media {
       userId: string | null;
       firstSeenAt: number;
       lastSeenAt: number;
-      platform: "web" | "ios" | null;
+      platform: "web" | "ios" | "tvos" | null;
       warnings: number;
     }>
   >;
