@@ -1,0 +1,49 @@
+{
+  "name": "@lar-media/tv-music",
+  "version": "0.22.0",
+  "private": true,
+  "description": "The Lar Music Apple TV (tvOS) app: Expo, Expo Router, and react-native-tvos over @lar-media/music-core, @lar-media/player, @lar-media/mobile-core, and @lar-media/tv-ui.",
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "EXPO_TV=1 expo start --dev-client",
+    "typecheck": "tsc --noEmit",
+    "bundle": "EXPO_TV=1 expo export --platform ios --output-dir dist",
+    "test": "vitest run --root ../../.. --project other apps/tv/music"
+  },
+  "dependencies": {
+    "@lar-media/mobile-core": "workspace:*",
+    "@lar-media/music-core": "workspace:*",
+    "@lar-media/player": "workspace:*",
+    "@lar-media/sdk": "workspace:*",
+    "@lar-media/tv-ui": "workspace:*",
+    "effect": "catalog:",
+    "expo": "~58.0.17",
+    "expo-audio": "~58.0.10",
+    "expo-build-properties": "~58.0.11",
+    "expo-constants": "~58.0.13",
+    "expo-dev-client": "~58.0.14",
+    "expo-device": "~58.0.5",
+    "expo-font": "~58.0.9",
+    "expo-image": "~58.0.16",
+    "expo-keep-awake": "~58.0.3",
+    "expo-linking": "~58.0.14",
+    "expo-router": "~58.0.25",
+    "expo-secure-store": "~58.0.2",
+    "expo-splash-screen": "~58.0.11",
+    "expo-system-ui": "~58.0.6",
+    "react": "19.3.0",
+    "react-native": "npm:react-native-tvos@0.88.2-0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.10.1",
+    "react-native-screens": "~4.30.0",
+    "react-native-svg": "15.16.0",
+    "react-native-worklets": "0.13.0"
+  },
+  "devDependencies": {
+    "@lar-media/config": "workspace:*",
+    "@react-native-tvos/config-tv": "0.1.7",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  }
+}
