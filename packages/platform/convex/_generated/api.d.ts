@@ -162,6 +162,8 @@ import type * as music_access from "../music/access.js";
 import type * as music_accountCleanup from "../music/accountCleanup.js";
 import type * as music_albums from "../music/albums.js";
 import type * as music_art from "../music/art.js";
+import type * as music_artistArtwork from "../music/artistArtwork.js";
+import type * as music_artistArtworkLookups from "../music/artistArtworkLookups.js";
 import type * as music_artists from "../music/artists.js";
 import type * as music_autoplay from "../music/autoplay.js";
 import type * as music_budget from "../music/budget.js";
@@ -367,6 +369,8 @@ declare const fullApi: ApiFromModules<{
   "music/accountCleanup": typeof music_accountCleanup;
   "music/albums": typeof music_albums;
   "music/art": typeof music_art;
+  "music/artistArtwork": typeof music_artistArtwork;
+  "music/artistArtworkLookups": typeof music_artistArtworkLookups;
   "music/artists": typeof music_artists;
   "music/autoplay": typeof music_autoplay;
   "music/budget": typeof music_budget;

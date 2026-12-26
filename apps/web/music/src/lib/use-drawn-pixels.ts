@@ -35,6 +35,8 @@ const subscribeToDensity = (onChange: () => void): (() => void) => {
 
 const density = (): number => window.devicePixelRatio;
 
+const serverDensity = (): number => 1;
+
 /**
  * The size in device pixels an element is drawn at: the longer side of its layout box, without
  * transforms, times the screen's pixel density, kept current as either changes. Null until the
@@ -43,7 +45,7 @@ const density = (): number => window.devicePixelRatio;
 export const useDrawnPixels = (): readonly [(element: Element | null) => void, number | null] => {
   const [element, setElement] = useState<Element | null>(null);
   const [cssPixels, setCssPixels] = useState<number | null>(null);
-  const ratio = useSyncExternalStore(subscribeToDensity, density);
+  const ratio = useSyncExternalStore(subscribeToDensity, density, serverDensity);
 
   useEffect(() => {
     if (element === null) return undefined;

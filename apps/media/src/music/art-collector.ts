@@ -8,10 +8,10 @@ const CHECK_CONCURRENCY = 4;
 
 const GRACE = Duration.minutes(10);
 
-/** The music tables that name artwork. */
-type ArtworkTable = "tracks" | "albums" | "artists";
+/** The music tables and indexes that name artwork. */
+export type ArtworkTable = "tracks" | "albums" | "artists" | "artistArtwork";
 
-const TABLES: ReadonlyArray<ArtworkTable> = ["tracks", "albums", "artists"];
+const TABLES: ReadonlyArray<ArtworkTable> = ["tracks", "albums", "artists", "artistArtwork"];
 
 /** One page of the distinct artwork hashes a table uses (`music/art:hashes`). */
 interface ArtHashPage {
@@ -47,11 +47,11 @@ const hashesInUse = Effect.fn("ArtCollector.hashesInUse")(function* <E>(catalog:
 });
 
 /**
- * Deletes the artwork no track, album, or artist uses that is older than ten minutes, as old
- * music's collector did. Nothing is deleted when the core lists no artwork in use at all: that is
- * also what a server pointed at the wrong (or an empty) core sees, and deleted art never comes
- * back on its own, as rescans skip unchanged files. A server whose music libraries were all
- * deleted keeps its art until one uses art again.
+ * Deletes the artwork no track, album, artist, or artist artwork layer uses that is older than
+ * ten minutes. Nothing is deleted when the core lists no artwork in use at all: that is also what
+ * a server pointed at the wrong (or an empty) core sees, and deleted art never comes back on its
+ * own, as rescans skip unchanged files. A server whose music libraries were all deleted keeps its
+ * art until one uses art again.
  *
  * @returns How many files were deleted, or the catalog's error when it could not list the artwork
  *   in use, or `FileError` when the art store could not be read.

@@ -134,10 +134,12 @@ const POOLS = {
    */
   music: { domain: "music", kinds: ["music.scan"] },
   /**
-   * LRCLIB lookups run in a pool of their own, so a backfill never takes the slot of a music scan
+   * Lyrics lookups run in a pool of their own, so a backfill never takes the slot of a music scan
    * and never waits for one; their claims never read music's scan queue (ADR 0014).
    */
   "music.background": { domain: "music", kinds: ["music.lyrics"] },
+  /** An artist's lookup takes seconds at several providers, and a playing song's lyrics never wait. */
+  "music.artwork": { domain: "music", kinds: ["music.artistArtwork"] },
   server: { domain: null, kinds: ["server.backup"] },
 } as const satisfies Record<
   string,
@@ -153,6 +155,7 @@ const POOL_NAMES: ReadonlyArray<Pool> = [
   "movies.import",
   "music",
   "music.background",
+  "music.artwork",
   "server",
 ];
 
@@ -183,6 +186,19 @@ interface JobProgress {
 const RESCAN_EVERY = Duration.seconds(30);
 
 const SETTLE_RETRY = Schedule.exponential("500 millis").pipe(Schedule.upTo({ times: 5 }));
+
+/**
+ * Retries a job's core call whose answer was lost on the way; its other failures fail the try. A
+ * repeat after a commit that ended the job answers lost.
+ */
+export const retried = <A, E extends { readonly message: string }>(call: Effect.Effect<A, E>) =>
+  call.pipe(
+    Effect.retry({
+      while: (error) => Predicate.isTagged(error, "TransportError"),
+      schedule: SETTLE_RETRY,
+    }),
+    Effect.mapError((error) => new JobFailed({ message: error.message, retry: true })),
+  );
 
 /** Wraps a lease answer: its value while held, `JobStopped` otherwise. */
 export const held = <Value>(

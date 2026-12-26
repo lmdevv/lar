@@ -9,6 +9,7 @@ import { Match, Schema } from "effect";
 import { PlayIcon, SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { ArtistAvatar } from "@/components/library/artist-avatar";
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork, PlayingBars } from "@/components/library/artwork";
 import { usePlayAlbum, usePlayArtist, usePlayTracks } from "@/components/library/cards";
@@ -265,7 +266,7 @@ function TopResultCard({
     Match.when({ kind: "artist" }, ({ artist }) => ({
       title: artist.name,
       meta: `Artist · ${artistCount(artist)}`,
-      art: <Artwork url={artist.artUrl} seed={artist.id} round className="size-24" />,
+      art: <ArtistAvatar artist={artist} size="md" className="size-24" />,
       link: (
         <Link
           to="/artists/$artistId"
@@ -475,7 +476,7 @@ function SearchResultsView({
                   params={{ artistId: artist.id }}
                   className="flex w-35 shrink-0 flex-col items-center gap-2.5"
                 >
-                  <Artwork url={artist.artUrl} seed={artist.id} round className="size-35" />
+                  <ArtistAvatar artist={artist} size="lg" className="size-35" />
                   <span className="max-w-full truncate font-sans text-base/sm font-medium text-text">
                     {artist.name}
                   </span>

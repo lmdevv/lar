@@ -371,6 +371,7 @@ describe.skipIf(core === undefined)("lar mcp against the core", () => {
     );
     expect(tools.filter((name) => /^(movies|media)_/u.test(name)).toSorted()).toEqual(
       [
+        "media_artistArtwork_upload",
         "media_radioDirectory_artwork",
         "media_radioDirectory_facets",
         "media_radioDirectory_resolve",

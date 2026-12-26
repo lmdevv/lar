@@ -134,6 +134,15 @@ export const { list } = register({
             : [{ ...row, kind: payload.kind, library: null, error: view.error }];
         }
 
+        if (payload.kind === "music.artistArtwork") {
+          const artist = await ctx.db.get(payload.artistId);
+          const library = artist === null ? null : await libraryOf(artist.libraryId);
+
+          return artist === null || library === null
+            ? []
+            : [{ ...row, kind: payload.kind, library: null, error: view.error }];
+        }
+
         return [{ ...row, kind: payload.kind, library: null, error: view.error }];
       }),
     );

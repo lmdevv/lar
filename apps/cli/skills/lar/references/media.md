@@ -4,6 +4,19 @@
 
 The media service runs these itself, beside the core. Each takes its arguments as flags or `--json`, like any command.
 
+## `media.artistArtwork.upload`
+
+Upload a JPEG, PNG, or WebP portrait or cover banner override for an artist in a music library you manage.
+
+- CLI: `lar call media.artistArtwork.upload`
+- Kind: action
+- Does: edits
+- Scope: music:edit
+- Agent tool: only at the household's address
+- Arguments: `{ artistId: string; slot: "portrait" | "cover"; imageBase64: string }`
+- File: `--image <path>` sends the file as `imageBase64`
+- Result: `{ artHash: string; slot: "portrait" | "cover" }`
+
 ## `media.backups.restore`
 
 Restore the database from a backup; every session signs in again and agents from the internet go off.

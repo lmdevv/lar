@@ -6,7 +6,8 @@ const FOLDER_ART = /^(cover|folder|front)\.(jpe?g|png|webp)$/iu;
 
 const FOLDER_ART_ORDER = ["cover", "folder", "front"];
 
-const DISC_FOLDER = /^(?:cd|dis[ck])[\s._-]*\d+\b/iu;
+/** A folder that holds one disc of an album, such as `CD 1`. */
+export const DISC_FOLDER = /^(?:cd|dis[ck])[\s._-]*\d+\b/iu;
 
 /** True when a file name is one of the folder artwork names. */
 export const isFolderArt = (name: string): boolean => FOLDER_ART.test(name);

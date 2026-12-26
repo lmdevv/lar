@@ -10,7 +10,7 @@ import type { AlbumCard, ArtistCard, ArtistId, Playlist } from "./models";
 export type AlbumLine = Pick<AlbumCard, "id" | "title" | "artist" | "credits" | "artUrl" | "year">;
 
 /** What a row that opens an artist knows of them: a credit names them without their art. */
-export type ArtistLine = Pick<ArtistCard, "id" | "name" | "artUrl">;
+export type ArtistLine = Pick<ArtistCard, "id" | "name" | "artUrl" | "portraitUrl" | "coverUrl">;
 
 /** The cards a press hands each kind of page, by the kind's open mark name. */
 export interface PressedCards {
@@ -69,4 +69,6 @@ export const creditedArtist = (id: ArtistId, name: string): ArtistLine => ({
   id,
   name,
   artUrl: null,
+  portraitUrl: null,
+  coverUrl: null,
 });

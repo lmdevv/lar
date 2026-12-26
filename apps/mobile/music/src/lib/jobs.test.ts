@@ -150,6 +150,9 @@ describe("jobName", () => {
   it("names a scan after its library, and any other job after what it does", () => {
     expect(jobName(job())).toBe("Personal collection");
     expect(jobName(job({ kind: "music.lyrics", library: null }))).toBe("Lyrics lookup");
+    expect(jobName(job({ kind: "music.artistArtwork", library: null }))).toBe(
+      "Artist artwork lookup",
+    );
   });
 });
 

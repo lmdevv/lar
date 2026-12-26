@@ -2122,6 +2122,7 @@ export const coreCommands = {
             Schema.Literal("movies.import.jellyfin"),
             Schema.Literal("movies.import.plex"),
             Schema.Literal("music.lyrics"),
+            Schema.Literal("music.artistArtwork"),
             Schema.Literal("server.backup"),
           ]),
           status: Schema.Union([
@@ -7320,6 +7321,71 @@ export const coreCommands = {
     }),
     method: (platform) => platform.music.artists.albums,
   }),
+  "music.artists.artworkStatus": coreCommand({
+    name: "music.artists.artworkStatus",
+    kind: "query",
+    does: "reads",
+    scope: "music:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins)",
+    args: Schema.Struct({}),
+    result: Schema.Struct({
+      remote: Schema.Boolean,
+      hasAudioDbApiKey: Schema.Boolean,
+      hasFanartApiKey: Schema.Boolean,
+      queuedJobs: Schema.Finite,
+      runningJobs: Schema.Finite,
+    }),
+    method: (platform) => platform.music.artists.artworkStatus,
+  }),
+  "music.artists.backfillArtwork": coreCommand({
+    name: "music.artists.backfillArtwork",
+    kind: "mutation",
+    does: "adds",
+    scope: "music:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins)",
+    args: Schema.Struct({}),
+    result: Schema.Struct({ libraries: Schema.Finite }),
+    method: (platform) => platform.music.artists.backfillArtwork,
+  }),
+  "music.artists.clearArtworkOverride": coreCommand({
+    name: "music.artists.clearArtworkOverride",
+    kind: "mutation",
+    does: "edits",
+    scope: "music:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over",
+    args: Schema.Struct({
+      artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+      slot: Schema.Union([Schema.Literal("portrait"), Schema.Literal("cover")]),
+    }),
+    result: Schema.Struct({ released: Schema.Array(Schema.String) }),
+    method: (platform) => platform.music.artists.clearArtworkOverride,
+  }),
+  "music.artists.configureArtwork": coreCommand({
+    name: "music.artists.configureArtwork",
+    kind: "mutation",
+    does: "edits",
+    scope: "music:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins)",
+    args: Schema.Struct({
+      remote: Schema.Boolean,
+      audioDbApiKey: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      fanartApiKey: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    }),
+    result: Schema.Null,
+    method: (platform) => platform.music.artists.configureArtwork,
+  }),
   "music.artists.get": coreCommand({
     name: "music.artists.get",
     kind: "query",
@@ -7336,6 +7402,28 @@ export const coreCommands = {
         albumCount: Schema.Finite,
         trackCount: Schema.optionalKey(Schema.Finite),
         artUrl: Schema.Union([Schema.String, Schema.Null]),
+        portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        portraitSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
+        coverSource: Schema.optionalKey(
+          Schema.Union([
+            Schema.Union([
+              Schema.Literal("manual"),
+              Schema.Literal("sidecar"),
+              Schema.Literal("remote"),
+            ]),
+            Schema.Null,
+          ]),
+        ),
       }),
       topTracks: Schema.Array(
         Schema.Struct({
@@ -7394,6 +7482,28 @@ export const coreCommands = {
           albumCount: Schema.Finite,
           trackCount: Schema.optionalKey(Schema.Finite),
           artUrl: Schema.Union([Schema.String, Schema.Null]),
+          portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+          coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+          portraitSource: Schema.optionalKey(
+            Schema.Union([
+              Schema.Union([
+                Schema.Literal("manual"),
+                Schema.Literal("sidecar"),
+                Schema.Literal("remote"),
+              ]),
+              Schema.Null,
+            ]),
+          ),
+          coverSource: Schema.optionalKey(
+            Schema.Union([
+              Schema.Union([
+                Schema.Literal("manual"),
+                Schema.Literal("sidecar"),
+                Schema.Literal("remote"),
+              ]),
+              Schema.Null,
+            ]),
+          ),
         }),
       ),
       continueCursor: Schema.String,
@@ -7408,6 +7518,49 @@ export const coreCommands = {
       ),
     }),
     method: (platform) => platform.music.artists.list,
+  }),
+  "music.artists.refreshArtwork": coreCommand({
+    name: "music.artists.refreshArtwork",
+    kind: "mutation",
+    does: "adds",
+    scope: "music:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork",
+    args: Schema.Struct({ artistId: Schema.String.pipe(Schema.brand("Id<artists>")) }),
+    result: Schema.Struct({ queued: Schema.Boolean }),
+    method: (platform) => platform.music.artists.refreshArtwork,
+  }),
+  "music.artists.requestArtwork": coreCommand({
+    name: "music.artists.requestArtwork",
+    kind: "mutation",
+    does: "adds",
+    scope: "music:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing",
+    args: Schema.Struct({ artistId: Schema.String.pipe(Schema.brand("Id<artists>")) }),
+    result: Schema.Struct({ queued: Schema.Boolean }),
+    method: (platform) => platform.music.artists.requestArtwork,
+  }),
+  "music.artists.setArtworkOverride": coreCommand({
+    name: "music.artists.setArtworkOverride",
+    kind: "mutation",
+    does: "edits",
+    scope: "music:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage",
+    args: Schema.Struct({
+      artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+      slot: Schema.Union([Schema.Literal("portrait"), Schema.Literal("cover")]),
+      artHash: Schema.String,
+    }),
+    result: Schema.Struct({ released: Schema.Array(Schema.String) }),
+    method: (platform) => platform.music.artists.setArtworkOverride,
   }),
   "music.artists.tracks": coreCommand({
     name: "music.artists.tracks",
@@ -7763,6 +7916,28 @@ export const coreCommands = {
           albumCount: Schema.Finite,
           trackCount: Schema.optionalKey(Schema.Finite),
           artUrl: Schema.Union([Schema.String, Schema.Null]),
+          portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+          coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+          portraitSource: Schema.optionalKey(
+            Schema.Union([
+              Schema.Union([
+                Schema.Literal("manual"),
+                Schema.Literal("sidecar"),
+                Schema.Literal("remote"),
+              ]),
+              Schema.Null,
+            ]),
+          ),
+          coverSource: Schema.optionalKey(
+            Schema.Union([
+              Schema.Union([
+                Schema.Literal("manual"),
+                Schema.Literal("sidecar"),
+                Schema.Literal("remote"),
+              ]),
+              Schema.Null,
+            ]),
+          ),
         }),
       ),
       stats: Schema.Struct({
@@ -7863,6 +8038,28 @@ export const coreCommands = {
           albumCount: Schema.Finite,
           trackCount: Schema.optionalKey(Schema.Finite),
           artUrl: Schema.Union([Schema.String, Schema.Null]),
+          portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+          coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+          portraitSource: Schema.optionalKey(
+            Schema.Union([
+              Schema.Union([
+                Schema.Literal("manual"),
+                Schema.Literal("sidecar"),
+                Schema.Literal("remote"),
+              ]),
+              Schema.Null,
+            ]),
+          ),
+          coverSource: Schema.optionalKey(
+            Schema.Union([
+              Schema.Union([
+                Schema.Literal("manual"),
+                Schema.Literal("sidecar"),
+                Schema.Literal("remote"),
+              ]),
+              Schema.Null,
+            ]),
+          ),
         }),
       ),
       forgotten: Schema.Array(
@@ -7991,6 +8188,28 @@ export const coreCommands = {
           albumCount: Schema.Finite,
           trackCount: Schema.optionalKey(Schema.Finite),
           artUrl: Schema.Union([Schema.String, Schema.Null]),
+          portraitUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+          coverUrl: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+          portraitSource: Schema.optionalKey(
+            Schema.Union([
+              Schema.Union([
+                Schema.Literal("manual"),
+                Schema.Literal("sidecar"),
+                Schema.Literal("remote"),
+              ]),
+              Schema.Null,
+            ]),
+          ),
+          coverSource: Schema.optionalKey(
+            Schema.Union([
+              Schema.Union([
+                Schema.Literal("manual"),
+                Schema.Literal("sidecar"),
+                Schema.Literal("remote"),
+              ]),
+              Schema.Null,
+            ]),
+          ),
         }),
       ),
     }),

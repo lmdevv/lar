@@ -22,10 +22,11 @@ import {
 } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
+import * as GuardedClient from "../../http/guarded-client.ts";
 import * as MediaConfig from "../../media-config.ts";
 import { RELEASE } from "../../release.ts";
 import * as Catalog from "./catalog.ts";
-import { clientLayer, servers } from "./network.ts";
+import { servers } from "./network.ts";
 import { etagOf, readStations, type Snapshot, snapshotStore } from "./snapshot.ts";
 
 /** Directory lookups are read-only. Report clicks only when playback starts. */
@@ -341,4 +342,4 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
 export const layer: Layer.Layer<Service, never, MediaConfig.Service> = Layer.effect(
   Service,
   Effect.flatMap(MediaConfig.Service, (config) => make(servers, config.dataDir)),
-).pipe(Layer.provide(clientLayer));
+).pipe(Layer.provide(GuardedClient.layer));

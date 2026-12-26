@@ -67,6 +67,14 @@ export const TrackId = Schema.NonEmptyString.pipe(Schema.brand("TrackId")).annot
 /** A track ID. */
 export type TrackId = typeof TrackId.Type;
 
+/** An artist in a music library. */
+export const ArtistId = Schema.NonEmptyString.pipe(Schema.brand("ArtistId")).annotate({
+  [CONVEX_TABLE_ANNOTATION]: "artists",
+});
+
+/** An artist ID. */
+export type ArtistId = typeof ArtistId.Type;
+
 /** A background job the media service runs: scan, metadata refresh, backup, or migration. */
 export const JobId = Schema.NonEmptyString.pipe(Schema.brand("JobId")).annotate({
   [CONVEX_TABLE_ANNOTATION]: "jobs",

@@ -4,7 +4,15 @@ import { v } from "convex/values";
 
 import { nullable } from "../movies/validators";
 import type { MusicTableName } from "./tables";
-import { artistCredit, creditOverride, localLyricSet, lrclibAnswer } from "./validators";
+import {
+  artistArtworkSlot,
+  artistArtworkSource,
+  artistArtworkStatus,
+  artistCredit,
+  creditOverride,
+  localLyricSet,
+  lrclibAnswer,
+} from "./validators";
 
 /** How a queue repeats: not at all, the whole queue, or the current song. */
 export const repeatMode = v.union(v.literal("off"), v.literal("all"), v.literal("one"));
@@ -71,6 +79,14 @@ export const musicTables = {
     /** Explicit songs included in this artist's track count. */
     explicitTrackCount: v.optional(v.number()),
     artHash: nullable(v.string()),
+    /** Effective dedicated portrait hash resolved from `artistArtwork` layers (`manual > sidecar > remote`). */
+    portraitHash: v.optional(nullable(v.string())),
+    /** Winning source of `portraitHash`, or null when no dedicated portrait is stored. */
+    portraitSource: v.optional(nullable(artistArtworkSource)),
+    /** Effective dedicated wide cover banner hash resolved from `artistArtwork` layers. */
+    coverHash: v.optional(nullable(v.string())),
+    /** Winning source of `coverHash`, or null when no dedicated cover banner is stored. */
+    coverSource: v.optional(nullable(artistArtworkSource)),
     /** The name folded for accent-insensitive search. */
     searchText: v.string(),
     /**
@@ -82,7 +98,7 @@ export const musicTables = {
     .index("by_library_key", ["libraryId", "key", "tie"])
     /** Every library's artists by name, which the artist list pages and decides row by row. */
     .index("by_key", ["key", "tie"])
-    .index("by_art", ["artHash"])
+    .index("by_art", ["artHash", "libraryId"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["libraryId"] }),
 
   albums: defineTable({
@@ -130,7 +146,7 @@ export const musicTables = {
     /** Autoplay's picks: albums of one genre near a year, then of any genre near it. */
     .index("by_library_genre", ["libraryId", "genre", "year", "tie"])
     .index("by_library_year", ["libraryId", "year", "tie"])
-    .index("by_art", ["artHash"])
+    .index("by_art", ["artHash", "libraryId"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["libraryId"] }),
 
   tracks: defineTable({
@@ -207,7 +223,7 @@ export const musicTables = {
     .index("by_artist", ["artistId", "tagsReader"])
     .index("by_album_art", ["albumId", "missing", "artHash"])
     .index("by_artist_art", ["artistId", "missing", "artHash"])
-    .index("by_art", ["artHash"])
+    .index("by_art", ["artHash", "libraryId"])
     .searchIndex("search_text", {
       searchField: "searchText",
       filterFields: ["libraryId", "missing"],
@@ -330,6 +346,53 @@ export const musicTables = {
   lyricsSettings: defineTable({
     /** Whether the server looks lyrics up on LRCLIB; off, no request reaches it. */
     remote: v.boolean(),
+  }),
+
+  /**
+   * Dedicated portrait and cover banner layers per artist and source (`manual`, `sidecar`,
+   * `remote`). At most 6 rows per artist (2 slots x 3 sources); `recomputeArtistArtwork` resolves
+   * `manual > sidecar > remote` onto `artists.portraitHash/coverHash`.
+   */
+  artistArtwork: defineTable({
+    artistId: v.id("artists"),
+    libraryId: v.id("libraries"),
+    slot: artistArtworkSlot,
+    source: artistArtworkSource,
+    artHash: v.string(),
+    /** Sidecar fingerprint (`path:size:mtime`) when `source` is `"sidecar"`. */
+    sidecarKey: v.optional(v.string()),
+    /** Provider name (e.g. `theaudiodb`, `fanart`, `wikimedia`) when `source` is `"remote"`. */
+    provider: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_artist", ["artistId", "slot", "source"])
+    .index("by_library_source", ["libraryId", "source"])
+    .index("by_art", ["artHash", "libraryId"]),
+
+  /**
+   * Remote artist artwork lookup state, one row per artist looked up. Tracks the catalog revision
+   * checked and when it was last checked so misses wait 30 days before retrying automatically.
+   */
+  artistArtworkLookups: defineTable({
+    artistId: v.id("artists"),
+    libraryId: v.id("libraries"),
+    revision: v.string(),
+    checkedAt: v.number(),
+    status: artistArtworkStatus,
+  })
+    .index("by_artist", ["artistId"])
+    .index("by_library", ["libraryId"]),
+
+  /**
+   * Server-wide remote artist artwork lookup settings: at most one row; none means remote lookups
+   * are enabled with no custom provider API keys.
+   */
+  artistArtworkSettings: defineTable({
+    remote: v.boolean(),
+    audioDbApiKey: v.optional(nullable(v.string())),
+    fanartApiKey: v.optional(nullable(v.string())),
+    /** When a key last changed. A miss older than this is looked up again. */
+    keysChangedAt: v.optional(v.number()),
   }),
 
   /**

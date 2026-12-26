@@ -353,6 +353,32 @@ export const lyricRows = internalQuery({
     ).map((row) => ({ id: row._id, sets: row.sets })),
 });
 
+/** How many artwork layers, lookup rows, and queued lookups an artist has, up to 20 each. */
+export const artistArtworkLeft = internalQuery({
+  args: { artistId: v.id("artists") },
+  returns: v.object({ layers: v.number(), lookups: v.number(), queued: v.number() }),
+  handler: async (ctx, { artistId }) => {
+    const [layers, lookups, queued] = await Promise.all([
+      ctx.db
+        .query("artistArtwork")
+        .withIndex("by_artist", (q) => q.eq("artistId", artistId))
+        .take(20),
+      ctx.db
+        .query("artistArtworkLookups")
+        .withIndex("by_artist", (q) => q.eq("artistId", artistId))
+        .take(20),
+      ctx.db
+        .query("jobs")
+        .withIndex("by_artist_status", (q) =>
+          q.eq("payload.artistId", artistId).eq("status", "queued"),
+        )
+        .take(20),
+    ]);
+
+    return { layers: layers.length, lookups: lookups.length, queued: queued.length };
+  },
+});
+
 /** A track as a test checks it: its album and artist, and whether it is on disk. */
 export const track = internalQuery({
   args: { trackId: v.id("tracks") },

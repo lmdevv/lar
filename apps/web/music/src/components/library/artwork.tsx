@@ -17,14 +17,12 @@ export function Artwork({
   url,
   seed,
   className,
-  round = false,
   style,
   children,
 }: {
   readonly url: string | null;
   readonly seed: string;
   readonly className?: string;
-  readonly round?: boolean;
   readonly style?: CSSProperties;
   readonly children?: ReactNode;
 }) {
@@ -35,12 +33,8 @@ export function Artwork({
   return (
     <div
       ref={frame}
-      className={cn(
-        "relative shrink-0 overflow-hidden",
-        round ? "rounded-full" : "rounded-md",
-        className,
-      )}
-      style={{ backgroundImage: placeholderGradient(seed, round ? 160 : 140), ...style }}
+      className={cn("relative shrink-0 overflow-hidden rounded-md", className)}
+      style={{ backgroundImage: placeholderGradient(seed, 140), ...style }}
     >
       {showImage ? (
         <img

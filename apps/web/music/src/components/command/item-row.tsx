@@ -3,6 +3,7 @@ import { AudioLinesIcon, PauseIcon, StarIcon } from "lucide-react";
 import { memo } from "react";
 import type { PointerEvent } from "react";
 
+import { ArtistAvatar } from "@/components/library/artist-avatar";
 import { Artwork } from "@/components/library/artwork";
 import { Tooltip } from "@/components/ui/tooltip";
 import { StationArt } from "@/components/radio/stations";
@@ -58,7 +59,7 @@ function Thumb({ item, live }: { readonly item: Item; readonly live: boolean }) 
         <Artwork url={item.album.artUrl} seed={item.album.id} className="size-7.5 rounded-[5px]" />
       );
     case "artist":
-      return <Artwork url={item.artist.artUrl} seed={item.artist.id} round className="size-7.5" />;
+      return <ArtistAvatar artist={item.artist} size="xs" className="size-7.5" />;
     case "playlist":
       return (
         <Artwork

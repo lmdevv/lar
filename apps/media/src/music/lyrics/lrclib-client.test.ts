@@ -4,6 +4,7 @@ import { Clock, Duration, Effect } from "effect";
 import type { LyricsQuery } from "@lar-media/contracts/server-functions";
 
 import { LAR_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
+import { USER_AGENT } from "../provider-http.ts";
 import * as LrclibClient from "./lrclib-client.ts";
 import { type FakeLrclibHandler, fakeLrclib, json } from "./testing/fake-lrclib.ts";
 
@@ -20,7 +21,7 @@ const client = (handler: FakeLrclibHandler, options: Partial<LrclibClient.Option
 
     const made = yield* LrclibClient.make({
       baseUrl: lrclib.url,
-      userAgent: LrclibClient.USER_AGENT,
+      userAgent: USER_AGENT,
       gap: Duration.millis(10),
       timeout: Duration.seconds(2),
       failurePause: Duration.millis(100),

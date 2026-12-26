@@ -43,6 +43,10 @@ export const MUSIC_BOUNDS = {
   credits: 10,
   /** The longest the names of a song's or an album's credits run together. */
   creditNames: 1024,
+  /** Sidecar key fingerprint on an `artistArtwork` layer (`path:size:mtime`). */
+  artistSidecarKey: 384,
+  /** Optional provider API key stored in `artistArtworkSettings`. */
+  providerApiKey: 256,
 } as const;
 
 /**
@@ -88,6 +92,9 @@ export const TABLE_BYTES = {
   localLyrics: DOCUMENT_BYTES.localLyrics,
   lrclibLyrics: DOCUMENT_BYTES.lrclibLyrics,
   lyricsSettings: DOCUMENT_BYTES.small,
+  artistArtwork: 2 * 1024,
+  artistArtworkLookups: 2 * 1024,
+  artistArtworkSettings: 2 * 1024,
   playlists: DOCUMENT_BYTES.playlists,
   playlistItems: DOCUMENT_BYTES.small,
   likes: DOCUMENT_BYTES.small,
@@ -230,13 +237,53 @@ export const fitAlbum = (album: Fields<"albums">): Fields<"albums"> => {
 };
 
 /** An artist's fields within their maximums. */
-export const fitArtist = (artist: Fields<"artists">): Fields<"artists"> => ({
-  ...artist,
-  name: name(artist.name),
-  key: uniqueWithin(artist.key, MUSIC_BOUNDS.key),
-  searchText: searchable(artist.searchText),
-  artHash: artHashWithin(artist.artHash),
-});
+export const fitArtist = (artist: Fields<"artists">): Fields<"artists"> => {
+  const fitted: Fields<"artists"> = {
+    ...artist,
+    name: name(artist.name),
+    key: uniqueWithin(artist.key, MUSIC_BOUNDS.key),
+    searchText: searchable(artist.searchText),
+    artHash: artHashWithin(artist.artHash),
+  };
+
+  if (artist.portraitHash !== undefined) fitted.portraitHash = artHashWithin(artist.portraitHash);
+
+  if (artist.coverHash !== undefined) fitted.coverHash = artHashWithin(artist.coverHash);
+
+  return fitted;
+};
+
+/** A sidecar key within its `artistArtwork` maximum, keeping a hash of the whole past it. */
+export const artistSidecarKeyWithin = (key: string): string =>
+  uniqueWithin(key, MUSIC_BOUNDS.artistSidecarKey);
+
+/** A provider API key trimmed and cut within its settings bound, or null when blank. */
+export const providerApiKeyWithin = (key: string | null | undefined): string | null => {
+  if (key === null || key === undefined) return null;
+
+  const trimmed = key.trim();
+
+  return trimmed.length === 0 ? null : cut(trimmed, MUSIC_BOUNDS.providerApiKey);
+};
+
+/** An `artistArtwork` layer's fields within their maximums. */
+export const fitArtistArtwork = (layer: Fields<"artistArtwork">): Fields<"artistArtwork"> => {
+  const artHash = artHashWithin(layer.artHash);
+
+  if (artHash === null) throw new Error("Artist artwork hash is empty or past its maximum length");
+
+  const fitted: Fields<"artistArtwork"> = { ...layer, artHash };
+
+  if (layer.sidecarKey !== undefined) {
+    fitted.sidecarKey = artistSidecarKeyWithin(layer.sidecarKey);
+  }
+
+  if (layer.provider !== undefined) {
+    fitted.provider = label(layer.provider);
+  }
+
+  return fitted;
+};
 
 /**
  * A credit string's fields within their maximums: its text, and the names it resolves to, which

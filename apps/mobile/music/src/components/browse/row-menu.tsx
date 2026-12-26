@@ -13,6 +13,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { Alert, View } from "react-native";
 
+import { ArtistAvatar } from "@/components/ui/artist-avatar";
 import { Artwork } from "@/components/ui/artwork";
 import { Text } from "@/components/ui/text";
 import { useAlbumDetail, useArtistDetail } from "@/lib/details";
@@ -267,11 +268,15 @@ function PreviewCard({
       style={{ width, height, backgroundColor: background }}
       className="items-center justify-center gap-3 p-4"
     >
-      <Artwork
-        url={card.artUrl}
-        recyclingKey={card.recyclingKey}
-        className={`size-ios-192 ${circle ? "rounded-full" : "rounded-lg"}`}
-      />
+      {target.kind === "artist" ? (
+        <ArtistAvatar artist={target.artist} size="xl" />
+      ) : (
+        <Artwork
+          url={card.artUrl}
+          recyclingKey={card.recyclingKey}
+          className="size-ios-192 rounded-lg"
+        />
+      )}
       <View className={`w-full gap-0.5 ${circle ? "items-center" : ""}`}>
         <Text variant="bodyStrong" numberOfLines={1} className={circle ? "text-center" : ""}>
           {card.title}

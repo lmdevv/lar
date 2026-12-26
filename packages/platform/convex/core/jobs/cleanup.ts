@@ -49,6 +49,7 @@ const SWEPT_KINDS = [
   "movies.metadata",
   "movies.person",
   "music.lyrics",
+  "music.artistArtwork",
   "server.backup",
   "probe.capped",
   "probe.wide",

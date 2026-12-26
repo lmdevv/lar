@@ -13,6 +13,10 @@ export const readTextFile = (path: string): Promise<string | null> =>
     throw cause instanceof Error ? cause : new Error(`Could not read ${path}`, { cause });
   });
 
+/** Reads a file's bytes as base64. */
+export const readBase64File = async (path: string): Promise<string> =>
+  (await readFile(path)).toString("base64");
+
 /**
  * Writes a file readable only by the current user (mode 0600) inside a 0700 directory. The write
  * goes to a temporary file first so a crash never leaves half a config behind.

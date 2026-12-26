@@ -7,6 +7,7 @@
  * this service serves, whose auth tokens live in `localStorage`, and for library-sourced bytes
  * such as SVG artwork.
  */
+import { ARTIST_ARTWORK_BASE64_MAX, mediaCommands } from "@lar-media/contracts/media-commands";
 import {
   OAUTH_REGISTER_PATH,
   OAUTH_REVOKE_PATH,
@@ -30,8 +31,27 @@ const CHUNKED_POST_PATHS: ReadonlySet<string> = new Set([
   OAUTH_REVOKE_PATH,
 ]);
 
-/** The largest request body any route accepts; control and command bodies are a few kilobytes. */
+/**
+ * The largest request body a route accepts, besides an artwork upload; control and command bodies
+ * are a few kilobytes.
+ */
 export const MAX_REQUEST_BODY_BYTES = 128 * 1024;
+
+/**
+ * The largest artwork upload: the image in base64 and the JSON around it. The route reads the body
+ * only for a signed-in person who may edit music, so nobody else can make the service hold one.
+ */
+export const MAX_ARTWORK_UPLOAD_BYTES = ARTIST_ARTWORK_BASE64_MAX + 4 * 1024;
+
+const ARTWORK_UPLOAD = mediaCommands["artistArtwork.upload"].route;
+
+const pathOf = (request: HttpServerRequest.HttpServerRequest): string =>
+  request.url.split("?", 1)[0] ?? "";
+
+const maxBodyBytesOf = (request: HttpServerRequest.HttpServerRequest): number =>
+  request.method === ARTWORK_UPLOAD.method && pathOf(request) === ARTWORK_UPLOAD.path
+    ? MAX_ARTWORK_UPLOAD_BYTES
+    : MAX_REQUEST_BODY_BYTES;
 
 type BodyLimit = NonNullable<typeof HttpIncomingMessage.MaxBodySize.Service>;
 
@@ -44,14 +64,16 @@ const refuse = (status: 411 | 413, message: string) =>
     HttpServerResponse.text(message, { status, headers: { "cache-control": "no-store" } }),
   );
 
-const bodyRefusal = (headers: Readonly<Record<string, string | undefined>>) => {
+const bodyRefusal = (request: HttpServerRequest.HttpServerRequest) => {
+  const { headers } = request;
+
   if (headers["transfer-encoding"] !== undefined) {
     return refuse(411, "Send request bodies with a Content-Length");
   }
 
   const declared = Number(headers["content-length"] ?? "0");
 
-  return Number.isFinite(declared) && declared <= MAX_REQUEST_BODY_BYTES
+  return Number.isFinite(declared) && declared <= maxBodyBytesOf(request)
     ? Option.none()
     : refuse(413, "The request body is too large");
 };
@@ -149,7 +171,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | MediaConfi
             if (
               request.method === "POST" &&
               request.headers["transfer-encoding"]?.trim().toLowerCase() === "chunked" &&
-              CHUNKED_POST_PATHS.has(request.url.split("?", 1)[0] ?? "") &&
+              CHUNKED_POST_PATHS.has(pathOf(request)) &&
               doorOf(request.headers["host"], config).kind === "household"
             ) {
               // Executor streams its POSTs. Node caches this bounded read for the route's request.text.
@@ -171,7 +193,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | MediaConfi
               return yield* httpEffect;
             }
 
-            const refused = bodyRefusal(request.headers);
+            const refused = bodyRefusal(request);
 
             return Option.isSome(refused) ? refused.value : yield* httpEffect;
           }).pipe(Effect.map(HttpServerResponse.setHeaders(headers))),

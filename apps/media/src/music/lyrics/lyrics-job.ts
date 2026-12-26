@@ -9,7 +9,7 @@
  */
 import { serverFunctions } from "@lar-media/contracts/server-functions";
 import type { LyricsTry } from "@lar-media/contracts/server-functions";
-import { Data, Effect, Option, Predicate, Schedule } from "effect";
+import { Data, Effect, Option } from "effect";
 
 import * as CoreJobs from "../../core/core-jobs.ts";
 import { JobFailed, Settled } from "../../core/core-jobs.ts";
@@ -34,22 +34,6 @@ const tryOf = (lyrics: Option.Option<LrclibLyrics>): LyricsTry =>
   });
 
 /**
- * Tries of a `proceed` or `settle` whose answer was lost on the way; a repeat after a commit that
- * ended the job answers lost.
- */
-const CALL_RETRY = Schedule.exponential("500 millis").pipe(Schedule.upTo({ times: 5 }));
-
-/** Retries a core call whose answer was lost on the way; its other failures fail the try. */
-const retried = <A, E extends { readonly message: string }>(call: Effect.Effect<A, E>) =>
-  call.pipe(
-    Effect.retry({
-      while: (error) => Predicate.isTagged(error, "TransportError"),
-      schedule: CALL_RETRY,
-    }),
-    Effect.mapError((error) => new JobFailed({ message: error.message, retry: true })),
-  );
-
-/**
  * The core ended the lookup before a request: lookups are off, so it went back to the queue with no
  * strike, or its song is gone or retagged (`stale`).
  */
@@ -66,7 +50,7 @@ export const handler = Effect.gen(function* () {
     kind: "music.lyrics",
     run: Effect.fn("LyricsJob.run")(function* (job) {
       const proceed = session.call(serverFunctions.musicLyricsProceed, { lease: job.lease }).pipe(
-        retried,
+        CoreJobs.retried,
         Effect.flatMap(CoreJobs.held),
         Effect.flatMap(({ next }) =>
           next === "ask" ? Effect.void : Effect.fail(new LookupStopped({ saved: next })),
@@ -76,7 +60,7 @@ export const handler = Effect.gen(function* () {
       const settle = (result: LyricsTry) =>
         session
           .call(serverFunctions.musicLyricsSettle, { lease: job.lease, result })
-          .pipe(retried, Effect.flatMap(CoreJobs.held));
+          .pipe(CoreJobs.retried, Effect.flatMap(CoreJobs.held));
 
       return yield* lrclib.lookup(job.payload.query, proceed).pipe(
         Effect.map(tryOf),

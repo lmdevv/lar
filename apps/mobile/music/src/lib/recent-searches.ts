@@ -35,6 +35,8 @@ export const RecentItem = Schema.Union([
     name: Schema.String,
     albumCount: Schema.Int,
     artUrl: ArtUrl,
+    /** The artist's portrait, which stands in for `artUrl`; absent when they have none. */
+    portraitUrl: Schema.optionalKey(ArtUrl),
   }),
 ]);
 
@@ -85,13 +87,16 @@ export const recentAlbum = (album: AlbumCard): RecentItem => ({
   artUrl: album.artUrl,
 });
 
-/** An artist as recently searched. */
+/**
+ * An artist as recently searched, with only the image a row draws: each URL carries a ticket, and
+ * three an artist would leave room for two artists in `MAX_STORED_BYTES`.
+ */
 export const recentArtist = (artist: ArtistCard): RecentItem => ({
   kind: "artist",
-  id: artist.id,
-  name: artist.name,
-  albumCount: artist.albumCount,
-  artUrl: artist.artUrl,
+  ...Struct.pick(artist, ["id", "name", "albumCount"]),
+  ...((artist.portraitUrl ?? null) === null
+    ? { artUrl: artist.artUrl }
+    : { artUrl: null, portraitUrl: artist.portraitUrl ?? null }),
 });
 
 /** The key that tells two entries are the same result. */

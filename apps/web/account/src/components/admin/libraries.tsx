@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
 
 import { useActions } from "./action";
+import { RemoteArtistArtworkSetting } from "./artist-artwork";
 import { RemoteLyricsSetting } from "./lyrics";
 import { usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
@@ -80,6 +81,7 @@ export function LibrariesScreen() {
       onDraft={setDraft}
       onCreate={() => void create()}
       lyrics={<RemoteLyricsSetting />}
+      artistArtwork={<RemoteArtistArtworkSetting />}
       renderNameLink={(library) => (
         <Link
           to="/admin/libraries/$libraryId"
@@ -111,6 +113,7 @@ export function LibrariesView({
   onDraft,
   onCreate,
   lyrics,
+  artistArtwork,
   renderNameLink,
 }: {
   readonly libraries: Paged<Library>;
@@ -120,6 +123,8 @@ export function LibrariesView({
   readonly onCreate: () => void;
   /** Music's lyrics lookups switch, shown with the libraries. */
   readonly lyrics?: ReactNode;
+  /** Music's remote artist artwork controls, shown with the libraries. */
+  readonly artistArtwork?: ReactNode;
   /** The library's name, linked to its page. */
   readonly renderNameLink: (library: Library) => ReactNode;
 }) {
@@ -173,6 +178,7 @@ export function LibrariesView({
         </form>
       </Section>
       {lyrics}
+      {artistArtwork}
     </>
   );
 }
