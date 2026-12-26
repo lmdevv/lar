@@ -45,6 +45,7 @@ COPY apps/media/package.json apps/media/
 COPY apps/mobile/movies/package.json apps/mobile/movies/
 COPY apps/mobile/music/package.json apps/mobile/music/
 COPY apps/tv/movies/package.json apps/tv/movies/
+COPY apps/tv/music/package.json apps/tv/music/
 COPY apps/web/account/package.json apps/web/account/
 COPY apps/web/movies/package.json apps/web/movies/
 COPY apps/web/music/package.json apps/web/music/
