@@ -2,6 +2,7 @@ packages:
   - apps/*
   - apps/web/*
   - apps/mobile/*
+  - apps/tv/*
   - packages/*
 allowBuilds:
   esbuild: true
@@ -30,3 +31,4 @@ minimumReleaseAgeExclude:
   - lucide-react-native@1.59.0
 patchedDependencies:
   "@tanstack/router-core@1.171.35": patches/@tanstack__router-core@1.171.35.patch
+  "expo-video@58.0.12": patches/expo-video@58.0.12.patch

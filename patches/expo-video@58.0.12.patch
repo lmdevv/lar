@@ -1,0 +1,85 @@
+diff --git a/ios/VideoModule.swift b/ios/VideoModule.swift
+index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..b2827d8a317cdabd3e625ba9d8b35169d0c77fee 100644
+--- a/ios/VideoModule.swift
++++ b/ios/VideoModule.swift
+@@ -190,7 +190,13 @@ public final class VideoModule: Module {
+       }
+       .set { (player, time: Double) in
+         // Only clamp the lower limit, AVPlayer automatically clamps the upper limit.
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.currentTime = time
++        }
++        #else
+         player.currentTime = time
++        #endif
+       }
+ 
+       Property("currentLiveTimestamp") { player -> Double? in
+@@ -218,7 +224,13 @@ public final class VideoModule: Module {
+         return player.playbackRate
+       }
+       .set { (player, playbackRate: Float) in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.playbackRate = playbackRate
++        }
++        #else
+         player.playbackRate = playbackRate
++        #endif
+       }
+ 
+       Property("isLive") { player -> Bool in
+@@ -338,11 +350,23 @@ public final class VideoModule: Module {
+       }
+ 
+       Function("play") { player in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.ref.play()
++        }
++        #else
+         player.ref.play()
++        #endif
+       }
+ 
+       Function("pause") { player in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.ref.pause()
++        }
++        #else
+         player.ref.pause()
++        #endif
+       }
+ 
+       Function("replace") { (player, source: Either<String, VideoSource>?) in
+@@ -356,14 +380,28 @@ public final class VideoModule: Module {
+       }
+ 
+       Function("seekBy") { (player, seconds: Double) in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          let newTime = player.ref.currentTime() + CMTime(seconds: seconds, preferredTimescale: .max)
++          player.seeker.seek(to: newTime)
++        }
++        #else
+         let newTime = player.ref.currentTime() + CMTime(seconds: seconds, preferredTimescale: .max)
+ 
+         player.seeker.seek(to: newTime)
++        #endif
+       }
+ 
+       Function("replay") { player in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.seeker.seek(to: CMTime.zero)
++          player.ref.play()
++        }
++        #else
+         player.seeker.seek(to: CMTime.zero)
+         player.ref.play()
++        #endif
+       }
+ 
+       AsyncFunction("generateThumbnailsAsync") { (player: VideoPlayer, times: [CMTime]?, options: VideoThumbnailOptions?) -> [VideoThumbnail] in

@@ -1,0 +1,79 @@
+{
+  "expo": {
+    "name": "movies",
+    "slug": "movies",
+    "scheme": "movies",
+    "version": "0.22.0",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "ios": {
+      "bundleIdentifier": "dev.lmdevv.lar.movies",
+      "appleTeamId": "J9DZZ82K23",
+      "infoPlist": {
+        "CFBundleDisplayName": "Lar Movies",
+        "CFBundleName": "Lar Movies",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "NSLocalNetworkUsageDescription": "Connect to your Lar server on your local network.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "keychain-access-groups": [
+          "$(AppIdentifierPrefix)dev.lmdevv.lar.movies",
+          "$(AppIdentifierPrefix)dev.lmdevv.lar"
+        ]
+      }
+    },
+    "plugins": [
+      [
+        "@react-native-tvos/config-tv",
+        {
+          "isTV": true,
+          "appleTVImages": {
+            "iconLayers": {
+              "front": "./assets/images/icon-front-1280x768.png",
+              "back": "./assets/images/icon-back-1280x768.png"
+            },
+            "iconSmallLayers": {
+              "front": "./assets/images/icon-front-400x240.png",
+              "back": "./assets/images/icon-back-400x240.png"
+            },
+            "iconSmall2xLayers": {
+              "front": "./assets/images/icon-front-800x480.png",
+              "back": "./assets/images/icon-back-800x480.png"
+            },
+            "topShelf": "./assets/images/top-shelf-1920x720.png",
+            "topShelf2x": "./assets/images/top-shelf-3840x1440.png",
+            "topShelfWide": "./assets/images/top-shelf-2320x720.png",
+            "topShelfWide2x": "./assets/images/top-shelf-4640x1440.png"
+          }
+        }
+      ],
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "17.0"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "reactCompiler": true,
+      "autolinkingModuleResolution": false
+    },
+    "updates": {
+      "enabled": false
+    }
+  }
+}
