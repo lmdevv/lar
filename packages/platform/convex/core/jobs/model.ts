@@ -35,6 +35,8 @@ const common = {
   strikes: v.number(),
   work: jobWork,
   message: v.union(v.string(), v.null()),
+  /** Set on a job no command may show or count (`isHidden`), so a list's index leaves it out. */
+  hidden: v.optional(v.literal(true)),
 };
 
 export type JobCommon = ObjectType<typeof common>;

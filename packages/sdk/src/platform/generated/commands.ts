@@ -1741,6 +1741,8 @@ const core_jobs_list = query({
           Schema.Literal("movies.import.jellyfin"),
           Schema.Literal("movies.import.plex"),
           Schema.Literal("music.lyrics"),
+          Schema.Literal("photos.ingest"),
+          Schema.Literal("photos.video"),
           Schema.Literal("server.backup"),
         ]),
         status: Schema.Union([
@@ -1811,7 +1813,11 @@ const core_libraries_create = mutation({
   path: "core/libraries:create",
   args: Schema.Struct({
     name: Schema.String,
-    kind: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
+    kind: Schema.Union([
+      Schema.Literal("movies"),
+      Schema.Literal("music"),
+      Schema.Literal("photos"),
+    ]),
     folders: Schema.Array(Schema.String),
   }),
   result: Schema.Struct({
@@ -8697,13 +8703,13 @@ export const effectMethods = (method: EffectBuilder) => ({
       status: method.query(core_guests_status),
     },
     jobs: {
-      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library. */
+      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, a song's lyrics lookup, and the reading of a library's photos show only where you see the library. */
       list: method.query(core_jobs_list),
     },
     libraries: {
       /** `core.libraries.cancelScan` (mutation, signed-in): Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays. */
       cancelScan: method.mutation(core_libraries_cancelScan),
-      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies or music from folders on the server and scan it. */
+      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies, music, or photos from folders on the server and scan it. */
       create: method.mutation(core_libraries_create),
       /** `core.libraries.get` (query, signed-in): Show a library, how many items it holds, its latest scan, and to its managers its folders. */
       get: method.query(core_libraries_get),
@@ -9367,13 +9373,13 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       status: method.query(core_guests_status),
     },
     jobs: {
-      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library. */
+      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, a song's lyrics lookup, and the reading of a library's photos show only where you see the library. */
       list: method.query(core_jobs_list),
     },
     libraries: {
       /** `core.libraries.cancelScan` (mutation, signed-in): Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays. */
       cancelScan: method.mutation(core_libraries_cancelScan),
-      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies or music from folders on the server and scan it. */
+      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies, music, or photos from folders on the server and scan it. */
       create: method.mutation(core_libraries_create),
       /** `core.libraries.get` (query, signed-in): Show a library, how many items it holds, its latest scan, and to its managers its folders. */
       get: method.query(core_libraries_get),

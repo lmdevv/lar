@@ -200,6 +200,10 @@ included, to the backup folder (`/data/core/backups` in the `lar-data` volume, o
 before it deploys. Back up and restore from Admin → Backups at `LAR_BASE_URL`; after a restore
 everyone signs in again.
 
+**The backup does not cover photos.** Lar keeps the photos people put in it, and the previews it
+makes, in `/data/server/media/photos` in the `lar-data` volume (`photosDir`, `dataDir/server/photos`
+by default, on NixOS). Back that folder up yourself.
+
 Archives hold password hashes; store copies as carefully as the server. See
 [docs/operations.md](docs/operations.md) for restoring onto a new machine or without the media
 service.

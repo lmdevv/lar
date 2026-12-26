@@ -2,7 +2,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../../_generated/server";
 import { inOrder } from "../lib/inOrder";
-import { isScan, kindDef } from "./kinds";
+import { isHidden, isScan, kindDef } from "./kinds";
 import type { JobKind, JobPayload } from "./kinds";
 import { ITEM_BATCH_MAX, pickClaim, step } from "./machine";
 import type { ItemWrite, JobEvent, KindQueue, Step } from "./machine";
@@ -101,9 +101,14 @@ export const queuedCount = async (
 /**
  * Inserts a queued job, or returns the active job with the same dedupe key. Dedupe reads at most
  * two index entries, so two concurrent enqueues of one key conflict and Convex serializes them:
- * exactly one inserts.
+ * exactly one inserts. With `waitMs`, no worker may claim the job until then, as if it waited for a
+ * retry.
  */
-export const insertJob = async (ctx: JobCtx, payload: JobPayload): Promise<Enqueued> => {
+export const insertJob = async (
+  ctx: JobCtx,
+  payload: JobPayload,
+  waitMs = 0,
+): Promise<Enqueued> => {
   const def = kindDef(payload.kind);
   const dedupeKey = def.dedupeKey(payload);
 
@@ -118,7 +123,12 @@ export const insertJob = async (ctx: JobCtx, payload: JobPayload): Promise<Enque
       ? { mode: "reported", done: 0, total: null }
       : { mode: "items", done: 0, appended: 0, sealed: false };
 
+  const waiting = waitMs > 0 ? { waitUntil: Date.now() + waitMs } : {};
+  const hiding = isHidden(payload) ? { hidden: true as const } : {};
+
   const jobId = await ctx.db.insert("jobs", {
+    ...waiting,
+    ...hiding,
     status: "queued",
     payload,
     dedupeKey,
@@ -132,6 +142,15 @@ export const insertJob = async (ctx: JobCtx, payload: JobPayload): Promise<Enque
   const job = await ctx.db.get("jobs", jobId);
 
   if (job === null) throw new Error(`The job ${jobId} this enqueue inserted is gone`);
+
+  if (job.status === "queued" && job.waitUntil !== undefined) {
+    await ctx.scheduler.runAt(job.waitUntil, internal.core.jobs.leases.wake, {
+      jobId,
+      attempt: job.attempts,
+    });
+
+    return { jobId, created: true };
+  }
 
   const row = await kindRow(ctx.db, payload.kind);
 

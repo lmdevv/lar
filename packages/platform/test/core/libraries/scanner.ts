@@ -58,6 +58,17 @@ const MovieFile = Schema.Struct({
   missing: Schema.Boolean,
 });
 
+const PhotoFile = Schema.Struct({
+  path: Schema.String,
+  bytes: Schema.Finite,
+  mtimeMs: Schema.Finite,
+  missing: Schema.Boolean,
+});
+
+const PhotosWritten = answer(Schema.Struct({ added: Schema.Finite, reading: Schema.Finite }));
+
+const PhotosMarked = answer(Schema.Struct({ marked: Schema.Finite }));
+
 const Target = answer(
   Schema.Struct({ libraryId: LibraryId, folders: Schema.Array(Schema.String) }),
 );
@@ -94,6 +105,11 @@ const BATCH = 500;
 const music = api.music.scanner;
 
 const movies = api.movies.scanner;
+
+const photos = api.photos.scanner;
+
+/** Files or paths one write of photos takes. */
+const PHOTOS_BATCH = 256;
 
 /** A file the library knows, missing or not: both domains keep a missing file's row. */
 export interface KnownFile extends ScannedFile {
@@ -195,11 +211,73 @@ const markMissing = async (
   );
 };
 
+/** Writes `files` as photos, and counts those the library did not show before as inserted. */
+const photosUpsert = async (
+  stack: CoreStack,
+  lease: ScanLease,
+  files: ReadonlyArray<ScannedFile>,
+  inserted = 0,
+): Promise<Held<{ readonly inserted: number }>> => {
+  if (files.length === 0) return { outcome: "held", value: { inserted } };
+
+  const written = await retrying(() =>
+    runServer(
+      stack,
+      photos.upsert,
+      {
+        lease,
+        files: files
+          .slice(0, PHOTOS_BATCH)
+          .map(({ path, size, mtime }) => ({ path, bytes: size, mtimeMs: mtime })),
+        reread: false,
+      },
+      PhotosWritten,
+    ),
+  );
+
+  return written.outcome === "held"
+    ? photosUpsert(stack, lease, files.slice(PHOTOS_BATCH), inserted + written.value.added)
+    : written;
+};
+
+/** Marks the photos of `paths` missing, and counts those the library showed until now. */
+const photosMissing = async (
+  stack: CoreStack,
+  lease: ScanLease,
+  paths: ReadonlyArray<string>,
+  removed = 0,
+): Promise<Held<{ readonly removed: number }>> => {
+  if (paths.length === 0) return { outcome: "held", value: { removed } };
+
+  const marked = await retrying(() =>
+    runServer(stack, photos.missing, { lease, paths: paths.slice(0, PHOTOS_BATCH) }, PhotosMarked),
+  );
+
+  return marked.outcome === "held"
+    ? photosMissing(stack, lease, paths.slice(PHOTOS_BATCH), removed + marked.value.marked)
+    : marked;
+};
+
+const photosKnown = async (stack: CoreStack, lease: ScanLease, cursor: string | null) =>
+  mapHeld(
+    await retrying(() => runServer(stack, photos.known, { lease, cursor }, pageOf(PhotoFile))),
+    (page) => ({
+      ...page,
+      files: page.files.map(({ path, bytes, mtimeMs, missing }) => ({
+        path,
+        size: bytes,
+        mtime: mtimeMs,
+        missing,
+      })),
+    }),
+  );
+
 /**
  * The scanner's calls, each retried on a refusal that committed nothing, as the server's pool will.
  * Music writes each file as a track titled by its name; movies writes each file as a movie titled
- * by its path. `upsert` counts every file it wrote as inserted, and `missing` counts the files it
- * newly marked missing as removed, since both keep their rows.
+ * by its path; photos writes each as a photo to be read. `upsert` counts every file it wrote as
+ * inserted, and `missing` counts the files it newly marked missing as removed, since both keep their
+ * rows.
  */
 export const scanCalls = (stack: CoreStack, workerId: string) => ({
   claim: (kind: ContentDomain) =>
@@ -224,8 +302,10 @@ export const scanCalls = (stack: CoreStack, workerId: string) => ({
       readonly continueCursor: string;
       readonly isDone: boolean;
     }>
-  > =>
-    kind === "music"
+  > => {
+    if (kind === "photos") return photosKnown(stack, lease, cursor);
+
+    return kind === "music"
       ? mapHeld(
           await retrying(() => runServer(stack, music.known, { lease, cursor }, pageOf(MusicFile))),
           (page) => ({
@@ -251,18 +331,23 @@ export const scanCalls = (stack: CoreStack, workerId: string) => ({
               missing: file.missing,
             })),
           }),
-        ),
+        );
+  },
   upsert: async (
     lease: ScanLease,
     kind: ContentDomain,
     files: ReadonlyArray<ScannedFile>,
-  ): Promise<Held<{ readonly inserted: number }>> =>
-    kind === "music" ? musicUpsert(stack, lease, files) : moviesUpsert(stack, lease, files),
+  ): Promise<Held<{ readonly inserted: number }>> => {
+    if (kind === "photos") return photosUpsert(stack, lease, files);
+
+    return kind === "music" ? musicUpsert(stack, lease, files) : moviesUpsert(stack, lease, files);
+  },
   missing: async (
     lease: ScanLease,
     kind: ContentDomain,
     paths: ReadonlyArray<string>,
-  ): Promise<Held<{ readonly removed: number }>> => markMissing(stack, lease, kind, paths),
+  ): Promise<Held<{ readonly removed: number }>> =>
+    kind === "photos" ? photosMissing(stack, lease, paths) : markMissing(stack, lease, kind, paths),
   finish: (lease: ScanLease) =>
     retrying(() =>
       runServer(

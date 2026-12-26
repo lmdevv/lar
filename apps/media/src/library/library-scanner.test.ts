@@ -13,6 +13,7 @@ import { copyBytes } from "../testing/byte-copies.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import { scannerLayer, scanned } from "../testing/memory-scanner.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
+import { LibraryRootNotApproved, LibraryRootUnavailable } from "./library-folder.ts";
 import * as LibraryScanner from "./library-scanner.ts";
 import * as LibrarySink from "./library-sink.ts";
 import { ScanActivity } from "./scan-activity.ts";
@@ -470,15 +471,15 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
             .scan({ libraryId, root: path.dirname(root), mode: "incremental" })
             .pipe(Effect.flip);
 
-          assert.instanceOf(unapproved, LibraryScanner.LibraryRootNotApproved);
+          assert.instanceOf(unapproved, LibraryRootNotApproved);
 
           const missingRoot = yield* scanner
             .scan({ libraryId, root: path.join(target.root, "unmounted"), mode: "incremental" })
             .pipe(Effect.flip);
 
-          assert.instanceOf(missingRoot, LibraryScanner.LibraryRootUnavailable);
+          assert.instanceOf(missingRoot, LibraryRootUnavailable);
           assert.strictEqual(
-            missingRoot instanceof LibraryScanner.LibraryRootUnavailable && missingRoot.reason,
+            missingRoot instanceof LibraryRootUnavailable && missingRoot.reason,
             "missing",
           );
 
@@ -495,10 +496,7 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
             .scan({ libraryId, root: target.movies, mode: "incremental" })
             .pipe(Effect.flip);
 
-          assert.strictEqual(
-            empty instanceof LibraryScanner.LibraryRootUnavailable && empty.reason,
-            "empty",
-          );
+          assert.strictEqual(empty instanceof LibraryRootUnavailable && empty.reason, "empty");
           const files = yield* scanned(libraryId);
 
           assert.strictEqual(files.size, 4);

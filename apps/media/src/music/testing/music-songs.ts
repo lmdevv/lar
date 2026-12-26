@@ -13,6 +13,7 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   truncate,
   utimes,
   writeFile,
@@ -44,6 +45,12 @@ export const setFileTime = (path: string, ms: number): Promise<void> =>
 
 /** Moves a file, as a person renaming a song does. */
 export const moveFile = (from: string, to: string): Promise<void> => rename(from, to);
+
+/** Links `path` to `target`, which need not be there. */
+export const linkTo = (target: string, path: string): Promise<void> => symlink(target, path);
+
+/** Sets who may read, write, and enter a file or folder. */
+export const setMode = (path: string, mode: number): Promise<void> => chmod(path, mode);
 
 /**
  * Replaces the first `from` in the file at `path` with `to`, which is as long, so the file keeps

@@ -853,7 +853,7 @@ Show whether guest links are on, the install's guest address they use, and wheth
 
 ## `core.jobs.list`
 
-List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library.
+List the server's jobs of every kind, newest first, with their attempts; a library's scan, a song's lyrics lookup, and the reading of a library's photos show only where you see the library.
 
 - CLI: `lar admin jobs list`
 - Kind: query
@@ -861,7 +861,7 @@ List the server's jobs of every kind, newest first, with their attempts; a libra
 - Scope: admin
 - Arguments: `{ status?: "queued" | "running" | "succeeded" | "failed" | "canceled"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ jobId: Id<"jobs">; kind: "movies.scan" | "music.scan" | "photos.scan" | "movies.metadata" | "movies.person" | "movies.trickplay" | "movies.segments" | "movies.import.jellyfin" | "movies.import.plex" | "music.lyrics" | "server.backup"; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; library: { libraryId: Id<"libraries">; name: string; level: "view" | "edit" | "manage" } | null; attempts: number; done: number; total: number | null; message: string | null; error: string | null; canceling: boolean; createdAt: number; finishedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ jobId: Id<"jobs">; kind: "movies.scan" | "music.scan" | "photos.scan" | "movies.metadata" | "movies.person" | "movies.trickplay" | "movies.segments" | "movies.import.jellyfin" | "movies.import.plex" | "music.lyrics" | "photos.ingest" | "photos.video" | "server.backup"; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; library: { libraryId: Id<"libraries">; name: string; level: "view" | "edit" | "manage" } | null; attempts: number; done: number; total: number | null; message: string | null; error: string | null; canceling: boolean; createdAt: number; finishedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.libraries.cancelScan`
 
@@ -876,14 +876,14 @@ Stop a library's scan at the attempt you saw; a finished scan stays as it ended,
 
 ## `core.libraries.create`
 
-Create a library of movies or music from folders on the server and scan it.
+Create a library of movies, music, or photos from folders on the server and scan it.
 
 - CLI: `lar admin libraries create`
 - Kind: mutation
 - Does: adds
 - Scope: admin
 - API keys: refused
-- Arguments: `{ name: string; kind: "movies" | "music"; folders: Array<string> }`
+- Arguments: `{ name: string; kind: "movies" | "music" | "photos"; folders: Array<string> }`
 - Result: `{ libraryId: Id<"libraries">; scanJobId: Id<"jobs"> }`
 
 ## `core.libraries.get`

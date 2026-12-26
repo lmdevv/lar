@@ -8,16 +8,60 @@ export type PhotoFields = WithoutSystemFields<Doc<"photos">>;
 /** A photo in someone's vault, whose original Lar keeps. */
 export type VaultPhoto = Extract<Doc<"photos">, { readonly source: { readonly kind: "upload" } }>;
 
+/** A photo of a library, whose file Lar only reads. */
+export type LibraryPhoto = Extract<Doc<"photos">, { readonly source: { readonly kind: "file" } }>;
+
 /** The shelves that hold photos; `purging` is where a photo is while it is deleted. */
 export type CountedShelf = Exclude<PhotoFields["shelf"], "purging">;
 
 // SAFETY: a type predicate, not checked by the compiler. Every variant of a photo names one kind of
 // source, so a photo whose source is an upload is one of the variants whose source is an upload.
 /** Whether a photo is in a vault, not a library. */
-export const isVaultPhoto = <Photo extends PhotoFields>(
+export const isVaultPhoto = <Photo extends Pick<PhotoFields, "source">>(
   photo: Photo,
 ): photo is Extract<Photo, { readonly source: { readonly kind: "upload" } }> =>
   photo.source.kind === "upload";
+
+/** A photo's fields without the two Convex adds. */
+export const fieldsOf = (photo: Doc<"photos">): PhotoFields => {
+  const { _id, _creationTime, ...fields } = photo;
+
+  return fields;
+};
+
+/** When a photo's file was last changed where it came from, in whole milliseconds. */
+export const modifiedAt = (photo: Doc<"photos">): number => {
+  const at =
+    photo.source.kind === "file"
+      ? photo.source.mtimeMs
+      : photo.takenFrom === "modified"
+        ? photo.takenAt
+        : photo._creationTime;
+
+  return Math.max(0, Math.trunc(at));
+};
+
+/**
+ * What a photo says while nothing is known of what its file holds, as it was not read yet or cannot
+ * be: a date, from when the file was last changed, and nothing to show.
+ */
+export const nothingRead = (modified: number) => ({
+  takenAt: modified,
+  takenOffset: null,
+  takenFrom: "modified" as const,
+  width: null,
+  height: null,
+  durationMs: null,
+  blur: null,
+  version: null,
+  batch: null,
+  tries: 0,
+  denied: false,
+  stale: false,
+  play: null,
+  camera: null,
+  position: null,
+});
 
 /** What the server read of a photo, which a change of shelf keeps. */
 const readOf = (photo: Doc<"photos">) => ({
@@ -34,6 +78,11 @@ const readOf = (photo: Doc<"photos">) => ({
   durationMs: photo.durationMs,
   blur: photo.blur,
   version: photo.version,
+  batch: photo.batch,
+  tries: photo.tries,
+  denied: photo.denied,
+  stale: photo.stale,
+  play: photo.play,
   camera: photo.camera,
   position: photo.position,
 });
@@ -44,11 +93,17 @@ const inVault = (photo: VaultPhoto) => ({
   source: photo.source,
 });
 
-/** A photo as it is while what points at it is deleted: on no shelf a read lists or counts. */
-export const purged = (photo: Doc<"photos">): PhotoFields =>
-  isVaultPhoto(photo)
-    ? { ...inVault(photo), shelf: "purging" }
-    : { ...readOf(photo), place: photo.place, source: photo.source, shelf: "purging" };
+/**
+ * A photo as it is while what points at it is deleted: on no shelf a read lists or counts, and
+ * waiting for no job.
+ */
+export const purged = (photo: Doc<"photos">): PhotoFields => {
+  const facts = { ...readOf(photo), batch: null, play: null };
+
+  return isVaultPhoto(photo)
+    ? { ...facts, place: photo.place, source: photo.source, shelf: "purging" }
+    : { ...facts, place: photo.place, source: photo.source, shelf: "purging" };
+};
 
 /**
  * What a change of shelf makes of a photo in a vault: the fields it moves to, `same` when it is

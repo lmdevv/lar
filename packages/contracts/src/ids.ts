@@ -67,6 +67,22 @@ export const TrackId = Schema.NonEmptyString.pipe(Schema.brand("TrackId")).annot
 /** A track ID. */
 export type TrackId = typeof TrackId.Type;
 
+/** One photo or video in someone's vault or in a photo library. */
+export const PhotoId = Schema.NonEmptyString.pipe(Schema.brand("PhotoId")).annotate({
+  [CONVEX_TABLE_ANNOTATION]: "photos",
+});
+
+/** A photo ID. */
+export type PhotoId = typeof PhotoId.Type;
+
+/** Files made from a photo that nothing shows any more, waiting to be deleted. */
+export const PhotoGarbageId = Schema.NonEmptyString.pipe(Schema.brand("PhotoGarbageId")).annotate({
+  [CONVEX_TABLE_ANNOTATION]: "photoGarbage",
+});
+
+/** The ID of a photo's files waiting to be deleted. */
+export type PhotoGarbageId = typeof PhotoGarbageId.Type;
+
 /** A background job the media service runs: scan, metadata refresh, backup, or migration. */
 export const JobId = Schema.NonEmptyString.pipe(Schema.brand("JobId")).annotate({
   [CONVEX_TABLE_ANNOTATION]: "jobs",

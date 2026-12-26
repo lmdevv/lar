@@ -19,21 +19,29 @@ const ffmpeg = async (args: ReadonlyArray<string>): Promise<void> => {
   await run(FFMPEG, ["-hide_banner", "-nostdin", "-v", "error", "-y", ...args]);
 };
 
-/** Whether the tools these files are made and read with are installed. */
-export const photoToolsAvailable = async (): Promise<boolean> => {
-  try {
-    await Promise.all([
-      run(FFMPEG, ["-version"]),
-      run("exiftool", ["-ver"]),
-      run("heif-enc", ["--version"]),
-      run("heif-dec", ["--version"]),
-      run("heif-info", ["--version"]),
-    ]);
+const TOOLS = [
+  [FFMPEG, "-version"],
+  ["exiftool", "-ver"],
+  ["heif-enc", "--version"],
+  ["heif-dec", "--version"],
+  ["heif-info", "--version"],
+] as const;
 
-    return true;
-  } catch {
-    return false;
+/**
+ * Whether the tools these files are made and read with are installed, for the tests that need them
+ * to skip without.
+ *
+ * @throws Error when one is missing in CI, where a skipped test would pass for one that ran.
+ */
+export const photoToolsAvailable = async (): Promise<boolean> => {
+  const runs = await Promise.allSettled(TOOLS.map(async ([tool, version]) => run(tool, [version])));
+  const missing = TOOLS.flatMap(([tool], n) => (runs[n]?.status === "fulfilled" ? [] : [tool]));
+
+  if (missing.length > 0 && (process.env["CI"] ?? "") !== "") {
+    throw new Error(`The photo tests need ${missing.join(", ")}, which CI does not have here`);
   }
+
+  return missing.length === 0;
 };
 
 /**
@@ -700,4 +708,61 @@ export const shown = async (
       ] as const
     ).map(colourAt),
   };
+};
+
+/** Tags every MP4 has, as `name=value`: its brands, and what ffmpeg calls each track and itself. */
+const MP4_TAGS =
+  /\.(?:(?:major_brand|minor_version|compatible_brands|language|vendor_id)=.*|handler_name=(?:Video|Sound)Handler|encoder=Lavc libx264)$/u;
+
+/** What ffprobe says of the video at `path`, with the tags beside those every MP4 has. */
+export const videoFacts = async (path: string) => {
+  const { stdout } = await run(process.env["FFPROBE_PATH"] ?? "ffprobe", [
+    "-v",
+    "error",
+    "-show_streams",
+    "-show_format",
+    "-of",
+    "flat",
+    path,
+  ]);
+
+  // Lines such as `streams.stream.0.codec_name="h264"`.
+  const facts = stdout.split("\n").flatMap((line) => {
+    const [name = "", value = ""] = line.split(/=(.*)/su);
+
+    return name === "" ? [] : [{ name, value: value.replaceAll('"', "") }];
+  });
+
+  const all = (name: string) =>
+    facts.filter((fact) => fact.name.endsWith(`.${name}`)).map((fact) => fact.value);
+
+  const known = (name: string) => all(name).find((value) => value !== "unknown");
+  const bytes = await readFile(path);
+
+  return {
+    codecs: all("codec_name"),
+    width: Number(known("width")),
+    height: Number(known("height")),
+    pixels: known("pix_fmt"),
+    range: known("color_range"),
+    transfer: known("color_transfer"),
+    tags: facts.filter(
+      ({ name, value }) => name.includes(".tags.") && !MP4_TAGS.test(`${name}=${value}`),
+    ),
+    /** Whether a browser finds what is where before the media, and so starts at once. */
+    startsWithIndex: bytes.indexOf("moov", "latin1") < bytes.indexOf("mdat", "latin1"),
+  };
+};
+
+/** A hash of each stream of the video at `path` as it plays, the picture's before the sound's. */
+export const playedStreams = async (path: string): Promise<ReadonlyArray<string>> => {
+  const { stdout } = await run(
+    process.env["FFMPEG_PATH"] ?? "ffmpeg",
+    [
+      ["-v", "error", "-i", path, "-map", "0:v:0", "-map", "0:a?"],
+      ["-f", "streamhash", "-hash", "md5", "-"],
+    ].flat(),
+  );
+
+  return stdout.trim().split("\n");
 };

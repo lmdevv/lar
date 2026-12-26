@@ -82,7 +82,11 @@ services:
     volumes:
       # Everything to keep, one folder per domain: /data/core (the core's Convex database, its
       # secrets, and nightly backups in /data/core/backups) and /data/server (the media service's
-      # state).
+      # state). The nightly backups hold the database alone, not the photos people keep in Lar,
+      # which are in /data/server/media/photos: back that folder up yourself. To keep it on another
+      # disk, add a line that mounts an empty folder there, which Lar then owns and which no library
+      # folder below may hold (not /srv as a library beside this one):
+      #   - /srv/lar-photos:/data/server/media/photos
       - lar-data:/data
       # Disposable HLS segments. To keep them in memory instead, replace this line with
       #   - { type: tmpfs, target: /transcode, tmpfs: { size: 8g } }

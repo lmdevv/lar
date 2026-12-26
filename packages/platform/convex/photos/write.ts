@@ -1,3 +1,4 @@
+import { derivedFolder, versionFolder } from "@lar-media/contracts/photos";
 import type { WithoutSystemFields } from "convex/server";
 import { ConvexError } from "convex/values";
 
@@ -249,9 +250,22 @@ const onDisk = (photo: PhotoFields | null): boolean =>
   photo !== null && photo.shelf !== "purging" && photo.shelf !== "missing";
 
 /**
+ * The folder of `PHOTOS_DIR` that a photo's change leaves unused: a version's when it has another
+ * now, and all of a deleted photo's, which a job that was reading it may have written since.
+ */
+const unusedFolder = (before: Doc<"photos">, after: PhotoFields | null): ReadonlyArray<string> => {
+  if (after === null) return [derivedFolder(before._id)];
+
+  return before.version === null || before.version === after.version
+    ? []
+    : [versionFolder(before._id, before.version)];
+};
+
+/**
  * The one writer of photos: inserts, rewrites, and deletes each photo of `moves`, and moves its
  * months' counts and its vault's bytes by the difference, with one write for each month touched.
- * When a photo's date changes, the dates its favorites copied follow in scheduled batches.
+ * When a photo's date changes, the dates its favorites copied follow in scheduled batches. The
+ * pictures of a version no photo has any more become garbage.
  *
  * It reads each photo it changes again, each place it keeps photos in with a library's folders and
  * claims, and a month's row and a counter's shard for each it moves.
@@ -308,6 +322,9 @@ export const movePhotos = async (
   await Promise.all([
     ...months.map(async ({ entry, by }) => moveMonth(ctx.db, entry, by)),
     ...bytes.map(async ({ entry, by }) => incrementCounter(ctx.db, vaultBytes(entry), by)),
+    ...written
+      .flatMap(({ before, after }) => (before === null ? [] : unusedFolder(before, after)))
+      .map(async (path) => ctx.db.insert("photoGarbage", { path, at: now })),
   ]);
 
   return {
@@ -432,6 +449,14 @@ export const followDate = async (
   );
 
   return page.isDone ? null : page.continueCursor;
+};
+
+/** Forgets files of `PHOTOS_DIR` that were deleted, or that a photo names after all. */
+export const dropGarbage = async (
+  db: Db,
+  ids: ReadonlyArray<Id<"photoGarbage">>,
+): Promise<void> => {
+  await Promise.all(ids.map(async (id) => ((await db.get(id)) === null ? null : db.delete(id))));
 };
 
 /** The most photos one call of `dropPhotos` takes. */

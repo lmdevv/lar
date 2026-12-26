@@ -67,7 +67,8 @@ const isWithin = (root: string, candidate: string, separator: string): boolean =
 
 /**
  * Checks paths against the approved library roots (`LIBRARY_ROOTS`) as they resolve now, after
- * following symbolic links; roots that do not resolve (an unmounted share) approve nothing.
+ * following symbolic links; roots that do not resolve (an unmounted share) approve nothing, and
+ * neither does a root around `PHOTOS_DIR` for what lies there.
  * `realPathInside` answers the canonical path of a candidate inside them, or none for a path
  * outside them or one that does not exist. Callers open the canonical path, so a link swapped
  * after the check cannot redirect them.
@@ -83,10 +84,16 @@ export const approvedRoots = Effect.fnUntraced(function* () {
     { concurrency: "unbounded" },
   )).flatMap((root) => (Option.isSome(root) ? [root.value] : []));
 
+  const photosDir = yield* fs
+    .realPath(config.photosDir)
+    .pipe(Effect.orElseSucceed(() => config.photosDir));
+
   const realPathInside = (candidate: string) =>
     fs.realPath(candidate).pipe(
       Effect.map((real) =>
-        roots.some((root) => isWithin(root, real, path.sep)) ? Option.some(real) : Option.none(),
+        roots.some((root) => isWithin(root, real, path.sep)) && !isWithin(photosDir, real, path.sep)
+          ? Option.some(real)
+          : Option.none(),
       ),
       Effect.orElseSucceed(() => Option.none<string>()),
     );

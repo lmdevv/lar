@@ -233,6 +233,17 @@
                   };
                   messagePart = "transcodeDir (/mnt/fast/transcode) and backupDir (/mnt/fast/transcode/backups)";
                 };
+                photos-inside-transcodes = {
+                  settings = {
+                    transcodeDir = "/mnt/fast/transcode";
+                    photosDir = "/mnt/fast/transcode/photos";
+                  };
+                  messagePart = "transcodeDir (/mnt/fast/transcode) and photosDir (/mnt/fast/transcode/photos)";
+                };
+                photos-inside-library = {
+                  settings.photosDir = "/srv/media/movies/photos";
+                  messagePart = "photosDir (/srv/media/movies/photos) and the library (/srv/media/movies)";
+                };
               };
               accepted = {
                 defaults = { };
@@ -249,6 +260,7 @@
                   backupDir = "/mnt/backups/media";
                   transcodeDir = "/mnt/fast/media-transcode";
                 };
+                photos-elsewhere.photosDir = "/mnt/photos";
               };
               missed = lib.filterAttrs (
                 _: refusal: !lib.any (lib.hasInfix refusal.messagePart) (refused refusal)

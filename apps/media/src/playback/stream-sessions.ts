@@ -673,7 +673,7 @@ const make = Effect.gen(function* () {
   const reports = yield* SessionReports.Service;
   const sessions = yield* Ref.make<ReadonlyMap<StreamId, Session>>(new Map());
   const awaitingExit = yield* Ref.make(0);
-  const transcodes = yield* EncoderSlots.make(config.maxConcurrentTranscodes);
+  const transcodes = yield* EncoderSlots.Transcodes;
   const copies = yield* EncoderSlots.make(config.maxConcurrentRemuxes);
   const registry = yield* Semaphore.make(1);
 
@@ -2809,7 +2809,7 @@ const make = Effect.gen(function* () {
 
 /** The session manager; closing the layer stops every stream and deletes its output. */
 export const layer: Layer.Layer<
-  Service,
+  Service | EncoderSlots.Transcodes,
   never,
   | MediaConfig.Service
   | FileSystem.FileSystem
@@ -2823,4 +2823,4 @@ export const layer: Layer.Layer<
   | TranscodeSpace.Service
   | StreamOwners.Service
   | SessionReports.Service
-> = Layer.effect(Service, make);
+> = Layer.effect(Service, make).pipe(Layer.provideMerge(EncoderSlots.transcodesLayer));

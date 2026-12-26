@@ -131,14 +131,18 @@ export type Step =
 
 type Running = Extract<JobFields, { status: "running" }>;
 
-const commonOf = (job: JobFields): JobCommon => ({
-  payload: job.payload,
-  dedupeKey: job.dedupeKey,
-  attempts: job.attempts,
-  strikes: job.strikes,
-  work: job.work,
-  message: job.message,
-});
+const commonOf = (job: JobFields): JobCommon => {
+  const common = {
+    payload: job.payload,
+    dedupeKey: job.dedupeKey,
+    attempts: job.attempts,
+    strikes: job.strikes,
+    work: job.work,
+    message: job.message,
+  };
+
+  return job.hidden === undefined ? common : { ...common, hidden: job.hidden };
+};
 
 const unchanged = (job: JobFields): Step => ({ ok: true, changed: false, next: job, writes: [] });
 

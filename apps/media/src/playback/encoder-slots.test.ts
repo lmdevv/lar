@@ -113,6 +113,89 @@ describe("encoder slots", () => {
     }),
   );
 
+  it.effect("background work gives its slot to a household stream before a guest does", () =>
+    Effect.gen(function* () {
+      const pool = yield* EncoderSlots.make(2);
+      const guest = yield* pool.guest(yield* Scope.make(), claimant("guest", 1));
+      const working = yield* Scope.make();
+      const work = yield* pool.background(working);
+
+      yield* guest.ready;
+      yield* work.ready;
+
+      const household = yield* pool.household(yield* Scope.make(), claimant("household", 2));
+
+      yield* work.displaced;
+      assert.isFalse(yield* guest.isLost, "the guest keeps its place");
+
+      const starting = yield* Effect.forkChild(household.ready);
+
+      assert.isTrue(yield* stillRunning(starting), "the household waits for the work to stop");
+
+      yield* close(working);
+      yield* Fiber.join(starting);
+    }),
+  );
+
+  it.effect("a guest takes the slot of background work rather than wait in line", () =>
+    Effect.gen(function* () {
+      const pool = yield* EncoderSlots.make(1);
+      const working = yield* Scope.make();
+      const work = yield* pool.background(working);
+
+      yield* work.ready;
+
+      const guest = yield* pool.guest(yield* Scope.make(), claimant("guest", 1));
+
+      yield* work.displaced;
+      yield* close(working);
+      yield* guest.ready;
+      assert.isFalse(yield* guest.isLost);
+    }),
+  );
+
+  it.effect("background work waits for every stream and guest, and starts once there is room", () =>
+    Effect.gen(function* () {
+      const pool = yield* EncoderSlots.make(1);
+      const household = yield* Scope.make();
+
+      yield* pool.household(household, claimant("household", 1));
+
+      const work = yield* Effect.forkChild(pool.background(yield* Scope.make()));
+
+      yield* stillRunning(work);
+
+      const guestScope = yield* Scope.make();
+      const waiting = yield* Effect.forkChild(pool.guest(guestScope, claimant("guest", 2)));
+
+      yield* stillRunning(waiting);
+      yield* close(household);
+
+      const guest = yield* Fiber.join(waiting);
+
+      assert.isFalse(yield* guest.isLost);
+      assert.isTrue(yield* stillRunning(work), "the guest that came later goes first");
+
+      yield* close(guestScope);
+
+      const held = yield* Fiber.join(work);
+
+      yield* held.ready;
+      assert.isFalse(yield* held.isLost);
+    }),
+  );
+
+  it.effect("background work never takes the place of other background work", () =>
+    Effect.gen(function* () {
+      const pool = yield* EncoderSlots.make(1);
+      const first = yield* pool.background(yield* Scope.make());
+      const second = yield* Effect.forkChild(pool.background(yield* Scope.make()));
+
+      assert.isTrue(yield* stillRunning(second));
+      assert.isFalse(yield* first.isLost);
+    }),
+  );
+
   it.effect("a guest waits while the limit is reached, and starts when a slot frees", () =>
     Effect.gen(function* () {
       const pool = yield* EncoderSlots.make(1);

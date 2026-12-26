@@ -9,7 +9,8 @@ import { Effect, Layer, Ref, Schema, type Scope } from "effect";
 import * as CachePruner from "../../cache-pruner.ts";
 import * as MediaTools from "../../media/media-tools.ts";
 import { testConfigLayer } from "../../testing/test-config.ts";
-import type { PathRange, ScanCatalog, TrackMove } from "../music-scan.ts";
+import type { PathRange } from "../../library/path-ranges.ts";
+import type { ScanCatalog, TrackMove } from "../music-scan.ts";
 import * as MusicTranscoder from "../transcoder.ts";
 import {
   coreFingerprint,
@@ -25,12 +26,14 @@ export {
   coreFingerprint,
   makeDirectory,
   LAR_TEST_TIMEOUT,
+  linkTo,
   moveFile,
   PNG,
   removeDirectory,
   replaceInPlace,
   resizeFile,
   setFileTime,
+  setMode,
   sizeOf,
   writeBytes,
   writeSong,

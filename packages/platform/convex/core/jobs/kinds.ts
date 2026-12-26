@@ -29,6 +29,7 @@ type JobPool =
   | "music"
   | "music.background"
   | "photos"
+  | "photos.background"
   | "server"
   | "probe";
 
@@ -277,6 +278,43 @@ export const KINDS = [
     /** One lookup per track and lookup revision: a retagged track gets a lookup of its own. */
     dedupe: (payload) => `${payload.trackId}:${payload.revision}`,
   }),
+  defineKind("photos.ingest", {
+    payload: {
+      /** Names this job on the photos it is to read (`photos/schema.ts`), and starts their version. */
+      batch: v.string(),
+      /** At most 32 photos of one place. */
+      photoIds: v.array(v.id("photos")),
+      /** The library that holds them; null for a vault, whose jobs no list names. */
+      libraryId: v.union(v.id("libraries"), v.null()),
+    },
+    pool: "photos",
+    item: null,
+    /** Each decodes one photo at a time, which takes a processor core or more. */
+    cap: 2,
+    maxStrikes: 3,
+    dedupe: (payload) => payload.batch,
+  }),
+  defineKind("photos.video", {
+    payload: {
+      photoId: v.id("photos"),
+      /** The photo's version when the copy was asked for; another drops it. */
+      version: v.string(),
+      libraryId: v.union(v.id("libraries"), v.null()),
+    },
+    pool: "photos.background",
+    item: null,
+    cap: 1,
+    maxStrikes: 3,
+    dedupe: (payload) => `${payload.photoId}:${payload.version}`,
+  }),
+  defineKind("photos.sweep", {
+    payload: {},
+    pool: "photos",
+    item: null,
+    cap: 1,
+    maxStrikes: 3,
+    dedupe: () => "server",
+  }),
   importKind("jellyfin"),
   importKind("plex"),
   defineKind("server.backup", {
@@ -317,6 +355,15 @@ type ScanPayload = Extract<JobPayload, { readonly kind: ScanKind }>;
 const SCAN_KINDS: ReadonlySet<JobKind> = new Set(
   contentDomain.members.map(({ value }) => scanKindOf(value)),
 );
+
+/**
+ * Whether a job would say that someone has a photo vault: a vault's own, and `photos.sweep`, which runs
+ * where only vaults hold photos too. Nobody is told so, not even by a page of jobs that is one short.
+ */
+export const isHidden = (payload: JobPayload): boolean =>
+  payload.kind === "photos.sweep" ||
+  ((payload.kind === "photos.ingest" || payload.kind === "photos.video") &&
+    payload.libraryId === null);
 
 // SAFETY: a type predicate, not checked by the compiler. `SCAN_KINDS` holds the scan kind of every
 // content domain, which is every `ScanKind`, and a payload is a union tagged by its `kind`.

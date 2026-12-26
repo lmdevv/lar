@@ -148,8 +148,9 @@ Settled by the movies catalog (2026-11-09):
 
 - Each kind names its server pool (ADR 0014) in `KINDS`: `movies.scan`, `movies.metadata`, and
   `movies.person` run in `movies`, `movies.trickplay` in `movies.background`, `music.scan` in
-  `music`, `photos.scan` in `photos`, and `server.backup` in `server`. The `probe.*` kinds name
-  `probe`, which no server pool claims, and the server has no `photos` pool yet (ADR 0032). A kind's cap bounds it across every worker; the pool's cap bounds its kinds on one
+  `music`, `photos.scan`, `photos.ingest`, and `photos.sweep` in `photos`, `photos.video` in
+  `photos.background` (ADR 0032), and `server.backup` in `server`. The `probe.*` kinds name
+  `probe`, which no server pool claims. A kind's cap bounds it across every worker; the pool's cap bounds its kinds on one
   server.
 - A movies job's dedupe key names the revision of what it works from, not just the row
   (amended 2026-11-09, Codex review of #126). `movies.metadata` (`{ titleId, match, revision }`)
@@ -371,7 +372,8 @@ one-row `lrclibPause` table that hid the queue while LRCLIB was unavailable.
   waiting job never blocks the jobs behind it and costs a claim nothing. `leases.wake`, scheduled
   for that time and fenced on the attempt, clears it and moves the kind's `queueFrom` back to the
   job's creation, so the job keeps its place. Old music waited 1, 5, and 30 minutes and 2 hours
-  after a try whose record could not be read; the lookup does the same.
+  after a try whose record could not be read; the lookup does the same. `enqueue` takes such a wait
+  too, for work that is to be tried later in a job of its own (`photos.ingest`, ADR 0032).
 - A kind can be held. `holdKind` sets `jobKinds.held`, and no claim takes the kind's jobs, which
   stay queued; a running one finishes. Music holds `music.lyrics` while an admin has turned
   LRCLIB lookups off (`music.lyrics.configure`, old music's `remoteLyrics`); turned on again, the

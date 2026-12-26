@@ -52,9 +52,6 @@ const contentDomain = v.union(...contentDomains.map((domain) => v.literal(domain
 
 const playableDomain = v.union(...playableDomains.map((domain) => v.literal(domain)));
 
-/** The kinds of library a caller can create: those the server scans. It scans no photos. */
-const creatableKind = v.union(v.literal("movies"), v.literal("music"));
-
 const libraryRow = {
   libraryId: v.id("libraries"),
   name: v.string(),
@@ -95,8 +92,9 @@ const libraryScan = v.union(
 );
 
 /**
- * The job kinds `core.jobs.list` shows: every kind the server's workers claim. The stack suite's
- * own probe kinds never run on a server, so the list leaves them out.
+ * The job kinds `core.jobs.list` shows: every kind the server's workers claim but `photos.sweep`,
+ * which would say that someone has a vault (ADR 0032). The stack suite's own probe kinds never run
+ * on a server, so the list leaves them out.
  */
 const listedJobKind = v.union(
   v.literal("movies.scan"),
@@ -109,6 +107,8 @@ const listedJobKind = v.union(
   v.literal("movies.import.jellyfin"),
   v.literal("movies.import.plex"),
   v.literal("music.lyrics"),
+  v.literal("photos.ingest"),
+  v.literal("photos.video"),
   v.literal("server.backup"),
 );
 
@@ -912,11 +912,11 @@ export const core = [
   }),
 
   mutation("core.libraries.create", {
-    summary: "Create a library of movies or music from folders on the server and scan it",
+    summary: "Create a library of movies, music, or photos from folders on the server and scan it",
     does: "adds",
     scope: "admin",
     refusesKeys: true,
-    args: { name: v.string(), kind: creatableKind, folders: v.array(v.string()) },
+    args: { name: v.string(), kind: contentDomain, folders: v.array(v.string()) },
     result: v.object({ libraryId: v.id("libraries"), scanJobId: v.id("jobs") }),
   }),
   query("core.libraries.list", {
@@ -988,7 +988,7 @@ export const core = [
   }),
   query("core.jobs.list", {
     summary:
-      "List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library",
+      "List the server's jobs of every kind, newest first, with their attempts; a library's scan, a song's lyrics lookup, and the reading of a library's photos show only where you see the library",
     scope: "admin",
     args: {
       /** Only the jobs in this status, such as `failed`; every status when omitted. */
@@ -1000,7 +1000,7 @@ export const core = [
         jobId: v.id("jobs"),
         kind: listedJobKind,
         status: jobStatus,
-        /** The library a scan reads, and your level on it; null for a job of another kind. */
+        /** The library whose files the job reads, and your level on it; null for a job of another kind. */
         library: v.union(
           v.object({ libraryId: v.id("libraries"), name: v.string(), level }),
           v.null(),

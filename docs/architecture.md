@@ -72,9 +72,10 @@ group sessions and downloads.
   person's listening stats, which Home's personal shelves and mixes read. Its clients are
   `apps/web/music` and `apps/mobile/music`.
 - **Photos** owns each person's private vault, the photos in vaults and photo libraries, the count
-  of each month, and favorites. The CLI and agents reach it (ADR 0032). It has no client, and
-  nothing reads photo files, scans a photo library, or takes an upload yet, so no command creates a
-  photo library.
+  of each month, and favorites. The server scans photo libraries and makes each photo's
+  previews and each video's web copy, in `PHOTOS_DIR`, which the nightly backup does not hold. The
+  CLI and agents reach it (ADR 0032). It has no client, no route serves its pictures, and nothing
+  takes an upload yet.
 
 Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
 sessions for their own domain only (ADR 0017).

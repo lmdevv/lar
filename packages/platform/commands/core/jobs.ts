@@ -45,6 +45,8 @@ const listResult = v.object({
         v.literal("movies.import.jellyfin"),
         v.literal("movies.import.plex"),
         v.literal("music.lyrics"),
+        v.literal("photos.ingest"),
+        v.literal("photos.video"),
         v.literal("server.backup"),
       ),
       status: v.union(
@@ -82,7 +84,7 @@ const listResult = v.object({
 
 /** The handlers `convex/core/jobs.ts` passes to `register`, one per `core.jobs` command. */
 export interface Handlers {
-  /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library. */
+  /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, a song's lyrics lookup, and the reading of a library's photos show only where you see the library. */
   readonly list: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof listArgs>,

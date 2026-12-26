@@ -34,6 +34,26 @@ const factFields = {
   blur: nullable(v.string()),
   /** Names the pictures made from the file, and changes when they are made again. */
   version: nullable(v.string()),
+  /**
+   * The `photos.ingest` job that is to read the file, by its payload's `batch`; null when none is.
+   * A photo read before keeps its pictures while its changed file waits here. Only that job may
+   * say what the file holds, so an earlier one that is still running changes nothing.
+   */
+  batch: nullable(v.string()),
+  /**
+   * How many times in a row what the photo waits for failed, while it is to be tried again: reading
+   * its file or, once that is done, making the copy of a video.
+   */
+  tries: v.number(),
+  /**
+   * Whether the server had no permission to read the file. Giving it changes nothing else of the
+   * file, so each scan of the library tries again to open it.
+   */
+  denied: v.boolean(),
+  /** Whether the file changed since the pictures of `version` were made. */
+  stale: v.boolean(),
+  /** The copy of a video that browsers play, for this version; null for an image. */
+  play: nullable(v.union(v.literal("processing"), v.literal("ready"), v.literal("failed"))),
   camera: nullable(
     v.object({
       make: nullable(v.string()),
@@ -96,12 +116,14 @@ export const photosTables = {
    */
   photoVaults: defineTable({ ownerId: v.id("users") }).index("by_owner", ["ownerId"]),
 
-  photos: defineTable(photoDocument).index("by_place_shelf_taken", [
-    "place",
-    "shelf",
-    "takenAt",
-    "tie",
-  ]),
+  photos: defineTable(photoDocument)
+    .index("by_place_shelf_taken", ["place", "shelf", "takenAt", "tie"])
+    /** A library's photos by their files' paths. */
+    .index("by_place_path", ["place", "source.path"])
+    /** The photos waiting to be read, by the job that is to read them. */
+    .index("by_batch", ["batch"])
+    /** The videos whose copy is still to be made. */
+    .index("by_play", ["play"]),
 
   /** How many photos of a place's shelf were taken in one month; no row for none. */
   photoMonths: defineTable({
@@ -127,4 +149,9 @@ export const photosTables = {
     .index("by_user_taken", ["userId", "takenAt", "tie"])
     .index("by_user_photo", ["userId", "photoId"])
     .index("by_photo", ["photoId"]),
+
+  /** A folder inside `PHOTOS_DIR` that no photo names since `at`, for the server to delete. */
+  photoGarbage: defineTable({ path: v.string(), at: v.number() })
+    .index("by_at", ["at"])
+    .index("by_path", ["path"]),
 } satisfies Record<PhotosTableName, TableDefinition>;
