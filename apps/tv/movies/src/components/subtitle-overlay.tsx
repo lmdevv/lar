@@ -1,7 +1,6 @@
 import { useSubtitleCues } from "@lar-media/movies-core/player/subtitle-cues";
 import { cuesAt } from "@lar-media/movies-core/player/webvtt";
 import type { PlaybackPreferences } from "@lar-media/movies-core/preferences";
-import { TV_MARGIN_Y } from "@lar-media/tv-ui/layout";
 import { StyleSheet, Text, View } from "react-native";
 
 /** Props for `SubtitleOverlay`. */
@@ -11,8 +10,8 @@ export interface SubtitleOverlayProps {
   readonly style: PlaybackPreferences["subtitleStyle"];
   readonly positionSeconds: number;
   readonly delayMs: number;
-  /** The system player's bar is up, so the subtitles sit above it. */
-  readonly raised: boolean;
+  /** How far from the bottom of the screen the subtitles sit, clear of what else shows there. */
+  readonly bottom: number;
 }
 
 /** The subtitles showing now, in the look saved in the person's account. */
@@ -21,14 +20,14 @@ export function SubtitleOverlay({
   style,
   positionSeconds,
   delayMs,
-  raised,
+  bottom,
 }: SubtitleOverlayProps) {
   const showing = cuesAt(useSubtitleCues(url), positionSeconds, delayMs);
 
   if (showing.length === 0) return null;
 
   return (
-    <View pointerEvents="none" style={[styles.place, raised ? styles.raised : undefined]}>
+    <View pointerEvents="none" style={[styles.place, { bottom }]}>
       <View style={[styles.cues, style.backdrop === "box" ? styles.box : undefined]}>
         {showing.flatMap((cue, place) =>
           cue.lines.map((spans, line) => (
@@ -60,11 +59,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 340,
     right: 340,
-    bottom: TV_MARGIN_Y,
     alignItems: "center",
-  },
-  raised: {
-    bottom: 300,
   },
   cues: {
     alignItems: "center",

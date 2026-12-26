@@ -93,7 +93,7 @@ import { transportOf } from "@lar-media/movies-core/player/transport";
 import { usePlayStart } from "./use-play-start";
 import { useSeasonEpisodes } from "./use-season-episodes";
 import type { SleepTimerControl } from "./use-sleep-timer";
-import type { StillWatchingControl } from "./use-still-watching";
+import type { StillWatchingControl } from "@lar-media/movies-core/player/use-still-watching";
 
 const CONTROLS_HIDE_MS = 4_000;
 

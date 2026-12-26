@@ -1,4 +1,7 @@
-import type { PlayerController } from "@lar-media/movies-core/player/playback-controller";
+import type {
+  PlayerController,
+  PlayerSnapshot,
+} from "@lar-media/movies-core/player/playback-controller";
 import type { VideoPlayer } from "expo-video";
 
 /**
@@ -6,3 +9,5 @@ import type { VideoPlayer } from "expo-video";
  * `movies-core` uses by default comes from another copy, built for the iPhone app's React Native.
  */
 export type TvController = PlayerController<VideoPlayer>;
+
+export type TvSnapshot = PlayerSnapshot<VideoPlayer>;

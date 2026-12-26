@@ -13,16 +13,16 @@ const CLOSE_CHECK_MS = 1_000;
 /** "Are you still watching?" kept above the player, so autoplay's jumps add up across episodes. */
 export interface StillWatchingControl {
   readonly watching: StillWatching;
-  /** The viewer touched the player, which resets the count. */
+  /** Viewer input resets the count unless the question is open. */
   readonly acted: () => void;
   /**
    * Autoplay's countdown ran out: counts the jump and says whether to start the next episode. False
    * means the player asks instead.
    */
   readonly countdownEnded: () => boolean;
-  /** The viewer answered Continue Watching; the player then starts the next episode. */
+  /** Reset the count before the viewer continues to the next episode. */
   readonly continueWatching: () => void;
-  /** The viewer answered I'm Done, which closes the player. */
+  /** Leave the player when the viewer is done. */
   readonly done: () => void;
 }
 
@@ -30,8 +30,7 @@ export interface StillWatchingControl {
  * The still-watching count of the watch screen. While the question shows, it checks the wall clock,
  * so an app that was away through the wait closes the player when it comes back.
  *
- * @param close - Leaves the player for the title's page; called by I'm Done and when the question
- *   goes unanswered.
+ * @param close - Leave the player when the viewer is done or the question goes unanswered.
  */
 export function useStillWatching(close: () => void): StillWatchingControl {
   const [watching, setWatching] = useState<StillWatching>(WATCHING);
