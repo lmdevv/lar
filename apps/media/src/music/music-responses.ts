@@ -59,6 +59,10 @@ const untilSessionEnds = <E>(
 interface FileResponseOptions {
   readonly contentType: string;
   readonly openBeforeServing?: boolean;
+  /** `Cache-Control`; `STREAM_CACHE_CONTROL` when absent. */
+  readonly cacheControl?: string;
+  /** The most bytes one answer to a range holds; the client asks again for the rest. */
+  readonly rangeMax?: number;
   /** Extra headers sent with every status, such as stream timing. */
   readonly headers?: ReadonlyArray<readonly [string, string]>;
   readonly sessionEnded: Effect.Effect<void> | undefined;
@@ -104,7 +108,7 @@ const sourceResponse = (
 
   const headers = {
     "accept-ranges": "bytes",
-    "cache-control": STREAM_CACHE_CONTROL,
+    "cache-control": options.cacheControl ?? STREAM_CACHE_CONTROL,
     "content-type": options.contentType,
     etag,
     "last-modified": lastModified,
@@ -137,8 +141,13 @@ const sourceResponse = (
 
   return ByteRange.$match(range, {
     Full: () => body(200, 0, size, {}),
-    Partial: ({ start, end }) =>
-      body(206, start, end - start + 1, { "content-range": `bytes ${start}-${end}/${size}` }),
+    Partial: ({ start, end: asked }) => {
+      const end = Math.min(asked, start + (options.rangeMax ?? size) - 1);
+
+      return body(206, start, end - start + 1, {
+        "content-range": `bytes ${start}-${end}/${size}`,
+      });
+    },
     Unsatisfiable: () =>
       HttpServerResponse.empty({
         status: 416,

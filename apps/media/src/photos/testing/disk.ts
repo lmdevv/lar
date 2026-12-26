@@ -6,12 +6,14 @@ import {
   open,
   readdir,
   readFile,
+  readlink,
   realpath,
   rename,
   rm,
   stat,
   symlink,
   truncate,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -25,6 +27,17 @@ export const makeFolder = async (...parts: ReadonlyArray<string>): Promise<void>
 export const writeText = async (path: string, text = ""): Promise<void> => {
   await makeFolder(dirname(path));
   await writeFile(path, text);
+};
+
+/** Writes a file of `size` bytes, a count that goes up every four, and answers them. */
+export const writeNumbered = async (path: string, size: number): Promise<Buffer> => {
+  const numbers = Uint32Array.from({ length: Math.ceil(size / 4) }, (_, n) => n);
+  const bytes = Buffer.from(numbers.buffer, 0, size);
+
+  await makeFolder(dirname(path));
+  await writeFile(path, bytes);
+
+  return bytes;
 };
 
 /** Writes a file of `size` zeros. */
@@ -45,6 +58,8 @@ export const setMode = (path: string, mode: number): Promise<void> => chmod(path
 export const copyOver = async (from: string, to: string): Promise<void> => {
   await writeFile(to, await readFile(from));
 };
+
+export const bytesOf = (path: string): Promise<Buffer> => readFile(path);
 
 export const moveTo = (from: string, to: string): Promise<void> => rename(from, to);
 
@@ -71,6 +86,20 @@ export const sizeAndTime = async (
   const { size, mtimeMs } = await stat(path);
 
   return { size, mtimeMs };
+};
+
+export const setTime = (path: string, mtimeMs: number): Promise<void> =>
+  utimes(path, mtimeMs / 1000, mtimeMs / 1000);
+
+/** How many files under `folder` this process has open now, as Linux tells. */
+export const openIn = async (folder: string): Promise<number> => {
+  const handles = await readdir("/proc/self/fd");
+
+  const places = await Promise.all(
+    handles.map((fd) => readlink(`/proc/self/fd/${fd}`).catch(() => "")),
+  );
+
+  return places.filter((place) => place.startsWith(folder)).length;
 };
 
 /** The names in a folder in order; none for one that is not there. */

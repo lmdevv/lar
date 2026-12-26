@@ -155,6 +155,9 @@ describe("API key facts", () => {
   it("shows the key's start, its scopes in order, and never its secret", () => {
     expect(keyPrefix(key())).toBe("mk_jd7abcde…");
     expect(scopeLabels(["movies:play", "movies:read"])).toBe("Browse movies, Play movies");
+    expect(scopeLabels(["photos:edit", "photos:play", "photos:read"])).toBe(
+      "View and download photos, Favorite photos, Edit photos",
+    );
     expect(scopeLabels([])).toBe("No scopes");
   });
 

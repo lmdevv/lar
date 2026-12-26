@@ -1305,6 +1305,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["photos.images.pass"], {
+    path: ["photos", "images", "pass"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["photos.timeline.months"], {
     path: ["photos", "timeline", "months"],
     secrets: [],

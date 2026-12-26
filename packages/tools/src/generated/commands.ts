@@ -9769,7 +9769,8 @@ export const coreCommands = {
     scope: "photos:read",
     refusesKeys: false,
     tool: "anywhere",
-    summary: "Show a photo: its name, size, camera, where and when it was taken, and its place",
+    summary:
+      "Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files",
     args: Schema.Struct({ photoId: Schema.String.pipe(Schema.brand("Id<photos>")) }),
     result: Schema.Struct({
       id: Schema.String.pipe(Schema.brand("Id<photos>")),
@@ -9786,6 +9787,12 @@ export const coreCommands = {
         Schema.Literal("ready"),
         Schema.Literal("failed"),
       ]),
+      seals: Schema.Struct({
+        thumb: Schema.Union([Schema.String, Schema.Null]),
+        preview: Schema.Union([Schema.String, Schema.Null]),
+        play: Schema.Union([Schema.String, Schema.Null]),
+        original: Schema.Union([Schema.String, Schema.Null]),
+      }),
       shelf: Schema.Union([
         Schema.Literal("timeline"),
         Schema.Literal("archive"),
@@ -9889,6 +9896,10 @@ export const coreCommands = {
             Schema.Literal("ready"),
             Schema.Literal("failed"),
           ]),
+          seals: Schema.Struct({
+            thumb: Schema.Union([Schema.String, Schema.Null]),
+            preview: Schema.Union([Schema.String, Schema.Null]),
+          }),
         }),
       ),
       continueCursor: Schema.String,
@@ -9903,6 +9914,19 @@ export const coreCommands = {
       ),
     }),
     method: (platform) => platform.photos.favorites.list,
+  }),
+  "photos.images.pass": coreCommand({
+    name: "photos.images.pass",
+    kind: "mutation",
+    does: "adds",
+    scope: "photos:read",
+    refusesKeys: false,
+    tool: "household",
+    summary:
+      "Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own",
+    args: Schema.Struct({}),
+    result: Schema.Struct({ ticket: Schema.String, expiresAt: Schema.Finite }),
+    method: (platform) => platform.photos.images.pass,
   }),
   "photos.timeline.months": coreCommand({
     name: "photos.timeline.months",
@@ -9977,6 +10001,10 @@ export const coreCommands = {
             Schema.Literal("ready"),
             Schema.Literal("failed"),
           ]),
+          seals: Schema.Struct({
+            thumb: Schema.Union([Schema.String, Schema.Null]),
+            preview: Schema.Union([Schema.String, Schema.Null]),
+          }),
         }),
       ),
       continueCursor: Schema.String,

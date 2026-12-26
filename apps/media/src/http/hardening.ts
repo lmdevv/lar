@@ -134,7 +134,10 @@ const securityHeaders = (policy: string) => ({
   "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 });
 
-/** Caps request bodies and adds the security headers to every route, including the HttpApi. */
+/**
+ * Caps request bodies and adds the security headers to every route, including the HttpApi. A route
+ * that serves files no one checked, such as people's photos, keeps the stricter policy it set.
+ */
 export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | MediaConfig.Service> =
   Layer.unwrap(
     Effect.gen(function* () {
@@ -174,7 +177,15 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | MediaConfi
             const refused = bodyRefusal(request.headers);
 
             return Option.isSome(refused) ? refused.value : yield* httpEffect;
-          }).pipe(Effect.map(HttpServerResponse.setHeaders(headers))),
+          }).pipe(
+            Effect.map((response) =>
+              HttpServerResponse.setHeaders(response, {
+                ...headers,
+                "content-security-policy":
+                  response.headers["content-security-policy"] ?? headers["content-security-policy"],
+              }),
+            ),
+          ),
         { global: true },
       );
     }),

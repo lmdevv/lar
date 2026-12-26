@@ -32,7 +32,7 @@ import {
   ScannedLyrics,
   ScannedTrack,
 } from "./models/music";
-import { KnownPhoto, PhotoReading, PhotoToRead, ScannedPhoto } from "./models/photos";
+import { KnownPhoto, PhotoReading, PhotoToRead, ScannedPhoto, VisiblePhoto } from "./models/photos";
 import { ImportId } from "./models/migration";
 import {
   CatalogFile,
@@ -59,6 +59,7 @@ import {
   UpsertedFile,
 } from "./models/scan";
 import { MediaSegment } from "./models/segments";
+import { photoRenditions } from "./photo-seal";
 import { Install } from "./release";
 import { TrickplayManifest } from "./trickplay";
 import { Bytes, EpochMillis } from "./units";
@@ -875,6 +876,23 @@ export const serverFunctions = {
     path: "photos/garbage:removed",
     args: Schema.Struct({ lease: Lease, ids: Schema.Array(PhotoGarbageId) }),
     result: LeaseAnswer(Schema.Null),
+  }),
+  /** Which photo files a person may load now, in the order asked; null for each they may not. */
+  photosVisible: serverQuery({
+    name: "photos.images.visible",
+    path: "photos/images:visible",
+    args: Schema.Struct({
+      userId: Schema.String,
+      sessionId: Schema.String,
+      files: Schema.Array(
+        Schema.Struct({
+          photoId: Schema.String,
+          version: Schema.String,
+          rendition: Schema.Literals(photoRenditions),
+        }),
+      ),
+    }),
+    result: Schema.Array(Schema.NullOr(VisiblePhoto)),
   }),
   resolveTrack: serverQuery({
     name: "music.tracks.resolve",
