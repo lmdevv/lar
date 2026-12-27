@@ -134,9 +134,9 @@ const CLOSING = Duration.seconds(2);
  * longest a call to the core may legitimately run, Convex's 10-minute limit on an action (a query
  * or mutation stops at 1 s). Neither the SDK nor `lar` bounds a call. Of the media service's
  * commands, the diagnostics, folder, and metadata reads answer in seconds and an import's requests
- * to its source stop at 30 s each; a restore has no bound of its own and is stopped with its call.
- * The call's request is cancelled, so a call to the media service stops there too, and a
- * request held only by a hung call lets its entry go.
+ * to its source stop at 30 s each. The call's request is cancelled, so a call to the media service
+ * stops there too, but for a restore, which runs to its end once its import starts. A request held
+ * only by a hung call lets its entry go.
  */
 const CALL_TIMEOUT = Duration.minutes(10);
 
