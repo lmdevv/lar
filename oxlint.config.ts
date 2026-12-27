@@ -148,7 +148,11 @@ export default defineConfig({
     },
     {
       files: ["packages/platform/convex/**"],
-      rules: { "media/movies-writer": "error", "media/music-writer": "error" },
+      rules: {
+        "media/movies-writer": "error",
+        "media/music-writer": "error",
+        "media/photos-writer": "error",
+      },
     },
     {
       files: ["apps/media/**"],

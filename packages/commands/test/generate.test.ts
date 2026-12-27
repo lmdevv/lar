@@ -155,7 +155,7 @@ describe("generate", () => {
     expect(refusals).toEqual([
       ["media.backups.restore: refused, no does (declare one of: reads, adds, edits, deletes)"],
       [
-        'media.backups.restore: refused, unknown scope "read" (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit)',
+        'media.backups.restore: refused, unknown scope "read" (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit, photos:read, photos:play, photos:edit)',
       ],
       [
         "music.playlists.restore: refused, bad name: a media command is media. and its camelCase name in @lar-media/contracts",

@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
 import { domainItem } from "../../../commands/access";
-import { contentDomain } from "../../../commands/scopes";
+import { playableDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, DatabaseWriter } from "../../_generated/server";
 import { fail } from "../lib/errors";
@@ -48,7 +48,7 @@ export const storedTarget = v.union(
   v.object({
     kind: v.literal("session"),
     sessionId: v.id("togetherSessions"),
-    domain: contentDomain,
+    domain: playableDomain,
   }),
 );
 
@@ -61,7 +61,7 @@ export type StoredTarget = Infer<typeof storedTarget>;
  */
 export const shareTarget = v.union(
   v.object({ kind: v.literal("item"), item: domainItem }),
-  v.object({ kind: v.literal("session"), domain: contentDomain }),
+  v.object({ kind: v.literal("session"), domain: playableDomain }),
 );
 
 /** What a maker asks a link for. */

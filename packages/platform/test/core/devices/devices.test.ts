@@ -66,7 +66,9 @@ const digitsIn = (zero: number, digits: string): string =>
 
 const listed = listings();
 
-const CONTENT_SCOPES = roleScopes.member.filter((scope) => scope !== "account");
+const CONTENT_SCOPES = roleScopes.member.filter(
+  (scope) => scope !== "account" && !scope.startsWith("photos:"),
+);
 
 const LOCKED_BY_KID = { state: "locked", because: ["kid-listed"], opensWith: "self" };
 

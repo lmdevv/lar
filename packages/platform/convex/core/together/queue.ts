@@ -1,7 +1,7 @@
 import type { PaginationOptions } from "convex/server";
 
 import type { DomainItem } from "../../../commands/access";
-import type { ContentDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx, QueryCtx } from "../../_generated/server";
 import { asPerson } from "../permissions/policy";
@@ -189,7 +189,7 @@ export const enqueue = async (
 export const enqueueAll = async (
   ctx: Pick<MutationCtx, "db">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   sessionId: Id<"togetherSessions">,
   items: ReadonlyArray<DomainItem>,
 ): Promise<number> => {
@@ -248,7 +248,7 @@ export const enqueueAll = async (
 export const unqueue = async (
   ctx: Pick<MutationCtx, "db">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   entryId: Id<"togetherEntries">,
 ): Promise<void> => {
   const { session, place } = await requireTogether(ctx, caller, domain, "view");
@@ -336,7 +336,7 @@ const renumber = async (
 export const reorder = async (
   ctx: Pick<MutationCtx, "db">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   entryId: Id<"togetherEntries">,
   afterEntryId: Id<"togetherEntries"> | undefined,
 ): Promise<void> => {
@@ -406,7 +406,7 @@ const songOf = (item: DomainItem | null): Id<"tracks"> | null =>
 export const queuePage = async (
   ctx: Pick<QueryCtx, "db" | "runQuery">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   options: PaginationOptions,
 ) => {
   const { sessionId, factsFor } = await requireQueue(ctx, caller, domain);

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 
 import type { DomainItem } from "../../../commands/access";
-import type { ContentDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import type { Handlers } from "../../../commands/core/together";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -241,7 +241,7 @@ export const pauseSession = async (
 export const control = async (
   ctx: Pick<MutationCtx, "db">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   op: ControlOp,
   sessionId?: Id<"togetherSessions">,
 ): Promise<Clock> => {
@@ -356,7 +356,7 @@ const endOf = (clock: Clock, lengthMs: number, now: number): EndOf => {
 export const ended = async (
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
-  domain: ContentDomain,
+  domain: PlayableDomain,
   sessionId: Id<"togetherSessions">,
   what: Ended,
 ): Promise<Clock> => {

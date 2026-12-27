@@ -37,6 +37,7 @@ const deletionStatusResult = v.object({
     v.literal("grants"),
     v.literal("movies"),
     v.literal("music"),
+    v.literal("photos"),
     v.literal("done"),
   ),
   cleaned: v.number(),

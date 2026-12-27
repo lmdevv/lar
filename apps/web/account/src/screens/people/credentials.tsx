@@ -123,6 +123,9 @@ const SCOPE_LABELS: Readonly<Record<KeyScope, string>> = {
   "music:read": "Browse music",
   "music:play": "Play music",
   "music:edit": "Edit music",
+  "photos:read": "Browse photos",
+  "photos:play": "View and favorite photos",
+  "photos:edit": "Edit photos",
   account: "Your account",
   admin: "Admin",
 };

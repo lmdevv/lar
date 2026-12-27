@@ -1,6 +1,7 @@
 # 0002. Build a new platform core and start from a fresh install
 
-- Status: Accepted, 2026-11-03
+- Status: Accepted, 2026-11-03. Amended by ADR 0032, which adds photos and the writable storage
+  they need.
 - Decisions: D01, D02, D03, D04, D05, D06, D07
 
 ## Context
@@ -23,11 +24,12 @@ Only the owner runs either product.
 ## Decision
 
 - **One product.** One server, one deployment, one Convex database, and one auth system serve
-  separately branded clients per product, like a consumer Nextcloud suite. Only movies and music
-  are in scope.
-- **A light seam for later products.** Drive, notes, photos, podcasts, and books are later
-  products. The core keeps a `kind` on libraries, job kinds, and command groups for them, and
-  nothing more. There is no generic machinery, no writable storage, and no WebDAV.
+  separately branded clients per product, like a consumer Nextcloud suite. Movies, music, and
+  photos (ADR 0032) are in scope.
+- **A light seam for later products.** Drive, notes, podcasts, and books are later products. The
+  core keeps a `kind` on libraries, job kinds, and command groups for them, and nothing more. There
+  is no generic machinery and no WebDAV. A domain that keeps files of its own, as photos does, keeps
+  them as the server's state and never in a media mount (ADR 0032).
 - **No domain toggles.** Every domain is always on.
 - **A fresh install.** There is no upgrade path from movies v0.2.x or music v0.3.x. The new install
   runs on the same read-only media mounts and rescans them in full. Nothing is carried over from
@@ -60,7 +62,7 @@ Only the owner runs either product.
 - Importing both Convex exports into one deployment. It likely fails on table-number clashes.
 - Per-domain switches. A domain with no libraries already runs no workers, so a switch saves
   nothing.
-- Generic storage machinery, writable storage, and WebDAV. No product in scope needs them.
+- Generic storage machinery and WebDAV. No product in scope needs them.
 
 ## Edge cases settled
 

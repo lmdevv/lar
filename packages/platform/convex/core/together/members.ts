@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 
-import { contentDomain } from "../../../commands/scopes";
+import { playableDomain } from "../../../commands/scopes";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { internalMutation } from "../../_generated/server";
@@ -214,7 +214,7 @@ export const enter = async (
 };
 
 export const turnAway = internalMutation({
-  args: { domain: contentDomain, userId: v.id("users") },
+  args: { domain: playableDomain, userId: v.id("users") },
   returns: v.boolean(),
   handler: async (ctx, { domain, userId }) => {
     const caller = await requireCaller(ctx, "signed-in");

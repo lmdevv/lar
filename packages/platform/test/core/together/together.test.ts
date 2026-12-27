@@ -6,7 +6,7 @@ import type { FunctionArgs } from "convex/server";
 import { Data, Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { ContentDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import { api } from "../../../convex/_generated/api";
 import { inOrder } from "../../../convex/core/lib/inOrder";
 import { FIRST_BY_MS } from "../../../convex/core/together/clock";
@@ -50,10 +50,10 @@ const started = async (core: CoreStack, settings: Settings = {}): Promise<Starte
   return { shelf, link };
 };
 
-const joinBy = (who: Member, link: string, domain: ContentDomain = "movies") =>
+const joinBy = (who: Member, link: string, domain: PlayableDomain = "movies") =>
   who.signedIn.client.mutation(api.core.together.join, { domain, link });
 
-const controlAs = (who: Member, op: Op, domain: ContentDomain = "movies") =>
+const controlAs = (who: Member, op: Op, domain: PlayableDomain = "movies") =>
   who.signedIn.client.mutation(api.core.together.control, { domain, op });
 
 type EntryId = FunctionArgs<typeof api.core.together.remove>["entryId"];
@@ -61,7 +61,7 @@ type EntryId = FunctionArgs<typeof api.core.together.remove>["entryId"];
 /** The entries `who` sees queued in their session in `domain`, in play order. */
 const queuedIds = async (
   who: Member,
-  domain: ContentDomain = "movies",
+  domain: PlayableDomain = "movies",
 ): Promise<ReadonlyArray<EntryId>> =>
   (
     await who.signedIn.client.query(api.core.together.queue, {

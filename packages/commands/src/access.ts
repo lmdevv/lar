@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 
-import type { ContentDomain } from "./scopes.ts";
+import type { PlayableDomain } from "./scopes.ts";
 
 /** Grant levels, weakest first. Each level allows what the ones before it allow. */
 export const levels = ["view", "edit", "manage"] as const;
@@ -24,7 +24,8 @@ interface ResourceTypeEntry {
  * Every resource type a grant can name, the table that holds its rows, and what a share may give.
  * A station can give the household view or edit access. Music and video playlists can give
  * individuals view or edit access and the household view access. Each playlist has one manager
- * and cannot be shared with a group. Titles and tracks inherit access from their library.
+ * and cannot be shared with a group. A photo vault is its owner's alone and is never shared (ADR
+ * 0032). Titles, tracks, and photos inherit access from the library or vault that holds them.
  */
 export const resourceTypes = {
   library: {
@@ -47,6 +48,10 @@ export const resourceTypes = {
     table: "playlists",
     shares: { user: ["view", "edit"], group: [], household: ["view"] },
   },
+  photoVault: {
+    table: "photoVaults",
+    shares: { user: [], group: [], household: [] },
+  },
 } as const satisfies Readonly<Record<string, ResourceTypeEntry>>;
 
 const registered: ReadonlyArray<readonly [string, ResourceTypeEntry]> =
@@ -61,9 +66,19 @@ export const resourceType = v.union(...registered.map(([type]) => v.literal(type
 /** The id of a row of any registered resource type. */
 export const resourceId = v.union(...registered.map(([, entry]) => v.id(entry.table)));
 
-/** One grantable thing: its type, and the id of its row in that type's table. */
+/** Whether a share can give anyone a row of this type. */
+const isShareable = ({ shares }: ResourceTypeEntry): boolean =>
+  Object.values(shares).some((allowed) => allowed.length > 0);
+
+/**
+ * One thing people share: its type, and the id of its row in that type's table. A type no share can
+ * give, such as a photo vault, is not among them, so the sharing commands refuse it alike whether
+ * the row exists or not.
+ */
 export const resourceRef = v.union(
-  ...registered.map(([type, entry]) => v.object({ type: v.literal(type), id: v.id(entry.table) })),
+  ...registered.flatMap(([type, entry]) =>
+    isShareable(entry) ? [v.object({ type: v.literal(type), id: v.id(entry.table) })] : [],
+  ),
 );
 
 interface DownloadKindEntry {
@@ -102,7 +117,7 @@ export const downloadResource = v.object({
 export const libraryId = v.id("libraries");
 
 interface ItemTypeEntry {
-  readonly domain: ContentDomain;
+  readonly domain: PlayableDomain;
   readonly table: string;
 }
 

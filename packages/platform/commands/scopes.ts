@@ -13,7 +13,10 @@ export type CallerScope =
   | "movies:edit"
   | "music:read"
   | "music:play"
-  | "music:edit";
+  | "music:edit"
+  | "photos:read"
+  | "photos:play"
+  | "photos:edit";
 
 /** `CallerScope` as a Convex validator. */
 export const callerScope = v.union(
@@ -26,6 +29,9 @@ export const callerScope = v.union(
   v.literal("music:read"),
   v.literal("music:play"),
   v.literal("music:edit"),
+  v.literal("photos:read"),
+  v.literal("photos:play"),
+  v.literal("photos:edit"),
 );
 
 /** The scopes a sign-in credential can hold, in declaration order. */
@@ -38,6 +44,9 @@ export const credentialScopes = [
   "music:read",
   "music:play",
   "music:edit",
+  "photos:read",
+  "photos:play",
+  "photos:edit",
 ] as const;
 
 /** A scope a sign-in credential can hold. */
@@ -53,6 +62,9 @@ export const credentialScope = v.union(
   v.literal("music:read"),
   v.literal("music:play"),
   v.literal("music:edit"),
+  v.literal("photos:read"),
+  v.literal("photos:play"),
+  v.literal("photos:edit"),
 );
 
 /** The scopes only a service principal's API key holds. No role allows one. */
@@ -67,8 +79,21 @@ export const serviceScope = v.union(v.literal("media-service"));
 /** A scope an API key can hold, a credential scope or a service scope, as a Convex validator. */
 export const keyScope = v.union(credentialScope, serviceScope);
 
-/** The content domains' scopes, the only scopes a session on a shared device holds. */
+/** The content domains' scopes. */
 export const domainScopes = [
+  "movies:read",
+  "movies:play",
+  "movies:edit",
+  "music:read",
+  "music:play",
+  "music:edit",
+  "photos:read",
+  "photos:play",
+  "photos:edit",
+] as const;
+
+/** The playable domains' scopes, the only scopes a session on a shared device holds (ADR 0006). */
+export const playableScopes = [
   "movies:read",
   "movies:play",
   "movies:edit",
@@ -108,6 +133,9 @@ export const roleScopes = {
     "music:read",
     "music:play",
     "music:edit",
+    "photos:read",
+    "photos:play",
+    "photos:edit",
   ] as const,
   admin: [
     "account",
@@ -118,6 +146,9 @@ export const roleScopes = {
     "music:read",
     "music:play",
     "music:edit",
+    "photos:read",
+    "photos:play",
+    "photos:edit",
   ] as const,
   member: [
     "account",
@@ -127,15 +158,24 @@ export const roleScopes = {
     "music:read",
     "music:play",
     "music:edit",
+    "photos:read",
+    "photos:play",
+    "photos:edit",
   ] as const,
   guest: ["movies:play", "music:play"] as const,
 } as const satisfies { readonly [R in Role]: ReadonlyArray<CredentialScope> };
 
 /** A domain that holds content. */
-export type ContentDomain = "movies" | "music";
+export type ContentDomain = "movies" | "music" | "photos";
 
 /** `ContentDomain` as a Convex validator. */
-export const contentDomain = v.union(v.literal("movies"), v.literal("music"));
+export const contentDomain = v.union(v.literal("movies"), v.literal("music"), v.literal("photos"));
+
+/** A domain whose items play on a device: in a group session, through Connect, or behind a share link. */
+export type PlayableDomain = "movies" | "music";
+
+/** `PlayableDomain` as a Convex validator. */
+export const playableDomain = v.union(v.literal("movies"), v.literal("music"));
 
 /** What a credential may do in a content domain: the part after the colon of its scope. */
 export type ContentVerb = "read" | "play" | "edit";

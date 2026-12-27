@@ -31,6 +31,9 @@ export type LibraryId = Library["libraryId"];
 /** A content domain, the kind of a library. */
 export type LibraryKind = Library["kind"];
 
+/** A kind of library the server scans, so one an admin can create. */
+export type CreatableKind = Parameters<Core["libraries"]["create"]>[0]["kind"];
+
 /** A grant level, weakest first: view, edit, manage. */
 export type Level = Library["level"];
 

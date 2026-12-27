@@ -1,6 +1,6 @@
 import type { DomainItem } from "../../../commands/access";
 import { register } from "../../../commands/core/connect/targets";
-import { contentDomain } from "../../../commands/scopes";
+import { playableDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../../_generated/server";
 import { callerUser } from "../auth/caller";
@@ -84,7 +84,7 @@ const followingTheirSessions = async (
   now: number,
 ): Promise<ReadonlyArray<Id<"devices">>> => {
   const rows = await Promise.all(
-    contentDomain.members.map(async ({ value: domain }) => memberIn(db, person._id, domain)),
+    playableDomain.members.map(async ({ value: domain }) => memberIn(db, person._id, domain)),
   );
 
   const players = await Promise.all(
