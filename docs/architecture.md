@@ -74,8 +74,8 @@ group sessions and downloads.
 - **Photos** owns each person's private vault, the photos in vaults and photo libraries, the count
   of each month, and favorites. The server scans photo libraries and makes each photo's
   previews and each video's web copy, in `PHOTOS_DIR`, which the nightly backup does not hold. The
-  CLI and agents reach it (ADR 0032). It has no client, no route serves its pictures, and nothing
-  takes an upload yet.
+  server serves them, and the originals, after asking the core about each request. The CLI and agents
+  reach the domain (ADR 0032). It has no client, and nothing takes an upload yet.
 
 Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
 sessions for their own domain only (ADR 0017).
@@ -101,19 +101,20 @@ sessions for their own domain only (ADR 0017).
 
 The image serves every path from one port.
 
-| Path       | Served by                                                                    |
-| ---------- | ---------------------------------------------------------------------------- |
-| `/`        | `apps/web/account`                                                           |
-| `/invite`  | `apps/web/account`, a join or sign-in invite, its code in the fragment       |
-| `/device`  | `apps/web/account`, approving a device code                                  |
-| `/reset`   | `apps/web/account`, a one-time reset link, its code in the fragment          |
-| `/guest`   | `apps/web/account`, a guest link, its code in the fragment                   |
-| `/movies`  | `apps/web/movies`, served by `@lar-media/server`, with no sign-in of its own |
-| `/music`   | `apps/web/music`, with no sign-in of its own                                 |
-| `/convex`  | the core's Convex backend, the only one                                      |
-| `/api`     | `@lar-media/server`, its HttpApi routes                                      |
-| `/media`   | `@lar-media/server`, byte-serving routes that take a ticket                  |
-| `/artwork` | `@lar-media/server`, artwork by sealed key and a shareable ticket            |
+| Path            | Served by                                                                    |
+| --------------- | ---------------------------------------------------------------------------- |
+| `/`             | `apps/web/account`                                                           |
+| `/invite`       | `apps/web/account`, a join or sign-in invite, its code in the fragment       |
+| `/device`       | `apps/web/account`, approving a device code                                  |
+| `/reset`        | `apps/web/account`, a one-time reset link, its code in the fragment          |
+| `/guest`        | `apps/web/account`, a guest link, its code in the fragment                   |
+| `/movies`       | `apps/web/movies`, served by `@lar-media/server`, with no sign-in of its own |
+| `/music`        | `apps/web/music`, with no sign-in of its own                                 |
+| `/convex`       | the core's Convex backend, the only one                                      |
+| `/api`          | `@lar-media/server`, its HttpApi routes                                      |
+| `/media`        | `@lar-media/server`, byte-serving routes that take a ticket                  |
+| `/artwork`      | `@lar-media/server`, artwork by sealed key and a shareable ticket            |
+| `/photos/image` | `@lar-media/server`, photos' files by their seals and a personal pass        |
 
 `/movies` uses the browser's one session, which the account client at `/` keeps, and sends a
 signed-out browser to `/` to sign in (ADR 0020). `/music` serves the music client on the same

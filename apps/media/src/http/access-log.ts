@@ -3,8 +3,9 @@
  * Effect's own request logger writes every response at INFO with the full path, so anyone who can
  * reach the port, with or without a token, could fill the retained log and rotate its history out.
  * At DEBUG nothing a caller sends is kept unless `LOG_LEVEL=debug` asks for it. The path loses its
- * query string, which carries playback tokens, and is cut to 128 characters. A handler that died
- * still logs at ERROR with its cause: that is a bug in the service, not traffic.
+ * query string, which carries playback tokens, and is cut to 128 characters; a photo's says only
+ * that it is one's (ADR 0032). A handler that died still logs at ERROR with its cause: that is a bug
+ * in the service, not traffic.
  */
 import { REQUEST_ID_HEADER } from "@lar-media/contracts/request-id";
 import { Cause, Clock, Crypto, Effect, Exit } from "effect";
@@ -17,6 +18,7 @@ import {
 } from "effect/http";
 
 import { redactText } from "../observability.ts";
+import { PHOTO_FILES, ticketedPathOf } from "./ticketed-paths.ts";
 
 const MAX_PATH = 128;
 
@@ -25,14 +27,22 @@ const PLAIN_WORD = /^[A-Za-z0-9_-]{1,64}$/u;
 const LOOKS_LIKE_SERVER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 const pathOf = (url: string): string => {
+  if (ticketedPathOf(url) === PHOTO_FILES) return `${PHOTO_FILES}…`;
+
   const path = url.split(/[?#]/u, 1)[0] ?? "";
 
   return path.length > MAX_PATH ? `${path.slice(0, MAX_PATH)}…` : path;
 };
 
-const died = (cause: Cause.Cause<unknown>): boolean =>
-  cause.reasons.some(
-    (reason) => Cause.isDieReason(reason) && !Response.isHttpServerResponse(reason.defect),
+/**
+ * `cause` without the response it broke off, which Effect adds to the cause of a body that failed.
+ * Its headers can name the file it sends.
+ */
+const withoutResponse = <E>(cause: Cause.Cause<E>): Cause.Cause<E> =>
+  Cause.fromReasons(
+    cause.reasons.filter(
+      (reason) => !(Cause.isDieReason(reason) && Response.isHttpServerResponse(reason.defect)),
+    ),
   );
 
 const clientRequestIdOf = (request: HttpServerRequest.HttpServerRequest) => {
@@ -65,9 +75,11 @@ const logResponse = <E, R>(
       elapsedMs: (yield* Clock.currentTimeMillis) - startedAt,
     };
 
+    const cause = Exit.isFailure(exit) ? withoutResponse(exit.cause) : Cause.empty;
+
     yield* (
-      Exit.isFailure(exit) && died(exit.cause)
-        ? Effect.logError("HttpServer.handler_died", exit.cause)
+      Cause.hasDies(cause)
+        ? Effect.logError("HttpServer.handler_died", cause)
         : Effect.logDebug("HttpServer.response")
     ).pipe(Effect.annotateLogs(annotations));
 

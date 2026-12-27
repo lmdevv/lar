@@ -309,6 +309,28 @@ export const cornerVideo = async (
   ]);
 };
 
+/** Writes `seconds` of noise as a video that browsers play, about 2.5 MB for each second. */
+export const noisyVideo = (path: string, seconds: number): Promise<void> =>
+  ffmpeg([
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc2=s=1280x720:r=30,noise=alls=60:allf=t,format=yuv420p",
+    "-t",
+    String(seconds),
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-b:v",
+    "20M",
+    "-maxrate",
+    "20M",
+    "-bufsize",
+    "20M",
+    path,
+  ]);
+
 /** Writes a corner video in H.263, all key frames, the header of whose first picture is broken. */
 export const h263WithBrokenHeader = async (path: string): Promise<void> => {
   const filters = "scale=352:288:out_color_matrix=bt601";

@@ -1,9 +1,10 @@
 {
 	admin off
 	auto_https off
-	# A request a log line names keeps its path but loses its ticket: Caddy logs the URI of a
+	# A request a log line names keeps its path but loses its query: Caddy logs the URI of a
 	# proxied request it aborts, such as a stream a player stopped reading, and media URLs carry
-	# tickets and receiver credentials in `ticket` (ADR 0011).
+	# tickets and receiver credentials in `ticket` (ADR 0011). A photo's file loses its path too,
+	# since an admin who reads the log may not learn of the photo (ADR 0032).
 	log {
 		format filter {
 			wrap console {
@@ -11,9 +12,7 @@
 				time_local
 			}
 			fields {
-				request>uri query {
-					replace ticket REDACTED
-				}
+				request>uri regexp "^([^?]*?/photos/image/|[^?]*[?]).*" "${1}REDACTED"
 			}
 		}
 	}
@@ -203,6 +202,12 @@
 		import media-service
 	}
 
+	# Photos' pictures, videos, and originals, each checked by the media service (ADR 0032). The
+	# guest door has no such path.
+	handle /photos/image/* {
+		import media-service
+	}
+
 	# MCP over HTTP for agents with an API key or OAuth token (ADR 0030).
 	handle /mcp {
 		import media-service
@@ -260,6 +265,14 @@
 	@guest-door expression `("{$LAR_GUEST_HOST}" != "" && host("{$LAR_GUEST_HOST}", "{$LAR_GUEST_HOST}.")) || header({"Tailscale-Funnel-Request": "*"})`
 	handle @guest-door {
 		import guest-door
+	}
+
+	# A photo's address begins `/photos/image/`, which the log's filter knows. With that spelled another
+	# way, or under a prefix that Caddy strips, such as `/movies`, it could reach the media service all
+	# the same.
+	@photo-elsewhere expression `path_regexp("(?i)/photos/image/") && !{http.request.uri}.startsWith("/photos/image/")`
+	handle @photo-elsewhere {
+		respond 404
 	}
 
 	handle {

@@ -43,12 +43,14 @@ import * as MusicTranscoder from "../music/transcoder.ts";
 import * as CoreImportJob from "../migration/core-import-job.ts";
 import * as CoreImports from "../migration/core-imports.ts";
 import * as ImportRoutes from "../migration/import-routes.ts";
+import * as ImageRoutes from "../photos/image-routes.ts";
 import * as PhotoFiles from "../photos/photo-files.ts";
 import * as PhotoIngestJob from "../photos/photo-ingest-job.ts";
 import * as PhotoScanJob from "../photos/photo-scan-job.ts";
 import * as PhotoStore from "../photos/photo-store.ts";
 import * as PhotoSweepJob from "../photos/photo-sweep-job.ts";
 import * as PhotoVideoJob from "../photos/photo-video-job.ts";
+import * as PhotoVisibility from "../photos/photo-visibility.ts";
 import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
@@ -106,6 +108,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     MusicRoutes.layer,
     ArtistArtworkRoutes.layer,
     RadioRoutes.layer,
+    ImageRoutes.layer,
     McpRoute.layer({ coreUrl }),
     OAuthRoutes.layer,
   );
@@ -222,6 +225,7 @@ export const layer = (
             ArtistArtworkClient.layer,
             PhotoFiles.layer,
             PhotoStore.layer,
+            PhotoVisibility.layer,
           ),
         ),
         Layer.provideMerge(CachePruner.layer),

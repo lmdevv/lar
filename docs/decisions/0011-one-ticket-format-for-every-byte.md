@@ -75,7 +75,8 @@ server route using them yet (D50). The server's routes adopt them in phase 4.
   HMAC-SHA256 over the text before it, keyed with the raw key that `kid` names. One set of claims
   has one encoding, so every shareable ticket for one artwork in one bucket is the same string.
 - **Purposes and resources.** The purposes are `play`, `download`, and `image`. A ticket names a
-  `file`, a `track`, or an `artwork` by id. A shareable ticket is always `image` on `artwork`.
+  `file`, a `track`, an `artwork`, or a radio station by id, or `photos` by the id of the person who
+  sees them (ADR 0032). A shareable ticket is always `image` on `artwork`.
   Adding a kind means one line in `ticketResourceKinds`.
 - **Keys.** `LAR_TICKET_KEYS` holds `<kid>:<key>` entries separated by commas, each key 32
   random bytes in unpadded base64url. The first entry signs, and every entry verifies. A key id is
@@ -127,8 +128,8 @@ it was given, get a new ticket. D46 settles the principle, and this section sett
 - **A new start needs a fresh ticket.** A client that must start again after its ticket expired
   calls the domain command that started playback again. A Cast sender does this for its receiver
   and reloads it at the last position the receiver reported. The receiver holds no credential.
-- **Only streams continue.** Downloads and artwork are admitted on each request, so an expired
-  download ticket gets a new one from the download command.
+- **Only streams continue.** Downloads, artwork, and photos' files, videos too (ADR 0032), are
+  admitted on each request, so an expired download ticket gets a new one from the download command.
 
 ### Consequences
 

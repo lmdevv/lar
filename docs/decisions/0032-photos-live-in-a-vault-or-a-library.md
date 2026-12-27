@@ -14,8 +14,8 @@ ADR 0002 left a light seam for later products and ruled out writable storage, be
 needed it. This one does.
 
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
-scan of photo folders, and reading files into dates, previews, and web copies. Parts marked **not
-built** below are decided here and come later: serving pictures, uploads, the trash's purge, the web
+scan of photo folders, reading files into dates, previews, and web copies, and serving them. Parts
+marked **not built** below are decided here and come later: uploads, the trash's purge, the web
 client, and albums.
 
 ## Decision
@@ -41,16 +41,57 @@ applies to a photo.
 ### Access is decided on each photo, each time
 
 Photos have no grants of their own. `photos/access.ts` decides each one through `can()` at its
-place's level, with the scopes `photos:read`, `photos:play`, and `photos:edit`. A photo the caller
-may not see answers `not_found`, as one that is gone does.
+place's level. A photo the caller may not see answers `not_found`, as one that is gone does.
 
-Pictures get the same check when their bytes are served (**not built**). Album artwork's shareable
-ticket (ADR 0011) can outlive access by up to 14 days, which is fine for a record sleeve and not for
-a photo. So a photo's picture needs two things. A personal pass lives up to 6 hours and ends with
-the session. A seal, given with each read of the photo, names one photo, version, and size, so a
-copied link to a thumbnail opens only that thumbnail. The server checks both, then asks Convex
-whether that person may see that photo now. Answers are `private, no-cache`: the browser keeps the
-bytes and asks before each use, so signing out and unsharing work at once.
+- `photos:read` views and downloads: every list, and every file, originals too.
+- `photos:play` only marks favorites. It opens no file, though in the other domains `play` does.
+- `photos:edit` archives, trashes, and restores.
+
+Pictures get the same check when their bytes are served. Album artwork's shareable ticket (ADR 0011)
+can outlive access by up to 14 days, which is fine for a record sleeve and not for a photo. So a
+photo's address, `/photos/image/<photo>/<version>/<rendition>/<seal>?ticket=<pass>`, carries two
+things:
+
+- **The pass** is a personal ticket (ADR 0011) with the purpose `image` for the resource `photos`,
+  whose id is the person's own. `photos.images.pass` gives it to a session with `photos:read`. It
+  lasts up to 6 hours and ends with the session.
+- **The seal** comes with each read of the photo, one for each rendition: a list gives those of the
+  pictures it shows, `thumb` and `preview`, and `photos.assets.get` also `play`, for a video whose
+  copy is made, and `original`, while the file is in its place. It is an HMAC over the session,
+  photo, version, and rendition, so a copied link to a thumbnail opens only that thumbnail, and the
+  pass and the seals must come from one session. Its key derives from `LAR_TICKET_KEYS`, as sign-in
+  passes' does, which both sides hold, so there is no second secret and it rotates with the
+  tickets. An original of a photo with no version has the version `0` in its address.
+
+The server checks both, then asks Convex whether that person may see that photo now
+(`photos/images:visible`). It joins what a session asks within a few milliseconds, or while that
+session's earlier queries run, into queries of at most 100 files. Each session has at most two at
+once, and waits for no other's. A query nobody waits for stops, and one the core has not answered in
+5 seconds fails.
+
+Answers are `private, no-cache` with a strong ETag: the browser keeps the bytes and asks before it
+loads them again, so once someone signs out, or a photo is no longer shared, the server sends nothing
+more. What a browser already shows it can show again: Chromium's Back button draws a page as it was,
+pictures and all, with no request. A browser keeps bytes by their whole address, so a session's pass
+is the same text for 3 hours, and a new one has 3 hours left, or what the session has when that is
+less.
+
+- A range of `play` answers at most 8 MiB, so a video is checked again as it plays. A range of any
+  other file answers all it asks for, since a download that resumes takes a short answer for the end.
+  Every answer is checked when it starts, and stops on its way when the session ends.
+- No range goes on without a pass that is still good, unlike a stream of ADR 0011, which continues on
+  its admission. So a video that plays, or waits paused, past its pass's end needs a fresh one: the
+  client asks for a new pass and goes on from the same place at the new address.
+- A bad pass answers 401, before the photo is looked at. Every other refusal is one and the same 404:
+  a photo that is gone, someone else's, or of another version, a file that is not on the disk, and a
+  wrong seal.
+- An original is served as what its name says, never as what it looks like, as an attachment, with a
+  policy that lets it run nothing. Its bytes come from the file that `openOriginal` opened and checked,
+  as the jobs' do (below), which stays open until the answer is sent.
+- No log or trace says which photo a request was for, by its name, path, ID, or seal, because an admin
+  reads them. The image's Caddy serves a photo's file only at an address that begins `/photos/image/`,
+  spelled so and under no other prefix, and its log hides all that comes after that.
+- The guest address serves no photo.
 
 **Shared devices hold no photos scope.** An adult's tile opens without a code unless a lock applies
 (ADR 0006), so a family TV would open everyone's vault. A tile session holds its person's movies and

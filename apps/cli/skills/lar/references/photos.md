@@ -26,14 +26,14 @@ Add up to 200 photos to your favorites, or take them out.
 
 ## `photos.assets.get`
 
-Show a photo: its name, size, camera, where and when it was taken, and its place.
+Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files.
 
 - CLI: `lar photos assets get`
 - Kind: query
 - Does: reads
 - Scope: photos:read
 - Arguments: `{ photoId: Id<"photos"> }`
-- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; shelf: "timeline" | "archive" | "trash" | "missing"; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } }`
+- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; shelf: "timeline" | "archive" | "trash" | "missing"; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } }`
 
 ## `photos.assets.restore`
 
@@ -67,7 +67,19 @@ List your favorite photos by the date they were taken, newest first.
 - Scope: photos:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed" }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `photos.images.pass`
+
+Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own.
+
+- CLI: `lar photos images pass`
+- Kind: mutation
+- Does: adds
+- Scope: photos:read
+- Agent tool: only at the household's address
+- Arguments: none
+- Result: `{ ticket: string; expiresAt: number }`
 
 ## `photos.timeline.months`
 
@@ -90,7 +102,7 @@ List your photos by the date they were taken, newest first, over your vault and 
 - Scope: photos:read
 - Arguments: `{ shelf: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries">; month?: string; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed" }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `photos.vault.get`
 

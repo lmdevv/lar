@@ -3,7 +3,7 @@
 Effect Schema contracts shared by the media service, the SDK, the CLI, and the clients. The core's
 Convex functions stay plain TypeScript with `v` validators, declared in `packages/commands`
 (ADR 0009). They import a few modules from here: `ticket`, `sign-in`, `library-folder`,
-`direct-play`, and `artwork`.
+`direct-play`, `artwork`, `photos`, and `photo-seal`.
 
 | Entry point                             | What it holds                                                                                         |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -18,6 +18,8 @@ Convex functions stay plain TypeScript with `v` validators, declared in `package
 | `@lar-media/contracts/server-functions` | The core's functions only the media service calls, behind the `media-service` scope (ADR 0010)        |
 | `@lar-media/contracts/ticket-vectors`   | Test keys and tickets that pin the ticket format's bytes                                              |
 | `@lar-media/contracts/rate-limit`       | How often one client address may call what needs no session (ADR 0007)                                |
+| `@lar-media/contracts/photos`           | Which files are photos, and where the server keeps each photo's files (ADR 0032)                      |
+| `@lar-media/contracts/photo-seal`       | A photo's address, and the seal in it that opens one rendition of one photo (ADR 0032)                |
 | `@lar-media/contracts/sign-in`          | The sign-in boundary's path and the pass the core checks (ADR 0007)                                   |
 | `@lar-media/contracts/command`          | Media command types: `MediaCommand`, `AnyCommand`, `CommandGroup`, `FunctionPath`, `WireSchema`       |
 | `@lar-media/contracts/media-commands`   | The media service's own HTTP commands (`mediaCommands`), with their routes and schemas                |

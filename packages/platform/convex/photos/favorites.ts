@@ -39,7 +39,7 @@ export const { list } = register({
         return photo !== null &&
           (photo.shelf === "timeline" || photo.shelf === "archive") &&
           views(caller, await places(photo.place))
-          ? [tileOf(photo, true)]
+          ? [await tileOf(caller, photo, true)]
           : [];
       }),
     );

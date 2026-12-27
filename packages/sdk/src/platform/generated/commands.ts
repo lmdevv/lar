@@ -8489,6 +8489,12 @@ const photos_assets_get = query({
       Schema.Literal("ready"),
       Schema.Literal("failed"),
     ]),
+    seals: Schema.Struct({
+      thumb: Schema.Union([Schema.String, Schema.Null]),
+      preview: Schema.Union([Schema.String, Schema.Null]),
+      play: Schema.Union([Schema.String, Schema.Null]),
+      original: Schema.Union([Schema.String, Schema.Null]),
+    }),
     shelf: Schema.Union([
       Schema.Literal("timeline"),
       Schema.Literal("archive"),
@@ -8577,6 +8583,10 @@ const photos_favorites_list = query({
           Schema.Literal("ready"),
           Schema.Literal("failed"),
         ]),
+        seals: Schema.Struct({
+          thumb: Schema.Union([Schema.String, Schema.Null]),
+          preview: Schema.Union([Schema.String, Schema.Null]),
+        }),
       }),
     ),
     continueCursor: Schema.String,
@@ -8590,6 +8600,13 @@ const photos_favorites_list = query({
       ]),
     ),
   }),
+});
+
+const photos_images_pass = mutation({
+  name: "photos.images.pass",
+  path: "photos/images:pass",
+  args: Schema.Struct({}),
+  result: Schema.Struct({ ticket: Schema.String, expiresAt: Schema.Finite }),
 });
 
 const photos_timeline_months = query({
@@ -8653,6 +8670,10 @@ const photos_timeline_page = query({
           Schema.Literal("ready"),
           Schema.Literal("failed"),
         ]),
+        seals: Schema.Struct({
+          thumb: Schema.Union([Schema.String, Schema.Null]),
+          preview: Schema.Union([Schema.String, Schema.Null]),
+        }),
       }),
     ),
     continueCursor: Schema.String,
@@ -9344,7 +9365,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       archive: method.mutation(photos_assets_archive),
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
       favorite: method.mutation(photos_assets_favorite),
-      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, and its place. */
+      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files. */
       get: method.query(photos_assets_get),
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
       restore: method.mutation(photos_assets_restore),
@@ -9354,6 +9375,10 @@ export const effectMethods = (method: EffectBuilder) => ({
     favorites: {
       /** `photos.favorites.list` (query, photos:read): List your favorite photos by the date they were taken, newest first. */
       list: method.query(photos_favorites_list),
+    },
+    images: {
+      /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
+      pass: method.mutation(photos_images_pass),
     },
     timeline: {
       /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */
@@ -10028,7 +10053,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       archive: method.mutation(photos_assets_archive),
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
       favorite: method.mutation(photos_assets_favorite),
-      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, and its place. */
+      /** `photos.assets.get` (query, photos:read): Show a photo: its name, size, camera, where and when it was taken, its place, and the seals of all its files. */
       get: method.query(photos_assets_get),
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
       restore: method.mutation(photos_assets_restore),
@@ -10038,6 +10063,10 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     favorites: {
       /** `photos.favorites.list` (query, photos:read): List your favorite photos by the date they were taken, newest first. */
       list: method.query(photos_favorites_list),
+    },
+    images: {
+      /** `photos.images.pass` (mutation, photos:read): Get a ticket of up to 6 hours that loads the pictures and files of your photos from the media server, at /photos/image/<id>/<version, or 0 for none>/<thumb, preview, play, or original>/<that one's seal>?ticket=<ticket>. Ask in the session that read the seals: they open nothing with another's ticket, and each lar command run with an API key is a session of its own. */
+      pass: method.mutation(photos_images_pass),
     },
     timeline: {
       /** `photos.timeline.months` (query, photos:read): Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place. */

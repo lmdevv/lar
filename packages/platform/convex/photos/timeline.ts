@@ -130,9 +130,7 @@ export const { months, page } = register({
     // At most 16 places take a small part of the budget to find, so one read of each always fits.
     if (went === null) throw new Error("The timeline could not pay for one read of each place");
 
-    const tiles = await Promise.all(
-      went.rows.map(async (photo) => tileFor(ctx.db, caller.userId, photo)),
-    );
+    const tiles = await Promise.all(went.rows.map(async (photo) => tileFor(ctx.db, caller, photo)));
 
     return { ...mergedPage(list, went, went.rows, after, through), page: tiles };
   },
