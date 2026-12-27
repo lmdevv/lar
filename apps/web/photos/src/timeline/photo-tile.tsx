@@ -1,5 +1,5 @@
 import { cn } from "@lar-media/ui/lib/utils";
-import { CheckIcon, HeartIcon, ImageOffIcon, PlayIcon } from "lucide-react";
+import { CheckIcon, CircleDotDashedIcon, HeartIcon, ImageOffIcon, PlayIcon } from "lucide-react";
 import { memo, useMemo } from "react";
 import type { MouseEvent } from "react";
 
@@ -43,9 +43,12 @@ const STATE_WORDS = {
   failed: ", can't be shown",
 } as const satisfies Record<TileState, string>;
 
+const KIND_WORDS = { photo: "Photo", video: "Video", live: "Live Photo" } as const;
+
 /** A tile's accessible name, such as `Favorite video, 0:12, Wednesday, July 3, 2024 at 2:05 PM`. */
 export const nameOfTile = (tile: Tile): string => {
-  const kind = tile.favorite ? `Favorite ${tile.kind}` : tile.kind === "video" ? "Video" : "Photo";
+  const word = KIND_WORDS[tile.live ? "live" : tile.kind];
+  const kind = tile.favorite ? `Favorite ${tile.live ? word : tile.kind}` : word;
 
   const length =
     tile.kind === "video" && tile.durationMs !== null ? `, ${lengthOf(tile.durationMs)}` : "";
@@ -133,6 +136,12 @@ export const PhotoTile = memo(function PhotoTile({
             <PlayIcon className="size-3 fill-current" aria-hidden />
           </span>
         )}
+        {tile.live ? (
+          <CircleDotDashedIcon
+            className="on-media absolute right-1.5 bottom-1.5 size-4 drop-shadow-md"
+            aria-hidden
+          />
+        ) : null}
         {stays === null ? null : (
           <span
             aria-hidden

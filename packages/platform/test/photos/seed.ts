@@ -139,6 +139,49 @@ export const tallyOf = (stack: CoreStack, place: PlaceId) =>
     Schema.Struct({ kept: Tallied, counted: Tallied }),
   );
 
+/** Every file of a place, up to 1,000, with where it is and the clip it names. */
+export const filesOf = (stack: CoreStack, place: PlaceId) =>
+  runFunction(
+    stack,
+    internal.photos.probe.files,
+    { place },
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.declare(isPhotoId),
+        name: Schema.String,
+        kind: Schema.String,
+        shelf: Schema.String,
+        clip: Schema.NullOr(Schema.declare(isPhotoId)),
+        trashedAt: Schema.NullOr(Schema.Finite),
+      }),
+    ),
+  );
+
+/** Writes a photo as its file was read: with the id that joins a Live Photo, or null for none. */
+export const readAs = (
+  stack: CoreStack,
+  photoId: Id<"photos">,
+  liveId: string | null,
+): Promise<null> =>
+  runFunction(stack, internal.photos.probe.read, { photoId, liveId }, Schema.Null);
+
+/** Has the file of a library's photo go missing, or be found again. */
+export const flip = (stack: CoreStack, photoId: Id<"photos">): Promise<null> =>
+  runFunction(stack, internal.photos.probe.flip, { photoId }, Schema.Null);
+
+/** Deletes up to 100 photos of a place for good, as a purge does; false while rows are left. */
+export const dropFrom = (
+  stack: CoreStack,
+  place: PlaceId,
+  photoIds: ReadonlyArray<Id<"photos">>,
+): Promise<boolean> =>
+  runFunction(
+    stack,
+    internal.photos.probe.drop,
+    { place, photoIds: [...photoIds] },
+    Schema.Boolean,
+  );
+
 /** A place's photos on a shelf, as a purge walks them and as their index holds them. */
 export const walkOf = (stack: CoreStack, place: PlaceId, count: number) =>
   runFunction(

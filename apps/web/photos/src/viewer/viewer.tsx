@@ -3,7 +3,13 @@ import { CalmState } from "@lar-media/ui/components/calm-state";
 import { Dialog, DialogContent } from "@lar-media/ui/components/dialog";
 import { keepsShortcutsProps } from "@lar-media/ui/lib/focus-policy";
 import { cn } from "@lar-media/ui/lib/utils";
-import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleDotDashedIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 
@@ -12,12 +18,14 @@ import type { PhotosView } from "@/library/lists";
 import { neighborsOf } from "@/library/neighbors";
 import { fileOf } from "@/library/row";
 import { nameOfTile } from "@/timeline/photo-tile";
-import type { Order, Tile } from "@/timeline/tile";
+import type { Order, PictureFile, Tile } from "@/timeline/tile";
 import { IconAction } from "@/view/icon-action";
+import { toasts } from "@/view/toasts";
 
 import { Details } from "./details";
 import { Film } from "./film";
 import type { FilmHandle } from "./film";
+import { LiveClip } from "./live-clip";
 import { Slide } from "./slide";
 import { usePresses } from "./use-presses";
 import type { AtRest } from "./use-presses";
@@ -103,6 +111,36 @@ function Turns({
         </span>
       </button>
     ) : null,
+  );
+}
+
+/**
+ * What plays the clip of a Live Photo, and stops it. It is over the photo, as the bar has no room for
+ * more on a small phone, and under the bar, as messages are at the bottom. A drag that starts on it is
+ * the photo's.
+ */
+function PlayLive({
+  playing,
+  quiet,
+  onPress,
+}: {
+  readonly playing: boolean;
+  readonly quiet: boolean;
+  readonly onPress: () => void;
+}) {
+  const Icon = playing ? SquareIcon : CircleDotDashedIcon;
+
+  return (
+    <IconAction
+      // Another name, so the second half of a double click doesn't stop what the first began.
+      name={playing ? "Stop" : "Play Live Photo"}
+      icon={Icon}
+      onPress={onPress}
+      className={cn(
+        "absolute top-[calc(max(0.25rem,env(safe-area-inset-top))+3rem)] left-2 z-30 size-11 bg-dark-bg/50 transition-opacity duration-200 hover:bg-dark-bg/70 focus-visible:pointer-events-auto focus-visible:opacity-100",
+        quiet && "pointer-events-none opacity-0",
+      )}
+    />
   );
 }
 
@@ -264,6 +302,24 @@ function OpenPhoto({
   const filmFile =
     detail === null ? null : (fileOf(detail, "play", detail.seals.play, albumId) ?? original);
 
+  const clip = detail?.clip ?? null;
+
+  /** One of the clip's files, which the album that lends the photo lends too. */
+  const clipFile = (rendition: "play" | "original"): PictureFile | null =>
+    detail === null || clip === null
+      ? null
+      : fileOf({ ...clip, inVault: detail.inVault }, rendition, clip.seals[rendition], albumId);
+
+  const clipOriginal = clipFile("original");
+  const liveFile = clipFile("play") ?? clipOriginal;
+  const isWhole = atRest && zoom.scale === 1;
+
+  /** The photo whose clip plays; null once it is over, or the photo is moved, zoomed, or left. */
+  const [live, setLive] = useState<string | null>(null);
+  const isLive = live === photo && open && isWhole && liveFile !== null;
+
+  if (live !== null && !isLive) setLive(null);
+
   const closeUp =
     detail?.seenIn === "place" && !isFilm && DRAWN.test(detail.name) ? original : null;
 
@@ -338,9 +394,32 @@ function OpenPhoto({
                     quiet={quiet}
                   />
                 ) : null}
+                {at === 0 && isLive && box !== null ? (
+                  <LiveClip
+                    key={`${liveFile.version}/${liveFile.rendition}`}
+                    file={liveFile}
+                    box={box}
+                    onEnd={() => setLive(null)}
+                    onTrouble={() => {
+                      setLive(null);
+                      toasts.trouble("This clip can't play here");
+                    }}
+                  />
+                ) : null}
               </div>
             ))
           )}
+          {gone === null &&
+          liveFile !== null &&
+          box !== null &&
+          box.width > 0 &&
+          zoom.scale === 1 ? (
+            <PlayLive
+              playing={isLive}
+              quiet={quiet}
+              onPress={() => setLive(isLive ? null : photo)}
+            />
+          ) : null}
           <Turns order={order} has={has} quiet={quiet} onTurn={turnTo} />
         </div>
         <ViewerBar
@@ -348,6 +427,7 @@ function OpenPhoto({
           tile={gone === null ? tile : null}
           detail={detail}
           original={original}
+          clip={clipOriginal}
           quiet={quiet}
           informed={informed}
           onInform={() => setInformed((last) => !last)}

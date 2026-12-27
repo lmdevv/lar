@@ -16,7 +16,7 @@ needed it. This one does.
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
 into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
-the web client, and a limit on how much room a person's photos may take.
+the web client, a limit on how much room a person's photos may take, and Live Photos.
 
 ## Decision
 
@@ -128,9 +128,10 @@ names those two, so a list of domains that can play cannot take photos in by acc
 
 A photo's life is a union by place and shelf, not loose flags. A vault's photo is on the
 `timeline`, in the `archive`, or in the `trash`; a library's is on the `timeline`, or `missing` while
-its file is gone. Either is `purging` at its end: no read shows it while the rows that point at it
-are deleted in batches. The archive and the trash each carry the time that put it there, and a
-photo trashed out of the archive remembers that, so a restore puts it back.
+its file is gone. The clip of a Live Photo is on the `clip` shelf of either (below). Either is
+`purging` at its end: no read shows it while the rows that point at it are deleted in batches. The
+archive and the trash each carry the time that put it there, and a photo trashed out of the archive
+remembers that, so a restore puts it back.
 
 Every photo on a shelf is listed and counted, whether the server has read its file (`ready`), has
 not yet (`processing`), or could not (`failed`), so the counts match the list.
@@ -173,6 +174,53 @@ Each command answers the photos it did change, and a move the shelf each is on n
 change back takes back what it did and no more. A photo that has gone elsewhere since stays there:
 the way back from each shelf takes photos from that shelf alone, and `photos.assets.trash`, the one
 command that takes them from two, moves only those on the shelf its `from` names.
+
+### A Live Photo is one photo
+
+An iPhone writes a Live Photo as two files, a still and a clip of about three seconds, with one id in
+both (`liveId`, Apple's `ContentIdentifier`). The still is the photo, and the clip is played from it.
+
+- **Each file keeps a row of its own.** The still names its clip in `clip`, and the clip is on the
+  shelf `clip`, which no list reads and no count adds up. So the join is one field and one shelf, and
+  reading, scanning, uploading, and deleting go by file as for any photo. A page of the timeline reads
+  nothing more: a tile is live when its row names a clip.
+- **The id alone joins them, inside one place.** Names, folders, and dates have no say. `movePhotos`
+  looks at every change (`photos/live.ts`), finds the files of the place with that id by an index, and
+  joins or parts them in the transaction of the change. So the order in which the files are sent, found,
+  or read makes no difference, two that are read at once meet the same rule, and there is never a clip on
+  its shelf that no photo names.
+- **One id can be on more than two files.** A library can hold a full-size photo and a smaller shared
+  copy under one id, each with a clip. The largest still goes with the largest clip, the next with the
+  next, and files of one size go by name. A still left over is an ordinary photo, and a clip left over an
+  ordinary video. A file that comes later can change who goes with whom. Where a photo is, in the trash
+  too, has no say, so each keeps its own clip wherever a person puts it. One change pairs up at most
+  16 stills and 16 clips of an id in a place, the first by name, which bounds what it reads. What is
+  joined and past those stays joined until either file changes.
+- **What a person does to the photo goes for both files.** Commands that change something take the
+  photo and answer `not_found` for its clip, and `photos.assets.get` answers the photo for either. The
+  bytes of both count in the vault, and deleting the photo for good deletes both originals.
+- **A duplicate that is deleted leaves its clip to the photo that is kept.** While another still of
+  the id is on the timeline or in the archive without a clip, the clip of one that is deleted for good
+  stays, and is paired by size again. Of several no more stay than such stills wait for: the largest of
+  those deleted in one batch. So who deletes an export that had the clip does not lose the clip, and an
+  emptied trash holds nothing that it was asked to delete.
+- **A clip is a video again once its still is gone:** when a library loses the still's file, or a new
+  still says another id. It is then where the still was. A video that a still joins hands its favorites
+  and its places in albums to the photo, which keeps them. One that was in the trash by itself leaves it.
+  A still in the trash has its 30 days start again when a clip joins it that was on show by itself, as one
+  just uploaded is. A clip that was in the trash before brings its own time along, if it is later. One that
+  another photo on show had, or one just deleted, changes nothing. So a clip whose place a larger one takes
+  can go with a duplicate in the trash sooner than 30 days after it came. The photo on show has the larger.
+- **A clip opens for who sees its photo, and for nobody else.** The picture route asks about the photo
+  that names it, also through an album. `photos.assets.get` answers the clip's id, version, and seals
+  with the photo; an album lends the web copy and not the original.
+- **Sending either file again** answers the photo, and brings it out of the trash with both.
+- **A changed file stays joined until it is read again.** The photo shows what it did, and then the new
+  file says what it is. One that cannot be read any more has no id, and its partner is on its own.
+- **A library that lets go of a folder** joins its files to nothing, and a change to any file of an
+  id parts those of the folder that still are. The purge that is on its way walks each shelf once, and
+  would miss one that went to the clips behind it. It would also delete what a video of another folder
+  had handed to a photo of this one. Files whose folder comes back first join when they are read again.
 
 ### Filling a vault
 
@@ -476,6 +524,13 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
   photo stays at least that long. On its last day it "goes soon", since the daily run takes it.
 - **Emptying the trash asks first, about the photos that are there once all that was asked before is
   done,** and deletes those alone, whatever is put in the trash until the answer reaches the server.
+- **A Live Photo plays when it is asked to, once.** A tile has a small mark and no length. The viewer has
+  one button over the photo, which plays the clip in the photo's place and goes back to the still.
+  Nothing plays by itself, so `prefers-reduced-motion` changes nothing. Zooming, turning, or closing ends
+  it. A clip that fails to load has the same tries as any file, under a ring that says it is loading,
+  before the page says that it can't play here. The button is under the bar, where no message covers
+  it and the narrowest phone has room.
+  Download saves the still, and More the clip.
 
 ### Albums lend photos
 
@@ -755,6 +810,9 @@ photos in 500 albums, read 3,600 documents and wrote 1,700.
 
 ## Alternatives rejected
 
+- **One row for both files of a Live Photo.** A row is one file everywhere: in the job that reads it, the
+  scan that finds it, the upload that sends it, and the garbage that deletes it. Each would have to know
+  of a second, and a pair that parts would have to make a row, with a new ID that no album knows.
 - Sending uploads through Convex's file storage. The originals would then be in the core's database
   folder and in each nightly export, and would be copied to be read by a tool.
 - The tus protocol. It has parts Lar does not need, and its client would be one more dependency in

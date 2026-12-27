@@ -33,7 +33,7 @@ Show a photo album: its name, owner, cover, what you may do with it, and who see
 - Does: reads
 - Scope: photos:read
 - Arguments: `{ albumId: Id<"photoAlbums"> }`
-- Result: `{ id: Id<"photoAlbums">; name: string; owner: { id: Id<"users">; name: string } | null; access: "owner" | "collaborator" | "viewer"; visibility: "private" | "shared"; sharedWithPeople: boolean; count: number | null; cover: { id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } } | null; updatedAt: number }`
+- Result: `{ id: Id<"photoAlbums">; name: string; owner: { id: Id<"users">; name: string } | null; access: "owner" | "collaborator" | "viewer"; visibility: "private" | "shared"; sharedWithPeople: boolean; count: number | null; cover: { id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; live: boolean; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } } | null; updatedAt: number }`
 
 ## `photos.albums.items`
 
@@ -45,7 +45,7 @@ List the photos of an album that you may see, by the date they were taken, oldes
 - Scope: photos:read
 - Arguments: `{ albumId: Id<"photoAlbums">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null }; lent: boolean }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; live: boolean; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null }; lent: boolean }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `photos.albums.lends`
 
@@ -68,7 +68,7 @@ List your photo albums and those shared with you or with everyone, each with a c
 - Scope: photos:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"photoAlbums">; name: string; owner: { id: Id<"users">; name: string } | null; access: "owner" | "collaborator" | "viewer"; visibility: "private" | "shared"; sharedWithPeople: boolean; count: number | null; cover: { id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } } | null; updatedAt: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"photoAlbums">; name: string; owner: { id: Id<"users">; name: string } | null; access: "owner" | "collaborator" | "viewer"; visibility: "private" | "shared"; sharedWithPeople: boolean; count: number | null; cover: { id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; live: boolean; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } } | null; updatedAt: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `photos.albums.remove`
 
@@ -150,14 +150,14 @@ Add up to 200 photos to your favorites, or take them out. Answers the photos it 
 
 ## `photos.assets.get`
 
-Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it.
+Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. A Live Photo's clip is in clip, with an id, version, and seals of its own, which open it at the same address as any photo's file.
 
 - CLI: `lar photos assets get`
 - Kind: query
 - Does: reads
 - Scope: photos:read
 - Arguments: `{ photoId: Id<"photos">; albumId?: Id<"photoAlbums"> }`
-- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; seenIn: "place"; inAlbum: boolean; shelf: "timeline" | "archive" | "trash" | "missing"; goesAt: number | null; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } } | { id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: null }; seenIn: "album"; addedBy: { id: Id<"users">; name: string } | null }`
+- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; live: boolean; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; seenIn: "place"; inAlbum: boolean; clip: { id: Id<"photos">; version: string | null; durationMs: number | null; name: string; bytes: number; seals: { play: string | null; original: string | null } } | null; shelf: "timeline" | "archive" | "trash" | "missing"; goesAt: number | null; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } } | { id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; live: boolean; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: null }; seenIn: "album"; clip: { id: Id<"photos">; version: string | null; durationMs: number | null; seals: { play: string | null; original: null } } | null; addedBy: { id: Id<"users">; name: string } | null }`
 
 ## `photos.assets.restore`
 
@@ -191,7 +191,7 @@ List your favorite photos by the date they were taken, newest first.
 - Scope: photos:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; live: boolean; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `photos.images.pass`
 
@@ -226,11 +226,11 @@ List your photos by the date they were taken, newest first, over your vault and 
 - Scope: photos:read
 - Arguments: `{ shelf?: "timeline" | "archive" | "trash"; place?: Id<"photoVaults"> | Id<"libraries">; month?: string; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null }; goesAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; live: boolean; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null }; goesAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `photos.trash.empty`
 
-Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it.
+Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours, both files of a Live Photo unless a duplicate you keep needs the clip. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it.
 
 - CLI: `lar photos trash empty`
 - Kind: mutation

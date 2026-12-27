@@ -20,6 +20,7 @@ import { useFile } from "@/library/pictures";
 import type { PictureFile } from "@/timeline/tile";
 import { useSaving } from "@/view/use-saving";
 
+import { letGo } from "./live-clip";
 import type { Size } from "./zoom";
 
 /** What a film does now, as its video element last said. */
@@ -47,12 +48,6 @@ const NOT_STARTED: Playing = {
 };
 
 const SECOND = 1000;
-
-/** Lets an element go of its file, which it would otherwise go on loading. */
-const letGo = (film: HTMLVideoElement): void => {
-  film.removeAttribute("src");
-  film.load();
-};
 
 /** Saves the video itself, which other programs may play. */
 function SaveLink({ file }: { readonly file: PictureFile }) {

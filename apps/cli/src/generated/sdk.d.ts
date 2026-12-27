@@ -5426,6 +5426,7 @@ export type Lar = { media: Media } & {
             width: number | null;
             height: number | null;
             durationMs: number | null;
+            live: boolean;
             blur: string | null;
             favorite: boolean;
             state: "processing" | "ready" | "failed";
@@ -5458,6 +5459,7 @@ export type Lar = { media: Media } & {
             width: number | null;
             height: number | null;
             durationMs: number | null;
+            live: boolean;
             blur: string | null;
             favorite: boolean;
             state: "processing" | "ready" | "failed";
@@ -5503,6 +5505,7 @@ export type Lar = { media: Media } & {
               width: number | null;
               height: number | null;
               durationMs: number | null;
+              live: boolean;
               blur: string | null;
               favorite: boolean;
               state: "processing" | "ready" | "failed";
@@ -5552,7 +5555,7 @@ export type Lar = { media: Media } & {
       >;
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out. */
       favorite: Call<{ photoIds: Array<Id<"photos">>; favorite: boolean }, Array<Id<"photos">>>;
-      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
+      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. A Live Photo's clip is in clip, with an id, version, and seals of its own, which open it at the same address as any photo's file. */
       get: Call<
         { photoId: Id<"photos">; albumId?: Id<"photoAlbums"> },
         | {
@@ -5565,6 +5568,7 @@ export type Lar = { media: Media } & {
             width: number | null;
             height: number | null;
             durationMs: number | null;
+            live: boolean;
             blur: string | null;
             favorite: boolean;
             state: "processing" | "ready" | "failed";
@@ -5576,6 +5580,14 @@ export type Lar = { media: Media } & {
             };
             seenIn: "place";
             inAlbum: boolean;
+            clip: {
+              id: Id<"photos">;
+              version: string | null;
+              durationMs: number | null;
+              name: string;
+              bytes: number;
+              seals: { play: string | null; original: string | null };
+            } | null;
             shelf: "timeline" | "archive" | "trash" | "missing";
             goesAt: number | null;
             name: string;
@@ -5606,6 +5618,7 @@ export type Lar = { media: Media } & {
             width: number | null;
             height: number | null;
             durationMs: number | null;
+            live: boolean;
             blur: string | null;
             favorite: boolean;
             state: "processing" | "ready" | "failed";
@@ -5616,6 +5629,12 @@ export type Lar = { media: Media } & {
               original: null;
             };
             seenIn: "album";
+            clip: {
+              id: Id<"photos">;
+              version: string | null;
+              durationMs: number | null;
+              seals: { play: string | null; original: null };
+            } | null;
             addedBy: { id: Id<"users">; name: string } | null;
           }
       >;
@@ -5654,6 +5673,7 @@ export type Lar = { media: Media } & {
             width: number | null;
             height: number | null;
             durationMs: number | null;
+            live: boolean;
             blur: string | null;
             favorite: boolean;
             state: "processing" | "ready" | "failed";
@@ -5702,6 +5722,7 @@ export type Lar = { media: Media } & {
             width: number | null;
             height: number | null;
             durationMs: number | null;
+            live: boolean;
             blur: string | null;
             favorite: boolean;
             state: "processing" | "ready" | "failed";
@@ -5716,7 +5737,7 @@ export type Lar = { media: Media } & {
       >;
     };
     trash: {
-      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours, both files of a Live Photo unless a duplicate you keep needs the clip. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
       empty: Call<{ confirm: boolean; asOf?: number }, { photos: number }>;
       /** `photos.trash.get` (query, photos:read): Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked. */
       get: Call<{}, { photos: number; asOf: number | null }>;

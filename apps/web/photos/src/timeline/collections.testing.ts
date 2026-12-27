@@ -24,6 +24,7 @@ export const photo = (over: Partial<Tile> & Pick<Tile, "id">): Tile => ({
   width: 4032,
   height: 3024,
   durationMs: null,
+  live: false,
   blur: null,
   favorite: false,
   state: "ready",

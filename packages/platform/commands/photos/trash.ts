@@ -20,7 +20,7 @@ const getResult = v.object({ photos: v.number(), asOf: v.union(v.number(), v.nul
 
 /** The handlers `convex/photos/trash.ts` passes to `register`, one per `photos.trash` command. */
 export interface Handlers {
-  /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
+  /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours, both files of a Live Photo unless a duplicate you keep needs the clip. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
   readonly empty: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof emptyArgs>,

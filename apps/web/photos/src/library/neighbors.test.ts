@@ -21,6 +21,7 @@ const tileAt = (id: string, takenAt: number): Tile => ({
   width: 1,
   height: 1,
   durationMs: null,
+  live: false,
   blur: null,
   favorite: false,
   state: "ready",

@@ -48,6 +48,8 @@ export interface Tile extends Moment {
   readonly height: number;
   /** A video's length; null for a photo. */
   readonly durationMs: number | null;
+  /** Whether it is a Live Photo, whose clip the viewer plays. */
+  readonly live: boolean;
   /** A ThumbHash of the picture in base64, drawn until the image arrives. */
   readonly blur: string | null;
   readonly favorite: boolean;

@@ -8529,6 +8529,7 @@ const photos_albums_get = query({
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
         durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        live: Schema.Boolean,
         blur: Schema.Union([Schema.String, Schema.Null]),
         favorite: Schema.Boolean,
         state: Schema.Union([
@@ -8573,6 +8574,7 @@ const photos_albums_items = query({
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
         durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        live: Schema.Boolean,
         blur: Schema.Union([Schema.String, Schema.Null]),
         favorite: Schema.Boolean,
         state: Schema.Union([
@@ -8651,6 +8653,7 @@ const photos_albums_list = query({
             width: Schema.Union([Schema.Finite, Schema.Null]),
             height: Schema.Union([Schema.Finite, Schema.Null]),
             durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+            live: Schema.Boolean,
             blur: Schema.Union([Schema.String, Schema.Null]),
             favorite: Schema.Boolean,
             state: Schema.Union([
@@ -8792,6 +8795,7 @@ const photos_assets_get = query({
       width: Schema.Union([Schema.Finite, Schema.Null]),
       height: Schema.Union([Schema.Finite, Schema.Null]),
       durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+      live: Schema.Boolean,
       blur: Schema.Union([Schema.String, Schema.Null]),
       favorite: Schema.Boolean,
       state: Schema.Union([
@@ -8807,6 +8811,20 @@ const photos_assets_get = query({
       }),
       seenIn: Schema.Literal("place"),
       inAlbum: Schema.Boolean,
+      clip: Schema.Union([
+        Schema.Struct({
+          id: Schema.String.pipe(Schema.brand("Id<photos>")),
+          version: Schema.Union([Schema.String, Schema.Null]),
+          durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+          name: Schema.String,
+          bytes: Schema.Finite,
+          seals: Schema.Struct({
+            play: Schema.Union([Schema.String, Schema.Null]),
+            original: Schema.Union([Schema.String, Schema.Null]),
+          }),
+        }),
+        Schema.Null,
+      ]),
       shelf: Schema.Union([
         Schema.Literal("timeline"),
         Schema.Literal("archive"),
@@ -8860,6 +8878,7 @@ const photos_assets_get = query({
       width: Schema.Union([Schema.Finite, Schema.Null]),
       height: Schema.Union([Schema.Finite, Schema.Null]),
       durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+      live: Schema.Boolean,
       blur: Schema.Union([Schema.String, Schema.Null]),
       favorite: Schema.Boolean,
       state: Schema.Union([
@@ -8874,6 +8893,18 @@ const photos_assets_get = query({
         original: Schema.Null,
       }),
       seenIn: Schema.Literal("album"),
+      clip: Schema.Union([
+        Schema.Struct({
+          id: Schema.String.pipe(Schema.brand("Id<photos>")),
+          version: Schema.Union([Schema.String, Schema.Null]),
+          durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+          seals: Schema.Struct({
+            play: Schema.Union([Schema.String, Schema.Null]),
+            original: Schema.Null,
+          }),
+        }),
+        Schema.Null,
+      ]),
       addedBy: Schema.Union([
         Schema.Struct({ id: Schema.String.pipe(Schema.brand("Id<users>")), name: Schema.String }),
         Schema.Null,
@@ -8942,6 +8973,7 @@ const photos_favorites_list = query({
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
         durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        live: Schema.Boolean,
         blur: Schema.Union([Schema.String, Schema.Null]),
         favorite: Schema.Boolean,
         state: Schema.Union([
@@ -9035,6 +9067,7 @@ const photos_timeline_page = query({
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
         durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        live: Schema.Boolean,
         blur: Schema.Union([Schema.String, Schema.Null]),
         favorite: Schema.Boolean,
         state: Schema.Union([
@@ -9795,7 +9828,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       archive: method.mutation(photos_assets_archive),
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out. */
       favorite: method.mutation(photos_assets_favorite),
-      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
+      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. A Live Photo's clip is in clip, with an id, version, and seals of its own, which open it at the same address as any photo's file. */
       get: method.query(photos_assets_get),
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. Answers each photo it moved and its shelf. */
       restore: method.mutation(photos_assets_restore),
@@ -9817,7 +9850,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       page: method.query(photos_timeline_page),
     },
     trash: {
-      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours, both files of a Live Photo unless a duplicate you keep needs the clip. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
       empty: method.mutation(photos_trash_empty),
       /** `photos.trash.get` (query, photos:read): Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked. */
       get: method.query(photos_trash_get),
@@ -10521,7 +10554,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       archive: method.mutation(photos_assets_archive),
       /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out. */
       favorite: method.mutation(photos_assets_favorite),
-      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
+      /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. A Live Photo's clip is in clip, with an id, version, and seals of its own, which open it at the same address as any photo's file. */
       get: method.query(photos_assets_get),
       /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. Answers each photo it moved and its shelf. */
       restore: method.mutation(photos_assets_restore),
@@ -10543,7 +10576,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       page: method.query(photos_timeline_page),
     },
     trash: {
-      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours, both files of a Live Photo unless a duplicate you keep needs the clip. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
       empty: method.mutation(photos_trash_empty),
       /** `photos.trash.get` (query, photos:read): Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked. */
       get: method.query(photos_trash_get),

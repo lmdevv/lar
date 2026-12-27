@@ -14,6 +14,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { momentTitle } from "@/timeline/dates";
 import { useDaysLeft } from "@/timeline/days-left";
+import { lengthOf } from "@/timeline/photo-tile";
 
 /** What the server tells of one photo: less of one that the person sees only in an album. */
 export type PhotoDetail = Awaited<ReturnType<PlatformSdk["photos"]["assets"]["get"]>>;
@@ -158,7 +159,7 @@ export function Details({ detail }: { readonly detail: PhotoDetail }) {
 }
 
 function OwnDetails({ detail }: { readonly detail: OwnDetail }) {
-  const { camera, position, place, takenOffset, takenFrom, goesAt } = detail;
+  const { camera, clip, position, place, takenOffset, takenFrom, goesAt } = detail;
 
   return (
     <dl className="flex flex-col gap-6">
@@ -179,6 +180,18 @@ function OwnDetails({ detail }: { readonly detail: OwnDetail }) {
           [sizeOf(detail), sizeText(detail.bytes)].filter((part) => part !== null).join(" · "),
         ]}
       />
+      {clip === null ? null : (
+        <Fact
+          icon={VideoIcon}
+          name="Clip"
+          lines={[
+            clip.name,
+            [clip.durationMs === null ? null : lengthOf(clip.durationMs), sizeText(clip.bytes)]
+              .filter((part) => part !== null)
+              .join(" · "),
+          ]}
+        />
+      )}
       {camera === null ? null : (
         <Fact
           icon={ApertureIcon}

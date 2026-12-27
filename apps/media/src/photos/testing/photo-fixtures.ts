@@ -3,7 +3,7 @@
  * a missing tile or a wrong turn shows, and files of each format that hold it.
  */
 import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import { promisify } from "node:util";
@@ -682,6 +682,25 @@ export const appleMakerNote = async (path: string, liveId: string): Promise<void
   head.writeUInt32BE(id.length, 20);
   head.writeUInt32BE(head.length, 24);
   await writeFile(path, Buffer.concat([head, Buffer.from(id)]));
+};
+
+/**
+ * Writes a Live Photo as an iPhone saves one: a HEIC at `still` and a video of a second at `clip`,
+ * which both say `liveId`. Every pair has bytes of its own.
+ */
+export const livePair = async (still: string, clip: string, liveId: string): Promise<void> => {
+  const [picture, note] = [`${still}.jpg`, `${still}.note`];
+  const taken = "2023:08:09 10:11:12";
+
+  await Promise.all([
+    cornerPicture(picture, 640, 480),
+    appleMakerNote(note, liveId),
+    cornerVideo(clip),
+  ]);
+  await tag(picture, [`-MakerNoteApple<=${note}`, `-DateTimeOriginal=${taken}`, "-Make=Apple"]);
+  await tag(clip, [`-Keys:ContentIdentifier=${liveId}`, `-Keys:CreationDate=${taken}+00:00`]);
+  await heif(picture, still);
+  await Promise.all([rm(picture), rm(note)]);
 };
 
 const COLOURS = {

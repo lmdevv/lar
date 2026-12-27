@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as Disk from "../photos/testing/disk.ts";
 import {
   cornerPicture,
+  livePair,
   noisyVideo,
   photoToolsAvailable,
   tag,
@@ -715,6 +716,124 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
           : Option.none(),
       );
     });
+
+    it.each(["still", "clip"] as const)(
+      "makes one photo of a Live Photo's two files, the %s sent first",
+      async (first) => {
+        const [who, other] = await Promise.all([person(), person()]);
+        const liveId = crypto.randomUUID();
+
+        const paths = {
+          still: join(workDir, `${liveId}.heic`),
+          clip: join(workDir, `${liveId}.mov`),
+        };
+
+        await livePair(paths.still, paths.clip, liveId);
+
+        const files = {
+          still: new Uint8Array(await Disk.readBytes(paths.still)),
+          clip: new Uint8Array(await Disk.readBytes(paths.clip)),
+        };
+
+        // Named apart, as only the id says that they belong together.
+        const names = { still: "IMG_0001.HEIC", clip: `${SECRET}.MOV` };
+        const last = first === "still" ? "clip" : "still";
+
+        await upload(server, who, files[first], names[first]);
+        expect(
+          await eventually("the first file to be read", async () =>
+            Option.fromNullishOr((await shelf(who)).find(({ state }) => state === "ready")),
+          ),
+        ).toMatchObject({ kind: first === "still" ? "image" : "video", live: false });
+        await upload(server, who, files[last], names[last]);
+
+        const photo = await eventually(
+          "the two to be one photo, with its clip's copy",
+          async () => {
+            const [found, ...others] = await shelf(who);
+
+            if (found === undefined || others.length > 0 || !found.live) return Option.none();
+
+            const read = await run(who.platform.photos.assets.get({ photoId: found.id }));
+
+            return read.clip?.seals.play === null ? Option.none() : Option.some(read);
+          },
+        );
+
+        const { clip } = photo;
+
+        if (clip === null) throw new Error("The photo has no clip");
+
+        expect(photo).toMatchObject({ kind: "image", name: names.still, live: true });
+
+        const tickets = await Promise.all(
+          [who, other].map(
+            async ({ platform }) => (await run(platform.photos.images.pass())).ticket,
+          ),
+        );
+
+        /** The bytes of a file as its owner gets them; nobody else gets any. */
+        const got = async (of: typeof photo | typeof clip, rendition: "original" | "play") => {
+          const { id: photoId, version, seals } = of;
+          const seal = seals[rendition] ?? "none";
+
+          const [mine, theirs] = await Promise.all(
+            tickets.map((ticket) =>
+              fetch(
+                `${server.baseUrl}${photoImagePath({ photoId, version, rendition, seal, ticket })}`,
+              ),
+            ),
+          );
+
+          expect([mine?.status, theirs?.status]).toEqual([200, 404]);
+
+          return new Uint8Array((await mine?.arrayBuffer()) ?? NOTHING);
+        };
+
+        expect(hashOf(await got(photo, "original"))).toBe(hashOf(files.still));
+        expect(hashOf(await got(clip, "original"))).toBe(hashOf(files.clip));
+        expect((await got(clip, "play")).length).toBeGreaterThan(0);
+
+        // Both files count, and both are deleted with the photo.
+        const vaultId = await vaultOf(who);
+        const used = async () => (await run(who.platform.photos.vault.get()))?.bytes;
+
+        expect(await used()).toBe(files.still.length + files.clip.length);
+        expect(await originalsOf(server, vaultId)).toHaveLength(2);
+
+        await run(who.platform.photos.assets.trash({ photoIds: [photo.id] }));
+        expect(await shelf(who)).toEqual([]);
+        expect((await shelf(who, "trash")).map(({ id }) => id)).toEqual([photo.id]);
+        // The file of the clip sent again brings the photo back whole.
+        expect(await upload(server, who, files.clip, names.clip)).toMatchObject({
+          photoId: photo.id,
+          had: true,
+          restored: true,
+        });
+        expect((await shelf(who)).map(({ id, live }) => ({ id, live }))).toEqual([
+          { id: photo.id, live: true },
+        ]);
+
+        await run(who.platform.photos.assets.trash({ photoIds: [photo.id] }));
+        expect(await run(who.platform.photos.trash.empty({ confirm: true }))).toEqual({
+          photos: 1,
+        });
+        await eventually("both files to be deleted", async () => {
+          await settle([]);
+
+          const [originals, pictures] = await Promise.all([
+            originalsOf(server, vaultId),
+            filesUnder(server, "derived"),
+          ]);
+
+          return originals.length === 0 &&
+            !pictures.some((path) => path.includes(photo.id) || path.includes(clip.id))
+            ? Option.some(true)
+            : Option.none();
+        });
+        expect(await used()).toBe(0);
+      },
+    );
 
     it("brings a photo back from the trash", async () => {
       const who = await person();

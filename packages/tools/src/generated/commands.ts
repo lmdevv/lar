@@ -10058,6 +10058,7 @@ export const coreCommands = {
           width: Schema.Union([Schema.Finite, Schema.Null]),
           height: Schema.Union([Schema.Finite, Schema.Null]),
           durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+          live: Schema.Boolean,
           blur: Schema.Union([Schema.String, Schema.Null]),
           favorite: Schema.Boolean,
           state: Schema.Union([
@@ -10108,6 +10109,7 @@ export const coreCommands = {
           width: Schema.Union([Schema.Finite, Schema.Null]),
           height: Schema.Union([Schema.Finite, Schema.Null]),
           durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+          live: Schema.Boolean,
           blur: Schema.Union([Schema.String, Schema.Null]),
           favorite: Schema.Boolean,
           state: Schema.Union([
@@ -10201,6 +10203,7 @@ export const coreCommands = {
               width: Schema.Union([Schema.Finite, Schema.Null]),
               height: Schema.Union([Schema.Finite, Schema.Null]),
               durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+              live: Schema.Boolean,
               blur: Schema.Union([Schema.String, Schema.Null]),
               favorite: Schema.Boolean,
               state: Schema.Union([
@@ -10373,7 +10376,7 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it",
+      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. A Live Photo's clip is in clip, with an id, version, and seals of its own, which open it at the same address as any photo's file",
     args: Schema.Struct({
       photoId: Schema.String.pipe(Schema.brand("Id<photos>")),
       albumId: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<photoAlbums>"))),
@@ -10389,6 +10392,7 @@ export const coreCommands = {
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
         durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        live: Schema.Boolean,
         blur: Schema.Union([Schema.String, Schema.Null]),
         favorite: Schema.Boolean,
         state: Schema.Union([
@@ -10404,6 +10408,20 @@ export const coreCommands = {
         }),
         seenIn: Schema.Literal("place"),
         inAlbum: Schema.Boolean,
+        clip: Schema.Union([
+          Schema.Struct({
+            id: Schema.String.pipe(Schema.brand("Id<photos>")),
+            version: Schema.Union([Schema.String, Schema.Null]),
+            durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+            name: Schema.String,
+            bytes: Schema.Finite,
+            seals: Schema.Struct({
+              play: Schema.Union([Schema.String, Schema.Null]),
+              original: Schema.Union([Schema.String, Schema.Null]),
+            }),
+          }),
+          Schema.Null,
+        ]),
         shelf: Schema.Union([
           Schema.Literal("timeline"),
           Schema.Literal("archive"),
@@ -10457,6 +10475,7 @@ export const coreCommands = {
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
         durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+        live: Schema.Boolean,
         blur: Schema.Union([Schema.String, Schema.Null]),
         favorite: Schema.Boolean,
         state: Schema.Union([
@@ -10471,6 +10490,18 @@ export const coreCommands = {
           original: Schema.Null,
         }),
         seenIn: Schema.Literal("album"),
+        clip: Schema.Union([
+          Schema.Struct({
+            id: Schema.String.pipe(Schema.brand("Id<photos>")),
+            version: Schema.Union([Schema.String, Schema.Null]),
+            durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+            seals: Schema.Struct({
+              play: Schema.Union([Schema.String, Schema.Null]),
+              original: Schema.Null,
+            }),
+          }),
+          Schema.Null,
+        ]),
         addedBy: Schema.Union([
           Schema.Struct({ id: Schema.String.pipe(Schema.brand("Id<users>")), name: Schema.String }),
           Schema.Null,
@@ -10558,6 +10589,7 @@ export const coreCommands = {
           width: Schema.Union([Schema.Finite, Schema.Null]),
           height: Schema.Union([Schema.Finite, Schema.Null]),
           durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+          live: Schema.Boolean,
           blur: Schema.Union([Schema.String, Schema.Null]),
           favorite: Schema.Boolean,
           state: Schema.Union([
@@ -10669,6 +10701,7 @@ export const coreCommands = {
           width: Schema.Union([Schema.Finite, Schema.Null]),
           height: Schema.Union([Schema.Finite, Schema.Null]),
           durationMs: Schema.Union([Schema.Finite, Schema.Null]),
+          live: Schema.Boolean,
           blur: Schema.Union([Schema.String, Schema.Null]),
           favorite: Schema.Boolean,
           state: Schema.Union([
@@ -10704,7 +10737,7 @@ export const coreCommands = {
     refusesKeys: true,
     tool: "never",
     summary:
-      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it",
+      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours, both files of a Live Photo unless a duplicate you keep needs the clip. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it",
     args: Schema.Struct({ confirm: Schema.Boolean, asOf: Schema.optionalKey(Schema.Finite) }),
     result: Schema.Struct({ photos: Schema.Finite }),
     method: (platform) => platform.photos.trash.empty,

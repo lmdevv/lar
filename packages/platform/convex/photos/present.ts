@@ -25,6 +25,7 @@ export const tileOf = async (viewer: Viewer, { photo, sight }: Seen, favorite: b
   width: photo.width,
   height: photo.height,
   durationMs: photo.durationMs,
+  live: photo.clip !== null,
   blur: photo.blur,
   favorite,
   state: photo.state,

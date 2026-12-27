@@ -73,7 +73,8 @@ group sessions and downloads.
   `apps/web/music` and `apps/mobile/music`.
 - **Photos** owns each person's private vault, the photos in vaults and photo libraries, the count
   of each month, favorites, and albums, which lend the photos in them to the people they are shared
-  with. A photo in the trash is deleted for good after 30 days, or when its owner empties the trash.
+  with. The two files of a Live Photo are one photo. A photo in the trash is deleted for good after
+  30 days, or when its owner empties the trash.
   The server scans photo libraries and makes each photo's previews and each video's web copy,
   and takes uploads into vaults in chunks over its own routes. Originals and pictures are in
   `PHOTOS_DIR`, which the nightly backup does not hold and which needs a backup of its own. The

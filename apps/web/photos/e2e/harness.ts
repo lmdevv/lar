@@ -84,6 +84,7 @@ export const arrivalsBy = (beside: MadePhoto, count: number): ReadonlyArray<Edit
       width: 4,
       height: 3,
       durationMs: null,
+      live: false,
       blur: null,
       favorite: false,
       state: "processing",

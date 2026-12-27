@@ -8,13 +8,16 @@ import { foldersOf } from "../core/folders";
 import { endHeld, leaseAnswer, withJobLease } from "../core/jobs/held";
 import type { LeaseAnswer } from "../core/jobs/held";
 import { lease } from "../core/jobs/model";
+import type { JobCtx } from "../core/jobs/store";
 import { serverMutation } from "../core/lib/serverFacing";
+import { withLibraryItems } from "../core/scans";
 import { nullable } from "../movies/validators";
 import { isWaiting, namedVersions } from "./garbage";
 import { fieldsOf, modifiedAt } from "./life";
 import type { PhotoFields } from "./life";
 import { closed, copyVideo, holdsFor, tryAgain } from "./queue";
 import { movePhotos } from "./write";
+import type { Moved } from "./write";
 
 /**
  * What the server's `photos.ingest` job calls (ADR 0032): the photos it is to read, and what came
@@ -128,6 +131,7 @@ const facts = v.object({
     }),
   ),
   position: nullable(v.object({ lat: v.number(), lng: v.number() })),
+  liveId: nullable(v.string()),
 });
 
 /** A photo as its file was read, with the pictures of `version`. */
@@ -151,12 +155,23 @@ const readAs = (
   play: read.kind === "video" ? "processing" : null,
 });
 
+/** Moves the item count of a library, null for a vault, by what a write did with its photos. */
+const countedIn = async (
+  ctx: JobCtx,
+  libraryId: Id<"libraries"> | null,
+  write: () => Promise<Moved>,
+): Promise<void> => {
+  if (libraryId === null) await write();
+  else await withLibraryItems(ctx, libraryId, async () => ({ ...(await write()), value: null }));
+};
+
 /**
  * Saves what came of reading one photo of the held job, and answers whether the photo took it: a
  * photo another job reads now, or that is gone or in a folder its library let go of, does not, and
  * its new pictures are the server's to delete.
  *
- * - `ready`: the photo shows this attempt's version, and a video's copy is queued.
+ * - `ready`: the photo shows this attempt's version, and a video's copy is queued. The two files of
+ *   a Live Photo become one photo as the second of them is read (`live.ts`).
  * - `failed`: this try failed. The photo is tried three times in all (`tryAgain`), and then not
  *   until its file changes.
  * - `denied`: the server has no permission to read a library's file. The photo is as `closed` makes
@@ -183,14 +198,18 @@ export const commit = serverMutation({
         return { outcome: "held" as const, value: { taken: false } };
       }
 
+      const { libraryId } = payload;
+
       if (reading.outcome === "failed") {
-        await tryAgain(ctx, photo);
+        await countedIn(ctx, libraryId, () => tryAgain(ctx, photo));
       } else if (reading.outcome === "denied") {
-        await movePhotos(ctx, [{ before: photo, after: closed(photo) }]);
+        await countedIn(ctx, libraryId, () =>
+          movePhotos(ctx, [{ before: photo, after: closed(photo) }]),
+        );
       } else if (reading.outcome === "ready") {
         const after = readAs(photo, reading.facts, photoVersion(payload.batch, held.attempt));
 
-        await movePhotos(ctx, [{ before: photo, after }]);
+        await countedIn(ctx, libraryId, () => movePhotos(ctx, [{ before: photo, after }]));
         await copyVideo(ctx, { ...after, _id: photoId });
       } else {
         await movePhotos(ctx, [

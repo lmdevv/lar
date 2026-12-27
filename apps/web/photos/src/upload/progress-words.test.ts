@@ -70,7 +70,10 @@ describe("the words for how uploads go", () => {
       leftOut: { count: 2, names: ["a.txt", "b.txt"] },
     });
 
-    expect(outcomeOf(over)).toBe("5 uploaded · 2 already here · 1 back from the trash · 3 stopped");
+    expect(outcomeOf(over)).toBe(
+      "5 files uploaded · 2 already here · 1 back from the trash · 3 stopped",
+    );
+    expect(outcomeOf(progressOf({ uploaded: 1 }))).toBe("1 file uploaded");
     expect(notUploadedOf(over)).toBe("1 failed · 2 left out");
     expect(announcementOf(over)).toBe(`${outcomeOf(over)}, ${notUploadedOf(over)}`);
     expect(announcementOf(progressOf({ total: 1, failed: 1 }))).toBe("1 failed");

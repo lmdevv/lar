@@ -6,7 +6,7 @@ const said = (count: number, words: string): ReadonlyArray<string> =>
 /** What became of the files that went, as short as it can be said. */
 export const outcomeOf = ({ uploaded, had, restored, stopped, failed }: Progress): string => {
   const outcomes = [
-    ...said(uploaded, "uploaded"),
+    ...said(uploaded, uploaded === 1 ? "file uploaded" : "files uploaded"),
     ...said(had, "already here"),
     ...said(restored, "back from the trash"),
     ...(stopped === 0 ? ["Stopped"] : said(stopped ?? 0, "stopped")),

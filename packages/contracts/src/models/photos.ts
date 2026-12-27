@@ -97,6 +97,8 @@ export const PhotoFacts = Schema.Struct({
     }),
   ),
   position: Schema.NullOr(Schema.Struct({ lat: Schema.Finite, lng: Schema.Finite })),
+  /** What an iPhone writes into both files of a Live Photo, to join them; null for any other file. */
+  liveId: Schema.NullOr(Schema.String),
 });
 
 /** What a photo's file was read into. */

@@ -66,6 +66,13 @@ const factFields = {
     }),
   ),
   position: nullable(v.object({ lat: v.number(), lng: v.number() })),
+  /**
+   * What an iPhone writes into both files of a Live Photo, the still and its clip; null for any
+   * other file. The files of one place with one such id are joined by it (`live.ts`).
+   */
+  liveId: nullable(v.string()),
+  /** The clip that plays in the place of this still, a photo on the shelf `clip`; null for none. */
+  clip: nullable(v.id("photos")),
 };
 
 const inVault = {
@@ -86,6 +93,10 @@ const inLibrary = {
  * `timeline`, in the `archive`, or in the `trash`; a library's is on the `timeline`, or `missing`
  * while its file is gone. `purging` is the end of both: no read shows the photo, while what points
  * at it is deleted in batches before the row is.
+ *
+ * `clip` is the shelf of the clips of Live Photos. A video is there exactly while a photo names it as
+ * its `clip`, which shows it and says for both where they are: in the archive, in the trash, in
+ * albums. Nothing lists what is on it.
  */
 const photoDocument = v.union(
   v.object({ ...inVault, shelf: v.literal("timeline") }),
@@ -97,9 +108,11 @@ const photoDocument = v.union(
     /** When it was archived, for one trashed out of the archive, which a restore puts back there. */
     archivedAt: nullable(v.number()),
   }),
+  v.object({ ...inVault, shelf: v.literal("clip") }),
   v.object({ ...inVault, shelf: v.literal("purging") }),
   v.object({ ...inLibrary, shelf: v.literal("timeline") }),
   v.object({ ...inLibrary, shelf: v.literal("missing") }),
+  v.object({ ...inLibrary, shelf: v.literal("clip") }),
   v.object({ ...inLibrary, shelf: v.literal("purging") }),
 );
 
@@ -139,6 +152,10 @@ export const photosTables = {
     .index("by_place_path", ["place", "source.path"])
     /** A vault's photos by the hash of their originals, to find a file it has already. */
     .index("by_place_sha", ["place", "source.sha256"])
+    /** The files of a place with one `liveId`, in the order they are paired up in (`live.ts`). */
+    .index("by_place_live", ["place", "liveId", "kind", "name", "source.path", "source.sha256"])
+    /** The photo whose clip a video is. */
+    .index("by_clip", ["clip"])
     /** The photo an upload became, which is the one that names its original. */
     .index("by_upload", ["source.uploadId"])
     /** The photos waiting to be read, by the job that is to read them. */
@@ -146,7 +163,10 @@ export const photosTables = {
     /** The videos whose copy is still to be made. */
     .index("by_play", ["play"]),
 
-  /** How many photos of a place's shelf were taken in one month; no row for none. */
+  /**
+   * How many photos of a place's shelf were taken in one month; no row for none. The clips are counted
+   * too, on a shelf no list adds up, so that a purge finds them by month as it does the rest.
+   */
   photoMonths: defineTable({
     place: v.union(v.id("photoVaults"), v.id("libraries")),
     shelf: v.union(
@@ -154,6 +174,7 @@ export const photosTables = {
       v.literal("archive"),
       v.literal("trash"),
       v.literal("missing"),
+      v.literal("clip"),
     ),
     /** The year and month, such as `2024-07`. */
     month: v.string(),

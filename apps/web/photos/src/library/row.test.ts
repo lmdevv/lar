@@ -15,6 +15,7 @@ const ROW: PhotoRow = {
   width: null,
   height: null,
   durationMs: 900,
+  live: false,
   blur: null,
   favorite: true,
   state: "processing",
@@ -32,6 +33,11 @@ describe("the tile of a listed photo", () => {
     expect(tileOf({ ...ROW, inVault: false, lent: true }, null).lent).toBe(true);
     expect(tileOf({ ...ROW, inVault: false, seenIn: "album" }, null).lent).toBe(true);
     expect(tileOf({ ...ROW, inVault: false, seenIn: "place" }, null).lent).toBe(false);
+  });
+
+  it("says whether it is a Live Photo", () => {
+    expect(tileOf(ROW, null).live).toBe(false);
+    expect(tileOf({ ...ROW, kind: "image", live: true }, null).live).toBe(true);
   });
 
   it("has no size and no picture the server has none of yet", () => {

@@ -15,7 +15,7 @@ export type LibraryPhoto = Extract<Doc<"photos">, { readonly source: { readonly 
 export type CountedShelf = Exclude<PhotoFields["shelf"], "purging">;
 
 /** The shelves a person browses, between which photos of a vault move. */
-type BrowsedShelf = Exclude<CountedShelf, "missing">;
+type BrowsedShelf = Exclude<CountedShelf, "missing" | "clip">;
 
 // SAFETY: a type predicate, not checked by the compiler. Every variant of a photo names one kind of
 // source, so a photo whose source is an upload is one of the variants whose source is an upload.
@@ -27,7 +27,7 @@ export const isVaultPhoto = <Photo extends Pick<PhotoFields, "source">>(
 
 /**
  * Whether a photo is where favorites and albums show it: on the timeline or in the archive, and not
- * in the trash, being deleted, or without its file.
+ * in the trash, being deleted, without its file, or the clip of another.
  */
 export const onShow = ({ shelf }: Pick<PhotoFields, "shelf">): boolean =>
   shelf === "timeline" || shelf === "archive";
@@ -74,6 +74,7 @@ export const nothingRead = (modified: number) => ({
   play: null,
   camera: null,
   position: null,
+  liveId: null,
 });
 
 /** What the server read of a photo, which a change of shelf keeps. */
@@ -98,6 +99,8 @@ const readOf = (photo: Doc<"photos">) => ({
   play: photo.play,
   camera: photo.camera,
   position: photo.position,
+  liveId: photo.liveId,
+  clip: photo.clip,
 });
 
 const inVault = (photo: VaultPhoto) => ({
@@ -107,11 +110,11 @@ const inVault = (photo: VaultPhoto) => ({
 });
 
 /**
- * A photo as it is while what points at it is deleted: on no shelf a read lists or counts, and
- * waiting for no job.
+ * A photo as it is while what points at it is deleted: on no shelf a read lists or counts, waiting
+ * for no job, and without a clip.
  */
 export const purged = (photo: Doc<"photos">): PhotoFields => {
-  const facts = { ...readOf(photo), batch: null, play: null };
+  const facts = { ...readOf(photo), batch: null, play: null, clip: null };
 
   return isVaultPhoto(photo)
     ? { ...facts, place: photo.place, source: photo.source, shelf: "purging" }
@@ -171,6 +174,35 @@ export const trashed = (
   }
 
   return SAME;
+};
+
+/** A video as the clip of the photo that names it, which says for both where they are. */
+export const asClip = (video: Doc<"photos">): PhotoFields =>
+  isVaultPhoto(video)
+    ? { ...inVault(video), shelf: "clip" }
+    : { ...readOf(video), place: video.place, source: video.source, shelf: "clip" };
+
+/**
+ * A clip as an ordinary video again. In a vault it is where `photo` is, which named it, as what a
+ * person did with the photo they did with both; without one, it is on the timeline.
+ */
+export const asVideo = (clip: Doc<"photos">, photo: Doc<"photos"> | null): PhotoFields => {
+  if (!isVaultPhoto(clip)) {
+    return { ...readOf(clip), place: clip.place, source: clip.source, shelf: "timeline" };
+  }
+
+  if (photo?.shelf === "archive") {
+    return { ...inVault(clip), shelf: "archive", archivedAt: photo.archivedAt };
+  }
+
+  return photo?.shelf === "trash"
+    ? {
+        ...inVault(clip),
+        shelf: "trash",
+        trashedAt: photo.trashedAt,
+        archivedAt: photo.archivedAt,
+      }
+    : { ...inVault(clip), shelf: "timeline" };
 };
 
 /** Out of the trash, to the shelf it was trashed from. */
