@@ -12,6 +12,7 @@ import { liveSession } from "../core/sessions";
 import { issuePersonalTicket } from "../core/tickets";
 import { placesOf, views } from "./access";
 import { foldersFor, photoToRead, toRead } from "./ingest";
+import { lendingFor } from "./lending";
 import { offers } from "./renditions";
 
 /**
@@ -22,8 +23,9 @@ import { offers } from "./renditions";
 const SAME_PASS_MS = PERSONAL_TICKET_MAX_MS / 2;
 
 /**
- * The most files one call decides. Each may be in a place of its own, whose grants cost up to 18
- * index ranges, so 100 stay well within Convex's 4,096 a call (ADR 0013).
+ * The most files one call decides. Each may be lent by an album of its own, which costs 24 reads at
+ * most: the photo, its vault, its entry, its lender with their grant, and the album with up to 18
+ * grants of the caller's. So 100 stay within about 2,400 of Convex's 4,096 a call (ADR 0013).
  */
 const ASKED_MAX = 100;
 
@@ -43,7 +45,8 @@ export const { pass } = register({
  * Which of up to 100 photo files a person may load now, for the media server to ask before it sends
  * any byte of one (ADR 0032): the answer to each in the order asked, and null alike for one that is
  * gone, that the person may not see, that is of another version, or that the photo does not offer.
- * An original's answer says where the file is. Every answer is null once the session has ended.
+ * `albumId` names the album they see it in, null for their own places; what an album lends is never
+ * the original. An original's answer says where the file is. Every answer is null once the session has ended.
  */
 export const visible = serverQuery({
   args: {
@@ -54,6 +57,7 @@ export const visible = serverQuery({
         photoId: v.string(),
         version: v.string(),
         rendition: v.union(...photoRenditions.map((rendition) => v.literal(rendition))),
+        albumId: v.union(v.string(), v.null()),
       }),
     ),
   },
@@ -73,7 +77,9 @@ export const visible = serverQuery({
 
     if (caller === null || caller.userId !== userId) return files.map(() => null);
 
-    const places = placesOf(ctx.db, await reachOf(ctx.db, caller));
+    const reach = await reachOf(ctx.db, caller);
+    const places = placesOf(ctx.db, reach);
+    const lending = lendingFor(ctx.db, reach, places);
     const folders = new Map<Id<"libraries">, ReturnType<typeof foldersFor>>();
 
     /** The folders of the library a photo is in, read once a library. */
@@ -86,7 +92,7 @@ export const visible = serverQuery({
     };
 
     return Promise.all(
-      files.map(async ({ photoId, version, rendition }) => {
+      files.map(async ({ photoId, version, rendition, albumId }) => {
         const known = ctx.db.normalizeId("photos", photoId);
         const photo = known === null ? null : await ctx.db.get(known);
 
@@ -100,7 +106,15 @@ export const visible = serverQuery({
 
         const place = await places(photo.place);
 
-        if (!views(caller, place)) return null;
+        if (!views(caller, place)) {
+          const album = albumId === null ? null : ctx.db.normalizeId("photoAlbums", albumId);
+
+          return rendition !== "original" &&
+            album !== null &&
+            (await lending.lentIn(album, photo)) !== null
+            ? { kind: "made" as const }
+            : null;
+        }
 
         if (rendition !== "original") return { kind: "made" as const };
 

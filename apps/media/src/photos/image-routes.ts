@@ -7,7 +7,11 @@
 import { join } from "node:path";
 
 import { DERIVED_FILES } from "@lar-media/contracts/photos";
-import { PHOTO_IMAGE_PATH, photoRenditions } from "@lar-media/contracts/photo-seal";
+import {
+  PHOTO_ALBUM_PARAM,
+  PHOTO_IMAGE_PATH,
+  photoRenditions,
+} from "@lar-media/contracts/photo-seal";
 import type { PhotoFile } from "@lar-media/contracts/photo-seal";
 import type { VisiblePhoto } from "@lar-media/contracts/models/photos";
 import { TICKET_PARAM } from "@lar-media/contracts/ticket";
@@ -51,12 +55,18 @@ const notFound = refuse(404, "No such photo");
 const unavailable = refuse(503, "The server cannot check this now; try again");
 
 /** The file an address names, or null when no address of the core's would. */
-const fileOf = (params: Readonly<Record<string, string | undefined>>): PhotoFile | null => {
+const fileOf = (
+  params: Readonly<Record<string, string | undefined>>,
+  albumId: string | null,
+): PhotoVisibility.AskedFile | null => {
   const { photoId = "", version = "", rendition: named } = params;
   const rendition = photoRenditions.find((known) => known === named);
 
-  return rendition !== undefined && PART.test(photoId) && PART.test(version)
-    ? { photoId, version, rendition }
+  return rendition !== undefined &&
+    PART.test(photoId) &&
+    PART.test(version) &&
+    (albumId === null || PART.test(albumId))
+    ? { photoId, version, rendition, albumId }
     : null;
 };
 
@@ -105,7 +115,8 @@ export const layer = Layer.effectDiscard(
         return refuse(405, "Use GET or HEAD", { allow: "GET, HEAD" });
       }
 
-      const pass = new URLSearchParams(request.url.split("?")[1]).get(TICKET_PARAM);
+      const query = new URLSearchParams(request.url.split("?")[1]);
+      const pass = query.get(TICKET_PARAM);
       const admitted = yield* Effect.result(gate.admit(Redacted.make(pass ?? "")));
 
       // A bad pass is refused before the photo is looked at, so it says nothing of the photo.
@@ -117,7 +128,7 @@ export const layer = Layer.effectDiscard(
 
       const { principal, sessionEnded } = admitted.success;
       const params = yield* HttpRouter.params;
-      const file = fileOf(params);
+      const file = fileOf(params, query.get(PHOTO_ALBUM_PARAM));
 
       if (file === null || !(yield* gate.opens(params["seal"] ?? "", principal, file))) {
         return notFound;

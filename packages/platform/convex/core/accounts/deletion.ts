@@ -574,9 +574,12 @@ type ManagedResource =
   | { readonly type: "videoPlaylist"; readonly id: Id<"videoPlaylists"> }
   | { readonly type: "radioStation"; readonly id: Id<"radioStations"> };
 
+/** The resource types that go with their owner, in the `photos` stage, and to no one else. */
+type OwnersAlone = "photoVault" | "photoAlbum";
+
 /**
  * Reads what a grant is on, for every resource type someone may take over: a new one fails to
- * compile here. A photo vault goes with its owner, in the `photos` stage.
+ * compile here.
  */
 const managedReaders = {
   library: (db: DatabaseReader, raw: string) => {
@@ -600,7 +603,7 @@ const managedReaders = {
     return id === null ? null : { type: "radioStation", id };
   },
 } satisfies {
-  readonly [Type in Exclude<ResourceType, "photoVault">]: (
+  readonly [Type in Exclude<ResourceType, OwnersAlone>]: (
     db: DatabaseReader,
     raw: string,
   ) => Extract<ManagedResource, { readonly type: Type }> | null;
@@ -634,15 +637,17 @@ const purgeResourceGrantsBatch = async (
 };
 
 const handleManagedGrant = async (ctx: CleanupCtx, grant: Doc<"grants">): Promise<StageResult> => {
-  // Only the vault's owner takes it with them, and the `photos` stage finds it by that. This grant
-  // goes alone, whoever's vault it is on, and is not counted: an admin reads the count.
-  if (grant.resourceType === "photoVault") {
+  // Only its owner takes a vault or an album with them, and the `photos` stage finds it by that.
+  // This grant goes alone, whoever's it is on, and is not counted: an admin reads the count.
+  const { resourceType } = grant;
+
+  if (resourceType === "photoVault" || resourceType === "photoAlbum") {
     await ctx.db.delete(grant._id);
 
     return { cleaned: 0, done: true };
   }
 
-  const ref = managedReaders[grant.resourceType](ctx.db, grant.resourceId);
+  const ref = managedReaders[resourceType](ctx.db, grant.resourceId);
   const doc = ref === null ? null : await ctx.db.get(ref.id);
 
   if (ref === null || doc === null) {
@@ -748,7 +753,9 @@ const purgeGrantsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<S
     await Promise.all(nonManage.map((row) => ctx.db.delete(row._id)));
 
     return {
-      cleaned: nonManage.filter((row) => row.resourceType !== "photoVault").length,
+      cleaned: nonManage.filter(
+        ({ resourceType }) => resourceType !== "photoVault" && resourceType !== "photoAlbum",
+      ).length,
       done: nonManage.length === rows.length && rows.length < GRANTS_BATCH,
     };
   }

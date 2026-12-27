@@ -2,6 +2,7 @@ import { register } from "../../commands/photos/favorites";
 import { paginateAtMost } from "../core/lib/paginate";
 import { decidableRows, reachOf } from "../core/permissions/grants";
 import { placesOf, views } from "./access";
+import { onShow } from "./life";
 import { tileOf } from "./present";
 
 /** What one favorite reads besides its place's grants: its row, its photo, and the photo's place. */
@@ -36,9 +37,7 @@ export const { list } = register({
       page.page.map(async ({ photoId }) => {
         const photo = await ctx.db.get(photoId);
 
-        return photo !== null &&
-          (photo.shelf === "timeline" || photo.shelf === "archive") &&
-          views(caller, await places(photo.place))
+        return photo !== null && onShow(photo) && views(caller, await places(photo.place))
           ? [await tileOf(caller, photo, true)]
           : [];
       }),

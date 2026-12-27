@@ -229,7 +229,7 @@ const requireHeld = async (db: Db, moves: ReadonlyArray<PhotoMove>): Promise<voi
 /** A tie for a new photo: unique, and never changed after its insert (ADR 0005). */
 const newTie = (): string => crypto.randomUUID();
 
-/** Writes a photo again, and has the dates its favorites copied follow a new date. */
+/** Writes a photo again, and has the dates its favorites and albums copied follow a new date. */
 const rewrite = async (ctx: WriteCtx, before: Doc<"photos">, after: PhotoFields): Promise<void> => {
   await ctx.db.replace(before._id, after);
 
@@ -237,6 +237,7 @@ const rewrite = async (ctx: WriteCtx, before: Doc<"photos">, after: PhotoFields)
     await ctx.scheduler.runAfter(0, internal.photos.dates.follow, {
       photoId: before._id,
       takenAt: after.takenAt,
+      copies: "photoFavorites",
       cursor: null,
     });
   }
@@ -282,8 +283,8 @@ const unused = (before: Doc<"photos">, after: PhotoFields | null): ReadonlyArray
 /**
  * The one writer of photos: inserts, rewrites, and deletes each photo of `moves`, and moves its
  * months' counts and its vault's bytes by the difference, with one write for each month touched.
- * When a photo's date changes, the dates its favorites copied follow in scheduled batches. The
- * pictures of a version, and the originals, that no photo has any more become garbage.
+ * When a photo's date changes, the dates its favorites and albums copied follow in scheduled
+ * batches. The pictures of a version, and the originals, that no photo has any more become garbage.
  *
  * It reads each photo it changes again, each place it keeps photos in with a library's folders and
  * claims, and a month's row and a counter's shard for each it moves.
@@ -529,23 +530,159 @@ export const dropFavoritesOf = async (
   return found.length;
 };
 
-/** Favorites of one photo that one write to its date, or one page of a purge, reads. */
-const FAVORITES_BATCH = 100;
+/** The most photos an album holds. */
+export const ALBUM_MAX = 10_000;
+
+/** Makes an empty album of `ownerId`, with the grant that makes them its manager. */
+export const makeAlbum = async (
+  ctx: Pick<MutationCtx, "db">,
+  ownerId: Id<"users">,
+  name: string,
+): Promise<Id<"photoAlbums">> => {
+  const albumId = await ctx.db.insert("photoAlbums", { ownerId });
+
+  await ctx.db.insert("photoAlbumDetails", {
+    albumId,
+    name,
+    count: 0,
+    newest: null,
+    updatedAt: Date.now(),
+  });
+
+  await grantCreator(ctx, { type: "photoAlbum", id: albumId }, ownerId);
+
+  return albumId;
+};
+
+type AlbumDetails = Doc<"photoAlbumDetails">;
+
+/** What changes about an album, or null once it is deleted: one index range. */
+export const detailsOf = (
+  db: DatabaseReader,
+  albumId: Id<"photoAlbums">,
+): Promise<AlbumDetails | null> =>
+  db
+    .query("photoAlbumDetails")
+    .withIndex("by_album", (q) => q.eq("albumId", albumId))
+    .unique();
+
+/** Changes an album's details, unless it is deleted. */
+const changeAlbum = async (
+  db: Db,
+  albumId: Id<"photoAlbums">,
+  change: (held: AlbumDetails) => Partial<Omit<WithoutSystemFields<AlbumDetails>, "albumId">>,
+): Promise<void> => {
+  const held = await detailsOf(db, albumId);
+
+  if (held !== null) await db.patch(held._id, change(held));
+};
+
+/** Marks an album as changed now, with another name when one is given. */
+export const touchAlbum = async (
+  db: Db,
+  albumId: Id<"photoAlbums">,
+  changes: { readonly name?: string } = {},
+): Promise<void> => {
+  await changeAlbum(db, albumId, () => ({ ...changes, updatedAt: Date.now() }));
+};
+
+/** Deletes an album; its entries, which show nothing without it, are deleted in batches. */
+export const deleteAlbum = async (db: Db, albumId: Id<"photoAlbums">): Promise<void> => {
+  const details = await detailsOf(db, albumId);
+
+  if (details !== null) await db.delete(details._id);
+
+  await db.delete(albumId);
+};
+
+/** A photo's entry in an album, or null: one index range, and at most one row. */
+export const entryOf = (
+  db: DatabaseReader,
+  albumId: Id<"photoAlbums">,
+  photoId: Id<"photos">,
+): Promise<Doc<"photoAlbumItems"> | null> =>
+  db
+    .query("photoAlbumItems")
+    .withIndex("by_album_photo", (q) => q.eq("albumId", albumId).eq("photoId", photoId))
+    .unique();
+
+/** Puts one or more photos that are not in the album into it, and counts them. */
+export const addEntries = async (
+  db: Db,
+  albumId: Id<"photoAlbums">,
+  addedBy: Id<"users">,
+  photos: ReadonlyArray<Doc<"photos">>,
+): Promise<void> => {
+  await Promise.all(
+    photos.map(async ({ _id, takenAt, tie }) =>
+      db.insert("photoAlbumItems", { albumId, photoId: _id, addedBy, takenAt, tie }),
+    ),
+  );
+
+  const latest = Math.max(...photos.map(({ takenAt }) => takenAt));
+
+  await changeAlbum(db, albumId, ({ count, newest }) => ({
+    count: count + photos.length,
+    newest: Math.max(newest ?? latest, latest),
+    updatedAt: Date.now(),
+  }));
+};
 
 /**
- * Writes `photo`'s date to one page of the favorites that copied an older one, and answers where the
- * next page starts, or null when none is left.
+ * Deletes album entries, takes them off the count of each of their albums still there, and marks
+ * those albums as changed now.
+ */
+export const dropEntries = async (
+  db: Db,
+  entries: ReadonlyArray<Doc<"photoAlbumItems">>,
+): Promise<void> => {
+  await Promise.all(entries.map(async (entry) => db.delete(entry._id)));
+
+  const albums = summed(entries.map(({ albumId }) => ({ key: albumId, entry: albumId, by: -1 })));
+
+  await Promise.all(
+    albums.map(async ({ entry: albumId, by }) =>
+      changeAlbum(db, albumId, (held) => {
+        const count = held.count + by;
+
+        if (count < 0) throw new Error(`Album ${albumId} would hold ${count} photos`);
+
+        return { count, updatedAt: Date.now() };
+      }),
+    ),
+  );
+};
+
+/** Which rows copy a photo's date for their order. */
+export type DateCopies = "photoFavorites" | "photoAlbumItems";
+
+/** Copies of one photo's date that one call writes. */
+const COPIES_BATCH = 100;
+
+/**
+ * Writes `photo`'s date to one page of the rows that copied an older one, and answers where the next
+ * page starts, or null when none is left.
  */
 export const followDate = async (
   db: Db,
   photo: Doc<"photos">,
+  table: DateCopies,
   cursor: string | null,
 ): Promise<string | null> => {
-  const page = await paginate(
-    db,
-    { table: "photoFavorites", index: "by_photo", range: (q) => q.eq("photoId", photo._id) },
-    { numItems: FAVORITES_BATCH, cursor },
-  );
+  const options = { numItems: COPIES_BATCH, cursor };
+
+  const page =
+    table === "photoFavorites"
+      ? await paginate(
+          db,
+          { table, index: "by_photo", range: (q) => q.eq("photoId", photo._id) },
+          options,
+        )
+      : await paginate(
+          db,
+          { table, index: "by_photo", range: (q) => q.eq("photoId", photo._id) },
+          options,
+        );
 
   await Promise.all(
     page.page.map(async (row) =>
@@ -567,19 +704,23 @@ export const dropGarbage = async (
 /** The most photos one call of `dropPhotos` takes. */
 export const DROPPED_MAX = 100;
 
-/** Favorites one call deletes of each photo it drops. */
-const FAVORITES_PER_DROP = 20;
+/**
+ * Favorites, and album entries, that one call deletes of each photo it drops. An entry costs up to
+ * three index ranges with its album's count, so `DROPPED_MAX` photos stay well within Convex's 4,096
+ * a call (ADR 0013), even with each entry in an album of its own.
+ */
+const ROWS_PER_DROP = 5;
 
 /** What one call of `dropPhotos` did. */
 export interface Dropped extends Pick<Moved, "removed"> {
-  /** Whether every photo it was given is gone; one left has favorites for another call. */
+  /** Whether every photo it was given is gone; one left has rows for another call. */
   readonly done: boolean;
 }
 
 /**
- * Deletes up to `DROPPED_MAX` photos with what points at them. A photo with more favorites than one
- * call deletes is `purging` until the calls after this one have deleted them, so no read shows it
- * meanwhile, and a call that is run again goes on from there.
+ * Deletes up to `DROPPED_MAX` photos with what points at them: favorites, and entries in albums. A
+ * photo with more of either than one call deletes is `purging` until the calls after this one have
+ * deleted them, so no read shows it meanwhile, and a call that is run again goes on from there.
  */
 export const dropPhotos = async (
   ctx: WriteCtx,
@@ -587,15 +728,30 @@ export const dropPhotos = async (
 ): Promise<Dropped> => {
   const drained = await Promise.all(
     photos.map(async (photo) => {
-      const favorites = await ctx.db
-        .query("photoFavorites")
-        .withIndex("by_photo", (q) => q.eq("photoId", photo._id))
-        .take(FAVORITES_PER_DROP);
+      const [favorites, entries] = await Promise.all([
+        ctx.db
+          .query("photoFavorites")
+          .withIndex("by_photo", (q) => q.eq("photoId", photo._id))
+          .take(ROWS_PER_DROP),
+        ctx.db
+          .query("photoAlbumItems")
+          .withIndex("by_photo", (q) => q.eq("photoId", photo._id))
+          .take(ROWS_PER_DROP),
+      ]);
 
       await Promise.all(favorites.map(async (row) => ctx.db.delete(row._id)));
 
-      return { photo, empty: favorites.length < FAVORITES_PER_DROP };
+      return {
+        photo,
+        entries,
+        empty: favorites.length < ROWS_PER_DROP && entries.length < ROWS_PER_DROP,
+      };
     }),
+  );
+
+  await dropEntries(
+    ctx.db,
+    drained.flatMap((one) => one.entries),
   );
 
   const gone = drained.filter((one) => one.empty);

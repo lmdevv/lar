@@ -22,6 +22,12 @@ export type PhotoRendition = (typeof photoRenditions)[number];
 /** The path of every photo's address on the media server, before its own parts. */
 export const PHOTO_IMAGE_PATH = "/photos/image";
 
+/**
+ * The query parameter that names the album a photo is seen in, for a person who has it from there
+ * alone. Nothing signs it: the core decides on each load whether that album lends them the photo.
+ */
+export const PHOTO_ALBUM_PARAM = "album";
+
 /** What an address names a photo's version by while the server has made no pictures of it. */
 const NO_VERSION = "0";
 
@@ -38,7 +44,8 @@ export interface PhotoFile {
 
 /**
  * The path of a photo's file on the media server, from a read of the photo: its id, its version, and
- * the seal of the rendition. `ticket` comes from `photos.images.pass`.
+ * the seal of the rendition. `ticket` comes from `photos.images.pass`, and `albumId` is the album
+ * the photo was read from, if it was.
  */
 export const photoImagePath = (photo: {
   readonly photoId: string;
@@ -46,14 +53,20 @@ export const photoImagePath = (photo: {
   readonly rendition: PhotoRendition;
   readonly seal: string;
   readonly ticket: string;
-}): string =>
-  [
+  readonly albumId?: string;
+}): string => {
+  const query = new URLSearchParams({ [TICKET_PARAM]: photo.ticket });
+
+  if (photo.albumId !== undefined) query.set(PHOTO_ALBUM_PARAM, photo.albumId);
+
+  return [
     PHOTO_IMAGE_PATH,
     photo.photoId,
     versionInAddress(photo.version),
     photo.rendition,
-    `${photo.seal}?${TICKET_PARAM}=${encodeURIComponent(photo.ticket)}`,
+    `${photo.seal}?${query.toString()}`,
   ].join("/");
+};
 
 /** Signs and checks seals with keys derived from `LAR_TICKET_KEYS`. Holds no key text. */
 export interface PhotoSeals {

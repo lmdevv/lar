@@ -364,7 +364,9 @@ and both must be on. A new key is always off; the key form makes it, then switch
     collaborator (or a suspended collaborator on non-household shares to keep private shares
     private, else the server owner on household shares); `playlistItems.addedBy` in other users'
     playlists resolves to `null` in responses, while historical `importPlans` retain opaque user
-    IDs internally (not returned in responses).
+    IDs internally (not returned in responses). Photos never transfer: the account's vault and its photo
+    albums are deleted, and what the vault lent to other people's albums leaves them. The library
+    photos it added there stay, and their entries keep its opaque user ID (ADR 0032).
 - **Rate limiting in the media service covers only the routes without a token.** `/artwork/*`
   (600 requests at once, then 100 per second) and `/api/health` (60, then 10 per second) have a
   token bucket per client address and answer `429` with `Retry-After` beyond it. Behind a reverse

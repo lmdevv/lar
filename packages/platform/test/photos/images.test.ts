@@ -1,6 +1,5 @@
 import { serverFunctions } from "@lar-media/contracts/server-functions";
-import { loadPhotoSeals, photoRenditions, versionInAddress } from "@lar-media/contracts/photo-seal";
-import type { PhotoRendition } from "@lar-media/contracts/photo-seal";
+import { loadPhotoSeals, versionInAddress } from "@lar-media/contracts/photo-seal";
 import { PERSONAL_TICKET_MAX_MS } from "@lar-media/contracts/ticket";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
@@ -10,56 +9,40 @@ import { insertByHand, logMark, patchByHand, runFunction, usageSince } from "../
 import { listings, member, openTile, sharedAdmin, sharedDevice } from "../devices";
 import { guestOf } from "../guests";
 import { movie, seedLibrary, sessionOf, share } from "../probe";
-import type { Session } from "../probe";
 import { runServer, runServerAs } from "../service";
 import { refusal, signInAs, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
 import { deploymentTicketKeys, deploymentTicketKeysText } from "../ticket-keys";
-import { addPhotos, keyFor, makeLibrary, makeVault, timelinePage } from "./seed";
+import {
+  SEEDED,
+  addPhotos,
+  everyRendition,
+  heard,
+  keyFor,
+  makeLibrary,
+  makeVault,
+  timelinePage,
+} from "./seed";
+import type { Asked } from "./seed";
 
 const stack = coreStackFromEnvFile();
 
 const JULY = Date.UTC(2024, 6, 15);
 
-/** The version the seam gives every photo it adds. */
-const SEEDED = "seeded";
-
-interface Asked {
-  readonly photoId: string;
-  readonly version: string;
-  readonly rendition: PhotoRendition;
-}
-
 const thumb = (photoId: string, version = SEEDED): Asked => ({
   photoId,
   version,
   rendition: "thumb",
+  albumId: null,
 });
 
 const originalOf = (photoId: string, version = SEEDED): Asked => ({
   photoId,
   version,
   rendition: "original",
+  albumId: null,
 });
-
-const everyRendition = (photoId: string, version = SEEDED): ReadonlyArray<Asked> =>
-  photoRenditions.map((rendition) => ({ photoId, version, rendition }));
-
-/** What the media server hears about `files` for one session, as the kinds of its answers. */
-const heard = async (
-  core: CoreStack,
-  { userId, sessionId }: Pick<Session, "userId" | "sessionId">,
-  files: ReadonlyArray<Asked>,
-) =>
-  (
-    await runServer(
-      core,
-      api.photos.images.visible,
-      { userId, sessionId, files: [...files] },
-      serverFunctions.photosVisible.result,
-    )
-  ).map((answer) => answer?.kind ?? null);
 
 const vaultPhoto = async (core: CoreStack, label: string) => {
   const owner = await member(core, label);

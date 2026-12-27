@@ -4,7 +4,9 @@ import { deleteGrantsBatch } from "../core/permissions/grants";
 import { photosLeft } from "./walk";
 import {
   DROPPED_MAX,
+  deleteAlbum,
   deleteVault,
+  dropEntries,
   dropFavoritesOf,
   dropPhotos,
   dropUploadsOf,
@@ -22,8 +24,8 @@ interface CleanupStep {
   readonly done: boolean;
 }
 
-/** Favorites one batch deletes. */
-const FAVORITES_BATCH = 500;
+/** Favorites, or entries of an album, one batch deletes. */
+const ROWS_BATCH = 500;
 
 /**
  * Deletes one batch of a vault's photos, on every shelf, with what points at them, then of its
@@ -41,8 +43,28 @@ const purgeVaultStep = async (ctx: CleanupCtx, vaultId: Id<"photoVaults">): Prom
 };
 
 /**
+ * Deletes one batch of an album: its grants, so no one sees it any more, then its entries, and the
+ * album itself with the last of them.
+ */
+const purgeAlbumStep = async (ctx: CleanupCtx, albumId: Id<"photoAlbums">): Promise<void> => {
+  const grants = await deleteGrantsBatch(ctx.db, { type: "photoAlbum", id: albumId }, DROPPED_MAX);
+
+  if (!grants.done) return;
+
+  const entries = await ctx.db
+    .query("photoAlbumItems")
+    .withIndex("by_album_taken", (q) => q.eq("albumId", albumId))
+    .take(ROWS_BATCH);
+
+  await dropEntries(ctx.db, entries);
+
+  if (entries.length < ROWS_BATCH) await deleteAlbum(ctx.db, albumId);
+};
+
+/**
  * Deletes one batch of what a deleted account keeps in photos: the vault it owns, with every grant
- * on it, and then its favorites of other people's libraries.
+ * on it and every album its photos are in, its own albums, and its favorites. The photos of libraries
+ * that it added to other people's albums stay in them, as they do when a person leaves an album.
  */
 export const purgeUserPhotosBatch = async (
   ctx: CleanupCtx,
@@ -62,5 +84,16 @@ export const purgeUserPhotosBatch = async (
     return { done: false };
   }
 
-  return { done: (await dropFavoritesOf(ctx.db, userId, FAVORITES_BATCH)) < FAVORITES_BATCH };
+  const album = await ctx.db
+    .query("photoAlbums")
+    .withIndex("by_owner", (q) => q.eq("ownerId", userId))
+    .first();
+
+  if (album !== null) {
+    await purgeAlbumStep(ctx, album._id);
+
+    return { done: false };
+  }
+
+  return { done: (await dropFavoritesOf(ctx.db, userId, ROWS_BATCH)) < ROWS_BATCH };
 };

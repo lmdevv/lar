@@ -19,6 +19,7 @@ const fileAt = (n: number) => ({
   photoId: `photo${String(n)}`,
   version: "batch-0001",
   rendition: "thumb" as const,
+  albumId: null,
 });
 
 /** What the core says of a photo, no two alike. */

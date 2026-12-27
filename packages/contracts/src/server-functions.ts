@@ -985,6 +985,7 @@ export const serverFunctions = {
           photoId: Schema.String,
           version: Schema.String,
           rendition: Schema.Literals(photoRenditions),
+          albumId: Schema.NullOr(Schema.String),
         }),
       ),
     }),

@@ -103,7 +103,7 @@ const addressOf = async (file: PhotoFile, who = mine): Promise<string> =>
     ticket: await passFor(who),
   });
 
-type Shown = (file: PhotoFile, who: string) => VisiblePhoto | null;
+type Shown = (file: PhotoVisibility.AskedFile, who: string) => VisiblePhoto | null;
 
 /** Everything `mine` asks for is theirs to see, as pictures the server made. */
 const allMine: Shown = (_file, who) => (who === mine.userId ? { kind: "made" } : null);
@@ -323,6 +323,32 @@ describe("a photo's address", () => {
 
     show(() => null);
     expect((await get(address, { headers: { "if-none-match": etag } })).status).toBe(404);
+  });
+
+  it("opens a photo in the album its address names, for as long as the core says so", async () => {
+    let lending = true;
+
+    const { make, get, asked } = await setUp(({ albumId }) =>
+      lending && albumId === "album1" ? { kind: "made" } : null,
+    );
+
+    await make("photo1", "thumb.jpg", "a thumb");
+
+    const address = await addressOf(thumbOf("photo1"));
+    const statusIn = async (query: string) => (await get(`${address}${query}`)).status;
+
+    expect(await statusIn("&album=album1")).toBe(200);
+    expect(await statusIn("")).toBe(404);
+    expect(await statusIn("&album=album2")).toBe(404);
+    expect(asked).toEqual([1, 1, 1]);
+
+    // What is no id is refused before the core is asked.
+    expect(await statusIn("&album=")).toBe(404);
+    expect(await statusIn("&album=..%2Falbum1")).toBe(404);
+    expect(asked).toHaveLength(3);
+
+    lending = false;
+    expect(await statusIn("&album=album1")).toBe(404);
   });
 
   it("tells no refusal about a photo from another", async () => {
