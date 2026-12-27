@@ -25,6 +25,8 @@ import type { Command, Id, Params, PromiseBuilder, PromiseQuery } from "./comman
 import { promiseMethods } from "./generated/commands";
 import * as SavedAnswers from "./saved-answers";
 import type { SaveAnswers } from "./saved-answers";
+import { waitingChanges } from "./waiting-changes";
+import type { WaitingChanges } from "./waiting-changes";
 
 /** Where the platform client connects and where it keeps its session. */
 export interface PlatformOptions {
@@ -192,6 +194,11 @@ export interface PlatformSession {
     use: (token: string | null) => Promise<A>,
     useHeldToken?: boolean,
   ) => Promise<A>;
+  /**
+   * Counts `change`, something a person did that goes to another server such as the media
+   * server, among `PlatformSdk.changes` until it settles, and answers as it does.
+   */
+  readonly trackChange: <A>(change: Promise<A>) => Promise<A>;
 }
 
 type PromiseMethods = ReturnType<typeof promiseMethods>;
@@ -205,6 +212,11 @@ export interface PlatformSdk extends PromiseMethods {
    * client over HTTP opens none and never calls it.
    */
   readonly onConnection: (listener: (state: ConnectionState) => void) => Stop;
+  /**
+   * The changes a person made here that wait for the server's answer: every mutation and action
+   * but those the command list marks `background`. A sign-out or a change of person drops them.
+   */
+  readonly changes: WaitingChanges;
   /** Closes the connection and stops every watch. */
   readonly dispose: () => Promise<void>;
 }
@@ -290,21 +302,43 @@ export const createPlatformWithStorage = (
         );
       });
 
+  const changes = waitingChanges(Date.now);
+
   const kept = QueryWatch.keeper(runtime, QueryWatch.DEFAULT_KEEP);
-  let sessionChangesInOtherTabs: Fiber.Fiber<void, unknown> | null = null;
+  let sessionChanges: Fiber.Fiber<void, unknown> | null = null;
 
-  const releaseKeptOnSessionChange = (): void => {
-    if (sessionChangesInOtherTabs !== null) return;
+  /** Drops what belongs to a session once another replaces it, here or in another tab. */
+  const followSessionChanges = (): void => {
+    if (sessionChanges !== null) return;
 
-    sessionChangesInOtherTabs = runtime.runFork(
+    sessionChanges = runtime.runFork(
       Stream.runForEach(
         Stream.unwrap(Effect.map(Client.Client, (client) => client.session.identity)).pipe(
           Stream.drop(1),
         ),
-        () => Effect.sync(kept.release),
+        () =>
+          Effect.sync(() => {
+            kept.release();
+            changes.forget();
+          }),
       ),
     );
   };
+
+  /** Counts `change` for the session it went out in: another one drops it, whoever listens. */
+  const trackChange = <A>(change: Promise<A>): Promise<A> => {
+    followSessionChanges();
+
+    return changes.track(change);
+  };
+
+  const callForPerson =
+    <Kind extends FunctionKind, Args, Result>(command: Command<Kind, Args, Result>) =>
+    (...params: Params<Args>) => {
+      const answer = call(command)(...params);
+
+      return command.background === true ? answer : trackChange(answer);
+    };
 
   /** Runs a session change here, then stops sharing kept answers before the caller goes on. */
   const changingSession = <A>(change: Promise<A>): Promise<A> => change.finally(kept.release);
@@ -349,7 +383,7 @@ export const createPlatformWithStorage = (
       Option.match(keyInSchemaOrder(params), {
         onNone: openOf(params),
         onSome: (key) => {
-          releaseKeptOnSessionChange();
+          followSessionChanges();
 
           return group.watch(key, openSavedOf(params, key));
         },
@@ -359,7 +393,7 @@ export const createPlatformWithStorage = (
       Option.match(keyInSchemaOrder(params), {
         onNone: () => QueryWatch.whenAnswered(openOf(params)()),
         onSome: (key) => {
-          releaseKeptOnSessionChange();
+          followSessionChanges();
 
           return group.preload(key, openSavedOf(params, key));
         },
@@ -368,7 +402,11 @@ export const createPlatformWithStorage = (
     return Object.assign(call(command), { watch, preload });
   };
 
-  const builder: PromiseBuilder = { query: queryOf, mutation: call, action: call };
+  const builder: PromiseBuilder = {
+    query: queryOf,
+    mutation: callForPerson,
+    action: callForPerson,
+  };
 
   const onStatus: PlatformSession["onStatus"] = (listener) => {
     const fiber = runtime.runFork(
@@ -406,6 +444,14 @@ export const createPlatformWithStorage = (
   return {
     ...promiseMethods(builder),
     onConnection,
+    changes: {
+      waitingSince: changes.waitingSince,
+      subscribe: (listener) => {
+        followSessionChanges();
+
+        return changes.subscribe(listener);
+      },
+    },
     session: {
       status: () => withClient((client) => client.session.currentStatus),
       onStatus,
@@ -456,6 +502,7 @@ export const createPlatformWithStorage = (
       exchangeGrant: ({ userId, grant }) =>
         signIn(Client.Credentials.Grant({ userId, grant: Redacted.make(grant) })),
       signOut: () => changingSession(withClient((client) => client.session.signOut)),
+      trackChange,
       accessToken: () =>
         withClient((client) =>
           Effect.map(client.session.accessToken, (token) =>
@@ -486,8 +533,8 @@ export const createPlatformWithStorage = (
     dispose: async () => {
       kept.release();
 
-      if (sessionChangesInOtherTabs !== null) {
-        await Effect.runPromise(Fiber.interrupt(sessionChangesInOtherTabs));
+      if (sessionChanges !== null) {
+        await Effect.runPromise(Fiber.interrupt(sessionChanges));
       }
 
       await runtime.dispose();

@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
 import { Milliseconds } from "@lar-media/contracts/units";
+import { ASK_AFTER_MS } from "@lar-media/ui/lib/leave-warning";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { devices, expect, test } from "@playwright/test";
 import type { ConsoleMessage, Page, Request, Route } from "@playwright/test";
@@ -682,6 +683,49 @@ test("a page back from the back-forward cache plays on from where it left, at it
   } finally {
     await cached.close();
   }
+});
+
+test("closing the page while a film plays never asks, though its position waits for the server", async ({
+  browser,
+}) => {
+  const viewer = await signedInPage(browser, owner.person);
+  const holding = { from: Number.POSITIVE_INFINITY, report: Number.POSITIVE_INFINITY };
+
+  await viewer.routeWebSocket("**/api/*/sync", (socket) => {
+    const server = socket.connectToServer();
+
+    socket.onMessage((message) => {
+      if (Date.now() < holding.from) {
+        server.send(message);
+      } else if (message.includes('"udfPath":"movies/play:report"')) {
+        holding.report = Math.min(holding.report, Date.now());
+      }
+    });
+  });
+  await viewer.goto(moviesPath(`/watch/${titleId(MOVIES.direct)}?start=0`));
+  await expectPlayingPast(viewer, 0.5);
+
+  holding.from = Date.now();
+  // The browser asks only on a page the person used; the skip also has the player report.
+  await viewer.getByTestId("player").press("l");
+  await expect
+    .poll(() => Date.now() - holding.report, { timeout: 30_000 })
+    .toBeGreaterThan(ASK_AFTER_MS);
+  expect((await videoState(viewer)).paused).toBe(false);
+
+  let asked = false;
+
+  viewer.on("dialog", (dialog) => {
+    asked = true;
+    void dialog.accept();
+  });
+
+  const closed = viewer.waitForEvent("close");
+
+  await viewer.close({ runBeforeUnload: true });
+  await closed;
+  expect(asked).toBe(false);
+  await viewer.context().close();
 });
 
 test("pausing while a stream moves to where it resumes keeps the position", async () => {

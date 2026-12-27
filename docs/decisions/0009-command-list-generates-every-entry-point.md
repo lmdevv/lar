@@ -2,7 +2,8 @@
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-04 with the generator's layout, and again on
   2026-11-04 with `refusesKeys` and with the SDK target. Amended 2026-11-09 with the movies
-  commands, and 2026-11-13 with the music commands. Amended 2026-11-24 with artist credits.
+  commands, and 2026-11-13 with the music commands. Amended 2026-11-24 with artist credits, and
+  2026-12-27 with `background`.
 - Decisions: D23
 
 ## Context
@@ -114,6 +115,23 @@ Rejected for this layout:
 - The sign-ins that make or reset an account (`setup`, `invite`, `reset`) are Convex Auth
   providers, not commands, like the other sign-ins (ADR 0004). The generator writes nothing for
   them.
+
+## Changes a page asks about (amended 2026-12-27)
+
+A web app asks before its page closes while a change a person made waits for the server.
+
+- Every mutation and action counts as a person's change, so a new command is one without saying so.
+- Two kinds do not count: a command that only reads, and one declared with `background: true`. The
+  generator writes `background` into the SDK's declaration for both.
+- A command sets `background` when an app sends it on its own, at least sometimes: playback
+  positions and listening reports, Connect reports, session heartbeats, a device's own
+  registration, and the moves a player also makes by itself (`music.queue.jump`,
+  `core.together.control`).
+- A command also sets it when closing the page loses nothing a person keeps: one that answers a
+  ticket to play or download, which serves only the page that asked, or a media command such as
+  `imports.preview`. `music.radio.play` lists the station as recent too, but a page that closes
+  before the ticket arrives never played it.
+- `packages/commands/test/core.test.ts` lists every command that sets it.
 
 ## The SDK target (amended 2026-11-04)
 

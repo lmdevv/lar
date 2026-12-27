@@ -852,6 +852,7 @@ export const movies = [
   mutation("movies.people.requestDetails", {
     summary: "Fetch a person's biography and dates when they are missing, at most every six hours",
     does: "adds",
+    background: true,
     scope: "movies:read",
     args: { personId: v.id("people") },
     result: v.null(),
@@ -1100,6 +1101,7 @@ export const movies = [
     summary:
       "Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress",
     does: "adds",
+    background: true,
     scope: "movies:play",
     args: {
       titleId: v.id("titles"),
@@ -1130,6 +1132,7 @@ export const movies = [
     summary:
       "Save your position in a file you started and how long it played, marking it watched at the end",
     does: "adds",
+    background: true,
     scope: "movies:play",
     args: {
       fileId: v.id("mediaFiles"),
@@ -1158,6 +1161,7 @@ export const movies = [
     summary:
       "Save progress made playing a download offline and how long it played; newer progress elsewhere wins",
     does: "adds",
+    background: true,
     scope: "movies:play",
     args: {
       fileId: v.id("mediaFiles"),

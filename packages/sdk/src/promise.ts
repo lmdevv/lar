@@ -25,6 +25,8 @@ export type { BrowserDevice, DeviceOrder, HeldSignIn } from "./token-storage";
 
 export type { ConnectionState } from "./convex-transport";
 
+export type { WaitingChanges } from "./platform/waiting-changes";
+
 export type { SaveAnswers, SavedAnswersFile } from "./platform/saved-answers";
 
 export type { Channel, IdbFactory, SharedStore, SharedTransaction } from "./shared-store";

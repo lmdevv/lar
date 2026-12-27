@@ -21,6 +21,8 @@ export interface Command<Kind extends FunctionKind, Args, Result> {
   readonly kind: Kind;
   /** The Convex function, such as `core/server:info`. */
   readonly path: FunctionPath;
+  /** An app may send it on its own, or it only answers the page: never a change that waits. */
+  readonly background?: true;
   readonly args: Schema.Codec<Args, WireArgs>;
   readonly result: Schema.Codec<Result, unknown>;
 }
@@ -29,6 +31,7 @@ export interface Command<Kind extends FunctionKind, Args, Result> {
 export interface Declaration<Args, Result> {
   readonly name: string;
   readonly path: FunctionPath;
+  readonly background?: true;
   readonly args: Schema.Codec<Args, WireArgs>;
   readonly result: Schema.Codec<Result, unknown>;
 }

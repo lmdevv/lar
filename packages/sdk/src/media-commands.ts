@@ -17,8 +17,8 @@ const callMedia = <Command extends MediaCommand<ArgsSchema, WireSchema>>(
   name: string,
   command: Command,
   args: Command["args"]["Type"],
-): Promise<Command["result"]["Type"]> =>
-  withBearer(options, (bearer) =>
+): Promise<Command["result"]["Type"]> => {
+  const answer = withBearer(options, (bearer) =>
     Effect.gen(function* () {
       const wire = yield* encodeArgs(name, command.args, args);
 
@@ -34,6 +34,13 @@ const callMedia = <Command extends MediaCommand<ArgsSchema, WireSchema>>(
       );
     }),
   );
+
+  const changes = command.does !== "reads" && command.background !== true;
+
+  return changes && "session" in options && options.session.trackChange !== undefined
+    ? options.session.trackChange(answer)
+    : answer;
+};
 
 /** Runs the media command `name` with `args`, as `MediaServer.run` does. */
 export const runMediaCommand = <Name extends MediaCommandName>(

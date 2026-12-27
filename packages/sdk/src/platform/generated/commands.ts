@@ -453,6 +453,7 @@ const core_auth_deviceCodes_lookup = query({
 const core_auth_deviceCodes_start = action({
   name: "core.auth.deviceCodes.start",
   path: "core/auth/deviceCodes:start",
+  background: true,
   args: Schema.Struct({ clientName: Schema.String }),
   result: Schema.Struct({
     deviceCode: Schema.String,
@@ -638,6 +639,7 @@ const core_auth_sessions_list = query({
 const core_auth_sessions_revoke = mutation({
   name: "core.auth.sessions.revoke",
   path: "core/auth/sessions:revoke",
+  background: true,
   args: Schema.Struct({ refreshToken: Schema.String }),
   result: Schema.Struct({ confirmed: Schema.Literal(true) }),
 });
@@ -645,6 +647,7 @@ const core_auth_sessions_revoke = mutation({
 const core_connect_player_report = mutation({
   name: "core.connect.player.report",
   path: "core/connect/player:report",
+  background: true,
   args: Schema.Struct({
     output: Schema.Union([
       Schema.Struct({ kind: Schema.Literal("local") }),
@@ -979,6 +982,7 @@ const core_devices_approvals_request = mutation({
 const core_devices_deviceGrants_issue = action({
   name: "core.devices.deviceGrants.issue",
   path: "core/devices/deviceGrants:issue",
+  background: true,
   args: Schema.Struct({ name: Schema.String, grant: Schema.optionalKey(Schema.String) }),
   result: Schema.Struct({
     grantId: Schema.String.pipe(Schema.brand("Id<deviceGrants>")),
@@ -1107,6 +1111,7 @@ const core_devices_picker_show = query({
 const core_devices_registry_enroll = action({
   name: "core.devices.registry.enroll",
   path: "core/devices/registry:enroll",
+  background: true,
   args: Schema.Struct({ name: Schema.String, device: Schema.optionalKey(Schema.String) }),
   result: Schema.Struct({
     deviceId: Schema.String.pipe(Schema.brand("Id<devices>")),
@@ -1224,6 +1229,7 @@ const core_downloads_add = mutation({
 const core_downloads_fetch = mutation({
   name: "core.downloads.fetch",
   path: "core/downloads:fetch",
+  background: true,
   args: Schema.Struct({
     item: Schema.Union([
       Schema.Struct({
@@ -2403,6 +2409,7 @@ const core_server_status = query({
 const core_server_time = action({
   name: "core.server.time",
   path: "core/server:time",
+  background: true,
   args: Schema.Struct({}),
   result: Schema.Struct({ serverTime: Schema.Finite }),
 });
@@ -2695,6 +2702,7 @@ const core_together_configure = mutation({
 const core_together_control = mutation({
   name: "core.together.control",
   path: "core/together:control",
+  background: true,
   args: Schema.Struct({
     domain: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
     op: Schema.Union([
@@ -2774,6 +2782,7 @@ const core_together_create = action({
 const core_together_ended = mutation({
   name: "core.together.ended",
   path: "core/together:ended",
+  background: true,
   args: Schema.Struct({
     domain: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
     sessionId: Schema.String.pipe(Schema.brand("Id<togetherSessions>")),
@@ -2897,6 +2906,7 @@ const core_together_get = query({
 const core_together_heartbeat = mutation({
   name: "core.together.heartbeat",
   path: "core/together:heartbeat",
+  background: true,
   args: Schema.Struct({
     domain: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
   }),
@@ -4016,6 +4026,7 @@ const movies_people_get = query({
 const movies_people_requestDetails = mutation({
   name: "movies.people.requestDetails",
   path: "movies/people:requestDetails",
+  background: true,
   args: Schema.Struct({ personId: Schema.String.pipe(Schema.brand("Id<people>")) }),
   result: Schema.Null,
 });
@@ -4037,6 +4048,7 @@ const movies_people_search = query({
 const movies_play_report = mutation({
   name: "movies.play.report",
   path: "movies/play:report",
+  background: true,
   args: Schema.Struct({
     fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
     positionMs: Schema.Finite,
@@ -4064,6 +4076,7 @@ const movies_play_report = mutation({
 const movies_play_reportOffline = mutation({
   name: "movies.play.reportOffline",
   path: "movies/play:reportOffline",
+  background: true,
   args: Schema.Struct({
     fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
     positionMs: Schema.Finite,
@@ -4086,6 +4099,7 @@ const movies_play_reportOffline = mutation({
 const movies_play_start = mutation({
   name: "movies.play.start",
   path: "movies/play:start",
+  background: true,
   args: Schema.Struct({
     titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
     episodeId: Schema.optionalKey(Schema.String.pipe(Schema.brand("Id<episodes>"))),
@@ -6409,6 +6423,7 @@ const music_artists_refreshArtwork = mutation({
 const music_artists_requestArtwork = mutation({
   name: "music.artists.requestArtwork",
   path: "music/artists:requestArtwork",
+  background: true,
   args: Schema.Struct({ artistId: Schema.String.pipe(Schema.brand("Id<artists>")) }),
   result: Schema.Struct({ queued: Schema.Boolean }),
 });
@@ -7431,6 +7446,7 @@ const music_lyrics_status = query({
 const music_play_end = mutation({
   name: "music.play.end",
   path: "music/play:end",
+  background: true,
   args: Schema.Struct({
     listens: Schema.Array(
       Schema.Struct({
@@ -7457,6 +7473,7 @@ const music_play_end = mutation({
 const music_play_report = mutation({
   name: "music.play.report",
   path: "music/play:report",
+  background: true,
   args: Schema.Struct({
     trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
     playbackId: Schema.String,
@@ -7467,6 +7484,7 @@ const music_play_report = mutation({
 const music_play_reportOffline = mutation({
   name: "music.play.reportOffline",
   path: "music/play:reportOffline",
+  background: true,
   args: Schema.Struct({
     plays: Schema.Array(
       Schema.Struct({
@@ -7483,6 +7501,7 @@ const music_play_reportOffline = mutation({
 const music_play_start = mutation({
   name: "music.play.start",
   path: "music/play:start",
+  background: true,
   args: Schema.Struct({ trackId: Schema.String.pipe(Schema.brand("Id<tracks>")) }),
   result: Schema.Struct({
     trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
@@ -7998,6 +8017,7 @@ const music_queue_get = query({
 const music_queue_jump = mutation({
   name: "music.queue.jump",
   path: "music/queue:jump",
+  background: true,
   args: Schema.Struct({
     itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")),
     withRevision: Schema.optionalKey(Schema.Boolean),
@@ -8194,6 +8214,7 @@ const music_radio_list = query({
 const music_radio_play = mutation({
   name: "music.radio.play",
   path: "music/radio:play",
+  background: true,
   args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
   result: Schema.Struct({
     stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
@@ -8247,6 +8268,7 @@ const music_radio_share = mutation({
 const music_radio_test = mutation({
   name: "music.radio.test",
   path: "music/radio:test",
+  background: true,
   args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
   result: Schema.Struct({
     stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
@@ -8282,6 +8304,7 @@ const music_sleep_cancel = mutation({
 const music_sleep_finish = mutation({
   name: "music.sleep.finish",
   path: "music/sleep:finish",
+  background: true,
   args: Schema.Struct({
     id: Schema.String.pipe(Schema.brand("Id<musicSleepTimers>")),
     itemKey: Schema.String,
