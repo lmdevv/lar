@@ -70,8 +70,11 @@ testers.runNixOSTest {
       extraEnvironment.LIBVA_DRIVER_NAME = "iHD";
     };
     # Root makes no folder inside the service user's state folder, so the service user makes
-    # backupDir and the folder on the way to it.
-    nested = install { backupDir = "/var/lib/lar/server/custom/backups"; };
+    # backupDir and the folder on the way to it. The photos are in a place of their own.
+    nested = install {
+      backupDir = "/var/lib/lar/server/custom/backups";
+      photosDir = "/var/lib/lar-photos";
+    };
   };
 
   testScript = ''
@@ -96,6 +99,28 @@ testers.runNixOSTest {
             "journalctl -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value lar-server-folders.service)"
         )
 
+    def start_refused(node=machine):
+        status, _ = node.execute("systemctl start lar-server.service")
+        assert status != 0, "the media service started"
+        node.fail("systemctl is-active lar-server.service")
+        log = folders_log(node)
+        print(log)
+        node.succeed("systemctl reset-failed")
+        return log
+
+    # The command the check prints for folders of another owner, without its `sudo`.
+    def printed_fix(log):
+        return [
+            line.removeprefix("lar-server-folders: sudo ")
+            for line in log.splitlines()
+            if line.startswith("lar-server-folders: sudo find")
+        ]
+
+    def fix_for(*folders):
+        return (
+            f"find {' '.join(folders)} -xdev \\( -type d -o -links 1 \\) -execdir chown -h lar-server:lar-server {{}} +"
+        )
+
     start_all()
 
     nested_dirs = [
@@ -115,21 +140,35 @@ testers.runNixOSTest {
         nested_owners()
 
     with subtest("the command the check names for a missing backupDir makes every missing folder the service user's"):
-        # Another owner's file in the state folder stops the check before it makes anything.
+        # Another owner's folder elsewhere stops the check before it makes anything.
         nested.succeed("systemctl stop lar-server.service")
-        nested.succeed(f"rm -rf {nested_dirs[1]} && install -o 9999 -g 9999 /dev/null {nested_dirs[0]}/old")
-        status, _ = nested.execute("systemctl start lar-server.service")
-        assert status != 0, "the media service started"
-        log = folders_log(nested)
-        print(log)
+        nested.succeed(f"rm -rf {nested_dirs[1]} && chown 9999:9999 /var/cache/lar/transcode")
+        log = start_refused(nested)
         fix = f"install -d -m 700 -o lar-server -g lar-server {nested_dirs[1]} {nested_dirs[2]}"
         assert f"refusing to start: {nested_dirs[2]} is missing; make it with: sudo {fix}" in log, log
         nested.succeed(fix)
         nested_owners()
-        nested.succeed(f"rm {nested_dirs[0]}/old && systemctl reset-failed")
+        nested.succeed("chown lar-server:lar-server /var/cache/lar/transcode")
         nested.succeed("systemctl start lar-server.service")
         nested.wait_for_unit("lar-server.service")
         wait_connected(nested)
+
+    with subtest("one repair covers the state folder and the backupDir in it, and photosDir in its own place"):
+        photos = "/var/lib/lar-photos"
+        assert nested.succeed(f"stat -c '%U:%G %a' {photos}").strip() == "lar-server:lar-server 700"
+        # The backups are there, then missing, as in an upgrade that adds a folder.
+        for change in ["true", f"rm -rf {nested_dirs[1]}"]:
+            nested.succeed("systemctl stop lar-server.service")
+            nested.succeed(f"{change} && chown -R 9999:9999 {nested_dirs[0]} {photos}")
+            log = start_refused(nested)
+            assert "refusing to start: /" not in log, log
+            commands = printed_fix(log)
+            assert commands == [fix_for(photos, nested_dirs[0])], commands
+            nested.succeed(commands[0])
+            nested.succeed("systemctl start lar-server.service")
+            nested.wait_for_unit("lar-server.service")
+            wait_connected(nested)
+            nested_owners()
         nested.shutdown()
 
     machine.wait_for_unit("podman-lar-core-convex.service")
@@ -160,6 +199,7 @@ testers.runNixOSTest {
         assert "STREAM_IDLE_SECONDS=30" in environ, environ
         assert "LIBVA_DRIVER_NAME=iHD" in environ, environ
         assert "LIBRARY_ROOTS=/srv/media/movies" in environ, environ
+        assert "PHOTOS_DIR=/var/lib/lar/server/photos\n" in environ, environ
         assert "CONVEX_URL=http://127.0.0.1:3210" in environ, environ
         assert "CONVEX_PUBLIC_URL=http://localhost:8080/convex" in environ, environ
 
@@ -170,6 +210,7 @@ testers.runNixOSTest {
             "/var/lib/lar/core/convex": "root 700",
             "/var/lib/lar/core/secrets": "root 700",
             "/var/lib/lar/server": "lar-server 700",
+            "/var/lib/lar/server/photos": "lar-server 700",
             "/var/lib/lar/core/backups": "lar-server 700",
             "/var/cache/lar": "root 755",
             "/var/cache/lar/transcode": "lar-server 700",
@@ -259,15 +300,6 @@ testers.runNixOSTest {
     def owner(path):
         return machine.succeed(f"stat -c %u:%g {path}").strip()
 
-    def start_refused():
-        status, _ = machine.execute("systemctl start lar-server.service")
-        assert status != 0, "the media service started"
-        machine.fail("systemctl is-active lar-server.service")
-        log = folders_log()
-        print(log)
-        machine.succeed("systemctl reset-failed")
-        return log
-
     def start():
         machine.succeed("systemctl start lar-server.service")
         machine.wait_for_unit("lar-server.service")
@@ -278,36 +310,25 @@ testers.runNixOSTest {
     transcodes = "/var/cache/lar/transcode"
     service_ids = machine.succeed("echo \"$(id -u lar-server):$(getent group lar-server | cut -d: -f3)\"").strip()
 
-    # The command the check prints for folders of another owner, without its `sudo`.
-    def printed_fix(log):
-        return [
-            line.removeprefix("lar-server-folders: sudo ")
-            for line in log.splitlines()
-            if line.startswith("lar-server-folders: sudo find")
-        ]
-
-    def fix_for(*folders):
-        return (
-            f"find {' '.join(folders)} -xdev \\( -type d -o -links 1 \\) -execdir chown -h lar-server:lar-server {{}} +"
-        )
-
     # 9999 stands in for a user and group that no longer exist, as after an upgrade from 0.11 or
     # earlier: NixOS removes that release's service user, and its folders keep its ids.
     with subtest("folders of another owner refuse the start until the admin runs the chown it names"):
         key = machine.succeed("cat /var/lib/lar/core/secrets/media-service-key")
         machine.succeed("systemctl stop lar-server.service")
         machine.succeed(f"touch {state}/theirs && mkdir -p {transcodes}/downloads")
+        machine.succeed(f"mkdir -p {state}/photos/originals && touch {state}/photos/originals/theirs")
         machine.succeed(f"chown -R 9999:9999 {state} {backups} {transcodes}")
         before = listing(state, backups, transcodes)
         log = start_refused()
         assert listing(state, backups, transcodes) == before
         assert f"{state} belongs to uid 9999 and gid 9999, not lar-server:lar-server" in log, log
+        assert "refusing to start: /" not in log, log
         assert "first check that no process runs as uid 9999: pgrep -u 9999 must print nothing" in log, log
         commands = printed_fix(log)
         assert commands == [fix_for(transcodes, backups, state)], commands
         machine.succeed(commands[0])
         start()
-        machine.succeed(f"test -e {state}/theirs")
+        machine.succeed(f"test -e {state}/theirs && test -e {state}/photos/originals/theirs")
         machine.succeed(f"ls {backups} | grep -q '^core-manual-.*\\.zip$'")
         owners = machine.succeed(f"find {state} {backups} {transcodes} -printf '%u:%g\\n' | sort -u").split()
         assert owners == ["lar-server:lar-server"], owners

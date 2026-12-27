@@ -1,6 +1,6 @@
 /**
  * Rescans after a file changes, on the core (ADR 0024). The server watches each folder of every
- * movies and music library at the path the library names, following the core's list of them live,
+ * library at the path the library names, following the core's list of them live,
  * and asks the core to queue a scan of the libraries a change reaches (`core/scans:changed`). A
  * folder that reaches an approved root through a link is watched at its own path, so the paths a
  * change names are the ones the core knows. It never scans itself: on the core a scan writes only
@@ -22,7 +22,7 @@ import {
 } from "effect";
 
 import * as LibraryMonitor from "../library/library-monitor.ts";
-import { folderChain, folderSource } from "../platform/folder-identity.ts";
+import { folderChain, foldersOverlap, folderSource } from "../platform/folder-identity.ts";
 import * as MediaConfig from "../media-config.ts";
 import * as CoreSession from "./core-session.ts";
 
@@ -101,16 +101,16 @@ const identitiesOf = (folder: string) =>
 
 interface Resolved {
   readonly folder: string;
-  readonly outside: boolean;
+  readonly refused: boolean;
   readonly identities: ReadonlyArray<string>;
 }
 
 /**
  * Each library of `libraries` with the folders of it to watch. A folder that leads outside every
- * approved root is left out, as the scanner refuses it; one that cannot be resolved now, such as a
- * share not mounted yet, stays, and its watch retries. A folder another listed before it already
- * is, by the claims' identity, such as a link to it, is left out, so one change asks once. A
- * library left with no folder is left out.
+ * approved root, or overlaps `PHOTOS_DIR`, is left out, as the scanner refuses it; one that cannot
+ * be resolved now, such as a share not mounted yet, stays, and its watch retries. A folder another
+ * listed before it already is, by the claims' identity, such as a link to it, is left out, so one
+ * change asks once. A library left with no folder is left out.
  */
 export const foldersToWatch = Effect.fn("CoreRescans.foldersToWatch")(function* (
   libraries: ReadonlyArray<WatchedLibrary>,
@@ -129,12 +129,21 @@ export const foldersToWatch = Effect.fn("CoreRescans.foldersToWatch")(function* 
         Effect.orElseSucceed(() => Option.none<string>()),
       ),
       identities: identitiesOf(folder),
+      overlaps: Effect.tryPromise({
+        try: () => foldersOverlap(folder, config.photosDir),
+        catch: (cause) => new FolderUnresolved({ cause }),
+      }).pipe(
+        Effect.timeoutOption(RESOLVE_TIMEOUT),
+        Effect.map(Option.getOrElse(() => false)),
+        Effect.orElseSucceed(() => false),
+      ),
     }).pipe(
-      Effect.map(({ real, identities }): Resolved => ({
+      Effect.map(({ real, identities, overlaps }): Resolved => ({
         folder,
-        outside:
-          Option.isSome(real) &&
-          !roots.some((root) => real.value === root || isInside(real.value, root)),
+        refused:
+          overlaps ||
+          (Option.isSome(real) &&
+            !roots.some((root) => real.value === root || isInside(real.value, root))),
         identities,
       })),
     );
@@ -151,8 +160,8 @@ export const foldersToWatch = Effect.fn("CoreRescans.foldersToWatch")(function* 
   const seen = new Set<string>();
 
   return resolved.flatMap(({ libraryId, folders }) => {
-    const kept = folders.filter(({ outside, identities }) => {
-      if (outside || identities.some((identity) => seen.has(identity))) return false;
+    const kept = folders.filter(({ refused, identities }) => {
+      if (refused || identities.some((identity) => seen.has(identity))) return false;
 
       for (const identity of identities) seen.add(identity);
 
@@ -163,7 +172,7 @@ export const foldersToWatch = Effect.fn("CoreRescans.foldersToWatch")(function* 
   });
 });
 
-/** Watches every movies and music library's folders and asks the core to rescan what changed. */
+/** Watches every library's folders and asks the core to rescan what changed. */
 export const layer: Layer.Layer<
   never,
   never,

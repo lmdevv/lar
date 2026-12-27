@@ -134,8 +134,8 @@ never both write.
 ### No libraries, no workers
 
 `hasLibraries(db, kind)` reads one index entry. The server-facing `core/scans:domains` query answers
-it for every domain, one read each; the server runs a domain's worker pool only while it answers
-true (phase 4), and a domain's cron returns at once when it answers false. Removing a library
+it for every domain, one read each; the server runs a domain's worker pools only while it answers
+true (but photos', ADR 0014), and a domain's cron returns at once when it answers false. Removing a library
 cancels its scan, so no scan of a domain without libraries stays queued.
 
 ### Test seam
@@ -418,13 +418,15 @@ claims its library's folders by what they are on disk.
   left. Two concurrent claims that overlap each read a range the other
   writes, so Convex runs them one after the other.
 - Before it claims, the server checks each folder as the scan would: it resolves, is a folder, and
-  lies inside `LIBRARY_ROOTS`; a missing folder fails the scan to be retried and an unapproved one
-  fails it for good. It then reads each folder's chain with the folder's real path and `stat`
+  lies inside `LIBRARY_ROOTS` and apart from `PHOTOS_DIR` (ADR 0032); a missing folder fails the
+  scan to be retried and an unapproved one fails it for good. It then reads each folder's chain with the folder's real path and `stat`
   with 64-bit device and inode numbers for it and each parent, and the boot id from
   `/proc/sys/kernel/random/boot_id`. It reads each folder's source from `/proc/self/mountinfo`:
   the innermost mount holding the real path (the last one listed when mounts stack on one point),
   its device, and the mount's root within that device's file system joined with the path below
-  the mount point. A bind mount of a library folder's child so names a path inside that folder on
+  the mount point. Linux lists `/` as the root of every NFS mount, so there the root is the server's
+  path in the mount's source, `/pool/films` of `nas:/pool/films`, and two folders of one export are
+  apart. A bind mount of a library folder's child so names a path inside that folder on
   the same device, though its inode chain never reaches the folder. Without a mount table, or for
   a source path longer than the core takes, it sends no source and the inode chain alone decides.
   A refused claim fails the scan with "Another library already uses <folder> under another path"

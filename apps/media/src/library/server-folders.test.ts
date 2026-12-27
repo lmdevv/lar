@@ -22,7 +22,7 @@ const testLayer = Layer.unwrap(
     const outside = path.join(base, "private");
 
     yield* fs.makeDirectory(path.join(root, "Movies", "Extras"), { recursive: true });
-    yield* fs.makeDirectory(path.join(root, "shows"));
+    yield* fs.makeDirectory(path.join(root, "shows", "photos", "originals"), { recursive: true });
     yield* fs.makeDirectory(path.join(root, ".cache"));
     yield* fs.makeDirectory(outside);
     yield* fs.writeFileString(path.join(root, "notes.txt"), "");
@@ -45,7 +45,7 @@ const testLayer = Layer.unwrap(
 
     return Layer.merge(
       Layer.succeed(Tree, { root, missing, outside }),
-      testConfigLayer({ LIBRARY_ROOTS: `${root}/,${missing}` }),
+      testConfigLayer({ LIBRARY_ROOTS: `${root}/,${missing}`, PHOTOS_DIR: `${root}/shows/photos` }),
     );
   }),
 ).pipe(Layer.provideMerge(NodeServices.layer));
@@ -116,26 +116,30 @@ layer(testLayer)("ServerFolders.list", (it) => {
     }),
   );
 
-  it.effect("refuses folders outside the roots, behind links, missing, or climbing out", () =>
-    Effect.gen(function* () {
-      const { root, missing, outside } = yield* Tree;
-      const base = root.slice(0, root.lastIndexOf("/"));
+  it.effect(
+    "refuses folders outside the roots, behind links, missing, climbing out, or in PHOTOS_DIR",
+    () =>
+      Effect.gen(function* () {
+        const { root, missing, outside } = yield* Tree;
+        const base = root.slice(0, root.lastIndexOf("/"));
 
-      for (const folder of [
-        outside,
-        `${root}/linked`,
-        missing,
-        `${root}/gone`,
-        `${root}/..`,
-        `${root}/Movies/../Movies`,
-        `${base}/door`,
-        `${base}/door/Movies`,
-      ]) {
-        const failure = yield* Effect.flip(ServerFolders.list(folder));
+        for (const folder of [
+          outside,
+          `${root}/linked`,
+          missing,
+          `${root}/gone`,
+          `${root}/..`,
+          `${root}/Movies/../Movies`,
+          `${root}/shows/photos`,
+          `${root}/shows/photos/originals`,
+          `${base}/door`,
+          `${base}/door/Movies`,
+        ]) {
+          const failure = yield* Effect.flip(ServerFolders.list(folder));
 
-        assert.instanceOf(failure, NotFound, folder);
-        assert.include(failure.message, "isn’t available to the server");
-      }
-    }),
+          assert.instanceOf(failure, NotFound, folder);
+          assert.include(failure.message, "isn’t available to the server");
+        }
+      }),
   );
 });

@@ -22,6 +22,8 @@ import { Cache, Effect, HashSet, Option, Ref, Schema, Stream } from "effect";
 import { saveArt } from "./art-store.ts";
 import { isArtistFolderArt } from "./artist-folder-art.ts";
 import { artistSidecarChanges, type TrackCredits } from "./artist-sidecars.ts";
+import { KNOWN_CONCURRENCY, KNOWN_RANGE, pathRanges } from "../library/path-ranges.ts";
+import type { PathRange } from "../library/path-ranges.ts";
 import { extensionOf, isAudioFile } from "./audio-format.ts";
 import { folderArtKey, folderArtLookup, isFolderArt } from "./folder-art.ts";
 import { isLyricsSidecar, lyricsFilesKey, lyricsSidecarMatcher } from "./lyrics/sidecars.ts";
@@ -47,10 +49,6 @@ const MISSING_BATCH = 200;
 const SIDECAR_BATCH = 200;
 
 const TAG_CONCURRENCY = 8;
-
-const KNOWN_RANGE = 800;
-
-const KNOWN_CONCURRENCY = 4;
 
 /** A library folder is missing or is not a readable folder. Its songs are left as they are. */
 export class LibraryUnavailable extends Schema.TaggedError<
@@ -80,12 +78,6 @@ export class LibraryEmpty extends Schema.TaggedError<
       "If its music was removed on purpose, remove the folder from the library."
     );
   }
-}
-
-/** A library's paths from `from` up to, not including, `to`; open where absent. */
-export interface PathRange {
-  readonly from?: string | undefined;
-  readonly to?: string | undefined;
 }
 
 /** A track found at a new path, and the path it was known at. */
@@ -161,42 +153,6 @@ export const describeScan = (summary: ScanSummary): string => {
   if (summary.failed > 0) parts.push(`${summary.failed} unreadable`);
 
   return parts.join(", ");
-};
-
-const codePointRank = (unit: number): number =>
-  unit >= 0xe000 ? unit - 0x800 : unit >= 0xd800 ? unit + 0x2000 : unit;
-
-/**
- * Orders text by code point, as Convex orders index keys, rather than by UTF-16 unit as `<` and
- * `Array.prototype.sort` do: the two disagree when one string has a character beyond U+FFFF where
- * the other has one from U+E000 to U+FFFF.
- */
-const compareText = (left: string, right: string): number => {
-  const length = Math.min(left.length, right.length);
-
-  for (let position = 0; position < length; position += 1) {
-    const leftUnit = left.charCodeAt(position);
-    const rightUnit = right.charCodeAt(position);
-
-    if (leftUnit !== rightUnit) return codePointRank(leftUnit) - codePointRank(rightUnit);
-  }
-
-  return left.length - right.length;
-};
-
-/**
- * Splits a library's paths into ranges holding about `size` of `paths` each, in the code point
- * order the core keeps them in. The first range is open below and the last open above, so every
- * path the core knows, found on disk or not, falls in exactly one range.
- */
-export const pathRanges = (
-  paths: ReadonlyArray<string>,
-  size: number,
-): ReadonlyArray<PathRange> => {
-  const sorted = paths.toSorted(compareText);
-  const bounds = sorted.filter((_, index) => index > 0 && index % size === 0);
-
-  return [undefined, ...bounds].map((from, index) => ({ from, to: bounds[index] }));
 };
 
 const HASHED = 1 + 64;
@@ -306,11 +262,12 @@ const creditsOf = (
   albumArtists: track.albumArtists ?? (track.albumArtist === undefined ? track.artists : undefined),
 });
 
-const walkFolder = (libraryId: string, folder: string) =>
+const walkFolder = (libraryId: string, folder: string, photosDir: string) =>
   Files.walkTree(
     folder,
     (name) =>
       isAudioFile(name) || isFolderArt(name) || isArtistFolderArt(name) || isLyricsSidecar(name),
+    photosDir,
   ).pipe(
     Effect.mapError(
       (error) =>
@@ -346,6 +303,7 @@ export const scanLibrary = Effect.fn("MusicScan.library")(function* <E>(
     readonly libraryId: string;
     readonly folders: ReadonlyArray<string>;
     readonly dataDir: string;
+    readonly photosDir: string;
     readonly mode: ScanMode;
   },
   catalog: ScanCatalog<E>,
@@ -357,7 +315,7 @@ export const scanLibrary = Effect.fn("MusicScan.library")(function* <E>(
   yield* Ref.set(progress, { done: 0, total: null, message: "Listing files" });
 
   const walked = yield* Effect.forEach(scan.folders, (folder) =>
-    walkFolder(libraryId, folder).pipe(Effect.map((files) => ({ folder, files }))),
+    walkFolder(libraryId, folder, scan.photosDir).pipe(Effect.map((files) => ({ folder, files }))),
   );
 
   const helpers = new Map<string, FolderFiles>(

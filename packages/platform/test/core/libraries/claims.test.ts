@@ -429,6 +429,32 @@ describe.skipIf(stack === undefined)("folder identity claims", { timeout: 300_00
     );
   });
 
+  it("keep a folder whose source is read another way, as NFS mounts are once their export counts", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "claims-nfs", "admin");
+    const boot = `boot-${unique()}`;
+    const [films, songs] = [await library(admin), await library(admin)];
+    const [filmsChain, songsChain] = [chain(80, 11, 2), chain(80, 12, 3)];
+
+    // Claimed as the root of its mount, a folder is all of its device, and the next one is refused.
+    expect(await claimRead(stack, admin, films, boot, sourced(filmsChain, mount(80), "/"))).toEqual(
+      { claimed: true },
+    );
+    expect(
+      await claimRead(stack, admin, songs, boot, sourced(songsChain, mount(80), "/pool/songs")),
+    ).toMatchObject({ claimed: false });
+
+    // Read again by its export, it is still the library's, and the other is free.
+    expect(
+      await claimRead(stack, admin, films, boot, sourced(filmsChain, mount(80), "/pool/films")),
+    ).toEqual({ claimed: true });
+    expect(
+      await claimRead(stack, admin, songs, boot, sourced(songsChain, mount(80), "/pool/songs")),
+    ).toEqual({ claimed: true });
+
+    await Promise.all([films, songs].map(async (each) => remove(admin, each)));
+  });
+
   it("end a scan whose folder an older claim takes, refuse its writes, and purge what it wrote", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "claims-evict", "admin");

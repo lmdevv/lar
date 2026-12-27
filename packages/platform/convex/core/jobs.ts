@@ -28,8 +28,10 @@ export const { list } = register({
    * Every kind of job, newest first. A scan shows only where the caller sees its library, and its
    * error, which may name the folders, only to the library's managers, as `core.libraries.get`
    * shows it. A lyrics lookup names a song, so it shows only where the caller may see that song, as
-   * `music.lyrics.get` and the backfill decide through its library. The stack suite's probe jobs
-   * never run on a server and are left out.
+   * `music.lyrics.get` and the backfill decide through its library. A job on a library's photos
+   * shows as its scan does. The page is read without the jobs that would tell of a vault
+   * (`isHidden`), so it is not short of them either. The stack suite's probe jobs never run on a
+   * server and are left out.
    */
   list: async (ctx, { status, paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
@@ -39,7 +41,7 @@ export const { list } = register({
       status === undefined
         ? await paginateAtMost(
             ctx,
-            { table: "jobs", index: "by_creation_time", order: "desc" },
+            { table: "jobs", index: "by_hidden", where: [["hidden", undefined]], order: "desc" },
             paginationOpts,
             rows,
           )
@@ -47,8 +49,11 @@ export const { list } = register({
             ctx,
             {
               table: "jobs",
-              index: "by_status",
-              where: [["status", status]],
+              index: "by_hidden_status",
+              where: [
+                ["hidden", undefined],
+                ["status", status],
+              ],
               order: "desc",
             },
             paginationOpts,
@@ -86,7 +91,8 @@ export const { list } = register({
         if (
           payload.kind === "probe.capped" ||
           payload.kind === "probe.wide" ||
-          payload.kind === "probe.items"
+          payload.kind === "probe.items" ||
+          payload.kind === "photos.sweep"
         ) {
           return [];
         }
@@ -105,8 +111,12 @@ export const { list } = register({
           finishedAt: view.finishedAt,
         };
 
-        if (isScan(payload)) {
-          const library = await libraryOf(payload.libraryId);
+        if (
+          isScan(payload) ||
+          payload.kind === "photos.ingest" ||
+          payload.kind === "photos.video"
+        ) {
+          const library = payload.libraryId === null ? null : await libraryOf(payload.libraryId);
 
           return library === null
             ? []

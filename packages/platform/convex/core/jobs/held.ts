@@ -3,6 +3,7 @@ import type { Validator } from "convex/values";
 
 import type { Id } from "../../_generated/dataModel";
 import type { JobKind, JobPayload, PayloadOf } from "./kinds";
+import type { Finish } from "./machine";
 import type { Lease } from "./model";
 import { applyEvent } from "./store";
 import type { JobCtx } from "./store";
@@ -72,4 +73,19 @@ export const withJobLease = async <Kind extends JobKind, Value>(
   if (checked.next.status === "canceled") return { outcome: "canceled" };
 
   return write({ jobId: job._id, payload });
+};
+
+/**
+ * Ends the job a call holds, in this mutation, for a call whose last write is also the job's end.
+ * The worker then settles nothing more. Run it inside `withJobLease`.
+ *
+ * @throws Error when the lease does not hold the job, which `withJobLease` rules out.
+ */
+export const endHeld = async (ctx: JobCtx, held: Lease, finish: Finish): Promise<void> => {
+  const job = await ctx.db.get(held.jobId);
+
+  const ended =
+    job === null ? null : await applyEvent(ctx, job, { type: "finish", lease: held, finish });
+
+  if (ended?.ok !== true) throw new Error(`The held job ${held.jobId} refused its end`);
 };

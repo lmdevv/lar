@@ -55,6 +55,8 @@ const KIND_TITLES: Readonly<Record<Exclude<Job["kind"], ScanKind>, string>> = {
   "movies.import.plex": "Import from Plex",
   "music.lyrics": "Lyrics lookup",
   "music.artistArtwork": "Artist artwork lookup",
+  "photos.ingest": "Read photos",
+  "photos.video": "Prepare video",
   "server.backup": "Backup",
 };
 

@@ -24,6 +24,7 @@ import * as MediaConfig from "../media-config.ts";
 import { isNotFound } from "../platform/file-info.ts";
 import { fileSystemType } from "../platform/node-directories.ts";
 import * as LibraryPoller from "./library-poller.ts";
+import { LibraryRootUnavailable } from "./library-folder.ts";
 import * as LibraryScanner from "./library-scanner.ts";
 
 /** A library and the folders to keep in sync. */
@@ -121,24 +122,18 @@ const make = Effect.fn("LibraryMonitor.make")(function* (
           fs.stat(root).pipe(
             Effect.mapError(
               (error) =>
-                new LibraryScanner.LibraryRootUnavailable({
+                new LibraryRootUnavailable({
                   root,
                   reason: isNotFound(error) ? "missing" : "unreadable",
                 }),
             ),
             Effect.filterOrElse(
               (info) => info.type === "Directory",
-              () =>
-                Effect.fail(
-                  new LibraryScanner.LibraryRootUnavailable({ root, reason: "not-a-directory" }),
-                ),
+              () => Effect.fail(new LibraryRootUnavailable({ root, reason: "not-a-directory" })),
             ),
             Effect.timeoutOrElse({
               duration: ROOT_CHECK_TIMEOUT,
-              orElse: () =>
-                Effect.fail(
-                  new LibraryScanner.LibraryRootUnavailable({ root, reason: "unreadable" }),
-                ),
+              orElse: () => Effect.fail(new LibraryRootUnavailable({ root, reason: "unreadable" })),
             }),
           ),
         { discard: true },

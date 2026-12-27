@@ -66,6 +66,13 @@ crons.daily(
 );
 
 crons.interval(
+  "queue photos no job is reading and folders to delete",
+  { hours: 1 },
+  internal.photos.leftovers.sweep,
+  {},
+);
+
+crons.interval(
   "count explicit songs in music totals",
   { hours: 1 },
   internal.music.explicitTotals.catchUp,

@@ -140,6 +140,13 @@ const POOLS = {
   "music.background": { domain: "music", kinds: ["music.lyrics"] },
   /** An artist's lookup takes seconds at several providers, and a playing song's lyrics never wait. */
   "music.artwork": { domain: "music", kinds: ["music.artistArtwork"] },
+  /**
+   * Whether or not photos has a library: people's vaults hold photos without one, and what a
+   * deleted library left is still to be deleted (ADR 0032).
+   */
+  photos: { domain: null, kinds: ["photos.scan", "photos.ingest", "photos.sweep"] },
+  /** Copies of videos that browsers play, which take long and keep no photo from being read. */
+  "photos.background": { domain: null, kinds: ["photos.video"] },
   server: { domain: null, kinds: ["server.backup"] },
 } as const satisfies Record<
   string,
@@ -156,6 +163,8 @@ const POOL_NAMES: ReadonlyArray<Pool> = [
   "music",
   "music.background",
   "music.artwork",
+  "photos",
+  "photos.background",
   "server",
 ];
 

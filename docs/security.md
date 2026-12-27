@@ -393,9 +393,10 @@ and both must be on. A new key is always off; the key form makes it, then switch
 - **Check-then-open races in the library.** Paths are checked by their real path and then opened
   by name (ffmpeg opens files itself), so someone who can write to a library folder can swap a
   folder for a link between the two. Libraries are mounted read-only to the service, and whoever
-  can write them already controls what is played.
+  can write them already controls what is played. Photos are opened once and checked open (ADR
+  0032), since a link could lead to a vault, which nobody but its owner may see.
 - **Registering a library folder** starts a recursive file watch before the folder's first scan
-  checks it against `LIBRARY_ROOTS`; only admins can do this, and the scan then fails.
+  checks it against `LIBRARY_ROOTS` and `PHOTOS_DIR`; only admins can do this, and the scan then fails.
 - **Third-party requests for metadata and trailers.** OMDb (with `OMDB_API_KEY`) learns the IMDb
   IDs of the library's titles; the key travels in its query string, so OMDb requests record no
   client span. The CSP's only frame source is `https://www.youtube-nocookie.com`, which a viewer's
