@@ -5,10 +5,11 @@
 # use the core. The media service's sign-in boundary also runs alone in a container, so the stack
 # suites and the web clients' development servers sign in through it (ADR 0007).
 #
-#   scripts/dev-stack.sh up        # start (or reuse) the backend, deploy, configure, write .env.local
-#   scripts/dev-stack.sh env       # print this worktree's name, ports, and directories
-#   scripts/dev-stack.sh down      # stop and remove the containers (the data volumes stay)
-#   scripts/dev-stack.sh destroy   # remove the containers and their data volumes
+#   scripts/dev-stack.sh up             # start (or reuse) the backend, deploy, configure, write .env.local
+#   scripts/dev-stack.sh env            # print this worktree's name, ports, and directories
+#   scripts/dev-stack.sh down           # stop and remove the containers (the data volumes stay)
+#   scripts/dev-stack.sh destroy        # remove the containers and their data volumes
+#   scripts/dev-stack.sh prune [--dry-run]  # destroy the stacks whose worktrees are all deleted
 #
 # `up` creates the media service's service principal on the core and issues its key once, keeping
 # it in the state directory while the core's volume lives.
@@ -32,8 +33,12 @@ convex_cli() {
   CI=1 CONVEX_VERSION_API_ORIGIN=http://127.0.0.1:9 pnpm exec convex "$@"
 }
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+# Command substitution strips newlines at the end of a path, so the paths here end in a slash first.
+root="$(cd "$(dirname "$0")/.." && printf '%s/' "$PWD")"
+root="${root%/}"
 image="${CONVEX_BACKEND_IMAGE:-$(<"${root}/deploy/convex-backend.image")}"
+convex_memory="${LAR_CONVEX_MEMORY:-4g}"
+boundary_memory="${LAR_BOUNDARY_MEMORY:-512m}"
 
 raw_name="${LAR_STACK:-$(basename "$root")}"
 name="$(printf '%s' "$raw_name" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-' | sed 's/-*$//')"
@@ -54,7 +59,8 @@ boundary_port=$((base + 5))
 music_port=$((base + 6))
 core_container="media-platform-convex-${name}"
 boundary_container="media-boundary-${name}"
-state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/media-dev/${name}"
+state_base="${XDG_STATE_HOME:-$HOME/.local/state}/media-dev"
+state_dir="${state_base}/${name}"
 data_dir="${state_dir}/data"
 transcode_dir="${TMPDIR:-/tmp}/media-dev-${name}/transcode"
 backup_dir="${state_dir}/backups"
@@ -79,6 +85,70 @@ library_roots=${library_roots}
 EOF
 }
 
+# Removes a stack's containers, data volume, and directories. The directories go last, so a stack
+# whose volume Docker cannot remove keeps its record of worktrees and a later run can remove it.
+remove_stack() {
+  local stack="${1:?the stack name is empty}"
+  docker rm -f "media-platform-convex-${stack}" "media-boundary-${stack}" >/dev/null 2>&1 || true
+  docker volume rm -f "media-platform-convex-${stack}-data" >/dev/null || return 1
+  rm -rf "${state_base:?}/${stack}" "${TMPDIR:-/tmp}/media-dev-${stack}"
+}
+
+# Waits until no other `up` or `prune` of this user holds the lock, so `prune` never removes a stack
+# that a worktree is claiming. File descriptor 9 holds the lock until it is closed.
+lock_stacks() {
+  mkdir -p "$state_base"
+  exec 9>>"${state_base}/.lock"
+  ! command -v flock >/dev/null || flock 9
+}
+
+# Whether the worktree a record links to is certainly gone: entering it fails because it does not
+# exist. Any other error, such as a folder this user may not look into, proves nothing. One `cd`
+# gives the answer and its reason together, which file tests such as `-e` do not. The recorded path
+# has no symbolic links, so a link on it now stands for something that was moved, not deleted.
+worktree_gone() {
+  local path error
+  path="$(readlink "$1" && printf '/')" || return 1
+  path="${path%$'\n/'}"
+  [[ "$path" == /* ]] || return 1
+  error="$(LC_ALL=C && cd -P "$path" 2>&1)" && return 1
+  [[ "$error" == *": No such file or directory" ]] || return 1
+  while [[ -n "$path" ]]; do
+    [[ ! -L "$path" ]] || return 1
+    path="${path%/*}"
+  done
+}
+
+# Whether every worktree that started the stack is gone. A stack name does not identify its
+# worktree (LAR_STACK), so a stack without readable records is never abandoned.
+stack_abandoned() {
+  local record abandoned=1
+  for record in "$1"/*; do
+    [[ -L "$record" ]] && worktree_gone "$record" || return 1
+    abandoned=0
+  done
+  return "$abandoned"
+}
+
+prune_stacks() {
+  local dry_run="$1" records stack failed=0
+  lock_stacks
+  for records in "$state_base"/*/worktrees; do
+    stack_abandoned "$records" || continue
+    stack="${records%/worktrees}"
+    stack="${stack##*/}"
+    if [[ -n "$dry_run" ]]; then
+      echo "would remove ${stack}"
+    elif remove_stack "$stack"; then
+      echo "removed ${stack}"
+    else
+      echo "could not remove ${stack}" >&2
+      failed=1
+    fi
+  done
+  return "$failed"
+}
+
 case "${1:-up}" in
   env)
     print_env
@@ -90,20 +160,38 @@ case "${1:-up}" in
     exit 0
     ;;
   destroy)
-    docker rm -f "$core_container" "$boundary_container" >/dev/null 2>&1 || true
-    docker volume rm "${core_container}-data" >/dev/null 2>&1 || true
-    rm -rf "$state_dir" "$(dirname "$transcode_dir")"
+    remove_stack "$name"
     echo "destroyed ${core_container} and ${boundary_container}"
+    exit 0
+    ;;
+  prune)
+    case "$#:${2:-}" in
+      1: | 2:--dry-run)
+        prune_stacks "${2:-}"
+        ;;
+      *)
+        echo "usage: $0 prune [--dry-run]" >&2
+        exit 2
+        ;;
+    esac
     exit 0
     ;;
   up) ;;
   *)
-    echo "usage: $0 [up|env|down|destroy]" >&2
+    echo "usage: $0 [up|env|down|destroy|prune [--dry-run]]" >&2
     exit 2
     ;;
 esac
 
-mkdir -p "$data_dir" "$transcode_dir" "$backup_dir" "${state_dir}/library"
+lock_stacks
+mkdir -p "$data_dir" "$transcode_dir" "$backup_dir" "${state_dir}/library" "${state_dir}/worktrees"
+# Each worktree that starts the stack has a symbolic link in `worktrees`, named by its path's hash.
+worktree="$(cd -P "$root" && printf '%s/' "$PWD")"
+worktree="${worktree%/}"
+# Git reads the repository of its folder, and `/` has none that could be broken.
+worktree_hash="$(printf '%s' "$worktree" | git -C / hash-object --stdin)"
+ln -sfn "$worktree" "${state_dir}/worktrees/${worktree_hash:?}"
+exec 9>&-
 
 # The self-hosted backend refuses a mutation once the deployment wrote more than this many bytes in
 # the last second (Convex's MAX_BYTES_WRITTEN_PER_SECOND knob, 4 MiB by default; see
@@ -119,14 +207,20 @@ start_backend() {
     docker rm -f "$box" >/dev/null
   fi
   if ! docker inspect "$box" >/dev/null 2>&1; then
+    local mem_args=()
+    [[ -z "$convex_memory" || "$convex_memory" == 0 ]] || mem_args=(--memory "$convex_memory")
     # The backend fetches its own OIDC discovery document from CONVEX_SITE_ORIGIN to verify auth
-    # tokens, so it listens inside the container on the same ports the host uses.
+    # tokens, so it listens inside the container on the same ports the host uses. MALLOC_ARENA_MAX
+    # and ISOLATE_IDLE_TIMEOUT_SECONDS match the production image's idle-memory settings (ADR 0027).
     docker run -d --name "$box" \
+      ${mem_args[@]+"${mem_args[@]}"} \
       -p "127.0.0.1:${api_port}:${api_port}" -p "127.0.0.1:${http_port}:${http_port}" \
       -v "${box}-data:/convex/data" \
       -e CONVEX_CLOUD_ORIGIN="http://127.0.0.1:${api_port}" \
       -e CONVEX_SITE_ORIGIN="http://127.0.0.1:${http_port}" \
       -e DISABLE_BEACON=1 \
+      -e MALLOC_ARENA_MAX=2 \
+      -e ISOLATE_IDLE_TIMEOUT_SECONDS=60 \
       -e MAX_BYTES_WRITTEN_PER_SECOND="${write_limit}" \
       --entrypoint bash "$image" -c \
       "sed -e 's/--port 3210/--port ${api_port}/' -e 's/--site-proxy-port 3211/--site-proxy-port ${http_port}/' run_backend.sh >/tmp/run_backend.sh && exec bash /tmp/run_backend.sh" \
@@ -266,8 +360,12 @@ PORT=${boundary_port}
 ENV
 )
 node_image="$(sed -n 's/^ARG NODE_IMAGE=//p' "${root}/deploy/image/Dockerfile")"
+boundary_mem_args=()
+[[ -z "$boundary_memory" || "$boundary_memory" == 0 ]] || boundary_mem_args=(--memory "$boundary_memory")
 docker rm -f "$boundary_container" >/dev/null 2>&1 || true
 docker run -d --name "$boundary_container" --network host \
+  ${boundary_mem_args[@]+"${boundary_mem_args[@]}"} \
+  -e MALLOC_ARENA_MAX=2 \
   --user "$(id -u):$(id -g)" --env-file "$boundary_env" \
   -v "${root}/apps/media/dist:/app:ro" "$node_image" node /app/sign-in-boundary.js >/dev/null
 # A CORS preflight answers 204 once the route is up, and spends no sign-in try, as a POST would.
