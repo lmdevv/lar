@@ -146,19 +146,20 @@ ARG S6_OVERLAY_AARCH64_SHA256=c8fd6b1f0380d399422fc986a1e6799f6a287e2cfa24813ad0
 # oneVPL GPU runtime, which give Quick Sync on Gen12+ (Tiger Lake and newer) iGPUs, Mesa's VA-API
 # drivers for AMD GPUs, and Mesa's Vulkan drivers, on which ffmpeg's libplacebo maps HDR and Dolby
 # Vision to SDR on Intel and AMD GPUs (without them it finds no device; it never uses the software
-# one they also carry). xz-utils unpacks s6-overlay; curl is the health check. DejaVu
-# (the Bitstream Vera licence, free to use and redistribute) is the font libass falls back to for
-# burned-in text subtitles, with its oblique and condensed faces (fonts-dejavu-extra, 6.7 MB) as
-# the NixOS module ships them, so an italic style draws in DejaVu Sans Oblique. Its cache is built
-# here, as ffmpeg's user can write none and fontconfig otherwise logs an error for every run that
-# draws text. Fontconfig keeps a folder's cache only while the folder's modification time matches
-# the cache to the nanosecond, and an image's layers keep whole seconds (BuildKit's export and
-# registries drop the rest), so the font folders get whole-second times before the cache records
-# them.
+# one they also carry). Photos need heif-dec (libheif-examples) with its HEVC and AV1 decoders, as
+# ffmpeg 7.1 decodes only the first tile of a HEIC or AVIF, and exiftool. xz-utils unpacks
+# s6-overlay; curl is the health check. DejaVu (the Bitstream Vera licence, free to use and
+# redistribute) is the font libass falls back to for burned-in text subtitles, with its oblique and
+# condensed faces (fonts-dejavu-extra, 6.7 MB) as the NixOS module ships them, so an italic style
+# draws in DejaVu Sans Oblique. Its cache is built here, as ffmpeg's user can write none and
+# fontconfig otherwise logs an error for every run that draws text. Fontconfig keeps a folder's
+# cache only while the folder's modification time matches the cache to the nanosecond, and an
+# image's layers keep whole seconds (BuildKit's export and registries drop the rest), so the font
+# folders get whole-second times before the cache records them.
 RUN set -eux; \
     sed -i 's/^Components: main$/Components: main non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources; \
     apt-get update; \
-    packages="ffmpeg ca-certificates curl xz-utils fontconfig fonts-dejavu-core fonts-dejavu-extra"; \
+    packages="ffmpeg libheif-examples libheif-plugin-libde265 libheif-plugin-dav1d libimage-exiftool-perl ca-certificates curl xz-utils fontconfig fonts-dejavu-core fonts-dejavu-extra"; \
     if [ "${TARGETARCH:-amd64}" = amd64 ]; then \
       packages="$packages intel-media-va-driver-non-free libmfx-gen1.2 libvpl2 mesa-va-drivers mesa-vulkan-drivers vainfo"; \
     fi; \
