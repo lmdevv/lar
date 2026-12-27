@@ -7,7 +7,7 @@
  */
 import type { TimelineLayout } from "./layout";
 import { yearOf } from "./dates";
-import { blockIndexAt } from "./viewport";
+import { blockIndexAt, endOf } from "./viewport";
 import type { Place } from "./viewport";
 
 /** The share of the track split evenly between months; photo counts split the rest. */
@@ -56,10 +56,8 @@ export const alongTrack = ({ layout, starts, reach }: Track, top: number): numbe
 
 /** The place that is `along` the track, from 0 to 1. */
 export const placeAlong = ({ layout, starts, reach }: Track, along: number): Place | null => {
-  const oldest = layout.blocks.at(-1);
-
-  // The end of the track is the end of the timeline, however long its last months turn out to be.
-  if (along >= 1 && oldest !== undefined) return { month: oldest.month, share: 1 };
+  // The end of the track is the end of the timeline, whatever is still to load before it.
+  if (along >= 1 && layout.blocks.length > 0) return endOf(layout.order);
 
   const at = Math.max(0, along) * reach;
   let index = starts.findIndex((start) => start > at) - 1;
@@ -85,7 +83,7 @@ export interface YearMark {
   readonly along: number;
 }
 
-/** The years to write along the track, each at its newest month, at least `apart` from the last. */
+/** The years to write along the track, each at its first month, at least `apart` from the last. */
 export const yearMarks = (
   { layout, starts, reach }: Track,
   apart: number,

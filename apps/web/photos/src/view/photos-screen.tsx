@@ -1,8 +1,10 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
-import { usePhotoList } from "@/library/lists";
-import type { ViewName } from "@/library/lists";
+import { mayFill } from "@/library/album";
+import { orderOf, usePhotoList } from "@/library/lists";
+import type { PhotosView } from "@/library/lists";
 import type { ShownPhotos } from "@/library/photo-list";
 import { AppShell, TOP_BAR_HEIGHT } from "@/shell/app-shell";
 import { NOTHING, isPicking } from "@/timeline/selection";
@@ -73,33 +75,51 @@ const useOpenPhoto = () => {
   }, [navigate, router]);
 };
 
+/** The photos of a screen in a number. */
+interface Count {
+  readonly count: number;
+  /** Whether that is all of them, and none is still to load. */
+  readonly isAll: boolean;
+}
+
 /**
- * One screen of photos: the grid, the bar for what is selected in it, and the open photo over it.
+ * One view of photos: the grid, the bar for what is selected in it, and the open photo over it.
  *
  * @param photo - The id of the open photo, from the address.
+ * @param renderOver - What the screen has over its photos, which scrolls away with them.
  */
 export function PhotosScreen({
   view,
   photo,
+  renderOver,
 }: {
-  readonly view: ViewName;
+  readonly view: PhotosView;
   readonly photo: string | undefined;
+  readonly renderOver?: (photos: Count) => ReactNode;
 }) {
   const { list, shown } = usePhotoList(view);
   const [selection, setSelection] = useState<Selection>(NOTHING);
   const { open, show, close } = useOpenPhoto();
   const { months, tiles, failure } = shown;
+  const { album } = view;
+  const count = months?.reduce((sum, month) => sum + month.count, 0) ?? 0;
+  const isAll = months?.every(({ month }) => tiles.get(month)?.done === true) ?? false;
   const onWant = useCallback((wants: ReadonlyArray<Want>) => list.want("grid", wants), [list]);
   const found = useMemo(() => findPhoto(tiles, photo), [tiles, photo]);
   const { Viewer, failure: viewerFailure } = useViewer(tiles.size > 0, photo);
 
-  // The grid takes the photos that go out of the selection, and with none left there is no grid.
-  if (months?.length === 0 && isPicking(selection)) setSelection(NOTHING);
+  const selectable = album === null || mayFill(album);
+
+  // The grid takes the photos that go out of the selection, and with none left there is no grid. An
+  // album that is only to look at from now on has nothing to select for.
+  if ((months?.length === 0 || !selectable) && isPicking(selection)) setSelection(NOTHING);
 
   useUndoKey();
 
   return (
-    <AppShell title={TITLES[view]} covered={isPicking(selection)}>
+    <AppShell title={album === null ? TITLES[view.name] : undefined} covered={isPicking(selection)}>
+      {/* The date scrubber lies over the page's edge: this wide for a finger, and under a mouse. */}
+      <div className="pr-9 pointer-fine:pr-16">{renderOver?.({ count, isAll })}</div>
       {months === null && failure === null ? <WaitingPhotos /> : null}
       {months === null && failure !== null ? <FailedPhotos failure={failure} /> : null}
       {months?.length === 0 ? <NoPhotos view={view} /> : null}
@@ -109,8 +129,10 @@ export function PhotosScreen({
             months={months}
             tiles={tiles}
             onWant={onWant}
+            order={orderOf(view)}
             selection={selection}
             onSelectionChange={setSelection}
+            selectable={selectable}
             onOpen={({ id }) => open(id)}
             insetTop={TOP_BAR_HEIGHT}
             covered={photo !== undefined}

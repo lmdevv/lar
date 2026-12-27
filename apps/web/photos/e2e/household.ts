@@ -299,6 +299,19 @@ export const fillVault = async (
   }
 };
 
+/** Adds ready photos to `person`'s own vault, one for each time, that have no files behind them. */
+export const seedVault = async (
+  stack: StackEnv,
+  person: Person,
+  times: ReadonlyArray<number>,
+): Promise<void> => {
+  const ownerId = await userIdOf(stack, person);
+  const place = await runHost(stack, "photos/probe:vault", { ownerId }, Schema.String);
+  const photos = times.map((takenAt, index) => ({ name: `seeded-${index}.jpg`, takenAt }));
+
+  await runHost(stack, "photos/probe:add", { place, photos }, Schema.Unknown);
+};
+
 const countPhotos = async (stack: StackEnv, person: Person): Promise<number> => {
   const platform = await signInClient(stack, person);
 

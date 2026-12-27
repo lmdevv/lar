@@ -5,7 +5,8 @@ import type { PictureFile } from "@/timeline/tile";
 
 import { useSaving } from "./use-saving";
 
-const ICON_ACTION =
+/** The look of an action drawn as its icon alone, for one that is not a plain button. */
+export const ICON_ACTION =
   "flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-pill transition-colors hover:bg-text/12 aria-expanded:bg-text/20";
 
 /**

@@ -16,8 +16,7 @@ needed it. This one does.
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
 into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
-and the web client. The web client shows no albums, and does not empty the trash or say when a photo
-in it goes. Those are **not built**, and come later.
+and the web client.
 
 ## Decision
 
@@ -121,9 +120,10 @@ names those two, so a list of domains that can play cannot take photos in by acc
 - `photoTrash`: one row for the server, with the clock that time in every trash is counted on
   (below), the hourly note that is to come, which daily run of the trash is the current one, and
   whether the next is asked for.
-- `photoVaults`: whose vault it is, when they last emptied their trash, and when their account was
-  last reactivated, from which the days in the trash count. The bytes it holds are a sharded counter
-  (ADR 0013), not a field, so an upload does not rewrite the row every access check reads.
+- `photoVaults`: whose vault it is, when they last emptied their trash, the latest time a photo had
+  in it, and when their account was last reactivated, from which the days in the trash count. The
+  bytes it holds are a sharded counter (ADR 0013), not a field, so an upload does not rewrite the
+  row every access check reads.
 
 A photo's life is a union by place and shelf, not loose flags. A vault's photo is on the
 `timeline`, in the `archive`, or in the `trash`; a library's is on the `timeline`, or `missing` while
@@ -334,12 +334,14 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
 
 ### The web client
 
-- **One screen for each list:** the timeline, favorites, the archive, and the trash. The archive and
-  the trash show only for a person with a vault, since a library's photos have neither.
+- **One screen for each list:** the timeline, favorites, the archive, the trash, the albums, and each
+  album. The archive and the trash show only for a person with a vault, since a library's photos have
+  neither.
 - **An open photo is `?photo=<id>` on its screen's address,** so back closes it, and the address opens
   it for anyone in the household who may see it. Others read that the photo is gone.
 - **The client puts photos in the server's order:** each tile carries `takenAt` and `tie`, which the
-  timeline sorts by, so a range over photos of one moment takes the ones it shows.
+  timeline sorts by, so a range over photos of one moment takes the ones it shows. An album goes
+  oldest first, in the same grid and viewer, which are told the order of their list.
 - **One pass opens every picture.** The page asks for the next one before it ends, and at once when the
   server refuses it. A video whose pass ended goes on from its place.
 - **Undo takes back what the newest change did, by the server's answer,** and only where the photo is
@@ -372,6 +374,8 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
   A session without `photos:edit` has no button and takes nothing dropped. A folder is part of the
   uploads from the moment it is dropped: its files go while the rest is still looked for, and Stop
   ends the looking too.
+- **Files go to the timeline whichever screen is open,** an album too. Over any other screen the page
+  says so while files are held over it, and as they go, with a link there.
 - **The browser takes each file's hash first, in JavaScript in a worker.** At a plain HTTP address
   it has no `crypto.subtle`, which would also want the file whole. A file is read 4 MiB at a time to
   be hashed and a chunk of 8 MiB at a time to be sent, so no more than that of it is in use at once.
@@ -406,6 +410,34 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
 - **Photos shows on the account home for each session that may put photos there,** also before the
   person has any, since that is where the first ones go in. A person's tile on a shared device holds
   no photos scope, so the home leaves Photos out, and the client asks for nothing there and says so.
+- **An album's photo that is not of the person's vault is asked for by way of the album:** its
+  pictures' addresses name the album, and so does the question for its details. When the answer says
+  that the album lends it, the viewer offers no original, no favorite, no archive, and no trash. The
+  timeline's rule holds for a photo the person also sees in its own place.
+- **The client says who will see the photos before they are shared:** in the share dialog, and where
+  photos are put in an album.
+- **Adding to an album and removing from it are changes like any other,** with the same Undo, by the
+  photos the server says it added or took out. A photo that someone else added from their vault only
+  they can put back, so the client asks before it takes one out, and before a change to the sharing
+  that takes someone's photos out with their right to edit.
+- **Closing a dialog takes back nothing the person pressed in it.** The change is made, or the
+  client asks about it on whatever screen is open by then, or says that it failed. A late answer
+  closes and clears nothing but what asked for it. A question that opens by itself takes no answer
+  in its first half second, has the focus itself, and stays when the person clicks beside it, so
+  typing or a double click that was meant for something else does not answer it.
+- **An album that is deleted or no longer shared while it is open is said to be gone,** and the photo
+  open in it closes. A photo that is taken out while it is open is said not to be in the album.
+- **An album's header counts the photos the person sees** once all of them are loaded, and until then
+  what the album holds, as the list of albums does.
+- **The albums are listed whole, the one that changed last first.** The server pages them by id, so
+  the client loads every page before it draws any, and draws more covers as they are scrolled to.
+  Where photos are put in an album, the albums keep their places for as long as the list is open.
+- **The end of an album is there once all its pages are,** as each starts where the one before it ends
+  and the server counts no months of an album. The date scrubber's End holds on to the end until then.
+- **The trash says how many whole days each photo has left,** by the device's clock and `goesAt`. A
+  photo stays at least that long. On its last day it "goes soon", since the daily run takes it.
+- **Emptying the trash asks first, about the photos that are there once all that was asked before is
+  done,** and deletes those alone, whatever is put in the trash until the answer reaches the server.
 
 ### Albums lend photos
 
@@ -432,7 +464,9 @@ whose photo they look at. It does not show its file name, bytes, camera, positio
 or place, nor that it is in another album. The original is refused, both its seal and its bytes,
 because the file holds all of those. The person cannot archive, trash, restore, or favorite it, and
 its `inVault` is false for everyone but its owner, so a client offers them no change.
-`photos.assets.get` takes the album and says with `seenIn` which of the two it answers.
+`photos.assets.get` takes the album and says with `seenIn` which of the two it answers, and with
+`inAlbum` whether the album shows a photo the person also sees in its own place. An album's list says
+of each photo with `lent` whether only the album shows it to them.
 
 **Someone who may no longer edit an album takes their photos with them.** When a grant is lowered or
 removed, a scheduled job deletes the entries of that person's own photos (`withdraw` in
@@ -440,7 +474,8 @@ removed, a scheduled job deletes the entries of that person's own photos (`withd
 with them again does not lend those photos again without their asking. It deletes every entry they
 had made by then, whatever they may do since, and none they make later. If they are let back in
 before the job is done, usually within a second, the photos it has not reached show until it is, and
-adding one of those again adds nothing. What they added from a library stays.
+adding one of those again adds nothing. What they added from a library stays. `photos.albums.lends`
+tells the owner beforehand whether someone has such photos in the album.
 
 **An upload changes no album's entries.** An entry names the photo, and the photo stays the same one
 when its file is sent again:
@@ -464,6 +499,10 @@ holds those in the trash or missing too, so a client must not call it the number
 A viewer gets `null`: the stored count would say how many are hidden from them, and counting what
 they see would read the whole album. `updatedAt` does move for a viewer when a photo they cannot see
 is added or taken out, so they can tell that something changed.
+
+**`addPhotos` and `removePhotos` answer the photos they added or took out**, so a client can take back
+just that. An editor who knows a photo's id learns from `removePhotos` whether it was in the album, also
+when they don't see it there. They may take it out anyway.
 
 **A full page does not tell a viewer of hidden photos.** It reads past them, looks for one photo more
 than the page holds, and stops its cursor at the last photo it shows. One call looks at up to 1,000
@@ -551,6 +590,25 @@ trash (`photos/trash.ts`). It may be the only copy there is, so one rule stands 
   to batches. A photo put there later always has a later time, so it stays. One that is restored
   before its batch stays too. An emptying that stopped is finished by the next day's run, unless a
   restore came between.
+- **Or it takes what its owner looked at.** `photos.trash.get` gives a time with the count, the latest
+  that any photo of the vault ever had in its trash, and `empty` with that `asOf` notes no later one.
+  So a client that asks first deletes nothing it did not ask about, however long the answer takes. A
+  count alone would not tell one photo in and one out.
+- **No time in a trash comes twice.** The clock is behind for up to an hour after an outage, and can be
+  when the server's is set back. So the vault keeps the latest time a photo had in its trash
+  (`lastTrashedAt`), also of one that left it, and the next photo's is later. The one writer of
+  photos notes it as photos go in or out. A vault without it goes by the newest photo there and its
+  last emptying, and gets it before the first photo goes in or out. `emptiedAt` only says what is to
+  be deleted.
+- **After a restored backup its owner has to look again.** The restore starts the trash's time anew,
+  a day after now or after the backup's time, and an `asOf` from before that start is refused and
+  deletes nothing. But one from before the restore can also be later than the start: when the same
+  archive is restored twice, when an older one is restored after two others, or when the server's
+  clock was set back. It is then taken, and a photo that was rescued before the look goes too. A
+  restore ends every session, so no question of the web client stays open over it. An older database
+  that is put back by hand has no such step, and for the seconds until that step runs a restored one
+  has not either. There the call takes everything that is in the trash, also a photo that was
+  rescued before the look. It is refused only if something there is later than the look.
 - **It needs `confirm`**, which the CLI asks for as `--confirm`. **No API key may call it**, though
   one with `photos:edit` may put photos in the trash: the 30 days are what gives a person time to
   notice a leaked key or an agent that went wrong, and a key that could empty the trash would take

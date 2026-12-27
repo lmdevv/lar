@@ -5,7 +5,7 @@ import { CLOSER, WHOLE, boxIn, closest, settled, zoomTo } from "./zoom";
 import type { Point, Size, Zoom } from "./zoom";
 
 /** Which way a person goes from a photo. */
-export type Way = "newer" | "older";
+export type Way = "before" | "after";
 
 /** How far a finger moves before it is a drag, and no tap. */
 const DRIFT = 8;
@@ -159,7 +159,7 @@ export const useStage = (photo: string, size: Size, actions: StageActions) => {
   const turn = (way: Way): void => {
     const by = frame.width + BETWEEN;
 
-    show({ pull: { x: way === "newer" ? by : -by, y: 0, sliding: true }, turning: way });
+    show({ pull: { x: way === "before" ? by : -by, y: 0, sliding: true }, turning: way });
   };
 
   const arrive = (way: Way): void => {
@@ -247,7 +247,7 @@ export const useStage = (photo: string, size: Size, actions: StageActions) => {
   /** Ends the drag: on to the next photo, out of the viewer, or back into place. */
   const release = (): void => {
     const { axis, speed } = held;
-    const way: Way = pull.x > 0 ? "newer" : "older";
+    const way: Way = pull.x > 0 ? "before" : "after";
     const flung = Math.abs(speed) > TURN_SPEED && Math.sign(speed) === Math.sign(pull.x);
     const far = Math.abs(pull.x) > frame.width * TURN_SHARE;
 
@@ -319,7 +319,7 @@ export const useStage = (photo: string, size: Size, actions: StageActions) => {
 
     if (held.axis === "y") show({ pull: { x: 0, y: Math.max(0, y), sliding: false } });
     else {
-      const follows = actions.has(x > 0 ? "newer" : "older") ? 1 : PAST_END;
+      const follows = actions.has(x > 0 ? "before" : "after") ? 1 : PAST_END;
 
       show({ pull: { x: x * follows, y: 0, sliding: false } });
     }

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { screenView } from "@/library/lists";
 import { photosRoute } from "@/view/photos-route";
 import { PhotosScreen } from "@/view/photos-screen";
 
@@ -12,5 +13,5 @@ export const Route = createFileRoute("/_app/favorites")({
 function FavoritesScreen() {
   const { photo } = Route.useSearch();
 
-  return <PhotosScreen view="favorites" photo={photo} />;
+  return <PhotosScreen view={screenView("favorites")} photo={photo} />;
 }

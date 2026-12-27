@@ -1343,6 +1343,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["photos.albums.lends"], {
+    path: ["photos", "albums", "lends"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["photos.albums.list"], {
     path: ["photos", "albums", "list"],
     secrets: [],
@@ -1420,6 +1425,11 @@ export const generatedCommands = [
   }),
   cliCommand(coreCommands["photos.trash.empty"], {
     path: ["photos", "trash", "empty"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.trash.get"], {
+    path: ["photos", "trash", "get"],
     secrets: [],
     paginated: false,
   }),

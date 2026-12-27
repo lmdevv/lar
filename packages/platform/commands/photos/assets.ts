@@ -46,6 +46,7 @@ const getResult = v.union(
       original: v.union(v.string(), v.null()),
     }),
     seenIn: v.literal("place"),
+    inAlbum: v.boolean(),
     shelf: v.union(
       v.literal("timeline"),
       v.literal("archive"),

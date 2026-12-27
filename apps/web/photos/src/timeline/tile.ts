@@ -12,6 +12,8 @@ export type TileState = "processing" | "ready" | "failed";
 /** One of a photo's files on the media server, and what opens it. */
 export interface PictureFile extends PhotoFile {
   readonly seal: string;
+  /** The album the photo was read from, when it may be lent there; its address then names it. */
+  readonly albumId?: string;
 }
 
 /** What the timeline orders photos by, as the server does: no two photos have the same. */
@@ -22,9 +24,20 @@ export interface Moment {
   readonly tie: string;
 }
 
-/** Whether `one` comes before `other` in the timeline, which starts with the newest. */
+/** Whether `one` was taken after `other`, by the order the server has them in. */
 export const isNewer = (one: Moment, other: Moment): boolean =>
   one.takenAt === other.takenAt ? one.tie > other.tie : one.takenAt > other.takenAt;
+
+/** Which photos a list starts with. An album tells its story from the oldest on. */
+export type Order = "newest" | "oldest";
+
+/** Whether `one` is before `other` in a list in `order`. */
+export const isBefore = (order: Order, one: Moment, other: Moment): boolean =>
+  order === "newest" ? isNewer(one, other) : isNewer(other, one);
+
+/** Whether the month `one` is before `other` in a list in `order`. */
+export const isMonthBefore = (order: Order, one: string, other: string): boolean =>
+  order === "newest" ? one > other : one < other;
 
 /** One photo or video in the timeline. */
 export interface Tile extends Moment {
@@ -41,6 +54,10 @@ export interface Tile extends Moment {
   readonly state: TileState;
   /** Whether it is in the person's own vault, where it can be archived or put in the trash. */
   readonly inVault: boolean;
+  /** Whether only the album it is in shows it to the person, who then can't put it back there. */
+  readonly lent: boolean;
+  /** For a photo in the trash, the earliest time it is deleted for good; null for any other. */
+  readonly goesAt: number | null;
   /** The grid's small picture; null until the server has made one. */
   readonly thumb: PictureFile | null;
   /** The screen's large picture, made with the small one. */
@@ -54,14 +71,14 @@ export interface MonthBucket {
   readonly count: number;
 }
 
-/** The tiles loaded for a month: its newest ones, without gaps, in the timeline's order. */
+/** The tiles loaded for a month: its first ones, without gaps, in the list's order. */
 export interface MonthTiles {
   readonly tiles: ReadonlyArray<Tile>;
   /** Whether these are all the month holds. */
   readonly done: boolean;
 }
 
-/** Tiles the timeline needs: the newest `count` of a month, or as many as it holds. */
+/** Tiles the timeline needs: the first `count` of a month, or as many as it holds. */
 export interface Want {
   readonly month: string;
   readonly count: number;

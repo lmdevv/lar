@@ -1,4 +1,25 @@
 import type { Page } from "@playwright/test";
+import { Schema } from "effect";
+
+const Asked = Schema.fromJsonString(Schema.Struct({ requestId: Schema.Int }));
+
+/** What the core answers to a change it can't make, with its reason. */
+const refusalOf = (change: string, reason: string): string =>
+  JSON.stringify({
+    type: "MutationResponse",
+    requestId: Schema.decodeSync(Asked)(change).requestId,
+    success: false,
+    result: reason,
+    errorData: { code: "conflict", message: reason },
+    logLines: [],
+  });
+
+/** One message that is kept waiting. */
+interface Message {
+  readonly send: () => void;
+  /** Answers it in place of the core. An answer of the core can't be refused, and is sent on. */
+  readonly refuse: (reason: string) => void;
+}
 
 /** What is kept waiting between a page and the core. */
 interface Held {
@@ -10,31 +31,46 @@ interface Held {
   readonly waiting: () => number;
   /** Sends on all that waits, in order, and what comes after it at once. */
   readonly release: () => void;
+  /** Refuses the changes that wait, for a reason. What comes after them is sent on at once. */
+  readonly refuse: (reason: string) => void;
 }
 
 /** Stands between a page and the core. Call it before the page opens. */
 export const holdSocket = async (page: Page): Promise<Held> => {
   let held: "answers" | "changes" | null = null;
   let from: string | null = null;
-  let waiting: Array<() => void> = [];
+  let waiting: ReadonlyArray<Message> = [];
 
-  const pass = (isHeld: boolean, send: () => void): void => {
-    if (isHeld) waiting.push(send);
-    else send();
+  const pass = (isHeld: boolean, message: Message): void => {
+    if (isHeld) waiting = [...waiting, message];
+    else message.send();
+  };
+
+  /** Holds nothing any more, and does something with each message that waited. */
+  const end = (each: (message: Message) => void): void => {
+    const waited = waiting;
+
+    held = null;
+    from = null;
+    waiting = [];
+    waited.forEach(each);
   };
 
   await page.routeWebSocket("**/sync", (route) => {
     const core = route.connectToServer();
 
     route.onMessage((message) =>
-      pass(held === "changes" && message.toString().includes('"Mutation"'), () =>
-        core.send(message),
-      ),
+      pass(held === "changes" && message.toString().includes('"Mutation"'), {
+        send: () => core.send(message),
+        refuse: (reason) => route.send(refusalOf(message.toString(), reason)),
+      }),
     );
     core.onMessage((message) => {
       if (from !== null && message.toString().includes(from)) held = "answers";
 
-      pass(held === "answers", () => route.send(message));
+      const send = (): void => route.send(message);
+
+      pass(held === "answers", { send, refuse: send });
     });
   });
 
@@ -46,13 +82,7 @@ export const holdSocket = async (page: Page): Promise<Held> => {
       from = text;
     },
     waiting: () => waiting.length,
-    release: () => {
-      held = null;
-      from = null;
-
-      for (const send of waiting) send();
-
-      waiting = [];
-    },
+    release: () => end(({ send }) => send()),
+    refuse: (reason) => end(({ refuse }) => refuse(reason)),
   };
 };

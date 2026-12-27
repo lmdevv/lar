@@ -124,6 +124,8 @@ export const makeLibrary = (
       tie: String(LAST_TIE - index),
       kind: video ? "video" : "photo",
       inVault: true,
+      lent: false,
+      goesAt: null,
       width: state === "failed" ? 0 : (picture?.width ?? 0),
       height: state === "failed" ? 0 : (picture?.height ?? 0),
       durationMs: video ? Math.round(next() * LONGEST_VIDEO_MS) : null,

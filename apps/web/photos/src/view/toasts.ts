@@ -2,7 +2,7 @@ import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { useEffect } from "react";
 import { toast } from "sonner";
 
-import type { Tell } from "./changes";
+import type { Tell } from "./change";
 import { undoList } from "./undo";
 
 /** How long a message that can be answered stays, so there is time to reach it. */
@@ -21,7 +21,7 @@ export const toasts: Tell = {
       onTaken(over);
     });
 
-    const say: ReturnType<Tell["start"]>["say"] = (words, takeBack) => {
+    const say: ReturnType<Tell["start"]>["say"] = (words, takeBack, offered = true) => {
       const isOffered = change.settle(takeBack);
 
       if (!isOffered) {
@@ -38,7 +38,7 @@ export const toasts: Tell = {
 
       message = toast.success(words, {
         duration: ANSWER_MS,
-        action: { label: "Undo", onClick: change.takeBack },
+        action: offered ? { label: "Undo", onClick: change.takeBack } : undefined,
         onAutoClose: change.forget,
         onDismiss: change.forget,
       });
@@ -55,6 +55,9 @@ export const toasts: Tell = {
     );
   },
 };
+
+/** Done once all that was asked of any photo by now is, what is being taken back too. */
+export const allAsked = undos.settled;
 
 const onKeyDown = (event: KeyboardEvent): void => {
   const isUndo =

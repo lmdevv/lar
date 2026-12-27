@@ -1,12 +1,16 @@
+import { cn } from "@lar-media/ui/lib/utils";
 import { UploadIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
+
+import { useOnTimeline } from "@/shell/on-timeline";
 
 import { isDropped } from "./pick";
 import type { Dropped } from "./pick";
 
 /**
  * Takes files and folders dropped anywhere on the page, over an open photo too, and covers the page
- * while they are held over it. What is dragged from the page itself is not taken.
+ * while they are held over it. Over another screen than the timeline it says that they go there. What
+ * is dragged from the page itself is not taken.
  */
 export function DropArea({
   onDrop,
@@ -14,6 +18,7 @@ export function DropArea({
   readonly onDrop: (dropped: ReadonlyArray<Dropped>) => void;
 }) {
   const [isOver, setIsOver] = useState(false);
+  const isTimeline = useOnTimeline();
 
   const take = useEffectEvent(({ items }: DataTransfer) => {
     const dropped = [...items].flatMap((item): ReadonlyArray<Dropped> => {
@@ -91,10 +96,16 @@ export function DropArea({
     <div
       aria-hidden
       data-slot="drop-area"
-      className="pointer-events-none fixed inset-0 z-60 flex items-center justify-center bg-page/95 p-3 text-accent"
+      className={cn(
+        "pointer-events-none fixed inset-0 z-60 flex flex-col items-center justify-center gap-3 p-3 text-accent",
+        isTimeline ? "bg-page/95" : "bg-page",
+      )}
     >
       <div className="absolute inset-3 rounded-card border-2 border-dashed border-current" />
       <UploadIcon className="size-12" strokeWidth={1.5} />
+      {isTimeline ? null : (
+        <p className="text-lead/body font-semibold text-text">To your timeline</p>
+      )}
     </div>
   ) : null;
 }

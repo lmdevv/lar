@@ -127,6 +127,14 @@ export const patchByHand = <Table extends TableNames>(
     fields,
   });
 
+/** Replaces the document `id` with `document` by hand, as the dashboard does. */
+export const replaceByHand = <Table extends TableNames>(
+  stack: CoreStack,
+  id: Id<Table>,
+  document: WithoutSystemFields<Doc<Table>>,
+): Promise<void> =>
+  runDashboardMutation(stack, "_system/frontend/replaceDocument", { id, document });
+
 /** Inserts `documents` into `table` by hand, as the dashboard does. */
 export const insertByHand = <Table extends TableNames>(
   stack: CoreStack,

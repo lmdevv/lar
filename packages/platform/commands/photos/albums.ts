@@ -12,7 +12,7 @@ import type { Caller } from "../../convex/core/auth/caller";
 
 const addPhotosArgs = v.object({ albumId: v.id("photoAlbums"), photoIds: v.array(v.id("photos")) });
 
-const addPhotosResult = v.object({ added: v.number() });
+const addPhotosResult = v.array(v.id("photos"));
 
 const createArgs = v.object({ name: v.string() });
 
@@ -83,6 +83,7 @@ const itemsResult = v.object({
         thumb: v.union(v.string(), v.null()),
         preview: v.union(v.string(), v.null()),
       }),
+      lent: v.boolean(),
     }),
   ),
   continueCursor: v.string(),
@@ -92,6 +93,10 @@ const itemsResult = v.object({
     v.union(v.literal("SplitRecommended"), v.literal("SplitRequired"), v.null()),
   ),
 });
+
+const lendsArgs = v.object({ albumId: v.id("photoAlbums"), userId: v.id("users") });
+
+const lendsResult = v.object({ lends: v.boolean() });
 
 const listArgs = v.object({
   paginationOpts: v.object({
@@ -155,7 +160,7 @@ const removePhotosArgs = v.object({
   photoIds: v.array(v.id("photos")),
 });
 
-const removePhotosResult = v.null();
+const removePhotosResult = v.array(v.id("photos"));
 
 const renameArgs = v.object({ albumId: v.id("photoAlbums"), name: v.string() });
 
@@ -189,7 +194,7 @@ const unshareResult = v.null();
 
 /** The handlers `convex/photos/albums.ts` passes to `register`, one per `photos.albums` command. */
 export interface Handlers {
-  /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. */
+  /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. Answers the photos it added. */
   readonly addPhotos: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof addPhotosArgs>,
@@ -217,6 +222,13 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof itemsResult> | Promise<Infer<typeof itemsResult>>;
 
+  /** `photos.albums.lends` (query, photos:read): Tell whether someone added photos of their own vault to an album you own. Those leave it when they can't edit it any more, and only they can put them back, so look before you stop sharing with them or make them a viewer. */
+  readonly lends: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Infer<typeof lendsArgs>,
+    caller: Caller,
+  ) => Infer<typeof lendsResult> | Promise<Infer<typeof lendsResult>>;
+
   /** `photos.albums.list` (query, photos:read): List your photo albums and those shared with you or with everyone, each with a cover, in no order of their names or dates. One with visibility private and sharedWithPeople true is shared with people by name, not with everyone. */
   readonly list: (
     ctx: Omit<QueryCtx, "auth">,
@@ -231,7 +243,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof removeResult> | Promise<Infer<typeof removeResult>>;
 
-  /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. */
+  /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. Only the person who added a photo of their vault can put it back. Answers the photos it took out. */
   readonly removePhotos: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof removePhotosArgs>,
@@ -245,7 +257,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof renameResult> | Promise<Infer<typeof renameResult>>;
 
-  /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. */
+  /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. Making a collaborator a viewer takes the photos of their vault out. */
   readonly share: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof shareArgs>,
@@ -285,6 +297,12 @@ export interface Refs {
     "public",
     Infer<typeof itemsArgs>,
     Infer<typeof itemsResult>
+  >;
+  readonly lends: FunctionReference<
+    "query",
+    "public",
+    Infer<typeof lendsArgs>,
+    Infer<typeof lendsResult>
   >;
   readonly list: FunctionReference<
     "query",
@@ -348,6 +366,12 @@ export const register = (handlers: Handlers) => ({
     returns: itemsResult,
     handler: async (ctx, args) =>
       handlers.items(ctx, args, await requireCaller(ctx, "photos:read")),
+  }),
+  lends: query({
+    args: lendsArgs,
+    returns: lendsResult,
+    handler: async (ctx, args) =>
+      handlers.lends(ctx, args, await requireCaller(ctx, "photos:read")),
   }),
   list: query({
     args: listArgs,

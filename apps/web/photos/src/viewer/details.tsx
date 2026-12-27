@@ -6,19 +6,24 @@ import {
   ImageIcon,
   LockIcon,
   MapPinIcon,
+  Trash2Icon,
+  UserIcon,
   VideoIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { momentTitle } from "@/timeline/dates";
+import { useDaysLeft } from "@/timeline/days-left";
 
-/** Everything the server tells of one photo. */
-export type PhotoDetail = Extract<
-  Awaited<ReturnType<PlatformSdk["photos"]["assets"]["get"]>>,
-  { readonly seenIn: "place" }
->;
+/** What the server tells of one photo: less of one that the person sees only in an album. */
+export type PhotoDetail = Awaited<ReturnType<PlatformSdk["photos"]["assets"]["get"]>>;
 
-type Camera = NonNullable<PhotoDetail["camera"]>;
+/** Everything there is to tell of a photo of the person's vault, or of a library they see. */
+export type OwnDetail = Extract<PhotoDetail, { readonly seenIn: "place" }>;
+
+type LentDetail = Extract<PhotoDetail, { readonly seenIn: "album" }>;
+
+type Camera = NonNullable<OwnDetail["camera"]>;
 
 const HOUR = 60;
 
@@ -113,9 +118,47 @@ function Fact({
   );
 }
 
+const sizeOf = ({ width, height }: Pick<PhotoDetail, "width" | "height">): string | null =>
+  width === null || height === null ? null : `${width} × ${height}`;
+
+const kindIcon = ({ kind }: Pick<PhotoDetail, "kind">): LucideIcon =>
+  kind === "video" ? VideoIcon : ImageIcon;
+
+/** What an album tells of a photo it lends. The rest stays with whose photo it is. */
+function LentDetails({ detail }: { readonly detail: LentDetail }) {
+  return (
+    <dl className="flex flex-col gap-6">
+      <Fact icon={CalendarIcon} name="Taken" lines={[momentTitle(detail.takenAt)]} />
+      <Fact icon={kindIcon(detail)} name="Size" lines={[sizeOf(detail)]} />
+      <Fact icon={UserIcon} name="Added by" lines={[detail.addedBy?.name ?? null]} />
+    </dl>
+  );
+}
+
+/** How long a photo of the trash still stays; nothing for any other. */
+function Stays({ goesAt }: Pick<OwnDetail, "goesAt">) {
+  const spoken = useDaysLeft(goesAt)?.spoken ?? "";
+
+  return (
+    <Fact
+      icon={Trash2Icon}
+      name="In the trash"
+      lines={[`${spoken.charAt(0).toUpperCase()}${spoken.slice(1)}`]}
+    />
+  );
+}
+
 /** What is known of a photo, in words: when, what file, with what camera, where, and whose. */
 export function Details({ detail }: { readonly detail: PhotoDetail }) {
-  const { camera, position, place, takenOffset, takenFrom, width, height } = detail;
+  return detail.seenIn === "album" ? (
+    <LentDetails detail={detail} />
+  ) : (
+    <OwnDetails detail={detail} />
+  );
+}
+
+function OwnDetails({ detail }: { readonly detail: OwnDetail }) {
+  const { camera, position, place, takenOffset, takenFrom, goesAt } = detail;
 
   return (
     <dl className="flex flex-col gap-6">
@@ -129,16 +172,11 @@ export function Details({ detail }: { readonly detail: PhotoDetail }) {
         ]}
       />
       <Fact
-        icon={detail.kind === "video" ? VideoIcon : ImageIcon}
+        icon={kindIcon(detail)}
         name="File"
         lines={[
           detail.name,
-          [
-            width === null || height === null ? null : `${width} × ${height}`,
-            sizeText(detail.bytes),
-          ]
-            .filter((part) => part !== null)
-            .join(" · "),
+          [sizeOf(detail), sizeText(detail.bytes)].filter((part) => part !== null).join(" · "),
         ]}
       />
       {camera === null ? null : (
@@ -160,6 +198,7 @@ export function Details({ detail }: { readonly detail: PhotoDetail }) {
         name="Kept in"
         lines={[place.kind === "vault" ? "Your vault" : place.name]}
       />
+      <Stays goesAt={goesAt} />
     </dl>
   );
 }

@@ -1,8 +1,8 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { collection } from "@/timeline/collections.testing";
-import { isNewer } from "@/timeline/tile";
+import { anyOrder, collection, inOrder } from "@/timeline/collections.testing";
+import { isBefore } from "@/timeline/tile";
 import type { MonthTiles, Tile } from "@/timeline/tile";
 
 import { monthOf, neighborsOf } from "./neighbors";
@@ -15,6 +15,8 @@ const tileAt = (id: string, takenAt: number): Tile => ({
   takenAt,
   tie: id,
   inVault: true,
+  lent: false,
+  goesAt: null,
   kind: "photo",
   width: 1,
   height: 1,
@@ -31,11 +33,13 @@ describe("the photos beside one", () => {
     fc.assert(
       fc.property(
         collection,
+        anyOrder,
         fc.nat(),
         fc.boolean(),
         fc.integer({ min: 1, max: 20 }),
         fc.array(fc.nat(), { maxLength: 8 }),
-        (whole, pick, gone, page, passed) => {
+        (made, order, pick, gone, page, passed) => {
+          const whole = inOrder(made, order);
           const all = whole.flatMap(({ tiles }) => tiles);
           const at = all[pick % all.length];
 
@@ -51,10 +55,10 @@ describe("the photos beside one", () => {
             .filter(({ tiles }) => tiles.length > 0);
 
           const loaded = new Map<string, MonthTiles>();
-          let found = neighborsOf(bucketsOf(kept), loaded, at, except);
+          let found = neighborsOf(bucketsOf(kept), loaded, order, at, except);
           let rounds = 0;
 
-          while ((found.newer === undefined || found.older === undefined) && rounds < 1000) {
+          while ((found.before === undefined || found.after === undefined) && rounds < 1000) {
             for (const { month, count } of found.wants) {
               const tiles = kept.find((each) => each.month === month)?.tiles ?? [];
               const had = loaded.get(month)?.tiles.length ?? 0;
@@ -63,7 +67,7 @@ describe("the photos beside one", () => {
               loaded.set(month, { tiles: tiles.slice(0, have), done: have >= tiles.length });
             }
 
-            found = neighborsOf(bucketsOf(kept), loaded, at, except);
+            found = neighborsOf(bucketsOf(kept), loaded, order, at, except);
             rounds += 1;
           }
 
@@ -71,11 +75,26 @@ describe("the photos beside one", () => {
             .flatMap(({ tiles }) => tiles)
             .filter((tile) => tile !== at && !except.has(tile.id));
 
-          expect(found.older).toBe(rest.find((tile) => isNewer(at, tile)) ?? null);
-          expect(found.newer).toBe(rest.findLast((tile) => isNewer(tile, at)) ?? null);
+          expect(found.after).toBe(rest.find((tile) => isBefore(order, at, tile)) ?? null);
+          expect(found.before).toBe(rest.findLast((tile) => isBefore(order, tile, at)) ?? null);
         },
       ),
     );
+  });
+
+  it("asks for more of a month that holds as many as it was counted to, and is not done", () => {
+    const later = tileAt("b", Date.UTC(2024, 6, 2));
+
+    const { before, wants } = neighborsOf(
+      [{ month: "2024-07", count: 1 }],
+      new Map([["2024-07", { tiles: [later], done: false }]]),
+      "newest",
+      tileAt("a", Date.UTC(2024, 6, 1)),
+      new Set(),
+    );
+
+    expect(before).toBeUndefined();
+    expect(wants).toContainEqual({ month: "2024-07", count: 2 });
   });
 
   it("asks for nothing past the photos beside it", () => {
@@ -93,6 +112,7 @@ describe("the photos beside one", () => {
     const { wants } = neighborsOf(
       months,
       new Map([[monthOf(middle), { tiles: july, done: false }]]),
+      "newest",
       middle,
       new Set(),
     );

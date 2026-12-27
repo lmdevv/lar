@@ -103,6 +103,10 @@ export const undoList = () => {
       return change;
     },
     isEmpty: () => made.size === 0,
+    /** Done once everything that is asked of any photo by now is. */
+    settled: async (): Promise<void> => {
+      await Promise.all(asked.values());
+    },
     /** Takes back the change made last. */
     takeLatest: () => [...made].at(-1)?.takeBack(),
   };

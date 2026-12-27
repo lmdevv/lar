@@ -4,14 +4,14 @@
 
 ## `photos.albums.addPhotos`
 
-Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library.
+Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. Answers the photos it added.
 
 - CLI: `lar photos albums add-photos`
 - Kind: mutation
 - Does: adds
 - Scope: photos:edit
 - Arguments: `{ albumId: Id<"photoAlbums">; photoIds: Array<Id<"photos">> }`
-- Result: `{ added: number }`
+- Result: `Array<Id<"photos">>`
 
 ## `photos.albums.create`
 
@@ -45,7 +45,18 @@ List the photos of an album that you may see, by the date they were taken, oldes
 - Scope: photos:read
 - Arguments: `{ albumId: Id<"photoAlbums">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null }; lent: boolean }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `photos.albums.lends`
+
+Tell whether someone added photos of their own vault to an album you own. Those leave it when they can't edit it any more, and only they can put them back, so look before you stop sharing with them or make them a viewer.
+
+- CLI: `lar photos albums lends`
+- Kind: query
+- Does: reads
+- Scope: photos:read
+- Arguments: `{ albumId: Id<"photoAlbums">; userId: Id<"users"> }`
+- Result: `{ lends: boolean }`
 
 ## `photos.albums.list`
 
@@ -72,14 +83,14 @@ Delete a whole photo album you own and stop sharing it; the photos in it stay wh
 
 ## `photos.albums.removePhotos`
 
-Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are.
+Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. Only the person who added a photo of their vault can put it back. Answers the photos it took out.
 
 - CLI: `lar photos albums remove-photos`
 - Kind: mutation
 - Does: edits
 - Scope: photos:edit
 - Arguments: `{ albumId: Id<"photoAlbums">; photoIds: Array<Id<"photos">> }`
-- Result: `null`
+- Result: `Array<Id<"photos">>`
 
 ## `photos.albums.rename`
 
@@ -94,7 +105,7 @@ Rename a photo album you own.
 
 ## `photos.albums.share`
 
-Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos.
+Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. Making a collaborator a viewer takes the photos of their vault out.
 
 - CLI: `lar photos albums share`
 - Kind: mutation
@@ -146,7 +157,7 @@ Show a photo of your vault or a photo library: its name, size, camera, where and
 - Does: reads
 - Scope: photos:read
 - Arguments: `{ photoId: Id<"photos">; albumId?: Id<"photoAlbums"> }`
-- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; seenIn: "place"; shelf: "timeline" | "archive" | "trash" | "missing"; goesAt: number | null; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } } | { id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: null }; seenIn: "album"; addedBy: { id: Id<"users">; name: string } | null }`
+- Result: `{ id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: string | null }; seenIn: "place"; inAlbum: boolean; shelf: "timeline" | "archive" | "trash" | "missing"; goesAt: number | null; name: string; bytes: number; takenOffset: number | null; takenFrom: "exif" | "filename" | "modified"; camera: { make: string | null; model: string | null; lens: string | null; aperture: number | null; exposureSeconds: number | null; iso: number | null; focalLengthMm: number | null } | null; position: { lat: number; lng: number } | null; place: { kind: "vault"; id: Id<"photoVaults"> } | { kind: "library"; id: Id<"libraries">; name: string } } | { id: Id<"photos">; version: string | null; takenAt: number; tie: string; inVault: boolean; kind: "image" | "video"; width: number | null; height: number | null; durationMs: number | null; blur: string | null; favorite: boolean; state: "processing" | "ready" | "failed"; seals: { thumb: string | null; preview: string | null; play: string | null; original: null }; seenIn: "album"; addedBy: { id: Id<"users">; name: string } | null }`
 
 ## `photos.assets.restore`
 
@@ -219,7 +230,7 @@ List your photos by the date they were taken, newest first, over your vault and 
 
 ## `photos.trash.empty`
 
-Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it.
+Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it.
 
 - CLI: `lar photos trash empty`
 - Kind: mutation
@@ -227,8 +238,19 @@ Delete everything in your trash for good, and answer how many photos that is; no
 - Scope: photos:edit
 - API keys: refused
 - Agent tool: never
-- Arguments: `{ confirm: boolean }`
+- Arguments: `{ confirm: boolean; asOf?: number }`
 - Result: `{ photos: number }`
+
+## `photos.trash.get`
+
+Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked.
+
+- CLI: `lar photos trash get`
+- Kind: query
+- Does: reads
+- Scope: photos:read
+- Arguments: none
+- Result: `{ photos: number; asOf: number | null }`
 
 ## `photos.vault.get`
 

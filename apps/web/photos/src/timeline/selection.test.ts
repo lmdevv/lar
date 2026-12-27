@@ -3,9 +3,11 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
   after,
+  anyOrder,
   collection,
   edited,
   happenings,
+  inOrder,
   loadedTo,
   loadedWhole,
   photo,
@@ -29,7 +31,7 @@ import {
   wantsOfSelection,
 } from "./selection";
 import type { Selection } from "./selection";
-import { isNewer } from "./tile";
+import { isBefore, isMonthBefore } from "./tile";
 import type { Picked } from "./tile";
 
 const WIDTH = 1200;
@@ -37,10 +39,15 @@ const WIDTH = 1200;
 const ALL = Array.from({ length: 8 }, () => 1);
 
 const layoutOf = (
-  { months, tiles }: World,
+  { months, order, tiles }: World,
   previous: TimelineLayout | null = null,
   picking = false,
-) => layoutTimeline({ months, tiles, width: WIDTH, picking }, previous);
+) => layoutTimeline({ months, order, tiles, width: WIDTH, picking }, previous);
+
+/** Any collection in either order, with a share of each month loaded. */
+const anyWorld = fc
+  .tuple(collection, shares, anyOrder)
+  .map(([whole, loaded, order]) => worldFrom(inOrder(whole, order), loaded, order));
 
 /** Every photo loaded in a layout, in order. */
 const loadedIn = (layout: TimelineLayout): ReadonlyArray<Picked> =>
@@ -117,8 +124,8 @@ describe("selecting photos", () => {
 
   it("selects every photo from one to another, either way round", () => {
     fc.assert(
-      fc.property(collection, portion, portion, (whole, one, other) => {
-        const layout = layoutOf(worldFrom(whole, ALL));
+      fc.property(anyWorld, portion, portion, (whole, one, other) => {
+        const layout = layoutOf(loadedWhole(whole));
         const all = loadedIn(layout);
         const [first, last] = [one, other].map((each) => Math.floor(each * all.length));
         const [start, end] = [all[first ?? 0], all[last ?? 0]];
@@ -495,12 +502,13 @@ describe("a range across months that are not loaded", () => {
   it("holds exactly the photos picked, whatever happens to the collection meanwhile", () => {
     fc.assert(
       fc.property(
-        fc.record({ whole: collection, loaded: shares, one: portion, other: portion }),
+        fc.record({ made: anyWorld, one: portion, other: portion }),
         happenings,
         fc.array(portion, { minLength: 14, maxLength: 14 }),
         portion,
-        ({ whole, loaded, one, other }, story, toggles, last) => {
-          let world = worldFrom(whole, loaded);
+        ({ made, one, other }, story, toggles, last) => {
+          const { order } = made;
+          let world = made;
           let layout = layoutOf(world);
           const start = pickFrom(loadedIn(layout), one);
           const end = pickFrom(loadedIn(layout), other);
@@ -509,13 +517,13 @@ describe("a range across months that are not loaded", () => {
 
           const all = photosOf(world);
 
-          const [newer, older] = [start, end].toSorted(
+          const [top, bottom] = [start, end].toSorted(
             (a, b) =>
               all.findIndex(({ tile }) => tile.id === a.id) -
               all.findIndex(({ tile }) => tile.id === b.id),
           );
 
-          if (newer === undefined || older === undefined) return;
+          if (top === undefined || bottom === undefined) return;
 
           // What the range must be, kept beside it: the photos seen, and the months to come.
           const seen = loadedIn(layout);
@@ -523,8 +531,8 @@ describe("a range across months that are not loaded", () => {
           const expected = new Map(
             seen
               .slice(
-                seen.findIndex(({ id }) => id === newer.id),
-                seen.findIndex(({ id }) => id === older.id) + 1,
+                seen.findIndex(({ id }) => id === top.id),
+                seen.findIndex(({ id }) => id === bottom.id) + 1,
               )
               .map((each) => [each.id, each]),
           );
@@ -535,7 +543,11 @@ describe("a range across months that are not loaded", () => {
           const due = new Map<string, Picked | undefined>();
 
           for (const { month, done } of layout.blocks) {
-            if (month <= newer.month && month > older.month && !done) {
+            if (
+              !done &&
+              !isMonthBefore(order, month, top.month) &&
+              isMonthBefore(order, month, bottom.month)
+            ) {
               due.set(
                 month,
                 seen.findLast((each) => each.month === month),
@@ -565,7 +577,7 @@ describe("a range across months that are not loaded", () => {
             for (const picked of selection.photos.values()) {
               if (!had.has(picked.id)) {
                 expect(waited.has(picked.month)).toBe(true);
-                expect(isNewer(newer, picked) && isNewer(picked, older)).toBe(true);
+                expect(isBefore(order, top, picked) && isBefore(order, picked, bottom)).toBe(true);
               }
             }
 
@@ -599,7 +611,7 @@ describe("a range across months that are not loaded", () => {
               );
 
               const edge = world.tiles.get(month)?.tiles.at(-1);
-              const passed = edge !== undefined && isNewer(picked, edge);
+              const passed = edge !== undefined && isBefore(order, picked, edge);
 
               const lost = !exists.has(month) || doneNow.has(month) || passed;
 
@@ -616,8 +628,8 @@ describe("a range across months that are not loaded", () => {
 
                 for (const tile of world.whole(month)) {
                   const { id } = tile;
-                  const inside = isNewer(newer, tile) && isNewer(tile, older);
-                  const unseen = edge === undefined || isNewer(edge, tile);
+                  const inside = isBefore(order, top, tile) && isBefore(order, tile, bottom);
+                  const unseen = edge === undefined || isBefore(order, edge, tile);
 
                   if (inside && unseen && shown.has(id) && !never.has(id)) {
                     expected.set(id, { ...tile, month });
@@ -658,19 +670,19 @@ describe("a range across months that are not loaded", () => {
           expect(selection.gathering).toBeNull();
 
           // Shift-click: a range from the last photo picked while it is selected, else one photo.
-          const order = loadedIn(layout);
-          const to = pickFrom(order, last);
+          const listed = loadedIn(layout);
+          const to = pickFrom(listed, last);
 
           if (to === undefined) return;
 
-          const from = order.findIndex(({ id }) => id === selection.start?.id);
-          const toAt = order.findIndex(({ id }) => id === to.id);
+          const from = listed.findIndex(({ id }) => id === selection.start?.id);
+          const toAt = listed.findIndex(({ id }) => id === to.id);
 
           const added =
-            from === -1 ? [to] : order.slice(Math.min(from, toAt), Math.max(from, toAt) + 1);
+            from === -1 ? [to] : listed.slice(Math.min(from, toAt), Math.max(from, toAt) + 1);
 
           const next = selectThrough(selection, to, layout);
-          const outside = order.filter(({ id }) => next.photos.has(id) && !expected.has(id));
+          const outside = listed.filter(({ id }) => next.photos.has(id) && !expected.has(id));
 
           expect(added.every(({ id }) => next.photos.has(id))).toBe(true);
           expect(outside.every((each) => added.includes(each))).toBe(true);
@@ -689,29 +701,29 @@ describe("any gestures while the collection changes", () => {
 
   it("select only photos a person chose, and start a range at a selected one", () => {
     fc.assert(
-      fc.property(collection, shares, happenings, gestures, (whole, loaded, story, acts) => {
-        let world = worldFrom(whole, loaded);
+      fc.property(anyWorld, happenings, gestures, (made, story, acts) => {
+        let world = made;
         let layout = layoutOf(world);
         let selection: Selection = NOTHING;
 
         for (const [index, { kind, at: where }] of acts.entries()) {
-          const order = loadedIn(layout);
-          const photoOn = pickFrom(order, where);
+          const listed = loadedIn(layout);
+          const photoOn = pickFrom(listed, where);
 
           if (photoOn !== undefined && kind !== "none") {
             const { photos, start } = selection;
-            const spotAt = order.indexOf(photoOn);
-            const startAt = order.findIndex(({ id }) => id === start?.id);
+            const spotAt = listed.indexOf(photoOn);
+            const startAt = listed.findIndex(({ id }) => id === start?.id);
             const chosen = new Set([photoOn.id]);
 
             if (kind === "through" && start !== null) {
               // A start that is not loaded is the only one that has no place in the order.
               const inside = (each: Picked, spot: number): boolean =>
                 startAt === -1
-                  ? isNewer(start, each) !== isNewer(photoOn, each)
+                  ? isBefore(made.order, start, each) !== isBefore(made.order, photoOn, each)
                   : spot >= Math.min(startAt, spotAt) && spot <= Math.max(startAt, spotAt);
 
-              for (const [spot, each] of order.entries())
+              for (const [spot, each] of listed.entries())
                 if (inside(each, spot)) chosen.add(each.id);
             }
 
@@ -768,8 +780,8 @@ describe("any gestures while the collection changes", () => {
 describe("the arrow keys", () => {
   it("go through every photo in order, and back", () => {
     fc.assert(
-      fc.property(collection, (whole) => {
-        const layout = layoutOf(worldFrom(whole, ALL));
+      fc.property(anyWorld, (whole) => {
+        const layout = layoutOf(loadedWhole(whole));
         const spots = loadedIn(layout).map(({ month, id }) => ({ month, id }));
 
         for (const [index, spot] of spots.entries()) {
@@ -783,8 +795,8 @@ describe("the arrow keys", () => {
 
   it("go down a row at a time to the last one", () => {
     fc.assert(
-      fc.property(collection, (whole) => {
-        const layout = layoutOf(worldFrom(whole, ALL));
+      fc.property(anyWorld, (whole) => {
+        const layout = layoutOf(loadedWhole(whole));
         const rows = layout.blocks.reduce((sum, block) => sum + block.rows.length, 0);
         const [first] = loadedIn(layout);
         let spot = first === undefined ? null : { month: first.month, id: first.id };
@@ -804,8 +816,8 @@ describe("the arrow keys", () => {
 
   it("stop where the photos are not loaded", () => {
     fc.assert(
-      fc.property(collection, shares, (whole, loaded) => {
-        const layout = layoutOf(worldFrom(whole, loaded));
+      fc.property(anyWorld, (made) => {
+        const layout = layoutOf(made);
 
         for (const { month, rows, tiles, done } of layout.blocks) {
           const last = rows.at(-1);
@@ -824,8 +836,8 @@ describe("the arrow keys", () => {
 describe("the photo with the focus", () => {
   it("stays the same one while it is there, and gives way to a neighbor once it is gone", () => {
     fc.assert(
-      fc.property(collection, portion, happenings, (whole, one, story) => {
-        let world = worldFrom(whole, ALL);
+      fc.property(anyWorld, portion, happenings, (made, one, story) => {
+        let world = loadedWhole(made);
         let layout = layoutOf(world);
         const first = pickFrom(loadedIn(layout), one);
 

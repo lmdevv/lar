@@ -5392,10 +5392,10 @@ export type Lar = { media: Media } & {
   };
   photos: {
     albums: {
-      /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. */
+      /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. Answers the photos it added. */
       addPhotos: Call<
         { albumId: Id<"photoAlbums">; photoIds: Array<Id<"photos">> },
-        { added: number }
+        Array<Id<"photos">>
       >;
       /** `photos.albums.create` (mutation, photos:edit): Create an empty photo album that only you see until you share it. */
       create: Call<{ name: string }, { albumId: Id<"photoAlbums"> }>;
@@ -5456,6 +5456,7 @@ export type Lar = { media: Media } & {
             favorite: boolean;
             state: "processing" | "ready" | "failed";
             seals: { thumb: string | null; preview: string | null };
+            lent: boolean;
           }>;
           continueCursor: string;
           isDone: boolean;
@@ -5463,6 +5464,8 @@ export type Lar = { media: Media } & {
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
         }
       >;
+      /** `photos.albums.lends` (query, photos:read): Tell whether someone added photos of their own vault to an album you own. Those leave it when they can't edit it any more, and only they can put them back, so look before you stop sharing with them or make them a viewer. */
+      lends: Call<{ albumId: Id<"photoAlbums">; userId: Id<"users"> }, { lends: boolean }>;
       /** `photos.albums.list` (query, photos:read): List your photo albums and those shared with you or with everyone, each with a cover, in no order of their names or dates. One with visibility private and sharedWithPeople true is shared with people by name, not with everyone. */
       list: Call<
         {
@@ -5509,11 +5512,14 @@ export type Lar = { media: Media } & {
       >;
       /** `photos.albums.remove` (mutation, photos:edit): Delete a whole photo album you own and stop sharing it; the photos in it stay where they are. */
       remove: Call<{ albumId: Id<"photoAlbums"> }, null>;
-      /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. */
-      removePhotos: Call<{ albumId: Id<"photoAlbums">; photoIds: Array<Id<"photos">> }, null>;
+      /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. Only the person who added a photo of their vault can put it back. Answers the photos it took out. */
+      removePhotos: Call<
+        { albumId: Id<"photoAlbums">; photoIds: Array<Id<"photos">> },
+        Array<Id<"photos">>
+      >;
       /** `photos.albums.rename` (mutation, photos:edit): Rename a photo album you own. */
       rename: Call<{ albumId: Id<"photoAlbums">; name: string }, null>;
-      /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. */
+      /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. Making a collaborator a viewer takes the photos of their vault out. */
       share: Call<
         {
           albumId: Id<"photoAlbums">;
@@ -5563,6 +5569,7 @@ export type Lar = { media: Media } & {
               original: string | null;
             };
             seenIn: "place";
+            inAlbum: boolean;
             shelf: "timeline" | "archive" | "trash" | "missing";
             goesAt: number | null;
             name: string;
@@ -5703,8 +5710,10 @@ export type Lar = { media: Media } & {
       >;
     };
     trash: {
-      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it. */
-      empty: Call<{ confirm: boolean }, { photos: number }>;
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
+      empty: Call<{ confirm: boolean; asOf?: number }, { photos: number }>;
+      /** `photos.trash.get` (query, photos:read): Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked. */
+      get: Call<{}, { photos: number; asOf: number | null }>;
     };
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */

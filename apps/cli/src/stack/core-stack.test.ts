@@ -1012,7 +1012,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     const add = (who: typeof ana, photoIds: ReadonlyArray<string>) =>
       answer(who, "add-photos", ...on, "--photo-ids", photoIds.join(","));
 
-    const Added = parse(Schema.Struct({ added: Schema.Finite }));
+    const Changed = parse(Schema.Array(Schema.String));
 
     const Page = parse(
       Schema.Struct({
@@ -1033,7 +1033,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     const principal = JSON.stringify({ kind: "user", userId: ben.userId, role: "collaborator" });
 
-    expect(Added(await add(ana, ana.photos))).toEqual({ added: 3 });
+    expect(Changed(await add(ana, ana.photos)).toSorted()).toEqual(ana.photos.toSorted());
     expect(errorCode((await albums(ben, "get", ...on)).stderr)).toBe("not_found");
     await answer(ana, "share", ...on, "--principal", principal);
 
@@ -1046,8 +1046,17 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     expect([first.isDone, second.isDone]).toEqual([false, true]);
     expect([...first.page, ...second.page].map((photo) => photo.id)).toEqual(ana.photos);
 
-    expect(Added(await add(ben, ben.photos.slice(0, 1)))).toEqual({ added: 1 });
-    await answer(ben, "remove-photos", ...on, "--photo-ids", ana.photos.slice(1).join(","));
+    expect(Changed(await add(ben, ben.photos.slice(0, 1)))).toEqual(ben.photos.slice(0, 1));
+
+    const taken = await answer(
+      ben,
+      "remove-photos",
+      ...on,
+      "--photo-ids",
+      ana.photos.slice(1).join(","),
+    );
+
+    expect(Changed(taken)).toEqual(ana.photos.slice(1));
     expect(Album(await answer(ana, "get", ...on))).toEqual({
       access: "owner",
       visibility: "private",
@@ -1064,7 +1073,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     expect(gone.stderr).toContain("No such photo album");
   }, 60_000);
 
-  it("empties a person's trash once they confirm it, and for no API key", async () => {
+  it("empties a person's trash once they confirm it, or what they saw in it, and for no API key", async () => {
     const username = `tess-${id}`;
 
     const created = await runCli(["admin", "users", "create", username], {
@@ -1168,9 +1177,25 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     const Emptied = parse(Schema.Struct({ photos: Schema.Finite }));
 
-    expect(Emptied(await photos("trash", "empty", "--confirm"))).toEqual({ photos: 2 });
+    const look = parse(Schema.Struct({ photos: Schema.Finite, asOf: Schema.Finite }))(
+      await photos("trash", "get"),
+    );
+
+    expect(look.photos).toBe(2);
+    await photos("assets", "trash", "--photo-ids", kept);
+
+    // What was looked at goes, and what was put there since only once it is asked for.
+    expect(
+      Emptied(await photos("trash", "empty", "--confirm", "--as-of", String(look.asOf))),
+    ).toEqual({ photos: 2 });
+    await expect
+      .poll(async () => (await inTrash()).map((photo) => photo.id), {
+        timeout: 30_000,
+        interval: 250,
+      })
+      .toEqual([kept]);
+    expect(Emptied(await photos("trash", "empty", "--confirm"))).toEqual({ photos: 1 });
     await expect.poll(inTrash, { timeout: 30_000, interval: 250 }).toEqual([]);
-    expect(Page(await photos("timeline", "page")).page).toEqual([{ id: kept, goesAt: null }]);
   }, 60_000);
 
   it("sets a new password from the host, which ends the old sessions", async () => {

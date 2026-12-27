@@ -1,4 +1,4 @@
-import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
+import { isOverlayOpen, unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { useEffect, useEffectEvent } from "react";
 
 import type { Way } from "./use-stage";
@@ -27,8 +27,8 @@ interface ViewerKeys {
 const arrowsOf = ({ frame, zoom, turnTo, moveBy }: ViewerKeys): ReadonlyMap<string, () => void> => {
   if (zoom.scale === 1) {
     return new Map([
-      ["ArrowLeft", () => turnTo("newer")],
-      ["ArrowRight", () => turnTo("older")],
+      ["ArrowLeft", () => turnTo("before")],
+      ["ArrowRight", () => turnTo("after")],
     ]);
   }
 
@@ -50,8 +50,8 @@ export const useViewerKeys = (keys: ViewerKeys): void => {
     if (!open || event.ctrlKey || event.metaKey || event.altKey) return;
 
     // Kept from the dialog, which closes on it: Escape closes the details first, and one that is
-    // held closes one thing.
-    if (event.key === "Escape" && (informed || event.repeat)) {
+    // held closes one thing. A menu or dialog over the viewer closes before either.
+    if (event.key === "Escape" && (informed || event.repeat) && !isOverlayOpen()) {
       event.stopPropagation();
 
       if (!event.repeat) onInform(false);

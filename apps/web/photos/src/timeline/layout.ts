@@ -1,6 +1,6 @@
 /**
  * Where every photo of the timeline goes, as a pure function of the photos and the width. Months
- * stack from newest to oldest. A month whose tiles are loaded has exact rows; one whose tiles are
+ * stack in the list's order. A month whose tiles are loaded has exact rows; one whose tiles are
  * not has an estimated height, and a month loaded in part has exact rows for the loaded part and an
  * estimate for the rest. Rows never change as more of their month arrives. All sizes are whole
  * pixels, so rows meet without hairlines.
@@ -10,8 +10,8 @@
  * about 870,000. The oldest photos past that can't be scrolled to.
  */
 import { dayOf } from "./dates";
-import { isNewer } from "./tile";
-import type { MonthBucket, MonthTiles, Tile } from "./tile";
+import { isBefore } from "./tile";
+import type { MonthBucket, MonthTiles, Order, Tile } from "./tile";
 
 /** The sizes rows are built from. */
 export interface Metrics {
@@ -79,6 +79,7 @@ export interface Block {
 
 /** The whole timeline. */
 export interface TimelineLayout {
+  readonly order: Order;
   readonly width: number;
   readonly height: number;
   readonly metrics: Metrics;
@@ -157,7 +158,7 @@ interface Rows {
 }
 
 /**
- * Fills rows from the newest photo on. A row closes at the photo that brings its height nearest to
+ * Fills rows from the first photo on. A row closes at the photo that brings its height nearest to
  * the one rows aim for, which takes only the photos up to the next one, so photos loaded later
  * never move the rows before them. The last photos wait for the rest of the month before they get a
  * row.
@@ -242,7 +243,7 @@ const NOTHING_LOADED: MonthTiles = { tiles: [], done: false };
  * A month's loaded tiles without those that arrived in the part of it that `shown` was built from.
  * The rest of a month loads after that part.
  */
-const withoutArrivals = (loaded: MonthTiles, shown: Block): MonthTiles => {
+const withoutArrivals = (loaded: MonthTiles, shown: Block, order: Order): MonthTiles => {
   const were = new Set(shown.tiles.map(({ id }) => id));
   const part = shown.from.loaded ?? NOTHING_LOADED;
   const last = part.tiles.at(-1);
@@ -250,7 +251,8 @@ const withoutArrivals = (loaded: MonthTiles, shown: Block): MonthTiles => {
   return {
     ...loaded,
     tiles: loaded.tiles.filter(
-      (tile) => were.has(tile.id) || (!part.done && (last === undefined || isNewer(last, tile))),
+      (tile) =>
+        were.has(tile.id) || (!part.done && (last === undefined || isBefore(order, last, tile))),
     ),
   };
 };
@@ -261,9 +263,10 @@ const layoutMonth = (
   width: number,
   metrics: Metrics,
   shown: Block | undefined,
+  order: Order,
 ): Omit<Block, "top"> => {
   const all = loaded ?? NOTHING_LOADED;
-  const { tiles, done } = shown === undefined ? all : withoutArrivals(all, shown);
+  const { tiles, done } = shown === undefined ? all : withoutArrivals(all, shown, order);
   const { rows, end } = fillRows({ tiles, done }, width, metrics);
   const out = all.tiles.length - tiles.length;
   const last = rows.at(-1);
@@ -285,7 +288,7 @@ const layoutMonth = (
 
 /** What a timeline is laid out from. */
 export interface TimelineInput {
-  /** The months, newest first, each once. */
+  /** The months in `order`, each once. */
   readonly months: ReadonlyArray<MonthBucket>;
   /** The loaded tiles by month. A month's entry is replaced, never changed, when its tiles change. */
   readonly tiles: ReadonlyMap<string, MonthTiles>;
@@ -296,13 +299,15 @@ export interface TimelineInput {
    * stay out until this ends, so none on the page makes way for them.
    */
   readonly picking?: boolean;
+  /** The order of the months and of their tiles; the newest first unless it says otherwise. */
+  readonly order?: Order;
 }
 
 /**
  * Lays the timeline out. Give it the layout before, and it keeps every month that did not change.
  */
 export const layoutTimeline = (
-  { months, tiles, width, picking = false }: TimelineInput,
+  { months, tiles, width, picking = false, order = "newest" }: TimelineInput,
   previous: TimelineLayout | null = null,
 ): TimelineLayout => {
   const metrics = metricsFor(width);
@@ -332,7 +337,7 @@ export const layoutTimeline = (
 
     const block = same
       ? had
-      : layoutMonth(bucket, loaded, width, metrics, picking ? had : undefined);
+      : layoutMonth(bucket, loaded, width, metrics, picking ? had : undefined, order);
 
     if (block.count > 0) {
       blocks.push({ ...block, top });
@@ -341,5 +346,5 @@ export const layoutTimeline = (
     } else if (block.loaded > 0) heldOut.push({ ...block, top });
   }
 
-  return { width, height: top, metrics, blocks, count, heldOut };
+  return { order, width, height: top, metrics, blocks, count, heldOut };
 };

@@ -7,14 +7,15 @@ import {
   Trash2Icon,
 } from "lucide-react";
 
-import type { ViewName } from "@/library/lists";
+import { AddSelection, AlbumSelection } from "@/albums/selection-actions";
+import type { PhotosView } from "@/library/lists";
 import type { Tile } from "@/timeline/tile";
 
 import { usePhotoChanges } from "./changes";
 import { IconAction } from "./icon-action";
 
 /**
- * What can be done with the selected photos of a screen. The archive and the trash take those of the
+ * What can be done with the selected photos of a view. The archive and the trash take those of the
  * person's vault, and the favorites those that are ready, which the change says when they are not
  * all. An action is not shown when it is for none of them.
  *
@@ -25,7 +26,7 @@ export function SelectionActions({
   tiles,
   onDone,
 }: {
-  readonly view: ViewName;
+  readonly view: PhotosView;
   readonly tiles: ReadonlyArray<Tile>;
   readonly onDone: () => void;
 }) {
@@ -38,7 +39,11 @@ export function SelectionActions({
     onDone();
   };
 
-  if (view === "trash") {
+  const { name, album } = view;
+
+  if (album !== null) return <AlbumSelection album={album} tiles={tiles} onDone={onDone} />;
+
+  if (name === "trash") {
     return (
       <IconAction
         name="Restore"
@@ -50,25 +55,26 @@ export function SelectionActions({
 
   return (
     <>
-      {view === "favorites" ? (
+      {name === "favorites" ? (
         <IconAction
           name="Remove from favorites"
           icon={HeartOffIcon}
           onPress={press(() => changes.favorite(tiles, false))}
         />
       ) : null}
-      {view !== "favorites" && hasReady ? (
+      {name !== "favorites" && hasReady ? (
         <IconAction
           name="Add to favorites"
           icon={HeartIcon}
           onPress={press(() => changes.favorite(tiles, true))}
         />
       ) : null}
-      {view !== "favorites" && hasOwn ? (
+      {hasReady ? <AddSelection tiles={tiles} onDone={onDone} /> : null}
+      {name !== "favorites" && hasOwn ? (
         <IconAction
-          name={view === "archive" ? "Unarchive" : "Archive"}
-          icon={view === "archive" ? ArchiveRestoreIcon : ArchiveIcon}
-          onPress={press(() => changes.archive(tiles, view !== "archive"))}
+          name={name === "archive" ? "Unarchive" : "Archive"}
+          icon={name === "archive" ? ArchiveRestoreIcon : ArchiveIcon}
+          onPress={press(() => changes.archive(tiles, name !== "archive"))}
         />
       ) : null}
       {hasOwn ? (

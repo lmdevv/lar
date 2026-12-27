@@ -681,21 +681,23 @@ test("offers no upload on a person's tile on a shared device", async ({ page }) 
   }
 });
 
-/** Whether no words or buttons of the status run out of it, or into each other. */
+/** Whether no words, buttons, or links of the status run out of it, or into each other. */
 const isTidy = (page: Page): Promise<boolean> =>
   uploads(page).evaluate((status) => {
     const card = status.getBoundingClientRect();
 
-    const boxes = [...status.querySelectorAll("span.tabular-nums, button")].flatMap((element) => {
-      const range = document.createRange();
+    const boxes = [...status.querySelectorAll("span.tabular-nums, button, a")].flatMap(
+      (element) => {
+        const range = document.createRange();
 
-      // Words can run out of the box of their element, which a range shows.
-      range.selectNodeContents(element);
+        // Words can run out of the box of their element, which a range shows.
+        range.selectNodeContents(element);
 
-      const box = (element.matches("button") ? element : range).getBoundingClientRect();
+        const box = (element.matches("button, a") ? element : range).getBoundingClientRect();
 
-      return box.width === 0 ? [] : [box];
-    });
+        return box.width === 0 ? [] : [box];
+      },
+    );
 
     return boxes.every(
       ({ left, right, top, bottom }, nth) =>
@@ -712,6 +714,21 @@ const isTidy = (page: Page): Promise<boolean> =>
               bottom <= other.top ||
               other.bottom <= top,
           ),
+    );
+  });
+
+/** Whether everything to press in the top bar is in the window, and nothing there lies over another. */
+const barFits = (page: Page): Promise<boolean> =>
+  page.getByRole("banner").evaluate((bar) => {
+    const boxes = [...bar.querySelectorAll("a, button")].flatMap((each) => {
+      const box = each.getBoundingClientRect();
+
+      return box.width === 0 ? [] : [box];
+    });
+
+    return boxes.every(
+      ({ left, right }, nth) =>
+        left >= 0 && right <= (boxes[nth + 1]?.left ?? document.documentElement.clientWidth),
     );
   });
 
@@ -757,6 +774,59 @@ test("fits a phone of 320 pixels, with what failed and why", async ({ page }) =>
   expect(inside).toBe(true);
   expect(await isTidy(page)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("says over an album that files go to the timeline, on a phone too", async ({ page }) => {
+  const { photo, folder } = home();
+  const [other, blank] = [join(folder, "IMG_20240705_120000.jpg"), join(folder, "blank.jpg")];
+
+  await Promise.all([drawPhoto(other, 3), writeFile(blank, "")]);
+
+  const person = await openEmpty(page);
+  const device = await signInClient(home().stack, person);
+  const area = page.locator('[data-slot="drop-area"]');
+  const there = uploads(page).getByRole("link", { name: "To your timeline" });
+  const upload = page.getByRole("banner").getByRole("button", { name: "Upload" });
+
+  try {
+    const { albumId } = await device.photos.albums.create({ name: "Trip" });
+
+    // On the timeline there is nothing to say of it.
+    const over = await dragOver(page, [photo]);
+
+    await expect(area).toBeVisible();
+    await expect(area).toHaveText("");
+    await over.drop();
+    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(there).toHaveCount(0);
+
+    await page.goto(`/photos/albums/${albumId}`);
+    await expect(page.getByRole("heading", { name: "No photos in it yet" })).toBeVisible();
+    await expect(upload).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(upload).toBeHidden();
+    expect(await barFits(page)).toBe(true);
+
+    const above = await dragOver(page, [other, blank]);
+
+    await expect(area).toHaveText("To your timeline");
+    await above.drop();
+    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(uploads(page).getByRole("button", { name: "1 failed" })).toBeVisible();
+    expect(await isTidy(page)).toBe(true);
+    await expect(page.getByRole("heading", { name: "No photos in it yet" })).toBeVisible();
+
+    // The status covers neither what the album offers nor its owner's buttons.
+    await page.getByRole("link", { name: "Pick photos" }).click({ trial: true });
+    await page.getByRole("button", { name: "Share" }).click({ trial: true });
+    await there.click();
+    await expect(photos(page)).toHaveCount(2);
+    await expect(there).toHaveCount(0);
+    await expect(upload).toBeVisible();
+    expect(await barFits(page)).toBe(true);
+  } finally {
+    await device.dispose();
+  }
 });
 
 test("keeps a message with Undo off the way to stop, on a phone", async ({ page }) => {

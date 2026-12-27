@@ -9,6 +9,8 @@ import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppArchiveRouteImport } from './routes/_app/archive'
 import { Route as AppFavoritesRouteImport } from './routes/_app/favorites'
 import { Route as AppTrashRouteImport } from './routes/_app/trash'
+import { Route as AppAlbumsIndexRouteImport } from './routes/_app/albums.index'
+import { Route as AppAlbumsAlbumIdRouteImport } from './routes/_app/albums.$albumId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -39,6 +41,16 @@ const AppTrashRoute = AppTrashRouteImport.update({
   path: '/trash',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAlbumsIndexRoute = AppAlbumsIndexRouteImport.update({
+  id: '/albums/',
+  path: '/albums/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAlbumsAlbumIdRoute = AppAlbumsAlbumIdRouteImport.update({
+  id: '/albums/$albumId',
+  path: '/albums/$albumId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -46,6 +58,8 @@ export interface FileRoutesByFullPath {
   '/archive': typeof AppArchiveRoute
   '/favorites': typeof AppFavoritesRoute
   '/trash': typeof AppTrashRoute
+  '/albums/$albumId': typeof AppAlbumsAlbumIdRoute
+  '/albums/': typeof AppAlbumsIndexRoute
 }
 export interface FileRoutesByTo {
   '/$': typeof AppSplatRoute
@@ -53,6 +67,8 @@ export interface FileRoutesByTo {
   '/favorites': typeof AppFavoritesRoute
   '/trash': typeof AppTrashRoute
   '/': typeof AppIndexRoute
+  '/albums/$albumId': typeof AppAlbumsAlbumIdRoute
+  '/albums': typeof AppAlbumsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,12 +78,28 @@ export interface FileRoutesById {
   '/_app/favorites': typeof AppFavoritesRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/albums/$albumId': typeof AppAlbumsAlbumIdRoute
+  '/_app/albums/': typeof AppAlbumsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$' | '/archive' | '/favorites' | '/trash'
+  fullPaths:
+    | '/'
+    | '/$'
+    | '/archive'
+    | '/favorites'
+    | '/trash'
+    | '/albums/$albumId'
+    | '/albums/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/$' | '/archive' | '/favorites' | '/trash' | '/'
+  to:
+    | '/$'
+    | '/archive'
+    | '/favorites'
+    | '/trash'
+    | '/'
+    | '/albums/$albumId'
+    | '/albums'
   id:
     | '__root__'
     | '/_app'
@@ -76,6 +108,8 @@ export interface FileRouteTypes {
     | '/_app/favorites'
     | '/_app/trash'
     | '/_app/'
+    | '/_app/albums/$albumId'
+    | '/_app/albums/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -126,6 +160,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTrashRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/albums/': {
+      id: '/_app/albums/'
+      path: '/albums'
+      fullPath: '/albums/'
+      preLoaderRoute: typeof AppAlbumsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/albums/$albumId': {
+      id: '/_app/albums/$albumId'
+      path: '/albums/$albumId'
+      fullPath: '/albums/$albumId'
+      preLoaderRoute: typeof AppAlbumsAlbumIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -135,6 +183,8 @@ interface AppRouteChildren {
   AppFavoritesRoute: typeof AppFavoritesRoute
   AppTrashRoute: typeof AppTrashRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAlbumsAlbumIdRoute: typeof AppAlbumsAlbumIdRoute
+  AppAlbumsIndexRoute: typeof AppAlbumsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -143,6 +193,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppFavoritesRoute: AppFavoritesRoute,
   AppTrashRoute: AppTrashRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAlbumsAlbumIdRoute: AppAlbumsAlbumIdRoute,
+  AppAlbumsIndexRoute: AppAlbumsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

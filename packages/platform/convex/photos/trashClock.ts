@@ -10,8 +10,8 @@ import type { Doc } from "../_generated/dataModel";
  * notes cannot see is an outage, or a change of the clock, of up to `GAP_MAX_MS`: that much counts
  * as time the server was up.
  *
- * Every time stored of a trash is of that clock: `trashedAt`, `emptiedAt`, and `trashFrom`. Only
- * what a client is told, `goesAt`, is of the server's.
+ * Every time stored of a trash is of that clock: `trashedAt`, `lastTrashedAt`, `emptiedAt`, and
+ * `trashFrom`. Only what a client is told, `goesAt`, is of the server's.
  */
 
 const MINUTE_MS = 60 * 1000;
@@ -72,8 +72,9 @@ export const caughtUp = (state: TrashState, now: number): TrashState =>
  * The clock after a backup was restored. The trash is as it was then, with photos that were rescued
  * since. So the clock goes on from a day after every time the backup has: each photo in the trash
  * starts its time anew, what was emptied before counts for nothing, and a purge that was under way
- * stops. It goes on from a day after now if that is later, which no clock this server had before
- * the restore is ahead of.
+ * stops. It goes on from a day after now if that is later, which is mostly ahead of the clock this
+ * server had before the restore. Earlier restores put that clock ahead too, and the server's own can
+ * be set back, so it can also have been as late or later.
  */
 export const restoredAt = (state: TrashState, now: number): TrashState => {
   const from = Math.max(state.lived, now) + DAY_MS;
@@ -131,6 +132,14 @@ export const startedRun = (state: TrashState): TrashState =>
  */
 export const goesOn = (state: TrashState, run: string | null, now: number): boolean =>
   run === null || (state.run === run && isCounting(state, now));
+
+/**
+ * When a photo put in a vault's trash `now`, by the trash's clock, says it was: after `last`, the
+ * latest time that any photo of the vault ever had there, and after the clock last started. So a
+ * time tells what was there first, though the clock can be behind, as after an outage.
+ */
+export const trashTime = ({ from }: Pick<TrashState, "from">, last: number, now: number): number =>
+  Math.max(now, last + 1, from + 1);
 
 /**
  * What decides when the photos in one vault's trash go. What a client is told and what the purge

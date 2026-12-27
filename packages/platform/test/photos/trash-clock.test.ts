@@ -14,9 +14,9 @@ import {
   restoredAt,
   startedAt,
   trashClockOf,
+  trashTime,
 } from "../../convex/photos/trashClock";
 import type { TrashState } from "../../convex/photos/trashClock";
-import { trashTime } from "../../convex/photos/life";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -413,7 +413,7 @@ describe("the time a photo has in the trash", { timeout: 60_000 }, () => {
     }
   });
 
-  it("starts anew with a restore only once: its clock is ahead of any the server had before", () => {
+  it("starts anew a day after now and after the time of the backup, whichever is later", () => {
     const { state } = live([{ kind: "days", hours: 60 * 24 }]);
     const restored = restoredAt(startedAt(START), START + 60 * DAY_MS);
 
@@ -458,7 +458,7 @@ describe("the time a photo has in the trash", { timeout: 60_000 }, () => {
     fc.assert(
       fc.property(time, time, (emptiedAt, now) => {
         const state = { ...startedAt(START), lived: START + 200 * DAY_MS, from: 0 };
-        const trashedAt = trashTime({ emptiedAt }, now);
+        const trashedAt = trashTime(state, emptiedAt, now);
         const clock = trashClockOf(state, { emptiedAt });
         const restored = trashClockOf(restoredAt(state, START), { emptiedAt });
 

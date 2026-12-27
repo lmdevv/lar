@@ -18,6 +18,7 @@ export const MonthSection = memo(function MonthSection({
   kept,
   metrics,
   selected,
+  selectable,
   picking,
   tabbable,
   awaited,
@@ -30,6 +31,8 @@ export const MonthSection = memo(function MonthSection({
   readonly kept: number | null;
   readonly metrics: Metrics;
   readonly selected: Selection["photos"];
+  /** Whether photos can be selected. */
+  readonly selectable: boolean;
   readonly picking: boolean;
   /** The id of the tile in the tab order, when it is in this month. */
   readonly tabbable: string | null;
@@ -60,7 +63,7 @@ export const MonthSection = memo(function MonthSection({
       <div
         role="grid"
         aria-labelledby={heading}
-        aria-multiselectable
+        aria-multiselectable={selectable}
         aria-busy={awaited}
         aria-rowcount={block.done ? block.rows.length : -1}
       >
@@ -92,6 +95,7 @@ export const MonthSection = memo(function MonthSection({
                     left={box.left}
                     width={box.width}
                     selected={selected.has(tile.id)}
+                    selectable={selectable}
                     picking={picking}
                     tabbable={tile.id === tabbable}
                     actions={actions}

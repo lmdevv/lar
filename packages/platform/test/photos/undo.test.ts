@@ -130,7 +130,7 @@ describe.skipIf(stack === undefined)("a change to photos taken back", { timeout:
     // An emptying that is far ahead of the photos trashed after it.
     const emptiedAt = (await clockNow(stack)).lived + 5 * DAY_MS;
 
-    await patchByHand(stack, "photoVaults", [vaultId], { emptiedAt });
+    await patchByHand(stack, "photoVaults", [vaultId], { emptiedAt, lastTrashedAt: emptiedAt });
     expect(await trashFrom(who, "timeline", photos)).toEqual(movedTo("trash", plain));
     expect(await trashFrom(who, "archive", photos)).toEqual(movedTo("trash", filed));
 

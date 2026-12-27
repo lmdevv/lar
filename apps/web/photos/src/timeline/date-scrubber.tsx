@@ -14,7 +14,7 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import { monthTitle, shortMonth } from "./dates";
 import { alongTrack, placeAlong, trackOf, yearMarks } from "./track";
 import type { TimelineLayout } from "./layout";
-import { blockIndexAt } from "./viewport";
+import { blockIndexAt, endOf } from "./viewport";
 import { SAME_PLACE } from "./view";
 import type { Place } from "./viewport";
 
@@ -74,8 +74,8 @@ export function DateScrubber({
   const thumb = useRef<HTMLDivElement>(null);
   const grabbed = useRef(0);
   /**
-   * The month last jumped to, until the person scrolls. The page can't put a short month near the
-   * end at its top, so where the page is does not tell.
+   * The month last jumped to, or one past them all for the end, until the person scrolls. The page
+   * can't put a short month near the end at its top, so where the page is does not tell.
    */
   const aimed = useRef<string | null>(null);
   const [month, setMonth] = useState(0);
@@ -86,6 +86,18 @@ export function DateScrubber({
   const years = useMemo(() => yearMarks(track, YEAR_ROOM / room), [track, room]);
   const shown = layout.blocks[Math.min(month, layout.blocks.length - 1)];
 
+  const last = layout.blocks.length - 1;
+  const end = endOf(layout.order);
+
+  /** The index of the month last jumped to; null when there is none. */
+  const aimedAt = (): number | null => {
+    if (aimed.current === end.month) return last;
+
+    const at = layout.blocks.findIndex((block) => block.month === aimed.current);
+
+    return at === -1 ? null : at;
+  };
+
   const follow = useEffectEvent(() => {
     const top = readTop();
 
@@ -93,16 +105,15 @@ export function DateScrubber({
       thumb.current.style.transform = `translateY(${alongTrack(track, top) * room}px)`;
     }
 
-    const target = layout.blocks.findIndex((block) => block.month === aimed.current);
-    const last = layout.blocks.length - 1;
+    const target = aimedAt();
 
-    if (target !== -1) setMonth(target);
+    if (target !== null) setMonth(target);
     else setMonth(top >= lastTop - AT_END ? last : blockIndexAt(layout, Math.max(0, top)));
   });
 
   const jump = (place: Place): void => {
     aimed.current = place.month;
-    setMonth(layout.blocks.findIndex((block) => block.month === place.month));
+    setMonth((now) => aimedAt() ?? now);
     onJump(place);
   };
 
@@ -175,16 +186,14 @@ export function DateScrubber({
 
     if (step === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
 
-    const last = layout.blocks.length - 1;
     // Keys come faster than the page draws, so each starts from the month the one before went to.
-    const at = layout.blocks.findIndex((block) => block.month === aimed.current);
-    const from = at === -1 ? month : at;
+    const from = aimedAt() ?? month;
     const block = layout.blocks[Math.min(last, Math.max(0, from + step))];
     const toEnd = event.key === "End" || (step > 0 && from === last);
 
     event.preventDefault();
 
-    if (block !== undefined) jump({ month: block.month, share: toEnd ? 1 : 0 });
+    if (block !== undefined) jump(toEnd ? end : { month: block.month, share: 0 });
   };
 
   return (
