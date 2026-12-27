@@ -483,6 +483,12 @@ export type Lar = { media: Media } & {
         /** `core.accounts.me.setDisplayName` (mutation, account, API keys refused): Set the name you go by in greetings and lists, or clear it to go by your username. */
         setDisplayName: Call<{ displayName: string | null }, null>;
       };
+      photoStorage: {
+        /** `core.accounts.photoStorage.get` (query, admin): Show how much room someone's private photos take and their limit, in bytes; no limit is null, and nothing else about the photos is told. */
+        get: Call<{ userId: Id<"users"> }, { usedBytes: number; limitBytes: number | null }>;
+        /** `core.accounts.photoStorage.setLimit` (mutation, admin): Limit how much room someone's private photos may take, in bytes (50 GB is 50000000000), or null for no limit but the disk; a limit below what they take deletes nothing and only refuses new uploads. */
+        setLimit: Call<{ userId: Id<"users">; bytes: number | null }, null>;
+      };
       resetLinks: {
         /** `core.accounts.resetLinks.create` (action, admin, API keys refused): Create a one-time link code that lets someone set a new password within a day. */
         create: Call<{ userId: Id<"users"> }, { code: string; expiresAt: number }>;
@@ -5718,6 +5724,8 @@ export type Lar = { media: Media } & {
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
       get: Call<{}, { id: Id<"photoVaults">; bytes: number } | null>;
+      /** `photos.vault.storage` (query, photos:read): Show how much room your private photos take, in bytes, and the limit an admin set for them, null for none; emptying the trash frees what it takes. */
+      storage: Call<{}, { usedBytes: number; limitBytes: number | null }>;
     };
   };
 };

@@ -21,7 +21,8 @@ describe("what a failure means", () => {
       again: false,
       meets: "none",
     });
-    // Too many unfinished uploads: the files after it may be the rest of one.
+    // Too many unfinished uploads, whose rest the files after it may be, or no room left in the
+    // person's limit, which the files the server has already don't need.
     expect(troubleOf(new Conflict(said))).toEqual({
       why: "As the server says it.",
       again: true,

@@ -480,6 +480,50 @@ export const tally = internalQuery({
 });
 
 /**
+ * The rows that take room in a vault, for a test to add up on its own: its photos but those being
+ * deleted, and its unfinished uploads.
+ */
+export const roomRows = internalQuery({
+  args: { vaultId: v.id("photoVaults") },
+  returns: v.object({
+    photos: v.array(
+      v.object({ id: v.id("photos"), sha256: v.string(), bytes: v.number(), shelf: v.string() }),
+    ),
+    uploads: v.array(
+      v.object({
+        id: v.id("photoUploads"),
+        sha256: v.union(v.string(), v.null()),
+        bytes: v.number(),
+      }),
+    ),
+  }),
+  handler: async (ctx, { vaultId }) => {
+    const uploads = await ctx.db
+      .query("photoUploads")
+      .withIndex("by_vault_state", (q) => q.eq("vaultId", vaultId))
+      .take(SEED_MAX);
+
+    return {
+      photos: (await photosOf(ctx.db, vaultId)).flatMap((photo) =>
+        isVaultPhoto(photo) && photo.shelf !== "purging"
+          ? [
+              {
+                id: photo._id,
+                sha256: photo.source.sha256,
+                bytes: photo.bytes,
+                shelf: photo.shelf,
+              },
+            ]
+          : [],
+      ),
+      uploads: uploads.flatMap(({ _id, sha256, bytes, state }) =>
+        state.kind === "open" ? [{ id: _id, sha256, bytes }] : [],
+      ),
+    };
+  },
+});
+
+/**
  * The photos of a place on a shelf, as a purge walks them `count` at a time, and as their index
  * holds them.
  */

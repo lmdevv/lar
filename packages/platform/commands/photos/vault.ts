@@ -14,6 +14,13 @@ const getArgs = v.object({});
 
 const getResult = v.union(v.object({ id: v.id("photoVaults"), bytes: v.number() }), v.null());
 
+const storageArgs = v.object({});
+
+const storageResult = v.object({
+  usedBytes: v.number(),
+  limitBytes: v.union(v.number(), v.null()),
+});
+
 /** The handlers `convex/photos/vault.ts` passes to `register`, one per `photos.vault` command. */
 export interface Handlers {
   /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
@@ -22,6 +29,13 @@ export interface Handlers {
     args: Record<string, never>,
     caller: Caller,
   ) => Infer<typeof getResult> | Promise<Infer<typeof getResult>>;
+
+  /** `photos.vault.storage` (query, photos:read): Show how much room your private photos take, in bytes, and the limit an admin set for them, null for none; emptying the trash frees what it takes. */
+  readonly storage: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Record<string, never>,
+    caller: Caller,
+  ) => Infer<typeof storageResult> | Promise<Infer<typeof storageResult>>;
 }
 
 /** The `api` reference of each `photos.vault` command; `commands/refs.ts` checks them. */
@@ -32,6 +46,12 @@ export interface Refs {
     Record<string, never>,
     Infer<typeof getResult>
   >;
+  readonly storage: FunctionReference<
+    "query",
+    "public",
+    Record<string, never>,
+    Infer<typeof storageResult>
+  >;
 }
 
 /** Registers the `photos.vault` commands as public Convex functions with their declared arguments and result. */
@@ -40,5 +60,11 @@ export const register = (handlers: Handlers) => ({
     args: getArgs,
     returns: getResult,
     handler: async (ctx, args) => handlers.get(ctx, args, await requireCaller(ctx, "photos:read")),
+  }),
+  storage: query({
+    args: storageArgs,
+    returns: storageResult,
+    handler: async (ctx, args) =>
+      handlers.storage(ctx, args, await requireCaller(ctx, "photos:read")),
   }),
 });

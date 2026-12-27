@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { asOwnClient, createPerson, signIn } from "./people";
 import type { Person } from "./people";
+import { managePerson } from "./people-panel";
 import { stackEnv } from "./stack";
 
 const stack = stackEnv();
@@ -11,24 +12,6 @@ test.skip(stack === null, "needs scripts/dev-stack.sh up");
 
 const home = (tab: Page, person: Person) =>
   expect(tab.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
-
-/** Opens `username`'s panel on the admin's Users page, loading more people until they show. */
-const managePerson = async (page: Page, username: string): Promise<void> => {
-  const people = page.getByRole("region", { name: "People" });
-  const manage = people.getByRole("button", { name: `Manage ${username}`, exact: true });
-  const more = people.getByRole("button", { name: "Load more", disabled: false });
-
-  await expect(manage.or(more).first()).toBeVisible();
-
-  if (await manage.isVisible()) {
-    await manage.click();
-
-    return;
-  }
-
-  await more.click();
-  await managePerson(page, username);
-};
 
 test("an admin suspends, reactivates, and permanently deletes a member from Users, revoking sessions promptly", async ({
   page,

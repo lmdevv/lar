@@ -262,3 +262,14 @@ Show your private photo vault and the bytes it holds; null before your first upl
 - Scope: photos:read
 - Arguments: none
 - Result: `{ id: Id<"photoVaults">; bytes: number } | null`
+
+## `photos.vault.storage`
+
+Show how much room your private photos take, in bytes, and the limit an admin set for them, null for none; emptying the trash frees what it takes.
+
+- CLI: `lar photos vault storage`
+- Kind: query
+- Does: reads
+- Scope: photos:read
+- Arguments: none
+- Result: `{ usedBytes: number; limitBytes: number | null }`

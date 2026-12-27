@@ -2,7 +2,7 @@ import { Brand } from "effect";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { BackupsView, formatBytes, takenLabel } from "./backups";
+import { BackupsView, takenLabel } from "./backups";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import { disabledButton, loaded, noop, textOf } from "./testing";
 import type { Backup } from "./types";
@@ -44,14 +44,6 @@ const backups = (
     onRestore={noop}
   />
 );
-
-describe("formatBytes", () => {
-  it("writes decimal units with a decimal from GB up", () => {
-    expect(formatBytes(182_000_000)).toBe("182 MB");
-    expect(formatBytes(4_100_000_000)).toBe("4.1 GB");
-    expect(formatBytes(0)).toBe("0 B");
-  });
-});
 
 describe("takenLabel", () => {
   it("names today and yesterday", () => {

@@ -49,6 +49,9 @@ export type Principal = Parameters<Core["permissions"]["grants"]["set"]>[0]["pri
 /** A kid's limits. */
 export type Restrictions = NonNullable<Result<Core["restrictions"]["get"]>>;
 
+/** How much room a person's photos take, and the limit on it. */
+export type PhotoRoom = Result<Core["accounts"]["photoStorage"]["get"]>;
+
 export type Device = RowOf<Core["devices"]["registry"]["list"]>;
 
 export type DeviceMode = Device["mode"];

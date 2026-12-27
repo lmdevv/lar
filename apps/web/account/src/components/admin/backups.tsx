@@ -1,4 +1,5 @@
 import { BackupId } from "@lar-media/contracts/ids";
+import { sizeText } from "@lar-media/contracts/size-text";
 import { createMediaServer } from "@lar-media/sdk/promise";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
@@ -30,26 +31,9 @@ const NOW_EVERY_MS = 60_000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
-
 const DATES = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 const decodeBackupId = Schema.decodeUnknownSync(BackupId);
-
-/** A byte size in decimal units with one decimal from GB up, such as `182 MB` or `4.1 GB`. */
-export const formatBytes = (bytes: number): string => {
-  let value = Math.max(0, bytes);
-  let unit = 0;
-
-  while (value >= 1000 && unit < SIZE_UNITS.length - 1) {
-    value /= 1000;
-    unit += 1;
-  }
-
-  const digits = unit >= 3 && value < 100 ? 1 : 0;
-
-  return `${value.toFixed(digits)} ${SIZE_UNITS[unit] ?? "B"}`;
-};
 
 const startOfDay = (ms: number): number => {
   const date = new Date(ms);
@@ -195,7 +179,7 @@ export function BackupsView({
             return (
               <ItemRow
                 title={takenLabel(backup.takenAt, now)}
-                facts={`${backup.trigger === "manual" ? "Manual" : "Scheduled"} · ${formatBytes(backup.sizeBytes)} · ${backup.fileName}`}
+                facts={`${backup.trigger === "manual" ? "Manual" : "Scheduled"} · ${sizeText(backup.sizeBytes)} · ${backup.fileName}`}
                 actions={
                   chosen ? null : (
                     <Button

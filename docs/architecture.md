@@ -96,8 +96,8 @@ sessions for their own domain only (ADR 0017).
   key and subscribes outward (ADR 0010).
 - **Every access check confirms a live session.** A JWT alone is not enough (ADR 0004).
 - **Admins manage accounts, not content.** A private resource stays invisible to admins in the
-  apps (ADR 0005). A photo vault is its owner's alone. It and their photo albums are deleted
-  with their account.
+  apps (ADR 0005). A photo vault is its owner's alone: an admin sees and may limit how many
+  bytes it takes, and nothing else of it. It and their photo albums are deleted with their account.
 - **Clients stay clean.** The SDK core has no Node filesystem or DOM imports. Server and backend
   modules never reach browser bundles.
 

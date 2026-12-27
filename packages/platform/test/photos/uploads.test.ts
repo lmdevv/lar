@@ -30,7 +30,7 @@ import {
   storedAlbum,
   tallyOf,
 } from "./seed";
-import { begin, commit, committed, foundAt, hashNow, start } from "./uploading";
+import { begin, cancel, commit, committed, foundAt, hashNow, start } from "./uploading";
 import {
   claimJob,
   claimReading,
@@ -59,16 +59,6 @@ const open = (core: CoreStack, who: Member, uploadId: string) =>
       uploads.open,
       { userId: who.userId, uploadId },
       serverFunctions.photosUploadOpen.result,
-    ),
-  );
-
-const cancel = (core: CoreStack, who: Member, uploadId: string) =>
-  retrying(() =>
-    runServer(
-      core,
-      uploads.cancel,
-      { userId: who.userId, uploadId },
-      serverFunctions.photosUploadCancel.result,
     ),
   );
 
@@ -273,6 +263,7 @@ describe.skipIf(stack === undefined)("uploads", { timeout: 120_000 }, () => {
 
     expect(new Set(due)).toEqual(new Set(all));
     expect(await refusal(open(stack, who, left))).toBe("not_found");
+    expect((await who.signedIn.client.query(api.photos.vault.storage, {})).usedBytes).toBe(2000);
 
     // What is left of a file that is there for a day at least is not due.
     await patchByHand(stack, "photoUploads", [uploadIdOf(opened), uploadIdOf(started)], {
@@ -378,15 +369,16 @@ describe.skipIf(stack === undefined)("uploads", { timeout: 120_000 }, () => {
     if (stack === undefined) return;
     const who = await member(stack, "many");
     const vaultId = await makeVault(stack, who.userId);
+    const sha256 = hashNow();
 
     await insertByHand(
       stack,
       "photoUploads",
-      Array.from({ length: 100 }, () => ({
+      Array.from({ length: 100 }, (_, n) => ({
         vaultId,
         name: "a.jpg",
         bytes: 1,
-        sha256: null,
+        sha256: n === 99 ? sha256 : null,
         modifiedAt: JULY,
         expiresAt: Date.now() + 1e8,
         state: { kind: "open" as const },
@@ -394,6 +386,9 @@ describe.skipIf(stack === undefined)("uploads", { timeout: 120_000 }, () => {
     );
 
     expect(await refusal(start(stack, who))).toBe("conflict");
+
+    // One of the hundred still goes on.
+    expect(await start(stack, who, { bytes: 1, sha256 })).toMatchObject({ kind: "send" });
   });
 
   it("deletes the files of a copy and of a lost original, and never one a photo names", async () => {

@@ -282,14 +282,14 @@ const progressOf = async (server: Server, who: Person, uploadId: string) =>
   Schema.decodeUnknownSync(UploadProgress)((await chunk(server, who, uploadId, 0, NOTHING)).body);
 
 /** Uploads a file as every client of the SDK does, through whatever happens to the server. */
-const upload = (server: Server, who: Person, bytes: Uint8Array<ArrayBuffer>, name?: string) =>
-  run(
-    PhotoUploads.upload(
-      { url: server.baseUrl, bearer: who.platform.session.accessToken },
-      fileOf(bytes, name),
-      (start, end) => Effect.succeed(bytes.subarray(start, end)),
-    ),
+const uploading = (server: Server, who: Person, bytes: Uint8Array<ArrayBuffer>, name?: string) =>
+  PhotoUploads.upload(
+    { url: server.baseUrl, bearer: who.platform.session.accessToken },
+    fileOf(bytes, name),
+    (start, end) => Effect.succeed(bytes.subarray(start, end)),
   );
+
+const upload = (...args: Parameters<typeof uploading>) => run(uploading(...args));
 
 const noise = (length: number): Uint8Array<ArrayBuffer> => {
   const bytes = new Uint8Array(new ArrayBuffer(length));
@@ -1031,6 +1031,59 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
       await eventually("its bytes to be deleted", async () =>
         (await mine()).length === 0 ? Option.some(true) : Option.none(),
       );
+    });
+
+    it("refuses a file past the person's limit before any of it is sent, until there is room", async () => {
+      const who = await person();
+      const { userId } = await run(who.platform.core.auth.sessions.current());
+      const [first, second] = [noise(2 * MIB), noise(2 * MIB)];
+      const { photoStorage } = admin.platform.core.accounts;
+
+      await run(photoStorage.setLimit({ userId, bytes: 3 * MIB }));
+
+      const { photoId } = await upload(server, who, first);
+
+      const refused = async () => {
+        const answer = await startOf(server, who, fileOf(second));
+
+        return Schema.decodeUnknownSync(
+          Schema.Struct({
+            status: Schema.Finite,
+            body: Schema.Struct({ code: Schema.String, message: Schema.String }),
+          }),
+        )(answer);
+      };
+
+      expect(await refused()).toEqual({
+        status: 409,
+        body: {
+          code: "conflict",
+          message: "This doesn't fit in the 3 MB your photos may take.",
+        },
+      });
+      // The SDK hears it once, and does not ask again as it does a server that is busy.
+      expect(await Effect.runPromiseExit(uploading(server, who, second))).toMatchObject({
+        cause: { reasons: [{ error: { _tag: "Conflict" } }] },
+      });
+      expect(await upload(server, who, first)).toEqual({ photoId, had: true, restored: false });
+
+      await run(
+        who.platform.photos.assets.trash({ photoIds: (await shelf(who)).map(({ id }) => id) }),
+      );
+      expect((await refused()).body.message).toBe(
+        "This doesn't fit in the 3 MB your photos may take. Empty your trash to make room.",
+      );
+
+      await run(who.platform.photos.trash.empty({ confirm: true }));
+      await eventually("the trash to be empty", async () =>
+        (await shelf(who, "trash")).length === 0 ? Option.some(true) : Option.none(),
+      );
+
+      expect(await upload(server, who, second)).toMatchObject({ had: false });
+      expect(await run(photoStorage.get({ userId }))).toEqual({
+        usedBytes: 2 * MIB,
+        limitBytes: 3 * MIB,
+      });
     });
 
     it.skipIf(!mountable)(

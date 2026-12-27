@@ -6,6 +6,7 @@ import { api } from "../convex/_generated/api";
 import type { Refs as core_accounts_directory } from "./core/accounts/directory";
 import type { Refs as core_accounts_invites } from "./core/accounts/invites";
 import type { Refs as core_accounts_me } from "./core/accounts/me";
+import type { Refs as core_accounts_photoStorage } from "./core/accounts/photoStorage";
 import type { Refs as core_accounts_resetLinks } from "./core/accounts/resetLinks";
 import type { Refs as core_accounts_users } from "./core/accounts/users";
 import type { Refs as core_auth_apiKeys } from "./core/auth/apiKeys";
@@ -92,6 +93,10 @@ export const commandRefs = {
   "core.accounts.me.rename": api.core.accounts.me.rename satisfies core_accounts_me["rename"],
   "core.accounts.me.setDisplayName": api.core.accounts.me
     .setDisplayName satisfies core_accounts_me["setDisplayName"],
+  "core.accounts.photoStorage.get": api.core.accounts.photoStorage
+    .get satisfies core_accounts_photoStorage["get"],
+  "core.accounts.photoStorage.setLimit": api.core.accounts.photoStorage
+    .setLimit satisfies core_accounts_photoStorage["setLimit"],
   "core.accounts.resetLinks.create": api.core.accounts.resetLinks
     .create satisfies core_accounts_resetLinks["create"],
   "core.accounts.resetLinks.lookup": api.core.accounts.resetLinks
@@ -434,4 +439,5 @@ export const commandRefs = {
   "photos.trash.empty": api.photos.trash.empty satisfies photos_trash["empty"],
   "photos.trash.get": api.photos.trash.get satisfies photos_trash["get"],
   "photos.vault.get": api.photos.vault.get satisfies photos_vault["get"],
+  "photos.vault.storage": api.photos.vault.storage satisfies photos_vault["storage"],
 } as const;

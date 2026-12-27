@@ -212,6 +212,38 @@ export const coreCommands = {
     result: Schema.Null,
     method: (platform) => platform.core.accounts.me.setDisplayName,
   }),
+  "core.accounts.photoStorage.get": coreCommand({
+    name: "core.accounts.photoStorage.get",
+    kind: "query",
+    does: "reads",
+    scope: "admin",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Show how much room someone's private photos take and their limit, in bytes; no limit is null, and nothing else about the photos is told",
+    args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
+    result: Schema.Struct({
+      usedBytes: Schema.Finite,
+      limitBytes: Schema.Union([Schema.Finite, Schema.Null]),
+    }),
+    method: (platform) => platform.core.accounts.photoStorage.get,
+  }),
+  "core.accounts.photoStorage.setLimit": coreCommand({
+    name: "core.accounts.photoStorage.setLimit",
+    kind: "mutation",
+    does: "edits",
+    scope: "admin",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Limit how much room someone's private photos may take, in bytes (50 GB is 50000000000), or null for no limit but the disk; a limit below what they take deletes nothing and only refuses new uploads",
+    args: Schema.Struct({
+      userId: Schema.String.pipe(Schema.brand("Id<users>")),
+      bytes: Schema.Union([Schema.Finite, Schema.Null]),
+    }),
+    result: Schema.Null,
+    method: (platform) => platform.core.accounts.photoStorage.setLimit,
+  }),
   "core.accounts.resetLinks.create": coreCommand({
     name: "core.accounts.resetLinks.create",
     kind: "action",
@@ -10710,5 +10742,21 @@ export const coreCommands = {
       Schema.Null,
     ]),
     method: (platform) => platform.photos.vault.get,
+  }),
+  "photos.vault.storage": coreCommand({
+    name: "photos.vault.storage",
+    kind: "query",
+    does: "reads",
+    scope: "photos:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Show how much room your private photos take, in bytes, and the limit an admin set for them, null for none; emptying the trash frees what it takes",
+    args: Schema.Struct({}),
+    result: Schema.Struct({
+      usedBytes: Schema.Finite,
+      limitBytes: Schema.Union([Schema.Finite, Schema.Null]),
+    }),
+    method: (platform) => platform.photos.vault.storage,
   }),
 };

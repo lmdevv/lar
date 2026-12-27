@@ -114,6 +114,13 @@ On NixOS, run the same commands as root with `lar-core-convex` (from the package
   `PHOTOS_DIR`, counting what other unfinished uploads are still to bring. An unfinished one keeps
   its place for a day after its last use, unless its client gives it up. The folder must be on one
   disk, in one mount: with `incoming/` and `originals/` on two, uploads are refused as well.
+- **Limit how much room a person's photos take** in **Admin** → **Users**, under **Photos**, or with
+  `lar admin photo-storage set-limit --user-id <id> --bytes 50000000000` for 50 GB, and
+  `lar admin photo-storage set-limit --json '{"userId":"<id>","bytes":null}'` for none again.
+  Nobody has a limit until you set one. The originals count, the archive, the trash, and unfinished
+  uploads included; previews, browser copies, and photo libraries don't, so `PHOTOS_DIR` takes more
+  than the sum. A limit below what is there deletes nothing and only refuses new files (HTTP 409).
+  You see how many bytes someone's photos take and nothing else about them.
 - After a new backup succeeds, archives older than `BACKUP_RETENTION_DAYS` (14) are deleted. The
   new archive is never deleted, and nothing is pruned after a failed backup.
 - Back up now: **Admin** → **Backups** in the account client, or `lar admin backups run`.

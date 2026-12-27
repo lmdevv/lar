@@ -124,6 +124,17 @@ const album = v.object({
  */
 const moved = v.array(v.object({ id: v.id("photos"), shelf }));
 
+/** How much room a person's vault takes, and how much it may. */
+export const photoRoom = v.object({
+  /**
+   * The originals in it, the archive and the trash included, and the files it is being sent. The
+   * photos of libraries don't count, nor do previews.
+   */
+  usedBytes: v.number(),
+  /** The most it may take, or null when only the server's disk is the limit. */
+  limitBytes: nullable(v.number()),
+});
+
 /** Up to 200 different photos, which the command changes all of or, when it refuses one, none. */
 const photoIds = v.array(v.id("photos"));
 
@@ -139,6 +150,14 @@ export const photos: ReadonlyArray<Command> = [
         bytes: v.number(),
       }),
     ),
+  }),
+
+  query("photos.vault.storage", {
+    summary:
+      "Show how much room your private photos take, in bytes, and the limit an admin set for them, null for none; emptying the trash frees what it takes",
+    scope: "photos:read",
+    args: {},
+    result: photoRoom,
   }),
 
   query("photos.timeline.months", {

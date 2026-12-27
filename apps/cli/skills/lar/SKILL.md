@@ -158,9 +158,11 @@ without the `media.` prefix. Keep credentials in the environment.
   holds `photos:edit`. It prints `.uploaded`, `.had` (the vault had them), `.restored` (back from the
   trash), `.skipped` (no photo or video by name), and `.failed` with each file's `path`, `code`, and
   `message`; any failed file makes the exit code 1. Exit code 8 is most often about the server's
-  photos disk, which is full or not mounted: `error.message` says so, and waiting does not help. Run
-  the same command again to go on after a stop: nothing is sent twice. Hidden files and links are left out. MCP has no tool for this, since a
-  tool cannot read the person's files.
+  photos disk, which is full or not mounted: `error.message` says so, and waiting does not help. A file
+  that does not fit in the limit an admin set for the person fails alone, as `conflict`:
+  `lar photos vault storage` shows the limit, and only emptying the trash or an admin makes room. Run
+  the same command again to go on after a stop: nothing is sent twice. Hidden files and links are
+  left out. MCP has no tool for this, since a tool cannot read the person's files.
 - **Why playback stalled.** `lar diagnostics sessions [--since 2d]` lists recent playback
   sessions; `lar diagnostics playback <session-id>` prints one's timeline. For a song, pass any
   playback id of its start (`music.play.start`'s `playbackId`): the timeline joins the start's

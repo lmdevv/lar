@@ -32,7 +32,7 @@ const listsUser = async (
 };
 
 describe.skipIf(stack === undefined)("service principals", { timeout: 120_000 }, () => {
-  it("hold no role, password, restrictions, or group, and are no one's user", async () => {
+  it("hold no role, password, restrictions, photos, or group, and are no one's user", async () => {
     if (stack === undefined) return;
     const admin = await signInAs(stack, await createPerson(stack, "admin", "admin"));
 
@@ -65,6 +65,13 @@ describe.skipIf(stack === undefined)("service principals", { timeout: 120_000 },
             restrictions: null,
           }),
         ),
+        refusal(admin.client.query(api.core.accounts.photoStorage.get, { userId: serviceId })),
+        refusal(
+          admin.client.mutation(api.core.accounts.photoStorage.setLimit, {
+            userId: serviceId,
+            bytes: 1,
+          }),
+        ),
         refusal(
           admin.client.mutation(api.core.permissions.groups.addMember, {
             groupId,
@@ -72,7 +79,7 @@ describe.skipIf(stack === undefined)("service principals", { timeout: 120_000 },
           }),
         ),
       ]),
-    ).toEqual(["forbidden", "forbidden", "forbidden", "forbidden", "forbidden"]);
+    ).toEqual(Array.from({ length: 7 }, () => "forbidden"));
     expect(await listsUser(admin, serviceId)).toBe(false);
   });
 });

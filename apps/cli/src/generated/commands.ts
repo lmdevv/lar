@@ -55,6 +55,16 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["core.accounts.photoStorage.get"], {
+    path: ["admin", "photo-storage", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["core.accounts.photoStorage.setLimit"], {
+    path: ["admin", "photo-storage", "set-limit"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["core.accounts.resetLinks.create"], {
     path: ["admin", "reset-links", "create"],
     secrets: [],
@@ -1435,6 +1445,11 @@ export const generatedCommands = [
   }),
   cliCommand(coreCommands["photos.vault.get"], {
     path: ["photos", "vault", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["photos.vault.storage"], {
+    path: ["photos", "vault", "storage"],
     secrets: [],
     paginated: false,
   }),

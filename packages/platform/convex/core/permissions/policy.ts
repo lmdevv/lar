@@ -285,6 +285,7 @@ export const accountActions = [
   "listOnSharedDevices",
   "resetUnlockCode",
   "allowSharing",
+  "limitPhotos",
   "suspend",
   "reactivate",
   "deleteAccount",
@@ -445,6 +446,14 @@ const accountRules: AccountRules = {
     targets: ["member"],
     restricted: "any",
     suspended: "never",
+  },
+  /** To see how much room someone's photos take, and to limit it. */
+  limitPhotos: {
+    scope: "admin",
+    self: "allow",
+    targets: HOUSEHOLD,
+    restricted: "any",
+    suspended: "any",
   },
   suspend: LIFECYCLE_RULE,
   reactivate: LIFECYCLE_RULE,
