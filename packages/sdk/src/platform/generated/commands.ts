@@ -163,6 +163,26 @@ const core_accounts_me_setDisplayName = mutation({
   result: Schema.Null,
 });
 
+const core_accounts_photoStorage_get = query({
+  name: "core.accounts.photoStorage.get",
+  path: "core/accounts/photoStorage:get",
+  args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
+  result: Schema.Struct({
+    usedBytes: Schema.Finite,
+    limitBytes: Schema.Union([Schema.Finite, Schema.Null]),
+  }),
+});
+
+const core_accounts_photoStorage_setLimit = mutation({
+  name: "core.accounts.photoStorage.setLimit",
+  path: "core/accounts/photoStorage:setLimit",
+  args: Schema.Struct({
+    userId: Schema.String.pipe(Schema.brand("Id<users>")),
+    bytes: Schema.Union([Schema.Finite, Schema.Null]),
+  }),
+  result: Schema.Null,
+});
+
 const core_accounts_resetLinks_create = action({
   name: "core.accounts.resetLinks.create",
   path: "core/accounts/resetLinks:create",
@@ -9072,6 +9092,16 @@ const photos_vault_get = query({
   ]),
 });
 
+const photos_vault_storage = query({
+  name: "photos.vault.storage",
+  path: "photos/vault:storage",
+  args: Schema.Struct({}),
+  result: Schema.Struct({
+    usedBytes: Schema.Finite,
+    limitBytes: Schema.Union([Schema.Finite, Schema.Null]),
+  }),
+});
+
 /**
  * Every command as an Effect method, nested by name: `core.server.info` is
  * `platform.core.server.info()`.
@@ -9102,6 +9132,12 @@ export const effectMethods = (method: EffectBuilder) => ({
         rename: method.mutation(core_accounts_me_rename),
         /** `core.accounts.me.setDisplayName` (mutation, account, API keys refused): Set the name you go by in greetings and lists, or clear it to go by your username. */
         setDisplayName: method.mutation(core_accounts_me_setDisplayName),
+      },
+      photoStorage: {
+        /** `core.accounts.photoStorage.get` (query, admin): Show how much room someone's private photos take and their limit, in bytes; no limit is null, and nothing else about the photos is told. */
+        get: method.query(core_accounts_photoStorage_get),
+        /** `core.accounts.photoStorage.setLimit` (mutation, admin): Limit how much room someone's private photos may take, in bytes (50 GB is 50000000000), or null for no limit but the disk; a limit below what they take deletes nothing and only refuses new uploads. */
+        setLimit: method.mutation(core_accounts_photoStorage_setLimit),
       },
       resetLinks: {
         /** `core.accounts.resetLinks.create` (action, admin, API keys refused): Create a one-time link code that lets someone set a new password within a day. */
@@ -9789,6 +9825,8 @@ export const effectMethods = (method: EffectBuilder) => ({
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
       get: method.query(photos_vault_get),
+      /** `photos.vault.storage` (query, photos:read): Show how much room your private photos take, in bytes, and the limit an admin set for them, null for none; emptying the trash frees what it takes. */
+      storage: method.query(photos_vault_storage),
     },
   },
 });
@@ -9821,6 +9859,12 @@ export const promiseMethods = (method: PromiseBuilder) => ({
         /** `core.accounts.me.setDisplayName` (mutation, account, API keys refused): Set the name you go by in greetings and lists, or clear it to go by your username. */
         setDisplayName: method.mutation(core_accounts_me_setDisplayName),
       },
+      photoStorage: {
+        /** `core.accounts.photoStorage.get` (query, admin): Show how much room someone's private photos take and their limit, in bytes; no limit is null, and nothing else about the photos is told. */
+        get: method.query(core_accounts_photoStorage_get),
+        /** `core.accounts.photoStorage.setLimit` (mutation, admin): Limit how much room someone's private photos may take, in bytes (50 GB is 50000000000), or null for no limit but the disk; a limit below what they take deletes nothing and only refuses new uploads. */
+        setLimit: method.mutation(core_accounts_photoStorage_setLimit),
+      },
       resetLinks: {
         /** `core.accounts.resetLinks.create` (action, admin, API keys refused): Create a one-time link code that lets someone set a new password within a day. */
         create: method.action(core_accounts_resetLinks_create),
@@ -10507,6 +10551,8 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
       get: method.query(photos_vault_get),
+      /** `photos.vault.storage` (query, photos:read): Show how much room your private photos take, in bytes, and the limit an admin set for them, null for none; emptying the trash frees what it takes. */
+      storage: method.query(photos_vault_storage),
     },
   },
 });

@@ -1,4 +1,5 @@
 import { photoKindOf } from "@lar-media/contracts/photos";
+import { sizeText } from "@lar-media/contracts/size-text";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
@@ -17,6 +18,7 @@ import { nullable } from "../movies/validators";
 import { fieldsOf, isVaultPhoto, nothingRead, restored } from "./life";
 import type { PhotoFields, VaultPhoto } from "./life";
 import { readPhotos } from "./queue";
+import { OPEN_MAX, isRepair, limitOf, openUploads, photoWith, usedBytes } from "./room";
 import {
   addUpload,
   dropUpload,
@@ -50,9 +52,6 @@ const RENEWED_FOR_MS = WAITS_MS + HOUR_MS;
 
 /** How long the receipt of an upload that is done is kept. */
 const RECEIPT_MS = 7 * DAY_MS;
-
-/** Unfinished uploads one vault may have, which bounds what adding them all up reads. */
-const OPEN_MAX = 100;
 
 /** Receipts one call forgets, and expired uploads one sweep settles. */
 const EXPIRED_PAGE = 100;
@@ -93,20 +92,6 @@ const receipt = v.object({
   had: v.boolean(),
   restored: v.boolean(),
 });
-
-/** The photo of a vault whose original has this hash, on any shelf, unless it is being deleted. */
-const photoWith = async (
-  db: DatabaseReader,
-  vaultId: Id<"photoVaults">,
-  sha256: string,
-): Promise<VaultPhoto | null> => {
-  const found = await db
-    .query("photos")
-    .withIndex("by_place_sha", (q) => q.eq("place", vaultId).eq("source.sha256", sha256))
-    .collect();
-
-  return found.filter(isVaultPhoto).find((photo) => photo.shelf !== "purging") ?? null;
-};
 
 const matchOf = ({ source, place, name, bytes }: VaultPhoto): Infer<typeof match> => ({
   uploadId: source.uploadId,
@@ -194,6 +179,50 @@ const stillToCome = async (
   );
 };
 
+/** Whether a vault has photos in its trash: one row of a month's count there. */
+const hasTrash = async (db: DatabaseReader, vaultId: Id<"photoVaults">): Promise<boolean> =>
+  (await db
+    .query("photoMonths")
+    .withIndex("by_place_shelf_month", (q) => q.eq("place", vaultId).eq("shelf", "trash"))
+    .first()) !== null;
+
+/** Why a file of `bytes` does not fit in a person's limit, as they read it, and what may help. */
+const refusalOf = async (
+  db: DatabaseReader,
+  vault: Doc<"photoVaults"> | null,
+  limit: number,
+  bytes: number,
+): Promise<string> => {
+  if (limit === 0) return "You can't add photos: your limit is 0.";
+
+  const refusal = `This doesn't fit in the ${sizeText(limit)} your photos may take.`;
+
+  // A file larger than the limit fits in no vault, however empty.
+  return bytes <= limit && vault !== null && (await hasTrash(db, vault._id))
+    ? `${refusal} Empty your trash to make room.`
+    : refusal;
+};
+
+/**
+ * Refuses a new file of `bytes` that does not fit in the person's limit, if they have one, beside
+ * what their vault holds and its `unfinished` uploads.
+ */
+const requireWithinLimit = async (
+  db: DatabaseReader,
+  userId: Id<"users">,
+  vault: Doc<"photoVaults"> | null,
+  unfinished: ReadonlyArray<Doc<"photoUploads">>,
+  bytes: number,
+): Promise<void> => {
+  const limit = limitOf(await db.get(userId));
+
+  if (limit === null) return;
+
+  const used = vault === null ? 0 : await usedBytes(db, vault._id, unfinished);
+
+  if (used + bytes > limit) fail("conflict", await refusalOf(db, vault, limit, bytes));
+};
+
 /**
  * Starts an upload into the person's vault, which it makes on their first. `free` is what the disk
  * has beyond what is left free, and `parts` what is on it of uploads.
@@ -204,7 +233,11 @@ const stillToCome = async (
  * - `have`: it is. The photo is taken back as `takeBack` says.
  * - `send`: the server is to take the bytes; for a file with the hash of an unfinished upload, that
  *   one goes on.
- * - `full`: the file does not fit beside the unfinished uploads.
+ * - `full`: the file does not fit on the disk beside the unfinished uploads.
+ *
+ * A new file that does not fit in the person's limit fails `conflict`, which says whose limit it is.
+ * One that is to take the place of a lost original always fits: the vault counts it already. It has
+ * that original's size, and one that names another is a new file here.
  */
 export const start = serverMutation({
   args: {
@@ -235,45 +268,47 @@ export const start = serverMutation({
 
     const vault = await vaultOf(ctx.db, userId);
 
-    if (vault !== null) {
-      const photo = file.sha256 === null ? null : await photoWith(ctx.db, vault._id, file.sha256);
+    const photo =
+      vault === null || file.sha256 === null
+        ? null
+        : await photoWith(ctx.db, vault._id, file.sha256);
 
-      if (photo !== null && photo.source.uploadId !== found?.uploadId) {
-        return {
-          kind: "check" as const,
-          match: matchOf(photo),
-          photoId: photo._id,
-          settled: !isTakenBack(photo),
-        };
-      }
+    if (photo !== null && photo.source.uploadId !== found?.uploadId) {
+      return {
+        kind: "check" as const,
+        match: matchOf(photo),
+        photoId: photo._id,
+        settled: !isTakenBack(photo),
+      };
+    }
 
-      if (photo !== null && found?.whole === true) {
-        const { photoId, restored: rescued } = await takeBack(ctx, photo);
+    if (photo !== null && found?.whole === true) {
+      const { photoId, restored: rescued } = await takeBack(ctx, photo);
 
-        return { kind: "have" as const, photoId, restored: rescued };
-      }
+      return { kind: "have" as const, photoId, restored: rescued };
+    }
 
-      const open = await ctx.db
-        .query("photoUploads")
-        .withIndex("by_vault_state", (q) => q.eq("vaultId", vault._id).eq("state.kind", "open"))
-        .take(OPEN_MAX);
+    const unfinished = vault === null ? [] : await openUploads(ctx.db, vault._id);
 
-      const same = open.find(
-        (one) => one.sha256 !== null && one.sha256 === file.sha256 && one.bytes === file.bytes,
+    const same = unfinished.find(
+      (one) => one.sha256 !== null && one.sha256 === file.sha256 && one.bytes === file.bytes,
+    );
+
+    if (same !== undefined) {
+      await renewed(ctx.db, same);
+
+      return { kind: "send" as const, upload: fileOf(same) };
+    }
+
+    if (unfinished.length === OPEN_MAX) {
+      return fail(
+        "conflict",
+        `You have ${OPEN_MAX} unfinished uploads. Upload those files again to finish them, or wait a day until they are gone.`,
       );
+    }
 
-      if (same !== undefined) {
-        await renewed(ctx.db, same);
-
-        return { kind: "send" as const, upload: fileOf(same) };
-      }
-
-      if (open.length === OPEN_MAX) {
-        return fail(
-          "conflict",
-          `You have ${OPEN_MAX} unfinished uploads. Upload those files again to finish them, or wait a day until they are gone.`,
-        );
-      }
+    if (!isRepair(photo, file.bytes)) {
+      await requireWithinLimit(ctx.db, userId, vault, unfinished, file.bytes);
     }
 
     if ((await stillToCome(ctx.db, parts)) + file.bytes > free) return { kind: "full" as const };

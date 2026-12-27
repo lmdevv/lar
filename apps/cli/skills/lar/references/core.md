@@ -111,6 +111,28 @@ Set the name you go by in greetings and lists, or clear it to go by your usernam
 - Arguments: `{ displayName: string | null }`
 - Result: `null`
 
+## `core.accounts.photoStorage.get`
+
+Show how much room someone's private photos take and their limit, in bytes; no limit is null, and nothing else about the photos is told.
+
+- CLI: `lar admin photo-storage get`
+- Kind: query
+- Does: reads
+- Scope: admin
+- Arguments: `{ userId: Id<"users"> }`
+- Result: `{ usedBytes: number; limitBytes: number | null }`
+
+## `core.accounts.photoStorage.setLimit`
+
+Limit how much room someone's private photos may take, in bytes (50 GB is 50000000000), or null for no limit but the disk; a limit below what they take deletes nothing and only refuses new uploads.
+
+- CLI: `lar admin photo-storage set-limit`
+- Kind: mutation
+- Does: edits
+- Scope: admin
+- Arguments: `{ userId: Id<"users">; bytes: number | null }`
+- Result: `null`
+
 ## `core.accounts.resetLinks.create`
 
 Create a one-time link code that lets someone set a new password within a day.

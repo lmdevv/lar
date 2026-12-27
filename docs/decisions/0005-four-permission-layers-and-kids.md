@@ -126,7 +126,8 @@ ADR 0006 adds the tile, approval, and device actions, and `listOnSharedDevices`,
 `resetUnlockCode`, and `manageDevices`. ADR 0019 adds `change` on a setting and `keep` on a
 download. ADR 0017 adds the group-session actions, whose loader is `requireTogether` in
 `together/access.ts`. ADR 0007 adds `configureGuests`, `allowSharing`, and the share-link actions
-`offer`, `make`, `open`, `hold`, `play`, `audit`, `revoke`, and `see`. ADR 0006 adds the
+`offer`, `make`, `open`, `hold`, `play`, `audit`, `revoke`, and `see`. ADR 0032 adds `limitPhotos`,
+which takes `admin` and is on anyone of the household, yourself included. ADR 0006 adds the
 device-grant actions `issue`, `list`, and `revoke`. ADR 0003 adds `list` and `end` on a
 `credential`, a person's own session or API key: only that person, from a session holding
 `account`; anyone else, admins and the owner included, gets `hidden`.

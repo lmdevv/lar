@@ -16,7 +16,7 @@ needed it. This one does.
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
 into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
-and the web client.
+the web client, and a limit on how much room a person's photos may take.
 
 ## Decision
 
@@ -28,7 +28,8 @@ A photo's place owns it and decides who sees it.
   type of its own. Its owner holds `manage`, and its `shares` are all empty, so the sharing commands
   do not take one: they answer alike whether a vault exists or not, and give nobody a grant on it.
   Opening its photos takes being its owner as well as the grant. An admin and the server's owner see
-  neither the vault nor that it exists (ADR 0005). It is not a library: libraries are made by admins,
+  none of it but how many bytes a person's photos take, which they may limit (below). That is alike
+  for an empty vault and for none (ADR 0005). It is not a library: libraries are made by admins,
   show in their lists, and pass to the server's owner when their only manager's account is deleted. A
   vault never passes to anyone. It is deleted with its owner's account.
 - **A library** of kind `photos` is an ordinary library over read-only folders, with the grants,
@@ -214,7 +215,8 @@ has, and what becomes of it (`photos/uploads.ts`).
   promises nothing. A chunk is refused too when the disk has filled up since; those that arrive
   together may go into the 2 GiB by a few chunks at most. The answer is 507. The 2 GiB are what photo
   jobs leave free as well, since the core's database shares the disk by default.
-  A vault has at most 100 unfinished uploads.
+  A vault has at most 100 unfinished uploads. A person's limit (below) is looked at in the same place
+  and transaction, before the disk.
 - **An unfinished upload waits one day** from its last use, its room promised to it meanwhile. Then
   `photos.sweep` finishes it if all its bytes are there, and otherwise deletes them. One it can do
   neither with stays, and holds none of the others up.
@@ -246,6 +248,42 @@ has, and what becomes of it (`photos/uploads.ts`).
   read a file on the person's computer, and a tool that took a path or an address would have the
   server read its own disk or fetch for a stranger. An agent with a shell runs `lar photos upload`,
   with a key that holds `photos:edit`. Over MCP it still lists, archives, trashes, and restores.
+
+### How much room a person's photos may take
+
+An admin may limit how much room each person's photos take. There is no limit until one is set, and
+without one only the disk is the limit.
+
+- **What counts is what a person could do something about:** the originals in the vault, the archive
+  and the trash included, and all of what its unfinished uploads are to bring. The photos of
+  libraries don't count, nor do previews and browser copies, whose number and size are Lar's choice. A
+  photo whose original is lost counts on, and sending the file again takes no more room. That is told
+  by its hash and its size: a file that names the hash with another size is a new one.
+- **An unfinished upload counts whole from its start,** however much of it arrived. So whatever was let
+  in fits at its end, and giving it up, or letting it expire, frees all of it.
+- **An upload that does not fit is refused before it starts,** in the transaction that starts it, so
+  two at once can't both take the last of the room. A file the vault has already is still answered as
+  there, one that was started goes on, and moving within the vault or out of the trash is never
+  refused. A limit below what is taken deletes nothing and only refuses new files.
+- **The refusal says whose limit it is,** `This doesn't fit in the 50 GB your photos may take`, and to
+  empty the trash where there is something in it and the file could fit in the limit. With a limit of
+  0 it says `You can't add photos: your limit is 0`. It is a `conflict` (409) and not the 507 of a full
+  disk: a client asks for each file after it all the same, since some may be there already.
+- **The total is never added up from the photos.** A vault's bytes are a counter that `movePhotos`
+  alone changes, in the transaction that writes the photo, and what a restored backup brings back
+  agrees with its photos. The unfinished uploads are at most 100 rows. Starting an upload
+  always reads those, to find the one that goes on, and the counter only where there is a limit.
+- **Whoever may manage people sets it** (`limitPhotos`, ADR 0005): an admin, for anyone in the
+  household, the owner and themselves included. It is on the person's own row, so it can be set
+  before their first photo and goes with their account.
+- **An admin sees the bytes and the limit and nothing else:** no count, name, date, or place, and not
+  whether there is a vault. The number is exact, and an upload counts from its start. So an admin who
+  watches it learns when a person adds or deletes photos and how many bytes each time, which is the
+  exact size of a file that comes alone. That is the price of a limit someone else can set.
+- **The person sees both** in the trash, where the way to free room is, and over the timeline once they
+  have a limit. There the line lies in the empty room over the first month's name, so the timeline
+  doesn't wait for it and nothing moves when it comes. Sizes are decimal: 1 GB is 1,000,000,000 bytes,
+  as disks are sold and as the rest of Lar counts.
 
 ### Filling a library
 
@@ -705,7 +743,8 @@ photos in 500 albums, read 3,600 documents and wrote 1,700.
 - `photos` is a content domain: a library kind, the scopes `photos:*`, a command group, a job kind
   `photos.scan`, and a worker pool. An API key or an agent reaches photos only when given one of those
   scopes.
-- An admin who needs to know what fills the disk sees no one's vault size through a command.
+- An admin who needs to know what fills the disk sees how much each person's photos take, one person
+  at a time, without the previews and browser copies beside them.
 - A person's favorites keep rows for photos no longer shared with them. Lists leave those out, and
   they return when the photo is shared again.
 - An unfinished upload keeps its room for a day after its last use unless its client gives it up. The

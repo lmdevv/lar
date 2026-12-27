@@ -62,6 +62,8 @@ const personFields = {
   sharedDevices: v.optional(v.literal(true)),
   /** An admin requires this person's tile on shared devices to open with a proof. */
   tileLock: v.optional(v.literal(true)),
+  /** The most bytes an admin lets this person's photo vault take (ADR 0032); absent for no limit. */
+  photoLimitBytes: v.optional(v.number()),
 };
 
 const apiKeyBaseFields = {

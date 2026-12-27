@@ -2,12 +2,14 @@ import { serverFunctions } from "@lar-media/contracts/server-functions";
 import type { FunctionArgs } from "convex/server";
 
 import { api } from "../../convex/_generated/api";
+import { inOrder } from "../../convex/core/lib/inOrder";
 import { retrying } from "../core/jobs/driver";
 import type { Member } from "../devices";
 import { runServer } from "../service";
+import { refusal } from "../sign-in";
 import type { CoreStack } from "../stack-env";
 
-/** The calls the media server's upload routes make to start an upload and to make a photo of it. */
+/** The calls the media server's upload routes make to start, end, and give up an upload. */
 
 const JULY = Date.UTC(2024, 6, 1);
 
@@ -21,9 +23,12 @@ export const hashNow = (): string => crypto.randomUUID().replaceAll("-", "").pad
 
 type Start = FunctionArgs<typeof uploads.start>;
 
+/** Who sends each upload the core took, until {@link giveUpStarted}. */
+const started = new Map<string, Member>();
+
 /** Asks to start an upload of a new file, with what the server says of it and of the disk. */
-export const start = (core: CoreStack, who: Member, given: Partial<Start> = {}) =>
-  retrying(() =>
+export const start = async (core: CoreStack, who: Member, given: Partial<Start> = {}) => {
+  const answer = await retrying(() =>
     runServer(
       core,
       uploads.start,
@@ -42,13 +47,46 @@ export const start = (core: CoreStack, who: Member, given: Partial<Start> = {}) 
     ),
   );
 
+  if (answer.kind === "send") started.set(answer.upload.uploadId, who);
+
+  return answer;
+};
+
+/** Gives up an unfinished upload, or answers what it came to. */
+export const cancel = (core: CoreStack, who: Member, uploadId: string) =>
+  retrying(() =>
+    runServer(
+      core,
+      uploads.cancel,
+      { userId: who.userId, uploadId },
+      serverFunctions.photosUploadCancel.result,
+    ),
+  );
+
+/**
+ * Gives up every upload the tests of a file started and left unfinished. The disk is shared by all
+ * tests of a stack, and each unfinished upload holds its whole size of it for a day.
+ */
+export const giveUpStarted = async (core: CoreStack): Promise<void> => {
+  const uploadsOf = [...started];
+
+  started.clear();
+
+  const ends = await inOrder(uploadsOf, ([uploadId, who]) => refusal(cancel(core, who, uploadId)));
+
+  // One that was given up before, or went with its account, is no more.
+  const stuck = ends.filter((end) => end !== "accepted" && end !== "not_found");
+
+  if (stuck.length > 0) throw new Error(`Uploads are left on the stack: ${stuck.join(", ")}`);
+};
+
 /** Starts an upload the core takes, and answers its ID. */
 export const begin = async (core: CoreStack, who: Member, given: Partial<Start> = {}) => {
-  const started = await start(core, who, given);
+  const answer = await start(core, who, given);
 
-  if (started.kind !== "send") throw new Error(`The core answered ${started.kind}`);
+  if (answer.kind !== "send") throw new Error(`The core answered ${answer.kind}`);
 
-  return started.upload.uploadId;
+  return answer.upload.uploadId;
 };
 
 type Checked = FunctionArgs<typeof uploads.commit>["checked"];

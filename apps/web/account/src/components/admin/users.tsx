@@ -15,6 +15,7 @@ import type { UserId } from "@/session/platform-types";
 
 import { useActions } from "./action";
 import { KidLimits } from "./kid-limits";
+import { PhotoStorage } from "./photo-storage";
 import { usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import {
@@ -349,6 +350,7 @@ function PanelActions({
       deleteConfirm={deleteConfirm}
       limits={limits}
       renderLimitsForm={renderLimitsForm}
+      photos={<PhotoStorage userId={userId} />}
       onConfirm={chooseConfirm}
       onDeleteConfirm={setDeleteConfirm}
       onRole={(role) =>
@@ -406,6 +408,8 @@ export interface UserPanelViewProps {
   readonly deleteConfirm: string;
   readonly limits: LimitsState;
   readonly renderLimitsForm: (saved: Restrictions | null) => ReactNode;
+  /** The room their photos take, and its limit. */
+  readonly photos: ReactNode;
   readonly onConfirm: (confirm: Confirm | null) => void;
   readonly onDeleteConfirm: (typed: string) => void;
   readonly onRole: (role: AssignableRole) => void;
@@ -459,8 +463,9 @@ function ConfirmNotice({
 }
 
 /**
- * One person's settings: role and ownership, a sign-in or password reset link, kid limits, their
- * tile on shared devices, guest links, and account suspension or permanent deletion.
+ * One person's settings: role and ownership, a sign-in or password reset link, kid limits, the room
+ * for their photos, their tile on shared devices, guest links, and account suspension or permanent
+ * deletion.
  */
 export function UserPanelView({
   user,
@@ -472,6 +477,7 @@ export function UserPanelView({
   deleteConfirm,
   limits,
   renderLimitsForm,
+  photos,
   onConfirm,
   onDeleteConfirm,
   onRole,
@@ -587,6 +593,7 @@ export function UserPanelView({
           {limits.kind === "ready" ? renderLimitsForm(limits.saved) : null}
         </Part>
       )}
+      <Part title="Photos">{photos}</Part>
       <Part title="Shared devices">
         <div className="flex flex-wrap gap-2">
           <Button variant="raised" size="xs" disabled={busy} onClick={() => onLock(true)}>

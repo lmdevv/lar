@@ -988,6 +988,55 @@ const accountRows: ReadonlyArray<Row<AccountAction, AccountResource>> = [
     resource: target(rows.suspendedMember),
     expected: ["forbidden", "suspended-target"],
   },
+  {
+    name: "an admin limits a member's photos",
+    principal: as.admin,
+    action: "limitPhotos",
+    resource: target(rows.member),
+    expected: "allowed",
+  },
+  {
+    name: "an admin limits a kid's photos",
+    principal: as.admin,
+    action: "limitPhotos",
+    resource: target(rows.kid),
+    expected: "allowed",
+  },
+  {
+    name: "an admin limits their own photos",
+    principal: as.admin,
+    action: "limitPhotos",
+    resource: target(rows.admin),
+    expected: "allowed",
+  },
+  {
+    name: "an admin limits the owner's photos",
+    principal: as.admin,
+    action: "limitPhotos",
+    resource: target(rows.owner),
+    expected: "allowed",
+  },
+  {
+    name: "an admin limits a suspended person's photos",
+    principal: as.admin,
+    action: "limitPhotos",
+    resource: target(rows.suspendedMember),
+    expected: "allowed",
+  },
+  {
+    name: "a member never limits photos, their own included",
+    principal: as.member,
+    action: "limitPhotos",
+    resource: target(rows.member),
+    expected: ["forbidden", "scope"],
+  },
+  {
+    name: "a guest has no photos to limit",
+    principal: as.admin,
+    action: "limitPhotos",
+    resource: target(rows.guest),
+    expected: ["forbidden", "target-role"],
+  },
 ];
 
 const serverRows: ReadonlyArray<Row<ServerAction, typeof SERVER>> = [

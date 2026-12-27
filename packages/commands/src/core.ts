@@ -13,6 +13,7 @@ import {
 import { action, mutation, query } from "./command.ts";
 import type { Command } from "./command.ts";
 import { track as musicTrack } from "./music.ts";
+import { photoRoom } from "./photos.ts";
 import {
   assignableRoles,
   contentDomains,
@@ -847,6 +848,22 @@ export const core = [
       updatedAt: v.number(),
       completedAt: v.union(v.number(), v.null()),
     }),
+  }),
+
+  query("core.accounts.photoStorage.get", {
+    summary:
+      "Show how much room someone's private photos take and their limit, in bytes; no limit is null, and nothing else about the photos is told",
+    scope: "admin",
+    args: { userId: v.id("users") },
+    result: photoRoom,
+  }),
+  mutation("core.accounts.photoStorage.setLimit", {
+    summary:
+      "Limit how much room someone's private photos may take, in bytes (50 GB is 50000000000), or null for no limit but the disk; a limit below what they take deletes nothing and only refuses new uploads",
+    does: "edits",
+    scope: "admin",
+    args: { userId: v.id("users"), bytes: v.union(v.number(), v.null()) },
+    result: v.null(),
   }),
 
   query("core.accounts.directory.list", {

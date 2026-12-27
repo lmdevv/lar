@@ -146,6 +146,7 @@ describe("UserPanelView", () => {
     renderLimitsForm: (saved) => (
       <p>{saved === null ? "limits form, none saved" : "limits form, saved"}</p>
     ),
+    photos: <p>photos form</p>,
     onConfirm: noop,
     onDeleteConfirm: noop,
     onRole: noop,
@@ -180,6 +181,14 @@ describe("UserPanelView", () => {
 
     expect(restricted).toContain("List on shared devices");
     expect(restricted).toContain("Lift their limits before making them an admin or the owner.");
+  });
+
+  it("has the room for photos of anyone, an admin, the owner, and the viewer included", () => {
+    for (const user of [kid, bo, ada]) {
+      expect(textOf(<UserPanelView {...props} user={user} self={user === ada} />)).toContain(
+        "Photos photos form",
+      );
+    }
   });
 
   it("disables Make admin for a kid", () => {

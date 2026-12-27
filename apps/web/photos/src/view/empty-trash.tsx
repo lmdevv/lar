@@ -70,7 +70,7 @@ export function EmptyTrash() {
   const asOf = trash?.asOf ?? null;
 
   return (
-    <div className="px-3 pt-2">
+    <>
       <Button variant="subtle" size="sm" onClick={() => void ask()}>
         <Trash2Icon strokeWidth={1.75} aria-hidden />
         Empty trash
@@ -93,6 +93,6 @@ export function EmptyTrash() {
           `${countText(trash.photos)} will be deleted for good. This can't be undone.`
         )}
       </Question>
-    </div>
+    </>
   );
 }

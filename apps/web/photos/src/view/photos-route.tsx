@@ -65,6 +65,17 @@ export const screenRoute = <Params,>(
 
 /** What the routes of a person's own photos share. */
 export const photosRoute = (view: ViewName) => ({
-  ...screenRoute(TITLES[view], (platform) => preloadView(platform, view)),
+  ...screenRoute(TITLES[view], async (platform) => {
+    const { storage } = platform.photos.vault;
+
+    // The line that says how much room the photos take lies over the timeline and moves nothing when
+    // it comes. In the trash it is part of a row.
+    if (view === "timeline") void storage.preload();
+
+    await Promise.all([
+      preloadView(platform, view),
+      view === "trash" ? storage.preload() : undefined,
+    ]);
+  }),
   validateSearch: photoSearch,
 });

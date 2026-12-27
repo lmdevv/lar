@@ -18,7 +18,7 @@ const parse = Schema.decodeUnknownSync(Schema.fromJsonString(Message));
 interface Failing {
   /** Fails it from now on. The page asks for it anew, as after a dropped connection. */
   readonly begin: () => Promise<void>;
-  /** Has the core answer the next time it is asked. */
+  /** Has the core answer the next time it is asked, or has something new to say. */
   readonly end: () => void;
   /** Keeps its answers from the page from now on, while those to all else come. */
   readonly withhold: () => void;
@@ -77,6 +77,7 @@ export const failQuery = async (page: Page, udfPath: string): Promise<Failing> =
     },
     end: () => {
       isFailing = false;
+      isWithheld = false;
     },
     withhold: () => {
       isWithheld = true;

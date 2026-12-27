@@ -71,6 +71,12 @@ const Users = parse(
   }),
 );
 
+const Created = parse(Schema.Struct({ userId: Schema.String }));
+
+const Room = parse(
+  Schema.Struct({ usedBytes: Schema.Finite, limitBytes: Schema.NullOr(Schema.Finite) }),
+);
+
 const Session = parse(Schema.Struct({ username: Schema.String, kind: Schema.String }));
 
 const SignedIn = parse(
@@ -232,6 +238,11 @@ type UploadAnswer = "send" | "had" | "restored" | keyof typeof REFUSALS;
 const REFUSALS = {
   invalid: { status: 400, code: "invalid_args", message: "Refused" },
   nowhere: { status: 404, code: "not_found", message: "Refused" },
+  limited: {
+    status: 409,
+    code: "conflict",
+    message: "This doesn't fit in the 5 GB your photos may take.",
+  },
   full: {
     status: 507,
     code: "rate_limited",
@@ -646,7 +657,15 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
 
-    const names = ["a.jpg", "b.HEIC", "trashed.jpg", "refused.jpg", "notes.txt", ".hidden.jpg"];
+    const names = [
+      "a.jpg",
+      "b.HEIC",
+      "large.jpg",
+      "trashed.jpg",
+      "refused.jpg",
+      "notes.txt",
+      ".hidden.jpg",
+    ];
 
     await Promise.all(names.map((name) => writeExecutable(join(folder, name), `bytes of ${name}`)));
 
@@ -658,9 +677,11 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
         runCli(["photos", "upload", ...args], { ...home, LAR_SERVER_URL: mediaUrl }),
       );
 
+    // One that does not fit in the person's limit is refused alone: others may be there already.
     const special = new Map<string, UploadAnswer>([
       ["trashed.jpg", "restored"],
       ["refused.jpg", "invalid"],
+      ["large.jpg", "limited"],
     ]);
 
     const first = await run([folder, "--json"], (name) => special.get(name) ?? "send");
@@ -672,6 +693,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     expect(counts).toEqual({ uploaded: 2, had: 1, restored: 1, skipped: 1 });
     expect(failed.toSorted((one, other) => (one.path < other.path ? -1 : 1))).toEqual([
       { path: join(folder, "empty.jpg"), code: "invalid_args", message: "This file is empty" },
+      { path: join(folder, "large.jpg"), code: "conflict", message: REFUSALS.limited.message },
       { path: join(folder, "refused.jpg"), code: "invalid_args", message: "Refused" },
     ]);
     expect(first.received.toSorted()).toEqual(["bytes of a.jpg", "bytes of b.HEIC"]);
@@ -932,6 +954,51 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     expect(users.code, users.stderr).toBe(ExitCode.ok);
     expect(Users(users.stdout).page).toContainEqual({ username: ownerName, role: "owner" });
+  });
+
+  it("limits how much room a person's photos take, and lifts it, as they see too", async () => {
+    const username = `limited-${id}`;
+
+    const created = await runCli(["admin", "users", "create", username], {
+      ...owner,
+      LAR_ARG_PASSWORD: PASSWORD,
+    });
+
+    const { userId } = Created(created.stdout);
+    const home = await install();
+    const limit = ["admin", "photo-storage", "set-limit", "--user-id", userId, "--bytes"];
+
+    expect((await login(home, username)).code).toBe(ExitCode.ok);
+
+    const set = await runCli([...limit, "50000000000"], owner);
+
+    expect(set.code, set.stderr).toBe(ExitCode.ok);
+
+    const shown = async () => {
+      const [admin, person] = await Promise.all([
+        runCli(["admin", "photo-storage", "get", "--user-id", userId, "--json"], owner),
+        runCli(["photos", "vault", "storage", "--json"], home),
+      ]);
+
+      return [admin, person].map(({ stdout }) => Room(stdout));
+    };
+
+    const limited = { usedBytes: 0, limitBytes: 50_000_000_000 };
+
+    expect(await shown()).toEqual([limited, limited]);
+    expect((await runCli([...limit, "1"], home)).code).toBe(ExitCode.forbidden);
+    expect((await runCli([...limit, "-1"], owner)).code).toBe(ExitCode.usage);
+
+    const lifted = await runCli(
+      ["admin", "photo-storage", "set-limit", "--json", JSON.stringify({ userId, bytes: null })],
+      owner,
+    );
+
+    expect(lifted.code, lifted.stderr).toBe(ExitCode.ok);
+    expect(await shown()).toEqual([
+      { usedBytes: 0, limitBytes: null },
+      { usedBytes: 0, limitBytes: null },
+    ]);
   });
 
   it("refuses lar admin to a member with a JSON error", async () => {

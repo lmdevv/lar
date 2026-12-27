@@ -16,7 +16,9 @@
  *
  * A refusal has a `CommandFailure` body, and these statuses beside a command's:
  *
- * - 409: the chunk does not start where the server's bytes end, which the body's `offset` says.
+ * - 409: the chunk does not start where the server's bytes end, which the body's `offset` says. For a
+ *   start: the file does not fit in the limit on the person's photos, or too many uploads are
+ *   unfinished.
  * - 423: another request is writing or finishing this upload. Ask again after `Retry-After`.
  * - 422: all bytes arrived and are not the file `sha256` names. The upload starts over from 0.
  * - 507: the server cannot keep the file. As `rate_limited` its disk has no room, which it may have

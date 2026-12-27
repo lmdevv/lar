@@ -64,7 +64,8 @@ interface Summary {
 /**
  * Whether an error is about one file. Any other would meet every file after it: no session, no
  * right to upload, no server, no room on its disk. A conflict is about a file the server is busy
- * with, or a new one beside too many unfinished uploads, which the files after it may finish.
+ * with, or a new one that does not fit in the person's limit or beside too many unfinished uploads.
+ * The files after it may finish one of those, or be there already.
  */
 const isOfOneFile = Predicate.or(
   Predicate.or(Predicate.isTagged("InvalidArgs"), Predicate.isTagged("NotFound")),

@@ -43,7 +43,7 @@ export const troubleOf = (cause: unknown): Trouble => {
   // asks to wait is waited for, and is no failure.
   if (isFailure(cause, "RateLimited")) return { why, again: true, meets: "larger" };
 
-  // The server is busy with this file, or has too many unfinished ones, which the files after it may
-  // be the rest of.
+  // The server is busy with this file, has too many unfinished ones, or the file doesn't fit in the
+  // person's limit. The files after it may be the rest of an unfinished one, or there already.
   return { why, again: true, meets: isFailure(cause, "Conflict") ? "none" : "all" };
 };

@@ -196,6 +196,195 @@ test("uploads a photo and a video, and sends nothing of what the vault has", asy
   await expect(uploads(page)).toHaveCount(0);
 });
 
+/** The line over the photos that says how much room they take. */
+const room = (page: Page): Locator =>
+  page.getByRole("paragraph").filter({ hasText: /^Your photos take/u });
+
+test("refuses a file past the person's limit, and takes it once the trash is empty", async ({
+  page,
+}) => {
+  const { stack: running, photo, video } = home();
+  const admin = await signInClient(running, await createPerson(running, "admin"));
+  const person = await openEmpty(page);
+  const device = await signInClient(running, person);
+  const pieces = piecesOf(page);
+  const [small, large] = await Promise.all([photo, video].map(async (path) => stat(path)));
+
+  if (small === undefined || large === undefined) throw new Error("Both files are drawn");
+
+  try {
+    const { userId } = await device.core.auth.sessions.current();
+
+    const setLimit = (bytes: number | null) =>
+      admin.core.accounts.photoStorage.setLimit({ userId, bytes });
+
+    await expect(room(page)).toHaveCount(0);
+
+    // Room for either file, and not for both.
+    await setLimit(large.size);
+    await expect(room(page)).toContainText("0 B of");
+    await expect(room(page)).not.toHaveClass(/text-danger/u);
+    await choose(page, [photo]);
+    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(room(page)).not.toContainText("0 B of");
+    await uploads(page).getByRole("button", { name: "Close" }).click();
+
+    const sent = pieces.length;
+
+    // The one that is there already is no part of the trouble.
+    await choose(page, [video, photo]);
+    await expect(uploads(page)).toContainText("1 already here");
+
+    const refused = uploads(page).getByRole("region", { name: /your photos may take\.$/u });
+
+    await expect(refused).toContainText("This doesn't fit in the");
+    await expect(refused.getByRole("listitem")).toHaveText(["VID_20240716_120000.mp4"]);
+    expect(pieces).toHaveLength(sent);
+    await expect(photos(page)).toHaveCount(1);
+
+    const { page: rows } = await device.photos.timeline.page({
+      shelf: "timeline",
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+
+    await device.photos.assets.trash({ photoIds: rows.map(({ id }) => id) });
+    await expect(photos(page)).toHaveCount(0);
+    await uploads(page).getByRole("button", { name: "Try again" }).click();
+    await expect(
+      uploads(page).getByRole("region", { name: /Empty your trash to make room\.$/u }),
+    ).toBeVisible();
+
+    const empty = page.getByRole("button", { name: "Empty trash" });
+
+    await page.getByRole("link", { name: "Trash", exact: true }).click();
+    // The timeline has the line too, and no such button.
+    await expect(empty).toBeVisible();
+    await expect(room(page)).toBeVisible();
+    await empty.click();
+    await page
+      .getByRole("dialog", { name: "Empty the trash?" })
+      .getByRole("button", { name: "Empty trash" })
+      .click();
+    await expect(page.getByRole("heading", { name: "The trash is empty" })).toBeVisible();
+    await uploads(page).getByRole("button", { name: "Try again" }).click();
+    await expect(uploads(page)).toContainText("1 uploaded");
+
+    await page.getByRole("link", { name: "Lar Photos" }).click();
+    await expect(photos(page)).toHaveCount(1);
+    expect(await device.photos.vault.storage({})).toEqual({
+      usedBytes: large.size,
+      limitBytes: large.size,
+    });
+
+    await expect(room(page)).toHaveClass(/text-danger/u);
+
+    await setLimit(0);
+    await choose(page, [photo]);
+
+    const none = uploads(page).getByRole("region", {
+      name: "You can't add photos: your limit is 0.",
+    });
+
+    await expect(none.getByRole("listitem")).toHaveText(["IMG_20240718_120000.jpg"]);
+    await expect(room(page)).toContainText("of 0 B");
+  } finally {
+    await Promise.all([admin.dispose(), device.dispose()]);
+  }
+});
+
+/** Where the first month's name and the first photo are, and how far down the name's text starts. */
+const placesOf = async (page: Page) => {
+  const month = page.getByRole("heading", { level: 2 }).first();
+
+  return {
+    month: await month.boundingBox(),
+    photo: await photos(page).first().boundingBox(),
+    text: await month.evaluate((heading) => {
+      const range = document.createRange();
+
+      range.selectNodeContents(heading);
+
+      return range.getBoundingClientRect().top;
+    }),
+  };
+};
+
+test("says how much room is left over the timeline, which neither waits for it nor moves", async ({
+  page,
+}) => {
+  const { stack: running, photo } = home();
+  const admin = await signInClient(running, await createPerson(running, "admin"));
+  const storage = await failQuery(page, "photos/vault:storage");
+  const device = await signInClient(running, await openEmpty(page));
+
+  try {
+    const { userId } = await device.core.auth.sessions.current();
+
+    const setLimit = (bytes: number | null) =>
+      admin.core.accounts.photoStorage.setLimit({ userId, bytes });
+
+    // Someone who has nothing and may add nothing has nothing to read there.
+    await setLimit(50_000_000_000);
+    await expect(room(page)).toContainText("0 B of 50 GB");
+    await setLimit(0);
+    await expect(room(page)).toHaveCount(0);
+    await setLimit(null);
+
+    await choose(page, [photo]);
+    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(room(page)).toHaveCount(0);
+
+    /** Opens the timeline before the limit is known, and has it come, at one size of the window. */
+    const comesOver = async (width: number, height: number): Promise<void> => {
+      storage.withhold();
+      await page.setViewportSize({ width, height });
+      await page.goto("/photos/");
+      await expect(photos(page)).toHaveCount(1);
+      await expect(room(page)).toHaveCount(0);
+
+      const before = await placesOf(page);
+
+      storage.end();
+      await setLimit(50_000_000_000);
+      await expect(room(page)).toContainText("of 50 GB");
+      expect(await placesOf(page)).toEqual(before);
+
+      const line = await room(page).boundingBox();
+
+      expect((line?.y ?? 0) + (line?.height ?? Infinity)).toBeLessThanOrEqual(before.text);
+
+      await setLimit(null);
+      await expect(room(page)).toHaveCount(0);
+      expect(await placesOf(page)).toEqual(before);
+    };
+
+    await comesOver(1280, 720);
+    await comesOver(320, 640);
+
+    const { page: rows } = await device.photos.timeline.page({
+      shelf: "timeline",
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+
+    await device.photos.assets.trash({ photoIds: rows.map(({ id }) => id) });
+
+    // In the trash it is for everyone, and there with the button beside it.
+    const empty = page.getByRole("button", { name: "Empty trash" });
+
+    storage.withhold();
+    await page.goto("/photos/trash");
+    await expect(page.getByRole("link", { name: "Trash", exact: true })).toBeVisible();
+    await expect(empty).toHaveCount(0);
+    storage.end();
+    await page.reload();
+    await expect(empty).toBeVisible();
+    await expect(room(page)).toBeVisible();
+    await expect(room(page)).not.toContainText(" of ");
+  } finally {
+    await Promise.all([admin.dispose(), device.dispose()]);
+  }
+});
+
 /** Drags files and folders of this computer over the page, as the system does. */
 const dragOver = async (page: Page, files: ReadonlyArray<string>) => {
   const browser = await page.context().newCDPSession(page);
