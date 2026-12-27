@@ -48,6 +48,8 @@ export default defineConfig({
   forbidOnly: Boolean(process.env["CI"]),
   workers: 2,
   timeout: 60_000,
+  // A real server answers most of these tests, and takes its time on a slow computer.
+  expect: { timeout: 15_000 },
   // Signed-in pages carry passwords and tokens, so a failure keeps only text.
   use: { baseURL, locale: "en-US", trace: "off", screenshot: "off", video: "off", launchOptions },
   projects: [

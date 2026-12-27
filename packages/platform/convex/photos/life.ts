@@ -14,6 +14,9 @@ export type LibraryPhoto = Extract<Doc<"photos">, { readonly source: { readonly 
 /** The shelves that hold photos; `purging` is where a photo is while it is deleted. */
 export type CountedShelf = Exclude<PhotoFields["shelf"], "purging">;
 
+/** The shelves a person browses, between which photos of a vault move. */
+type BrowsedShelf = Exclude<CountedShelf, "missing">;
+
 // SAFETY: a type predicate, not checked by the compiler. Every variant of a photo names one kind of
 // source, so a photo whose source is an upload is one of the variants whose source is an upload.
 /** Whether a photo is in a vault, not a library. */
@@ -117,16 +120,21 @@ export const purged = (photo: Doc<"photos">): PhotoFields => {
 
 /**
  * What a change of shelf makes of a photo in a vault: the fields it moves to, `same` when it is
- * there already, or why it cannot go there from where it is.
+ * there already or not where the change takes photos from, or why it cannot go there from where it
+ * is.
  */
 export type Change =
-  | { readonly kind: "to"; readonly fields: PhotoFields }
+  | { readonly kind: "to"; readonly shelf: BrowsedShelf; readonly fields: PhotoFields }
   | { readonly kind: "same" }
   | { readonly kind: "refused"; readonly because: string };
 
 const SAME: Change = { kind: "same" };
 
-const to = (fields: PhotoFields): Change => ({ kind: "to", fields });
+const to = (fields: PhotoFields & { readonly shelf: BrowsedShelf }): Change => ({
+  kind: "to",
+  shelf: fields.shelf,
+  fields,
+});
 
 /** Into the archive or, with `archived` false, back to the timeline; never from the trash. */
 export const archived = (photo: VaultPhoto, into: boolean, now: number): Change => {
@@ -150,8 +158,18 @@ export const trashTime = (
   now: number,
 ): number => (emptiedAt === undefined ? now : Math.max(now, emptiedAt + 1));
 
-/** Into the trash, remembering whether it was archived. */
-export const trashed = (photo: VaultPhoto, now: number): Change => {
+/**
+ * Into the trash, remembering whether it was archived.
+ *
+ * @param from - The one shelf it may come from; undefined for either.
+ */
+export const trashed = (
+  photo: VaultPhoto,
+  now: number,
+  from: "timeline" | "archive" | undefined,
+): Change => {
+  if (from !== undefined && photo.shelf !== from) return SAME;
+
   if (photo.shelf === "timeline" || photo.shelf === "archive") {
     return to({
       ...inVault(photo),

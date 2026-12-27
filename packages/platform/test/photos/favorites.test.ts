@@ -71,8 +71,13 @@ describe.skipIf(stack === undefined)("favorites", { timeout: 120_000 }, () => {
     const shared = await addPhotos(stack, libraryId, days(1));
     const newestFirst = [3, 2, 1, 0].flatMap((n) => [at(shared, n), at(mine, n)]);
 
-    await favorite(who, [...mine, ...shared]);
-    await favorite(who, mine);
+    // Each answer names the photos the call changed, and none it found as they were asked to be.
+    expect(await favorite(who, [...mine, ...shared.slice(1)])).toEqual([
+      ...mine,
+      ...shared.slice(1),
+    ]);
+    expect(await favorite(who, [...mine, ...shared])).toEqual([at(shared, 0)]);
+    expect(await favorite(who, mine)).toEqual([]);
 
     expect(await favoritesOf(who)).toEqual(newestFirst);
     expect(await favoritesOf(other)).toEqual([]);
@@ -89,8 +94,8 @@ describe.skipIf(stack === undefined)("favorites", { timeout: 120_000 }, () => {
     expect(await favoritesOf(who)).toEqual([at(mine, 3), at(mine, 2), at(mine, 1)]);
 
     // A photo no longer shared can still be taken out, and one never favorited is no error.
-    await favorite(who, [at(shared, 0)], false);
-    await favorite(other, [at(shared, 0)], false);
+    expect(await favorite(who, [at(shared, 0)], false)).toEqual([at(shared, 0)]);
+    expect(await favorite(other, [at(shared, 0)], false)).toEqual([]);
     await client.mutation(api.photos.assets.restore, { photoIds: [at(mine, 0)] });
     await share(admin, libraryId, viewer, "view");
 

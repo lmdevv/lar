@@ -1,5 +1,5 @@
 /** A made-up photo collection of any size, the same each time, whose months are made when asked for. */
-import type { MonthBucket, Tile, TileState } from "../timeline/tile";
+import type { MonthBucket, PictureFile, Tile, TileState } from "../timeline/tile";
 import type { Picture } from "./pictures";
 
 const NEWEST = Date.UTC(2026, 11, 1);
@@ -17,6 +17,8 @@ const PROCESSING_SHARE = 0.006;
 const FAILED_SHARE = 0.003;
 
 const LONGEST_VIDEO_MS = 200_000;
+
+const LAST_TIE = 9_999_999;
 
 /** Numbers from 0 to 1 that look random and are the same for the same seed (mulberry32). */
 const numbersFrom = (seed: number): (() => number) => {
@@ -72,6 +74,14 @@ export interface Library {
   readonly page: (month: string, from: number, limit: number) => ReadonlyArray<Tile>;
 }
 
+/** A file whose seal is the data address it loads from, which the harness reads back. */
+const fileAt = (photoId: string, address: string): PictureFile => ({
+  photoId,
+  version: "1",
+  rendition: "thumb",
+  seal: address,
+});
+
 /** Makes a collection of `count` photos over at most `span` months from the drawn pictures. */
 export const makeLibrary = (
   count: number,
@@ -110,7 +120,10 @@ export const makeLibrary = (
     return {
       id,
       takenAt,
+      // The month's photos are made in order, so among those of one time the first has the greatest.
+      tie: String(LAST_TIE - index),
       kind: video ? "video" : "photo",
+      inVault: true,
       width: state === "failed" ? 0 : (picture?.width ?? 0),
       height: state === "failed" ? 0 : (picture?.height ?? 0),
       durationMs: video ? Math.round(next() * LONGEST_VIDEO_MS) : null,
@@ -118,7 +131,11 @@ export const makeLibrary = (
       favorite: next() < FAVORITE_SHARE,
       state,
       // The id after the picture's own bytes makes each file its own; decoders stop before it.
-      src: state === "ready" && picture !== undefined ? `${picture.address}${btoa(id)}` : null,
+      thumb:
+        state === "ready" && picture !== undefined
+          ? fileAt(id, `${picture.address}${btoa(id)}`)
+          : null,
+      preview: null,
     };
   };
 

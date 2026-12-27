@@ -38,7 +38,7 @@ export const { list } = register({
         const photo = await ctx.db.get(photoId);
 
         return photo !== null && onShow(photo) && views(caller, await places(photo.place))
-          ? [await tileOf(caller, photo, true)]
+          ? [await tileOf(caller, { photo, sight: "place" }, true)]
           : [];
       }),
     );

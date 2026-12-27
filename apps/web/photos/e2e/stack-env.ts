@@ -29,12 +29,15 @@ export interface StackEnv {
   /** The photos dev server's port; it serves `/photos/` and passes the rest to the account's. */
   readonly photosPort: number;
   readonly accountUrl: string;
+  /** The media server's own environment. */
+  readonly mediaEnv: Readonly<Record<string, string>>;
 }
 
 /** The stack's settings, or null when this worktree has no stack. */
 export const stackEnv = (): StackEnv | null => {
   const web = readEnvFile(join(repoRoot, "apps/web/photos/.env.local"));
   const platform = readEnvFile(join(repoRoot, "packages/platform/.env.local"));
+  const media = readEnvFile(join(repoRoot, "apps/media/.env.local"));
   const platformUrl = web.get("VITE_PLATFORM_URL");
   const mediaUrl = web.get("VITE_MEDIA_BASE_URL");
   const signInUrl = web.get("VITE_SIGN_IN_URL");
@@ -48,10 +51,19 @@ export const stackEnv = (): StackEnv | null => {
     signInUrl === undefined ||
     photosPort === undefined ||
     accountUrl === undefined ||
-    adminKey === undefined
+    adminKey === undefined ||
+    media.size === 0
   ) {
     return null;
   }
 
-  return { platformUrl, adminKey, mediaUrl, signInUrl, photosPort: Number(photosPort), accountUrl };
+  return {
+    platformUrl,
+    adminKey,
+    mediaUrl,
+    signInUrl,
+    photosPort: Number(photosPort),
+    accountUrl,
+    mediaEnv: Object.fromEntries(media),
+  };
 };

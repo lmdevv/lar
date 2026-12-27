@@ -46,6 +46,8 @@ const router = createRouter({
   defaultErrorComponent: RouteErrorScreen,
   defaultNotFoundComponent: PageNotFound,
   scrollRestoration: true,
+  // An open photo is over its screen, so opening and closing one leaves the screen where it was.
+  getScrollRestorationKey: ({ pathname }) => pathname,
   Wrap: function Providers({ children }: { readonly children: ReactNode }) {
     return (
       <PlatformClientProvider platform={platform}>

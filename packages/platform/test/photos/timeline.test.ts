@@ -76,6 +76,22 @@ describe.skipIf(stack === undefined)("the timeline", { timeout: 180_000 }, () =>
     expectNewestFirst(photos.map((photo) => photo.takenAt));
     expect(photos.map((photo) => photo.id).toSorted()).toEqual(added.flat().toSorted());
 
+    // A client puts photos of one moment in the list's order by what they carry.
+    expect(photos.map(({ id }) => id)).toEqual(
+      photos
+        .toSorted(
+          (one, other) =>
+            other.takenAt - one.takenAt ||
+            (one.tie < other.tie ? 1 : 0) - (one.tie > other.tie ? 1 : 0),
+        )
+        .map(({ id }) => id),
+    );
+    expect(new Set(photos.map(({ takenAt, tie }) => `${takenAt} ${tie}`)).size).toBe(photos.length);
+
+    const own = photos.filter(({ inVault }) => inVault).map(({ id }) => id);
+
+    expect(own.toSorted()).toEqual([...(added[0] ?? [])].toSorted());
+
     const months = await who.signedIn.client.query(api.photos.timeline.months, {
       shelf: "timeline",
     });

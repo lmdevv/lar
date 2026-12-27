@@ -7,6 +7,24 @@ type Identity = Awaited<ReturnType<PlatformSdk["core"]["auth"]["sessions"]["curr
 
 type QueryError = Extract<QueryState<unknown>, { readonly status: "error" }>["error"];
 
+/**
+ * Whether the page's session holds a scope, for a route loader that must not ask for what it may not
+ * read, as a tile on a shared device may not read photos. Waits for the server's first answer about
+ * the session, and is false without one.
+ */
+export const sessionHolds = async (
+  platform: PlatformSdk,
+  scope: Identity["scopes"][number],
+): Promise<boolean> => {
+  const { current } = platform.core.auth.sessions;
+
+  await current.preload();
+
+  const me = current.watch().getSnapshot();
+
+  return me.status === "success" && me.data.scopes.includes(scope);
+};
+
 /** A refused identity waits for renewal or another tab's replacement session. */
 export const isRenewing = (error: QueryError): boolean =>
   Predicate.isTagged(error, "Unauthenticated");

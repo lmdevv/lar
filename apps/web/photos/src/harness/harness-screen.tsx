@@ -6,6 +6,9 @@ import type { Selection } from "@/timeline/selection";
 import { SelectionBar } from "@/timeline/selection-bar";
 import { Timeline } from "@/timeline/timeline";
 
+import { PicturesFrom } from "@/library/pictures";
+import type { Pictures } from "@/library/pictures";
+
 import type { Edit } from "./edits";
 import { makeLibrary } from "./library";
 import type { Library } from "./library";
@@ -28,6 +31,15 @@ declare global {
   }
 }
 
+/** The made-up photos' pictures, each at the address its seal holds. */
+const HARNESS_PICTURES: Pictures = {
+  addressOf: ({ seal }) => seal,
+  openAddressOf: ({ seal }) => Promise.resolve(seal),
+  whyFailed: () => Promise.resolve("unreadable"),
+  renewPass: () => Promise.resolve(),
+  onReturn: () => () => undefined,
+};
+
 /** The timeline over a made-up collection of `count` photos, each page of it `delay` away. */
 export function HarnessScreen({
   pictures,
@@ -49,30 +61,32 @@ export function HarnessScreen({
   useEffect(() => {
     window.timelineHarness = {
       edit,
-      selected: () => (selection.gathering === null ? [...selection.ids] : []),
+      selected: () => (selection.gathering === null ? [...selection.photos.keys()] : []),
       loaded: () => [...tiles.values()].reduce((sum, month) => sum + month.tiles.length, 0),
       library: made,
     };
   }, [edit, made, selection, tiles]);
 
   return (
-    <AppShell covered={isPicking(selection)}>
-      <main data-opened={opened}>
-        <Timeline
-          months={library.months}
-          tiles={tiles}
-          onWant={want}
+    <PicturesFrom value={HARNESS_PICTURES}>
+      <AppShell covered={isPicking(selection)}>
+        <main data-opened={opened}>
+          <Timeline
+            months={library.months}
+            tiles={tiles}
+            onWant={want}
+            selection={selection}
+            onSelectionChange={setSelection}
+            onOpen={(spot) => setOpened(spot.id)}
+            insetTop={TOP_BAR_HEIGHT}
+          />
+        </main>
+        <SelectionBar
           selection={selection}
           onSelectionChange={setSelection}
-          onOpen={(spot) => setOpened(spot.id)}
-          insetTop={TOP_BAR_HEIGHT}
+          height={TOP_BAR_HEIGHT}
         />
-      </main>
-      <SelectionBar
-        selection={selection}
-        onSelectionChange={setSelection}
-        height={TOP_BAR_HEIGHT}
-      />
-    </AppShell>
+      </AppShell>
+    </PicturesFrom>
   );
 }

@@ -1,19 +1,28 @@
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar-media/sdk/react";
+import { Spinner } from "@lar-media/ui/components/spinner";
 import { sessionAccess, useIdentityRetry } from "@lar-media/ui/lib/session-identity";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import { UnreachableScreen } from "@/shell/states";
 
+/** The signed-in person and the session this browser holds for them. */
+export type Session = Awaited<ReturnType<PlatformSdk["core"]["auth"]["sessions"]["current"]>>;
+
 /** Where a browser without a household session goes: the account client at the root (ADR 0020). */
 const ACCOUNT_PATH = "/";
 
 /**
- * Renders the photos client for a household member on the browser's one session, which the account
+ * Renders `children` for a household member on the browser's one session, which the account
  * client at `/` keeps. Everyone else goes there: a signed-out browser signs in, and a guest gets
  * back to their share, since guest links hold no photos.
  */
-export function RequireSession({ children }: { readonly children: ReactNode }) {
+export function RequireSession({
+  children,
+}: {
+  readonly children: (session: Session) => ReactNode;
+}) {
   const status = usePlatformStatus();
   const platform = usePlatform();
 
@@ -32,5 +41,15 @@ export function RequireSession({ children }: { readonly children: ReactNode }) {
 
   if (access === "failed" && me.status === "error") return <UnreachableScreen retry={me.retry} />;
 
-  return access === "household" ? children : <div aria-busy className="min-h-svh bg-page" />;
+  return access === "household" && me.status === "success" ? (
+    children(me.data)
+  ) : (
+    <div aria-busy className="flex min-h-svh items-center justify-center bg-page">
+      {/* Shows after a second, since most waits are over by then. */}
+      <Spinner
+        label="Loading"
+        className="size-6 transition-opacity delay-1000 starting:opacity-0"
+      />
+    </div>
+  );
 }

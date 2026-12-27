@@ -10,6 +10,7 @@
  * about 870,000. The oldest photos past that can't be scrolled to.
  */
 import { dayOf } from "./dates";
+import { isNewer } from "./tile";
 import type { MonthBucket, MonthTiles, Tile } from "./tile";
 
 /** The sizes rows are built from. */
@@ -84,6 +85,11 @@ export interface TimelineLayout {
   readonly blocks: ReadonlyArray<Block>;
   /** Every photo in it. */
   readonly count: number;
+  /**
+   * Months that take no room because all their photos are gone but some that arrived while the
+   * person is selecting, which stay out until that ends.
+   */
+  readonly heldOut: ReadonlyArray<Block>;
 }
 
 const NARROWEST = 0.5;
@@ -233,19 +239,18 @@ const estimateHeight = (count: number, total: number, width: number, metrics: Me
 const NOTHING_LOADED: MonthTiles = { tiles: [], done: false };
 
 /**
- * A month's loaded tiles without those that arrived among the ones `shown`. The rest of a month
- * loads after the last one shown, some of it maybe with the same date.
+ * A month's loaded tiles without those that arrived in the part of it that `shown` was built from.
+ * The rest of a month loads after that part.
  */
 const withoutArrivals = (loaded: MonthTiles, shown: Block): MonthTiles => {
   const were = new Set(shown.tiles.map(({ id }) => id));
-  const last = shown.tiles.at(-1)?.takenAt ?? Number.POSITIVE_INFINITY;
-  const end = shown.done ? Number.NEGATIVE_INFINITY : last;
-  const endAt = loaded.tiles.findLastIndex(({ id, takenAt }) => were.has(id) && takenAt >= end);
+  const part = shown.from.loaded ?? NOTHING_LOADED;
+  const last = part.tiles.at(-1);
 
   return {
     ...loaded,
     tiles: loaded.tiles.filter(
-      ({ id, takenAt }, index) => were.has(id) || (takenAt <= end && index > endAt),
+      (tile) => were.has(tile.id) || (!part.done && (last === undefined || isNewer(last, tile))),
     ),
   };
 };
@@ -302,9 +307,15 @@ export const layoutTimeline = (
 ): TimelineLayout => {
   const metrics = metricsFor(width);
 
-  const before = new Map(previous?.blocks.map((block) => [block.month, block]));
+  const before = new Map(
+    [...(previous?.blocks ?? []), ...(previous?.heldOut ?? [])].map((block) => [
+      block.month,
+      block,
+    ]),
+  );
 
   const blocks: Array<Block> = [];
+  const heldOut: Array<Block> = [];
   let top = 0;
   let count = 0;
 
@@ -327,8 +338,8 @@ export const layoutTimeline = (
       blocks.push({ ...block, top });
       top += block.height;
       count += block.count;
-    }
+    } else if (block.loaded > 0) heldOut.push({ ...block, top });
   }
 
-  return { width, height: top, metrics, blocks, count };
+  return { width, height: top, metrics, blocks, count, heldOut };
 };

@@ -4,14 +4,16 @@ import { describe, expect, it } from "vitest";
 import {
   bucketsOf,
   collection,
+  edited,
   loadedPart,
   loadedShares,
   pageWidth,
   photo,
   shares,
+  worldFrom,
 } from "./collections.testing";
 import { layoutTimeline } from "./layout";
-import type { Row } from "./layout";
+import type { Row, TimelineLayout } from "./layout";
 import { rowBottom } from "./viewport";
 
 /** The golden ratio's share: its multiples spread evenly from 0 to 1 and never repeat. */
@@ -33,6 +35,11 @@ const anyLayout = fc
 
     return { months: given.months, width, layout: layoutTimeline({ months, tiles, width }) };
   });
+
+const shot = (id: string, date: string) => photo({ id, takenAt: Date.parse(date) });
+
+const idsOf = (layout: TimelineLayout) =>
+  layout.blocks.flatMap(({ tiles }) => tiles.map(({ id }) => id));
 
 describe("the timeline's layout", () => {
   it("fills the width with every row but a month's last", () => {
@@ -203,5 +210,42 @@ describe("the timeline's layout", () => {
         expect(Math.abs(guess - exact) / exact).toBeLessThan(1 / 3);
       }),
     );
+  });
+
+  it("keeps an arrival out while photos are selected, though every photo it came among goes", () => {
+    const made = worldFrom(
+      [
+        { month: "2026-12", tiles: [shot("a", "2026-12-10")] },
+        { month: "2026-11", tiles: [shot("only", "2026-11-10")] },
+        { month: "2026-10", tiles: [shot("c", "2026-10-10")] },
+      ],
+      [1, 1, 1],
+    );
+
+    const arrived = edited(made, [{ kind: "add", tile: shot("new", "2026-11-12") }]);
+    const gone = edited(arrived, [{ kind: "remove", month: "2026-11", id: "only" }]);
+    const elsewhere = edited(gone, [{ kind: "add", tile: shot("later", "2026-12-11") }]);
+
+    const shown = [layoutTimeline({ months: made.months, tiles: made.tiles, width: 900 })];
+
+    for (const { months, tiles } of [arrived, gone, elsewhere]) {
+      shown.push(layoutTimeline({ months, tiles, width: 900, picking: true }, shown.at(-1)));
+    }
+
+    expect(shown.map(idsOf)).toEqual([
+      ["a", "only", "c"],
+      ["a", "only", "c"],
+      ["a", "c"],
+      ["a", "c"],
+    ]);
+
+    const { months, tiles } = elsewhere;
+
+    expect(idsOf(layoutTimeline({ months, tiles, width: 900 }, shown.at(-1)))).toEqual([
+      "later",
+      "a",
+      "new",
+      "c",
+    ]);
   });
 });

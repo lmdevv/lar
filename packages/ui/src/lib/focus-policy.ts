@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import type { Ref } from "react";
 
 /**
@@ -168,7 +168,7 @@ const PRESSABLE = `:is(button, a[href], input, select, textarea, [role="button"]
 
 /**
  * After a pointer click on a button or link, take focus off it so later keys go to shortcuts.
- * Heard while the click is captured, so a handler that stops its propagation cannot hide it, and
+ * Heard as the first thing on the window, so a handler that stops the click cannot hide it, and
  * checked once the click's handlers have run, so focus a handler moved elsewhere stays there.
  */
 const blurAfterPointerClick = (event: MouseEvent): void => {
@@ -187,17 +187,21 @@ const blurAfterPointerClick = (event: MouseEvent): void => {
  * Install rule 2 and the input tracking rule 3 reads: a pointer click leaves nothing focused, and
  * every key and pointer press is recorded for {@link useKeyboardFocusReturn}. Call it once, from
  * the app's root component.
+ *
+ * It listens from a layout effect, which React runs before all the plain effects of the same render.
+ * So whenever a component mounts whose effect listens on the window too, and may stop an event, this
+ * hears the event first.
  */
 export function useFocusPolicy(): void {
-  useEffect(() => {
-    document.addEventListener("keydown", markKeyboard, true);
-    document.addEventListener("pointerdown", markPointer, true);
-    document.addEventListener("click", blurAfterPointerClick, true);
+  useLayoutEffect(() => {
+    window.addEventListener("keydown", markKeyboard, true);
+    window.addEventListener("pointerdown", markPointer, true);
+    window.addEventListener("click", blurAfterPointerClick, true);
 
     return () => {
-      document.removeEventListener("keydown", markKeyboard, true);
-      document.removeEventListener("pointerdown", markPointer, true);
-      document.removeEventListener("click", blurAfterPointerClick, true);
+      window.removeEventListener("keydown", markKeyboard, true);
+      window.removeEventListener("pointerdown", markPointer, true);
+      window.removeEventListener("click", blurAfterPointerClick, true);
     };
   }, []);
 }

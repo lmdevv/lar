@@ -76,6 +76,8 @@ export const arrivalsBy = (beside: MadePhoto, count: number): ReadonlyArray<Edit
     tile: {
       id: `new-${index}`,
       takenAt: beside.takenAt + 1 + index,
+      tie: `new-${index}`,
+      inVault: true,
       kind: "photo",
       width: 4,
       height: 3,
@@ -83,7 +85,8 @@ export const arrivalsBy = (beside: MadePhoto, count: number): ReadonlyArray<Edit
       blur: null,
       favorite: false,
       state: "processing",
-      src: null,
+      thumb: null,
+      preview: null,
     },
   }));
 

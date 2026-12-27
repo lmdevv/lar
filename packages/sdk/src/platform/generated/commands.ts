@@ -8503,6 +8503,8 @@ const photos_albums_get = query({
         id: Schema.String.pipe(Schema.brand("Id<photos>")),
         version: Schema.Union([Schema.String, Schema.Null]),
         takenAt: Schema.Finite,
+        tie: Schema.String,
+        inVault: Schema.Boolean,
         kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -8545,6 +8547,8 @@ const photos_albums_items = query({
         id: Schema.String.pipe(Schema.brand("Id<photos>")),
         version: Schema.Union([Schema.String, Schema.Null]),
         takenAt: Schema.Finite,
+        tie: Schema.String,
+        inVault: Schema.Boolean,
         kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -8610,6 +8614,8 @@ const photos_albums_list = query({
             id: Schema.String.pipe(Schema.brand("Id<photos>")),
             version: Schema.Union([Schema.String, Schema.Null]),
             takenAt: Schema.Finite,
+            tie: Schema.String,
+            inVault: Schema.Boolean,
             kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
             width: Schema.Union([Schema.Finite, Schema.Null]),
             height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -8715,7 +8721,16 @@ const photos_assets_archive = mutation({
     photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
     archived: Schema.Boolean,
   }),
-  result: Schema.Null,
+  result: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<photos>")),
+      shelf: Schema.Union([
+        Schema.Literal("timeline"),
+        Schema.Literal("archive"),
+        Schema.Literal("trash"),
+      ]),
+    }),
+  ),
 });
 
 const photos_assets_favorite = mutation({
@@ -8725,7 +8740,7 @@ const photos_assets_favorite = mutation({
     photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
     favorite: Schema.Boolean,
   }),
-  result: Schema.Null,
+  result: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
 });
 
 const photos_assets_get = query({
@@ -8740,6 +8755,8 @@ const photos_assets_get = query({
       id: Schema.String.pipe(Schema.brand("Id<photos>")),
       version: Schema.Union([Schema.String, Schema.Null]),
       takenAt: Schema.Finite,
+      tie: Schema.String,
+      inVault: Schema.Boolean,
       kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
       width: Schema.Union([Schema.Finite, Schema.Null]),
       height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -8805,6 +8822,8 @@ const photos_assets_get = query({
       id: Schema.String.pipe(Schema.brand("Id<photos>")),
       version: Schema.Union([Schema.String, Schema.Null]),
       takenAt: Schema.Finite,
+      tie: Schema.String,
+      inVault: Schema.Boolean,
       kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
       width: Schema.Union([Schema.Finite, Schema.Null]),
       height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -8835,14 +8854,35 @@ const photos_assets_restore = mutation({
   name: "photos.assets.restore",
   path: "photos/assets:restore",
   args: Schema.Struct({ photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))) }),
-  result: Schema.Null,
+  result: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<photos>")),
+      shelf: Schema.Union([
+        Schema.Literal("timeline"),
+        Schema.Literal("archive"),
+        Schema.Literal("trash"),
+      ]),
+    }),
+  ),
 });
 
 const photos_assets_trash = mutation({
   name: "photos.assets.trash",
   path: "photos/assets:trash",
-  args: Schema.Struct({ photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))) }),
-  result: Schema.Null,
+  args: Schema.Struct({
+    photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
+    from: Schema.optionalKey(Schema.Union([Schema.Literal("timeline"), Schema.Literal("archive")])),
+  }),
+  result: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<photos>")),
+      shelf: Schema.Union([
+        Schema.Literal("timeline"),
+        Schema.Literal("archive"),
+        Schema.Literal("trash"),
+      ]),
+    }),
+  ),
 });
 
 const photos_favorites_list = query({
@@ -8864,6 +8904,8 @@ const photos_favorites_list = query({
         id: Schema.String.pipe(Schema.brand("Id<photos>")),
         version: Schema.Union([Schema.String, Schema.Null]),
         takenAt: Schema.Finite,
+        tie: Schema.String,
+        inVault: Schema.Boolean,
         kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -8955,6 +8997,8 @@ const photos_timeline_page = query({
         id: Schema.String.pipe(Schema.brand("Id<photos>")),
         version: Schema.Union([Schema.String, Schema.Null]),
         takenAt: Schema.Finite,
+        tie: Schema.String,
+        inVault: Schema.Boolean,
         kind: Schema.Union([Schema.Literal("image"), Schema.Literal("video")]),
         width: Schema.Union([Schema.Finite, Schema.Null]),
         height: Schema.Union([Schema.Finite, Schema.Null]),
@@ -9687,15 +9731,15 @@ export const effectMethods = (method: EffectBuilder) => ({
       unshare: method.mutation(photos_albums_unshare),
     },
     assets: {
-      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
+      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. Answers each photo it moved and its shelf. */
       archive: method.mutation(photos_assets_archive),
-      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
+      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out. */
       favorite: method.mutation(photos_assets_favorite),
       /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
       get: method.query(photos_assets_get),
-      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
+      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. Answers each photo it moved and its shelf. */
       restore: method.mutation(photos_assets_restore),
-      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. */
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. With from, moves only those on that shelf now. Answers each photo it moved and its shelf. */
       trash: method.mutation(photos_assets_trash),
     },
     favorites: {
@@ -10401,15 +10445,15 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       unshare: method.mutation(photos_albums_unshare),
     },
     assets: {
-      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
+      /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. Answers each photo it moved and its shelf. */
       archive: method.mutation(photos_assets_archive),
-      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
+      /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out. */
       favorite: method.mutation(photos_assets_favorite),
       /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
       get: method.query(photos_assets_get),
-      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
+      /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. Answers each photo it moved and its shelf. */
       restore: method.mutation(photos_assets_restore),
-      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. */
+      /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. With from, moves only those on that shelf now. Answers each photo it moved and its shelf. */
       trash: method.mutation(photos_assets_trash),
     },
     favorites: {

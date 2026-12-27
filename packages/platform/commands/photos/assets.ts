@@ -12,11 +12,16 @@ import type { Caller } from "../../convex/core/auth/caller";
 
 const archiveArgs = v.object({ photoIds: v.array(v.id("photos")), archived: v.boolean() });
 
-const archiveResult = v.null();
+const archiveResult = v.array(
+  v.object({
+    id: v.id("photos"),
+    shelf: v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash")),
+  }),
+);
 
 const favoriteArgs = v.object({ photoIds: v.array(v.id("photos")), favorite: v.boolean() });
 
-const favoriteResult = v.null();
+const favoriteResult = v.array(v.id("photos"));
 
 const getArgs = v.object({ photoId: v.id("photos"), albumId: v.optional(v.id("photoAlbums")) });
 
@@ -25,6 +30,8 @@ const getResult = v.union(
     id: v.id("photos"),
     version: v.union(v.string(), v.null()),
     takenAt: v.number(),
+    tie: v.string(),
+    inVault: v.boolean(),
     kind: v.union(v.literal("image"), v.literal("video")),
     width: v.union(v.number(), v.null()),
     height: v.union(v.number(), v.null()),
@@ -72,6 +79,8 @@ const getResult = v.union(
     id: v.id("photos"),
     version: v.union(v.string(), v.null()),
     takenAt: v.number(),
+    tie: v.string(),
+    inVault: v.boolean(),
     kind: v.union(v.literal("image"), v.literal("video")),
     width: v.union(v.number(), v.null()),
     height: v.union(v.number(), v.null()),
@@ -92,22 +101,35 @@ const getResult = v.union(
 
 const restoreArgs = v.object({ photoIds: v.array(v.id("photos")) });
 
-const restoreResult = v.null();
+const restoreResult = v.array(
+  v.object({
+    id: v.id("photos"),
+    shelf: v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash")),
+  }),
+);
 
-const trashArgs = v.object({ photoIds: v.array(v.id("photos")) });
+const trashArgs = v.object({
+  photoIds: v.array(v.id("photos")),
+  from: v.optional(v.union(v.literal("timeline"), v.literal("archive"))),
+});
 
-const trashResult = v.null();
+const trashResult = v.array(
+  v.object({
+    id: v.id("photos"),
+    shelf: v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash")),
+  }),
+);
 
 /** The handlers `convex/photos/assets.ts` passes to `register`, one per `photos.assets` command. */
 export interface Handlers {
-  /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. */
+  /** `photos.assets.archive` (mutation, photos:edit): Archive up to 200 photos in your vault, which keeps them out of the timeline, or bring them back to it. Answers each photo it moved and its shelf. */
   readonly archive: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof archiveArgs>,
     caller: Caller,
   ) => Infer<typeof archiveResult> | Promise<Infer<typeof archiveResult>>;
 
-  /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. */
+  /** `photos.assets.favorite` (mutation, photos:play): Add up to 200 photos to your favorites, or take them out. Answers the photos it added or took out. */
   readonly favorite: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof favoriteArgs>,
@@ -121,14 +143,14 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof getResult> | Promise<Infer<typeof getResult>>;
 
-  /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. */
+  /** `photos.assets.restore` (mutation, photos:edit): Take up to 200 photos out of the trash, back to the timeline or archive they were in. Answers each photo it moved and its shelf. */
   readonly restore: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof restoreArgs>,
     caller: Caller,
   ) => Infer<typeof restoreResult> | Promise<Infer<typeof restoreResult>>;
 
-  /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. */
+  /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. With from, moves only those on that shelf now. Answers each photo it moved and its shelf. */
   readonly trash: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof trashArgs>,
