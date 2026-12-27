@@ -19,8 +19,9 @@
  * - 409: the chunk does not start where the server's bytes end, which the body's `offset` says.
  * - 423: another request is writing or finishing this upload. Ask again after `Retry-After`.
  * - 422: all bytes arrived and are not the file `sha256` names. The upload starts over from 0.
- * - 507: the server cannot keep the file: its disk has no room, or its photos folder is not the one
- *   it knows, as when a disk is not mounted.
+ * - 507: the server cannot keep the file. As `rate_limited` its disk has no room, which it may have
+ *   for a smaller one. As `internal` its photos folder is not the one it knows, as when a disk is not
+ *   mounted, or is on two disks, and no file can be kept.
  * - 404: the upload is unknown or expired. Start it again.
  */
 import { Schema, Struct } from "effect";
@@ -57,9 +58,8 @@ export const PhotoFile = Schema.Struct({
   ),
   bytes: Bytes.check(Schema.isGreaterThan(0)),
   /**
-   * Left out by a client that cannot tell, as a browser at a plain HTTP address. With it the server
-   * says at once when the vault has the file, goes on with an earlier upload of it, and checks what
-   * arrived.
+   * Left out by a client that cannot tell. With it the server says at once when the vault has the
+   * file, goes on with an earlier upload of it, and checks what arrived.
    */
   sha256: Schema.optionalKey(Sha256),
   /** When the file was last changed, for a photo that does not say when it was taken. */

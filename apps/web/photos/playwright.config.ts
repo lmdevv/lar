@@ -36,10 +36,13 @@ const PHONE_SPEC = /phone\.spec\.ts$/u;
 
 const STACK_SPEC = /stack\.spec\.ts$/u;
 
+const UPLOADS_SPEC = /uploads\.stack\.spec\.ts$/u;
+
 /**
  * `desktop` and `phone` drive the timeline over the harness's generated photos and need no backend.
  * `stack` runs the signed-in app against the worktree's core (`scripts/dev-stack.sh up`) and skips
- * without one.
+ * without one. `uploads` does too, and runs after it: each has a media server, and the stack one port
+ * for them.
  */
 export default defineConfig({
   testDir: "./e2e",
@@ -59,7 +62,20 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     { name: "phone", testMatch: PHONE_SPEC, use: devices["Pixel 7"] },
-    { name: "stack", testMatch: STACK_SPEC, use: devices["Desktop Chrome"] },
+    {
+      name: "stack",
+      testMatch: STACK_SPEC,
+      testIgnore: UPLOADS_SPEC,
+      use: devices["Desktop Chrome"],
+    },
+    {
+      name: "uploads",
+      testMatch: UPLOADS_SPEC,
+      dependencies: ["stack"],
+      // Files of tens of megabytes are read and sent here, however slow the computer is.
+      expect: { timeout: 30_000 },
+      use: devices["Desktop Chrome"],
+    },
   ],
   webServer: [
     {

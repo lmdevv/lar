@@ -62,7 +62,7 @@ afterEach(() => {
 const CALLS_MAX = 2000;
 
 /** A clock that is at the end of each wait at once, and keeps how long the waits were. */
-const makeClock = () => {
+const makeClock = (sleep?: Clock.Clock["sleep"]) => {
   const waits: Array<number> = [];
   const passed = () => waits.reduce((sum, wait) => sum + wait, 0);
   const nanos = () => BigInt(passed()) * 1_000_000n;
@@ -74,7 +74,7 @@ const makeClock = () => {
     currentTimeNanos: Effect.sync(nanos),
     monotonicTimeNanosUnsafe: nanos,
     monotonicTimeNanos: Effect.sync(nanos),
-    sleep: (duration) => Effect.sync(() => void waits.push(Duration.toMillis(duration))),
+    sleep: sleep ?? ((duration) => Effect.sync(() => void waits.push(Duration.toMillis(duration)))),
   };
 
   return { clock, waits, passed };
@@ -154,7 +154,11 @@ const serve = async (answers: Answers) => {
 };
 
 /** Uploads `named` to a server that answers as `serve` says, and answers what it was sent. */
-const uploadTo = async (answers: Answers, named: PhotoFile = file) => {
+const uploadTo = async (
+  answers: Answers,
+  named: PhotoFile = file,
+  whileAway?: Effect.Effect<void>,
+) => {
   const { options, calls } = await serve(answers);
   const { clock, waits, passed } = makeClock();
   const sent: Array<number> = [];
@@ -170,6 +174,7 @@ const uploadTo = async (answers: Answers, named: PhotoFile = file) => {
           sent.push(bytes);
           told.add(uploadId);
         }),
+      whileAway,
     ).pipe(Effect.provideService(Clock.Clock, clock), Effect.result),
   );
 
@@ -508,6 +513,142 @@ describe("PhotoUploads.upload", () => {
     expect(large.passed).toBe(120_000 + 128_000);
     expect(hashed.outcome).toMatchObject({ success: PHOTO });
     expect(started.outcome).toMatchObject({ success: PHOTO });
+  });
+
+  it("waits for a server out of reach for as long as it takes when it is told to", async () => {
+    const patient = await uploadTo(
+      ({ body }, index) => {
+        if (index === 0) return send(0);
+
+        if (index < 60) return index % 2 === 0 ? "drop" : page(503);
+
+        return body === "" ? more(0) : [200, DONE];
+      },
+      file,
+      Effect.never,
+    );
+
+    expect(patient.outcome).toMatchObject({ success: PHOTO });
+    expect(patient.passed).toBeGreaterThan(5 * 60_000);
+    // The bytes went once, then only questions how far the upload is until one was answered.
+    expect(patient.chunks.filter(([, body]) => body !== "")).toHaveLength(2);
+    expect(Math.max(...patient.waits)).toBe(10_000);
+  });
+
+  it("sends bytes a line breaks on after longer and longer waits, and at once with more there", async () => {
+    let broken = 0;
+    let wasBusy = false;
+
+    const { outcome, waits, chunks } = await uploadTo(
+      ({ method, offset, body }) => {
+        if (method === "POST") return send(0);
+
+        const had = broken < 9 ? 0 : CHUNK;
+
+        // After the third break the server is busy with what it got before it answers.
+        if (body === "" && broken === 3 && !wasBusy) {
+          wasBusy = true;
+
+          return refused(423, "conflict");
+        }
+
+        if (body === "") return more(had);
+
+        if (offset === "8") return [200, DONE];
+
+        if (broken === 9 && offset === "4") {
+          broken += 1;
+
+          return "drop";
+        }
+
+        if (offset === "4") return more(8);
+
+        broken += 1;
+
+        return "drop";
+      },
+      file,
+      Effect.never,
+    );
+
+    expect(outcome).toMatchObject({ success: PHOTO });
+    expect(waits).toEqual([500, 1000, 2000, 1000, 4000, 8000, 16_000, 32_000, 60_000, 60_000, 500]);
+    expect(chunks.filter(([, body]) => body !== "")).toHaveLength(9 + 1 + 1 + 1);
+  });
+
+  it("goes on at once when what it waits with ends", async () => {
+    const { options } = await serve([send(0), "drop", more(4), more(8), [200, DONE]]);
+    const { clock } = makeClock(() => Effect.never);
+    let aways = 0;
+
+    await Effect.runPromise(
+      PhotoUploads.upload(
+        options,
+        file,
+        (start, end) => Effect.succeed(BYTES.slice(start, end)),
+        undefined,
+        Effect.sync(() => {
+          aways += 1;
+        }),
+      ).pipe(Effect.provideService(Clock.Clock, clock)),
+    );
+    expect(aways).toBe(1);
+  });
+
+  it("counts no time out of reach against a server in trouble, nor one such time for the next", async () => {
+    const gone = Array.from({ length: 20 }, (): Answer => "drop");
+
+    const { outcome, waits } = await uploadTo(
+      [
+        send(0),
+        refused(500, "internal"),
+        ...gone,
+        refused(500, "internal"),
+        "drop",
+        more(0),
+        [200, DONE],
+      ],
+      file,
+      Effect.never,
+    );
+
+    expect(outcome).toMatchObject({ success: PHOTO });
+    expect(waits.slice(0, 3)).toEqual([500, 500, 1000]);
+    expect(waits.slice(-3)).toEqual([10_000, 500, 10_000]);
+  });
+
+  it.each(["start", "question"])(
+    "asks less and less often for a %s that fails now this way, now that",
+    async (kind) => {
+      const { outcome, waits } = await uploadTo(
+        ({ method, body }, index) => {
+          if (index < 40 && (kind === "start" || index > 0)) {
+            return index % 2 === 0 ? "drop" : refused(500, "internal");
+          }
+
+          if (method === "POST") return send(0);
+
+          return body === "" ? more(0) : [200, DONE];
+        },
+        file,
+        Effect.never,
+      );
+
+      expect(outcome).toMatchObject({ success: PHOTO });
+      expect(waits.reduce((sum, wait) => sum + wait, 0)).toBeGreaterThan(120_000);
+    },
+  );
+
+  it("gives up a server that is well and fails, also when it is to wait for one out of reach", async () => {
+    const { outcome, passed } = await uploadTo(
+      (_, index) => (index === 0 ? send(0) : refused(500, "internal")),
+      file,
+      Effect.never,
+    );
+
+    expect(outcome).toMatchObject({ failure: { _tag: "Internal" } });
+    expect(passed).toBeLessThanOrEqual(120_000);
   });
 
   it("does not wait for a time past the one it gives up at", async () => {

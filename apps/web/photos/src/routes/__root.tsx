@@ -65,7 +65,10 @@ function RootComponent() {
         onCatch={(error) => report(error, "render")}
       >
         <Suspense fallback={null}>
-          <Toaster />
+          <Toaster
+            offset={{ bottom: "var(--toast-bottom)" }}
+            mobileOffset={{ bottom: "var(--toast-bottom)" }}
+          />
         </Suspense>
       </CatchBoundary>
     </ThemeProvider>

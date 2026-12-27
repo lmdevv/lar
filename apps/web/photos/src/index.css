@@ -13,6 +13,19 @@
   --color-page: var(--color-dark-bg);
 }
 
+:root {
+  --toast-bottom: 1.5rem;
+}
+
+/* On a screen where messages would lie over the uploads' status, they stand above it. */
+@media (width < 70rem) {
+  :root:has([data-slot="upload-status"]) {
+    --toast-bottom: calc(
+      max(1rem, env(safe-area-inset-bottom)) + var(--upload-status-height, 3rem) + 0.75rem
+    );
+  }
+}
+
 /* The timeline's date scrubber takes the place of the page's scrollbar. */
 html:has([data-slot="timeline"]) {
   scrollbar-width: none;

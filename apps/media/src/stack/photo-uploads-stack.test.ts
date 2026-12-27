@@ -1086,7 +1086,7 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
         const refusal = {
           status: 507,
           body: {
-            code: "rate_limited",
+            code: "internal",
             message:
               "The server's incoming and originals folders are on different disks or mounts; the photos folder must be one",
           },
@@ -1127,7 +1127,7 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
           refusals.map(() => ({
             status: 507,
             body: {
-              code: "rate_limited",
+              code: "internal",
               message:
                 "The server's photos folder is not the one it keeps photos in. Is its disk mounted?",
             },

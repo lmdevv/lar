@@ -4,8 +4,7 @@ import type { LinkProps } from "@tanstack/react-router";
 import { ArrowRightIcon, SettingsIcon, ShieldCheckIcon, UsersIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import { ProductCube } from "@/components/products";
-import type { Product } from "@/components/products";
+import { ProductCube, productsFor } from "@/components/products";
 import { nameOf } from "@/session/me";
 import type { Me } from "@/session/platform-types";
 
@@ -37,13 +36,9 @@ const ROWS = {
     "[&_a]:desktop:py-14 [&_img]:desktop:size-46 desktop:flex-row desktop:[&>li+li]:ml-12 desktop:[&>li+li]:border-t-0 desktop:[&>li+li]:border-l desktop:[&>li+li]:pl-12",
 } as const;
 
-export function HomeView({
-  me,
-  products,
-}: {
-  readonly me: Me;
-  readonly products: ReadonlyArray<Product>;
-}) {
+export function HomeView({ me }: { readonly me: Me }) {
+  const products = productsFor(me);
+
   return (
     <div className="px-4 md:px-16">
       <div className="mx-auto flex max-w-content flex-col">

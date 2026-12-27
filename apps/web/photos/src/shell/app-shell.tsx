@@ -6,6 +6,8 @@ import { Link } from "@tanstack/react-router";
 import { ArchiveIcon, HeartIcon, Trash2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { UploadButton } from "@/upload/upload-button";
+
 import mark from "../../../../../brand/lar-photos.svg";
 
 import { ConnectionSign } from "./connection";
@@ -109,6 +111,11 @@ export function AppShell({
           actions={
             <div className="flex items-center gap-1">
               <ConnectionSign />
+              {/* A small phone's bar has no room for it beside a screen's name. */}
+              <UploadButton
+                kind="icon"
+                className={cn("text-text-muted", title !== undefined && "max-sm:hidden")}
+              />
               <Sections />
               <AccountLink />
             </div>

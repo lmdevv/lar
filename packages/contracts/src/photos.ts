@@ -20,6 +20,9 @@ const KINDS: ReadonlyMap<string, PhotoKind> = new Map([
   ...EXTENSIONS.video.map((extension) => [extension, "video"] as const),
 ]);
 
+/** Every extension of the files Lar shows, in lower case, without the dot. */
+export const PHOTO_EXTENSIONS: ReadonlyArray<string> = [...KINDS.keys()];
+
 /** What follows the last dot of a file's name, in lower case; null for a name without one. */
 const extensionOf = (name: string): string | null =>
   /[^./]\.(?<extension>[^./]+)$/u.exec(name)?.groups?.["extension"]?.toLowerCase() ?? null;
