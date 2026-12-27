@@ -1,0 +1,19 @@
+@import "@lar-media/ui/globals.css";
+
+@theme {
+  --color-accent: #2563eb;
+  --color-accent-pressed: #1d4ed8;
+  --color-dark-bg: #0c0d10;
+  --color-dark-surface: #17181d;
+  --color-dark-surface-raised: #212329;
+  --color-dark-hairline: #2c2e35;
+}
+
+.dark {
+  --color-page: var(--color-dark-bg);
+}
+
+/* The timeline's date scrubber takes the place of the page's scrollbar. */
+html:has([data-slot="timeline"]) {
+  scrollbar-width: none;
+}

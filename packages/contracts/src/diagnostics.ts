@@ -432,10 +432,10 @@ export const ClientErrorKind = Schema.Literals([
 export type ClientErrorKind = typeof ClientErrorKind.Type;
 
 /**
- * Which Lar app sent a report: movies and music, on the web and on iOS, and the account app, on the
- * web only. Error reports and app events name it the same way, as `app` on each log line.
+ * Which Lar app sent a report: movies and music, on the web and on iOS, and the account and photos
+ * apps, on the web only. Error reports and app events name it the same way, as `app` on each log line.
  */
-export const AppName = Schema.Literals(["movies", "music", "account"]);
+export const AppName = Schema.Literals(["movies", "music", "account", "photos"]);
 
 /** Which Lar app sent a report. */
 export type AppName = typeof AppName.Type;

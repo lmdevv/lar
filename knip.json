@@ -20,6 +20,7 @@
     "apps/web/movies": {},
     "apps/web/account": {},
     "apps/web/music": {},
+    "apps/web/photos": {},
     "apps/mobile/movies": {
       "entry": ["src/app/**/*.tsx"],
       "project": ["src/**/*.{ts,tsx,css}"]

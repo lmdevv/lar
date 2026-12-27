@@ -194,7 +194,7 @@ layer(serverLayer, { timeout: 30_000 })("client error reports", (it) => {
     Effect.gen(function* () {
       const id = unique();
 
-      for (const app of ["movies", "music", "account"]) {
+      for (const app of ["movies", "music", "account", "photos"]) {
         const response = yield* post("/api/client-errors", Option.some(`member-${id}`), {
           ...report,
           app,
@@ -212,6 +212,7 @@ layer(serverLayer, { timeout: 30_000 })("client error reports", (it) => {
           ["movies", `/apps/${id}/movies`],
           ["music", `/apps/${id}/music`],
           ["account", `/apps/${id}/account`],
+          ["photos", `/apps/${id}/photos`],
         ],
       );
     }),
