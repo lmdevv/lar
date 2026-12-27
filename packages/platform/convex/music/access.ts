@@ -190,6 +190,14 @@ export const requireArtist = async (
 ): Promise<InLibrary<Doc<"artists">>> =>
   requireRow(db, reach, "view", await db.get(artistId), () => ALBUM_FACTS, "No such artist");
 
+/** An artist in a music library the caller manages, and its library's gate. */
+export const requireManagedArtist = async (
+  db: DatabaseReader,
+  reach: Reach,
+  artistId: Id<"artists">,
+): Promise<InLibrary<Doc<"artists">>> =>
+  requireRow(db, reach, "manage", await db.get(artistId), () => ALBUM_FACTS, "No such artist");
+
 /**
  * A track the caller may see, by its library's grants and its own facts, and its library's gate, so
  * a link to a song finds its album and title. Reads 2 and its library's grants.

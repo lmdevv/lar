@@ -10,6 +10,7 @@ import type { TextTone } from "./text";
 const VARIANTS = {
   primary: { box: "bg-accent", tone: "onAccent" },
   secondary: { box: "bg-surface", tone: "default" },
+  overArt: { box: "border border-dark-text/40", tone: "overArt" },
   destructive: { box: "bg-surface", tone: "danger" },
 } as const satisfies Record<string, { readonly box: string; readonly tone: TextTone }>;
 

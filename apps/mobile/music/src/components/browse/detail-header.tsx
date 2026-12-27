@@ -66,12 +66,3 @@ export function DetailHeader({
     </View>
   );
 }
-
-/** The header's room while its page loads: the art's block, so the list doesn't jump. */
-export function DetailHeaderPlaceholder() {
-  return (
-    <View className="pt-2 pb-6">
-      <View className="size-ios-240 rounded-lg bg-art" />
-    </View>
-  );
-}

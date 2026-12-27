@@ -66,6 +66,7 @@ describe("CLI placement", () => {
       "core.devices.registry.enroll": ["device"],
       "core.devices.unlockCodes.set": ["code"],
       "core.together.join": ["link"],
+      "music.artists.configureArtwork": ["audioDbApiKey", "fanartApiKey"],
     });
   });
 

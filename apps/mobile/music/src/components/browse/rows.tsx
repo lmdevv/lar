@@ -255,7 +255,7 @@ export function ArtistRow({
       <Row
         title={artist.name}
         subtitle={subtitle}
-        leading={{ kind: "art", url: artist.artUrl, recyclingKey: artist.id }}
+        leading={{ kind: "artist", artist }}
         trailing={<RowChevron />}
         {...row.press}
         menuAround={row.menuAround}

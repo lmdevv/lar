@@ -11,6 +11,9 @@ export interface AccessibilityAction {
   readonly run: () => void;
 }
 
+import type { ArtistLine } from "@/lib/handoff";
+
+import { ArtistAvatar } from "./artist-avatar";
 import { Artwork } from "./artwork";
 import { Icon } from "./icon";
 import { IconButton } from "./icon-button";
@@ -20,6 +23,7 @@ import type { TextTone } from "./text";
 /** What sits in a row's leading lane. */
 type RowLeading =
   | { readonly kind: "art"; readonly url: string | null; readonly recyclingKey?: string }
+  | { readonly kind: "artist"; readonly artist: ArtistLine }
   | {
       readonly kind: "icon";
       readonly icon: LucideIcon;
@@ -84,6 +88,10 @@ function Leading({ leading }: { readonly leading: RowLeading }) {
         recyclingKey={leading.recyclingKey}
       />
     );
+  }
+
+  if (leading.kind === "artist") {
+    return <ArtistAvatar artist={leading.artist} size="sm" className="shrink-0" />;
   }
 
   return (

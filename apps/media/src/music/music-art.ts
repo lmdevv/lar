@@ -35,6 +35,14 @@ export interface Interface {
 /** Music's artwork collection. */
 export class Service extends Context.Service<Service, Interface>()("@lar-media/server/MusicArt") {}
 
+/** Records the artwork a change to one artist replaced, and starts deleting what nothing uses. */
+export const release = (art: Interface, replaced: ReadonlyArray<string>): Effect.Effect<void> =>
+  replaced.length === 0
+    ? Effect.void
+    : Ref.update(art.released, HashSet.union(HashSet.fromIterable(replaced))).pipe(
+        Effect.andThen(art.collectReleased),
+      );
+
 /** How often the full collection runs after the first, at the server's start. */
 const COLLECT_EVERY = Duration.hours(1);
 

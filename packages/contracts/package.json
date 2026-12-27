@@ -43,6 +43,7 @@
     "./scan-failure": "./src/scan-failure.ts",
     "./search-text": "./src/search-text.ts",
     "./artist-credits": "./src/artist-credits.ts",
+    "./artist-artwork": "./src/artist-artwork.ts",
     "./lyrics-lookup": "./src/lyrics-lookup.ts",
     "./migration-plan": "./src/migration-plan.ts",
     "./diagnostics": "./src/diagnostics.ts",

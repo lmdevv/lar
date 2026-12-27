@@ -10,6 +10,10 @@ type Call<Args, Result> = (
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 interface Media {
+  run(
+    name: "artistArtwork.upload",
+    args: { artistId: string; slot: "portrait" | "cover"; imageBase64: string },
+  ): Promise<{ artHash: string; slot: "portrait" | "cover" }>;
   run(name: "backups.restore", args: { backupId: string }): Promise<{ ok: true }>;
   run(
     name: "diagnostics.device",
@@ -1302,6 +1306,7 @@ export type Lar = { media: Media } & {
               | "movies.import.jellyfin"
               | "movies.import.plex"
               | "music.lyrics"
+              | "music.artistArtwork"
               | "server.backup";
             status: "queued" | "running" | "succeeded" | "failed" | "canceled";
             library: {
@@ -4084,6 +4089,29 @@ export type Lar = { media: Media } & {
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
         }
       >;
+      /** `music.artists.artworkStatus` (query, music:edit): Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins). */
+      artworkStatus: Call<
+        {},
+        {
+          remote: boolean;
+          hasAudioDbApiKey: boolean;
+          hasFanartApiKey: boolean;
+          queuedJobs: number;
+          runningJobs: number;
+        }
+      >;
+      /** `music.artists.backfillArtwork` (mutation, music:edit): Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins). */
+      backfillArtwork: Call<{}, { libraries: number }>;
+      /** `music.artists.clearArtworkOverride` (mutation, music:edit): Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over. */
+      clearArtworkOverride: Call<
+        { artistId: Id<"artists">; slot: "portrait" | "cover" },
+        { released: Array<string> }
+      >;
+      /** `music.artists.configureArtwork` (mutation, music:edit): Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins). */
+      configureArtwork: Call<
+        { remote: boolean; audioDbApiKey?: string | null; fanartApiKey?: string | null },
+        null
+      >;
       /** `music.artists.get` (query, music:read): Show an artist and their top songs. */
       get: Call<
         { artistId: Id<"artists"> },
@@ -4094,6 +4122,10 @@ export type Lar = { media: Media } & {
             albumCount: number;
             trackCount?: number;
             artUrl: string | null;
+            portraitUrl?: string | null;
+            coverUrl?: string | null;
+            portraitSource?: "manual" | "sidecar" | "remote" | null;
+            coverSource?: "manual" | "sidecar" | "remote" | null;
           };
           topTracks: Array<{
             id: Id<"tracks">;
@@ -4135,12 +4167,25 @@ export type Lar = { media: Media } & {
             albumCount: number;
             trackCount?: number;
             artUrl: string | null;
+            portraitUrl?: string | null;
+            coverUrl?: string | null;
+            portraitSource?: "manual" | "sidecar" | "remote" | null;
+            coverSource?: "manual" | "sidecar" | "remote" | null;
           }>;
           continueCursor: string;
           isDone: boolean;
           splitCursor?: string | null;
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
         }
+      >;
+      /** `music.artists.refreshArtwork` (mutation, music:edit): Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork. */
+      refreshArtwork: Call<{ artistId: Id<"artists"> }, { queued: boolean }>;
+      /** `music.artists.requestArtwork` (mutation, music:read): Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing. */
+      requestArtwork: Call<{ artistId: Id<"artists"> }, { queued: boolean }>;
+      /** `music.artists.setArtworkOverride` (mutation, music:edit): Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage. */
+      setArtworkOverride: Call<
+        { artistId: Id<"artists">; slot: "portrait" | "cover"; artHash: string },
+        { released: Array<string> }
       >;
       /** `music.artists.tracks` (query, music:read): List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title. */
       tracks: Call<
@@ -4348,6 +4393,10 @@ export type Lar = { media: Media } & {
             albumCount: number;
             trackCount?: number;
             artUrl: string | null;
+            portraitUrl?: string | null;
+            coverUrl?: string | null;
+            portraitSource?: "manual" | "sidecar" | "remote" | null;
+            coverSource?: "manual" | "sidecar" | "remote" | null;
           }>;
           stats: { tracks: number; albums: number; artists: number; durationMs: number };
         }
@@ -4396,6 +4445,10 @@ export type Lar = { media: Media } & {
             albumCount: number;
             trackCount?: number;
             artUrl: string | null;
+            portraitUrl?: string | null;
+            coverUrl?: string | null;
+            portraitSource?: "manual" | "sidecar" | "remote" | null;
+            coverSource?: "manual" | "sidecar" | "remote" | null;
           }>;
           forgotten: Array<{
             id: Id<"tracks">;
@@ -4473,6 +4526,10 @@ export type Lar = { media: Media } & {
             albumCount: number;
             trackCount?: number;
             artUrl: string | null;
+            portraitUrl?: string | null;
+            coverUrl?: string | null;
+            portraitSource?: "manual" | "sidecar" | "remote" | null;
+            coverSource?: "manual" | "sidecar" | "remote" | null;
           }>;
         }
       >;

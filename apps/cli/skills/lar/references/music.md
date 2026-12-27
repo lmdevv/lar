@@ -49,6 +49,52 @@ List the albums crediting an artist, newest year first.
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
 - Result: `{ page: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
+## `music.artists.artworkStatus`
+
+Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins).
+
+- CLI: `lar music artists artwork-status`
+- Kind: query
+- Does: reads
+- Scope: music:edit
+- Arguments: none
+- Result: `{ remote: boolean; hasAudioDbApiKey: boolean; hasFanartApiKey: boolean; queuedJobs: number; runningJobs: number }`
+
+## `music.artists.backfillArtwork`
+
+Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins).
+
+- CLI: `lar music artists backfill-artwork`
+- Kind: mutation
+- Does: adds
+- Scope: music:edit
+- Arguments: none
+- Result: `{ libraries: number }`
+
+## `music.artists.clearArtworkOverride`
+
+Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over.
+
+- CLI: `lar music artists clear-artwork-override`
+- Kind: mutation
+- Does: edits
+- Scope: music:edit
+- Arguments: `{ artistId: Id<"artists">; slot: "portrait" | "cover" }`
+- Result: `{ released: Array<string> }`
+
+## `music.artists.configureArtwork`
+
+Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins).
+
+- CLI: `lar music artists configure-artwork`
+- Kind: mutation
+- Does: edits
+- Scope: music:edit
+- Arguments: `{ remote: boolean; audioDbApiKey?: string | null; fanartApiKey?: string | null }`
+- Secret: `audioDbApiKey` from `LAR_ARG_AUDIO_DB_API_KEY`, never a flag; leave it unset to omit it; `--json '{"audioDbApiKey":null}'` clears it
+- Secret: `fanartApiKey` from `LAR_ARG_FANART_API_KEY`, never a flag; leave it unset to omit it; `--json '{"fanartApiKey":null}'` clears it
+- Result: `null`
+
 ## `music.artists.get`
 
 Show an artist and their top songs.
@@ -58,7 +104,7 @@ Show an artist and their top songs.
 - Does: reads
 - Scope: music:read
 - Arguments: `{ artistId: Id<"artists"> }`
-- Result: `{ artist: { id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }; topTracks: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }> }`
+- Result: `{ artist: { id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null; portraitUrl?: string | null; coverUrl?: string | null; portraitSource?: "manual" | "sidecar" | "remote" | null; coverSource?: "manual" | "sidecar" | "remote" | null }; topTracks: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }> }`
 
 ## `music.artists.list`
 
@@ -70,7 +116,40 @@ List the artists you may play, by name.
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null; portraitUrl?: string | null; coverUrl?: string | null; portraitSource?: "manual" | "sidecar" | "remote" | null; coverSource?: "manual" | "sidecar" | "remote" | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `music.artists.refreshArtwork`
+
+Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork.
+
+- CLI: `lar music artists refresh-artwork`
+- Kind: mutation
+- Does: adds
+- Scope: music:edit
+- Arguments: `{ artistId: Id<"artists"> }`
+- Result: `{ queued: boolean }`
+
+## `music.artists.requestArtwork`
+
+Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing.
+
+- CLI: `lar music artists request-artwork`
+- Kind: mutation
+- Does: adds
+- Scope: music:read
+- Arguments: `{ artistId: Id<"artists"> }`
+- Result: `{ queued: boolean }`
+
+## `music.artists.setArtworkOverride`
+
+Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage.
+
+- CLI: `lar music artists set-artwork-override`
+- Kind: mutation
+- Does: edits
+- Scope: music:edit
+- Arguments: `{ artistId: Id<"artists">; slot: "portrait" | "cover"; artHash: string }`
+- Result: `{ released: Array<string> }`
 
 ## `music.artists.tracks`
 
@@ -163,7 +242,7 @@ Show your music home: recently added and recently played albums, recently played
 - Does: reads
 - Scope: music:read
 - Arguments: none
-- Result: `{ recentlyAdded: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; recentlyPlayed: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; recentlyPlayedArtists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }>; stats: { tracks: number; albums: number; artists: number; durationMs: number } }`
+- Result: `{ recentlyAdded: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; recentlyPlayed: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; recentlyPlayedArtists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null; portraitUrl?: string | null; coverUrl?: string | null; portraitSource?: "manual" | "sidecar" | "remote" | null; coverSource?: "manual" | "sidecar" | "remote" | null }>; stats: { tracks: number; albums: number; artists: number; durationMs: number } }`
 
 ## `music.library.mix`
 
@@ -185,7 +264,7 @@ Show shelves built from what you play: albums to pick again, songs on repeat, to
 - Does: reads
 - Scope: music:read
 - Arguments: none
-- Result: `{ quickPicks: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; onRepeat: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; topArtists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }>; forgotten: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; neverPlayed: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; mixes: Array<{ kind: "artist" | "genre" | "decade"; key: string; title: string; artUrl: string | null }> }`
+- Result: `{ quickPicks: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; onRepeat: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; topArtists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null; portraitUrl?: string | null; coverUrl?: string | null; portraitSource?: "manual" | "sidecar" | "remote" | null; coverSource?: "manual" | "sidecar" | "remote" | null }>; forgotten: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; neverPlayed: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; mixes: Array<{ kind: "artist" | "genre" | "decade"; key: string; title: string; artUrl: string | null }> }`
 
 ## `music.library.search`
 
@@ -196,7 +275,7 @@ Search the songs, albums, and artists you may play.
 - Does: reads
 - Scope: music:read
 - Arguments: `{ query: string; limit?: number }`
-- Result: `{ tracks: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; albums: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; artists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }> }`
+- Result: `{ tracks: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; albums: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; artists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null; portraitUrl?: string | null; coverUrl?: string | null; portraitSource?: "manual" | "sidecar" | "remote" | null; coverSource?: "manual" | "sidecar" | "remote" | null }> }`
 
 ## `music.likes.list`
 

@@ -77,6 +77,8 @@ const KnownFile = Schema.Struct({
   title: Schema.String,
   artist: Schema.String,
   album: Schema.String,
+  albumArtist: Schema.String,
+  albumArtists: Schema.Array(Schema.String),
 });
 
 export type KnownFile = typeof KnownFile.Type;
@@ -269,20 +271,23 @@ export const moveAll = (
     retrying(() => runServer(stack, api.music.scanner.move, { lease, moves: [...batch] }, Moved)),
   );
 
-/** Every file the library knows inside its folders, page by page. */
+/** Every file the library knows inside its folders, page by page, with its album's artists or not. */
 export const knownFiles = async (
   stack: CoreStack,
   lease: Lease,
+  credits = true,
   cursor: string | null = null,
   seen: ReadonlyArray<KnownFile> = [],
 ): Promise<ReadonlyArray<KnownFile>> => {
-  const page = await runServer(stack, api.music.scanner.known, { lease, cursor }, Known);
+  const page = await runServer(stack, api.music.scanner.known, { lease, cursor, credits }, Known);
 
   if (page.outcome !== "held") throw new Error(`known answered ${page.outcome}`);
 
   const next = [...seen, ...page.value.files];
 
-  return page.value.isDone ? next : knownFiles(stack, lease, page.value.continueCursor, next);
+  return page.value.isDone
+    ? next
+    : knownFiles(stack, lease, credits, page.value.continueCursor, next);
 };
 
 /** A library's totals as its counters hold them. */

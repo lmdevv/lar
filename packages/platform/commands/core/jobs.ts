@@ -44,6 +44,7 @@ const listResult = v.object({
         v.literal("movies.import.jellyfin"),
         v.literal("movies.import.plex"),
         v.literal("music.lyrics"),
+        v.literal("music.artistArtwork"),
         v.literal("server.backup"),
       ),
       status: v.union(

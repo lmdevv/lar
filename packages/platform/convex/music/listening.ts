@@ -5,7 +5,18 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
-import { CALL_COST, NO_COST, addCost, cost, meterFrom, repeated, sumCost, within } from "./budget";
+import { CLEANUP_MOST, cleanupArtistArtwork } from "./artistArtwork";
+import {
+  CALL_COST,
+  NO_COST,
+  addCost,
+  cost,
+  meterFrom,
+  repeated,
+  sumCost,
+  whileBudget,
+  within,
+} from "./budget";
 import type { Cost, Meter } from "./budget";
 import { TABLE_BYTES } from "./fit";
 import { addRanks, playRank } from "./heat";
@@ -422,16 +433,25 @@ const forgetOne = async (store: MusicStore, subject: Subject): Promise<boolean> 
   }
 };
 
+/** One album or artist of a `forget` page at most: its stats rows, and an artist's artwork. */
+const FORGET_MOST = sumCost([
+  atBound.read("artistPlays", FORGET_ROWS),
+  repeated(atBound.delete("artistPlays"), FORGET_ROWS),
+  CLEANUP_MOST,
+]);
+
 /**
- * Deletes every person's listening stats rows of albums and artists that are gone, 100 of them a
- * page and up to 20 rows each, and schedules the next page for the rest. A row a play adds after
- * its album or artist went is left: no read shows a row whose album or artist is gone.
+ * Deletes every person's listening stats rows of albums and artists that are gone, and the
+ * artists' artwork layers, lookup rows, and queued lookups: up to 100 of them a page, as many as
+ * the call's budget admits, and up to 20 stats rows each. It schedules the next page for the rest.
+ * A row a play adds after its album or artist went is left: no read shows a row whose album or
+ * artist is gone.
  */
 export const forget = internalMutation({
   args: { albumIds: v.array(v.id("albums")), artistIds: v.array(v.id("artists")) },
   returns: v.null(),
   handler: async (ctx, { albumIds, artistIds }) => {
-    const store = musicStore(ctx.db, meterFrom(NO_COST));
+    const store = musicStore(ctx.db, meterFrom(forgetCost({ albumIds, artistIds })));
 
     const subjects: ReadonlyArray<Subject> = [
       ...albumIds.map((id): Subject => ({ table: "albumPlays", id })),
@@ -439,11 +459,19 @@ export const forget = internalMutation({
     ];
 
     const page = subjects.slice(0, FORGET_SUBJECTS);
-    const more = await Promise.all(page.map(async (subject) => forgetOne(store, subject)));
+
+    const more = await whileBudget(store.meter, CALL_COST, FORGET_MOST, page, async (subject) => {
+      const stats = await forgetOne(store, subject);
+
+      const artwork =
+        subject.table === "artistPlays" && (await cleanupArtistArtwork(ctx, store, subject.id));
+
+      return stats || artwork;
+    });
 
     const left = [
       ...page.filter((_, index) => more[index] === true),
-      ...subjects.slice(page.length),
+      ...subjects.slice(more.length),
     ];
 
     await forgetFor(ctx)({

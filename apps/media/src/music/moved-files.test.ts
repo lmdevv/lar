@@ -21,6 +21,8 @@ const gone = (path: string, changes: Partial<KnownTrack> = {}): KnownTrack => ({
   title: "Song",
   artist: "Artist",
   album: "Album",
+  albumArtist: "Artist",
+  albumArtists: [],
   ...changes,
 });
 

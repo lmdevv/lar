@@ -98,8 +98,6 @@
   --color-dark-shadow-cover: rgb(0 0 0 / 50%);
   --color-dark-shadow-glass: rgb(0 0 0 / 50%);
   --color-dark-hero-start: oklab(34.8% 0 0);
-  --color-dark-hero-end: oklab(19.6% 0 0);
-  --color-dark-hero-scrim: oklab(14.5% 0 0);
   --text-lyric: 36px;
   --radius-3xs: 1px;
   --radius-2xs: 3px;
@@ -146,6 +144,7 @@
   --color-shadow: var(--color-dark-shadow);
   --color-shadow-cover: var(--color-dark-shadow-cover);
   --color-shadow-glass: var(--color-dark-shadow-glass);
+  --artist-band-share: 60%;
 }
 
 @theme inline {

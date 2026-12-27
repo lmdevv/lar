@@ -118,8 +118,8 @@ export const tracks = internalMutation({
  * One page of a removed library's last stage: deletes up to 200 of the albums, with their artist
  * links, then the artists, scheduling the deletion of their listening stats, then the credit
  * strings and their parts and songs, that its tracks' purge left, which the catalog batch leaves
- * none of unless a defect did, then up to 200 of its managers' credit corrections, and once none
- * is left, its totals. Answers whether more is left.
+ * none of unless a defect did, then up to 200 of its managers' credit corrections, then its
+ * artists' artwork layers and lookup rows, and once none is left, its totals. Answers whether more is left.
  */
 export const restPage = async (ctx: MutationCtx, libraryId: Id<"libraries">): Promise<boolean> => {
   const store = musicStore(ctx.db, meterFrom(NO_COST));
@@ -206,6 +206,32 @@ export const restPage = async (ctx: MutationCtx, libraryId: Id<"libraries">): Pr
 
   if (corrections.length > 0) {
     await Promise.all(corrections.map(async (one) => store.deleteCreditOverride(one._id)));
+
+    return true;
+  }
+
+  const artistArt = await store.take(
+    "artistArtwork",
+    (q) => q.withIndex("by_library_source", (index) => index.eq("libraryId", libraryId)),
+    ROWS_PAGE,
+  );
+
+  if (artistArt.length > 0) {
+    await Promise.all(artistArt.map(async (row) => store.deleteArtistArtworkLayer(row._id)));
+
+    return true;
+  }
+
+  const artistLookups = await store.take(
+    "artistArtworkLookups",
+    (q) => q.withIndex("by_library", (index) => index.eq("libraryId", libraryId)),
+    ROWS_PAGE,
+  );
+
+  if (artistLookups.length > 0) {
+    await Promise.all(
+      artistLookups.map(async (row) => store.deleteArtistArtworkLookupById(row._id)),
+    );
 
     return true;
   }

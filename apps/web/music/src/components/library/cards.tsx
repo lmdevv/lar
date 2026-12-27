@@ -1,3 +1,4 @@
+import type { ArtistAvatarInput } from "@lar-media/contracts/artist-artwork";
 import type { AlbumId, ArtistId } from "@/lib/models";
 import type { AlbumCard as Album, ArtistCard as Artist } from "@/lib/models";
 import { useLatestPlayer } from "@lar-media/player/react";
@@ -16,6 +17,7 @@ import { useMusic } from "@/lib/platform";
 import { startPlay } from "@/lib/start-play";
 import type { PlayOptions, PlaySource } from "@/lib/start-play";
 
+import { ArtistAvatar } from "./artist-avatar";
 import { ArtistCredits } from "./artist-credits";
 import { Artwork, PlayingBars } from "./artwork";
 
@@ -186,7 +188,7 @@ export const ArtistCircle = memo(function ArtistCircle({
   artist,
   className,
 }: {
-  readonly artist: Pick<Artist, "id" | "name" | "artUrl">;
+  readonly artist: ArtistAvatarInput & Pick<Artist, "id" | "name" | "artUrl">;
   readonly className?: string;
 }) {
   return (
@@ -199,7 +201,7 @@ export const ArtistCircle = memo(function ArtistCircle({
           className,
         )}
       >
-        <Artwork url={artist.artUrl} seed={artist.id} round className="aspect-square w-full" />
+        <ArtistAvatar artist={artist} size="lg" className="aspect-square w-full" />
         <span className="max-w-full truncate font-sans text-base/sm font-medium text-text">
           {artist.name}
         </span>

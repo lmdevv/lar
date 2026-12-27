@@ -6,6 +6,7 @@
  */
 import { Record, Schema } from "effect";
 
+import { ARTIST_ARTWORK_MAX_BYTES } from "./artist-artwork";
 import type { AnyCommand, Does, SecretForm } from "./command";
 import type { ToolReach } from "./command-access";
 import {
@@ -16,7 +17,7 @@ import {
   PlaybackDiagnostics,
   RetainedLog,
 } from "./diagnostics";
-import { BackupId, MediaFileId, PlaybackSessionId, TitleId } from "./ids";
+import { ArtistId, BackupId, MediaFileId, PlaybackSessionId, TitleId } from "./ids";
 import {
   LibraryRoot,
   MetadataCandidate,
@@ -32,6 +33,7 @@ import {
   ImportStartResult,
   MigrationConnectArgs,
 } from "./models/migration";
+import { ArtistArtworkSlot } from "./models/music";
 import { DirectoryEntry, DirectoryFacets, DirectorySearch } from "./models/radio-directory";
 import { CORE_SCOPE, type CommandAccess } from "./scopes";
 import { EpochMillis } from "./units";
@@ -45,8 +47,32 @@ const directoryId = Schema.Struct({ stationuuid: DirectoryEntry.fields.stationuu
 
 const stationCreated = Schema.Struct({ stationId: Schema.NonEmptyString });
 
+/** The longest `imageBase64`: the largest image in base64, with room for a data URL's prefix. */
+export const ARTIST_ARTWORK_BASE64_MAX = Math.ceil(ARTIST_ARTWORK_MAX_BYTES / 3) * 4 + 64;
+
 /** Every media command by name. */
 export const mediaCommands = {
+  "artistArtwork.upload": {
+    summary:
+      "Upload a JPEG, PNG, or WebP portrait or cover banner override for an artist in a music library you manage",
+    group: "artistArtwork",
+    does: "edits",
+    scope: "music:edit",
+    tool: "household",
+    files: { imageBase64: "image" },
+    args: Schema.Struct({
+      artistId: ArtistId,
+      slot: ArtistArtworkSlot,
+      imageBase64: Schema.String.check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(ARTIST_ARTWORK_BASE64_MAX, {
+          message: "The image must be 12 MiB or smaller",
+        }),
+      ),
+    }),
+    result: Schema.Struct({ artHash: Schema.String, slot: ArtistArtworkSlot }),
+    route: { method: "POST", path: "/api/music/artists/artwork" },
+  },
   "radioDirectory.artwork": {
     summary: "Get a Radio Browser station logo as an embedded image or null if unavailable",
     group: "radioDirectory",
@@ -291,6 +317,15 @@ export interface ListedSecret {
   readonly json?: true;
 }
 
+/** An argument that carries a file's bytes, and the CLI flag that takes the file's path. */
+export interface ListedFile {
+  readonly field: string;
+  readonly flag: string;
+}
+
+const listedFiles = (files: { readonly [field: string]: string } = {}): ReadonlyArray<ListedFile> =>
+  Object.entries(files).map(([field, flag]) => ({ field, flag }));
+
 const listedSecrets = (
   secrets: { readonly [field: string]: SecretForm } = {},
 ): ReadonlyArray<ListedSecret> => {
@@ -326,6 +361,7 @@ export interface ListedMediaCommand {
   readonly tool: ToolReach;
   readonly summary: string;
   readonly secrets: ReadonlyArray<ListedSecret>;
+  readonly files: ReadonlyArray<ListedFile>;
   readonly command: AnyCommand;
 }
 
@@ -345,6 +381,7 @@ export const listedMediaCommands: ReadonlyArray<ListedMediaCommand> = Record.col
       tool: command.tool ?? "anywhere",
       summary: command.summary,
       secrets: listedSecrets(command.secrets),
+      files: listedFiles(command.files),
       command,
     };
   },

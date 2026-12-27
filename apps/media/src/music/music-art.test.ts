@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Deferred, Effect, Fiber, HashSet, Option, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { ArtCatalog } from "./art-collector.ts";
+import { type ArtCatalog, type ArtworkTable, collectUnusedArt } from "./art-collector.ts";
 import { artPath, saveArt } from "./art-store.ts";
 import * as MusicArt from "./music-art.ts";
 import * as Files from "./music-files.ts";
@@ -90,6 +90,66 @@ describe("MusicArt", { timeout: LAR_TEST_TIMEOUT }, () => {
 
         expect(stored).toBe(hash);
         expect((yield* Files.statPath(artPath(dataDir, hash))).size).toBe(PNG.length);
+      }),
+    ));
+
+  it("walks every artwork table during full collection and keeps the artwork each one names", () =>
+    runScoped(
+      Effect.gen(function* () {
+        const work = yield* temporaryDirectory("art-tables");
+        const dataDir = join(work, "data");
+        const artistBytes = Uint8Array.from([...PNG, 1]);
+        const albumBytes = Uint8Array.from([...PNG, 2]);
+        const layerBytes = Uint8Array.from([...PNG, 3]);
+        const orphanBytes = Uint8Array.from([...PNG, 4]);
+
+        const artistHash = Option.getOrThrow(yield* saveArt(dataDir, artistBytes));
+        const albumHash = Option.getOrThrow(yield* saveArt(dataDir, albumBytes));
+        const layerHash = Option.getOrThrow(yield* saveArt(dataDir, layerBytes));
+        const orphanHash = Option.getOrThrow(yield* saveArt(dataDir, orphanBytes));
+        const oldTime = Date.now() - 3_600_000;
+
+        yield* Effect.promise(async () => {
+          await setFileTime(artPath(dataDir, artistHash), oldTime);
+          await setFileTime(artPath(dataDir, albumHash), oldTime);
+          await setFileTime(artPath(dataDir, layerHash), oldTime);
+          await setFileTime(artPath(dataDir, orphanHash), oldTime);
+        });
+
+        const tablesSeen: Array<ArtworkTable> = [];
+
+        const catalog: ArtCatalog<never> = {
+          inUse: () => Effect.succeed([]),
+          hashes: (table) => {
+            tablesSeen.push(table);
+
+            const byTable: Readonly<Record<ArtworkTable, ReadonlyArray<string>>> = {
+              tracks: [],
+              albums: [albumHash],
+              artists: [artistHash],
+              artistArtwork: [layerHash],
+            };
+
+            return Effect.succeed({ hashes: byTable[table], cursor: "", done: true });
+          },
+        };
+
+        const removed = yield* collectUnusedArt(dataDir, catalog);
+
+        expect(removed).toBe(1);
+        expect(tablesSeen).toEqual(["tracks", "albums", "artists", "artistArtwork"]);
+        expect(
+          Option.isSome(yield* Files.statPath(artPath(dataDir, artistHash)).pipe(Effect.option)),
+        ).toBe(true);
+        expect(
+          Option.isSome(yield* Files.statPath(artPath(dataDir, albumHash)).pipe(Effect.option)),
+        ).toBe(true);
+        expect(
+          Option.isSome(yield* Files.statPath(artPath(dataDir, layerHash)).pipe(Effect.option)),
+        ).toBe(true);
+        expect(
+          Option.isNone(yield* Files.statPath(artPath(dataDir, orphanHash)).pipe(Effect.option)),
+        ).toBe(true);
       }),
     ));
 });

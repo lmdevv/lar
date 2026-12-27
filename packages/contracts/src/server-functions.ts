@@ -9,6 +9,7 @@ import { Schema } from "effect";
 import type { FunctionPath } from "./command";
 import {
   ApiKeyId,
+  ArtistId,
   BackupId,
   EpisodeId,
   JobId,
@@ -24,6 +25,11 @@ import {
 import { Artwork, ExternalIds, SavedSubtitle, TitleKind } from "./models/catalog";
 import { BackupArchive, BackupTrigger, MigrationSource } from "./models/jobs";
 import {
+  ArtistArtworkFound,
+  ArtistArtworkSlot,
+  ArtistArtworkTarget,
+  ArtistSidecarSync,
+  KnownArtistSidecar,
   KnownTrack,
   LrclibAnswer,
   ResolvedTrack,
@@ -131,6 +137,28 @@ export const LyricsTry = Schema.Union([
 /** What one LRCLIB try learned. */
 export type LyricsTry = typeof LyricsTry.Type;
 
+/**
+ * What one remote artist artwork try learned, as `music/artistArtworkLookups:settle` takes it. A
+ * try that ended on a provider's trouble still brings the image it got for the other slot.
+ */
+export const ArtistArtworkTry = Schema.Union([
+  Schema.Struct({ outcome: Schema.Literal("answered"), found: ArtistArtworkFound }),
+  Schema.Struct({
+    outcome: Schema.Literal("failed"),
+    error: Schema.String,
+    found: ArtistArtworkFound,
+  }),
+  Schema.Struct({
+    outcome: Schema.Literal("unavailable"),
+    found: ArtistArtworkFound,
+    error: Schema.String,
+    pauseMs: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 24 * 60 * 60 * 1000 })),
+  }),
+]);
+
+/** What one remote artist artwork try learned. */
+export type ArtistArtworkTry = typeof ArtistArtworkTry.Type;
+
 const SegmentInput = Schema.Struct({
   fileId: MediaFileId,
   sizeBytes: Bytes,
@@ -158,6 +186,7 @@ export const CoreJobKind = Schema.Literals([
   "movies.import.jellyfin",
   "movies.import.plex",
   "music.lyrics",
+  "music.artistArtwork",
   "server.backup",
 ]);
 
@@ -219,6 +248,12 @@ export const CoreJobPayload = Schema.Union([
     revision: Schema.String,
     /** The tags LRCLIB is asked with. */
     query: LyricsQuery,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("music.artistArtwork"),
+    artistId: ArtistId,
+    /** SHA-256 of the artist's lookup key when the lookup was asked for. */
+    revision: Schema.String,
   }),
   Schema.Struct({ kind: Schema.Literal("server.backup"), trigger: BackupTrigger }),
 ]);
@@ -654,6 +689,8 @@ export const serverFunctions = {
     args: Schema.Struct({
       lease: Lease,
       cursor: Cursor,
+      /** Whether to read each track's album for `albumArtist` and `albumArtists`. */
+      credits: Schema.Boolean,
       /** The page holds paths from `from` up to, not including, `to`, in code point order. */
       from: Schema.optionalKey(Schema.String),
       to: Schema.optionalKey(Schema.String),
@@ -715,7 +752,7 @@ export const serverFunctions = {
     name: "music.art.hashes",
     path: "music/art:hashes",
     args: Schema.Struct({
-      table: Schema.Literals(["tracks", "albums", "artists"]),
+      table: Schema.Literals(["tracks", "albums", "artists", "artistArtwork"]),
       cursor: Cursor,
     }),
     result: Schema.Struct({
@@ -723,6 +760,24 @@ export const serverFunctions = {
       cursor: Schema.String,
       done: Schema.Boolean,
     }),
+  }),
+  musicScannerKnownArtistSidecars: serverMutation({
+    name: "music.scanner.knownArtistSidecars",
+    path: "music/scanner:knownArtistSidecars",
+    args: Schema.Struct({ lease: Lease, cursor: Cursor }),
+    result: LeaseAnswer(
+      Schema.Struct({
+        sidecars: Schema.Array(KnownArtistSidecar),
+        continueCursor: Schema.String,
+        isDone: Schema.Boolean,
+      }),
+    ),
+  }),
+  musicScannerArtistSidecars: serverMutation({
+    name: "music.scanner.artistSidecars",
+    path: "music/scanner:artistSidecars",
+    args: Schema.Struct({ lease: Lease, updates: Schema.Array(ArtistSidecarSync) }),
+    result: LeaseAnswer(Schema.Struct({ done: Schema.Int, released: Schema.Array(Schema.String) })),
   }),
   musicLyricsProceed: serverMutation({
     name: "music.lyricLookups.proceed",
@@ -739,6 +794,40 @@ export const serverFunctions = {
         saved: Schema.Literals(["found", "instrumental", "miss", "stale", "retrying"]),
       }),
     ),
+  }),
+  musicArtistArtworkProceed: serverMutation({
+    name: "music.artistArtworkLookups.proceed",
+    path: "music/artistArtworkLookups:proceed",
+    args: Schema.Struct({ lease: Lease }),
+    result: LeaseAnswer(
+      Schema.Union([
+        Schema.Struct({ next: Schema.Literal("ask"), target: ArtistArtworkTarget }),
+        Schema.Struct({ next: Schema.Literals(["off", "stale", "satisfied"]) }),
+      ]),
+    ),
+  }),
+  musicArtistArtworkSettle: serverMutation({
+    name: "music.artistArtworkLookups.settle",
+    path: "music/artistArtworkLookups:settle",
+    args: Schema.Struct({ lease: Lease, result: ArtistArtworkTry }),
+    result: LeaseAnswer(
+      Schema.Struct({
+        saved: Schema.Literals(["found", "partial", "miss", "stale", "retrying", "unavailable"]),
+        released: Schema.Array(Schema.String),
+      }),
+    ),
+  }),
+  musicArtistCanManage: serverQuery({
+    name: "music.artistArtwork.canManage",
+    path: "music/artistArtwork:canManage",
+    args: Schema.Struct({ userId: UserId, artistId: ArtistId }),
+    result: Schema.Struct({ allowed: Schema.Boolean }),
+  }),
+  musicArtistSetOverride: serverMutation({
+    name: "music.artistArtwork.setOverride",
+    path: "music/artistArtwork:setOverride",
+    args: Schema.Struct({ artistId: ArtistId, slot: ArtistArtworkSlot, hash: Schema.String }),
+    result: Schema.Struct({ released: Schema.Array(Schema.String) }),
   }),
   resolveTrack: serverQuery({
     name: "music.tracks.resolve",

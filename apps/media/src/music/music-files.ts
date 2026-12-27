@@ -82,6 +82,10 @@ export const writeFileAtomic = (
 export const renameFile = (from: string, to: string): Effect.Effect<void, FileError> =>
   attempt("rename", from, () => NodeFiles.renameFile(from, to));
 
+/** Marks a file as written now, leaving its bytes alone. */
+export const touch = (path: string): Effect.Effect<void, FileError> =>
+  attempt("touch", path, () => NodeFiles.touch(path));
+
 /** Creates a folder and its parents. */
 export const makeDirectory = (path: string): Effect.Effect<void, FileError> =>
   attempt("mkdir", path, () => NodeFiles.makeDirectory(path));

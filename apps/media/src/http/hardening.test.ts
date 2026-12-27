@@ -3,6 +3,7 @@ import { request as nodeRequest } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
+import { mediaCommands } from "@lar-media/contracts/media-commands";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import {
   FetchHttpClient,
@@ -20,6 +21,8 @@ import * as Hardening from "./hardening.ts";
 
 class Site extends Context.Service<Site, { readonly baseUrl: string }>()("test/HardeningSite") {}
 
+const UPLOAD_PATH = mediaCommands["artistArtwork.upload"].route.path;
+
 const echo = (path: `/${string}`) =>
   HttpRouter.add(
     "POST",
@@ -35,7 +38,13 @@ const echo = (path: `/${string}`) =>
 const siteLayer = Layer.unwrap(
   Effect.sync(() => {
     const server = HttpRouter.serve(
-      Layer.mergeAll(echo("/echo"), echo("/api/oauth/register"), echo("/mcp"), Hardening.layer),
+      Layer.mergeAll(
+        echo("/echo"),
+        echo("/api/oauth/register"),
+        echo("/mcp"),
+        echo(UPLOAD_PATH),
+        Hardening.layer,
+      ),
       {
         disableLogger: true,
         disableListenLog: true,
@@ -59,11 +68,11 @@ const siteLayer = Layer.unwrap(
   }),
 ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)));
 
-const postText = Effect.fn(function* (body: string) {
+const postText = Effect.fn(function* (body: string, path: string = "/echo") {
   const { baseUrl } = yield* Site;
 
   const response = yield* HttpClient.execute(
-    HttpClientRequest.post(`${baseUrl}/echo`).pipe(HttpClientRequest.bodyText(body)),
+    HttpClientRequest.post(`${baseUrl}${path}`).pipe(HttpClientRequest.bodyText(body)),
   ).pipe(Effect.orDie);
 
   return { status: response.status, headers: response.headers };
@@ -128,6 +137,23 @@ describe("hardening", () => {
           [413, "reset"],
           yield* postChunked("/mcp", Hardening.MAX_REQUEST_BODY_BYTES + 1),
         );
+      }),
+    );
+
+    served.effect("accepts an artwork upload up to its own cap, on its route only", () =>
+      Effect.gen(function* () {
+        const largest = "a".repeat(Hardening.MAX_ARTWORK_UPLOAD_BYTES);
+
+        assert.strictEqual((yield* postText(largest, UPLOAD_PATH)).status, 200);
+        assert.strictEqual((yield* postText(largest, `${UPLOAD_PATH}?from=web`)).status, 200);
+        assert.strictEqual((yield* postText(`${largest}a`, UPLOAD_PATH)).status, 413);
+        assert.strictEqual(yield* postChunked(UPLOAD_PATH), 411);
+
+        const overCap = "a".repeat(Hardening.MAX_REQUEST_BODY_BYTES + 1);
+
+        for (const path of ["/mcp", "/api/oauth/register", `/echo?path=${UPLOAD_PATH}`]) {
+          assert.strictEqual((yield* postText(overCap, path)).status, 413);
+        }
       }),
     );
 

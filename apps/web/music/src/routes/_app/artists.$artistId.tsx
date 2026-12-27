@@ -1,7 +1,6 @@
 import { usePlayer } from "@lar-media/player/react";
 import { Button } from "@/components/ui/button";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
-import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { creditsOf } from "@lar-media/contracts/artist-credits";
 import { preloadFirstPage, usePages } from "@lar-media/ui/lib/pages";
@@ -12,23 +11,22 @@ import { PlayIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { ArtistCredits } from "@/components/library/artist-credits";
+import { ArtistHeader } from "@/components/library/artist-header";
 import { Artwork, PlayingBars } from "@/components/library/artwork";
 import { AlbumCard, SectionHeader, usePlayArtist, usePlayTracks } from "@/components/library/cards";
 import { useCollectionKeys } from "@/components/library/collection-keys";
 import { LikeButton } from "@/components/library/like-button";
 import { ListTail } from "@/components/library/paged";
-import { AlbumContextMenu, CollectionMenu } from "@/components/playlists/collection-menu";
+import { AlbumContextMenu } from "@/components/playlists/collection-menu";
 import { TrackMenu } from "@/components/playlists/track-menu";
 import { DetailError } from "@/components/route-error";
 import type { MissingCopy } from "@/components/route-error";
-import { placeholderColors } from "@/lib/art";
-import { artSrc } from "@/lib/art-src";
 import { formatDuration, plural } from "@/lib/format";
-import { HOTKEYS } from "@/lib/hotkeys";
 import { asArtistId } from "@/lib/models";
 import type { ArtistId, Track } from "@/lib/models";
 import { PAGE_ROWS, preloadAllRows, useAllRows } from "@/lib/pages";
-import { useMusic, useRead } from "@/lib/platform";
+import { can } from "@/lib/permissions";
+import { useMe, useMusic, useRead } from "@/lib/platform";
 
 const MISSING: MissingCopy = {
   title: "This artist isn't in your library anymore",
@@ -70,7 +68,7 @@ const TOP_SONGS = 10;
 function ArtistSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-8 pb-12">
-      <Skeleton className="h-65 w-full shrink-0 rounded-none md:h-75" />
+      <Skeleton className="aspect-square max-h-120 w-full shrink-0 rounded-none md:aspect-auto md:max-h-none md:h-85 lg:h-100 2xl:h-140" />
       <div className="flex flex-col gap-12 px-6 md:px-10 lg:flex-row lg:px-12">
         <div className="flex w-full shrink-0 flex-col gap-3.5 lg:w-sidebar">
           <SkeletonLine className="font-sans text-lg/lg" bar="h-4 w-36" />
@@ -100,6 +98,7 @@ function ArtistSkeleton() {
 function ArtistPage() {
   const { artistId } = Route.useParams();
   const music = useMusic();
+  const me = useMe();
   const detail = useRead(music.artists.get, { artistId });
   const albums = useAllRows(music.artists.albums, pagesOf(artistId));
   const play = usePlayTracks();
@@ -112,67 +111,31 @@ function ArtistPage() {
       : (shuffle) => void (shuffle ? playArtist(artistId, true) : play(topTracks)),
   );
 
+  // The core drops a request whose lookup already ran, so one per visit is enough.
+  const wantsArtwork =
+    me !== undefined &&
+    me.role !== "guest" &&
+    detail !== undefined &&
+    ((detail.artist.portraitUrl ?? null) === null || (detail.artist.coverUrl ?? null) === null);
+
+  useEffect(() => {
+    if (wantsArtwork) void music.artists.requestArtwork({ artistId }).catch(() => undefined);
+  }, [artistId, music, wantsArtwork]);
+
   if (detail === undefined || albums === undefined) return <ArtistSkeleton />;
 
   const { artist } = detail;
   const latest = albums.toSorted((left, right) => (right.year ?? 0) - (left.year ?? 0))[0];
-  const [from] = placeholderColors(latest?.id ?? artist.id);
-
-  // An artist without a song count of their own counts their albums' songs.
-  const songCount =
-    artist.trackCount ?? albums.reduce((total, album) => total + album.trackCount, 0);
-
-  const facts = [
-    "Artist",
-    albums.length === 0 ? null : plural(albums.length, "album"),
-    `${plural(songCount, "song")} in your library`,
-  ]
-    .filter((fact) => fact !== null)
-    .join(" · ");
 
   return (
     <div className="flex flex-col gap-8 pb-12">
-      <header
-        className="relative flex h-65 shrink-0 flex-col justify-end gap-3.5 overflow-hidden px-6 pb-7 md:h-75 md:px-10 lg:px-12"
-        style={{
-          backgroundImage: `linear-gradient(in oklab 180deg, transparent 30%, color-mix(in oklab, var(--color-dark-hero-scrim) 55%, transparent) 100%), linear-gradient(in oklab 120deg, var(--color-dark-hero-start) 0%, var(--color-dark-hero-end) 60%, ${from} 100%)`,
-        }}
-      >
-        {artist.artUrl === null ? null : (
-          <img
-            src={artSrc(artist.artUrl)}
-            alt=""
-            className="absolute inset-0 size-full object-cover opacity-60"
-          />
-        )}
-        <span className="relative font-mono text-xs/xs tracking-mono text-dark-text/75 uppercase">
-          {facts}
-        </span>
-        <div className="relative flex items-center gap-4">
-          <Tooltip label="Play" shortcut={HOTKEYS["collection.play"].defaultHotkey}>
-            <button
-              type="button"
-              aria-label={`Play ${artist.name}`}
-              disabled={topTracks.length === 0}
-              onClick={() => void play(topTracks)}
-              className="flex size-13 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-dark-text/60"
-            >
-              <PlayIcon className="size-5 translate-x-px" fill="currentColor" strokeWidth={0} />
-            </button>
-          </Tooltip>
-          {/* Two lines at most, each as tall as the font's ascent and descent, so a long name
-              stays inside the hero and the clamp never cuts a descender. */}
-          <h1 className="line-clamp-2 min-w-0 grow font-sans text-xl leading-9 font-heavy tracking-display text-dark-text md:text-2xl md:leading-12.25 xl:text-display xl:leading-19.5">
-            {artist.name}
-          </h1>
-          <CollectionMenu
-            tracks={topTracks}
-            label={artist.name}
-            link={{ kind: "artist", id: artist.id }}
-            className="border-dark-text/40 text-dark-text hover:bg-dark-text/15 data-popup-open:bg-dark-text/15"
-          />
-        </div>
-      </header>
+      <ArtistHeader
+        key={artist.id}
+        artist={artist}
+        topTracks={topTracks}
+        onPlay={() => void play(topTracks)}
+        canManageArtwork={me !== undefined && can(me.role, "admin")}
+      />
 
       <div className="flex flex-col gap-12 px-6 md:px-10 lg:flex-row lg:px-12">
         {latest === undefined ? null : (

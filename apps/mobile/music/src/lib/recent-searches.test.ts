@@ -16,6 +16,9 @@ import { albumOf, artistOf, trackOf } from "./test-fixtures";
 const long = (index: number) =>
   recentTrack(trackOf(`${"Long title ".repeat(12)}${String(index)}`, "Somebody", "x".repeat(80)));
 
+/** An image URL as long as the core's, whose ticket is most of it. */
+const ticketed = (name: string) => `/music/art/${name}?ticket=${"x".repeat(250)}`;
+
 describe("rememberRecent", () => {
   it("puts the newest first and lists a result once", () => {
     const angel = recentTrack(trackOf("Angel"));
@@ -88,5 +91,37 @@ describe("decodeRecents", () => {
 
     expect(older).toMatchObject({ kind: "track", artist: "Massive Attack" });
     expect(older).not.toHaveProperty("credits");
+  });
+
+  it("keeps an artist's portrait in place of the album art, and the album art without one", () => {
+    const album = "/music/art/ok-computer";
+    const radiohead = { ...artistOf("Radiohead", 9), artUrl: album };
+    const portraitUrl = "/music/art/radiohead-portrait";
+    const coverUrl = "/music/art/radiohead-banner";
+    const drawn = recentArtist({ ...radiohead, portraitUrl, coverUrl });
+    const plain = recentArtist({ ...radiohead, portraitUrl: null, coverUrl });
+
+    expect(drawn).toMatchObject({ name: "Radiohead", albumCount: 9, artUrl: null, portraitUrl });
+    expect(plain).toMatchObject({ name: "Radiohead", albumCount: 9, artUrl: album });
+    expect(plain).not.toHaveProperty("portraitUrl");
+    expect(decodeRecents(encodeRecents([drawn, plain]))).toEqual([drawn, plain]);
+  });
+
+  it("keeps as many artists with a portrait and a banner as artists with only album art", () => {
+    const plain = Array.from({ length: 8 }, (_, index) => ({
+      ...artistOf(`Artist ${String(index)}`),
+      artUrl: ticketed("cover"),
+    }));
+
+    const dedicated = plain.map((artist) => ({
+      ...artist,
+      portraitUrl: ticketed("image"),
+      coverUrl: ticketed("image"),
+    }));
+
+    const kept = plain.map(recentArtist).reduce(rememberRecent, []).length;
+
+    expect(kept).toBeLessThan(8);
+    expect(dedicated.map(recentArtist).reduce(rememberRecent, [])).toHaveLength(kept);
   });
 });

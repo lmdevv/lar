@@ -28,7 +28,7 @@ import {
   exitCodeLine,
   flagsOf,
   pad,
-  pageOptions,
+  extraOptions,
   shortcutHelp,
   wireArgsOf,
 } from "./core/command";
@@ -380,7 +380,7 @@ const runListed = Effect.fn("Cli.runListed")(function* (
   const flags = flagsOf(command);
 
   const tokens = yield* tokenize(
-    optionsFor(flags, command.paginated ? pageOptions : {}),
+    optionsFor(flags, extraOptions(command)),
     bareJsonAsFormat(rest),
     command.path,
   );

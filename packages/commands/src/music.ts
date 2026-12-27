@@ -83,6 +83,10 @@ const albumFacts = v.object({
   format: v.string(),
 });
 
+const artistArtworkSlot = v.union(v.literal("portrait"), v.literal("cover"));
+
+const artistArtworkSource = v.union(v.literal("manual"), v.literal("sidecar"), v.literal("remote"));
+
 const artistCard = v.object({
   id: v.id("artists"),
   name: v.string(),
@@ -91,6 +95,14 @@ const artistCard = v.object({
   /** Songs on disk crediting the artist, on their own albums or others'. */
   trackCount: v.optional(v.number()),
   artUrl,
+  /** Dedicated artist portrait artwork URL, or null when none is stored. */
+  portraitUrl: v.optional(artUrl),
+  /** Dedicated wide artist cover banner URL, or null when none is stored. */
+  coverUrl: v.optional(artUrl),
+  /** Winning source of the artist's dedicated portrait, or null when none is stored. */
+  portraitSource: v.optional(nullable(artistArtworkSource)),
+  /** Winning source of the artist's dedicated cover banner, or null when none is stored. */
+  coverSource: v.optional(nullable(artistArtworkSource)),
 });
 
 /**
@@ -384,6 +396,71 @@ export const music = [
     scope: "music:read",
     args: { artistId: v.id("artists"), paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(track),
+  }),
+  mutation("music.artists.requestArtwork", {
+    summary:
+      "Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing",
+    does: "adds",
+    scope: "music:read",
+    args: { artistId: v.id("artists") },
+    result: v.object({ queued: v.boolean() }),
+  }),
+  mutation("music.artists.setArtworkOverride", {
+    summary:
+      "Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage",
+    does: "edits",
+    scope: "music:edit",
+    args: { artistId: v.id("artists"), slot: artistArtworkSlot, artHash: v.string() },
+    result: v.object({ released: v.array(v.string()) }),
+  }),
+  mutation("music.artists.clearArtworkOverride", {
+    summary:
+      "Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over",
+    does: "edits",
+    scope: "music:edit",
+    args: { artistId: v.id("artists"), slot: artistArtworkSlot },
+    result: v.object({ released: v.array(v.string()) }),
+  }),
+  mutation("music.artists.refreshArtwork", {
+    summary:
+      "Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork",
+    does: "adds",
+    scope: "music:edit",
+    args: { artistId: v.id("artists") },
+    result: v.object({ queued: v.boolean() }),
+  }),
+  query("music.artists.artworkStatus", {
+    summary:
+      "Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins)",
+    scope: "music:edit",
+    args: {},
+    result: v.object({
+      remote: v.boolean(),
+      hasAudioDbApiKey: v.boolean(),
+      hasFanartApiKey: v.boolean(),
+      queuedJobs: v.number(),
+      runningJobs: v.number(),
+    }),
+  }),
+  mutation("music.artists.configureArtwork", {
+    summary:
+      "Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins)",
+    does: "edits",
+    scope: "music:edit",
+    args: {
+      remote: v.boolean(),
+      audioDbApiKey: v.optional(nullable(v.string())),
+      fanartApiKey: v.optional(nullable(v.string())),
+    },
+    result: v.null(),
+  }),
+  mutation("music.artists.backfillArtwork", {
+    summary:
+      "Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins)",
+    does: "adds",
+    scope: "music:edit",
+    args: {},
+    result: v.object({ libraries: v.number() }),
   }),
   query("music.tracks.list", {
     summary: "List the songs you may play, by title",

@@ -320,8 +320,22 @@ export const commandRefs = {
   "music.albums.list": api.music.albums.list satisfies music_albums["list"],
   "music.albums.tracks": api.music.albums.tracks satisfies music_albums["tracks"],
   "music.artists.albums": api.music.artists.albums satisfies music_artists["albums"],
+  "music.artists.artworkStatus": api.music.artists
+    .artworkStatus satisfies music_artists["artworkStatus"],
+  "music.artists.backfillArtwork": api.music.artists
+    .backfillArtwork satisfies music_artists["backfillArtwork"],
+  "music.artists.clearArtworkOverride": api.music.artists
+    .clearArtworkOverride satisfies music_artists["clearArtworkOverride"],
+  "music.artists.configureArtwork": api.music.artists
+    .configureArtwork satisfies music_artists["configureArtwork"],
   "music.artists.get": api.music.artists.get satisfies music_artists["get"],
   "music.artists.list": api.music.artists.list satisfies music_artists["list"],
+  "music.artists.refreshArtwork": api.music.artists
+    .refreshArtwork satisfies music_artists["refreshArtwork"],
+  "music.artists.requestArtwork": api.music.artists
+    .requestArtwork satisfies music_artists["requestArtwork"],
+  "music.artists.setArtworkOverride": api.music.artists
+    .setArtworkOverride satisfies music_artists["setArtworkOverride"],
   "music.artists.tracks": api.music.artists.tracks satisfies music_artists["tracks"],
   "music.credits.list": api.music.credits.list satisfies music_credits["list"],
   "music.credits.overrides": api.music.credits.overrides satisfies music_credits["overrides"],

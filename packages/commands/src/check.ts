@@ -485,6 +485,7 @@ const parseMedia = (declaration: MediaDeclaration): Parsed<CheckedMediaCommand> 
         tool,
         summary,
         secrets: secrets.value,
+        files: declaration.files ?? [],
         args: declaration.args,
         result: declaration.result,
       })

@@ -27,6 +27,7 @@ export const jobPhase = (status: JobStatus): JobPhase => PHASES[status];
 const KINDS: Readonly<Partial<Record<Job["kind"], string>>> = {
   "music.scan": "Library scan",
   "music.lyrics": "Lyrics lookup",
+  "music.artistArtwork": "Artist artwork lookup",
   "movies.scan": "Movies scan",
 };
 

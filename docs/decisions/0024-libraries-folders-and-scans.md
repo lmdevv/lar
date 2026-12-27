@@ -788,6 +788,34 @@ artist's page lists it once.
   stop crediting. Albums an artist only features on are not listed as their own albums; the songs
   are.
 
+### Artist portraits and banners (added 2026-12-25)
+
+An artist may have a square portrait and a wide cover banner. Both are optional, and
+`@lar-media/contracts/artist-artwork` decides for every client what stands in for them. A list shows
+the portrait, else an album's cover, else a monogram. The artist's page shows one picture in its
+header: a wide page (web from `md` up, iPad) the banner, else the portrait, and a narrow one (iPhone,
+a phone's browser) the portrait, else the banner. Without either it shows an album's cover, and
+without a cover a short plain header. A portrait on a wide page sits in a circle on a band of the
+photo's average color, darkened until white text reads on it.
+
+- **Layers.** `artistArtwork` keeps at most one row for each artist, slot, and source. A `manual`
+  image wins over a `sidecar`, and a `sidecar` over a `remote` one. The winner's hash and source
+  are copied to the artist's row, so a list reads one document an artist. Taking a layer away
+  uncovers the next one.
+- **Manual.** Whoever manages the library uploads an image (`media.artistArtwork.upload`, up to
+  12 MiB) or clears it (`music.artists.clearArtworkOverride`). `music.artists.setArtworkOverride`
+  takes only a hash that some row uses already. The upload's route alone takes a body that large;
+  agents on `/mcp` stay under its 128 KiB, so a large image goes through the web client or
+  `lar call media.artistArtwork.upload --image <path>`.
+- **Sidecar.** A scan reads `artist` or `portrait`, and `banner`, `backdrop`, or `fanart`, as
+  `.jpg`, `.jpeg`, `.png`, or `.webp`, from a folder whose songs file under one artist. It judges
+  them by album artist, so a guest on a song changes nothing. Library roots, disc folders, and
+  folders such as `Various Artists` never give an artist an image.
+- **Remote.** A `music.artistArtwork` job (ADR 0012) fills the slots neither of the others covers.
+- **Collection.** `music/art:inUse` and `music/art:hashes` count every layer, not only the winner.
+  An artist's layers go with the artist, in `listening.forget`, and the hourly collection deletes
+  their files.
+
 ## Consequences
 
 - A domain author writes scanner callbacks as `serverMutation`s that call `withScanLease`, a purge

@@ -665,6 +665,8 @@ export default defineSchema({
     .index("by_dedupe_status", ["dedupeKey", "status"])
     /** A track's `music.lyrics` jobs by status, for the music purge; no other kind has the field. */
     .index("by_track_status", ["payload.trackId", "status"])
+    /** An artist's `music.artistArtwork` jobs by status, for artist cleanup; no other kind has the field. */
+    .index("by_artist_status", ["payload.artistId", "status"])
     /** The finished jobs of one kind and status by age, for `core/jobs/cleanup.ts`. */
     .index("by_kind_status_finished", ["payload.kind", "status", "finishedAt"]),
 

@@ -5,7 +5,7 @@
  * carrying the lease. A scan takes its turn in music's art lane, so no artwork collection runs
  * beside it; after it, finished or not, the artwork its writes released is collected.
  */
-import type { KnownTrack } from "@lar-media/contracts/models/music";
+import type { KnownArtistSidecar, KnownTrack } from "@lar-media/contracts/models/music";
 import { SCAN_FAILURE_PREFIXES } from "@lar-media/contracts/scan-failure";
 import { SCANNER_BATCH_MAX, serverFunctions } from "@lar-media/contracts/server-functions";
 import type { Lease } from "@lar-media/contracts/server-functions";
@@ -45,14 +45,17 @@ const backendFailure = (error: CallError) => new JobFailed({ message: error.mess
 type KnownArgs = typeof serverFunctions.musicKnown.args.Type;
 
 /** A `known` page's arguments: its bounds only where the range has them, never `undefined`. */
-const knownArgs = (lease: Lease, cursor: string | null, range: PathRange): KnownArgs => {
+const knownArgs = (
+  page: Pick<KnownArgs, "lease" | "cursor" | "credits">,
+  range: PathRange,
+): KnownArgs => {
   if (range.from === undefined) {
-    return range.to === undefined ? { lease, cursor } : { lease, cursor, to: range.to };
+    return range.to === undefined ? page : { ...page, to: range.to };
   }
 
   return range.to === undefined
-    ? { lease, cursor, from: range.from }
-    : { lease, cursor, from: range.from, to: range.to };
+    ? { ...page, from: range.from }
+    : { ...page, from: range.from, to: range.to };
 };
 
 const isWithin = (root: string, candidate: string, separator: string): boolean =>
@@ -121,13 +124,13 @@ const catalogOf = (
   lease: Lease,
 ): ScanCatalog<JobFailed | JobStopped> => {
   return {
-    known: (range) => {
+    known: (range, credits) => {
       const pages = (
         cursor: string | null,
         found: ReadonlyArray<KnownTrack>,
       ): Effect.Effect<ReadonlyArray<KnownTrack>, JobFailed | JobStopped> => {
         return leased(
-          session.call(serverFunctions.musicKnown, knownArgs(lease, cursor, range)),
+          session.call(serverFunctions.musicKnown, knownArgs({ lease, cursor, credits }, range)),
         ).pipe(
           Effect.flatMap((page) =>
             page.isDone
@@ -160,6 +163,27 @@ const catalogOf = (
       sendAll(tracks, SCANNER_BATCH_MAX, (batch) =>
         leased(session.call(serverFunctions.musicLyrics, { lease, tracks: batch })),
       ).pipe(Effect.asVoid),
+    knownArtistSidecars: Effect.suspend(() => {
+      const pages = (
+        cursor: string | null,
+        found: ReadonlyArray<KnownArtistSidecar>,
+      ): Effect.Effect<ReadonlyArray<KnownArtistSidecar>, JobFailed | JobStopped> =>
+        leased(
+          session.call(serverFunctions.musicScannerKnownArtistSidecars, { lease, cursor }),
+        ).pipe(
+          Effect.flatMap((page) =>
+            page.isDone
+              ? Effect.succeed([...found, ...page.sidecars])
+              : pages(page.continueCursor, [...found, ...page.sidecars]),
+          ),
+        );
+
+      return pages(null, []);
+    }),
+    syncArtistSidecars: (updates) =>
+      sendAll(updates, 200, (batch) =>
+        leased(session.call(serverFunctions.musicScannerArtistSidecars, { lease, updates: batch })),
+      ).pipe(Effect.map((answers) => answers.flatMap(({ answer }) => answer.released))),
   };
 };
 

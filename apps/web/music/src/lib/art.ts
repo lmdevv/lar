@@ -1,3 +1,5 @@
+import { placeholderIndex } from "@lar-media/contracts/artwork";
+
 const PLACEHOLDERS: ReadonlyArray<readonly [from: string, to: string]> = [
   ["oklab(41.7% -0.018 -0.091)", "oklab(23.8% -0.009 -0.057)"],
   ["oklab(83.4% 0.005 0.117)", "oklab(78.1% 0.068 0.107)"],
@@ -14,25 +16,8 @@ const PLACEHOLDERS: ReadonlyArray<readonly [from: string, to: string]> = [
   ["oklab(58.7% 0.071 0.109)", "oklab(27.1% 0.030 0.043)"],
 ];
 
-const hash = (seed: string): number => {
-  let value = 2166136261;
-
-  for (const char of seed) {
-    value ^= char.codePointAt(0) ?? 0;
-    value = Math.imul(value, 16777619);
-  }
-
-  value ^= value >>> 16;
-  value = Math.imul(value, 2246822507);
-  value ^= value >>> 13;
-  value = Math.imul(value, 3266489909);
-  value ^= value >>> 16;
-
-  return value >>> 0;
-};
-
 const pick = (seed: string): readonly [string, string] =>
-  PLACEHOLDERS[hash(seed) % PLACEHOLDERS.length] ?? [
+  PLACEHOLDERS[placeholderIndex(seed, PLACEHOLDERS.length)] ?? [
     "oklab(41.7% -0.018 -0.091)",
     "oklab(23.8% -0.009 -0.057)",
   ];
@@ -59,3 +44,9 @@ export const placeholderColors = (seed: string): readonly [string, string] => {
  */
 export const artTint = (color: string, level: "light" | "deep"): string =>
   `oklch(from ${color} min(l, ${level === "light" ? 0.46 : 0.27}) c h)`;
+
+/**
+ * Band background color from a portrait's average color, clamped in OKLCH lightness to `[0.35, 0.51]`
+ * so white text keeps at least a 4.5:1 WCAG contrast ratio over any color.
+ */
+export const bandTint = (color: string): string => `oklch(from ${color} clamp(0.35, l, 0.51) c h)`;

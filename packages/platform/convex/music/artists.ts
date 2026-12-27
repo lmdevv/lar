@@ -1,9 +1,23 @@
 import { register } from "../../commands/music/artists";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
+import { holdKind } from "../core/jobs/store";
+import { fail } from "../core/lib/errors";
 import { paginateAtMost } from "../core/lib/paginate";
+import { requireServer } from "../core/permissions/authorize";
 import { reachOf } from "../core/permissions/grants";
-import { ALBUM_FACTS, requireArtist } from "./access";
+import { callBudget } from "../movies/reads";
+import { ALBUM_FACTS, requireArtist, requireManagedArtist, walkMusicLibraries } from "./access";
+import { isHashInUse } from "./art";
+import { dropArtistLayer, pinArtistArtwork, recomputeArtistArtwork } from "./artistArtwork";
+import {
+  artistArtworkSettingsOf,
+  discoverMore,
+  enqueueArtistArtwork,
+  remoteArtistArtworkOn,
+  startBackfill,
+} from "./artistArtworkLookups";
+import { NO_COST, meterFrom } from "./budget";
 import { TABLE_BYTES } from "./fit";
 import { trackFacts } from "./items";
 import { libraryPage } from "./merged";
@@ -18,6 +32,7 @@ import {
   musicPresenter,
 } from "./present";
 import { TRACK_ROW_BYTES, pageRowsFor } from "./reads";
+import { musicStore } from "./write";
 
 /** What one artist of a list reads besides its library's grants: the artist and its library. */
 const ARTIST_ROW_READS = 2;
@@ -83,7 +98,19 @@ const byName = (db: DatabaseReader): LibraryList<Doc<"artists">, string> => ({
   rowReads: ARTIST_ROW_READS + 3 * ARTIST_ART_ALBUMS,
 });
 
-export const { list, get, albums, tracks } = register({
+export const {
+  list,
+  get,
+  albums,
+  tracks,
+  requestArtwork,
+  setArtworkOverride,
+  clearArtworkOverride,
+  refreshArtwork,
+  artworkStatus,
+  configureArtwork,
+  backfillArtwork,
+} = register({
   list: async (ctx, { paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const page = await libraryPage(ctx.db, reach, byName(ctx.db), paginationOpts);
@@ -263,5 +290,116 @@ export const { list, get, albums, tracks } = register({
         shown.map(async (track) => present.track(track, liked.has(track._id))),
       ),
     };
+  },
+  requestArtwork: async (ctx, { artistId }, caller) => {
+    const reach = await reachOf(ctx.db, caller);
+    const { row: artist } = await requireArtist(ctx.db, reach, artistId);
+
+    // Opening an artist asks, and a guest's visit never sends anything to a provider.
+    if (caller.role === "guest") return { queued: false };
+
+    const store = musicStore(ctx.db, meterFrom(NO_COST));
+    const settings = await artistArtworkSettingsOf(ctx.db);
+
+    return { queued: await enqueueArtistArtwork(ctx, store, artist, settings) };
+  },
+  setArtworkOverride: async (ctx, { artistId, slot, artHash }, caller) => {
+    const reach = await reachOf(ctx.db, caller);
+    const { row: artist } = await requireManagedArtist(ctx.db, reach, artistId);
+
+    if (!(await isHashInUse(ctx.db, artHash, artist.libraryId))) {
+      return fail(
+        "invalid_args",
+        "Artwork hash must be the SHA-256 digest of artwork this music library already uses",
+      );
+    }
+
+    return pinArtistArtwork(musicStore(ctx.db, meterFrom(NO_COST)), artist, slot, artHash);
+  },
+  clearArtworkOverride: async (ctx, { artistId, slot }, caller) => {
+    const reach = await reachOf(ctx.db, caller);
+    const { row: artist } = await requireManagedArtist(ctx.db, reach, artistId);
+    const store = musicStore(ctx.db, meterFrom(NO_COST));
+    const released = await dropArtistLayer(ctx, store, artist._id, slot, "manual");
+
+    await recomputeArtistArtwork(store, artist._id);
+    await enqueueArtistArtwork(ctx, store, artist, await artistArtworkSettingsOf(ctx.db));
+
+    return { released: [...released] };
+  },
+  refreshArtwork: async (ctx, { artistId }, caller) => {
+    const reach = await reachOf(ctx.db, caller);
+    const { row: artist } = await requireManagedArtist(ctx.db, reach, artistId);
+    const settings = await artistArtworkSettingsOf(ctx.db);
+
+    if (!settings.remote) {
+      return fail(
+        "conflict",
+        "Remote artist artwork lookups are off. Turn them on with music.artists.configureArtwork first",
+      );
+    }
+
+    const store = musicStore(ctx.db, meterFrom(NO_COST));
+
+    return { queued: await enqueueArtistArtwork(ctx, store, artist, settings, { force: true }) };
+  },
+  artworkStatus: async (ctx, _args, caller) => {
+    requireServer(caller, "configureArtistArtwork");
+
+    const [settings, queued, running] = await Promise.all([
+      artistArtworkSettingsOf(ctx.db),
+      ctx.db
+        .query("jobs")
+        .withIndex("by_kind_status", (q) =>
+          q.eq("payload.kind", "music.artistArtwork").eq("status", "queued"),
+        )
+        .take(500),
+      ctx.db
+        .query("jobs")
+        .withIndex("by_kind_status", (q) =>
+          q.eq("payload.kind", "music.artistArtwork").eq("status", "running"),
+        )
+        .take(100),
+    ]);
+
+    return {
+      remote: settings.remote,
+      hasAudioDbApiKey: settings.audioDbApiKey !== null,
+      hasFanartApiKey: settings.fanartApiKey !== null,
+      queuedJobs: queued.length,
+      runningJobs: running.length,
+    };
+  },
+  configureArtwork: async (ctx, { remote, audioDbApiKey, fanartApiKey }, caller) => {
+    requireServer(caller, "configureArtistArtwork");
+
+    await musicStore(ctx.db, meterFrom(NO_COST)).setArtistArtworkSettings({
+      remote,
+      audioDbApiKey,
+      fanartApiKey,
+    });
+
+    await holdKind(ctx, "music.artistArtwork", !remote);
+
+    return null;
+  },
+  backfillArtwork: async (ctx, _args, caller) => {
+    requireServer(caller, "configureArtistArtwork");
+
+    if (!(await remoteArtistArtworkOn(ctx.db))) {
+      return fail(
+        "conflict",
+        "Remote artist artwork lookups are off. Turn them on with music.artists.configureArtwork first",
+      );
+    }
+
+    const reach = await reachOf(ctx.db, caller);
+    const walked = await walkMusicLibraries(ctx.db, reach, callBudget(reach));
+
+    await startBackfill(ctx, walked.gates);
+
+    if (!walked.complete) await discoverMore(ctx, caller.userId, walked.cursor);
+
+    return { libraries: walked.gates.length };
   },
 });
