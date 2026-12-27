@@ -66,6 +66,7 @@ import type { Refs as photos_assets } from "./photos/assets";
 import type { Refs as photos_favorites } from "./photos/favorites";
 import type { Refs as photos_images } from "./photos/images";
 import type { Refs as photos_timeline } from "./photos/timeline";
+import type { Refs as photos_trash } from "./photos/trash";
 import type { Refs as photos_vault } from "./photos/vault";
 
 /**
@@ -429,5 +430,6 @@ export const commandRefs = {
   "photos.images.pass": api.photos.images.pass satisfies photos_images["pass"],
   "photos.timeline.months": api.photos.timeline.months satisfies photos_timeline["months"],
   "photos.timeline.page": api.photos.timeline.page satisfies photos_timeline["page"],
+  "photos.trash.empty": api.photos.trash.empty satisfies photos_trash["empty"],
   "photos.vault.get": api.photos.vault.get satisfies photos_vault["get"],
 } as const;

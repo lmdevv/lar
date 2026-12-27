@@ -17,6 +17,7 @@ import type { Change, PhotoFields } from "./life";
 import { jobFor } from "./leftovers";
 import { monthOf } from "./months";
 import { photosPage } from "./purge";
+import { purgeTrashStep, trashStep } from "./trash";
 import { readPhotos } from "./queue";
 import { photosAfter } from "./walk";
 import type { Passed } from "./walk";
@@ -31,6 +32,7 @@ import {
   keepDisk,
   makeVault,
   movePhotos,
+  nameTrashNote,
   renewUpload,
   vaultOf,
 } from "./write";
@@ -764,6 +766,101 @@ export const purgeBatch = internalMutation({
   args: { userId: v.id("users") },
   returns: v.boolean(),
   handler: async (ctx, { userId }) => (await purgeUserPhotosBatch(ctx, userId)).done,
+});
+
+/** Runs one batch of what deletes a vault's trash, answers the next, and schedules nothing. */
+export const trashBatch = internalMutation({
+  args: trashStep,
+  returns: v.union(trashStep, v.null()),
+  handler: (ctx, given) => purgeTrashStep(ctx, given),
+});
+
+// SAFETY: a type predicate, not checked by the compiler. Convex checked the arguments of the call as
+// it was scheduled, and `returns` below checks them again.
+const isNoted = (given: unknown): given is { lived: number } =>
+  given instanceof Object && "lived" in given;
+
+/**
+ * What the trash's clock said when each hourly note to come was scheduled, with the whole minutes
+ * each was to wait, the newest first.
+ */
+export const trashNotes = internalQuery({
+  args: {},
+  returns: v.array(v.object({ lived: v.number(), minutes: v.number() })),
+  handler: async (ctx) => {
+    const calls = await ctx.db.system.query("_scheduled_functions").order("desc").take(1000);
+
+    return calls
+      .filter(({ name, state }) => name === "photos/trash.js:noteTime" && state.kind === "pending")
+      .flatMap(({ args, scheduledTime, _creationTime }) =>
+        args.filter(isNoted).map(({ lived }) => ({
+          lived,
+          minutes: Math.round((scheduledTime - _creationTime) / 60_000),
+        })),
+      );
+  },
+});
+
+/**
+ * Has the trash's clock name an hourly note that comes `ms` from now and carries `lived`, and
+ * answers it. One that carries 0 ends as it comes, as the clock never said that.
+ */
+export const nameNote = internalMutation({
+  args: { lived: v.number(), ms: v.number() },
+  returns: v.id("_scheduled_functions"),
+  handler: (ctx, note): Promise<Id<"_scheduled_functions">> => nameTrashNote(ctx, note),
+});
+
+/** The trash's clock as it is stored, null before there is one. */
+export const trashState = internalQuery({
+  args: {},
+  returns: v.union(
+    v.object({
+      id: v.id("photoTrash"),
+      notedAt: v.number(),
+      lived: v.number(),
+      from: v.number(),
+      run: v.union(v.string(), v.null()),
+      wanted: v.boolean(),
+      note: v.id("_scheduled_functions"),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx) => {
+    const row = await ctx.db.query("photoTrash").first();
+
+    if (row === null) return null;
+
+    const { _id, _creationTime, ...state } = row;
+
+    return { id: _id, ...state };
+  },
+});
+
+/** The vaults of a person, in the order a run starts them, with when each was last emptied. */
+export const vaultsOf = internalQuery({
+  args: { ownerId: v.id("users") },
+  returns: v.array(v.object({ id: v.id("photoVaults"), emptiedAt: v.union(v.number(), v.null()) })),
+  handler: async (ctx, { ownerId }) =>
+    (
+      await ctx.db
+        .query("photoVaults")
+        .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+        .take(SEED_MAX)
+    ).map(({ _id, emptiedAt = null }) => ({ id: _id, emptiedAt })),
+});
+
+/** When a photo was put in the trash, by the trash's clock. */
+export const trashedAt = internalQuery({
+  args: { photoId: v.id("photos") },
+  returns: v.number(),
+  handler: async (ctx, { photoId }) => {
+    const photo = await ctx.db.get(photoId);
+
+    if (photo?.shelf !== "trash") throw new Error(`${photoId} is not in the trash`);
+
+    return photo.trashedAt;
+  },
 });
 
 /** Runs one page of the photos purge of a library, and schedules nothing. */

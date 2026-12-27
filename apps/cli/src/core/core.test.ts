@@ -235,6 +235,7 @@ describe("lar's groups", () => {
       "core.auth.oauth.deny",
       "core.auth.oauth.lookup",
       "core.server.agents.configure",
+      "photos.trash.empty",
     ]);
   });
 

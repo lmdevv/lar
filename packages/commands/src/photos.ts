@@ -18,6 +18,16 @@ const place = v.union(v.id("photoVaults"), v.id("libraries"));
  */
 const shelf = v.union(v.literal("timeline"), v.literal("archive"), v.literal("trash"));
 
+/** The shelf to list, the timeline when left out. */
+const listedShelf = v.optional(shelf);
+
+/**
+ * The earliest time a photo in the trash is deleted for good, in Unix milliseconds; null for one on
+ * another shelf. It goes within the day after, and later when the server was off meanwhile. Taking
+ * it out of the trash before it is deleted keeps it.
+ */
+const goesAt = nullable(v.number());
+
 /**
  * What opens each picture of a photo, for the session that read it alone: null for one there is none
  * of. A seal goes in the photo's address on the media server, whose parts are
@@ -120,9 +130,9 @@ export const photos: ReadonlyArray<Command> = [
 
   query("photos.timeline.months", {
     summary:
-      "Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place",
+      "Count your photos month by month, newest first, over your vault and the photo libraries shared with you, or in one place: those on the timeline unless you name the archive or the trash",
     scope: "photos:read",
-    args: { shelf, place: v.optional(place) },
+    args: { shelf: listedShelf, place: v.optional(place) },
     result: v.array(
       v.object({
         /** The year and month, such as `2024-07`. */
@@ -133,21 +143,21 @@ export const photos: ReadonlyArray<Command> = [
   }),
   query("photos.timeline.page", {
     summary:
-      "List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month",
+      "List your photos by the date they were taken, newest first, over your vault and the photo libraries shared with you, or in one place or month: those on the timeline unless you name the archive or the trash, where goesAt is the earliest time each is deleted for good, in Unix milliseconds",
     scope: "photos:read",
     args: {
-      shelf,
+      shelf: listedShelf,
       place: v.optional(place),
       /** Only this year and month, such as `2024-07`. */
       month: v.optional(v.string()),
       paginationOpts: paginationOptsValidator,
     },
-    result: paginationResultValidator(tile),
+    result: paginationResultValidator(v.object({ ...tile.fields, goesAt })),
   }),
 
   query("photos.assets.get", {
     summary:
-      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it",
+      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it",
     scope: "photos:read",
     args: { photoId: v.id("photos"), albumId: v.optional(v.id("photoAlbums")) },
     result: v.union(
@@ -165,6 +175,7 @@ export const photos: ReadonlyArray<Command> = [
         }),
         /** `missing` is a photo in a library whose file is gone from its folder. */
         shelf: v.union(...shelf.members, v.literal("missing")),
+        goesAt,
         name: v.string(),
         bytes: v.number(),
         /** Minutes ahead of UTC where it was taken, or null when the file does not say. */
@@ -202,7 +213,8 @@ export const photos: ReadonlyArray<Command> = [
     result: v.null(),
   }),
   mutation("photos.assets.trash", {
-    summary: "Move up to 200 photos in your vault to the trash, where they can still be restored",
+    summary:
+      "Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm",
     does: "deletes",
     scope: "photos:edit",
     args: { photoIds },
@@ -221,6 +233,21 @@ export const photos: ReadonlyArray<Command> = [
     scope: "photos:play",
     args: { photoIds, favorite: v.boolean() },
     result: v.null(),
+  }),
+
+  mutation("photos.trash.empty", {
+    summary:
+      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it",
+    does: "deletes",
+    scope: "photos:edit",
+    // Nothing undoes it, so it takes a person: no key, and no agent with their session.
+    refusesKeys: true,
+    tool: "never",
+    args: {
+      /** Whether you mean it: anything but true is refused. */
+      confirm: v.boolean(),
+    },
+    result: v.object({ photos: v.number() }),
   }),
 
   mutation("photos.images.pass", {

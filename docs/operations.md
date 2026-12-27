@@ -101,6 +101,15 @@ On NixOS, run the same commands as root with `lar-core-convex` (from the package
   place of `env list`: Lar takes the folder it finds next as its own, also an empty mount point.
   Originals that are not in it are gone for Lar: their photos stay in the vaults, and uploading a
   file again gives its photo the original back.
+- **The trash empties itself.** Each day between 04:05 and 05:05 UTC, or later if Lar was off, the
+  core starts to delete the photos that have been in someone's trash for 30 days, and their files go
+  from `PHOTOS_DIR` with the hourly sweep after it. Only time that Lar is running counts, so on a
+  server that is often off they stay longer, and a wrong date on the server deletes nothing early.
+  Lar notes the time once an hour, so it does not notice when it was off, or its clock was changed,
+  for less than an hour and a half: that counts as time it was running. A person may empty their own
+  trash at once (`lar photos trash empty --confirm`, not with an API key). Only a backup of both the
+  core and the photos folder brings such a photo back. The trash of a suspended person is kept, and
+  starts its 30 days again when they are reactivated.
 - An upload is refused (HTTP 507) when it would leave less than 2 GiB free on the disk of
   `PHOTOS_DIR`, counting what other unfinished uploads are still to bring. An unfinished one keeps
   its place for a day after its last use, unless its client gives it up. The folder must be on one
@@ -120,8 +129,9 @@ no restore command.
 The media service (`POST /api/backups/restore`) then:
 
 1. runs `convex import --replace-all` with the archive (only archives inside the backup folder),
-2. settles the jobs the snapshot caught mid-run (`core/maintenance:settleRestoredJobs`): the
-   backup being restored succeeds, and the other jobs go back to the queue,
+2. settles the jobs the snapshot caught mid-run (`core/maintenance:settleRestoredJobs`): the backup
+   being restored succeeds, and the other jobs go back to the queue. The same step gives every photo
+   in the trash 30 days from now,
 3. ends every session opened before the restore and turns agents from the internet off
    (`core/maintenance:endAllSessions`): everyone, including the admin who restored, signs in again,
    and an admin turns the setting on and each owner switches their key again before an agent can
@@ -148,15 +158,35 @@ be on, and jobs wait for a server that forgot them. In the log, `Backups.restore
 `Backups.restored` after it means the same; `Backups.restore_failed` says why, unless the server was
 stopped first.
 
-- Restore the same archive again, once the core answers. Sign in as the archive's accounts do if the
-  import went through.
-- Or, if the import went through and you want to keep what changed since, run steps 2 and 3 by hand:
+**Always do one of these two things, within the hour, however old the backup is.** The old database
+can have photos in the trash that people took out after the backup was made, and the daily run would
+delete them for good by the dates of the backup. Either thing starts the 30 days of everything in the
+trash anew, so people can take such photos out again. Lar also notices an old database by itself,
+within an hour of running, but as a rule not when it ran for less than an hour between the backup and
+the import.
+
+- **When in doubt, restore the same archive again**, once the core answers. Sign in as the archive's
+  accounts do if the import went through.
+- Or, if the old database is back and you want to keep what changed since, run steps 2 and 3 by hand:
   the two `run core/maintenance:…` lines of
   [Restoring without the media service](#restoring-without-the-media-service), without the `import`
   line, then restart Lar.
 
+**Run those lines only once the old database is back.** You see that it is when something you did
+after the backup is gone, such as a play in your history or a photo you uploaded. The import can
+still land after you start Lar again: some 20 seconds later with a small database, and more with a
+large one. It then undoes what the lines did, so the sign-ins in the backup are valid and jobs wait.
+So look again some minutes later and after the restart, and if the old database came back since, run
+the lines again.
+
 An archive that is not a whole ZIP file is refused before anything is replaced. The answer then says
 "invalid zip file", and there is nothing to do.
+
+**Have everyone look in their photo trash within 30 days of a restore.** The trash comes back as it
+was when the backup was taken, so a photo that someone took out since is in it again. All of it
+stays for 30 days from the restore, and then goes for good. Photos put in the trash since the backup
+are back on the timeline. A photo that was deleted for good since is listed again without its file,
+unless you restore the photos folder from a copy of that time as well.
 
 ## Account suspension and deletion
 
@@ -231,6 +261,7 @@ If the media service cannot start, restore with the core's Convex CLI in the ima
 
 ```sh
 docker compose exec lar sh -c '
+  set -e
   export CONVEX_SELF_HOSTED_URL=http://127.0.0.1:3210
   export CONVEX_SELF_HOSTED_ADMIN_KEY="$(sed -n "s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p" /run/lar/media.env)"
   cd /app/platform
@@ -240,6 +271,22 @@ docker compose exec lar sh -c '
   node node_modules/convex/bin/main.js run core/maintenance:endAllSessions "{\"before\": $before}"'
 docker compose restart lar
 ```
+
+The block stops at the first line that fails and shows why. If that is one of the two
+`run core/maintenance:…` lines, such as by a conflict with an import that is still landing, run the
+block again without the `import` line.
+
+**Do not leave out `settleRestoredJobs`.** It also starts the 30 days of every photo in the trash
+anew, as someone may have taken one out after the backup was made. Run it after every import by hand,
+however old the backup is: Lar notices an old database by itself, but as a rule not when it ran for
+less than an hour between the backup and the import
+([above](#after-a-restore-that-failed-or-was-cut-off)).
+
+**Lar does not notice a copy of the data volume, or a disk snapshot, that you put back.** Nothing in it
+says that it is an old one, so the next daily run would go by its dates, and delete for good a photo
+that was taken out of the trash since. Start Lar from it only once the copy is more than an hour and a
+half old. Then, within half an hour of the start, run the two `run core/maintenance:…` lines above,
+without the `import` line, then restart Lar. Do so also to end the sign-ins the copy holds.
 
 On NixOS, run the same commands as described in "Run Convex CLI commands against the core", then
 `systemctl restart lar-server`. If the archive is older than the media service's key, issue the key

@@ -117,6 +117,8 @@ old movies adapters in `apps/media/src/convex/`. The server reads one Convex URL
      from the restored queue after the import keeps running. A `server.backup` job succeeds with "Restored from this backup",
      since the archive is its result. Every other job goes back to the queue with no strike, or
      ends canceled if a cancel was pending. One call settles 4 jobs and schedules the next.
+     The first call also gives every photo in the trash 30 days from then, since the archive can
+     bring back into it one that was rescued since (ADR 0032).
   3. `core/maintenance:endAllSessions` with the same `before`. It ends every session opened before
      the import, 100 per
      call, and later calls delete their refresh tokens. API keys and device grants stay, so the

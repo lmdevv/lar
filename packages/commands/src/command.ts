@@ -57,7 +57,8 @@ export interface Command {
   readonly scope: Scope;
   /**
    * Refuses API-key sessions that hold the scope: a command that makes a credential, an account, a
-   * link, or a role would let a leaked key outlive its own revocation (ADR 0004).
+   * link, or a role would let a leaked key outlive its own revocation (ADR 0004). One that deletes
+   * for good what a person cannot get back would let it do harm that revoking does not undo.
    */
   readonly refusesKeys?: true;
   /**

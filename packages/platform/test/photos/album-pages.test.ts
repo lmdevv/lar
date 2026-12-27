@@ -25,7 +25,7 @@ import {
   putIn,
   shareAlbum,
 } from "./seed";
-import type { Photo, TimelinePage } from "./seed";
+import type { AlbumPage, Photo } from "./seed";
 
 const stack = coreStackFromEnvFile();
 
@@ -35,7 +35,7 @@ const WAIT = { timeout: 30_000, interval: 50 };
 
 type PhotoId = Id<"photos">;
 
-type Tile = TimelinePage["page"][number];
+type Tile = AlbumPage["page"][number];
 
 const loader =
   (who: Session, albumId: Id<"photoAlbums">): PageLoader<Tile> =>

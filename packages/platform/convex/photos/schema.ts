@@ -114,10 +114,21 @@ export const photosTables = {
    * other grant can be made on it. The bytes it holds are a counter, so an upload does not rewrite
    * the row every access check reads.
    */
-  photoVaults: defineTable({ ownerId: v.id("users") }).index("by_owner", ["ownerId"]),
+  photoVaults: defineTable({
+    ownerId: v.id("users"),
+    /**
+     * When its owner last emptied its trash, by the trash's clock. What was put there by then is to
+     * be deleted, and what is put there after it gets a later `trashedAt`.
+     */
+    emptiedAt: v.optional(v.number()),
+    /** The time in its trash counts from here at the earliest: when its owner was last let back in. */
+    trashFrom: v.optional(v.number()),
+  }).index("by_owner", ["ownerId"]),
 
   photos: defineTable(photoDocument)
     .index("by_place_shelf_taken", ["place", "shelf", "takenAt", "tie"])
+    /** A vault's trash by when each photo was put there. */
+    .index("by_place_shelf_trashed", ["place", "shelf", "trashedAt"])
     /** A library's photos by their files' paths. */
     .index("by_place_path", ["place", "source.path"])
     /** A vault's photos by the hash of their originals, to find a file it has already. */
@@ -223,6 +234,22 @@ export const photosTables = {
   photoGarbage: defineTable({ path: v.string(), at: v.number() })
     .index("by_at", ["at"])
     .index("by_path", ["path"]),
+
+  /** Singleton row: the clock that time in every trash is counted on (`trashClock.ts`). */
+  photoTrash: defineTable({
+    /** When the server was last noted to be up, by its own clock. */
+    notedAt: v.number(),
+    /** What the trash's clock said then: the time the server was up, from when it was started. */
+    lived: v.number(),
+    /** Time before this does not count: when the clock started, or a backup was last restored. */
+    from: v.number(),
+    /** Names the day's run. A batch of any other run stops, and a restore ends the run there is. */
+    run: nullable(v.string()),
+    /** Whether the day's run was asked for and has started no batches yet. */
+    wanted: v.boolean(),
+    /** The hourly note that is to come. A database whose note came already is an older one. */
+    note: v.id("_scheduled_functions"),
+  }),
 
   /** Singleton row: what the server wrote into its `PHOTOS_DIR` when it first used the folder. */
   photoDisk: defineTable({ diskId: v.string() }),

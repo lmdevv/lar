@@ -3,12 +3,13 @@
  * core's ticket keys, a free port, and the work folder a test scans. This Effect-free leaf may
  * reject or throw; tests let that fail the test.
  */
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 
 import { DISK_MARK } from "@lar-media/contracts/photos";
 import { TICKET_KEYS_SETTING } from "@lar-media/contracts/ticket";
@@ -24,6 +25,15 @@ export const ticketKeysText = (): string =>
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   }).trim();
+
+/** Puts a backup's archive in place of the core's database, as an operator does by hand. */
+export const importArchive = async (archive: string): Promise<void> => {
+  await promisify(execFile)(
+    process.execPath,
+    [convexCli, "import", "--replace-all", "--yes", archive],
+    { cwd: platformRoot },
+  );
+};
 
 const tryPort = (port: number): Promise<boolean> =>
   new Promise((resolve) => {

@@ -77,6 +77,7 @@ describe("the tool table", () => {
       "core_auth_oauth_deny",
       "core_auth_oauth_lookup",
       "core_server_agents_configure",
+      "photos_trash_empty",
     ]);
   });
 

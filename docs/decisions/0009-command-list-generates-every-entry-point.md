@@ -111,6 +111,8 @@ Rejected for this layout:
   a device sign-in, a user, a link, a role change, a handover, or a new username or password
   (ADR 0004). `core.auth.apiKeys.create` and `core.auth.deviceCodes.approve` moved their
   hand-written checks onto it.
+- A command that deletes for good what a person cannot get back sets it too: `photos.trash.empty`
+  (ADR 0032).
 - The sign-ins that make or reset an account (`setup`, `invite`, `reset`) are Convex Auth
   providers, not commands, like the other sign-ins (ADR 0004). The generator writes nothing for
   them.

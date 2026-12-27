@@ -13,6 +13,8 @@ import { TABLE_BYTES, monthsUntil } from "./fit";
 import { monthRange } from "./months";
 import type { MonthRange } from "./months";
 import { TILE_READS, tileFor } from "./present";
+import { goesAt, trashClockOf } from "./trashClock";
+import { trashStateOf } from "./write";
 import type { PlaceId } from "./write";
 
 /** The most photos one page holds. */
@@ -69,7 +71,7 @@ export const { months, page } = register({
    * Adds up each place's own counts. A place has at most a row for each month since 1900, so 16 of
    * them read under 25,000 rows.
    */
-  months: async (ctx, { shelf, place }, caller) => {
+  months: async (ctx, { shelf = "timeline", place }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const places = await listedPlaces(ctx.db, reach, callBudget(reach), shelf, place);
     const most = monthsUntil(Date.now());
@@ -102,7 +104,7 @@ export const { months, page } = register({
    * page takes of them, so a page of one month costs that month and a page of every date costs
    * what is left of the shelf. A client scrolling a large vault pages month by month.
    */
-  page: async (ctx, { shelf, place, month, paginationOpts }, caller) => {
+  page: async (ctx, { shelf = "timeline", place, month, paginationOpts }, caller) => {
     const range =
       month === undefined
         ? EVER
@@ -130,7 +132,17 @@ export const { months, page } = register({
     // At most 16 places take a small part of the budget to find, so one read of each always fits.
     if (went === null) throw new Error("The timeline could not pay for one read of each place");
 
-    const tiles = await Promise.all(went.rows.map(async (photo) => tileFor(ctx.db, caller, photo)));
+    // Only the caller's own vault has a trash, so its photos are all of one.
+    const [vaultId = null] = places.map((id) => ctx.db.normalizeId("photoVaults", id));
+    const vault = shelf === "trash" && vaultId !== null ? await ctx.db.get(vaultId) : null;
+    const clock = vault === null ? null : trashClockOf(await trashStateOf(ctx.db), vault);
+
+    const tiles = await Promise.all(
+      went.rows.map(async (photo) => ({
+        ...(await tileFor(ctx.db, caller, photo)),
+        goesAt: clock !== null && photo.shelf === "trash" ? goesAt(clock, photo.trashedAt) : null,
+      })),
+    );
 
     return { ...mergedPage(list, went, went.rows, after, through), page: tiles };
   },

@@ -9,11 +9,12 @@ import type { Principal } from "../core/permissions/policy";
 import { placesOf, requirePhoto, requirePhotos, selection, views } from "./access";
 import type { Place } from "./access";
 import { lendingFor } from "./lending";
-import { archived, isVaultPhoto, keepable, restored, trashed } from "./life";
+import { archived, isVaultPhoto, keepable, restored, trashTime, trashed } from "./life";
 import type { Change, VaultPhoto } from "./life";
 import { tileFor } from "./present";
 import { fileSeals } from "./renditions";
-import { addFavorite, dropFavorite, movePhotos } from "./write";
+import { goesAt, trashClockOf } from "./trashClock";
+import { addFavorite, dropFavorite, movePhotos, trashNow, trashStateOf } from "./write";
 import type { PhotoMove } from "./write";
 
 /**
@@ -24,16 +25,16 @@ const reshelve = async (
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
   photoIds: ReadonlyArray<Id<"photos">>,
-  change: (photo: VaultPhoto) => Change,
+  change: (photo: VaultPhoto, place: Place) => Change,
 ): Promise<null> => {
   const found = await requirePhotos(ctx.db, caller, "edit", photoIds);
 
-  const moves = found.flatMap(({ photo }): ReadonlyArray<PhotoMove> => {
+  const moves = found.flatMap(({ photo, place }): ReadonlyArray<PhotoMove> => {
     if (!isVaultPhoto(photo)) {
       return fail("forbidden", "A photo library shows its folder as it is; change the files there");
     }
 
-    const changed = change(photo);
+    const changed = change(photo, place);
 
     if (changed.kind === "refused") return fail("conflict", changed.because);
 
@@ -105,6 +106,10 @@ export const { get, archive, trash, restore, favorite } = register({
       seenIn: "place" as const,
       seals: { ...tile.seals, ...files },
       shelf: photo.shelf,
+      goesAt:
+        photo.shelf === "trash" && place.kind === "vault"
+          ? goesAt(trashClockOf(await trashStateOf(ctx.db), place.doc), photo.trashedAt)
+          : null,
       name: photo.name,
       bytes: photo.bytes,
       takenOffset: photo.takenOffset,
@@ -119,10 +124,12 @@ export const { get, archive, trash, restore, favorite } = register({
 
     return reshelve(ctx, caller, photoIds, (photo) => archived(photo, into, now));
   },
-  trash: (ctx, { photoIds }, caller) => {
-    const now = Date.now();
+  trash: async (ctx, { photoIds }, caller) => {
+    const now = await trashNow(ctx);
 
-    return reshelve(ctx, caller, photoIds, (photo) => trashed(photo, now));
+    return reshelve(ctx, caller, photoIds, (photo, place) =>
+      trashed(photo, place.kind === "vault" ? trashTime(place.doc, now) : now),
+    );
   },
   restore: (ctx, { photoIds }, caller) => reshelve(ctx, caller, photoIds, restored),
   favorite: async (ctx, { photoIds, favorite: wanted }, caller) => {

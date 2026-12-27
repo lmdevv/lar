@@ -1418,6 +1418,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["photos.trash.empty"], {
+    path: ["photos", "trash", "empty"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["photos.vault.get"], {
     path: ["photos", "vault", "get"],
     secrets: [],

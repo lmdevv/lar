@@ -45,6 +45,7 @@ const getResult = v.union(
       v.literal("trash"),
       v.literal("missing"),
     ),
+    goesAt: v.union(v.number(), v.null()),
     name: v.string(),
     bytes: v.number(),
     takenOffset: v.union(v.number(), v.null()),
@@ -113,7 +114,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof favoriteResult> | Promise<Infer<typeof favoriteResult>>;
 
-  /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, and the seals of all its files; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
+  /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof getArgs>,
@@ -127,7 +128,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof restoreResult> | Promise<Infer<typeof restoreResult>>;
 
-  /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored. */
+  /** `photos.assets.trash` (mutation, photos:edit): Move up to 200 photos in your vault to the trash, where they can still be restored for 30 days before they are deleted for good; only time the server is on counts. Only a person can delete them sooner, with lar photos trash empty --confirm. */
   readonly trash: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof trashArgs>,

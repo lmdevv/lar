@@ -215,6 +215,18 @@ export const requirePhotos = async (
   });
 };
 
+/** The caller's own vault, when they may do `action` to its photos; null when not, or for none. */
+export const ownVault = async (
+  db: DatabaseReader,
+  caller: Principal,
+  action: ContentAction,
+): Promise<Doc<"photoVaults"> | null> => {
+  const vault = await vaultOf(db, caller.userId);
+  const place = vault === null ? null : await loadPlace(db, await reachOf(db, caller), vault._id);
+
+  return place?.kind === "vault" && decide(caller, action, place).allowed ? place.doc : null;
+};
+
 /** The shelves a person browses. */
 export type BrowsedShelf = Extract<PhotoFields["shelf"], "timeline" | "archive" | "trash">;
 
