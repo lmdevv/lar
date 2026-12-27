@@ -1,11 +1,12 @@
 /**
  * Limits and headers every response carries. Request bodies are capped before anything reads
  * them: Effect reads a body whole and has no limit by default, and the playback routes take JSON
- * from callers that have not proven anything yet. Node enforces declared lengths.
- * Household MCP clients can also stream a POST with the same byte limit. Responses carry a
- * content security policy and the usual hardening headers; the policy matters for the web app
- * this service serves, whose auth tokens live in `localStorage`, and for library-sourced bytes
- * such as SVG artwork.
+ * from callers that have not proven anything yet. Node enforces declared lengths. Two bodies may
+ * be larger: an artwork upload, and a chunk of a photo upload at the household's address, which its
+ * route reads as it arrives. Household MCP clients can also stream a POST with the same byte limit.
+ * Responses carry a content security policy and the usual hardening headers; the policy matters for
+ * the web app this service serves, whose auth tokens live in `localStorage`, and for library-sourced
+ * bytes such as SVG artwork.
  */
 import { ARTIST_ARTWORK_BASE64_MAX, mediaCommands } from "@lar-media/contracts/media-commands";
 import {
@@ -13,6 +14,7 @@ import {
   OAUTH_REVOKE_PATH,
   OAUTH_TOKEN_PATH,
 } from "@lar-media/contracts/mcp-oauth";
+import { PHOTO_UPLOADS_PATH, UPLOAD_CHUNK_BYTES } from "@lar-media/contracts/photo-uploads";
 import { Brand, Effect, Layer, Option, Result, Schema } from "effect";
 import {
   HttpIncomingMessage,
@@ -32,8 +34,8 @@ const CHUNKED_POST_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The largest request body a route accepts, besides an artwork upload; control and command bodies
- * are a few kilobytes.
+ * The largest request body a route accepts, besides an artwork upload and a chunk of a photo
+ * upload; control and command bodies are a few kilobytes.
  */
 export const MAX_REQUEST_BODY_BYTES = 128 * 1024;
 
@@ -48,11 +50,6 @@ const ARTWORK_UPLOAD = mediaCommands["artistArtwork.upload"].route;
 const pathOf = (request: HttpServerRequest.HttpServerRequest): string =>
   request.url.split("?", 1)[0] ?? "";
 
-const maxBodyBytesOf = (request: HttpServerRequest.HttpServerRequest): number =>
-  request.method === ARTWORK_UPLOAD.method && pathOf(request) === ARTWORK_UPLOAD.path
-    ? MAX_ARTWORK_UPLOAD_BYTES
-    : MAX_REQUEST_BODY_BYTES;
-
 type BodyLimit = NonNullable<typeof HttpIncomingMessage.MaxBodySize.Service>;
 
 const bodyLimit = Brand.check<BodyLimit>(Schema.isGreaterThanOrEqualToBigInt(0n))(
@@ -64,16 +61,32 @@ const refuse = (status: 411 | 413, message: string) =>
     HttpServerResponse.text(message, { status, headers: { "cache-control": "no-store" } }),
   );
 
-const bodyRefusal = (request: HttpServerRequest.HttpServerRequest) => {
-  const { headers } = request;
+/** The most bytes the body of a request may have. */
+const bodyMax = (
+  request: HttpServerRequest.HttpServerRequest,
+  addresses: Parameters<typeof doorOf>[1],
+): number => {
+  const { method, url, headers } = request;
 
+  if (method === ARTWORK_UPLOAD.method && pathOf(request) === ARTWORK_UPLOAD.path) {
+    return MAX_ARTWORK_UPLOAD_BYTES;
+  }
+
+  return method === "PATCH" &&
+    url.startsWith(`${PHOTO_UPLOADS_PATH}/`) &&
+    doorOf(headers["host"], addresses).kind === "household"
+    ? UPLOAD_CHUNK_BYTES
+    : MAX_REQUEST_BODY_BYTES;
+};
+
+const bodyRefusal = ({ headers }: HttpServerRequest.HttpServerRequest, max: number) => {
   if (headers["transfer-encoding"] !== undefined) {
     return refuse(411, "Send request bodies with a Content-Length");
   }
 
   const declared = Number(headers["content-length"] ?? "0");
 
-  return Number.isFinite(declared) && declared <= maxBodyBytesOf(request)
+  return Number.isFinite(declared) && declared <= max
     ? Option.none()
     : refuse(413, "The request body is too large");
 };
@@ -196,7 +209,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | MediaConfi
               return yield* httpEffect;
             }
 
-            const refused = bodyRefusal(request);
+            const refused = bodyRefusal(request, bodyMax(request, config));
 
             return Option.isSome(refused) ? refused.value : yield* httpEffect;
           }).pipe(

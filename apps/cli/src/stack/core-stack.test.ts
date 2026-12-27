@@ -7,13 +7,17 @@ import type { OwnClientProxy } from "@lar-media/sdk/testing/own-client";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 import { ExitCode } from "../cli-errors";
 import { withMediaService } from "../testing/media-service";
 import {
+  appendText,
   buildCli,
   listTree,
+  lockFolder,
+  makeFolder,
   makeTempDir,
   permissions,
   readText,
@@ -22,6 +26,7 @@ import {
   runSdkScript,
   startCli,
   writeExecutable,
+  writeText,
 } from "../testing/process";
 import { findCoreStack } from "../testing/stack-env";
 
@@ -208,6 +213,134 @@ const setUpOwner = (username: string) =>
       }),
     ),
   );
+
+const Uploads = parse(
+  Schema.Struct({
+    uploaded: Schema.Finite,
+    had: Schema.Finite,
+    restored: Schema.Finite,
+    skipped: Schema.Finite,
+    failed: Schema.Array(
+      Schema.Struct({ path: Schema.String, code: Schema.String, message: Schema.String }),
+    ),
+  }),
+);
+
+/** What a media server says of a file: take it, the vault has it, or a refusal's status. */
+type UploadAnswer = "send" | "had" | "restored" | keyof typeof REFUSALS;
+
+const REFUSALS = { 400: "invalid_args", 404: "not_found", 507: "rate_limited" } as const;
+
+const FileName = parse(
+  Schema.Struct({ name: Schema.String, bytes: Schema.Finite, sha256: Schema.String }),
+);
+
+const sha256Of = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+/** How a test's media server takes files, and what it does as they come. */
+interface UploadServer {
+  readonly chunkBytes?: number;
+  readonly onChunk?: () => Promise<void>;
+}
+
+/**
+ * Serves the upload routes while `use` runs, by what `answers` says of each file, and has a file
+ * once its bytes came and hash to what it was told. Answers what `use` did, the names of the files
+ * it was asked to take, the bytes of each it has, once for each time they came, and how many
+ * unfinished uploads were given up.
+ */
+const withUploads = async <A>(
+  answers: (name: string) => UploadAnswer,
+  use: (mediaUrl: string) => Promise<A>,
+  { chunkBytes = 1_000_000, onChunk = () => Promise.resolve() }: UploadServer = {},
+): Promise<{
+  readonly result: A;
+  readonly asked: ReadonlyArray<string>;
+  readonly received: ReadonlyArray<string>;
+  readonly cancelled: number;
+}> => {
+  const asked: Array<string> = [];
+
+  let cancelled = 0;
+
+  const received: Array<string> = [];
+  const has = new Set<string>();
+
+  const uploads = new Map<
+    string,
+    { readonly bytes: number; readonly sha256: string; had: string }
+  >();
+
+  const result = await withMediaService((request, response) => {
+    let body = "";
+
+    const reply = (status: number, value: Schema.Json) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(value));
+    };
+
+    request.on("data", (chunk: Buffer) => {
+      body += chunk.toString("utf8");
+    });
+    request.on("end", () => {
+      if (request.method === "DELETE") {
+        if (!uploads.delete(request.url?.split("/").at(-1) ?? "")) {
+          throw new Error("An upload that was started is given up");
+        }
+
+        cancelled += 1;
+        reply(200, { kind: "cancelled" });
+
+        return;
+      }
+
+      if (request.method === "PATCH") {
+        const upload = uploads.get(request.url?.split("/").at(-1) ?? "");
+
+        if (upload === undefined) throw new Error("A chunk comes for an upload that was started");
+
+        upload.had += body;
+
+        const answer = () => {
+          if (upload.had.length < upload.bytes) {
+            reply(200, { kind: "more", offset: upload.had.length });
+          } else if (sha256Of(upload.had) === upload.sha256) {
+            has.add(upload.sha256);
+            received.push(upload.had);
+            reply(200, { kind: "done", photoId: "p", had: false, restored: false });
+          } else {
+            reply(422, { code: "invalid_args", message: "Not the file" });
+          }
+        };
+
+        void onChunk().then(answer);
+
+        return;
+      }
+
+      const file = FileName(body);
+      const answer = has.has(file.sha256) ? "had" : answers(file.name);
+
+      asked.push(file.name);
+
+      if (answer === "send") {
+        const uploadId = `u${String(uploads.size)}`;
+
+        uploads.set(uploadId, { bytes: file.bytes, sha256: file.sha256, had: "" });
+        reply(200, { kind: "send", uploadId, offset: 0, chunkBytes });
+      } else if (answer === "had" || answer === "restored") {
+        reply(200, { kind: "have", photoId: "p", restored: answer === "restored" });
+      } else {
+        reply(answer, {
+          code: REFUSALS[answer],
+          message: "Refused",
+        });
+      }
+    });
+  }, use);
+
+  return { result, asked, received, cancelled };
+};
 
 const login = (env: Readonly<Record<string, string>>, username: string, password = PASSWORD) =>
   runCli(["auth", "login", "--server", url, "--username", username], env, password);
@@ -491,6 +624,213 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
       "changed: generation 2 · stage failed · off tonemap.qsv · probe failed too",
       answer.url,
     ]);
+  });
+
+  it("uploads a folder's photos, sends none twice, and says which failed", async () => {
+    const home = await install();
+    const folder = await makeTempDir("media-photos-upload-");
+
+    homes.push(folder);
+
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+
+    const names = ["a.jpg", "b.HEIC", "trashed.jpg", "refused.jpg", "notes.txt", ".hidden.jpg"];
+
+    await Promise.all(names.map((name) => writeExecutable(join(folder, name), `bytes of ${name}`)));
+
+    await writeExecutable(join(folder, "copy of a.jpg"), "bytes of a.jpg");
+    await writeExecutable(join(folder, "empty.jpg"), "");
+
+    const run = (args: ReadonlyArray<string>, answers: (name: string) => UploadAnswer) =>
+      withUploads(answers, (mediaUrl) =>
+        runCli(["photos", "upload", ...args], { ...home, LAR_SERVER_URL: mediaUrl }),
+      );
+
+    const special = new Map<string, UploadAnswer>([
+      ["trashed.jpg", "restored"],
+      ["refused.jpg", 400],
+    ]);
+
+    const first = await run([folder, "--json"], (name) => special.get(name) ?? "send");
+
+    expect(first.result.code, first.result.stderr).toBe(ExitCode.failed);
+    expect(errorCode(first.result.stderr)).toBe("uploads_failed");
+    const { failed, ...counts } = Uploads(first.result.stdout);
+
+    expect(counts).toEqual({ uploaded: 2, had: 1, restored: 1, skipped: 1 });
+    expect(failed.toSorted((one, other) => (one.path < other.path ? -1 : 1))).toEqual([
+      { path: join(folder, "empty.jpg"), code: "invalid_args", message: "This file is empty" },
+      { path: join(folder, "refused.jpg"), code: "invalid_args", message: "Refused" },
+    ]);
+    expect(first.received.toSorted()).toEqual(["bytes of a.jpg", "bytes of b.HEIC"]);
+
+    const human = await run([join(folder, "a.jpg"), "--human"], () => "had");
+
+    expect(human.result.code, human.result.stderr).toBe(ExitCode.ok);
+    expect(human.result.stdout.trimEnd().split("\n")).toEqual([
+      "Uploaded 0 files",
+      "1 already in your vault",
+    ]);
+
+    const missing = await run([join(folder, "nowhere")], () => "send");
+    const notes = await run([join(folder, "notes.txt")], () => "send");
+    const none = await run([], () => "send");
+
+    expect([missing, notes, none].map(({ result }) => result.code)).toEqual([
+      ExitCode.usage,
+      ExitCode.usage,
+      ExitCode.usage,
+    ]);
+  });
+
+  it("stops at once when the server can take no file at all", async () => {
+    const home = await install();
+    const folder = await makeTempDir("media-photos-none-");
+    const names = Array.from({ length: 20 }, (_, index) => `${String(index)}.jpg`);
+
+    homes.push(folder);
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+    await Promise.all(names.map((name) => writeText(join(folder, name), `bytes of ${name}`)));
+
+    const run = async (answer: UploadAnswer) => {
+      const { result, asked } = await withUploads(
+        () => answer,
+        (mediaUrl) =>
+          runCli(["photos", "upload", folder, "--json"], { ...home, LAR_SERVER_URL: mediaUrl }),
+      );
+
+      expect(Uploads(result.stdout)).toMatchObject({ uploaded: 0, failed: [] });
+      // As many as it sends at once.
+      expect(asked.length).toBeLessThanOrEqual(4);
+
+      return result;
+    };
+
+    const [full, nowhere] = [await run(507), await run(404)];
+
+    expect(full.code).toBe(ExitCode.rateLimited);
+    expect(nowhere.code).toBe(ExitCode.failed);
+    expect(nowhere.stderr).toContain("Nothing takes photo uploads at this address");
+  });
+
+  it("goes on past a folder it cannot read and one that is gone, and names each", async () => {
+    const home = await install();
+    const folder = await makeTempDir("media-photos-walk-");
+    const locked = join(folder, "b locked");
+    const gone = join(folder, "c gone");
+
+    homes.push(folder);
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+    await Promise.all([makeFolder(locked), makeFolder(gone)]);
+
+    // More than are sent at once, so the first is sent before the walk comes to the folders.
+    const before = Array.from({ length: 12 }, (_, index) => `a${String(index + 10)}.jpg`);
+
+    await Promise.all(
+      [...before, "b locked/hidden.jpg", "c gone/lost.jpg", "d.jpg"].map((name) =>
+        writeText(join(folder, name), `bytes of ${name}`),
+      ),
+    );
+    await lockFolder(locked, true);
+
+    const { result, asked } = await withUploads(
+      () => "send",
+      (mediaUrl) =>
+        runCli(["photos", "upload", folder, "--json"], { ...home, LAR_SERVER_URL: mediaUrl }),
+      { onChunk: () => removeDir(gone) },
+    );
+
+    await lockFolder(locked, false);
+
+    expect(result.code, result.stderr).toBe(ExitCode.failed);
+    expect(asked.toSorted()).toEqual([...before, "d.jpg"]);
+
+    const { failed, uploaded } = Uploads(result.stdout);
+
+    expect(uploaded).toBe(13);
+    expect(failed).toEqual([
+      { path: locked, code: "unreadable", message: "This folder cannot be read (EACCES)" },
+      { path: gone, code: "unreadable", message: "This folder cannot be read (ENOENT)" },
+    ]);
+  });
+
+  it("makes no photo of a file that changes while it is hashed or sent", async () => {
+    const home = await install();
+    const folder = await makeTempDir("media-photos-change-");
+    const path = join(folder, "clip.mp4");
+
+    homes.push(folder);
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+
+    const run = async (server: UploadServer) =>
+      withUploads(
+        () => "send",
+        (mediaUrl) =>
+          runCli(["photos", "upload", path, "--json"], { ...home, LAR_SERVER_URL: mediaUrl }),
+        server,
+      );
+
+    const changed = {
+      uploaded: 0,
+      failed: [
+        {
+          path,
+          code: "changed",
+          message: "This file changed while it was uploaded; upload it again",
+        },
+      ],
+    };
+
+    await writeText(path, "0123456789");
+
+    const grown = await run({ chunkBytes: 4, onChunk: () => appendText(path, "more") });
+
+    await writeText(path, "0123456789");
+
+    const edited = await run({ chunkBytes: 4, onChunk: () => writeText(path, "9876543210") });
+
+    for (const { result, asked, received, cancelled } of [grown, edited]) {
+      expect(Uploads(result.stdout)).toMatchObject(changed);
+      expect(asked).toEqual(["clip.mp4"]);
+      expect(received).toEqual([]);
+      expect(cancelled).toBe(1);
+    }
+
+    await writeText(path, "0".repeat(64 * 1024 * 1024));
+
+    const growing = setInterval(() => void appendText(path, "more"), 1);
+    const hashing = await run({}).finally(() => clearInterval(growing));
+
+    expect(Uploads(hashing.result.stdout)).toMatchObject(changed);
+    expect(hashing.asked).toEqual([]);
+    expect(hashing.cancelled).toBe(0);
+  });
+
+  it("sends a photo that is there three times once, though the first was refused", async () => {
+    const home = await install();
+    const folder = await makeTempDir("media-photos-twins-");
+
+    homes.push(folder);
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+
+    const names = ["a.jpg", "b.jpg", "c.jpg"];
+
+    await Promise.all(names.map((name) => writeText(join(folder, name), "the same bytes")));
+
+    let refusals = 0;
+
+    const { result, received } = await withUploads(
+      () => {
+        refusals += 1;
+
+        return refusals === 1 ? 400 : "send";
+      },
+      (mediaUrl) =>
+        runCli(["photos", "upload", folder, "--json"], { ...home, LAR_SERVER_URL: mediaUrl }),
+    );
+
+    expect(Uploads(result.stdout)).toMatchObject({ uploaded: 1, had: 1 });
+    expect(received).toEqual(["the same bytes"]);
   });
 
   it("shows an admin the media server's transcoding report as JSON and as tables", async () => {

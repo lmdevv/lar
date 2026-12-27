@@ -13,7 +13,7 @@ import * as SignInPasses from "../http/sign-in-passes.ts";
 import * as RetainedLogs from "../logging/retained-logs.ts";
 import * as MediaConfig from "../media-config.ts";
 import { redactedLine } from "../observability.ts";
-import { freePort, ticketKeysText } from "./core-host.ts";
+import { freePort, markPhotosFolder, ticketKeysText } from "./core-host.ts";
 import { findCoreStack } from "./stack-processes.ts";
 import { testConfigLayer } from "./test-config.ts";
 
@@ -49,6 +49,13 @@ export const runHost = async <A>(
   return Schema.decodeUnknownSync(result)(answer.value.value);
 };
 
+/**
+ * Makes the photos folder of one more server of the stack. The core keeps the mark of one folder,
+ * and a server without it works on no photo, so each of them has the same.
+ */
+export const makePhotosFolder = async (folder: string): Promise<void> =>
+  markPhotosFolder(folder, await runHost("photos/probe:disk", {}, Schema.String));
+
 /** Passes for the server's own sign-in, signed with the stack core's ticket keys. */
 export const stackPasses: Layer.Layer<SignInPasses.Passes, SignInPasses.PassKeysUnusable> =
   Layer.unwrap(Effect.sync(() => SignInPasses.layer(Redacted.make(ticketKeysText()))));
@@ -73,8 +80,12 @@ export const issueServiceKey = async (): Promise<Redacted.Redacted> => {
 /** How a person's client reaches the core: one call at a time, or a lasting sync connection. */
 type Connection = "http" | "websocket";
 
-/** Signs `username` in over a new client that closes with `scope`. */
-const signIn = (scope: Scope.Scope, username: string, password: string, connection: Connection) =>
+/** Signs in with `credentials` over a new client that closes with `scope`. */
+const signIn = (
+  scope: Scope.Scope,
+  credentials: Platform.Credentials,
+  connection: Connection,
+): Promise<Platform.Interface> =>
   Effect.runPromise(
     Effect.gen(function* () {
       const context = yield* Layer.buildWithScope(
@@ -92,13 +103,18 @@ const signIn = (scope: Scope.Scope, username: string, password: string, connecti
 
       const platform = Context.get(context, Platform.Platform);
 
-      yield* platform.session.signIn(
-        Platform.Credentials.Password({ username, password: Redacted.make(password) }),
-      );
+      yield* platform.session.signIn(credentials);
 
       return platform;
     }),
   );
+
+const passwordOf = (username: string, password: string): Platform.Credentials =>
+  Platform.Credentials.Password({ username, password: Redacted.make(password) });
+
+/** A client signed in with an API key, as a script's is. */
+export const keyIn = (scope: Scope.Scope, key: string): Promise<Platform.Interface> =>
+  signIn(scope, Platform.Credentials.ApiKey({ key: Redacted.make(key) }), "http");
 
 /** A person on the core with a password, signed in over a client of their own. */
 export interface Person {
@@ -154,7 +170,7 @@ const ensureOwner = (): Promise<void> => {
 /** Signs `person` in again over a new client that closes with `scope`, as after a restore. */
 export const signInAgain = async (scope: Scope.Scope, person: Person): Promise<Person> => ({
   ...person,
-  platform: await signIn(scope, person.username, person.password, "http"),
+  platform: await signIn(scope, passwordOf(person.username, person.password), "http"),
 });
 
 /**
@@ -177,7 +193,7 @@ export const personIn = async (
   await ensureOwner();
   await runHost("core/accounts/host:createUser", { username, password, role }, Schema.String);
 
-  const platform = await signIn(scope, username, password, connection);
+  const platform = await signIn(scope, passwordOf(username, password), connection);
 
   return { username, password, platform };
 };
@@ -208,12 +224,16 @@ export const startCoreServer = async (
   const baseUrl = `http://127.0.0.1:${String(port)}`;
   const logged: Array<string> = [];
 
+  const dataDir = join(options.workDir, "data");
+
+  await makePhotosFolder(options.env?.["PHOTOS_DIR"] ?? join(dataDir, "photos"));
+
   const config = testConfigLayer({
     PORT: String(port),
     HOST: "127.0.0.1",
     LAR_BASE_URL: baseUrl,
     LIBRARY_ROOTS: options.libraryRoot,
-    DATA_DIR: join(options.workDir, "data"),
+    DATA_DIR: dataDir,
     TRANSCODE_DIR: join(options.workDir, "transcode"),
     BACKUP_DIR: join(options.workDir, "backups"),
     MIN_FREE_TRANSCODE_MB: "1",

@@ -68,13 +68,40 @@ export interface MediaProcess {
   readonly stop: (signal: NodeJS.Signals) => Promise<void>;
 }
 
-/** Starts the built media service with the stack's environment plus `env`. */
-export const startMedia = (env: Readonly<Record<string, string>>): MediaProcess => {
-  const child = spawn(
+/**
+ * Starts the built media service with the stack's environment plus `env`; on `disk`, with a disk of
+ * its own of that many KiB at that folder, which only the service sees, and which begins with what
+ * is in the folder. Without a size it is the same disk, mounted there once more.
+ */
+export const startMedia = (
+  env: Readonly<Record<string, string>>,
+  disk?: { readonly folder: string; readonly kibibytes?: number },
+): MediaProcess => {
+  const service = [
     process.execPath,
-    ["--enable-source-maps", join(mediaRoot, "dist", "main.js")],
-    { env: { PATH: process.env["PATH"] ?? "", ...env } },
-  );
+    "--enable-source-maps",
+    join(mediaRoot, "dist", "main.js"),
+  ] as const;
+
+  const mounted =
+    disk === undefined
+      ? service
+      : ([
+          "unshare",
+          "-rm",
+          "sh",
+          "-c",
+          disk.kibibytes === undefined
+            ? 'mount --bind "$2" "$2" && shift 2 && exec "$@"'
+            : '(cd "$2" && mount -t tmpfs -o "size=$1k" tmpfs "$2" && cp -a . "$2") && shift 2 && exec "$@"',
+          "sh",
+          String(disk.kibibytes ?? ""),
+          disk.folder,
+          ...service,
+        ] as const);
+
+  const [program, ...args] = mounted;
+  const child = spawn(program, args, { env: { PATH: process.env["PATH"] ?? "", ...env } });
 
   let output = "";
 

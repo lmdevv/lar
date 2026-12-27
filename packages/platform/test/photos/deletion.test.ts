@@ -22,6 +22,7 @@ const NOTHING = {
   place: false,
   vault: false,
   photos: false,
+  uploads: false,
   months: false,
   bytes: false,
   grants: false,

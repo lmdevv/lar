@@ -18,6 +18,7 @@ import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as EncoderSlots from "../playback/encoder-slots.ts";
 import * as PhotoFiles from "./photo-files.ts";
+import * as PhotoMount from "./photo-mount.ts";
 import * as PhotoStore from "./photo-store.ts";
 import {
   holdBack,
@@ -75,6 +76,7 @@ export const handler = Effect.gen(function* () {
   const config = yield* MediaConfig.Service;
   const files = yield* PhotoFiles.Service;
   const store = yield* PhotoStore.Service;
+  const mount = yield* PhotoMount.Service;
   const tools = yield* MediaTools.Service;
   const encoders = yield* EncoderSlots.Transcodes;
   const fs = yield* FileSystem.FileSystem;
@@ -186,6 +188,8 @@ export const handler = Effect.gen(function* () {
   return CoreJobs.handler({
     kind: "photos.video",
     run: Effect.fn("PhotoVideoJob.run")(function* ({ lease, payload }) {
+      if (!(yield* mount.usable)) return yield* holdBack(session, lease);
+
       const video = yield* leased(session.call(serverFunctions.photosVideoTarget, { lease }));
 
       if (video === null) return "The video changed or was deleted";
@@ -204,6 +208,9 @@ export const handler = Effect.gen(function* () {
       );
 
       if (copy === "held") return yield* holdBack(session, lease);
+
+      // The disk may have gone while the copy was made.
+      if (!(yield* mount.usable)) return yield* holdBack(session, lease);
 
       yield* leased(session.call(serverFunctions.photosVideoSettle, { lease, copy }));
 

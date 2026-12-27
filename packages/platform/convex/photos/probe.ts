@@ -7,7 +7,7 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { claimFolders } from "../core/folders";
 import { wakeNow } from "../core/jobs/probe";
 import { cancel, enqueue } from "../core/jobs/queue";
-import { activeJobFor } from "../core/jobs/store";
+import { activeJobFor, holdKind } from "../core/jobs/store";
 import { inOrder } from "../core/lib/inOrder";
 import { deleteGrantsBatch, grantCreator } from "../core/permissions/grants";
 import { itemCount, withLibraryItems } from "../core/scans";
@@ -19,7 +19,17 @@ import { photosPage } from "./purge";
 import { readPhotos } from "./queue";
 import { photosAfter } from "./walk";
 import type { Passed } from "./walk";
-import { bytesIn, dropPhotos, makeVault, movePhotos, vaultOf } from "./write";
+import {
+  bytesIn,
+  discard,
+  dropGarbage,
+  dropPhotos,
+  keepDisk,
+  makeVault,
+  movePhotos,
+  renewUpload,
+  vaultOf,
+} from "./write";
 import type { NewPhoto, PhotoMove, PlaceId } from "./write";
 
 /**
@@ -117,6 +127,25 @@ export const vault = internalMutation({
   args: { ownerId: v.id("users") },
   returns: v.id("photoVaults"),
   handler: (ctx, { ownerId }) => makeVault(ctx, ownerId),
+});
+
+/** The mark of the photos folder, made when there is none, for each server of the suite to have. */
+export const disk = internalMutation({
+  args: {},
+  returns: v.string(),
+  handler: (ctx) => keepDisk(ctx.db, crypto.randomUUID()),
+});
+
+/** Has every photo wait to be read and copied, or lets them go on, while a test moves the folder. */
+export const wait = internalMutation({
+  args: { waits: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { waits }) => {
+    await holdKind(ctx, "photos.ingest", waits);
+    await holdKind(ctx, "photos.video", waits);
+
+    return null;
+  },
 });
 
 /** Makes a photo library managed by `managerId`, with a folder of its own and no scan queued. */
@@ -511,6 +540,61 @@ export const favoriteDates = internalQuery({
     ).map((row) => row.takenAt),
 });
 
+/** Ends the wait of these uploads, and of the latest 1,000 files that wait to be deleted. */
+export const elapse = internalMutation({
+  args: { uploadIds: v.array(v.id("photoUploads")) },
+  returns: v.null(),
+  handler: async (ctx, { uploadIds }) => {
+    await Promise.all(
+      uploadIds.map(async (id) => {
+        const waiting = await ctx.db.get(id);
+
+        if (waiting !== null) await renewUpload(ctx.db, waiting, 0);
+      }),
+    );
+
+    const garbage = await ctx.db
+      .query("photoGarbage")
+      .withIndex("by_at", (q) => q.gt("at", 0))
+      .order("desc")
+      .take(SEED_MAX);
+
+    await dropGarbage(
+      ctx.db,
+      garbage.map(({ _id }) => _id),
+    );
+    await discard(
+      ctx.db,
+      garbage.map(({ path }) => path),
+      0,
+    );
+
+    return null;
+  },
+});
+
+/** How much longer each upload waits for its next use, in ms. */
+export const waitsOf = internalQuery({
+  args: { uploadIds: v.array(v.id("photoUploads")) },
+  returns: v.object({ waits: v.array(v.number()) }),
+  handler: async (ctx, { uploadIds }) => {
+    const uploads = await Promise.all(uploadIds.map((id) => ctx.db.get(id)));
+
+    return { waits: uploads.map((one) => (one?.expiresAt ?? 0) - Date.now()) };
+  },
+});
+
+/** Has the server delete these files of its photos folder. */
+export const discardFiles = internalMutation({
+  args: { paths: v.array(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { paths }) => {
+    await discard(ctx.db, paths, 0);
+
+    return null;
+  },
+});
+
 /** Which rows of a place, and of a person, the photos tables and grants still hold. */
 export const left = internalQuery({
   args: { place: placeId, userId: v.id("users") },
@@ -518,13 +602,22 @@ export const left = internalQuery({
     place: v.boolean(),
     vault: v.boolean(),
     photos: v.boolean(),
+    uploads: v.boolean(),
     months: v.boolean(),
     bytes: v.boolean(),
     grants: v.boolean(),
     favorites: v.boolean(),
   }),
   handler: async (ctx, { place, userId }) => {
-    const [photo, month, shard, grant, favorite] = await Promise.all([
+    const vaultId = ctx.db.normalizeId("photoVaults", place);
+
+    const [unfinished, photo, month, shard, grant, favorite] = await Promise.all([
+      vaultId === null
+        ? null
+        : ctx.db
+            .query("photoUploads")
+            .withIndex("by_vault_state", (q) => q.eq("vaultId", vaultId))
+            .first(),
       ctx.db
         .query("photos")
         .withIndex("by_place_shelf_taken", (q) => q.eq("place", place))
@@ -555,6 +648,7 @@ export const left = internalQuery({
       place: (await ctx.db.get(place)) !== null,
       vault: (await vaultOf(ctx.db, userId)) !== null,
       photos: photo !== null,
+      uploads: unfinished !== null,
       months: month !== null,
       bytes: shard !== null,
       grants: grant !== null,

@@ -42,6 +42,7 @@
     "./library-folder": "./src/library-folder.ts",
     "./photos": "./src/photos.ts",
     "./photo-seal": "./src/photo-seal.ts",
+    "./photo-uploads": "./src/photo-uploads.ts",
     "./scan-failure": "./src/scan-failure.ts",
     "./search-text": "./src/search-text.ts",
     "./artist-credits": "./src/artist-credits.ts",

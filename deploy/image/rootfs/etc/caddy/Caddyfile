@@ -12,7 +12,7 @@
 				time_local
 			}
 			fields {
-				request>uri regexp "^([^?]*?/photos/image/|[^?]*[?]).*" "${1}REDACTED"
+				request>uri regexp "^([^?]*?/(?:photos/image|api/photos/uploads)/|[^?]*[?]).*" "${1}REDACTED"
 			}
 		}
 	}
