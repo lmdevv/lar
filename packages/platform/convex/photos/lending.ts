@@ -45,6 +45,8 @@ export interface Lending {
   readonly sight: (entry: Entry, photo: Doc<"photos"> | null) => Promise<Sight | null>;
   /** The entry `photo` is lent by in an album the caller sees; null when it is not lent there. */
   readonly lentIn: (albumId: Id<"photoAlbums">, photo: Doc<"photos">) => Promise<Entry | null>;
+  /** Whether an album the caller sees shows them `photo`, lent or in its place. */
+  readonly showsIn: (albumId: Id<"photoAlbums">, photo: Doc<"photos">) => Promise<boolean>;
 }
 
 /** The `Lending` of one call, with the call's `places`. */
@@ -103,16 +105,25 @@ export const lendingFor = (db: DatabaseReader, reach: Reach, places: Places): Le
     return views(caller, place) ? "place" : "album";
   };
 
+  /** A photo's entry in an album the caller sees, and how it shows them the photo; or null. */
+  const shownIn = async (
+    albumId: Id<"photoAlbums">,
+    photo: Doc<"photos">,
+    by?: Sight,
+  ): Promise<Entry | null> => {
+    const entry = await entryOf(db, albumId, photo._id);
+    const seen = entry === null ? null : await sight(entry, photo);
+
+    // The album's grants, the most to read, come last.
+    return seen !== null && (by === undefined || by === seen) && (await seesAlbum(albumId))
+      ? entry
+      : null;
+  };
+
   return {
     sight,
-    // The album's grants, the most to read, come last, and only when the entry lends the photo.
-    lentIn: async (albumId, photo) => {
-      const entry = await entryOf(db, albumId, photo._id);
-
-      return entry !== null && (await sight(entry, photo)) === "album" && (await seesAlbum(albumId))
-        ? entry
-        : null;
-    },
+    lentIn: (albumId, photo) => shownIn(albumId, photo, "album"),
+    showsIn: async (albumId, photo) => (await shownIn(albumId, photo)) !== null,
   };
 };
 

@@ -26,6 +26,7 @@ export interface LibraryTiles {
  */
 export const useLibraryTiles = (library: Library, delay: number): LibraryTiles => {
   const [shown, setShown] = useState<LiveCollection>(() => ({
+    order: "newest",
     months: library.months,
     tiles: new Map(),
     edited: new Map(),

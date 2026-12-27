@@ -178,6 +178,8 @@ export const photos: ReadonlyArray<Command> = [
         ...tile.fields,
         /** You see it in its place, your vault or a photo library. */
         seenIn: v.literal("place"),
+        /** Whether the album you named shows it to you too; false when you named none. */
+        inAlbum: v.boolean(),
         /** Those of a list, and what opens the files a viewer plays and saves. */
         seals: v.object({
           ...pictureSeals.fields,
@@ -254,9 +256,20 @@ export const photos: ReadonlyArray<Command> = [
     result: photoIds,
   }),
 
+  query("photos.trash.get", {
+    summary:
+      "Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked",
+    scope: "photos:read",
+    args: {},
+    result: v.object({
+      photos: v.number(),
+      /** Null for a trash with nothing in it. */
+      asOf: nullable(v.number()),
+    }),
+  }),
   mutation("photos.trash.empty", {
     summary:
-      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it",
+      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it",
     does: "deletes",
     scope: "photos:edit",
     // Nothing undoes it, so it takes a person: no key, and no agent with their session.
@@ -265,6 +278,7 @@ export const photos: ReadonlyArray<Command> = [
     args: {
       /** Whether you mean it: anything but true is refused. */
       confirm: v.boolean(),
+      asOf: v.optional(v.number()),
     },
     result: v.object({ photos: v.number() }),
   }),
@@ -310,7 +324,13 @@ export const photos: ReadonlyArray<Command> = [
      * A page reads past the photos you cannot see and does not say so. It is shorter than asked at
      * the end, or once it has looked at 1,000 photos, so go on until `isDone`.
      */
-    result: paginationResultValidator(tile),
+    result: paginationResultValidator(
+      v.object({
+        ...tile.fields,
+        /** Whether only the album shows it to you, so once it is out you can't put it back. */
+        lent: v.boolean(),
+      }),
+    ),
   }),
   mutation("photos.albums.create", {
     summary: "Create an empty photo album that only you see until you share it",
@@ -339,24 +359,33 @@ export const photos: ReadonlyArray<Command> = [
   }),
   mutation("photos.albums.addPhotos", {
     summary:
-      "Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library",
+      "Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. Answers the photos it added",
     does: "adds",
     scope: "photos:edit",
     args: { albumId, photoIds },
-    /** How many were not in it yet. */
-    result: v.object({ added: v.number() }),
+    /** One that was in it already is left out. */
+    result: photoIds,
   }),
   mutation("photos.albums.removePhotos", {
     summary:
-      "Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are",
+      "Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. Only the person who added a photo of their vault can put it back. Answers the photos it took out",
     does: "edits",
     scope: "photos:edit",
     args: { albumId, photoIds },
-    result: v.null(),
+    /** One that was not in it is left out. */
+    result: photoIds,
+  }),
+  query("photos.albums.lends", {
+    summary:
+      "Tell whether someone added photos of their own vault to an album you own. Those leave it when they can't edit it any more, and only they can put them back, so look before you stop sharing with them or make them a viewer",
+    scope: "photos:read",
+    args: { albumId, userId: v.id("users") },
+    /** It looks at 1,000 of their photos at most, and says yes when there are more. */
+    result: v.object({ lends: v.boolean() }),
   }),
   mutation("photos.albums.share", {
     summary:
-      "Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos",
+      "Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. Making a collaborator a viewer takes the photos of their vault out",
     does: "edits",
     scope: "photos:edit",
     refusesKeys: true,

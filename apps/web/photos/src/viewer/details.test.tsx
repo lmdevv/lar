@@ -5,11 +5,13 @@ import { describe, expect, it } from "vitest";
 import { PhotoId } from "@/library/photo-id";
 
 import { Details, cameraName, offsetText, settingsOf, sizeText } from "./details";
-import type { PhotoDetail } from "./details";
+import type { OwnDetail } from "./details";
+
+const UserId = Schema.String.pipe(Schema.brand("Id<users>"));
 
 const VaultId = Schema.String.pipe(Schema.brand("Id<photoVaults>"));
 
-const DETAIL: Omit<PhotoDetail, "camera" | "place"> = {
+const DETAIL: Omit<OwnDetail, "camera" | "place"> = {
   id: PhotoId.make("p1"),
   version: null,
   takenAt: 5,
@@ -24,6 +26,7 @@ const DETAIL: Omit<PhotoDetail, "camera" | "place"> = {
   state: "ready",
   seals: { thumb: null, preview: null, play: null, original: null },
   seenIn: "place",
+  inAlbum: false,
   shelf: "timeline",
   goesAt: null,
   name: "a.jpg",
@@ -86,6 +89,37 @@ describe("a photo's details in words", () => {
     expect(html).toMatch(
       /<p>Lar One<\/p><p[^>]*>Wide<\/p><p[^>]*>f\/1.8 · 1\/100 s · ISO 100 · 5.7 mm<\/p>/u,
     );
+  });
+
+  it("tells who added a photo that an album lends, and nothing of its file", () => {
+    const { id, version, takenAt, tie, kind, width, height, durationMs, blur, state, seals } =
+      DETAIL;
+
+    const html = renderToStaticMarkup(
+      <Details
+        detail={{
+          id,
+          version,
+          takenAt,
+          tie,
+          kind,
+          width,
+          height,
+          durationMs,
+          blur,
+          state,
+          seals: { ...seals, original: null },
+          favorite: false,
+          inVault: false,
+          seenIn: "album",
+          addedBy: { id: UserId.make("ada"), name: "Ada" },
+        }}
+      />,
+    );
+
+    expect(html).toContain("<p>4032 × 3024</p>");
+    expect(html).toMatch(/Added by<\/span><\/dt><dd[^>]*><p>Ada<\/p>/u);
+    expect(html).not.toContain("Kept in");
   });
 
   it("writes a file's size in the unit that fits", () => {

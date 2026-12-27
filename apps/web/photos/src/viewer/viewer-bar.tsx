@@ -9,14 +9,15 @@ import {
   Trash2Icon,
 } from "lucide-react";
 
-import type { ViewName } from "@/library/lists";
+import type { PhotosView } from "@/library/lists";
 import { ConnectionSign } from "@/shell/connection";
 import { momentTitle } from "@/timeline/dates";
 import type { PictureFile, Tile } from "@/timeline/tile";
 import { usePhotoChanges } from "@/view/changes";
 import { IconAction, IconDownload } from "@/view/icon-action";
 
-import type { PhotoDetail } from "./details";
+import type { OwnDetail, PhotoDetail } from "./details";
+import { More } from "./more";
 
 /** What can be done with a photo from its screen, by where the photo is now. */
 function Actions({
@@ -25,9 +26,9 @@ function Actions({
   tile,
   leave,
 }: {
-  readonly view: ViewName;
+  readonly view: PhotosView;
   /** The shelf the photo is on now; null while it isn't known. */
-  readonly shelf: PhotoDetail["shelf"] | null;
+  readonly shelf: OwnDetail["shelf"] | null;
   readonly tile: Tile;
   /** Goes on to a photo beside this one, which `change` takes off the screen's list. */
   readonly leave: (change: Promise<void>) => void;
@@ -46,7 +47,7 @@ function Actions({
       <IconAction
         name="Restore"
         icon={RotateCcwIcon}
-        onPress={() => move(changes.restore([tile]), view === "trash")}
+        onPress={() => move(changes.restore([tile]), view.name === "trash")}
       />
     );
   }
@@ -57,7 +58,7 @@ function Actions({
         <IconAction
           name={shelf === "archive" ? "Unarchive" : "Archive"}
           icon={shelf === "archive" ? ArchiveRestoreIcon : ArchiveIcon}
-          onPress={() => move(changes.archive([tile], shelf !== "archive"), shelf === view)}
+          onPress={() => move(changes.archive([tile], shelf !== "archive"), shelf === view.name)}
         />
       )}
       <IconAction
@@ -84,7 +85,7 @@ export function ViewerBar({
   onClose,
   leave,
 }: {
-  readonly view: ViewName;
+  readonly view: PhotosView;
   readonly tile: Tile | null;
   readonly detail: PhotoDetail | null;
   /** The photo's own file; null while the server offers none. */
@@ -97,20 +98,23 @@ export function ViewerBar({
   readonly leave: (change: Promise<void>) => void;
 }) {
   const changes = usePhotoChanges();
-  const shelf = detail?.shelf ?? (view === "favorites" ? null : view);
+  const { album, name } = view;
+  const own = detail?.seenIn === "place" ? detail : null;
+  // Before the server tells of the photo, the screen it is on does; an album and the favorites don't.
+  const shelf = own?.shelf ?? (name === "favorites" || name === "album" ? null : name);
 
   return (
     <div
       data-quiet={quiet || undefined}
-      className="absolute inset-x-0 top-0 z-20 flex items-center gap-1 bg-linear-to-b from-dark-bg/80 to-transparent px-1 pt-[max(0.25rem,env(safe-area-inset-top))] pb-8 transition-opacity duration-200 data-quiet:pointer-events-none data-quiet:opacity-0 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100"
+      className="absolute inset-x-0 top-0 z-20 flex items-center gap-1 max-[24rem]:gap-0 bg-linear-to-b from-dark-bg/80 to-transparent px-1 pt-[max(0.25rem,env(safe-area-inset-top))] pb-8 transition-opacity duration-200 data-quiet:pointer-events-none data-quiet:opacity-0 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100"
     >
       <IconAction name="Back" icon={ArrowLeftIcon} onPress={onClose} />
       <p className="mr-auto hidden min-w-0 truncate px-2 text-body/body font-medium sm:block">
         {tile === null ? "" : momentTitle(tile.takenAt)}
       </p>
-      <div className="ml-auto flex items-center gap-1 sm:ml-0">
+      <div className="ml-auto flex items-center gap-1 max-[24rem]:gap-0 sm:ml-0">
         <ConnectionSign />
-        {tile !== null && tile.state === "ready" && shelf !== "trash" ? (
+        {tile !== null && !tile.lent && tile.state === "ready" && shelf !== "trash" ? (
           <IconAction
             name="Favorite"
             icon={HeartIcon}
@@ -123,6 +127,9 @@ export function ViewerBar({
           <IconDownload name="Download" icon={DownloadIcon} file={original} />
         )}
         <IconAction name="Details" icon={InfoIcon} expanded={informed} onPress={onInform} />
+        {tile === null || shelf === "trash" ? null : (
+          <More tile={tile} album={album} leave={leave} />
+        )}
       </div>
     </div>
   );

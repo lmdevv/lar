@@ -5,7 +5,7 @@
  */
 import { layoutTimeline } from "./layout";
 import type { TimelineLayout } from "./layout";
-import type { MonthBucket, MonthTiles } from "./tile";
+import type { MonthBucket, MonthTiles, Order } from "./tile";
 import { anchorAt, topOfAnchor, topOfFirst, topOfPlace, waitsBetween } from "./viewport";
 import type { Anchor, Place } from "./viewport";
 
@@ -49,6 +49,8 @@ export type ViewEvent =
       readonly top: number;
       /** Whether the person is selecting photos, so even at the top none may move away. */
       readonly picking: boolean;
+      /** The order of the photos; the newest first unless it says otherwise. */
+      readonly order?: Order;
     }
   | { readonly kind: "scrolled"; readonly top: number }
   | { readonly kind: "jumped"; readonly place: Place }
@@ -98,11 +100,11 @@ export const SAME_PLACE = 2;
 /** The view after `event`. The first event must be `changed`, which measures the page. */
 export const nextView = (view: View | null, event: ViewEvent): View | null => {
   if (event.kind === "changed") {
-    const { months, tiles, width, height, top, picking } = event;
+    const { months, tiles, width, height, top, picking, order = "newest" } = event;
 
     if (width <= 0) return view;
 
-    const layout = layoutTimeline({ months, tiles, width, picking }, view?.layout ?? null);
+    const layout = layoutTimeline({ months, tiles, width, picking, order }, view?.layout ?? null);
     const measured = { layout, height, band: bandAround(top, height) };
 
     if (view === null) return { ...measured, top, moves: 0, held: null, before: null };
@@ -116,7 +118,7 @@ export const nextView = (view: View | null, event: ViewEvent): View | null => {
       return movedTo(next, topOfPlace(layout, view.held), { held: view.held, before });
     }
 
-    // At the very top the newest photos show as they arrive, so nothing is held there.
+    // At the very top the first photos show as they arrive, so nothing is held there.
     if (top <= 0 && !picking && view.before === null)
       return movedTo(next, 0, { held: null, before: null });
 

@@ -156,174 +156,205 @@ const summarize = async (
   };
 };
 
-export const { list, get, items, create, rename, remove, addPhotos, removePhotos, share, unshare } =
-  register({
-    list: async (ctx, { paginationOpts }, caller) => {
-      const page = await visiblePage(
-        ctx,
-        caller,
-        "photoAlbum",
-        paginationOpts,
-        ALBUM_READS,
-        ALBUMS_MAX,
+export const {
+  list,
+  get,
+  items,
+  create,
+  rename,
+  remove,
+  addPhotos,
+  removePhotos,
+  lends,
+  share,
+  unshare,
+} = register({
+  list: async (ctx, { paginationOpts }, caller) => {
+    const page = await visiblePage(
+      ctx,
+      caller,
+      "photoAlbum",
+      paginationOpts,
+      ALBUM_READS,
+      ALBUMS_MAX,
+    );
+
+    const summaries = await summariesFor(ctx.db, caller);
+    const looks = Math.floor(LOOKS_MAX / Math.max(page.page.length, 1));
+
+    return {
+      ...page,
+      page: await Promise.all(page.page.map(async (album) => summarize(summaries, album, looks))),
+    };
+  },
+  get: async (ctx, { albumId }, caller) =>
+    summarize(
+      await summariesFor(ctx.db, caller),
+      await requireContent(ctx, caller, "view", refOf(albumId)),
+      LOOKS_MAX,
+    ),
+  /** It reads nothing that changes with the album's name, count, or time, so no page reruns then. */
+  items: async (ctx, { albumId, paginationOpts }, caller) => {
+    const after = positionOf(BY_DATE, paginationOpts.cursor);
+    const through = positionOf(BY_DATE, paginationOpts.endCursor);
+
+    await requireContent(ctx, caller, "view", refOf(albumId));
+
+    const reach = await reachOf(ctx.db, caller);
+    const lending = lendingFor(ctx.db, reach, placesOf(ctx.db, reach));
+
+    const rows =
+      through === null ? Math.min(pageRows(paginationOpts.numItems), PAGE_MAX) : PAGE_MAX;
+
+    const shown = await photosShown(ctx.db, lending, albumId, { after, through, rows });
+
+    const tiles = await Promise.all(
+      shown.photos.map(async (seen) => ({
+        ...(await tileFor(ctx.db, caller, seen)),
+        lent: seen.sight === "album",
+      })),
+    );
+
+    return pageTo(tiles, shown, through);
+  },
+  create: async (ctx, { name }, caller) => ({
+    albumId: await makeAlbum(ctx, caller.userId, albumName(name)),
+  }),
+  rename: async (ctx, { albumId, name }, caller) => {
+    const named = albumName(name);
+
+    await requireContent(ctx, caller, "manage", refOf(albumId));
+    await touchAlbum(ctx.db, albumId, { name: named });
+
+    return null;
+  },
+  remove: async (ctx, { albumId }, caller) => {
+    await requireContent(ctx, caller, "manage", refOf(albumId));
+    await deleteGrantsOn(ctx, refOf(albumId));
+    await deleteAlbum(ctx.db, albumId);
+    await ctx.scheduler.runAfter(0, internal.photos.albums.purgeEntries, { albumId });
+
+    return null;
+  },
+  /**
+   * Only a photo in the caller's own vault, or in a library they view, can be added: one an album
+   * lends them is in neither, so nobody passes it on.
+   */
+  addPhotos: async (ctx, { albumId, photoIds }, caller) => {
+    await requireContent(ctx, caller, "edit", refOf(albumId));
+
+    const found = await requirePhotos(ctx.db, caller, "view", photoIds);
+
+    if (!found.every(({ photo }) => keepable(photo))) {
+      return fail(
+        "conflict",
+        "Only a photo that is ready, and not missing or in the trash, can be in an album",
       );
+    }
 
-      const summaries = await summariesFor(ctx.db, caller);
-      const looks = Math.floor(LOOKS_MAX / Math.max(page.page.length, 1));
+    const held = await Promise.all(
+      found.map(async ({ photo }) => entryOf(ctx.db, albumId, photo._id)),
+    );
 
-      return {
-        ...page,
-        page: await Promise.all(page.page.map(async (album) => summarize(summaries, album, looks))),
-      };
-    },
-    get: async (ctx, { albumId }, caller) =>
-      summarize(
-        await summariesFor(ctx.db, caller),
-        await requireContent(ctx, caller, "view", refOf(albumId)),
-        LOOKS_MAX,
-      ),
-    /** It reads nothing that changes with the album's name, count, or time, so no page reruns then. */
-    items: async (ctx, { albumId, paginationOpts }, caller) => {
-      const after = positionOf(BY_DATE, paginationOpts.cursor);
-      const through = positionOf(BY_DATE, paginationOpts.endCursor);
+    const added = found.flatMap(({ photo }, n) => (held[n] === null ? [photo] : []));
 
-      await requireContent(ctx, caller, "view", refOf(albumId));
+    if (added.length === 0) return [];
 
-      const reach = await reachOf(ctx.db, caller);
-      const lending = lendingFor(ctx.db, reach, placesOf(ctx.db, reach));
+    if ((await requireDetails(ctx.db, albumId)).count + added.length > ALBUM_MAX) {
+      return fail("conflict", `An album holds up to ${ALBUM_MAX} photos`);
+    }
 
-      const rows =
-        through === null ? Math.min(pageRows(paginationOpts.numItems), PAGE_MAX) : PAGE_MAX;
+    await addEntries(ctx.db, albumId, caller.userId, added);
 
-      const shown = await photosShown(ctx.db, lending, albumId, { after, through, rows });
+    return added.map(({ _id }) => _id);
+  },
+  removePhotos: async (ctx, { albumId, photoIds }, caller) => {
+    await requireContent(ctx, caller, "edit", refOf(albumId));
 
-      const tiles = await Promise.all(
-        shown.photos.map(async (seen) => tileFor(ctx.db, caller, seen)),
-      );
+    const entries = await Promise.all(
+      selection(photoIds).map(async (id) => entryOf(ctx.db, albumId, id)),
+    );
 
-      return pageTo(tiles, shown, through);
-    },
-    create: async (ctx, { name }, caller) => ({
-      albumId: await makeAlbum(ctx, caller.userId, albumName(name)),
-    }),
-    rename: async (ctx, { albumId, name }, caller) => {
-      const named = albumName(name);
+    const found = entries.flatMap((entry) => (entry === null ? [] : [entry]));
 
-      await requireContent(ctx, caller, "manage", refOf(albumId));
-      await touchAlbum(ctx.db, albumId, { name: named });
+    if (found.length > 0) await dropEntries(ctx.db, found);
 
-      return null;
-    },
-    remove: async (ctx, { albumId }, caller) => {
-      await requireContent(ctx, caller, "manage", refOf(albumId));
-      await deleteGrantsOn(ctx, refOf(albumId));
-      await deleteAlbum(ctx.db, albumId);
-      await ctx.scheduler.runAfter(0, internal.photos.albums.purgeEntries, { albumId });
+    return found.map(({ photoId }) => photoId);
+  },
+  lends: async (ctx, { albumId, userId }, caller) => {
+    await requireContent(ctx, caller, "manage", refOf(albumId));
 
-      return null;
-    },
-    /**
-     * Only a photo in the caller's own vault, or in a library they view, can be added: one an album
-     * lends them is in neither, so nobody passes it on.
-     */
-    addPhotos: async (ctx, { albumId, photoIds }, caller) => {
-      await requireContent(ctx, caller, "edit", refOf(albumId));
+    const theirs = ctx.db
+      .query("photoAlbumItems")
+      .withIndex("by_adder_album", (q) => q.eq("addedBy", userId).eq("albumId", albumId));
 
-      const found = await requirePhotos(ctx.db, caller, "view", photoIds);
+    let looks = 0;
 
-      if (!found.every(({ photo }) => keepable(photo))) {
-        return fail(
-          "conflict",
-          "Only a photo that is ready, and not missing or in the trash, can be in an album",
-        );
-      }
+    for await (const { photoId } of theirs) {
+      const photo = await ctx.db.get(photoId);
 
-      const held = await Promise.all(
-        found.map(async ({ photo }) => entryOf(ctx.db, albumId, photo._id)),
-      );
+      if (looks === LOOKS_MAX || (photo !== null && isVaultPhoto(photo))) return { lends: true };
 
-      const added = found.flatMap(({ photo }, n) => (held[n] === null ? [photo] : []));
+      looks += 1;
+    }
 
-      if (added.length === 0) return { added: 0 };
+    return { lends: false };
+  },
+  share: async (ctx, { albumId, principal }, caller) => {
+    const ref = refOf(albumId);
 
-      if ((await requireDetails(ctx.db, albumId)).count + added.length > ALBUM_MAX) {
-        return fail("conflict", `An album holds up to ${ALBUM_MAX} photos`);
-      }
+    if (principal.kind === "household") {
+      await grant(ctx, caller, ref, principal, "view");
+    } else {
+      const { userId, role } = principal;
 
-      await addEntries(ctx.db, albumId, caller.userId, added);
+      if (userId === caller.userId) return fail("invalid_args", "You already see this album");
 
-      return { added: added.length };
-    },
-    removePhotos: async (ctx, { albumId, photoIds }, caller) => {
-      await requireContent(ctx, caller, "edit", refOf(albumId));
+      const held = await grantOn(ctx.db, ref, userId);
 
-      const entries = await Promise.all(
-        selection(photoIds).map(async (id) => entryOf(ctx.db, albumId, id)),
-      );
+      const level =
+        role === undefined
+          ? (held?.level ?? "view")
+          : role === "collaborator"
+            ? ("edit" as const)
+            : ("view" as const);
 
-      const found = entries.flatMap((entry) => (entry === null ? [] : [entry]));
+      await grant(ctx, caller, ref, { kind: "user", userId }, level);
+    }
 
-      if (found.length === 0) return null;
+    await touchAlbum(ctx.db, albumId);
 
-      await dropEntries(ctx.db, found);
+    return null;
+  },
+  unshare: async (ctx, { albumId, principal }, caller) => {
+    const ref = refOf(albumId);
+    const leaving = principal?.kind === "user" && principal.userId === caller.userId;
 
-      return null;
-    },
-    share: async (ctx, { albumId, principal }, caller) => {
-      const ref = refOf(albumId);
+    if (principal === undefined) {
+      await unshareAll(ctx, caller, ref);
+    } else {
+      // Leaving needs a share by name: an album shared with everyone stays open to whoever sees it
+      // until its owner stops that.
+      if (leaving) {
+        const { doc: album } = await requireContent(ctx, caller, "view", ref);
 
-      if (principal.kind === "household") {
-        await grant(ctx, caller, ref, principal, "view");
-      } else {
-        const { userId, role } = principal;
-
-        if (userId === caller.userId) return fail("invalid_args", "You already see this album");
-
-        const held = await grantOn(ctx.db, ref, userId);
-
-        const level =
-          role === undefined
-            ? (held?.level ?? "view")
-            : role === "collaborator"
-              ? ("edit" as const)
-              : ("view" as const);
-
-        await grant(ctx, caller, ref, { kind: "user", userId }, level);
-      }
-
-      await touchAlbum(ctx.db, albumId);
-
-      return null;
-    },
-    unshare: async (ctx, { albumId, principal }, caller) => {
-      const ref = refOf(albumId);
-      const leaving = principal?.kind === "user" && principal.userId === caller.userId;
-
-      if (principal === undefined) {
-        await unshareAll(ctx, caller, ref);
-      } else {
-        // Leaving needs a share by name: an album shared with everyone stays open to whoever sees it
-        // until its owner stops that.
-        if (leaving) {
-          const { doc: album } = await requireContent(ctx, caller, "view", ref);
-
-          if (album.ownerId === caller.userId) {
-            return fail("conflict", "You own this album; delete it or stop sharing it");
-          }
-
-          if ((await grantOn(ctx.db, ref, caller.userId)) === null) {
-            return fail("not_found", "This album isn't shared with you by name");
-          }
+        if (album.ownerId === caller.userId) {
+          return fail("conflict", "You own this album; delete it or stop sharing it");
         }
 
-        await revoke(ctx, caller, ref, principal);
+        if ((await grantOn(ctx.db, ref, caller.userId)) === null) {
+          return fail("not_found", "This album isn't shared with you by name");
+        }
       }
 
-      if (!leaving) await touchAlbum(ctx.db, albumId);
+      await revoke(ctx, caller, ref, principal);
+    }
 
-      return null;
-    },
-  });
+    if (!leaving) await touchAlbum(ctx.db, albumId);
+
+    return null;
+  },
+});
 
 /**
  * Deletes one page of a deleted album's entries, and schedules the next. Nothing reads them once

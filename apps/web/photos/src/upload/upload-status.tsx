@@ -1,6 +1,7 @@
 import { Button } from "@lar-media/ui/components/button";
 import { ProgressRing } from "@lar-media/ui/components/progress-ring";
 import { cn } from "@lar-media/ui/lib/utils";
+import { Link } from "@tanstack/react-router";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 
+import { useOnTimeline } from "@/shell/on-timeline";
 import { IconAction } from "@/view/icon-action";
 
 import {
@@ -94,7 +96,10 @@ const measure = (status: HTMLElement) => {
   };
 };
 
-/** How the uploads go, with the files that were not uploaded in a list above that opens. */
+/**
+ * How the uploads go, with the files that were not uploaded in a list above that opens. On another
+ * screen than the timeline, such as an album, it says that they go there, and leads to them.
+ */
 function StatusCard({
   uploads,
   progress,
@@ -102,7 +107,8 @@ function StatusCard({
   readonly uploads: Uploads;
   readonly progress: Progress;
 }) {
-  const { going, failed, failures } = progress;
+  const { going, failed, failures, uploaded, restored } = progress;
+  const isTimeline = useOnTimeline();
   const [chosen, setChosen] = useState<boolean | null>(null);
   const list = useId();
   const reasons = reasonsOf(progress);
@@ -145,6 +151,14 @@ function StatusCard({
               {going ? stateOf(progress) : outcomeOf(progress)}
             </span>
           </div>
+          {!isTimeline && (going || uploaded + restored > 0) ? (
+            <Link
+              to="/"
+              className="flex min-h-10 items-center rounded-pill px-3 underline underline-offset-4 transition-colors hover:bg-text/10"
+            >
+              To your timeline
+            </Link>
+          ) : null}
           {reasons.length === 0 ? null : (
             <button
               type="button"

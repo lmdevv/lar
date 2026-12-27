@@ -27,6 +27,7 @@ import {
   shareAlbum,
   storedAlbum,
 } from "./seed";
+import type { AlbumPage } from "./seed";
 
 const stack = coreStackFromEnvFile();
 
@@ -86,7 +87,7 @@ const seenBy = async ({ core, albumId, photoId }: Lent, who: Session) => {
   const { client } = who.signedIn;
 
   const [page, album, list, details, files] = await Promise.all([
-    albumPage(who, albumId).then(idsOf, (): ReadonlyArray<Id<"photos">> => []),
+    albumPage(who, albumId).catch((): Pick<AlbumPage, "page"> => ({ page: [] })),
     client.query(api.photos.albums.get, { albumId }).catch(() => null),
     client.query(api.photos.albums.list, { paginationOpts: { numItems: 50, cursor: null } }),
     client.query(api.photos.assets.get, { photoId, albumId }).catch(() => null),
@@ -94,10 +95,12 @@ const seenBy = async ({ core, albumId, photoId }: Lent, who: Session) => {
   ]);
 
   return {
-    items: page.includes(photoId),
+    items: idsOf(page).includes(photoId),
     cover: album?.cover?.id === photoId,
     listed: list.page.find(({ id }) => id === albumId)?.cover?.id === photoId,
     details: details?.seenIn ?? null,
+    inAlbum: details !== null && (details.seenIn === "album" || details.inAlbum),
+    lent: page.page.find(({ id }) => id === photoId)?.lent ?? null,
     files,
   };
 };
@@ -109,6 +112,8 @@ const NOT_SEEN: Seen = {
   cover: false,
   listed: false,
   details: null,
+  inAlbum: false,
+  lent: null,
   files: [null, null, null, null],
 };
 
@@ -118,11 +123,18 @@ const LENT: Seen = {
   cover: true,
   listed: true,
   details: "album",
+  inAlbum: true,
+  lent: true,
   files: ["made", "made", null, null],
 };
 
 /** A photo seen in its own place, whether or not it is in the album. */
-const IN_PLACE: Seen = { ...LENT, details: "place", files: ["made", "made", null, "original"] };
+const IN_PLACE: Seen = {
+  ...LENT,
+  details: "place",
+  lent: false,
+  files: ["made", "made", null, "original"],
+};
 
 const grantOf = async ({ core, albumId }: Lent, { userId }: Session) => {
   const found = (await storedAlbum(core, albumId)).grants.find((row) => row.principal === userId);
@@ -131,6 +143,10 @@ const grantOf = async ({ core, albumId }: Lent, { userId }: Session) => {
 
   return found.id;
 };
+
+/** What `who` is told about whether the album lends photos of `adder`. */
+const lends = ({ albumId }: Lent, who: Session, { userId }: Session) =>
+  as(who).query(api.photos.albums.lends, { albumId, userId });
 
 const suspendAdder = async ({ core, adder }: Lent): Promise<void> => {
   const { client } = (await sharedAdmin(core)).signedIn;
@@ -285,6 +301,21 @@ describe.skipIf(stack === undefined)("a photo in an album", { timeout: 120_000 }
       details: "place",
       files: IN_PLACE.files,
     });
+  });
+
+  it("tells the album's owner alone whose own photos would leave with them", async () => {
+    if (stack === undefined) return;
+
+    const [lent, listed] = await Promise.all([
+      lentFrom(stack, "vault"),
+      lentFrom(stack, "library"),
+    ]);
+
+    expect(await lends(lent, lent.owner, lent.adder)).toEqual({ lends: true });
+    expect(await lends(lent, lent.owner, lent.viewer)).toEqual({ lends: false });
+    expect(await lends(listed, listed.owner, listed.adder)).toEqual({ lends: false });
+    expect(await refusal(lends(lent, lent.adder, lent.adder))).toBe("forbidden");
+    expect(await refusal(lends(lent, listed.adder, lent.adder))).toBe("not_found");
   });
 
   it("shows no picture to a key that may not read photos", async () => {
@@ -456,7 +487,11 @@ describe.skipIf(stack === undefined)("a photo in an album", { timeout: 120_000 }
     expect(await attempts(viewer)).toEqual(refused);
 
     // Not even back into the album it is lent by, once it was taken out.
-    await owner.signedIn.client.mutation(api.photos.albums.removePhotos, { albumId, photoIds });
+    const takeOut = () =>
+      owner.signedIn.client.mutation(api.photos.albums.removePhotos, { albumId, photoIds });
+
+    expect(await takeOut()).toEqual(photoIds);
+    expect(await takeOut()).toEqual([]);
     expect(
       await refusal(
         owner.signedIn.client.mutation(api.photos.albums.addPhotos, { albumId, photoIds }),
@@ -488,8 +523,8 @@ describe.skipIf(stack === undefined)("a photo in an album", { timeout: 120_000 }
     expect(await refusal(add([good, good]))).toBe("invalid_args");
     expect(await refusal(add([]))).toBe("invalid_args");
     expect(await storedAlbum(stack, albumId)).toMatchObject({ count: 1, entries: 1 });
-    expect(await add([photoId, good])).toEqual({ added: 1 });
-    expect(await add([photoId, good])).toEqual({ added: 0 });
+    expect(await add([photoId, good])).toEqual([good]);
+    expect(await add([photoId, good])).toEqual([]);
     expect(await storedAlbum(stack, albumId)).toMatchObject({ count: 2, entries: 2 });
   });
 });

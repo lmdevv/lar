@@ -414,6 +414,7 @@ export const commandRefs = {
   "photos.albums.create": api.photos.albums.create satisfies photos_albums["create"],
   "photos.albums.get": api.photos.albums.get satisfies photos_albums["get"],
   "photos.albums.items": api.photos.albums.items satisfies photos_albums["items"],
+  "photos.albums.lends": api.photos.albums.lends satisfies photos_albums["lends"],
   "photos.albums.list": api.photos.albums.list satisfies photos_albums["list"],
   "photos.albums.remove": api.photos.albums.remove satisfies photos_albums["remove"],
   "photos.albums.removePhotos": api.photos.albums
@@ -431,5 +432,6 @@ export const commandRefs = {
   "photos.timeline.months": api.photos.timeline.months satisfies photos_timeline["months"],
   "photos.timeline.page": api.photos.timeline.page satisfies photos_timeline["page"],
   "photos.trash.empty": api.photos.trash.empty satisfies photos_trash["empty"],
+  "photos.trash.get": api.photos.trash.get satisfies photos_trash["get"],
   "photos.vault.get": api.photos.vault.get satisfies photos_vault["get"],
 } as const;

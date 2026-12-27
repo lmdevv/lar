@@ -1,5 +1,6 @@
 /** Where the arrow keys take a person from one photo to the next. */
 import type { Block, Row, TimelineLayout } from "./layout";
+import { isMonthBefore } from "./tile";
 import type { Spot } from "./tile";
 import { findTile } from "./viewport";
 
@@ -71,16 +72,17 @@ export const stepFrom = (layout: TimelineLayout, from: Spot, direction: Directio
 
 /** The loaded photo next to a month that has none: the first after it, else the last before it. */
 const besideMonth = (layout: TimelineLayout, month: string): Spot | null => {
-  const at = layout.blocks.findIndex((block) => block.month < month);
-  const older = layout.blocks[at];
-  const newer = layout.blocks.at(at === -1 ? -1 : at - 1);
-  const next = older === undefined ? null : spotAt(older, 0);
+  const { blocks, order } = layout;
+  const at = blocks.findIndex((block) => isMonthBefore(order, month, block.month));
+  const below = blocks[at];
+  const above = blocks.at(at === -1 ? -1 : at - 1);
+  const next = below === undefined ? null : spotAt(below, 0);
 
   if (next !== null) return next;
 
-  return newer === undefined || newer.month <= month || !newer.done
+  return above === undefined || !isMonthBefore(order, above.month, month) || !above.done
     ? null
-    : spotAt(newer, newer.tiles.length - 1);
+    : spotAt(above, above.tiles.length - 1);
 };
 
 /** The photo at `spot`, in whichever month its date has it now; null when it is not loaded. */

@@ -10,7 +10,7 @@ import { paginate } from "../core/lib/paginate";
 import { grantCreator } from "../core/permissions/grants";
 import { keptBy } from "../core/scans";
 import { fitPhoto } from "./fit";
-import { isVaultPhoto, purged, trashTime } from "./life";
+import { isVaultPhoto, purged } from "./life";
 import type { PhotoFields } from "./life";
 import { monthOf } from "./months";
 import {
@@ -22,6 +22,7 @@ import {
   noted,
   startedAt,
   startedRun,
+  trashTime,
 } from "./trashClock";
 import type { TrashState } from "./trashClock";
 
@@ -292,10 +293,53 @@ const unused = (before: Doc<"photos">, after: PhotoFields | null): ReadonlyArray
 };
 
 /**
+ * The latest time that any photo of a vault ever had in its trash. One that has it not noted has
+ * the photos there and its last emptying to tell it by, as nothing left its trash since.
+ */
+export const trashedUpTo = async (
+  db: DatabaseReader,
+  { _id: vaultId, lastTrashedAt, emptiedAt = 0 }: Doc<"photoVaults">,
+): Promise<number> => {
+  if (lastTrashedAt !== undefined) return lastTrashedAt;
+
+  const last = await db
+    .query("photos")
+    .withIndex("by_place_shelf_trashed", (q) => q.eq("place", vaultId).eq("shelf", "trash"))
+    .order("desc")
+    .first();
+
+  return last?.shelf === "trash" ? Math.max(emptiedAt, last.trashedAt) : emptiedAt;
+};
+
+/** Notes the latest time in the trash with each vault that `moves` put photos in it or take out. */
+const noteTrashed = async (db: Db, moves: ReadonlyArray<PhotoMove>): Promise<void> => {
+  const times = new Map<Id<"photoVaults">, number>();
+
+  for (const photo of moves.flatMap(({ before, after }) => [before, after])) {
+    if (photo?.shelf === "trash") {
+      times.set(photo.place, Math.max(times.get(photo.place) ?? 0, photo.trashedAt));
+    }
+  }
+
+  await Promise.all(
+    [...times].map(async ([vaultId, time]) => {
+      const vault = await db.get(vaultId);
+
+      if (vault === null) return;
+
+      const lastTrashedAt = Math.max(await trashedUpTo(db, vault), time);
+
+      if (lastTrashedAt !== vault.lastTrashedAt) await db.patch(vaultId, { lastTrashedAt });
+    }),
+  );
+};
+
+/**
  * The one writer of photos: inserts, rewrites, and deletes each photo of `moves`, and moves its
  * months' counts and its vault's bytes by the difference, with one write for each month touched.
  * When a photo's date changes, the dates its favorites and albums copied follow in scheduled
  * batches. The pictures of a version, and the originals, that no photo has any more become garbage.
+ * Before a photo goes into a vault's trash or out of it, the vault notes the latest time there.
  *
  * It reads each photo it changes again, each place it keeps photos in with a library's folders and
  * claims, and a month's row and a counter's shard for each it moves.
@@ -308,6 +352,7 @@ export const movePhotos = async (
 ): Promise<Moved> => {
   await requireCurrent(ctx.db, moves);
   await requireHeld(ctx.db, moves);
+  await noteTrashed(ctx.db, moves);
 
   const now = Date.now();
 
@@ -508,26 +553,30 @@ export const noteRestore = async (ctx: WriteCtx): Promise<TrashState> => {
   return changeTrashState(ctx, (state) => state);
 };
 
+/** When photos put in a vault's trash now say they were (`trashTime`). */
+export const nextTrashTime = async (ctx: WriteCtx, vault: Doc<"photoVaults">): Promise<number> => {
+  const now = await trashNow(ctx);
+  const [state, last] = await Promise.all([trashStateOf(ctx.db), trashedUpTo(ctx.db, vault)]);
+
+  return trashTime(state, last, now);
+};
+
 /**
- * Marks everything in a vault's trash as emptied by its owner: the mark is after the one before it,
- * and no earlier than the newest photo there. `trashTime` puts the next photos after it. A photo is
- * later than now only when it was put there shortly before the server's clock was set, so the look
- * for one reads next to nothing in a trash of any size.
+ * Marks a vault's trash as emptied by its owner, never earlier than it was marked before:
+ * everything that is in it now, or with `asOf` what was put there by then. The clock goes on first,
+ * as a mark counts only if it is no earlier than the clock's last start.
  */
-export const markEmptied = async (ctx: WriteCtx, vault: Doc<"photoVaults">): Promise<void> => {
-  const { db } = ctx;
-  const mark = trashTime(vault, await trashNow(ctx));
+export const markEmptied = async (
+  ctx: WriteCtx,
+  vault: Doc<"photoVaults">,
+  asOf?: number,
+): Promise<void> => {
+  await trashNow(ctx);
 
-  const newest = await db
-    .query("photos")
-    .withIndex("by_place_shelf_trashed", (q) =>
-      q.eq("place", vault._id).eq("shelf", "trash").gt("trashedAt", mark),
-    )
-    .order("desc")
-    .first();
+  const [last, { from }] = await Promise.all([trashedUpTo(ctx.db, vault), trashStateOf(ctx.db)]);
 
-  await db.patch(vault._id, {
-    emptiedAt: newest?.shelf === "trash" ? newest.trashedAt : mark,
+  await ctx.db.patch(vault._id, {
+    emptiedAt: Math.max(vault.emptiedAt ?? 0, asOf ?? Math.max(last, from)),
   });
 };
 

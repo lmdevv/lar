@@ -7,7 +7,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import crons from "../../convex/crons";
 import { inOrder } from "../../convex/core/lib/inOrder";
 import { NOTE_MS } from "../../convex/photos/trashClock";
-import { deleteByHand, insertByHand, patchByHand, runFunction } from "../admin";
+import { deleteByHand, insertByHand, patchByHand, replaceByHand, runFunction } from "../admin";
 import { member, sharedAdmin } from "../devices";
 import type { Member } from "../devices";
 import { refusal, unique } from "../sign-in";
@@ -83,6 +83,19 @@ const restore = (who: Member, photoIds: ReadonlyArray<Id<"photos">>) =>
 
 const empty = (who: Member, confirm = true) =>
   who.signedIn.client.mutation(api.photos.trash.empty, { confirm });
+
+/** Looks at the trash, and answers how many are in it and what empties it as it is then. */
+const look = async (who: Member) => {
+  const { client } = who.signedIn;
+  const { photos, asOf } = await client.query(api.photos.trash.get, {});
+
+  if (asOf === null) throw new Error("There is nothing in the trash");
+
+  return {
+    photos,
+    emptyThat: () => client.mutation(api.photos.trash.empty, { confirm: true, asOf }),
+  };
+};
 
 const trashPage = (who: Member) => timelinePage(who.signedIn, { shelf: "trash" });
 
@@ -319,9 +332,9 @@ describe.skipIf(stack === undefined)("the trash", { timeout: 120_000 }, () => {
 
     // An emptying that is far ahead of the photos trashed after it.
     await restore(who, photos.slice(3));
-    await patchByHand(stack, "photoVaults", [vaultId], {
-      emptiedAt: (await clockNow(stack)).lived + 5 * DAY_MS,
-    });
+    const ahead = (await clockNow(stack)).lived + 5 * DAY_MS;
+
+    await patchByHand(stack, "photoVaults", [vaultId], { emptiedAt: ahead, lastTrashedAt: ahead });
     await trash(who, photos.slice(3));
     await batches(stack, firstBatch(vaultId, null));
 
@@ -337,6 +350,172 @@ describe.skipIf(stack === undefined)("the trash", { timeout: 120_000 }, () => {
     expect(await empty(who)).toEqual({ photos: 0 });
     expect(await empty(await member(stack, "no-vault"))).toEqual({ photos: 0 });
     expect(await shelvesOf(stack, photos)).toEqual(["timeline"]);
+  });
+
+  it("is emptied of what its owner looked at, and of nothing put there since", async () => {
+    if (stack === undefined) return;
+    const { who, photos } = await keeper(stack, "looked", 4);
+    const [first, second, later, last] = photos;
+
+    if (!first || !second || !later || !last) throw new Error("There are four");
+
+    expect(await who.signedIn.client.query(api.photos.trash.get, {})).toEqual({
+      photos: 0,
+      asOf: null,
+    });
+    await trash(who, [first, second]);
+
+    const { photos: asked, emptyThat } = await look(who);
+
+    // As many as before, and not the same ones.
+    await restore(who, [second]);
+    await trash(who, [later]);
+    await trash(who, [last]);
+    expect(asked).toBe(2);
+    expect(await emptyThat()).toEqual({ photos: 1 });
+    await expect
+      .poll(async () => shelvesOf(stack, photos), { timeout: 30_000, interval: 100 })
+      .toEqual([null, "timeline", "trash", "trash"]);
+    // Asked again, there is nothing left of them.
+    expect(await emptyThat()).toEqual({ photos: 0 });
+  });
+
+  it("leaves a photo that took another's place since the look, though its clock is behind", async () => {
+    if (stack === undefined) return;
+    const { who, photos } = await keeper(stack, "swapped", 3);
+    const [first, second, later] = photos;
+
+    if (!first || !second || !later) throw new Error("There are three");
+
+    const { lived } = await clockNow(stack);
+
+    // As after an outage: the clock is an hour behind what it said when the first was put there.
+    await trash(who, [first]);
+    await setClock(stack, { lived: lived - NOTE_MS });
+    await trash(who, [second]);
+
+    const { photos: asked, emptyThat } = await look(who);
+
+    await restore(who, [second]);
+    await trash(who, [later]);
+    expect(asked).toBe(2);
+    expect(await emptyThat()).toEqual({ photos: 1 });
+    await expect
+      .poll(async () => shelvesOf(stack, photos), { timeout: 30_000, interval: 100 })
+      .toEqual([null, "timeline", "trash"]);
+    await setClock(stack, { lived });
+  });
+
+  it("leaves the only photo there when it took another's place after an emptying", async () => {
+    if (stack === undefined) return;
+    const { who, vaultId, photos } = await keeper(stack, "swapped-emptied", 3);
+    const [first, second, later] = photos;
+
+    if (!first || !second || !later) throw new Error("There are three");
+
+    const { lived } = await clockNow(stack);
+
+    await trash(who, [first]);
+    expect(await empty(who)).toEqual({ photos: 1 });
+    await expect
+      .poll(async () => shelvesOf(stack, [first]), { timeout: 30_000, interval: 100 })
+      .toEqual([null]);
+    await setClock(stack, { lived: lived - NOTE_MS });
+    await trash(who, [second]);
+
+    const { photos: asked, emptyThat } = await look(who);
+
+    await restore(who, [second]);
+    await trash(who, [later]);
+    expect(asked).toBe(1);
+    expect(await emptyThat()).toEqual({ photos: 0 });
+    await batches(stack, firstBatch(vaultId, null));
+    expect(await shelvesOf(stack, photos)).toEqual([null, "timeline", "trash"]);
+    await setClock(stack, { lived });
+  });
+
+  it("does so in a vault that noted no time in its trash yet", async () => {
+    if (stack === undefined) return;
+    const { who, vaultId, photos } = await keeper(stack, "swapped-unnoted", 4);
+    const [first, second, third, later] = photos;
+
+    if (!first || !second || !third || !later) throw new Error("There are four");
+
+    const { lived } = await clockNow(stack);
+
+    await trash(who, [first]);
+    await setClock(stack, { lived: lived - NOTE_MS });
+    await trash(who, [second]);
+    await trash(who, [third]);
+    await replaceByHand(stack, vaultId, { ownerId: who.userId });
+
+    const { emptyThat } = await look(who);
+
+    // The one before the last leaves first, and tells nothing of the last.
+    await restore(who, [second]);
+    await restore(who, [third]);
+    await trash(who, [later]);
+    expect(await emptyThat()).toEqual({ photos: 1 });
+    await expect
+      .poll(async () => shelvesOf(stack, photos), { timeout: 30_000, interval: 100 })
+      .toEqual([null, "timeline", "timeline", "trash"]);
+    await setClock(stack, { lived });
+  });
+
+  it("is emptied as it was looked at after a restored backup, but not as before it", async () => {
+    if (stack === undefined) return;
+    const { who, photos } = await keeper(stack, "looked-restored", 2);
+    const [first, second] = photos;
+
+    if (!first || !second) throw new Error("There are two");
+
+    await trash(who, [first]);
+
+    const before = await look(who);
+    const { lived } = await clockNow(stack);
+
+    await setClock(stack, { lived: lived + DAY_MS, from: lived + DAY_MS });
+    expect(await refusal(before.emptyThat())).toBe("conflict");
+
+    const after = await look(who);
+
+    await trash(who, [second]);
+    expect(await after.emptyThat()).toEqual({ photos: 1 });
+    await expect
+      .poll(async () => shelvesOf(stack, photos), { timeout: 30_000, interval: 100 })
+      .toEqual([null, "trash"]);
+    await setClock(stack, { lived, from: 0 });
+  });
+
+  it("is emptied as it was looked at in an older database, or not at all", async () => {
+    if (stack === undefined) return;
+    const { who, photos } = await keeper(stack, "looked-older", 3);
+    const [first, second, later] = photos;
+
+    if (!first || !second || !later) throw new Error("There are three");
+
+    await trash(who, [first]);
+
+    const { id, ...backup } = await clockNow(stack);
+    const note = await letNoteCome(stack);
+
+    // Something is put there after the look, and then the database is put back with both in it.
+    const one = await look(who);
+
+    await trash(who, [second]);
+    await patchByHand(stack, "photoTrash", [id], { ...backup, note });
+    expect(await refusal(one.emptyThat())).toBe("conflict");
+    expect(await shelvesOf(stack, photos)).toEqual(["trash", "trash", "timeline"]);
+
+    const both = await look(who);
+
+    expect(both.photos).toBe(2);
+    expect(await both.emptyThat()).toEqual({ photos: 2 });
+    await trash(who, [later]);
+    await expect
+      .poll(async () => shelvesOf(stack, photos), { timeout: 30_000, interval: 100 })
+      .toEqual([null, null, "trash"]);
+    await countAll(stack);
   });
 
   it("is emptied by no API key, whatever it holds", async () => {
@@ -785,6 +964,7 @@ describe.skipIf(stack === undefined)("the trash", { timeout: 120_000 }, () => {
     await trash(who, [first, tied, alsoTied, soon]);
     await patchByHand(stack, "photos", [tied, alsoTied], { trashedAt: lived + DAY_MS });
     await patchByHand(stack, "photos", [soon], { trashedAt: lived + DAY_MS / 2 });
+    await patchByHand(stack, "photoVaults", [vaultId], { lastTrashedAt: lived + DAY_MS });
     expect(await empty(who)).toEqual({ photos: 4 });
     await expect
       .poll(async () => shelvesOf(stack, [first, tied, alsoTied, soon]), {
@@ -804,12 +984,10 @@ describe.skipIf(stack === undefined)("the trash", { timeout: 120_000 }, () => {
     expect(await shelvesOf(stack, [later])).toEqual(["trash"]);
     expect(await vaultsOf(stack, who)).toEqual([{ id: vaultId, emptiedAt: lived + DAY_MS + 1 }]);
 
-    // One that is still ahead of everything there is only ever moved on.
+    // One that is still ahead of everything there is never moved back.
     await patchByHand(stack, "photoVaults", [vaultId], { emptiedAt: lived + 5 * DAY_MS });
     expect(await empty(who)).toEqual({ photos: 1 });
-    expect(await vaultsOf(stack, who)).toEqual([
-      { id: vaultId, emptiedAt: lived + 5 * DAY_MS + 1 },
-    ]);
+    expect(await vaultsOf(stack, who)).toEqual([{ id: vaultId, emptiedAt: lived + 5 * DAY_MS }]);
   });
 
   it("counts what an emptying deletes over every month there is a photo of", async () => {

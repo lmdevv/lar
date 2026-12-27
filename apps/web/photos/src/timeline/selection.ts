@@ -10,8 +10,8 @@
  * What a person does with a selection may not be undone, so in doubt it holds too little.
  */
 import type { Block, TimelineLayout } from "./layout";
-import { isNewer } from "./tile";
-import type { Picked, Spot, Tile, Want } from "./tile";
+import { isBefore, isMonthBefore } from "./tile";
+import type { Order, Picked, Spot, Tile, Want } from "./tile";
 
 /** The photos after one and before another, neither of them included; null for no limit. */
 interface Stretch {
@@ -89,10 +89,15 @@ export const togglePhoto = (selection: Selection, photo: Picked): Selection =>
   withPhoto(selection, photo, !selection.photos.has(photo.id));
 
 /** The loaded photos of a stretch, whose ends hold their places when they are gone. */
-const tilesIn = (tiles: ReadonlyArray<Tile>, { after, before }: Stretch): ReadonlyArray<Tile> =>
+const tilesIn = (
+  tiles: ReadonlyArray<Tile>,
+  { after, before }: Stretch,
+  order: Order,
+): ReadonlyArray<Tile> =>
   tiles.filter(
     (tile) =>
-      (after === null || isNewer(after, tile)) && (before === null || isNewer(tile, before)),
+      (after === null || isBefore(order, after, tile)) &&
+      (before === null || isBefore(order, tile, before)),
   );
 
 /** The photo at `spot` as it is now; null when it is not loaded. */
@@ -149,7 +154,7 @@ const goneFrom = (
     }
 
     const end = ends.get(photo.month);
-    const passed = end === undefined || (end !== null && isNewer(photo, end));
+    const passed = end === undefined || (end !== null && isBefore(layout.order, photo, end));
 
     return passed ? [photo.id] : [];
   });
@@ -184,7 +189,7 @@ export const settleSelection = (
   for (const [month, stretch] of due) {
     waiting.delete(month);
 
-    for (const tile of tilesIn(blocks.get(month)?.tiles ?? [], stretch)) {
+    for (const tile of tilesIn(blocks.get(month)?.tiles ?? [], stretch, layout.order)) {
       const { id } = tile;
 
       if (!leftOut.has(id)) {
@@ -229,23 +234,24 @@ export const selectThrough = (
     photos.set(photo.id, photo);
   };
 
-  const [newer, older] = isNewer(start, end) ? [start, end] : [end, start];
+  const { order } = layout;
+  const [first, last] = isBefore(order, start, end) ? [start, end] : [end, start];
 
   for (const { month, tiles, done } of layout.blocks) {
-    if (month <= newer.month && month >= older.month) {
-      const after = month === newer.month ? newer : null;
-      const before = month === older.month ? older : null;
-      const seen = tilesIn(tiles, { after, before });
+    if (!isMonthBefore(order, month, first.month) && !isMonthBefore(order, last.month, month)) {
+      const after = month === first.month ? first : null;
+      const before = month === last.month ? last : null;
+      const seen = tilesIn(tiles, { after, before }, order);
 
       for (const tile of seen) add({ ...tile, month });
 
-      const oldest = tiles.at(-1);
+      const lowest = tiles.at(-1);
 
-      // Loaded down to the older end or past it, a month has no more to give.
-      if (!done && (before === null || oldest === undefined || isNewer(oldest, before))) {
-        const last = seen.at(-1);
+      // Loaded down to the range's end or past it, a month has no more to give.
+      if (!done && (before === null || lowest === undefined || isBefore(order, lowest, before))) {
+        const taken = seen.at(-1);
 
-        waiting.set(month, { after: last === undefined ? after : { ...last, month }, before });
+        waiting.set(month, { after: taken === undefined ? after : { ...taken, month }, before });
       }
     }
   }

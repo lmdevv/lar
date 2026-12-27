@@ -62,11 +62,13 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     { name: "phone", testMatch: PHONE_SPEC, use: devices["Pixel 7"] },
+    // One spec file at a time, since each starts the media server on the stack's one port for it.
     {
       name: "stack",
       testMatch: STACK_SPEC,
       testIgnore: UPLOADS_SPEC,
       use: devices["Desktop Chrome"],
+      workers: 1,
     },
     {
       name: "uploads",

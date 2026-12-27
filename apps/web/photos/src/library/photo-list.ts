@@ -4,6 +4,7 @@ import type { PageOf, PageSpan, Paged, Watch } from "@lar-media/ui/lib/pages";
 
 import type { MonthBucket, MonthTiles, Tile, Want } from "@/timeline/tile";
 
+import type { AlbumId } from "./album";
 import { monthOf } from "./neighbors";
 import { tileOf } from "./row";
 import type { PhotoRow } from "./row";
@@ -19,7 +20,7 @@ const troubleOf = ({ message, retry }: Omit<Extract<ListFailure, { kind: "troubl
 
 /** A list of photos as a screen shows it. */
 export interface ShownPhotos {
-  /** The months it has photos in, newest first; null until the server has said. */
+  /** The months it has photos in, in the list's order; null until the server has said. */
   readonly months: ReadonlyArray<MonthBucket> | null;
   readonly tiles: ReadonlyMap<string, MonthTiles>;
   /** The first failure of the list or a month that is asked for. */
@@ -83,10 +84,12 @@ const failureOf = (paged: Paged<PhotoRow>): ListFailure | null => {
 /**
  * The rows' tiles, each photo once: one whose date moves can be on two pages for a moment.
  *
+ * @param album - The album the rows are of, or null.
  * @param before - The tiles shown until now.
  */
 const tilesOf = (
   rows: ReadonlyArray<PhotoRow>,
+  album: AlbumId | null,
   before: ReadonlyArray<Tile>,
 ): ReadonlyArray<Tile> => {
   const last = new Map(before.map((tile) => [tile.id, tile]));
@@ -97,7 +100,7 @@ const tilesOf = (
 
     seen.add(row.id);
 
-    return [tileOf(row, last.get(row.id))];
+    return [tileOf(row, album, last.get(row.id))];
   });
 };
 
@@ -105,7 +108,11 @@ const tilesOf = (
  * What a month shows for its pages: what it showed before while a page above its end is on its way
  * again, so photos on the screen don't go and come back.
  */
-const shownOf = (paged: Paged<PhotoRow>, before: MonthTiles | null): MonthTiles | null => {
+const shownOf = (
+  paged: Paged<PhotoRow>,
+  album: AlbumId | null,
+  before: MonthTiles | null,
+): MonthTiles | null => {
   if (paged.status !== "ready") return before;
 
   const { rows, next } = paged;
@@ -113,7 +120,7 @@ const shownOf = (paged: Paged<PhotoRow>, before: MonthTiles | null): MonthTiles 
 
   if (partial && rows.length < (before?.tiles.length ?? 0)) return before;
 
-  return { tiles: tilesOf(rows, before?.tiles ?? []), done: next.kind === "done" };
+  return { tiles: tilesOf(rows, album, before?.tiles ?? []), done: next.kind === "done" };
 };
 
 /** One month's pages, live while the list is on a screen. */
@@ -178,7 +185,7 @@ export const shelfList = (
     const paged = entry.pages.getSnapshot();
     const wanted = allWants(wants).find((want) => want.month === month)?.count ?? 0;
 
-    entry.shown = shownOf(paged, entry.shown);
+    entry.shown = shownOf(paged, null, entry.shown);
 
     if (paged.status === "ready" && paged.next.kind === "more" && paged.rows.length < wanted) {
       paged.next.load();
@@ -306,11 +313,13 @@ const byMonth = ({ tiles, done }: MonthTiles): Pick<ShownPhotos, "months" | "til
 };
 
 /**
- * Photos listed from the newest on, whose months are known only as far as they are loaded: the next
- * page loads when something asks past the last one. All loaded pages stay live, since each starts
- * where the one before it ends, and they alone say which months there are.
+ * Photos listed in one run, whose months are known only as far as they are loaded: the next page
+ * loads when something asks past the last one. All loaded pages stay live, since each starts where
+ * the one before it ends, and they alone say which months there are.
+ *
+ * @param album - The album the photos are of, or null.
  */
-export const wholeList = (pageAt: PageAt): PhotoList => {
+export const wholeList = (pageAt: PageAt, album: AlbumId | null = null): PhotoList => {
   const wants = new Map<Asker, ReadonlyArray<Want>>();
   const pages = pagedStore(pageAt);
   let shown: MonthTiles | null = null;
@@ -324,7 +333,7 @@ export const wholeList = (pageAt: PageAt): PhotoList => {
   const read = (): void => {
     const paged = pages.getSnapshot();
 
-    shown = shownOf(paged, shown);
+    shown = shownOf(paged, album, shown);
 
     if (paged.status !== "ready" || paged.next.kind !== "more" || shown === null) return;
 

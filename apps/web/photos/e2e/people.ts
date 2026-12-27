@@ -49,7 +49,11 @@ const HostAnswer = Schema.fromJsonString(
 );
 
 /** What the suite passes to the core's functions. */
-type HostArgument = string | number | ReadonlyArray<string>;
+type HostArgument =
+  | string
+  | number
+  | ReadonlyArray<string>
+  | ReadonlyArray<Readonly<Record<string, string | number>>>;
 
 /**
  * Runs a function of the core with its admin key, as `lar admin` does on the server host, and reads

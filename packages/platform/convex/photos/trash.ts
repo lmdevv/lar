@@ -23,6 +23,8 @@ import {
   markEmptied,
   noteTrashRun,
   noteTrashTime,
+  trashStateOf,
+  trashedUpTo,
 } from "./write";
 
 /**
@@ -266,8 +268,53 @@ export const noteTime = internalMutation({
 const countTrash = async (db: DatabaseReader, vaultId: Id<"photoVaults">): Promise<number> =>
   (await trashMonths(db, vaultId).collect()).reduce((sum, { count }) => sum + count, 0);
 
-export const { empty } = register({
-  empty: async (ctx, { confirm }, caller) => {
+/** The most photos put in a trash since its owner was asked that an emptying counts and leaves. */
+const LATER_MAX = 1000;
+
+const CHANGED =
+  "Your trash changed since you looked, so nothing was deleted. Look again, then empty it";
+
+/** What an emptying takes, and whether anything stays that was put there later. */
+interface Taken {
+  readonly photos: number;
+  readonly isAll: boolean;
+}
+
+/**
+ * What is in a trash up to a moment that `get` told of. Every photo put there since has a later
+ * time, unless the trash's time started anew after the look, as with a restored backup. A moment
+ * earlier than that start tells nothing, and the call is refused. The start can also be the earlier
+ * of the two (`restoredAt`), and then the call takes what was there by that moment.
+ */
+const takenAsOf = async (
+  db: DatabaseReader,
+  vaultId: Id<"photoVaults">,
+  asOf: number,
+): Promise<Taken> => {
+  const [all, later, { from }] = await Promise.all([
+    countTrash(db, vaultId),
+    trashedIn(db, vaultId)({ after: asOf, through: Infinity }, LATER_MAX + 1),
+    trashStateOf(db),
+  ]);
+
+  const taken = { photos: all - later.length, isAll: later.length === 0 };
+  const isKnown = asOf >= from && later.length <= LATER_MAX;
+
+  return taken.photos === 0 || isKnown ? taken : fail("conflict", CHANGED);
+};
+
+export const { get, empty } = register({
+  get: async (ctx, _args, caller) => {
+    const vault = await ownVault(ctx.db, caller, "view");
+    const photos = vault === null ? 0 : await countTrash(ctx.db, vault._id);
+
+    if (vault === null || photos === 0) return { photos: 0, asOf: null };
+
+    const [last, { from }] = await Promise.all([trashedUpTo(ctx.db, vault), trashStateOf(ctx.db)]);
+
+    return { photos, asOf: Math.max(last, from) };
+  },
+  empty: async (ctx, { confirm, asOf }, caller) => {
     if (!confirm) {
       return fail(
         "invalid_args",
@@ -276,11 +323,24 @@ export const { empty } = register({
     }
 
     const vault = await ownVault(ctx.db, caller, "edit");
-    const photos = vault === null ? 0 : await countTrash(ctx.db, vault._id);
 
-    if (vault === null || photos === 0) return { photos: 0 };
+    if (vault === null) return { photos: 0 };
 
-    await markEmptied(ctx, vault);
+    const { photos, isAll } =
+      asOf === undefined
+        ? { photos: await countTrash(ctx.db, vault._id), isAll: true }
+        : await takenAsOf(ctx.db, vault._id, asOf);
+
+    if (photos === 0) return { photos: 0 };
+
+    // With nothing put there since the look, the mark is of now, which counts also when this call
+    // starts the clock anew. A time earlier than that start marks nothing, so the call is refused.
+    await markEmptied(ctx, vault, isAll ? undefined : asOf);
+
+    if (!isAll && asOf !== undefined && asOf < (await trashStateOf(ctx.db)).from) {
+      return fail("conflict", CHANGED);
+    }
+
     await ctx.scheduler.runAfter(0, internal.photos.trash.purge, firstStep(vault._id, null));
 
     return { photos };

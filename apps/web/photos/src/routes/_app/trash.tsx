@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { screenView } from "@/library/lists";
+import { EmptyTrash } from "@/view/empty-trash";
 import { photosRoute } from "@/view/photos-route";
 import { PhotosScreen } from "@/view/photos-screen";
 
@@ -12,5 +14,11 @@ export const Route = createFileRoute("/_app/trash")({
 function TrashScreen() {
   const { photo } = Route.useSearch();
 
-  return <PhotosScreen view="trash" photo={photo} />;
+  return (
+    <PhotosScreen
+      view={screenView("trash")}
+      photo={photo}
+      renderOver={({ count }) => (count > 0 ? <EmptyTrash /> : null)}
+    />
+  );
 }

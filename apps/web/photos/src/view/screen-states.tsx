@@ -1,25 +1,24 @@
 import { Button } from "@lar-media/ui/components/button";
 import { CalmState } from "@lar-media/ui/components/calm-state";
 import { Spinner } from "@lar-media/ui/components/spinner";
-import { ArchiveIcon, HeartIcon, ImageIcon, Trash2Icon } from "lucide-react";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { Link } from "@tanstack/react-router";
+import { ArchiveIcon, HeartIcon, ImageIcon, ImagesIcon, Trash2Icon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { ViewName } from "@/library/lists";
+import { mayFill } from "@/library/album";
+import type { PhotosView, ViewName } from "@/library/lists";
 import type { ListFailure } from "@/library/photo-list";
 import { UploadButton } from "@/upload/upload-button";
 
-/** Each screen's name; the timeline is the app itself. */
+/** Each screen's name, over it and on its tab; the timeline is the app itself. */
 export const TITLES = {
   timeline: undefined,
   favorites: "Favorites",
   archive: "Archive",
   trash: "Trash",
 } as const satisfies Record<ViewName, string | undefined>;
-
-/** What a screen's tab says, which never names a photo. */
-export const tabTitle = (view: ViewName): string =>
-  view === "timeline" ? "Lar Photos" : `${TITLES[view]} · Lar Photos`;
 
 const EMPTY = {
   timeline: { title: "No photos yet", icon: ImageIcon },
@@ -31,20 +30,35 @@ const EMPTY = {
 /** Said to a person who sees more libraries than one list of photos takes. */
 const CROWDED = "There are too many photo libraries to show together";
 
-function Centered({ children }: { readonly children: ReactNode }) {
+/** What stands alone in the middle of a screen. */
+export function Centered({ children }: { readonly children: ReactNode }) {
   return <main className="flex grow items-center justify-center px-4 pb-16">{children}</main>;
 }
 
-/** A screen with no photos in it. */
-export function NoPhotos({ view }: { readonly view: ViewName }) {
-  const { title, icon: Icon } = EMPTY[view];
+const EMPTY_ALBUM = { title: "No photos in it yet", icon: ImagesIcon } as const;
+
+/** The way to a screen's first photos: upload some, or pick them on the timeline for an album. */
+const wayToFill = ({ name, album }: PhotosView): ReactNode => {
+  if (name === "timeline") return <UploadButton kind="button" />;
+
+  return album !== null && mayFill(album) ? (
+    <Link to="/" className={buttonVariants({ variant: "subtle" })}>
+      Pick photos
+    </Link>
+  ) : undefined;
+};
+
+/** A screen or an album with no photos in it. */
+export function NoPhotos({ view }: { readonly view: PhotosView }) {
+  const { album } = view;
+  const { title, icon: Icon } = album === null ? EMPTY[view.name] : EMPTY_ALBUM;
 
   return (
     <Centered>
       <CalmState
         visual={<Icon className="size-12 text-text-muted" strokeWidth={1.25} aria-hidden />}
         title={title}
-        actions={view === "timeline" ? <UploadButton kind="button" /> : undefined}
+        actions={wayToFill(view)}
       />
     </Centered>
   );
@@ -59,15 +73,21 @@ export function WaitingPhotos() {
   );
 }
 
-/** A screen whose photos could not be listed. */
-export function FailedPhotos({ failure }: { readonly failure: ListFailure }) {
+/** A screen whose photos, or whatever else `title` says, could not be listed. */
+export function FailedPhotos({
+  title = "Your photos didn't load",
+  failure,
+}: {
+  readonly title?: string;
+  readonly failure: ListFailure;
+}) {
   return (
     <Centered>
       {failure.kind === "crowded" ? (
         <CalmState title={CROWDED} />
       ) : (
         <CalmState
-          title="Your photos didn't load"
+          title={title}
           description={failure.message}
           actions={<Button onClick={failure.retry}>Try again</Button>}
         />
@@ -77,7 +97,13 @@ export function FailedPhotos({ failure }: { readonly failure: ListFailure }) {
 }
 
 /** Says over the grid why it is not all there, and offers to try again where that can help. */
-export function LoadTrouble({ failure }: { readonly failure: ListFailure }) {
+export function LoadTrouble({
+  title = "Some photos didn't load",
+  failure,
+}: {
+  readonly title?: string;
+  readonly failure: ListFailure;
+}) {
   return (
     <div
       role="alert"
@@ -87,7 +113,7 @@ export function LoadTrouble({ failure }: { readonly failure: ListFailure }) {
         CROWDED
       ) : (
         <>
-          Some photos didn't load
+          {title}
           <Button size="xs" className="-mr-3 rounded-pill" onClick={failure.retry}>
             Try again
           </Button>

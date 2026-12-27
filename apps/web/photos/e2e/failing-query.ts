@@ -20,6 +20,8 @@ interface Failing {
   readonly begin: () => Promise<void>;
   /** Has the core answer the next time it is asked. */
   readonly end: () => void;
+  /** Keeps its answers from the page from now on, while those to all else come. */
+  readonly withhold: () => void;
 }
 
 /** Stands between a page and the core, for its query at `udfPath`. Call it before the page opens. */
@@ -27,6 +29,7 @@ export const failQuery = async (page: Page, udfPath: string): Promise<Failing> =
   const asked = new Set<number>();
   let close: WebSocketRoute["close"] | null = null;
   let isFailing = false;
+  let isWithheld = false;
 
   await page.routeWebSocket("**/sync", (route) => {
     const core = route.connectToServer();
@@ -43,13 +46,15 @@ export const failQuery = async (page: Page, udfPath: string): Promise<Failing> =
     core.onMessage((message) => {
       const said = parse(String(message));
 
-      if (!isFailing || said.modifications === undefined) {
+      if (!(isFailing || isWithheld) || said.modifications === undefined) {
         route.send(message);
 
         return;
       }
 
-      const modifications = said.modifications.map((each) =>
+      const heard = said.modifications.filter(({ queryId }) => !(isWithheld && asked.has(queryId)));
+
+      const modifications = heard.map((each) =>
         asked.has(each.queryId)
           ? {
               type: "QueryFailed",
@@ -72,6 +77,9 @@ export const failQuery = async (page: Page, udfPath: string): Promise<Failing> =
     },
     end: () => {
       isFailing = false;
+    },
+    withhold: () => {
+      isWithheld = true;
     },
   };
 };

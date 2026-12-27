@@ -9970,12 +9970,12 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library",
+      "Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. Answers the photos it added",
     args: Schema.Struct({
       albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
       photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
     }),
-    result: Schema.Struct({ added: Schema.Finite }),
+    result: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
     method: (platform) => platform.photos.albums.addPhotos,
   }),
   "photos.albums.create": coreCommand({
@@ -10087,6 +10087,7 @@ export const coreCommands = {
             thumb: Schema.Union([Schema.String, Schema.Null]),
             preview: Schema.Union([Schema.String, Schema.Null]),
           }),
+          lent: Schema.Boolean,
         }),
       ),
       continueCursor: Schema.String,
@@ -10101,6 +10102,22 @@ export const coreCommands = {
       ),
     }),
     method: (platform) => platform.photos.albums.items,
+  }),
+  "photos.albums.lends": coreCommand({
+    name: "photos.albums.lends",
+    kind: "query",
+    does: "reads",
+    scope: "photos:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Tell whether someone added photos of their own vault to an album you own. Those leave it when they can't edit it any more, and only they can put them back, so look before you stop sharing with them or make them a viewer",
+    args: Schema.Struct({
+      albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+      userId: Schema.String.pipe(Schema.brand("Id<users>")),
+    }),
+    result: Schema.Struct({ lends: Schema.Boolean }),
+    method: (platform) => platform.photos.albums.lends,
   }),
   "photos.albums.list": coreCommand({
     name: "photos.albums.list",
@@ -10203,12 +10220,12 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are",
+      "Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. Only the person who added a photo of their vault can put it back. Answers the photos it took out",
     args: Schema.Struct({
       albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
       photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
     }),
-    result: Schema.Null,
+    result: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
     method: (platform) => platform.photos.albums.removePhotos,
   }),
   "photos.albums.rename": coreCommand({
@@ -10234,7 +10251,7 @@ export const coreCommands = {
     refusesKeys: true,
     tool: "anywhere",
     summary:
-      "Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos",
+      "Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. Making a collaborator a viewer takes the photos of their vault out",
     args: Schema.Struct({
       albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
       principal: Schema.Union([
@@ -10354,6 +10371,7 @@ export const coreCommands = {
           original: Schema.Union([Schema.String, Schema.Null]),
         }),
         seenIn: Schema.Literal("place"),
+        inAlbum: Schema.Boolean,
         shelf: Schema.Union([
           Schema.Literal("timeline"),
           Schema.Literal("archive"),
@@ -10654,10 +10672,26 @@ export const coreCommands = {
     refusesKeys: true,
     tool: "never",
     summary:
-      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it",
-    args: Schema.Struct({ confirm: Schema.Boolean }),
+      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it",
+    args: Schema.Struct({ confirm: Schema.Boolean, asOf: Schema.optionalKey(Schema.Finite) }),
     result: Schema.Struct({ photos: Schema.Finite }),
     method: (platform) => platform.photos.trash.empty,
+  }),
+  "photos.trash.get": coreCommand({
+    name: "photos.trash.get",
+    kind: "query",
+    does: "reads",
+    scope: "photos:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked",
+    args: Schema.Struct({}),
+    result: Schema.Struct({
+      photos: Schema.Finite,
+      asOf: Schema.Union([Schema.Finite, Schema.Null]),
+    }),
+    method: (platform) => platform.photos.trash.get,
   }),
   "photos.vault.get": coreCommand({
     name: "photos.vault.get",

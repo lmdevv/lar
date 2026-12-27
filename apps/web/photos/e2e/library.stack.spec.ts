@@ -24,6 +24,7 @@ import { shortenPasses } from "./passes";
 import { createPerson, ensureOwner, signIn, signInClient } from "./people";
 import type { Person } from "./people";
 import { drawUndrawnVideo, photoToolsAvailable } from "./photo-files";
+import { allDrawn, isOpen, largeDrawn, middle, openPhotos, said, viewer } from "./photo-screens";
 import { quickClock } from "./quick-clock";
 import type { QuickClock } from "./quick-clock";
 import { openTile } from "./shared-device";
@@ -106,23 +107,6 @@ test.beforeAll(async () => {
 
 test.afterAll(() => inTurn(undo.length, async (number) => undo[number - 1]?.()));
 
-/** Whether every picture on the page has arrived. */
-const allDrawn = (page: Page): Promise<boolean> =>
-  page.evaluate(() => {
-    const images = [...document.querySelectorAll<HTMLImageElement>("[data-tile] img")];
-
-    return images.length > 0 && images.every((image) => image.complete && image.naturalWidth > 0);
-  });
-
-const openPhotos = async (page: Page, person: Person, count: number): Promise<void> => {
-  await signIn(page, person);
-  await page.goto("/photos/");
-  await expect(photos(page)).toHaveCount(count);
-  await expect.poll(() => allDrawn(page)).toBe(true);
-};
-
-const viewer = (page: Page): Locator => page.getByRole("dialog", { name: "Open photo" });
-
 const tileOf = (page: Page, file: string): Locator => photos(page).nth(ADAS.indexOf(file));
 
 /** Selects photos by their checks. */
@@ -135,41 +119,6 @@ const pick = async (page: Page, files: ReadonlyArray<string>): Promise<void> => 
   });
 
   await expect(page.getByText(`${files.length} selected`)).toBeAttached();
-};
-
-/** What the viewer tells a screen reader of the open photo. */
-const said = (page: Page): Locator => viewer(page).locator('p[role="status"]');
-
-/** The open photo's large picture, once it is drawn. */
-const largeDrawn = (page: Page): Promise<boolean> =>
-  viewer(page).evaluate((dialog) =>
-    [
-      ...dialog.querySelectorAll<HTMLImageElement>(
-        '[aria-hidden="false"] > [data-slot="photo"] img',
-      ),
-    ].some(({ src, naturalWidth }) => src.includes("/preview/") && naturalWidth > 0),
-  );
-
-/** The id of the photo drawn in the middle of the screen, whichever the viewer says is open. */
-const middle = (page: Page): Promise<string | undefined> =>
-  viewer(page)
-    .locator('[data-slot="stage"]')
-    .evaluate((stage) => {
-      const { left, top, width, height } = stage.getBoundingClientRect();
-      const there = document.elementsFromPoint(left + width / 2, top + height / 2);
-
-      const image = there
-        .filter((element) => stage.contains(element))
-        .find((element) => element instanceof HTMLImageElement);
-
-      return image?.src.split("/photos/image/")[1]?.split("/")[0];
-    });
-
-/** Waits until a photo is open and in the middle, with its large picture. */
-const isOpen = async (page: Page, id: string): Promise<void> => {
-  await expect(page).toHaveURL(new RegExp(`[?&]photo=${id}$`, "u"));
-  await expect.poll(() => middle(page)).toBe(id);
-  await expect.poll(() => largeDrawn(page)).toBe(true);
 };
 
 const place = (page: Page): Promise<number> =>
@@ -2159,6 +2108,8 @@ test.describe("with a vault alone", () => {
 
       await context.close();
     } finally {
+      // Everyone made after this would see it.
+      await cysOther.photos.albums.remove({ albumId });
       await platform.dispose();
     }
 

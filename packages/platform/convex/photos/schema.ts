@@ -121,6 +121,12 @@ export const photosTables = {
      * be deleted, and what is put there after it gets a later `trashedAt`.
      */
     emptiedAt: v.optional(v.number()),
+    /**
+     * The latest `trashedAt` that any photo of it ever had, by the trash's clock, also one that left
+     * the trash. The next one is later, so no time comes twice. Without it nothing was put in or
+     * taken out since there is this field, and `trashedUpTo` finds it.
+     */
+    lastTrashedAt: v.optional(v.number()),
     /** The time in its trash counts from here at the earliest: when its owner was last let back in. */
     trashFrom: v.optional(v.number()),
   }).index("by_owner", ["ownerId"]),

@@ -3,11 +3,11 @@ import * as fc from "fast-check";
 
 import { editCollection } from "../harness/edits";
 import type { Edit, LiveCollection } from "../harness/edits";
-import type { MonthBucket, MonthTiles, Tile } from "./tile";
+import type { MonthBucket, MonthTiles, Order, Tile } from "./tile";
 
 const MONTH_MS = 28 * 86_400_000;
 
-/** One month of a collection: all its tiles, newest first. */
+/** One month of a collection: all its tiles, in the collection's order. */
 export interface WholeMonth {
   readonly month: string;
   readonly tiles: ReadonlyArray<Tile>;
@@ -18,6 +18,8 @@ export const photo = (over: Partial<Tile> & Pick<Tile, "id">): Tile => ({
   takenAt: Date.UTC(2024, 6, 3, 14, 5),
   tie: over.id,
   inVault: true,
+  lent: false,
+  goesAt: null,
   kind: "photo",
   width: 4032,
   height: 3024,
@@ -72,6 +74,18 @@ export const collection: fc.Arbitrary<ReadonlyArray<WholeMonth>> = fc
   .integer({ min: 1, max: 8 })
   .chain((months) => fc.tuple(...Array.from({ length: months }, (_, index) => monthOf(index))));
 
+/** Either order a list goes in. */
+export const anyOrder = fc.constantFrom<Order>("newest", "oldest");
+
+/** A collection of {@link collection} as a list in `order` has it. */
+export const inOrder = (
+  whole: ReadonlyArray<WholeMonth>,
+  order: Order,
+): ReadonlyArray<WholeMonth> =>
+  order === "newest"
+    ? whole
+    : whole.map(({ month, tiles }) => ({ month, tiles: tiles.toReversed() })).toReversed();
+
 /** Any width a page has, from a small phone to a wide screen. */
 export const pageWidth = fc.integer({ min: 320, max: 2600 });
 
@@ -79,7 +93,7 @@ export const pageWidth = fc.integer({ min: 320, max: 2600 });
 export const bucketsOf = (months: ReadonlyArray<WholeMonth>): ReadonlyArray<MonthBucket> =>
   months.map(({ month, tiles }) => ({ month, count: tiles.length }));
 
-/** The newest `count` tiles of a month, as loaded. */
+/** The first `count` tiles of a month, as loaded. */
 export const loadedPart = ({ tiles }: WholeMonth, count: number): MonthTiles => ({
   tiles: tiles.slice(0, count),
   done: count >= tiles.length,
@@ -121,13 +135,14 @@ const worldOf = (live: LiveCollection, made: ReadonlyMap<string, ReadonlyArray<T
   whole: (month) => live.edited.get(month) ?? made.get(month) ?? [],
 });
 
-/** The world of a collection with a share of each month loaded. */
+/** The world of a collection in `order`, with a share of each month loaded. */
 export const worldFrom = (
   months: ReadonlyArray<WholeMonth>,
   loaded: ReadonlyArray<number>,
+  order: Order = "newest",
 ): World =>
   worldOf(
-    { months: bucketsOf(months), tiles: loadedShares(months, loaded), edited: new Map() },
+    { order, months: bucketsOf(months), tiles: loadedShares(months, loaded), edited: new Map() },
     new Map(months.map(({ month, tiles }) => [month, tiles])),
   );
 

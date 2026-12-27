@@ -78,6 +78,8 @@ export const arrivalsBy = (beside: MadePhoto, count: number): ReadonlyArray<Edit
       takenAt: beside.takenAt + 1 + index,
       tie: `new-${index}`,
       inVault: true,
+      lent: false,
+      goesAt: null,
       kind: "photo",
       width: 4,
       height: 3,

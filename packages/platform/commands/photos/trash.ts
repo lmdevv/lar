@@ -5,23 +5,34 @@ import type { FunctionReference } from "convex/server";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
-import { mutation } from "../../convex/_generated/server";
-import type { MutationCtx } from "../../convex/_generated/server";
+import { mutation, query } from "../../convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "../../convex/_generated/server";
 import { refuseKeys, requireCaller } from "../../convex/core/auth/caller";
 import type { Caller } from "../../convex/core/auth/caller";
 
-const emptyArgs = v.object({ confirm: v.boolean() });
+const emptyArgs = v.object({ confirm: v.boolean(), asOf: v.optional(v.number()) });
 
 const emptyResult = v.object({ photos: v.number() });
 
+const getArgs = v.object({});
+
+const getResult = v.object({ photos: v.number(), asOf: v.union(v.number(), v.null()) });
+
 /** The handlers `convex/photos/trash.ts` passes to `register`, one per `photos.trash` command. */
 export interface Handlers {
-  /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it. */
+  /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
   readonly empty: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof emptyArgs>,
     caller: Caller,
   ) => Infer<typeof emptyResult> | Promise<Infer<typeof emptyResult>>;
+
+  /** `photos.trash.get` (query, photos:read): Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked. */
+  readonly get: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Record<string, never>,
+    caller: Caller,
+  ) => Infer<typeof getResult> | Promise<Infer<typeof getResult>>;
 }
 
 /** The `api` reference of each `photos.trash` command; `commands/refs.ts` checks them. */
@@ -32,6 +43,12 @@ export interface Refs {
     Infer<typeof emptyArgs>,
     Infer<typeof emptyResult>
   >;
+  readonly get: FunctionReference<
+    "query",
+    "public",
+    Record<string, never>,
+    Infer<typeof getResult>
+  >;
 }
 
 /** Registers the `photos.trash` commands as public Convex functions with their declared arguments and result. */
@@ -41,5 +58,10 @@ export const register = (handlers: Handlers) => ({
     returns: emptyResult,
     handler: async (ctx, args) =>
       handlers.empty(ctx, args, refuseKeys(await requireCaller(ctx, "photos:edit"))),
+  }),
+  get: query({
+    args: getArgs,
+    returns: getResult,
+    handler: async (ctx, args) => handlers.get(ctx, args, await requireCaller(ctx, "photos:read")),
   }),
 });

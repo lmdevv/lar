@@ -28,6 +28,8 @@ const tileOf = (id: string, own: Partial<Tile> = {}): Tile => ({
   favorite: false,
   state: "ready",
   inVault: true,
+  lent: false,
+  goesAt: null,
   thumb: null,
   preview: null,
   ...own,

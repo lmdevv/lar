@@ -7,13 +7,12 @@ import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 
-import { usePhotoList } from "@/library/lists";
-import type { ViewName } from "@/library/lists";
+import { orderOf, usePhotoList } from "@/library/lists";
+import type { PhotosView } from "@/library/lists";
 import { neighborsOf } from "@/library/neighbors";
-import { PhotoId } from "@/library/photo-id";
 import { fileOf } from "@/library/row";
 import { nameOfTile } from "@/timeline/photo-tile";
-import type { Tile } from "@/timeline/tile";
+import type { Order, Tile } from "@/timeline/tile";
 import { IconAction } from "@/view/icon-action";
 
 import { Details } from "./details";
@@ -23,7 +22,7 @@ import { Slide } from "./slide";
 import { usePresses } from "./use-presses";
 import type { AtRest } from "./use-presses";
 import { useQuiet } from "./use-quiet";
-import { useShown } from "./use-shown";
+import { photoIn, useShown } from "./use-shown";
 import { BETWEEN, SLIDE_MS, useStage } from "./use-stage";
 import type { Way } from "./use-stage";
 import { useViewerKeys } from "./use-viewer-keys";
@@ -35,14 +34,17 @@ const DRAWN = /\.(?:avif|gif|jpe?g|png|webp)$/iu;
 
 const NONE: ReadonlySet<string> = new Set();
 
-const GONE = "This photo is gone";
+const GONE = {
+  everywhere: "This photo is gone",
+  album: "This photo isn't in the album",
+} as const;
 
 /** How dark the page is under a photo pulled down to close, at its least. */
 const LEAST_DARK = 0.4;
 
 /** What a viewer's address and its screen tell it. */
 interface ViewerProps {
-  readonly view: ViewName;
+  readonly view: PhotosView;
   /** The open photo's id; undefined while none is open. */
   readonly photo: string | undefined;
   /** The open photo as the screen's list has it; null while the list doesn't. */
@@ -52,36 +54,48 @@ interface ViewerProps {
   readonly onClose: () => void;
 }
 
+const NEWER = "Newer photo";
+
+const OLDER = "Older photo";
+
+/** What the ways on from a photo are called, by the order the photos are in. */
+const TURNS = {
+  newest: { before: NEWER, after: OLDER },
+  oldest: { before: OLDER, after: NEWER },
+} as const satisfies Record<Order, Record<Way, string>>;
+
 /**
  * The two ways on from a photo, at the sides of the stage. Where a finger swipes instead they are
  * drawn only with the focus, and small: a screen reader presses the middle of one, and a finger is
  * mostly beside them.
  */
 function Turns({
+  order,
   has,
   quiet,
   onTurn,
 }: {
+  readonly order: Order;
   readonly has: (way: Way) => boolean;
   readonly quiet: boolean;
   readonly onTurn: (way: Way) => void;
 }) {
-  return (["newer", "older"] as const).map((way) =>
+  return (["before", "after"] as const).map((way) =>
     has(way) ? (
       <button
         key={way}
         type="button"
         data-turn
-        aria-label={way === "newer" ? "Newer photo" : "Older photo"}
+        aria-label={TURNS[order][way]}
         data-quiet={quiet || undefined}
         onClick={() => onTurn(way)}
         className={cn(
           "absolute inset-y-24 z-10 flex w-20 cursor-pointer items-center justify-center transition-opacity duration-200 data-quiet:opacity-0 focus-visible:opacity-100 pointer-coarse:inset-y-auto pointer-coarse:top-1/2 pointer-coarse:size-11 pointer-coarse:-translate-y-1/2 pointer-coarse:not-focus-visible:opacity-0",
-          way === "newer" ? "left-0" : "right-0",
+          way === "before" ? "left-0" : "right-0",
         )}
       >
         <span className="flex size-11 items-center justify-center rounded-pill bg-dark-bg/50">
-          {way === "newer" ? (
+          {way === "before" ? (
             <ChevronLeftIcon className="size-6" strokeWidth={1.75} aria-hidden />
           ) : (
             <ChevronRightIcon className="size-6" strokeWidth={1.75} aria-hidden />
@@ -116,11 +130,13 @@ function OpenPhoto({
 }) {
   const { photos } = usePlatform();
   const { list, shown } = usePhotoList(view);
+  const { album } = view;
+  const order = orderOf(view);
   const film = useRef<FilmHandle>(null);
   const [informed, setInformed] = useState(false);
   const { quiet, toggle } = useQuiet(informed);
 
-  const { tile, detail, gone } = useShown(listed, photo);
+  const { tile, detail, gone: goneFrom } = useShown(listed, photo, album);
 
   /** The photos whose change is on its way, which takes them off the list. */
   const [leaving, setLeaving] = useState(NONE);
@@ -128,9 +144,9 @@ function OpenPhoto({
   const beside = useMemo(
     () =>
       tile === null || shown.months === null
-        ? { newer: undefined, older: undefined, wants: [] }
-        : neighborsOf(shown.months, shown.tiles, tile, leaving),
-    [shown.months, shown.tiles, tile, leaving],
+        ? { before: undefined, after: undefined, wants: [] }
+        : neighborsOf(shown.months, shown.tiles, order, tile, leaving),
+    [shown.months, shown.tiles, order, tile, leaving],
   );
 
   const wanted = JSON.stringify(beside.wants);
@@ -141,12 +157,12 @@ function OpenPhoto({
 
   // What the next photo's bar and film need is then there when it opens.
   const nextIds = JSON.stringify(
-    [beside.older, beside.newer].flatMap((next) => (next ? [next.id] : [])),
+    [beside.after, beside.before].flatMap((next) => (next ? [next.id] : [])),
   );
 
   const preload = useEffectEvent(() => {
-    for (const next of [beside.older, beside.newer]) {
-      if (next) void photos.assets.get.preload({ photoId: PhotoId.make(next.id) });
+    for (const next of [beside.after, beside.before]) {
+      if (next) void photos.assets.get.preload(photoIn(next.id, album));
     }
   });
 
@@ -163,6 +179,9 @@ function OpenPhoto({
 
   /** The photo whose change leaves the list without it, while the one to go on to isn't known. */
   const [left, setLeft] = useState<string | null>(null);
+
+  // What the person takes out themselves makes way for the next photo, and is not said to be gone.
+  const gone = left === photo || leaving.has(photo) ? null : goneFrom;
 
   const leave = (change: Promise<void>): void => {
     const passOver = async (): Promise<void> => {
@@ -182,9 +201,9 @@ function OpenPhoto({
 
     if (!open || left !== photo) return;
 
-    const next = beside.older ?? beside.newer;
+    const next = beside.after ?? beside.before;
 
-    if (!next && (beside.older === undefined || beside.newer === undefined)) return;
+    if (!next && (beside.after === undefined || beside.before === undefined)) return;
 
     setLeft(null);
 
@@ -237,9 +256,16 @@ function OpenPhoto({
     dim.current.style.opacity = String(Math.max(LEAST_DARK, 1 - pulled));
   }, [dim, pull.y, frame.height]);
 
-  const original = detail === null ? null : fileOf(detail, "original", detail.seals.original);
-  const filmFile = detail === null ? null : (fileOf(detail, "play", detail.seals.play) ?? original);
-  const closeUp = detail !== null && !isFilm && DRAWN.test(detail.name) ? original : null;
+  const albumId = album?.id ?? null;
+
+  const original =
+    detail === null ? null : fileOf(detail, "original", detail.seals.original, albumId);
+
+  const filmFile =
+    detail === null ? null : (fileOf(detail, "play", detail.seals.play, albumId) ?? original);
+
+  const closeUp =
+    detail?.seenIn === "place" && !isFilm && DRAWN.test(detail.name) ? original : null;
 
   const box = tile === null ? null : boxIn(frame, tile);
 
@@ -248,9 +274,9 @@ function OpenPhoto({
   const isDrawn = tile === null || tile.preview === null || drawn.has(tile.id);
 
   const slides = [
-    { at: -1, slide: beside.newer ?? null },
+    { at: -1, slide: beside.before ?? null },
     { at: 0, slide: tile },
-    { at: 1, slide: beside.older ?? null },
+    { at: 1, slide: beside.after ?? null },
   ].flatMap(({ at, slide }) => (slide === null ? [] : [{ at, slide }]));
 
   const onDrawn = (id: string): void =>
@@ -269,20 +295,20 @@ function OpenPhoto({
     <div className="flex size-full max-sm:flex-col">
       <div className="relative min-h-0 min-w-0 grow">
         <p role="status" className="sr-only">
-          {gone ? GONE : tile === null ? "" : nameOfTile(tile)}
+          {gone !== null ? GONE[gone] : tile === null ? "" : nameOfTile(tile)}
         </p>
         <div
           ref={stage}
           {...handlers}
           data-slot="stage"
           className={cn(
-            "absolute inset-0 touch-none overflow-hidden select-none",
+            "absolute inset-0 touch-none overflow-clip select-none",
             quiet && "cursor-none",
           )}
         >
-          {gone ? (
-            <div className="flex size-full items-center">
-              <CalmState title={GONE} />
+          {gone !== null ? (
+            <div className="flex size-full items-center px-4">
+              <CalmState title={GONE[gone]} />
             </div>
           ) : (
             slides.map(({ at, slide }) => (
@@ -315,11 +341,11 @@ function OpenPhoto({
               </div>
             ))
           )}
-          <Turns has={has} quiet={quiet} onTurn={turnTo} />
+          <Turns order={order} has={has} quiet={quiet} onTurn={turnTo} />
         </div>
         <ViewerBar
           view={view}
-          tile={gone ? null : tile}
+          tile={gone === null ? tile : null}
           detail={detail}
           original={original}
           quiet={quiet}

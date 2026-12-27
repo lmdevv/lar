@@ -3,7 +3,8 @@
  * where it goes when the layout changes under it. Distances are from the top of the timeline.
  */
 import type { Block, Row, TimelineLayout } from "./layout";
-import type { Spot, Want } from "./tile";
+import { isMonthBefore } from "./tile";
+import type { Order, Spot, Want } from "./tile";
 
 /** The index of the first item that ends after `y`, or the length when none does. */
 const firstEndingAfter = <Item>(
@@ -115,9 +116,18 @@ export const placeAt = (layout: TimelineLayout, y: number): Place | null => {
   };
 };
 
-/** Where a place is. A month that is gone gives way to the next older one, or to the end. */
+/**
+ * The end of a timeline in `order`, wherever that is by the time its last photos are loaded: it is
+ * past every month.
+ */
+export const endOf = (order: Order): Place => ({
+  month: order === "newest" ? "0000-00" : "9999-99",
+  share: 1,
+});
+
+/** Where a place is. A month that is gone gives way to the next one, or to the end. */
 export const topOfPlace = (layout: TimelineLayout, place: Place): number => {
-  const block = layout.blocks.find((each) => each.month <= place.month);
+  const block = layout.blocks.find((each) => !isMonthBefore(layout.order, each.month, place.month));
 
   if (block === undefined) return layout.height;
 

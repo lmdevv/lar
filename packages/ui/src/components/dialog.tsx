@@ -50,7 +50,11 @@ export function DialogContent({
   return (
     <DialogPrimitive.Portal container={container}>
       {backdrop ? (
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-scrim transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        // Base UI draws none for a dialog inside another, whose controls would stay in reach.
+        <DialogPrimitive.Backdrop
+          forceRender
+          className="fixed inset-0 z-50 bg-scrim transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0"
+        />
       ) : null}
       <DialogPrimitive.Popup
         data-slot="dialog"
@@ -66,7 +70,7 @@ export function DialogContent({
           <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
         ) : (
           <div className="flex items-center justify-between gap-4 px-6 pt-6 pb-2">
-            <DialogPrimitive.Title className="text-heading/heading font-bold tracking-tight text-text">
+            <DialogPrimitive.Title className="text-heading/heading font-bold tracking-tight wrap-anywhere text-text">
               {title}
             </DialogPrimitive.Title>
             <div className="flex items-center gap-4">

@@ -8469,7 +8469,7 @@ const photos_albums_addPhotos = mutation({
     albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
     photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
   }),
-  result: Schema.Struct({ added: Schema.Finite }),
+  result: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
 });
 
 const photos_albums_create = mutation({
@@ -8564,6 +8564,7 @@ const photos_albums_items = query({
           thumb: Schema.Union([Schema.String, Schema.Null]),
           preview: Schema.Union([Schema.String, Schema.Null]),
         }),
+        lent: Schema.Boolean,
       }),
     ),
     continueCursor: Schema.String,
@@ -8577,6 +8578,16 @@ const photos_albums_items = query({
       ]),
     ),
   }),
+});
+
+const photos_albums_lends = query({
+  name: "photos.albums.lends",
+  path: "photos/albums:lends",
+  args: Schema.Struct({
+    albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
+    userId: Schema.String.pipe(Schema.brand("Id<users>")),
+  }),
+  result: Schema.Struct({ lends: Schema.Boolean }),
 });
 
 const photos_albums_list = query({
@@ -8664,7 +8675,7 @@ const photos_albums_removePhotos = mutation({
     albumId: Schema.String.pipe(Schema.brand("Id<photoAlbums>")),
     photoIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
   }),
-  result: Schema.Null,
+  result: Schema.Array(Schema.String.pipe(Schema.brand("Id<photos>"))),
 });
 
 const photos_albums_rename = mutation({
@@ -8775,6 +8786,7 @@ const photos_assets_get = query({
         original: Schema.Union([Schema.String, Schema.Null]),
       }),
       seenIn: Schema.Literal("place"),
+      inAlbum: Schema.Boolean,
       shelf: Schema.Union([
         Schema.Literal("timeline"),
         Schema.Literal("archive"),
@@ -9033,8 +9045,18 @@ const photos_timeline_page = query({
 const photos_trash_empty = mutation({
   name: "photos.trash.empty",
   path: "photos/trash:empty",
-  args: Schema.Struct({ confirm: Schema.Boolean }),
+  args: Schema.Struct({ confirm: Schema.Boolean, asOf: Schema.optionalKey(Schema.Finite) }),
   result: Schema.Struct({ photos: Schema.Finite }),
+});
+
+const photos_trash_get = query({
+  name: "photos.trash.get",
+  path: "photos/trash:get",
+  args: Schema.Struct({}),
+  result: Schema.Struct({
+    photos: Schema.Finite,
+    asOf: Schema.Union([Schema.Finite, Schema.Null]),
+  }),
 });
 
 const photos_vault_get = query({
@@ -9709,7 +9731,7 @@ export const effectMethods = (method: EffectBuilder) => ({
   },
   photos: {
     albums: {
-      /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. */
+      /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. Answers the photos it added. */
       addPhotos: method.mutation(photos_albums_addPhotos),
       /** `photos.albums.create` (mutation, photos:edit): Create an empty photo album that only you see until you share it. */
       create: method.mutation(photos_albums_create),
@@ -9717,15 +9739,17 @@ export const effectMethods = (method: EffectBuilder) => ({
       get: method.query(photos_albums_get),
       /** `photos.albums.items` (query, photos:read): List the photos of an album that you may see, by the date they were taken, oldest first. If the album changes between two pages, a photo can be missing or come twice. */
       items: method.query(photos_albums_items),
+      /** `photos.albums.lends` (query, photos:read): Tell whether someone added photos of their own vault to an album you own. Those leave it when they can't edit it any more, and only they can put them back, so look before you stop sharing with them or make them a viewer. */
+      lends: method.query(photos_albums_lends),
       /** `photos.albums.list` (query, photos:read): List your photo albums and those shared with you or with everyone, each with a cover, in no order of their names or dates. One with visibility private and sharedWithPeople true is shared with people by name, not with everyone. */
       list: method.query(photos_albums_list),
       /** `photos.albums.remove` (mutation, photos:edit): Delete a whole photo album you own and stop sharing it; the photos in it stay where they are. */
       remove: method.mutation(photos_albums_remove),
-      /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. */
+      /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. Only the person who added a photo of their vault can put it back. Answers the photos it took out. */
       removePhotos: method.mutation(photos_albums_removePhotos),
       /** `photos.albums.rename` (mutation, photos:edit): Rename a photo album you own. */
       rename: method.mutation(photos_albums_rename),
-      /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. */
+      /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. Making a collaborator a viewer takes the photos of their vault out. */
       share: method.mutation(photos_albums_share),
       /** `photos.albums.unshare` (mutation, photos:edit): Stop sharing a photo album with a person or with everyone at once (household), or leave one shared with you; naming no one stops sharing it at all. The photos a collaborator added from their vault leave the album with them. */
       unshare: method.mutation(photos_albums_unshare),
@@ -9757,8 +9781,10 @@ export const effectMethods = (method: EffectBuilder) => ({
       page: method.query(photos_timeline_page),
     },
     trash: {
-      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it. */
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
       empty: method.mutation(photos_trash_empty),
+      /** `photos.trash.get` (query, photos:read): Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked. */
+      get: method.query(photos_trash_get),
     },
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */
@@ -10423,7 +10449,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
   },
   photos: {
     albums: {
-      /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. */
+      /** `photos.albums.addPhotos` (mutation, photos:edit): Add up to 200 photos of your vault, or of photo libraries you see, to an album you own or collaborate on (10,000 photos at most). Everyone in this album sees those of your vault: the people it is shared with, or everyone on this server when it is shared with everyone. Its owner can share it with more people later, so ask before you add private photos to a shared album or someone else's. Photos of a library show only to people who see that library. Answers the photos it added. */
       addPhotos: method.mutation(photos_albums_addPhotos),
       /** `photos.albums.create` (mutation, photos:edit): Create an empty photo album that only you see until you share it. */
       create: method.mutation(photos_albums_create),
@@ -10431,15 +10457,17 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       get: method.query(photos_albums_get),
       /** `photos.albums.items` (query, photos:read): List the photos of an album that you may see, by the date they were taken, oldest first. If the album changes between two pages, a photo can be missing or come twice. */
       items: method.query(photos_albums_items),
+      /** `photos.albums.lends` (query, photos:read): Tell whether someone added photos of their own vault to an album you own. Those leave it when they can't edit it any more, and only they can put them back, so look before you stop sharing with them or make them a viewer. */
+      lends: method.query(photos_albums_lends),
       /** `photos.albums.list` (query, photos:read): List your photo albums and those shared with you or with everyone, each with a cover, in no order of their names or dates. One with visibility private and sharedWithPeople true is shared with people by name, not with everyone. */
       list: method.query(photos_albums_list),
       /** `photos.albums.remove` (mutation, photos:edit): Delete a whole photo album you own and stop sharing it; the photos in it stay where they are. */
       remove: method.mutation(photos_albums_remove),
-      /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. */
+      /** `photos.albums.removePhotos` (mutation, photos:edit): Take up to 200 photos out of an album you own or collaborate on; the photos themselves stay where they are. Only the person who added a photo of their vault can put it back. Answers the photos it took out. */
       removePhotos: method.mutation(photos_albums_removePhotos),
       /** `photos.albums.rename` (mutation, photos:edit): Rename a photo album you own. */
       rename: method.mutation(photos_albums_rename),
-      /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. */
+      /** `photos.albums.share` (mutation, photos:edit, API keys refused): Share a photo album you own with everyone on this server, who can look at it, or with one person as a viewer (default) or a collaborator, who also adds and removes photos. Making a collaborator a viewer takes the photos of their vault out. */
       share: method.mutation(photos_albums_share),
       /** `photos.albums.unshare` (mutation, photos:edit): Stop sharing a photo album with a person or with everyone at once (household), or leave one shared with you; naming no one stops sharing it at all. The photos a collaborator added from their vault leave the album with them. */
       unshare: method.mutation(photos_albums_unshare),
@@ -10471,8 +10499,10 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       page: method.query(photos_timeline_page),
     },
     trash: {
-      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. Pass confirm to say you mean it. */
+      /** `photos.trash.empty` (mutation, photos:edit, API keys refused): Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it. */
       empty: method.mutation(photos_trash_empty),
+      /** `photos.trash.get` (query, photos:read): Count the photos in your trash, with a mark of what is there now: photos.trash.empty takes it as asOf, and then deletes nothing that was put there after you looked. */
+      get: method.query(photos_trash_get),
     },
     vault: {
       /** `photos.vault.get` (query, photos:read): Show your private photo vault and the bytes it holds; null before your first upload. */

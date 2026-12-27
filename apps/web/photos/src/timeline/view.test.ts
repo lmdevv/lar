@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   after,
+  anyOrder,
   collection,
   edited,
   happenings,
+  inOrder,
   loadedTo,
   loadedWhole,
   pageWidth,
@@ -20,6 +22,7 @@ import type { View } from "./view";
 import {
   anchorAt,
   blocksBetween,
+  endOf,
   findTile,
   placeAt,
   topOfPlace,
@@ -30,7 +33,7 @@ import {
 const HEIGHT = 800;
 
 const shownWith = (view: View | null, world: World, width: number, picking = false): View => {
-  const { months, tiles } = world;
+  const { months, order, tiles } = world;
 
   const next = nextView(view, {
     kind: "changed",
@@ -40,6 +43,7 @@ const shownWith = (view: View | null, world: World, width: number, picking = fal
     height: HEIGHT,
     top: view?.top ?? 0,
     picking,
+    order,
   });
 
   if (next === null) throw new Error("A measured page has a view");
@@ -89,19 +93,30 @@ const ONE_ROW = 260;
 
 const atEnd = (view: View): boolean => view.top === 0 || view.top === lastTop(view);
 
-const scene = fc.record({
-  whole: collection,
-  before: shares,
-  later: fc.array(shares, { minLength: 1, maxLength: 4 }),
-  width: pageWidth,
-  at: share,
-});
+/** A collection in either order, and the page it is on. */
+const scene = fc
+  .record({
+    made: collection,
+    order: anyOrder,
+    before: shares,
+    later: fc.array(shares, { minLength: 1, maxLength: 4 }),
+    width: pageWidth,
+    at: share,
+  })
+  .map(({ made, order, before, later, width, at }) => ({
+    whole: inOrder(made, order),
+    order,
+    before,
+    later,
+    width,
+    at,
+  }));
 
 describe("the timeline's view", () => {
   it("keeps the photos a person looks at in place while months load", () => {
     fc.assert(
-      fc.property(scene, ({ whole, before, later, width, at }) => {
-        let view = scrolledTo(shownWith(null, worldFrom(whole, before), width), at);
+      fc.property(scene, ({ whole, order, before, later, width, at }) => {
+        let view = scrolledTo(shownWith(null, worldFrom(whole, before, order), width), at);
         let loaded = before;
 
         for (const more of later) {
@@ -109,7 +124,7 @@ describe("the timeline's view", () => {
 
           // Months only gain photos, as a person's page only loads.
           loaded = loaded.map((had, index) => Math.max(had, more[index] ?? 0));
-          view = shownWith(view, worldFrom(whole, loaded), width);
+          view = shownWith(view, worldFrom(whole, loaded, order), width);
 
           if (seen.length === 0 || atEnd(view)) return;
 
@@ -126,30 +141,26 @@ describe("the timeline's view", () => {
 
   it("follows most of the photos in view when some arrive, leave, or change their date", () => {
     fc.assert(
-      fc.property(
-        fc.record({ whole: collection, before: shares, width: pageWidth, at: share }),
-        happenings,
-        ({ whole, before, width, at }, story) => {
-          let world = worldFrom(whole, before);
-          let view = scrolledTo(shownWith(null, world, width), at);
+      fc.property(scene, happenings, ({ whole, order, before, width, at }, story) => {
+        let world = worldFrom(whole, before, order);
+        let view = scrolledTo(shownWith(null, world, width), at);
 
-          for (const [index, happening] of story.entries()) {
-            const seen = seenIn(view);
-            const top = view.top;
+        for (const [index, happening] of story.entries()) {
+          const seen = seenIn(view);
+          const top = view.top;
 
-            world = after(world, happening, index);
+          world = after(world, happening, index);
 
-            view = shownWith(view, world, width);
+          view = shownWith(view, world, width);
 
-            const went = wentFrom(seen, view);
+          const went = wentFrom(seen, view);
 
-            if (top > 0 && went.length > 0 && !atEnd(view)) {
-              expect(went).toContain(0);
-              expect(Math.abs(median(went))).toBeLessThanOrEqual(ONE_ROW);
-            }
+          if (top > 0 && went.length > 0 && !atEnd(view)) {
+            expect(went).toContain(0);
+            expect(Math.abs(median(went))).toBeLessThanOrEqual(ONE_ROW);
           }
-        },
-      ),
+        }
+      }),
       { numRuns: 300 },
     );
   });
@@ -258,56 +269,119 @@ describe("the timeline's view", () => {
 
   it("holds the place a person jumped to until its photos are loaded, and those from then on", () => {
     fc.assert(
-      fc.property(scene, share, happenings, ({ whole, before, later, width, at }, into, story) => {
-        let world = worldFrom(whole, before);
-        let view = shownWith(null, world, width);
-        const place = placeAt(view.layout, at * view.layout.height);
+      fc.property(
+        scene,
+        share,
+        happenings,
+        ({ whole, order, before, later, width, at }, into, story) => {
+          let world = worldFrom(whole, before, order);
+          let view = shownWith(null, world, width);
+          const place = placeAt(view.layout, at * view.layout.height);
 
-        if (place === null) return;
+          if (place === null) return;
 
-        const aimed = { ...place, share: into };
+          const aimed = { ...place, share: into };
 
-        view = told(view, { kind: "jumped", place: aimed });
+          view = told(view, { kind: "jumped", place: aimed });
 
-        for (const more of later) {
-          const { held } = view;
+          for (const more of later) {
+            const { held } = view;
 
-          view = told(view, { kind: "scrolled", top: view.top });
-          world = worldFrom(whole, more);
-          view = shownWith(view, world, width);
+            view = told(view, { kind: "scrolled", top: view.top });
+            world = worldFrom(whole, more, order);
+            view = shownWith(view, world, width);
 
-          if (held !== null) {
-            expect(view.top).toBe(Math.min(lastTop(view), topOfPlace(view.layout, aimed)));
+            if (held !== null) {
+              expect(view.top).toBe(Math.min(lastTop(view), topOfPlace(view.layout, aimed)));
+            }
+
+            expect(
+              view.held === null || waitsBetween(view.layout, view.top, view.top + HEIGHT),
+            ).toBe(true);
           }
 
-          expect(view.held === null || waitsBetween(view.layout, view.top, view.top + HEIGHT)).toBe(
-            true,
-          );
-        }
-
-        world = loadedWhole(world);
-        view = shownWith(view, world, width);
-        expect(view.held).toBeNull();
-
-        for (const [index, happening] of story.entries()) {
-          const seen = seenIn(view);
-          const { top } = view;
-
-          world = after(world, happening, index);
+          world = loadedWhole(world);
           view = shownWith(view, world, width);
+          expect(view.held).toBeNull();
 
-          const went = wentFrom(seen, view);
+          for (const [index, happening] of story.entries()) {
+            const seen = seenIn(view);
+            const { top } = view;
 
-          if (top > 0 && went.length > 0 && !atEnd(view)) expect(went).toContain(0);
+            world = after(world, happening, index);
+            view = shownWith(view, world, width);
+
+            const went = wentFrom(seen, view);
+
+            if (top > 0 && went.length > 0 && !atEnd(view)) expect(went).toContain(0);
+          }
+        },
+      ),
+    );
+  });
+
+  it("goes to the end of a list whose months are only known as it loads", () => {
+    fc.assert(
+      fc.property(scene, fc.integer({ min: 1, max: 40 }), ({ whole, order, width, at }, page) => {
+        const all = whole.flatMap(({ tiles }) => tiles);
+
+        /** The list with its first photos loaded, whose last month has more unless that is all. */
+        const upTo = (count: number): World => {
+          const held = new Set(all.slice(0, count));
+
+          const months = whole
+            .map(({ month, tiles }) => ({
+              month,
+              tiles: tiles.filter((tile) => held.has(tile)),
+            }))
+            .filter(({ tiles }) => tiles.length > 0);
+
+          const last = months.at(-1);
+          const isDone = count >= all.length;
+
+          return {
+            ...worldFrom(months, [], order),
+            months: months.map(({ month, tiles }) => ({
+              month,
+              count: tiles.length + (month === last?.month && !isDone ? 1 : 0),
+            })),
+            tiles: new Map(
+              months.map(({ month, tiles }) => [
+                month,
+                { tiles, done: isDone || month !== last?.month },
+              ]),
+            ),
+          };
+        };
+
+        let count = page;
+        let view = scrolledTo(shownWith(null, upTo(count), width), at);
+
+        view = told(view, { kind: "jumped", place: endOf(order) });
+
+        while (count < all.length) {
+          const last = view.layout.blocks.at(-1);
+          const wants = wantsBetween(view.layout, view.band.from, view.band.to);
+
+          // Until it is there, it asks for more than there is.
+          expect(
+            wants.some(({ month, count: wanted }) => month === last?.month && wanted > last.loaded),
+          ).toBe(true);
+          count += page;
+          view = shownWith(view, upTo(count), width);
         }
+
+        expect(view.top).toBe(lastTop(view));
+        expect(view.layout.count).toBe(all.length);
+        expect(view.held).toBeNull();
       }),
     );
   });
 
   it("lets go of a jump once the person scrolls away", () => {
     fc.assert(
-      fc.property(scene, ({ whole, width, at }) => {
-        const view = shownWith(null, worldFrom(whole, []), width);
+      fc.property(scene, ({ whole, order, width, at }) => {
+        const view = shownWith(null, worldFrom(whole, [], order), width);
         const place = placeAt(view.layout, at * view.layout.height);
 
         if (place === null) return;
@@ -325,8 +399,8 @@ describe("the timeline's view", () => {
       fc.property(
         scene,
         fc.array(pageWidth, { minLength: 1, maxLength: 6 }),
-        ({ whole, before, width, at }, widths) => {
-          const world = worldFrom(whole, before);
+        ({ whole, order, before, width, at }, widths) => {
+          const world = worldFrom(whole, before, order);
           const start = scrolledTo(shownWith(null, world, width), at);
           let view = start;
 
@@ -346,12 +420,12 @@ describe("the timeline's view", () => {
 
   it("draws the rows around the view after any scroll, jump, or change", () => {
     fc.assert(
-      fc.property(scene, share, ({ whole, before, later, width, at }, to) => {
-        let view = scrolledTo(shownWith(null, worldFrom(whole, before), width), at);
+      fc.property(scene, share, ({ whole, order, before, later, width, at }, to) => {
+        let view = scrolledTo(shownWith(null, worldFrom(whole, before, order), width), at);
 
         expect(bandHolds(view, view.top)).toBe(true);
 
-        view = shownWith(view, worldFrom(whole, later[0] ?? []), width);
+        view = shownWith(view, worldFrom(whole, later[0] ?? [], order), width);
         expect(bandHolds(view, view.top)).toBe(true);
 
         view = told(view, { kind: "shown", top: Math.round(to * lastTop(view)) });
@@ -362,8 +436,8 @@ describe("the timeline's view", () => {
 
   it("asks for what is missing until everything in the band is loaded, and keeps asking for that", () => {
     fc.assert(
-      fc.property(scene, fc.integer({ min: 1, max: 25 }), ({ whole, width, at }, page) => {
-        let world = worldFrom(whole, []);
+      fc.property(scene, fc.integer({ min: 1, max: 25 }), ({ whole, order, width, at }, page) => {
+        let world = worldFrom(whole, [], order);
         let view = shownWith(null, world, width);
 
         view = told(view, {

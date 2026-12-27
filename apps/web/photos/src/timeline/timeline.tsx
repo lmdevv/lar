@@ -27,7 +27,7 @@ import {
   wantsOfSelection,
 } from "./selection";
 import type { Selection } from "./selection";
-import type { MonthBucket, MonthTiles, Picked, Spot, Want } from "./tile";
+import type { MonthBucket, MonthTiles, Order, Picked, Spot, Want } from "./tile";
 import { usePress } from "./use-press";
 import { SAME_PLACE, bandHolds, lastTop, nextView } from "./view";
 import {
@@ -90,7 +90,7 @@ const tabStop = (sections: ReadonlyArray<Section>, cursor: Spot | null): string 
 
 /** What a {@link Timeline} needs. */
 export interface TimelineProps {
-  /** The months, newest first, each once. */
+  /** The months in `order`, each once. */
   readonly months: ReadonlyArray<MonthBucket>;
   /**
    * The loaded tiles by month. Give a new map, and a new entry for each month that changed, when
@@ -106,15 +106,22 @@ export interface TimelineProps {
    * Without the entry it would take room, be asked for, and turn out empty over and over.
    */
   readonly onWant: (wants: ReadonlyArray<Want>) => void;
+  /** The order of the months and of their tiles; the newest first unless it says otherwise. */
+  readonly order?: Order;
   readonly selection: Selection;
   readonly onSelectionChange: (selection: Selection) => void;
+  /** Whether photos can be selected here, which they can unless it says otherwise. */
+  readonly selectable?: boolean;
   /** Hears the photo a person opens. */
   readonly onOpen: (spot: Spot) => void;
   /** Whether a photo is open over the timeline, which then leaves every key to it. */
   readonly covered?: boolean;
   /** The photo open over the timeline, which keeps it in view, for when the person comes back. */
   readonly at?: Spot | null;
-  /** The height of the bar that stays over the top of the page, right above the timeline. */
+  /**
+   * The height of the bar that stays over the top of the page. What is between the bar and the
+   * timeline scrolls away with the page, and stays where it is while the timeline is at its top.
+   */
   readonly insetTop: number;
 }
 
@@ -127,8 +134,10 @@ export function Timeline({
   months,
   tiles,
   onWant,
+  order = "newest",
   selection,
   onSelectionChange,
+  selectable = true,
   onOpen,
   covered = false,
   at = null,
@@ -184,6 +193,9 @@ export function Timeline({
   const settle = useEffectEvent(() => {
     if (view === null) return;
 
+    // At its top the timeline has nothing to hold in place, so what is above it stays in view.
+    if (view.top === 0 && readTop() < 0) return;
+
     const by = view.top - readTop();
 
     if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: "instant" });
@@ -201,11 +213,12 @@ export function Timeline({
       ...size,
       top: readTop(),
       picking: isSelecting,
+      order,
     }),
   );
 
   // After the move above, so a move and new photos in one update do not read the place before it.
-  useLayoutEffect(() => tellChange(), [months, tiles, size, isSelecting]);
+  useLayoutEffect(() => tellChange(), [months, tiles, size, isSelecting, order]);
 
   const onScroll = useEffectEvent(() => {
     if (view === null) return;
@@ -323,7 +336,7 @@ export function Timeline({
   const pick = (id: string, through: boolean): void => {
     const photo = photoAt(id);
 
-    if (photo === null || layout === null) return;
+    if (photo === null || layout === null || !selectable) return;
 
     goFrom(photo);
     onSelectionChange(
@@ -340,10 +353,10 @@ export function Timeline({
     onOpen(photo);
   };
 
-  const handlers = useRef({ pick, open, isSelecting });
+  const handlers = useRef({ pick, open, isSelecting, selectable });
 
   useLayoutEffect(() => {
-    handlers.current = { pick, open, isSelecting };
+    handlers.current = { pick, open, isSelecting, selectable };
   });
 
   const actions = useMemo<TileActions>(
@@ -353,8 +366,9 @@ export function Timeline({
 
         if (!press.isOn(id, event)) return;
 
-        if (event.shiftKey || current.isSelecting) current.pick(id, event.shiftKey);
-        else current.open(id);
+        if (current.selectable && (event.shiftKey || current.isSelecting)) {
+          current.pick(id, event.shiftKey);
+        } else current.open(id);
       },
       pick: (id, event) => {
         if (press.isOn(id, event)) handlers.current.pick(id, event.shiftKey);
@@ -464,13 +478,13 @@ export function Timeline({
 
         if (to === null) return;
 
-        if (event.shiftKey && from !== null && to !== from) {
+        if (selectable && event.shiftKey && from !== null && to !== from) {
           onSelectionChange(selectThrough(selection, to, layout));
         }
 
         goTo(to);
       })(event);
-    } else if (event.key === " " && on !== null) {
+    } else if (event.key === " " && on !== null && selectable) {
       unlessYielding(() => pick(on.id, event.shiftKey))(event);
     } else if (event.key === "Escape" && isSelecting) {
       unlessYielding(() => onSelectionChange(NOTHING))(event);
@@ -560,6 +574,7 @@ export function Timeline({
                 kept={keptRow}
                 metrics={view.layout.metrics}
                 selected={selection.photos}
+                selectable={selectable}
                 picking={isSelecting}
                 tabbable={tabbable}
                 awaited={

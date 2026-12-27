@@ -1,20 +1,20 @@
 import { register } from "../../commands/photos/assets";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Caller } from "../core/auth/caller";
 import { contributors } from "../core/lib/contributors";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import type { Principal } from "../core/permissions/policy";
-import { placesOf, requirePhoto, requirePhotos, selection, views } from "./access";
+import { ownVault, placesOf, requirePhoto, requirePhotos, selection, views } from "./access";
 import type { Place } from "./access";
 import { lendingFor } from "./lending";
-import { archived, isVaultPhoto, keepable, restored, trashTime, trashed } from "./life";
+import { archived, isVaultPhoto, keepable, restored, trashed } from "./life";
 import type { Change, VaultPhoto } from "./life";
 import { tileFor } from "./present";
 import { fileSeals } from "./renditions";
 import { goesAt, trashClockOf } from "./trashClock";
-import { addFavorite, dropFavorite, movePhotos, trashNow, trashStateOf } from "./write";
+import { addFavorite, dropFavorite, movePhotos, nextTrashTime, trashStateOf } from "./write";
 
 /**
  * Changes the shelf of each photo of a selection, all of them or none, and answers the ones it moved
@@ -25,16 +25,16 @@ const reshelve = async (
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
   photoIds: ReadonlyArray<Id<"photos">>,
-  change: (photo: VaultPhoto, place: Place) => Change,
+  change: (photo: VaultPhoto) => Change,
 ) => {
   const found = await requirePhotos(ctx.db, caller, "edit", photoIds);
 
-  const moves = found.flatMap(({ photo, place }) => {
+  const moves = found.flatMap(({ photo }) => {
     if (!isVaultPhoto(photo)) {
       return fail("forbidden", "A photo library shows its folder as it is; change the files there");
     }
 
-    const changed = change(photo, place);
+    const changed = change(photo);
 
     if (changed.kind === "refused") return fail("conflict", changed.because);
 
@@ -88,6 +88,18 @@ const lentPhoto = async (
   };
 };
 
+/** Whether an album shows the caller a photo that they see in its place. */
+const albumShows = async (
+  db: DatabaseReader,
+  caller: Caller,
+  photo: Doc<"photos">,
+  albumId: Id<"photoAlbums">,
+): Promise<boolean> => {
+  const reach = await reachOf(db, caller);
+
+  return lendingFor(db, reach, placesOf(db, reach)).showsIn(albumId, photo);
+};
+
 export const { get, archive, trash, restore, favorite } = register({
   get: async (ctx, { photoId, albumId }, caller) => {
     const lent = albumId === undefined ? null : await lentPhoto(ctx.db, caller, photoId, albumId);
@@ -98,14 +110,16 @@ export const { get, archive, trash, restore, favorite } = register({
 
     if (photo.shelf === "purging") return fail("not_found", "No such photo");
 
-    const [tile, files] = await Promise.all([
+    const [tile, files, inAlbum] = await Promise.all([
       tileFor(ctx.db, caller, { photo, sight: "place" }),
       fileSeals(caller.sessionId, photo),
+      albumId !== undefined && albumShows(ctx.db, caller, photo, albumId),
     ]);
 
     return {
       ...tile,
       seenIn: "place" as const,
+      inAlbum,
       seals: { ...tile.seals, ...files },
       shelf: photo.shelf,
       goesAt:
@@ -127,11 +141,11 @@ export const { get, archive, trash, restore, favorite } = register({
     return reshelve(ctx, caller, photoIds, (photo) => archived(photo, into, now));
   },
   trash: async (ctx, { photoIds, from }, caller) => {
-    const now = await trashNow(ctx);
+    // The photos of anyone else's vault, or of a library, are refused before the time matters.
+    const vault = await ownVault(ctx.db, caller, "edit");
+    const now = vault === null ? Date.now() : await nextTrashTime(ctx, vault);
 
-    return reshelve(ctx, caller, photoIds, (photo, place) =>
-      trashed(photo, place.kind === "vault" ? trashTime(place.doc, now) : now, from),
-    );
+    return reshelve(ctx, caller, photoIds, (photo) => trashed(photo, now, from));
   },
   restore: (ctx, { photoIds }, caller) => reshelve(ctx, caller, photoIds, restored),
   favorite: async (ctx, { photoIds, favorite: wanted }, caller) => {
