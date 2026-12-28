@@ -11,6 +11,7 @@ import type { Place } from "./access";
 import { lendingFor } from "./lending";
 import { archived, isVaultPhoto, keepable, restored, trashed } from "./life";
 import type { Change, VaultPhoto } from "./life";
+import { shownBy } from "./live";
 import { tileFor } from "./present";
 import { fileSeals } from "./renditions";
 import { goesAt, trashClockOf } from "./trashClock";
@@ -53,6 +54,21 @@ const shownPlace = (place: Place) =>
     ? { kind: place.kind, id: place.doc._id }
     : { kind: place.kind, id: place.doc._id, name: place.doc.name };
 
+/** The clip of a Live Photo, whose own row says what there is of it; null for any other photo. */
+const clipOf = async (
+  db: DatabaseReader,
+  { sessionId }: Caller,
+  photo: Pick<Doc<"photos">, "clip">,
+) => {
+  const clip = photo.clip === null ? null : await db.get(photo.clip);
+
+  if (clip === null) return null;
+
+  const { _id: id, version, durationMs, name, bytes } = clip;
+
+  return { id, version, durationMs, name, bytes, seals: await fileSeals(sessionId, clip) };
+};
+
 /**
  * A photo the caller sees only through an album, or null when it is not lent to them there: what a
  * grid shows of it, a video's copy, and whose it is. Its name, camera, and place, and the file that
@@ -74,9 +90,10 @@ const lentPhoto = async (
 
   if (entry === null) return null;
 
-  const [tile, { play }, addedBy] = await Promise.all([
+  const [tile, { play }, clip, addedBy] = await Promise.all([
     tileFor(db, caller, { photo, sight: "album" }),
     fileSeals(caller.sessionId, photo),
+    clipOf(db, caller, photo),
     contributors(db)(entry.addedBy),
   ]);
 
@@ -84,6 +101,15 @@ const lentPhoto = async (
     ...tile,
     seenIn: "album" as const,
     seals: { ...tile.seals, play, original: null },
+    clip:
+      clip === null
+        ? null
+        : {
+            id: clip.id,
+            version: clip.version,
+            durationMs: clip.durationMs,
+            seals: { play: clip.seals.play, original: null },
+          },
     addedBy,
   };
 };
@@ -101,18 +127,20 @@ const albumShows = async (
 };
 
 export const { get, archive, trash, restore, favorite } = register({
-  get: async (ctx, { photoId, albumId }, caller) => {
+  get: async (ctx, { photoId: asked, albumId }, caller) => {
+    const file = await ctx.db.get(asked);
+    // A video that became the clip of a Live Photo is asked for by who had it open, or uploaded it.
+    const photoId = file === null ? asked : (await shownBy(ctx.db, file))._id;
     const lent = albumId === undefined ? null : await lentPhoto(ctx.db, caller, photoId, albumId);
 
     if (lent !== null) return lent;
 
     const { photo, place } = await requirePhoto(ctx.db, caller, "view", photoId);
 
-    if (photo.shelf === "purging") return fail("not_found", "No such photo");
-
-    const [tile, files, inAlbum] = await Promise.all([
+    const [tile, files, clip, inAlbum] = await Promise.all([
       tileFor(ctx.db, caller, { photo, sight: "place" }),
       fileSeals(caller.sessionId, photo),
+      clipOf(ctx.db, caller, photo),
       albumId !== undefined && albumShows(ctx.db, caller, photo, albumId),
     ]);
 
@@ -121,6 +149,7 @@ export const { get, archive, trash, restore, favorite } = register({
       seenIn: "place" as const,
       inAlbum,
       seals: { ...tile.seals, ...files },
+      clip,
       shelf: photo.shelf,
       goesAt:
         photo.shelf === "trash" && place.kind === "vault"

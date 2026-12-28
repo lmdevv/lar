@@ -10,6 +10,7 @@ import {
   cornerPicture,
   cornerVideo,
   heif,
+  livePair,
   photoToolsAvailable,
   rawWith,
   redHlgVideo,
@@ -378,6 +379,52 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
       );
 
       expect(facts).toMatchObject({ codecs: ["h264"], width: 640, height: 360, tags: [] });
+    }, 300_000);
+
+    it("shows a Live Photo as one photo, and its clip alone while its still is gone", async () => {
+      const still = join(folder, "IMG_7.HEIC");
+      const clip = join(folder, "2021", "another name.MOV");
+      const away = join(workDir, "still.heic");
+      const before = await timeline();
+      const known = new Set(before.map(({ id }) => id));
+
+      /** What the timeline shows besides what it did. */
+      const added = async () => (await timeline()).filter(({ id }) => !known.has(id));
+
+      const items = async () =>
+        (await run(admin.platform.core.libraries.get({ libraryId: library() }))).items ?? 0;
+
+      const counted = await items();
+
+      await livePair(join(workDir, "live.heic"), join(workDir, "live.mov"), crypto.randomUUID());
+      await Disk.moveTo(join(workDir, "live.mov"), clip);
+      await Disk.moveTo(join(workDir, "live.heic"), still);
+      await scanNow();
+
+      const photo = await eventually("the two to be one photo", async () => {
+        const [one, ...others] = await added();
+
+        return one?.live === true && others.length === 0 ? Option.some(one) : Option.none();
+      });
+
+      const read = await run(admin.platform.photos.assets.get({ photoId: photo.id }));
+
+      expect(read).toMatchObject({
+        kind: "image",
+        name: "IMG_7.HEIC",
+        clip: { name: "another name.MOV" },
+      });
+      expect(await items()).toBe(counted + 1);
+
+      await Disk.moveTo(still, away);
+      await scanNow();
+      expect(await added()).toMatchObject([{ id: read.clip?.id, kind: "video", live: false }]);
+      expect(await items()).toBe(counted + 1);
+
+      await Disk.moveTo(away, still);
+      await scanNow();
+      expect(await added()).toEqual([photo]);
+      expect(await items()).toBe(counted + 1);
     }, 300_000);
   },
 );

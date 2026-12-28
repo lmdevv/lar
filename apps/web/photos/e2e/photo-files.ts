@@ -152,3 +152,50 @@ export const tagPhoto = async (path: string, tags: ReadonlyArray<string>): Promi
 
   await writeFile(path, stdout);
 };
+
+/** An iPhone's maker note that says only which Live Photo the picture belongs to. */
+const makerNote = (liveId: string): Uint8Array => {
+  const id = Buffer.from(`${liveId}\0`, "latin1");
+  const head = Buffer.alloc(32);
+
+  head.write("Apple iOS\0", 0, "latin1");
+  head.writeUInt16BE(1, 10);
+  head.write("MM", 12, "latin1");
+  // One tag, 0x11, of text, which starts after this.
+  head.writeUInt16BE(1, 14);
+  head.writeUInt16BE(0x11, 16);
+  head.writeUInt16BE(2, 18);
+  head.writeUInt32BE(id.length, 20);
+  head.writeUInt32BE(head.length, 24);
+
+  return Buffer.concat([head, id]);
+};
+
+/**
+ * Draws the two files of a Live Photo, which share an id of their own, and answers how many bytes
+ * each has.
+ *
+ * @param index - Picks the photo's colours.
+ * @param seconds - How long its clip is.
+ */
+export const putLivePhoto = async (
+  { still, clip }: { readonly still: string; readonly clip: string },
+  index: number,
+  seconds: number,
+): Promise<{ readonly still: number; readonly clip: number }> => {
+  const liveId = crypto.randomUUID();
+  const note = `${still}.note`;
+
+  await Promise.all([
+    drawPhoto(still, index, { width: 1600, height: 900 }),
+    drawVideo(clip, seconds),
+  ]);
+  await writeFile(note, makerNote(liveId));
+  await tagPhoto(still, [`-MakerNoteApple<=${note}`]);
+  await tagPhoto(clip, [`-Keys:ContentIdentifier=${liveId}`]);
+  await rm(note);
+
+  const [{ size: stillBytes }, { size: clipBytes }] = await Promise.all([stat(still), stat(clip)]);
+
+  return { still: stillBytes, clip: clipBytes };
+};

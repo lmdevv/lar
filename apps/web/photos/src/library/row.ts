@@ -27,7 +27,7 @@ type Rendition = "thumb" | "preview" | "play" | "original";
  *   in the person's own vault, since the album may be all that shows it to them.
  */
 export const fileOf = (
-  { id, version, inVault }: Pick<PhotoRow, "id" | "version" | "inVault">,
+  { id, version, inVault }: { readonly id: string } & Pick<PhotoRow, "version" | "inVault">,
   rendition: Rendition,
   seal: string | null,
   album: AlbumId | null,
@@ -64,6 +64,7 @@ export const tileOf = (row: PhotoRow, album: AlbumId | null, last?: Tile): Tile 
     width: row.width ?? 0,
     height: row.height ?? 0,
     durationMs: row.durationMs,
+    live: row.live,
     blur: row.blur,
     favorite: row.favorite,
     state: row.state,

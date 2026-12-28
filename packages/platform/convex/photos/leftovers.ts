@@ -92,7 +92,7 @@ const requeueBatches = async (
     await readPhotos(
       ctx,
       waiting.filter(holds).map((one) => ({ before: one, after: fieldsOf(one) })),
-      1,
+      { together: 1 },
     );
 
     return batch;

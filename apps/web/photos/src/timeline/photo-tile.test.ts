@@ -26,6 +26,10 @@ describe("a tile's words", () => {
       `Favorite video, 0:12, ${moment}`,
     );
 
+    expect(nameOfTile({ ...one, live: true })).toBe(`Live Photo, ${moment}`);
+    expect(nameOfTile({ ...one, live: true, favorite: true })).toBe(
+      `Favorite Live Photo, ${moment}`,
+    );
     expect(nameOfTile(photo({ id: "c", state: "processing" }))).toMatch(/, not ready yet$/u);
     expect(nameOfTile(photo({ id: "d", state: "failed" }))).toMatch(/, can't be shown$/u);
   });

@@ -17,6 +17,7 @@ import { serverMutation } from "../core/lib/serverFacing";
 import { nullable } from "../movies/validators";
 import { fieldsOf, isVaultPhoto, nothingRead, restored } from "./life";
 import type { PhotoFields, VaultPhoto } from "./life";
+import { shownBy } from "./live";
 import { readPhotos } from "./queue";
 import { OPEN_MAX, isRepair, limitOf, openUploads, photoWith, usedBytes } from "./room";
 import {
@@ -28,7 +29,7 @@ import {
   settleUpload,
   vaultOf,
 } from "./write";
-import type { NewPhoto, Receipt } from "./write";
+import type { NewPhoto, PhotoMove, Receipt } from "./write";
 
 /**
  * What the server's upload routes call (ADR 0032). The server holds the bytes and says how many
@@ -124,25 +125,49 @@ const again = (photo: PhotoFields): PhotoFields => ({
 /** Whether every try at a photo, or at its video's copy, failed. */
 const isFailed = ({ state, play }: PhotoFields): boolean => state === "failed" || play === "failed";
 
-/** Whether sending a photo's file again changes anything, as `takeBack` says. */
-const isTakenBack = (photo: VaultPhoto): boolean =>
-  isFailed(photo) || restored(photo).kind === "to";
+/** What sending the file of a photo again does to where it is. */
+interface Rescue {
+  /** The photo that shows the file: a Live Photo for its clip. The answer names it. */
+  readonly photoId: Id<"photos">;
+  /** Whether that photo comes out of the trash. */
+  readonly restored: boolean;
+  /** The file's own photo as it is then. */
+  readonly fields: PhotoFields;
+  /** The move that takes a Live Photo out of the trash as its clip is sent. */
+  readonly also: ReadonlyArray<PhotoMove>;
+}
+
+const rescueOf = async (db: DatabaseReader, photo: VaultPhoto): Promise<Rescue> => {
+  const shown = await shownBy(db, photo);
+
+  if (!isVaultPhoto(shown)) throw new Error("The clip of a vault is of a photo there");
+
+  const change = restored(shown);
+  const isOwn = shown._id === photo._id;
+
+  return {
+    photoId: shown._id,
+    restored: change.kind === "to",
+    fields: isOwn && change.kind === "to" ? change.fields : fieldsOf(photo),
+    also: !isOwn && change.kind === "to" ? [{ before: shown, after: change.fields }] : [],
+  };
+};
 
 /**
  * What sending a file the vault has does for its photo: takes it out of the trash, and has it read
- * again when every try at it or at its video's copy failed, since no scan covers a vault.
+ * again when every try at it or at its video's copy failed, since no scan covers a vault. Either file
+ * of a Live Photo takes the photo out.
  */
 const takeBack = async (ctx: JobCtx, photo: VaultPhoto): Promise<Receipt> => {
-  const change = restored(photo);
-  const after = change.kind === "to" ? change.fields : fieldsOf(photo);
+  const { photoId, restored: rescued, fields, also } = await rescueOf(ctx.db, photo);
 
   if (isFailed(photo)) {
-    await readPhotos(ctx, [{ before: photo, after: again(after) }]);
-  } else if (change.kind === "to") {
-    await movePhotos(ctx, [{ before: photo, after }]);
+    await readPhotos(ctx, [{ before: photo, after: again(fields) }], { also });
+  } else if (rescued) {
+    await movePhotos(ctx, also.length > 0 ? also : [{ before: photo, after: fields }]);
   }
 
-  return { kind: "done", photoId: photo._id, had: true, restored: change.kind === "to" };
+  return { kind: "done", photoId, had: true, restored: rescued };
 };
 
 /** Uses an upload, which then waits `WAITS_MS` more. */
@@ -274,11 +299,13 @@ export const start = serverMutation({
         : await photoWith(ctx.db, vault._id, file.sha256);
 
     if (photo !== null && photo.source.uploadId !== found?.uploadId) {
+      const { photoId, restored: rescued } = await rescueOf(ctx.db, photo);
+
       return {
         kind: "check" as const,
         match: matchOf(photo),
-        photoId: photo._id,
-        settled: !isTakenBack(photo),
+        photoId,
+        settled: !rescued && !isFailed(photo),
       };
     }
 
@@ -371,6 +398,7 @@ const fresh = (upload: Doc<"photoUploads">, sha256: string): NewPhoto => {
     place: upload.vaultId,
     source: { kind: "upload", uploadId: upload._id, sha256 },
     shelf: "timeline",
+    clip: null,
   };
 };
 
@@ -381,24 +409,20 @@ const repair = async (
   upload: Doc<"photoUploads">,
   sha256: string,
 ): Promise<Receipt> => {
-  const change = restored(photo);
-  const shelved = change.kind === "to" ? change.fields : fieldsOf(photo);
+  const { photoId, restored: rescued, fields, also } = await rescueOf(ctx.db, photo);
 
-  if (!isVaultPhoto(shelved)) throw new Error("A vault's photo stays one");
+  if (!isVaultPhoto(fields)) throw new Error("A vault's photo stays one");
 
-  await readPhotos(ctx, [
-    {
-      before: photo,
-      after: again({
-        ...shelved,
-        name: upload.name,
-        bytes: upload.bytes,
-        source: { kind: "upload", uploadId: upload._id, sha256 },
-      }),
-    },
-  ]);
+  const after = again({
+    ...fields,
+    name: upload.name,
+    bytes: upload.bytes,
+    source: { kind: "upload", uploadId: upload._id, sha256 },
+  });
 
-  return { kind: "done", photoId: photo._id, had: false, restored: change.kind === "to" };
+  await readPhotos(ctx, [{ before: photo, after }], { also });
+
+  return { kind: "done", photoId, had: false, restored: rescued };
 };
 
 /**

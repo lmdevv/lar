@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 import { ExitCode } from "../cli-errors";
+import { answerOf, connectMcp } from "../testing/mcp-client";
 import { withMediaService } from "../testing/media-service";
 import {
   appendText,
@@ -999,6 +1000,98 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
       { usedBytes: 0, limitBytes: null },
       { usedBytes: 0, limitBytes: null },
     ]);
+  });
+
+  it("shows a Live Photo as one photo with its clip, by command and by tool", async () => {
+    const username = `live-${id}`;
+
+    const created = await runCli(["admin", "users", "create", username], {
+      ...owner,
+      LAR_ARG_PASSWORD: PASSWORD,
+    });
+
+    const { userId } = Created(created.stdout);
+    const home = await install();
+
+    expect((await login(home, username)).code).toBe(ExitCode.ok);
+
+    const place = Answered(Schema.String)(
+      await runInternal("photos/probe:vault", { ownerId: userId }),
+    ).value;
+
+    const [photoId, clipId] = Answered(Schema.Array(Schema.String))(
+      await runInternal("photos/probe:add", {
+        place,
+        photos: [
+          { name: "IMG_1.HEIC", takenAt: 2000, liveId: id },
+          { name: "IMG_1.MOV", takenAt: 1000, liveId: id, kind: "video" },
+        ],
+      }),
+    ).value;
+
+    if (photoId === undefined || clipId === undefined) throw new Error("no photo");
+
+    const shown = async (...args: ReadonlyArray<string>) => {
+      const answer = await runCli(["photos", ...args, "--json"], home);
+
+      expect(answer.code, answer.stderr).toBe(ExitCode.ok);
+
+      return Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))(answer.stdout);
+    };
+
+    const live = { id: photoId, kind: "image", live: true };
+
+    const whole = {
+      ...live,
+      clip: {
+        id: clipId,
+        version: "seeded",
+        durationMs: 3000,
+        name: "IMG_1.MOV",
+        bytes: 1000,
+      },
+    };
+
+    // What opens the clip's file at the address of any photo's.
+    const sealed = Schema.decodeUnknownSync(
+      Schema.Struct({
+        clip: Schema.Struct({
+          seals: Schema.Struct({ play: Schema.NonEmptyString, original: Schema.NonEmptyString }),
+        }),
+      }),
+    );
+
+    expect(await shown("timeline", "page")).toMatchObject({ page: [live] });
+    expect(await shown("timeline", "months")).toEqual([{ month: "1970-01", count: 1 }]);
+
+    const byCommand = await shown("assets", "get", "--photo-id", photoId);
+
+    expect(byCommand).toMatchObject(whole);
+    expect(() => sealed(byCommand)).not.toThrow();
+
+    const client = await connectMcp(home);
+
+    try {
+      const page = await client.callTool({
+        name: "photos_timeline_page",
+        arguments: { paginationOpts: { numItems: 10, cursor: null } },
+      });
+
+      const got = await client.callTool({ name: "photos_assets_get", arguments: { photoId } });
+
+      expect(answerOf(page).json).toMatchObject({ page: [live] });
+      expect(answerOf(got).json).toMatchObject(whole);
+      expect(() => sealed(answerOf(got).json)).not.toThrow();
+    } finally {
+      await client.close();
+    }
+
+    const refused = await runCli(
+      ["photos", "assets", "trash", "--json", JSON.stringify({ photoIds: [clipId] })],
+      home,
+    );
+
+    expect(errorCode(refused.stderr)).toBe("not_found");
   });
 
   it("refuses lar admin to a member with a JSON error", async () => {

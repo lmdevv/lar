@@ -9,7 +9,15 @@ import { inTurn } from "./harness";
 import { startMediaService } from "./media-service";
 import { createPerson, runHost, signInClient } from "./people";
 import type { Person } from "./people";
-import { drawPhoto, drawVideo, makeFolder, makeFolders, putPhoto, tagPhoto } from "./photo-files";
+import {
+  drawPhoto,
+  drawVideo,
+  makeFolder,
+  makeFolders,
+  putLivePhoto,
+  putPhoto,
+  tagPhoto,
+} from "./photo-files";
 import type { StackEnv } from "./stack-env";
 
 /** The media server with folders of its own for one spec file's photos. */
@@ -297,6 +305,70 @@ export const fillVault = async (
   } finally {
     await platform.dispose();
   }
+};
+
+/**
+ * Puts a Live Photo in `person`'s own vault, as an upload of its two files leaves them, and waits
+ * until it is one photo whose clip has its copy.
+ *
+ * @param name - The photo's name without its ending, which says when it was taken.
+ * @returns Its two originals on the server's disk.
+ */
+export const addLivePhoto = async (
+  { stack, photosDir }: PhotoServer,
+  person: Person,
+  name: string,
+  { index, seconds }: { readonly index: number; readonly seconds: number },
+): Promise<{ readonly still: string; readonly clip: string }> => {
+  const ownerId = await userIdOf(stack, person);
+  const vaultId = await runHost(stack, "photos/probe:vault", { ownerId }, Schema.String);
+  const names = { still: `${name}.JPG`, clip: `${name}.MOV` };
+
+  // The seam names each upload by its file.
+  const pathOf = (file: string): string =>
+    join(photosDir, originalPath({ vaultId, uploadId: file, name: file }));
+
+  const paths = { still: pathOf(names.still), clip: pathOf(names.clip) };
+  const sizes = await putLivePhoto(paths, index, seconds);
+
+  await inTurn(2, async (number) => {
+    const file = number === 1 ? "clip" : "still";
+
+    await runHost(
+      stack,
+      "photos/probe:upload",
+      { vaultId, names: [names[file]], bytes: sizes[file] },
+      Schema.Unknown,
+    );
+  });
+
+  const platform = await signInClient(stack, person);
+
+  try {
+    await expect
+      .poll(
+        async () => {
+          const { page } = await platform.photos.timeline.page({
+            shelf: "timeline",
+            paginationOpts: { numItems: 200, cursor: null },
+          });
+
+          const read = await Promise.all(
+            page.map(({ id }) => platform.photos.assets.get({ photoId: id })),
+          );
+
+          const photo = read.find((each) => each.seenIn === "place" && each.name === names.still);
+
+          return (photo?.clip?.seals.play ?? null) !== null;
+        },
+        { timeout: 45_000, intervals: [500] },
+      )
+      .toBe(true);
+  } finally {
+    await platform.dispose();
+  }
+
+  return paths;
 };
 
 /** Adds ready photos to `person`'s own vault, one for each time, that have no files behind them. */

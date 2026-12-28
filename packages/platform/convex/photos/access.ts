@@ -129,9 +129,12 @@ const refuse = (caller: Principal, action: ContentAction, place: Place | null): 
 
 /** A photo the caller may act on, and its place. */
 export interface OpenPhoto {
-  readonly photo: Doc<"photos">;
+  readonly photo: ShownPhoto;
   readonly place: Place;
 }
+
+/** A photo that is one to a person: not being deleted, and not the clip of another. */
+export type ShownPhoto = Exclude<Doc<"photos">, { readonly shelf: "purging" | "clip" }>;
 
 /** The photo and its place, when `caller` may do `action` to it; refuses as `requirePhoto` does. */
 const opened = (
@@ -140,15 +143,15 @@ const opened = (
   photo: Doc<"photos"> | null,
   place: Place | null,
 ): OpenPhoto =>
-  photo === null || photo.shelf === "purging"
+  photo === null || photo.shelf === "purging" || photo.shelf === "clip"
     ? fail("not_found", NO_PHOTO)
     : { photo, place: refuse(caller, action, place) };
 
 /**
  * Loads a photo and decides `action` on it at its place's level for `caller`, through `can()`. A
- * photo that is gone, one being deleted, and one the caller may not see all fail `not_found` alike;
- * one they see but may not act on fails `forbidden`. Reads the photo, its place, the caller's
- * reach, and the place's grants.
+ * photo that is gone, one being deleted, the clip of another, and one the caller may not see all fail
+ * `not_found` alike; one they see but may not act on fails `forbidden`. Reads the photo, its place,
+ * the caller's reach, and the place's grants.
  */
 export const requirePhoto = async (
   db: DatabaseReader,

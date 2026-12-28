@@ -12,6 +12,8 @@ const VIDEO_SHARE = 0.08;
 
 const FAVORITE_SHARE = 0.05;
 
+const LIVE_SHARE = 0.3;
+
 const PROCESSING_SHARE = 0.006;
 
 const FAILED_SHARE = 0.003;
@@ -138,6 +140,7 @@ export const makeLibrary = (
           ? fileAt(id, `${picture.address}${btoa(id)}`)
           : null,
       preview: null,
+      live: !video && next() < LIVE_SHARE,
     };
   };
 

@@ -158,6 +158,7 @@ const fresh = (libraryId: Id<"libraries">, file: ScannedPhoto): NewPhoto | null 
         place: libraryId,
         source: { kind: "file", path: file.path, mtimeMs: file.mtimeMs },
         shelf: "timeline",
+        clip: null,
       };
 };
 
@@ -184,13 +185,15 @@ const settle = (
 
   const same = photo.bytes === file.bytes && photo.source.mtimeMs === file.mtimeMs;
 
-  const after: PhotoFields = {
+  const there = {
     ...fieldsOf(photo),
     place: libraryId,
     bytes: file.bytes,
-    source: { kind: "file", path: file.path, mtimeMs: file.mtimeMs },
-    shelf: "timeline",
+    source: { kind: "file" as const, path: file.path, mtimeMs: file.mtimeMs },
   };
+
+  const after: PhotoFields =
+    photo.shelf === "clip" ? { ...there, shelf: "clip" } : { ...there, shelf: "timeline" };
 
   // Whether the server may read it by now, only the next scan looks (`photo-scan-job.ts`).
   if (same && photo.denied && photo.shelf === "missing") {
@@ -223,7 +226,8 @@ const settle = (
 /**
  * Writes up to 256 files a scan found, and queues the jobs that read the new and changed ones, and
  * with `reread` every one of them. A photo shown before its file changed keeps its pictures until
- * it is read again. `added` counts photos the library did not show before.
+ * it is read again. `added` counts photos the library did not show before, without the videos that
+ * stopped being shown as they are the clips of photos that are back.
  */
 export const upsert = serverMutation({
   args: { lease, files: v.array(scannedPhoto), reread: v.boolean() },
@@ -252,17 +256,14 @@ export const upsert = serverMutation({
       const toRead = found.flatMap((one) => (one?.kind === "read" ? [one.photo] : []));
 
       const back = found.flatMap((one) => (one?.kind === "back" ? [one] : []));
-      const moved = await movePhotos(ctx, back);
+      const { added, removed } = await readPhotos(ctx, toRead, { also: back });
 
       await inOrder(back, ({ before, after }) => copyVideo(ctx, { ...after, _id: before._id }));
 
-      const read = await readPhotos(ctx, toRead);
-      const added = moved.added + read.added;
-
       return {
-        value: { added, reading: toRead.length },
+        value: { added: Math.max(0, added - removed), reading: toRead.length },
         added,
-        removed: moved.removed + read.removed,
+        removed,
       };
     }),
 });
@@ -303,6 +304,6 @@ export const missing = serverMutation({
         ),
       );
 
-      return { value: { marked: removed }, added, removed };
+      return { value: { marked: Math.max(0, removed - added) }, added, removed };
     }),
 });

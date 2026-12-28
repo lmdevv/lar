@@ -749,6 +749,8 @@ describe.skipIf(stack === undefined)("the trash", { timeout: 120_000 }, () => {
     const { who, photos } = await keeper(stack, "asked", 1);
 
     await trashDaysAgo(stack, who, photos, 40);
+    // Calls of an earlier run, of which there are many for many vaults, stop once there is another.
+    await startRun(stack);
 
     const { lived, run: before, from } = await clockNow(stack);
 

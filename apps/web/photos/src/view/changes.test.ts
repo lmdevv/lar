@@ -24,6 +24,7 @@ const tileOf = (id: string, own: Partial<Tile> = {}): Tile => ({
   width: 4,
   height: 3,
   durationMs: null,
+  live: false,
   blur: null,
   favorite: false,
   state: "ready",

@@ -4,9 +4,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@lar-media/ui/components/dropdown-menu";
-import { EllipsisVerticalIcon, ImageMinusIcon, ImagePlusIcon } from "lucide-react";
+import { EllipsisVerticalIcon, FileVideoIcon, ImageMinusIcon, ImagePlusIcon } from "lucide-react";
 
+import type { PictureFile } from "@/timeline/tile";
 import { ICON_ACTION } from "@/view/icon-action";
+import { useSaving } from "@/view/use-saving";
 
 /** What the menu offers for the open photo; null for what the person can't do with it. */
 export interface MoreChoices {
@@ -14,10 +16,24 @@ export interface MoreChoices {
   readonly onOpenChange: (open: boolean) => void;
   readonly onAdd: (() => void) | null;
   readonly onRemove: (() => void) | null;
+  /** The clip of a Live Photo, to save. */
+  readonly clip: PictureFile | null;
+}
+
+/** Saves the clip of a Live Photo, as the bar's Download saves the photo. */
+function SaveClip({ file }: { readonly file: PictureFile }) {
+  const { onClick } = useSaving(file);
+
+  return (
+    <DropdownMenuItem onClick={onClick}>
+      <FileVideoIcon />
+      Download clip
+    </DropdownMenuItem>
+  );
 }
 
 /** The button for what is done seldom with a photo, and its menu. */
-export function MoreMenu({ open, onOpenChange, onAdd, onRemove }: MoreChoices) {
+export function MoreMenu({ open, onOpenChange, onAdd, onRemove, clip }: MoreChoices) {
   return (
     <DropdownMenu open={open} onOpenChange={(next) => onOpenChange(next)}>
       <DropdownMenuTrigger aria-label="More" title="More" className={ICON_ACTION}>
@@ -36,6 +52,7 @@ export function MoreMenu({ open, onOpenChange, onAdd, onRemove }: MoreChoices) {
             Remove from album
           </DropdownMenuItem>
         )}
+        {clip === null ? null : <SaveClip file={clip} />}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -5,7 +5,7 @@ import { AddToAlbum } from "@/albums/on-demand";
 import { useRemoveFromAlbum } from "@/albums/use-remove-from-album";
 import { mayFill } from "@/library/album";
 import type { Album } from "@/library/album";
-import type { Tile } from "@/timeline/tile";
+import type { PictureFile, Tile } from "@/timeline/tile";
 import { IconAction } from "@/view/icon-action";
 import { onDemand } from "@/view/on-demand";
 
@@ -20,17 +20,24 @@ const MoreMenu = onDemand(async () => (await import("./more-menu")).MoreMenu, Ea
 
 /**
  * What can be done with the open photo and albums: put it in one, and take it out of the one it is
- * open in. Nothing is drawn when the person can do neither.
+ * open in. The clip of a Live Photo is saved from here too. Nothing is drawn when there is nothing
+ * the person can do.
  *
+ * @param trashed - Whether the photo is in the trash, where it is put in no album.
+ * @param clip - The clip's own file; null when there is none to save.
  * @param album - The album the photo is open in, or null.
  * @param leave - Goes on to a photo beside this one, which the change takes off the album's list.
  */
 export function More({
   tile,
+  trashed,
+  clip,
   album,
   leave,
 }: {
   readonly tile: Tile;
+  readonly trashed: boolean;
+  readonly clip: PictureFile | null;
   readonly album: Album | null;
   readonly leave: (change: Promise<void>) => void;
 }) {
@@ -40,12 +47,12 @@ export function More({
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [open, setOpen] = useState(false);
   // Nobody passes on a photo that only an album shows them.
-  const canAdd = !tile.lent && tile.state === "ready";
-  const from = album !== null && mayFill(album) ? album : null;
+  const canAdd = !trashed && !tile.lent && tile.state === "ready";
+  const from = !trashed && album !== null && mayFill(album) ? album : null;
 
   return (
     <>
-      {canAdd || from !== null ? (
+      {canAdd || from !== null || clip !== null ? (
         <MoreMenu
           open={isMenuOpen}
           onOpenChange={setMenuOpen}
@@ -57,6 +64,7 @@ export function More({
                 }
               : null
           }
+          clip={clip}
           onRemove={from === null ? null : () => remove(from, [tile])}
         />
       ) : null}

@@ -56,6 +56,7 @@ const factsOf = (photo: PhotoFiles.Photo): PhotoFacts => ({
   blur: Base64.encode(photo.blur),
   camera: photo.camera,
   position: photo.position,
+  liveId: photo.liveId,
 });
 
 const SERVER_FAULT = "work-failed";

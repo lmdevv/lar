@@ -13,6 +13,7 @@ import { issuePersonalTicket } from "../core/tickets";
 import { placesOf, views } from "./access";
 import { foldersFor, photoToRead, toRead } from "./ingest";
 import { lendingFor } from "./lending";
+import { shownBy } from "./live";
 import { offers } from "./renditions";
 
 /**
@@ -23,9 +24,10 @@ import { offers } from "./renditions";
 const SAME_PASS_MS = PERSONAL_TICKET_MAX_MS / 2;
 
 /**
- * The most files one call decides. Each may be lent by an album of its own, which costs 24 reads at
- * most: the photo, its vault, its entry, its lender with their grant, and the album with up to 18
- * grants of the caller's. So 100 stay within about 2,400 of Convex's 4,096 a call (ADR 0013).
+ * The most files one call decides. Each may be lent by an album of its own, which costs 25 reads at
+ * most: the file, the photo whose clip it is, its vault, its entry, its lender with their grant, and
+ * the album with up to 18 grants of the caller's. So 100 stay within about 2,500 of Convex's 4,096 a
+ * call (ADR 0013).
  */
 const ASKED_MAX = 100;
 
@@ -46,7 +48,8 @@ export const { pass } = register({
  * any byte of one (ADR 0032): the answer to each in the order asked, and null alike for one that is
  * gone, that the person may not see, that is of another version, or that the photo does not offer.
  * `albumId` names the album they see it in, null for their own places; what an album lends is never
- * the original. An original's answer says where the file is. Every answer is null once the session has ended.
+ * the original. The clip of a Live Photo is decided as the photo is, by where that is and what lends
+ * it. An original's answer says where the file is. Every answer is null once the session has ended.
  */
 export const visible = serverQuery({
   args: {
@@ -111,7 +114,7 @@ export const visible = serverQuery({
 
           return rendition !== "original" &&
             album !== null &&
-            (await lending.lentIn(album, photo)) !== null
+            (await lending.lentIn(album, await shownBy(ctx.db, photo))) !== null
             ? { kind: "made" as const }
             : null;
         }

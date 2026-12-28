@@ -43,6 +43,7 @@ const pageResult = v.object({
       width: v.union(v.number(), v.null()),
       height: v.union(v.number(), v.null()),
       durationMs: v.union(v.number(), v.null()),
+      live: v.boolean(),
       blur: v.union(v.string(), v.null()),
       favorite: v.boolean(),
       state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),

@@ -49,35 +49,54 @@ const SEED_MAX = 1000;
 
 const placeId = v.union(v.id("photoVaults"), v.id("libraries"));
 
+const seededSize = v.object({ width: v.number(), height: v.number() });
+
 /** A photo to seed: its name, when it was taken, and its size, 1,000 bytes when absent. */
 const seededPhoto = v.object({
   name: v.string(),
   takenAt: v.number(),
   bytes: v.optional(v.number()),
   state: v.optional(v.union(v.literal("processing"), v.literal("ready"), v.literal("failed"))),
+  kind: v.optional(v.union(v.literal("image"), v.literal("video"))),
+  /** What joins the two files of a Live Photo. */
+  liveId: v.optional(v.string()),
+  /** A phone's full size when absent. */
+  size: v.optional(seededSize),
+  /** The hash of an uploaded file; the same for each photo that names none. */
+  sha256: v.optional(v.string()),
 });
 
 type SeededPhoto = Infer<typeof seededPhoto>;
 
 /** What a phone's photo is read into, as large a row as most are. */
-const factsOf = ({ name, takenAt, bytes = 1000, state = "ready" }: SeededPhoto) => ({
-  kind: "image" as const,
+const factsOf = ({
+  name,
+  takenAt,
+  bytes = 1000,
+  state = "ready",
+  kind = "image",
+  liveId,
+  size = { width: 4032, height: 3024 },
+}: SeededPhoto) => ({
+  kind,
   state,
   takenAt,
   takenOffset: 120,
   takenFrom: "exif" as const,
   name,
   bytes,
-  width: 4032,
-  height: 3024,
-  durationMs: null,
+  width: size.width,
+  height: size.height,
+  durationMs: kind === "video" ? 3000 : null,
   blur: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w",
   version: "seeded",
   batch: null,
   tries: 0,
   denied: false,
   stale: false,
-  play: null,
+  play: kind === "video" ? ("ready" as const) : null,
+  liveId: liveId ?? null,
+  clip: null,
   camera: {
     make: "Seed",
     model: "Seed Phone 1",
@@ -99,7 +118,7 @@ const newPhoto = (db: DatabaseReader, place: PlaceId, photo: SeededPhoto): NewPh
         ...factsOf(photo),
         place,
         shelf: "timeline",
-        source: { kind: "upload", uploadId: photo.name, sha256: "0".repeat(64) },
+        source: { kind: "upload", uploadId: photo.name, sha256: photo.sha256 ?? "0".repeat(64) },
       }
     : {
         ...factsOf(photo),
@@ -337,6 +356,79 @@ const found = (photo: Doc<"photos">): PhotoFields => {
     : { ...fields, shelf: "missing" };
 };
 
+/** Writes a photo as its file was read: with the id that joins a Live Photo, or null for none. */
+export const read = internalMutation({
+  args: { photoId: v.id("photos"), liveId: v.union(v.string(), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, { photoId, liveId }) => {
+    const photo = await ctx.db.get(photoId);
+
+    if (photo === null) throw new Error(`No photo ${photoId}`);
+
+    await moveIn(ctx, photo.place, [{ before: photo, after: { ...fieldsOf(photo), liveId } }]);
+
+    return null;
+  },
+});
+
+/**
+ * Takes the id of a Live Photo's clip away, which parts the two, and then writes the photo as it was
+ * before that, as only a defect would.
+ */
+export const revert = internalMutation({
+  args: { photoId: v.id("photos"), clipId: v.id("photos") },
+  returns: v.null(),
+  handler: async (ctx, { photoId, clipId }) => {
+    const [photo, clip] = await Promise.all([ctx.db.get(photoId), ctx.db.get(clipId)]);
+
+    if (photo === null || clip === null) throw new Error("No such Live Photo");
+
+    await moveIn(ctx, clip.place, [{ before: clip, after: { ...fieldsOf(clip), liveId: null } }]);
+    await moveIn(ctx, photo.place, [{ before: photo, after: fieldsOf(photo) }]);
+
+    return null;
+  },
+});
+
+/** Has the file of a library's photo go missing, or be found again when it is. */
+export const flip = internalMutation({
+  args: { photoId: v.id("photos") },
+  returns: v.null(),
+  handler: async (ctx, { photoId }) => {
+    const photo = await ctx.db.get(photoId);
+
+    if (photo === null) throw new Error(`No photo ${photoId}`);
+
+    await moveIn(ctx, photo.place, [{ before: photo, after: found(photo) }]);
+
+    return null;
+  },
+});
+
+const file = v.object({
+  id: v.id("photos"),
+  name: v.string(),
+  kind: v.string(),
+  shelf: v.string(),
+  clip: v.union(v.id("photos"), v.null()),
+  trashedAt: v.union(v.number(), v.null()),
+});
+
+/** Every file of a place, up to 1,000, with where it is and the clip it names. */
+export const files = internalQuery({
+  args: { place: placeId },
+  returns: v.array(file),
+  handler: async (ctx, { place }) =>
+    (await photosOf(ctx.db, place)).map((photo) => ({
+      id: photo._id,
+      name: photo.name,
+      kind: photo.kind,
+      shelf: photo.shelf,
+      clip: photo.clip,
+      trashedAt: photo.shelf === "trash" ? photo.trashedAt : null,
+    })),
+});
+
 /** One change to the photo at `at` in the place, counted past its end from the start again. */
 const change = v.union(
   v.object({ kind: v.literal("add"), takenAt: v.number(), bytes: v.number() }),
@@ -405,7 +497,10 @@ export const replay = internalMutation({
 
       const moves = changes.flatMap((asked, n): ReadonlyArray<PhotoMove> => {
         if (asked.kind === "add") {
-          return [{ before: null, after: newPhoto(ctx.db, place, { ...asked, name: `new-${n}` }) }];
+          const { takenAt, bytes } = asked;
+          const after = newPhoto(ctx.db, place, { name: `new-${n}`, takenAt, bytes });
+
+          return [{ before: null, after }];
         }
 
         const photo = photos[asked.at % Math.max(photos.length, 1)];
@@ -473,7 +568,7 @@ export const tally = internalQuery({
       counted: {
         months: inOneOrder([...months.values()]),
         bytes: vaulted ? live.reduce((sum, photo) => sum + photo.bytes, 0) : 0,
-        items: vaulted ? null : live.filter((photo) => photo.shelf !== "missing").length,
+        items: vaulted ? null : live.filter(({ shelf }) => shelf === "timeline").length,
       },
     };
   },
@@ -563,9 +658,9 @@ export const drop = internalMutation({
     if (isVaultId(ctx.db, place)) return (await dropPhotos(ctx, given)).done;
 
     return withLibraryItems(ctx, place, async () => {
-      const { done, removed } = await dropPhotos(ctx, given);
+      const { done, added, removed } = await dropPhotos(ctx, given);
 
-      return { value: done, added: 0, removed };
+      return { value: done, added, removed };
     });
   },
 });

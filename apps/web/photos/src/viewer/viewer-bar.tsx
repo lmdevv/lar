@@ -79,6 +79,7 @@ export function ViewerBar({
   tile,
   detail,
   original,
+  clip,
   quiet,
   informed,
   onInform,
@@ -90,6 +91,8 @@ export function ViewerBar({
   readonly detail: PhotoDetail | null;
   /** The photo's own file; null while the server offers none. */
   readonly original: PictureFile | null;
+  /** The clip of a Live Photo, to save; null for any other, and while the server offers none. */
+  readonly clip: PictureFile | null;
   readonly quiet: boolean;
   /** Whether the details are open. */
   readonly informed: boolean;
@@ -127,8 +130,8 @@ export function ViewerBar({
           <IconDownload name="Download" icon={DownloadIcon} file={original} />
         )}
         <IconAction name="Details" icon={InfoIcon} expanded={informed} onPress={onInform} />
-        {tile === null || shelf === "trash" ? null : (
-          <More tile={tile} album={album} leave={leave} />
+        {tile === null ? null : (
+          <More tile={tile} trashed={shelf === "trash"} clip={clip} album={album} leave={leave} />
         )}
       </div>
     </div>

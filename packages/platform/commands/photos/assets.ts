@@ -36,6 +36,7 @@ const getResult = v.union(
     width: v.union(v.number(), v.null()),
     height: v.union(v.number(), v.null()),
     durationMs: v.union(v.number(), v.null()),
+    live: v.boolean(),
     blur: v.union(v.string(), v.null()),
     favorite: v.boolean(),
     state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
@@ -47,6 +48,20 @@ const getResult = v.union(
     }),
     seenIn: v.literal("place"),
     inAlbum: v.boolean(),
+    clip: v.union(
+      v.object({
+        id: v.id("photos"),
+        version: v.union(v.string(), v.null()),
+        durationMs: v.union(v.number(), v.null()),
+        name: v.string(),
+        bytes: v.number(),
+        seals: v.object({
+          play: v.union(v.string(), v.null()),
+          original: v.union(v.string(), v.null()),
+        }),
+      }),
+      v.null(),
+    ),
     shelf: v.union(
       v.literal("timeline"),
       v.literal("archive"),
@@ -86,6 +101,7 @@ const getResult = v.union(
     width: v.union(v.number(), v.null()),
     height: v.union(v.number(), v.null()),
     durationMs: v.union(v.number(), v.null()),
+    live: v.boolean(),
     blur: v.union(v.string(), v.null()),
     favorite: v.boolean(),
     state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
@@ -96,6 +112,15 @@ const getResult = v.union(
       original: v.null(),
     }),
     seenIn: v.literal("album"),
+    clip: v.union(
+      v.object({
+        id: v.id("photos"),
+        version: v.union(v.string(), v.null()),
+        durationMs: v.union(v.number(), v.null()),
+        seals: v.object({ play: v.union(v.string(), v.null()), original: v.null() }),
+      }),
+      v.null(),
+    ),
     addedBy: v.union(v.object({ id: v.id("users"), name: v.string() }), v.null()),
   }),
 );
@@ -137,7 +162,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof favoriteResult> | Promise<Infer<typeof favoriteResult>>;
 
-  /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. */
+  /** `photos.assets.get` (query, photos:read): Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. A Live Photo's clip is in clip, with an id, version, and seals of its own, which open it at the same address as any photo's file. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof getArgs>,

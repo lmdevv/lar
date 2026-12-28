@@ -152,7 +152,7 @@ test("uploads a photo and a video, and sends nothing of what the vault has", asy
   const person = await openEmpty(page);
 
   await choose(page, [photo, video, notes]);
-  await expect(uploads(page)).toContainText("2 uploaded");
+  await expect(uploads(page)).toContainText("2 files uploaded");
   await expect(photos(page)).toHaveCount(2);
 
   const leftOut = uploads(page).getByRole("button", { name: "1 left out" });
@@ -225,7 +225,7 @@ test("refuses a file past the person's limit, and takes it once the trash is emp
     await expect(room(page)).toContainText("0 B of");
     await expect(room(page)).not.toHaveClass(/text-danger/u);
     await choose(page, [photo]);
-    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(uploads(page)).toContainText("1 file uploaded");
     await expect(room(page)).not.toContainText("0 B of");
     await uploads(page).getByRole("button", { name: "Close" }).click();
 
@@ -267,7 +267,7 @@ test("refuses a file past the person's limit, and takes it once the trash is emp
       .click();
     await expect(page.getByRole("heading", { name: "The trash is empty" })).toBeVisible();
     await uploads(page).getByRole("button", { name: "Try again" }).click();
-    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(uploads(page)).toContainText("1 file uploaded");
 
     await page.getByRole("link", { name: "Lar Photos" }).click();
     await expect(photos(page)).toHaveCount(1);
@@ -331,7 +331,7 @@ test("says how much room is left over the timeline, which neither waits for it n
     await setLimit(null);
 
     await choose(page, [photo]);
-    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(uploads(page)).toContainText("1 file uploaded");
     await expect(room(page)).toHaveCount(0);
 
     /** Opens the timeline before the limit is known, and has it come, at one size of the window. */
@@ -447,7 +447,7 @@ test("takes files and whole folders dropped anywhere, over an open photo too", a
   await expect(page.getByRole("dialog", { name: "Open photo" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(photos(page)).toHaveCount(3);
-  await expect(uploads(page)).toContainText("2 uploaded");
+  await expect(uploads(page)).toContainText("2 files uploaded");
   await expect(uploads(page).getByRole("button", { name: "1 left out" })).toBeVisible();
 
   // A picture dragged out of the page looks like a file from outside.
@@ -486,7 +486,7 @@ test("takes a dropped picture that is no file of a disk", async ({ page }) => {
       );
     }
   }, picture);
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
   await expect(photos(page)).toHaveCount(1);
 });
 
@@ -535,7 +535,7 @@ test("shows that a dropped folder is read, and takes nothing of it after a stop"
   await expect(uploads(page)).toContainText("Stopped");
   await page.evaluate(() => dispatchEvent(new Event("read")));
   await choose(page, [photo]);
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
   expect(sent).toHaveLength(1);
   await expect(photos(page)).toHaveCount(1);
 
@@ -550,7 +550,7 @@ test("shows that a dropped folder is read, and takes nothing of it after a stop"
   await expect(uploads(page)).toContainText("0 of 1");
   await page.evaluate(() => dispatchEvent(new Event("read")));
   await piece.continue();
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
 });
 
 /** Two frames later the page has drawn whatever it draws of what happened. */
@@ -579,7 +579,7 @@ test("goes on where the server is when the line drops in the middle", async ({ p
   });
 
   await choose(page, [video]);
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
   expect(dropped).toBe(1);
 
   const [first, second, ...rest] = Array.from(
@@ -620,7 +620,7 @@ test("waits for the server with the first file it is given, once the page is rea
   await expect(uploads(page)).toContainText("Reconnecting");
   await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toHaveCount(1);
   await page.context().setOffline(false);
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
   await expect(photos(page)).toHaveCount(1);
 });
 
@@ -642,7 +642,7 @@ test("goes on with a renewed token when the server refuses the one it has", asyn
   });
 
   await choose(page, [home().photo]);
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
   expect(refused).toBe(2);
 });
 
@@ -666,7 +666,7 @@ test("goes on while the server cannot say whose session it is", async ({ page })
   await expect(uploads(page)).toContainText("0 of 1");
   identity.end();
   await piece.continue();
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
   await retry.click();
   await expect(photos(page)).toHaveCount(1);
 });
@@ -682,7 +682,7 @@ test("stays on every screen, asks before the page closes, and gives up what is s
   await openEmpty(page);
   await choose(page, [photo]);
   await expect(photos(page)).toHaveCount(1);
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
 
   const { held } = await holdNext(page, PIECES, "PATCH");
 
@@ -722,7 +722,7 @@ test("stays on every screen, asks before the page closes, and gives up what is s
 
   await page.goto("/photos/");
   await choose(page, [video]);
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
   expect(pieces[0]).toEqual([0, UPLOAD_CHUNK_BYTES]);
   await expect(photos(page)).toHaveCount(2);
 });
@@ -747,7 +747,7 @@ test("says that the disk is full, and tries again", async ({ page }) => {
   await expect(uploads(page)).toContainText("IMG_20240718_120000.jpg");
   await page.unroute(START);
   await uploads(page).getByRole("button", { name: "Try again" }).click();
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
   await expect(photos(page)).toHaveCount(1);
 });
 
@@ -794,7 +794,7 @@ test("makes one photo of a file that two tabs send at once", async ({ page }) =>
 
   await Promise.all(
     both.map(async (each) => {
-      await expect(uploads(each)).toContainText(/1 uploaded|1 already here/u);
+      await expect(uploads(each)).toContainText(/1 file uploaded|1 already here/u);
       await expect(photos(each)).toHaveCount(1);
     }),
   );
@@ -986,7 +986,7 @@ test("says over an album that files go to the timeline, on a phone too", async (
     await expect(area).toBeVisible();
     await expect(area).toHaveText("");
     await over.drop();
-    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(uploads(page)).toContainText("1 file uploaded");
     await expect(there).toHaveCount(0);
 
     await page.goto(`/photos/albums/${albumId}`);
@@ -1000,7 +1000,7 @@ test("says over an album that files go to the timeline, on a phone too", async (
 
     await expect(area).toHaveText("To your timeline");
     await above.drop();
-    await expect(uploads(page)).toContainText("1 uploaded");
+    await expect(uploads(page)).toContainText("1 file uploaded");
     await expect(uploads(page).getByRole("button", { name: "1 failed" })).toBeVisible();
     expect(await isTidy(page)).toBe(true);
     await expect(page.getByRole("heading", { name: "No photos in it yet" })).toBeVisible();
@@ -1027,7 +1027,7 @@ test("keeps a message with Undo off the way to stop, on a phone", async ({ page 
   await page.setViewportSize({ width: 320, height: 568 });
   await openEmpty(page);
   await choose(page, [photo, blank, ...others]);
-  await expect(uploads(page)).toContainText("1 uploaded");
+  await expect(uploads(page)).toContainText("1 file uploaded");
 
   const list = uploads(page).getByRole("button", { name: "1 failed · 12 left out" });
 

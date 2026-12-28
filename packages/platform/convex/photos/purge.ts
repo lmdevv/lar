@@ -30,7 +30,7 @@ const draining = (
 const leaves = (scope: PurgeScope, photo: Doc<"photos">): boolean =>
   isVaultPhoto(photo) || !scope.keeps(photo.source.path);
 
-const SHELVES: ReadonlyArray<CountedShelf> = ["timeline", "archive", "trash", "missing"];
+const SHELVES: ReadonlyArray<CountedShelf> = ["timeline", "archive", "trash", "missing", "clip"];
 
 const DIVIDER = "|";
 
@@ -76,17 +76,17 @@ export const photosPage = (
   purgeStep<PurgeNext>(ctx, libraryId, async (scope) => {
     if (scope.gone) {
       const photos = await photosLeft(ctx.db, libraryId, DROPPED_MAX);
-      const { removed } = await dropPhotos(ctx, photos);
+      const { added, removed } = await dropPhotos(ctx, photos);
 
-      return { value: { cursor: null, more: photos.length > 0 }, added: 0, removed };
+      return { value: { cursor: null, more: photos.length > 0 }, added, removed };
     }
 
     const left = await draining(ctx.db, libraryId);
 
     if (left.length > 0) {
-      const { removed } = await dropPhotos(ctx, left);
+      const { added, removed } = await dropPhotos(ctx, left);
 
-      return { value: { cursor, more: true }, added: 0, removed };
+      return { value: { cursor, more: true }, added, removed };
     }
 
     const found = await photosAfter(
@@ -96,7 +96,7 @@ export const photosPage = (
       DROPPED_MAX,
     );
 
-    const { removed, done } = await dropPhotos(
+    const { added, removed, done } = await dropPhotos(
       ctx,
       found.filter((photo) => leaves(scope, photo)),
     );
@@ -108,7 +108,7 @@ export const photosPage = (
         cursor: last === null ? cursor : cursorOf(last),
         more: found.length === DROPPED_MAX || !done,
       },
-      added: 0,
+      added,
       removed,
     };
   });

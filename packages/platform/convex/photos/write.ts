@@ -6,12 +6,15 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { deleteCounter, incrementCounter, readCounter } from "../core/lib/counters";
+import { inOrder } from "../core/lib/inOrder";
 import { paginate } from "../core/lib/paginate";
 import { grantCreator } from "../core/permissions/grants";
 import { keptBy } from "../core/scans";
 import { fitPhoto } from "./fit";
-import { isVaultPhoto, purged } from "./life";
+import { asClip, asVideo, fieldsOf, isVaultPhoto, purged } from "./life";
 import type { PhotoFields } from "./life";
+import { clipsWith, joinedBy } from "./live";
+import type { Change, HeldIn, Holds, Joined } from "./live";
 import { monthOf } from "./months";
 import {
   NOTE_MS,
@@ -81,8 +84,8 @@ export interface Moved {
   /** The new photos, in the order of the moves that made them. */
   readonly inserted: ReadonlyArray<Id<"photos">>;
   /**
-   * How many more, and how many fewer, photos their places hold on disk, which a library's scan and
-   * purge report to the core for the library's item count.
+   * How many more, and how many fewer, photos their places show with a file on disk, the clips of Live
+   * Photos left out, which whoever changes a library's photos reports to the core for its item count.
    */
   readonly added: number;
   readonly removed: number;
@@ -173,7 +176,8 @@ const requireCurrent = async (db: Db, moves: ReadonlyArray<PhotoMove>): Promise<
         stored === null ||
         stored.shelf !== before.shelf ||
         stored.takenAt !== before.takenAt ||
-        stored.bytes !== before.bytes
+        stored.bytes !== before.bytes ||
+        stored.clip !== before.clip
       ) {
         throw new Error(`Photo ${before._id} changed since it was read`);
       }
@@ -184,8 +188,6 @@ const requireCurrent = async (db: Db, moves: ReadonlyArray<PhotoMove>): Promise<
     }),
   );
 };
-
-type Holds = (photo: NewPhoto | PhotoFields) => boolean;
 
 /**
  * Which photos `place` holds now: a vault that is there, any; a library, those in a folder it has.
@@ -212,6 +214,19 @@ const holdsIn = async (db: Db, place: PlaceId): Promise<Holds> => {
   return ({ source }) => source.kind === "file" && keeps(source.path);
 };
 
+/** Which photos each place holds, read once for each however often it is asked. */
+const placesOf = (db: Db): HeldIn => {
+  const places = new Map<PlaceId, Promise<Holds>>();
+
+  return (place) => {
+    const holds = places.get(place) ?? holdsIn(db, place);
+
+    places.set(place, holds);
+
+    return holds;
+  };
+};
+
 /**
  * Refuses to add a photo to a place that does not hold it, or to write one there again. Nothing
  * would delete a new one. A purge walks a library's photos once, so one written again might move
@@ -220,22 +235,14 @@ const holdsIn = async (db: Db, place: PlaceId): Promise<Holds> => {
  *
  * @throws GoneError
  */
-const requireHeld = async (db: Db, moves: ReadonlyArray<PhotoMove>): Promise<void> => {
+const requireHeld = async (heldIn: HeldIn, moves: ReadonlyArray<PhotoMove>): Promise<void> => {
   const kept = moves.flatMap(({ before, after }) =>
     after === null || (before !== null && after.shelf === "purging") ? [] : [after],
   );
 
-  const places = new Map(
-    await Promise.all(
-      [...new Set(kept.map((photo) => photo.place))].map(
-        async (place) => [place, await holdsIn(db, place)] as const,
-      ),
-    ),
-  );
+  const held = await Promise.all(kept.map(async (photo) => (await heldIn(photo.place))(photo)));
 
-  if (!kept.every((photo) => places.get(photo.place)?.(photo) === true)) {
-    throw new GoneError("place");
-  }
+  if (held.includes(false)) throw new GoneError("place");
 };
 
 /** A tie for a new photo: unique, and never changed after its insert (ADR 0005). */
@@ -259,8 +266,12 @@ const rewrite = async (ctx: WriteCtx, before: Doc<"photos">, after: PhotoFields)
 const heldBytes = (photo: PhotoFields | null): number =>
   photo === null || photo.shelf === "purging" ? 0 : photo.bytes;
 
-const onDisk = (photo: PhotoFields | null): boolean =>
-  photo !== null && photo.shelf !== "purging" && photo.shelf !== "missing";
+/** Whether a library counts a photo: its file is there, and it is not the clip of another. */
+const isItem = (photo: PhotoFields | null): boolean =>
+  photo !== null &&
+  photo.shelf !== "purging" &&
+  photo.shelf !== "missing" &&
+  photo.shelf !== "clip";
 
 /** Where the original of a vault's photo is, inside `PHOTOS_DIR`; none for a library's. */
 const originalOf = (photo: PhotoFields): ReadonlyArray<string> =>
@@ -334,24 +345,13 @@ const noteTrashed = async (db: Db, moves: ReadonlyArray<PhotoMove>): Promise<voi
   );
 };
 
-/**
- * The one writer of photos: inserts, rewrites, and deletes each photo of `moves`, and moves its
- * months' counts and its vault's bytes by the difference, with one write for each month touched.
- * When a photo's date changes, the dates its favorites and albums copied follow in scheduled
- * batches. The pictures of a version, and the originals, that no photo has any more become garbage.
- * Before a photo goes into a vault's trash or out of it, the vault notes the latest time there.
- *
- * It reads each photo it changes again, each place it keeps photos in with a library's folders and
- * claims, and a month's row and a counter's shard for each it moves.
- *
- * @throws GoneError when a place does not hold a photo it was to keep, having written nothing.
- */
-export const movePhotos = async (
-  ctx: WriteCtx,
-  moves: ReadonlyArray<PhotoMove>,
-): Promise<Moved> => {
-  await requireCurrent(ctx.db, moves);
-  await requireHeld(ctx.db, moves);
+/** What `writePhotos` wrote. */
+interface Written extends Moved {
+  readonly changes: ReadonlyArray<Change>;
+}
+
+/** Writes each photo of `moves`, and moves the counts and bytes with it. */
+const writePhotos = async (ctx: WriteCtx, moves: ReadonlyArray<PhotoMove>): Promise<Written> => {
   await noteTrashed(ctx.db, moves);
 
   const now = Date.now();
@@ -362,14 +362,18 @@ export const movePhotos = async (
       after === null ? null : fitPhoto("tie" in after ? after : { ...after, tie: newTie() }, now),
   }));
 
-  const inserted = await Promise.all(
-    written.map(async ({ before, after }) => {
-      if (before === null) return after === null ? [] : [await ctx.db.insert("photos", after)];
+  const changes = await Promise.all(
+    written.map(async ({ before, after }): Promise<ReadonlyArray<Change>> => {
+      if (before === null) {
+        return after === null
+          ? []
+          : [{ id: await ctx.db.insert("photos", after), before: null, after }];
+      }
 
       if (after === null) await ctx.db.delete(before._id);
       else await rewrite(ctx, before, after);
 
-      return [];
+      return [{ id: before._id, before, after }];
     }),
   );
 
@@ -403,10 +407,107 @@ export const movePhotos = async (
   ]);
 
   return {
-    inserted: inserted.flat(),
-    added: written.filter(({ before, after }) => onDisk(after) && !onDisk(before)).length,
-    removed: written.filter(({ before, after }) => onDisk(before) && !onDisk(after)).length,
+    changes: changes.flat(),
+    inserted: changes.flat().flatMap(({ id, before }) => (before === null ? [id] : [])),
+    added: written.filter(({ before, after }) => isItem(after) && !isItem(before)).length,
+    removed: written.filter(({ before, after }) => isItem(before) && !isItem(after)).length,
   };
+};
+
+/**
+ * What a photo that `joinedBy` names becomes. One in the trash starts its days there anew with a clip
+ * that was on show by itself, as one just uploaded is: that is not to go before it was there for as
+ * long as any other. A clip from the trash brings its time along, if it is later. One that another
+ * photo on show had, or one that is deleted, changes no time, so an emptied trash keeps no duplicate
+ * whose clip changed on the way.
+ */
+const joinedAs = async (
+  ctx: WriteCtx,
+  { photo, clip, from, of, was }: Joined,
+): Promise<PhotoFields> => {
+  if (of !== null) return { ...asClip(photo), clip };
+
+  if (photo.shelf === "clip") return { ...asVideo(photo, was), clip };
+
+  const fields: PhotoFields = { ...fieldsOf(photo), clip };
+
+  if (fields.shelf !== "trash" || from === null) return fields;
+
+  if (from.shelf === "trash") {
+    return { ...fields, trashedAt: Math.max(fields.trashedAt, from.trashedAt) };
+  }
+
+  if (from._id !== clip) return fields;
+
+  const vault = await ctx.db.get(fields.place);
+
+  return vault === null ? fields : { ...fields, trashedAt: await nextTrashTime(ctx, vault) };
+};
+
+/** Rows of each kind that one call hands from a clip to its photo as they are joined. */
+const CARRIED_AT_ONCE = 5;
+
+/**
+ * Joins the Live Photos that `changes` touched, and parts them (`joinedBy`). A video that becomes a
+ * clip hands what a person did with it to its photo.
+ */
+const joinLive = async (
+  ctx: WriteCtx,
+  changes: ReadonlyArray<Change>,
+  heldIn: HeldIn,
+): Promise<Written> => {
+  const joined = await joinedBy(ctx.db, changes, heldIn);
+
+  // One at a time, as each sets the trash's clock on.
+  const moves = await inOrder(joined, async (one) => ({
+    before: one.photo,
+    after: await joinedAs(ctx, one),
+  }));
+
+  const written = await writePhotos(ctx, moves);
+
+  await Promise.all(
+    joined.map(async ({ photo, of }) => {
+      if (of === null || photo.shelf === "clip") return;
+
+      if (await carryOver(ctx.db, photo._id, of, CARRIED_AT_ONCE)) {
+        await ctx.scheduler.runAfter(0, internal.photos.carry.rest, { clipId: photo._id });
+      }
+    }),
+  );
+
+  return written;
+};
+
+/**
+ * The one writer of photos: inserts, rewrites, and deletes each photo of `moves`, and moves its
+ * months' counts and its vault's bytes by the difference, with one write for each month touched.
+ * When a photo's date changes, the dates its favorites and albums copied follow in scheduled
+ * batches. The pictures of a version, and the originals, that no photo has any more become garbage.
+ * Before a photo goes into a vault's trash or out of it, the vault notes the latest time there. The
+ * Live Photos that the moves complete or break up are joined and parted with them (`live.ts`), so it
+ * may write photos that `moves` do not name.
+ *
+ * It reads each photo it changes again, each place it keeps photos in with a library's folders and
+ * claims, a month's row and a counter's shard for each it moves, and the files that share a changed
+ * one's `liveId`.
+ *
+ * @throws GoneError when a place does not hold a photo it was to keep, having written nothing.
+ */
+export const movePhotos = async (
+  ctx: WriteCtx,
+  moves: ReadonlyArray<PhotoMove>,
+): Promise<Moved> => {
+  await requireCurrent(ctx.db, moves);
+
+  const heldIn = placesOf(ctx.db);
+
+  await requireHeld(heldIn, moves);
+
+  const { changes, inserted, added, removed } = await writePhotos(ctx, moves);
+  const joined = await joinLive(ctx, changes, heldIn);
+
+  return { inserted, added: added + joined.added, removed: removed + joined.removed };
 };
 
 /**
@@ -872,6 +973,53 @@ export const dropEntries = async (
   );
 };
 
+/**
+ * Hands up to `rows` favorites and `rows` album entries of a clip to its photo, which has each at most
+ * once, and says whether there may be more. An entry stays the one it was, by when it was made and who
+ * made it.
+ */
+export const carryOver = async (
+  db: Db,
+  clipId: Id<"photos">,
+  photo: Doc<"photos">,
+  rows: number,
+): Promise<boolean> => {
+  const [favorites, entries] = await Promise.all([
+    db
+      .query("photoFavorites")
+      .withIndex("by_photo", (q) => q.eq("photoId", clipId))
+      .take(rows),
+    db
+      .query("photoAlbumItems")
+      .withIndex("by_photo", (q) => q.eq("photoId", clipId))
+      .take(rows),
+  ]);
+
+  const carried = { photoId: photo._id, takenAt: photo.takenAt, tie: photo.tie };
+
+  await Promise.all(
+    favorites.map(async (row) =>
+      (await isFavorite(db, row.userId, photo._id))
+        ? db.delete(row._id)
+        : db.patch(row._id, carried),
+    ),
+  );
+
+  const twice = await Promise.all(
+    entries.map(async (entry) => {
+      if ((await entryOf(db, entry.albumId, photo._id)) !== null) return [entry];
+
+      await db.patch(entry._id, carried);
+
+      return [];
+    }),
+  );
+
+  await dropEntries(db, twice.flat());
+
+  return favorites.length === rows || entries.length === rows;
+};
+
 /** Which rows copy a photo's date for their order. */
 export type DateCopies = "photoFavorites" | "photoAlbumItems";
 
@@ -931,20 +1079,23 @@ export const DROPPED_MAX = 100;
 const ROWS_PER_DROP = 5;
 
 /** What one call of `dropPhotos` did. */
-export interface Dropped extends Pick<Moved, "removed"> {
+export interface Dropped extends Pick<Moved, "added" | "removed"> {
   /** Whether every photo it was given is gone; one left has rows for another call. */
   readonly done: boolean;
 }
 
 /**
- * Deletes up to `DROPPED_MAX` photos with what points at them: favorites, and entries in albums. A
- * photo with more of either than one call deletes is `purging` until the calls after this one have
- * deleted them, so no read shows it meanwhile, and a call that is run again goes on from there.
+ * Deletes up to `DROPPED_MAX` photos, the clips that go with them (`clipsWith`), and what points at
+ * them: favorites, and entries in albums. A photo with more of either than one call deletes is
+ * `purging` until the calls after this one have deleted them, so no read shows it meanwhile, and a
+ * call that is run again goes on from there.
  */
 export const dropPhotos = async (
   ctx: WriteCtx,
-  photos: ReadonlyArray<Doc<"photos">>,
+  given: ReadonlyArray<Doc<"photos">>,
 ): Promise<Dropped> => {
+  const photos = [...given, ...(await clipsWith(ctx.db, given))];
+
   const drained = await Promise.all(
     photos.map(async (photo) => {
       const [favorites, entries] = await Promise.all([
@@ -976,12 +1127,13 @@ export const dropPhotos = async (
   const gone = drained.filter((one) => one.empty);
   const left = drained.filter((one) => !one.empty);
 
-  const { removed } = await movePhotos(ctx, [
+  const { added, removed } = await movePhotos(ctx, [
     ...gone.map(({ photo }): PhotoMove => ({ before: photo, after: null })),
     ...left.map(({ photo }): PhotoMove => ({ before: photo, after: purged(photo) })),
   ]);
 
   return {
+    added,
     removed,
     done: left.length === 0,
   };

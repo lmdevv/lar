@@ -236,5 +236,6 @@ export const scheduledFor = (run: string) =>
 
     const { name, scheduledTime, _creationTime } = read.value;
 
-    return [{ name, minutes: Math.round((scheduledTime - _creationTime) / 60_000) }];
+    // A call for right away is stored a moment after its time, and a test tells -0 from 0.
+    return [{ name, minutes: Math.round((scheduledTime - _creationTime) / 60_000) + 0 }];
   });

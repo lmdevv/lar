@@ -70,6 +70,14 @@ const chunks = <Item>(
     items.slice(n * size, (n + 1) * size),
   );
 
+/** What `readPhotos` does besides, and how. */
+interface Reading {
+  /** The most photos one job reads. */
+  readonly together?: number;
+  /** Moves of other photos of the place to make in the same call of `movePhotos`. */
+  readonly also?: ReadonlyArray<PhotoMove>;
+}
+
 /**
  * Moves photos of one place through `movePhotos` and queues the `photos.ingest` jobs that read
  * them, each for up to 32, in the same mutation, so a photo never waits for a job nobody queued. A
@@ -81,7 +89,7 @@ const chunks = <Item>(
 export const readPhotos = async (
   ctx: JobCtx,
   photos: ReadonlyArray<ToRead>,
-  together: number = READ_TOGETHER,
+  { together = READ_TOGETHER, also = [] }: Reading = {},
 ): Promise<Moved> => {
   const now = Date.now();
 
@@ -96,10 +104,10 @@ export const readPhotos = async (
     ),
   ];
 
-  const moved = await movePhotos(
-    ctx,
-    jobs.flatMap(({ batch, read }) => read.map((photo) => inBatch(photo, batch))),
-  );
+  const moved = await movePhotos(ctx, [
+    ...jobs.flatMap(({ batch, read }) => read.map((photo) => inBatch(photo, batch))),
+    ...also,
+  ]);
 
   const inserted = moved.inserted.values();
 
@@ -144,14 +152,12 @@ export const closed = (photo: Doc<"photos">): PhotoFields =>
       };
 
 /** Counts a failed try of a photo: queues it to be tried again later, or marks it failed at last. */
-export const tryAgain = async (ctx: JobCtx, photo: Doc<"photos">): Promise<void> => {
+export const tryAgain = (ctx: JobCtx, photo: Doc<"photos">): Promise<Moved> => {
   const tries = photo.tries + 1;
 
-  if (tries < TRIES_MAX) {
-    await readPhotos(ctx, [{ before: photo, after: { ...fieldsOf(photo), tries } }]);
-  } else {
-    await movePhotos(ctx, [{ before: photo, after: unreadable(photo) }]);
-  }
+  return tries < TRIES_MAX
+    ? readPhotos(ctx, [{ before: photo, after: { ...fieldsOf(photo), tries } }])
+    : movePhotos(ctx, [{ before: photo, after: unreadable(photo) }]);
 };
 
 /** The job that makes the copy of a video for `version`. */

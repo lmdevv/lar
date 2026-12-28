@@ -21,6 +21,8 @@ const DETAIL: Omit<OwnDetail, "camera" | "place"> = {
   width: 4032,
   height: 3024,
   durationMs: null,
+  live: false,
+  clip: null,
   blur: null,
   favorite: false,
   state: "ready",
@@ -44,6 +46,18 @@ const inUnit = (value: number, unit: string): string =>
     unitDisplay: "short",
     maximumFractionDigits: 1,
   }).format(value);
+
+const wordsOf = (clip: OwnDetail["clip"]): string =>
+  renderToStaticMarkup(
+    <Details
+      detail={{
+        ...DETAIL,
+        clip,
+        camera: null,
+        place: { kind: "vault", id: VaultId.make("v1") },
+      }}
+    />,
+  );
 
 describe("a photo's details in words", () => {
   it("writes how far from UTC a photo was taken", () => {
@@ -91,6 +105,22 @@ describe("a photo's details in words", () => {
     );
   });
 
+  it("names both files of a Live Photo, and one file of any other", () => {
+    const html = wordsOf({
+      id: PhotoId.make("p2"),
+      version: null,
+      durationMs: 2900,
+      name: "a.mov",
+      bytes: 3_100_000,
+      seals: { play: null, original: null },
+    });
+
+    expect(html).toContain("<p>a.jpg</p>");
+    expect(html).toContain("<p>a.mov</p>");
+    expect(html).toContain(`0:03 · ${inUnit(3.1, "megabyte")}`);
+    expect(wordsOf(null)).not.toContain("Clip");
+  });
+
   it("tells who added a photo that an album lends, and nothing of its file", () => {
     const { id, version, takenAt, tie, kind, width, height, durationMs, blur, state, seals } =
       DETAIL;
@@ -106,6 +136,8 @@ describe("a photo's details in words", () => {
           width,
           height,
           durationMs,
+          live: false,
+          clip: null,
           blur,
           state,
           seals: { ...seals, original: null },

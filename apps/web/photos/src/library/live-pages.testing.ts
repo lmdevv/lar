@@ -19,6 +19,7 @@ export const row = (id: string, takenAt: number, favorite = false): PhotoRow => 
   width: 4,
   height: 3,
   durationMs: null,
+  live: false,
   blur: null,
   favorite,
   state: "ready",

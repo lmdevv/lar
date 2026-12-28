@@ -66,8 +66,13 @@ const tile = v.object({
   /** Size in pixels as it is shown, after any rotation. */
   width: nullable(v.number()),
   height: nullable(v.number()),
-  /** A video's length; null for an image. */
+  /** A video's length; null for an image, also for a Live Photo. */
   durationMs: nullable(v.number()),
+  /**
+   * Whether it is a Live Photo: an image with a clip of a few seconds, its other file, which
+   * `photos.assets.get` tells of. No list holds or counts the clip.
+   */
+  live: v.boolean(),
   /** A thumbhash in base64, drawn until the picture loads. */
   blur: nullable(v.string()),
   /** Whether it is one of your favorites. */
@@ -75,6 +80,14 @@ const tile = v.object({
   state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
   seals: pictureSeals,
 });
+
+/** What of a Live Photo's clip everyone who sees the photo is told. */
+const clipFields = {
+  /** Goes in the clip's addresses, with its version. `photos.assets.get` answers the photo to it. */
+  id: v.id("photos"),
+  version: nullable(v.string()),
+  durationMs: nullable(v.number()),
+};
 
 const camera = v.object({
   make: nullable(v.string()),
@@ -189,7 +202,7 @@ export const photos: ReadonlyArray<Command> = [
 
   query("photos.assets.get", {
     summary:
-      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it",
+      "Show a photo of your vault or a photo library: its name, size, camera, where and when it was taken, its place, the seals of all its files, and, in the trash, goesAt, the earliest time it is deleted for good, in Unix milliseconds; name the album you see someone else's photo in, which shows its pictures, its date, and who added it. A Live Photo's clip is in clip, with an id, version, and seals of its own, which open it at the same address as any photo's file",
     scope: "photos:read",
     args: { photoId: v.id("photos"), albumId: v.optional(v.id("photoAlbums")) },
     result: v.union(
@@ -207,6 +220,15 @@ export const photos: ReadonlyArray<Command> = [
           /** The file itself, which may hold where the photo was taken. */
           original: nullable(v.string()),
         }),
+        /** The clip of a Live Photo, null for any other. Whatever is done to the photo is done to both. */
+        clip: nullable(
+          v.object({
+            ...clipFields,
+            name: v.string(),
+            bytes: v.number(),
+            seals: v.object({ play: nullable(v.string()), original: nullable(v.string()) }),
+          }),
+        ),
         /** `missing` is a photo in a library whose file is gone from its folder. */
         shelf: v.union(...shelf.members, v.literal("missing")),
         goesAt,
@@ -233,6 +255,12 @@ export const photos: ReadonlyArray<Command> = [
           play: nullable(v.string()),
           original: v.null(),
         }),
+        clip: nullable(
+          v.object({
+            ...clipFields,
+            seals: v.object({ play: nullable(v.string()), original: v.null() }),
+          }),
+        ),
         /** Whose photo it is. */
         addedBy: nullable(contributor),
       }),
@@ -288,7 +316,7 @@ export const photos: ReadonlyArray<Command> = [
   }),
   mutation("photos.trash.empty", {
     summary:
-      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it",
+      "Delete everything in your trash for good, and answer how many photos that is; nothing brings them back. The photos go within seconds, or minutes for thousands, and their original files within hours, both files of a Live Photo unless a duplicate you keep needs the clip. A photo you put in the trash later stays, and so does one you restore before it is deleted. With asOf, the mark photos.trash.get gave, a photo put there since that look stays too. After a restored backup look again with photos.trash.get, since an older mark can take a photo you had rescued. Pass confirm to say you mean it",
     does: "deletes",
     scope: "photos:edit",
     // Nothing undoes it, so it takes a person: no key, and no agent with their session.

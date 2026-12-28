@@ -12,6 +12,9 @@ const PHOTO_BOUNDS = {
   camera: 128,
   /** A thumbhash in base64; one over it is no thumbhash, and is dropped. */
   blur: 64,
+  /** What joins a Live Photo; an iPhone writes 36 characters. One over it is dropped, as a cut one
+   * could be the same as another's. */
+  liveId: 200,
 } as const;
 
 /**
@@ -64,6 +67,10 @@ const takenWithin = (takenAt: number, now: number): number => {
 const label = (text: string | null): string | null =>
   text === null ? null : cut(text, PHOTO_BOUNDS.camera);
 
+/** A text no longer than `most`, or null. */
+const within = (text: string | null, most: number): string | null =>
+  text !== null && text.length > most ? null : text;
+
 /**
  * A photo's fields within their bounds.
  *
@@ -79,7 +86,8 @@ export const fitPhoto = (fields: PhotoFields, now: number): PhotoFields => {
     ...fields,
     takenAt: takenWithin(fields.takenAt, now),
     name: cut(fields.name, PHOTO_BOUNDS.name),
-    blur: fields.blur !== null && fields.blur.length > PHOTO_BOUNDS.blur ? null : fields.blur,
+    blur: within(fields.blur, PHOTO_BOUNDS.blur),
+    liveId: within(fields.liveId, PHOTO_BOUNDS.liveId),
     camera:
       fields.camera === null
         ? null

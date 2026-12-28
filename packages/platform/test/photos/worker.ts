@@ -129,20 +129,25 @@ export const commit = (
     ),
   );
 
-/** A photo read as taken at `takenAt`, by a camera that says where. */
-export const ready = (takenAt: number, kind: "image" | "video" = "image"): Reading => ({
+/** A photo read as taken at `takenAt`, by a camera that says where; `liveId` joins a Live Photo. */
+export const ready = (
+  takenAt: number,
+  kind: "image" | "video" = "image",
+  liveId: string | null = null,
+  size: { readonly width: number; readonly height: number } = { width: 400, height: 300 },
+): Reading => ({
   outcome: "ready",
   facts: {
     kind,
     takenAt,
     takenOffset: 60,
     takenFrom: "exif",
-    width: 400,
-    height: 300,
+    ...size,
     durationMs: kind === "video" ? 2000 : null,
     blur: "3OcRJYB4d3h/iIeHeEh3eIhw+j2w",
     camera: { make: "Test", model: "Camera", lens: null },
     position: { lat: 59.9, lng: 10.7 },
+    liveId,
   },
 });
 

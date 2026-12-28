@@ -23,6 +23,7 @@ import { type CoreState, emptyCore, runJob, servicesWith } from "./testing/photo
 import {
   cornerPicture,
   cornerVideo,
+  livePair,
   photoToolsAvailable,
   redHlgVideo,
   tag,
@@ -237,6 +238,42 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
         for (const found of tags) {
           expect(found.filter((name) => /EXIF|XMP|GPS|IPTC|Comment/u.test(name))).toEqual([]);
         }
+      }),
+    );
+
+    it.effect("tells the core the id that the two files of a Live Photo share", () =>
+      Effect.gen(function* () {
+        const folders = yield* newFolders;
+        const liveId = "11111111-2222-3333-4444-555555555555";
+
+        const [still, clip, plain] = [
+          join(folders.library, "a.heic"),
+          join(folders.library, "b.mov"),
+          join(folders.library, "a.jpg"),
+        ];
+
+        yield* made(() => livePair(still, clip, liveId));
+        yield* picture(plain);
+
+        const state = {
+          ...emptyCore(),
+          toRead: yield* Effect.all([
+            fileToRead(folders, still, "still"),
+            fileToRead(folders, clip, "clip"),
+            fileToRead(folders, plain, "plain"),
+          ]),
+        };
+
+        yield* ingest(folders, state);
+
+        expect(
+          Object.fromEntries(
+            state.readings.map(({ photoId, reading }) => [
+              photoId,
+              reading.outcome === "ready" ? reading.facts.liveId : reading.outcome,
+            ]),
+          ),
+        ).toEqual({ still: liveId, clip: liveId, plain: null });
       }),
     );
 
