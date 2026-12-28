@@ -22,6 +22,7 @@ import {
 } from "@lar-media/sdk/react";
 import { settledTvPhase } from "@lar-media/tv-ui/session-phase";
 import type { SettledTvPhase } from "@lar-media/tv-ui/session-phase";
+import { TvSetupProvider } from "@lar-media/tv-ui/tv-setup";
 import * as Device from "expo-device";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -223,7 +224,9 @@ function TvSessionBridge({ children }: { readonly children: ReactNode }) {
 export function TvSessionProvider({ children }: { readonly children: ReactNode }) {
   return (
     <ConnectionProvider keychains={appKeychains}>
-      <TvSessionBridge>{children}</TvSessionBridge>
+      <TvSetupProvider scheme="music" tvName={deviceNameForTv()}>
+        <TvSessionBridge>{children}</TvSessionBridge>
+      </TvSetupProvider>
     </ConnectionProvider>
   );
 }

@@ -1224,6 +1224,9 @@ importers:
       '@types/react-test-renderer':
         specifier: 19.3.1
         version: 19.3.1
+      expo:
+        specifier: ~58.1.5
+        version: 58.1.5(3552bb0f1f920b5508e6466fa2d0e9f7)
       expo-secure-store:
         specifier: ~58.0.4
         version: 58.0.4(0e3a7cf020311fe11ec9ba49dfa6be2e)

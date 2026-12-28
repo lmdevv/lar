@@ -5,13 +5,14 @@ import { approvalAddress, codeGroups, spokenCode } from "@lar-media/mobile-core/
 import { QrCode } from "@lar-media/mobile-core/qr-code";
 import { useDeviceSignIn } from "@lar-media/mobile-core/sign-in-react";
 import type { SignIns } from "@lar-media/mobile-core/sign-in-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { FocusButton } from "../controls";
 import { LoadingCube, ProductCube } from "../cube";
 import { TvLoading, TvScreen } from "../layout";
 import { useTvTheme } from "../theme";
+import { useTvSetupContext } from "../tv-setup";
 import { TYPE } from "../type";
 
 const QR_SIZE = 440;
@@ -41,11 +42,32 @@ function DeviceCodeAttemptView({
   onChangeServer,
 }: TvDeviceCodeScreenProps & { readonly onRetry: () => void }) {
   const theme = useTvTheme();
+  const setup = useTvSetupContext();
   const attempt = useDeviceSignIn(startDeviceSignIn, mediaUrl);
 
   const failure = failureOf(attempt);
 
-  if (attempt.kind === "finishing") {
+  useEffect(() => {
+    if (setup.state.kind === "signingIn" && attempt.kind === "waiting") {
+      setup.sendUserCode(attempt.userCode);
+    }
+  }, [setup, attempt]);
+
+  useEffect(() => {
+    if (
+      (setup.state.kind === "signingIn" || setup.state.kind === "approved") &&
+      (attempt.kind === "expired" || attempt.kind === "failed")
+    ) {
+      setup.end();
+    }
+  }, [setup, attempt.kind]);
+
+  const settingUp =
+    (setup.state.kind === "signingIn" || setup.state.kind === "approved") &&
+    attempt.kind !== "expired" &&
+    attempt.kind !== "failed";
+
+  if (attempt.kind === "finishing" || settingUp) {
     return (
       <TvScreen field="lit">
         <TvLoading label="Signing in" />
@@ -113,6 +135,13 @@ function DeviceCodeAttemptView({
 /** Shows a QR code and a short code until someone approves this TV from another device. */
 export function TvDeviceCodeScreen(props: TvDeviceCodeScreenProps) {
   const [attemptKey, setAttemptKey] = useState(0);
+  const { end } = useTvSetupContext();
+
+  useEffect(() => {
+    return () => {
+      end();
+    };
+  }, [end]);
 
   return (
     <DeviceCodeAttemptView

@@ -417,9 +417,12 @@ device's approval link (`<server>/device?code=<code>`), or a server's address.
 
 - **One scanner.** Scan QR Code opens from Welcome, Sign In, and Approve a Device.
   `@lar-media/mobile-core/scanned-code` reads a code as an invite (by the app's own parser), then
-  a device's code, then an `http` or `https` address. An invite opens the way its deep link does.
-  A device's code opens its approval for a session holding `account`, on the server the link
-  names. An address connects. Anything else gets a line saying why.
+  an Apple TV setup link (`movies://set-up-tv` or `music://set-up-tv`), then a device's code, then
+  an `http` or `https` address. An invite opens the way its deep link does. A TV setup link opens
+  `/set-up-tv` for a session holding `account` to connect and sign in an Apple TV on the same
+  network (also directly from the iOS Camera app). A device's code opens its approval for a
+  session holding `account`, on the server the link names. An address connects. Anything else gets
+  a line saying why.
 - **Another server.** An invite or address for a server other than the connected one asks to
   switch, finds the server first, so one that doesn't answer leaves the app where it was, then
   connects there, forgetting this app's session on the old server as Change Server does.
@@ -664,7 +667,9 @@ questions, and `@lar-media/mobile-core/qr-code` drawn black on white. It differs
 
 - **Where.** Scan QR code opens from Welcome, Sign in, and Settings, Approve a device. Sign in
   offers Sign in with a code, which shows its approval link as a QR code. Settings offers Approve a
-  device and Add a device to a session holding `account`.
+  device and Add a device to a session holding `account`. Scanning an Apple TV setup link
+  (`movies://set-up-tv` or `music://set-up-tv`) from the scanner or the iOS Camera app opens
+  `/set-up-tv` for a session holding `account`.
 - **Reset links.** A scanned reset link opens as its deep link does. Opened while someone is
   signed in, it still asks them to sign out first.
 - **Another server.** Switching servers for a link or an address keeps this app's session on the
@@ -746,6 +751,16 @@ LRCLIB switch (`music.lyrics.configure`).
   (`J9DZZ82K23`), bundle identifiers (`dev.lmdevv.lar.movies`, `dev.lmdevv.lar.music`), and shared
   keychain access group (`$(AppIdentifierPrefix)dev.lmdevv.lar`) as the iOS apps. Connecting one
   TV app records the server URL in the shared keychain so the sibling TV app discovers it on launch.
+- **Setting up from an iPhone.** Before the TV has a server, the Connect screen listens on a local
+  ephemeral port with TLS 1.2 PSK (`LocalLinkModule`) and shows a one-time QR code
+  (`movies://set-up-tv` or `music://set-up-tv`) with its private IPv4 addresses, port, and 32-byte
+  key, rotating every five minutes. A signed-in iPhone (Lar Movies or Lar Music, via the iOS Camera
+  app or Lar's scanner) connects, asks once to confirm, sends its `ServerConnection`, waits for the
+  TV to verify the server and request a device code, and approves it with the person's scopes so
+  the TV signs in with no typing. A shared TV that already belongs
+  to the server opens its picker instead, and says so to the iPhone. Typing a server address stays on
+  the left side of Connect, and if the local link drops after connecting, or the approval takes over
+  30 seconds, the ordinary device-code sign-in screen takes over.
 - **QR onboarding and shared-device picker.** TV apps sign in with a QR / 8-character device code
   approved on a phone or browser (never issuing a cross-app device grant, per ADR 0006). When
   enrolled as a shared device, both apps resume an active saved session on launch and show the

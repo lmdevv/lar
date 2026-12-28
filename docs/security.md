@@ -330,6 +330,18 @@ and both must be on. A new key is always off; the key form makes it, then switch
   client address (an IPv6 /64) 10 sign-ins at once, then one every 5 seconds, from the budget `/mcp`
   spends on refused keys, and relays each with a one-time pass; the core refuses a sign-in without
   one, so none reaches it over `/convex` (ADR 0007).
+- **Apple TV setup link (`LocalLinkModule`, `packages/mobile-core/src/tv-setup.ts`):** while an
+  Apple TV has no server and is active in the foreground, it opens a one-use TLS 1.2 PSK listener
+  (`TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256`, `0xCCAC`) using a fresh 32-byte key from
+  `SecRandomCopyBytes` shown only in the TV's QR code (`movies://set-up-tv` or
+  `music://set-up-tv`) and rotated every 5 minutes. The iPhone refuses any host outside private or
+  link-local IPv4 ranges (`10/8`, `172.16/12`, `192.168/16`, `169.254/16`), caps candidate hosts at
+  4, requires an exact 32-byte key, and sends no server address and approves no device code until
+  the person taps **Set Up** on the confirmation screen. Keys, links, and protocol messages are
+  never logged and route params are never sent in error reports. What it does **not** protect
+  against: someone in line of sight who photographs the TV's QR code first can connect with that
+  one-time key and offer the TV their own server address (though the TV probes the offered server
+  as a Lar server and never discloses any existing credentials, since it has none yet).
 
 ## Accepted, with reasons
 

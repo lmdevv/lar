@@ -5,7 +5,7 @@
 import type { SharedPickerTile, SharedPickerView } from "@lar-media/mobile-core/shared-device";
 import { tileUnlockOptions } from "@lar-media/mobile-core/shared-device";
 import type { SharedDevicePickerControls } from "@lar-media/mobile-core/shared-device-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Pressable,
@@ -25,6 +25,7 @@ import type { TvIconName } from "../icons";
 import { TV_MARGIN_X, TvScreen } from "../layout";
 import { useMenuBack } from "../remote";
 import { FOCUS_FILL, FOCUS_INK, useTvTheme } from "../theme";
+import { useTvSetupContext } from "../tv-setup";
 import { TYPE } from "../type";
 import {
   appendCodeDigit,
@@ -57,6 +58,13 @@ export function TvUserPickerScreen({
   controls,
   onChangeServer,
 }: TvUserPickerScreenProps) {
+  const { connected } = useTvSetupContext();
+
+  // An iPhone that set this TV up waits for a sign-in code, and this screen needs none.
+  useEffect(() => {
+    connected();
+  }, [connected]);
+
   const theme = useTvTheme();
   const [selectedUserId, setSelectedUserId] = useState<SharedPickerTile["userId"] | null>(null);
   const [selectedProverId, setSelectedProverId] = useState<SharedPickerTile["userId"] | null>(null);
