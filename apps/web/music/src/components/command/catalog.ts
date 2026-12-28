@@ -1,5 +1,6 @@
 import type { LinkProps } from "@tanstack/react-router";
 import {
+  BoxesIcon,
   DiscIcon,
   FolderIcon,
   HeartIcon,
@@ -83,6 +84,14 @@ const SCREENS: ReadonlyArray<Screen> = [
     icon: UserRoundIcon,
     offered: "user",
     shortcut: "go.artists",
+  },
+  {
+    name: "genres.list",
+    title: "Genres",
+    destination: route("/genres"),
+    icon: BoxesIcon,
+    offered: "user",
+    shortcut: "go.genres",
   },
   {
     name: "tracks.list",

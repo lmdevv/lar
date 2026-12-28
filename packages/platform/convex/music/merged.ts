@@ -55,14 +55,18 @@ export interface Ranges<Row, K extends Key> {
   readonly pastKey: (key: K | null, count: number) => Promise<ReadonlyArray<Row>>;
 }
 
-/** One list over libraries: its order, its indexes, and what showing a row takes. */
-export interface LibraryList<Row extends Listed, K extends Key> {
+/** A list's order, and what one of its rows takes. */
+export interface MergedList<Row extends Listed, K extends Key> {
   readonly order: "asc" | "desc";
   readonly key: (row: Row) => K;
   /** A cursor's key as this list's, or null when it is not one. */
   readonly keyFrom: (text: string) => K | null;
   /** The most bytes one row takes, as its writer keeps it (`fit.ts`). */
   readonly rowBytes: number;
+}
+
+/** One list over libraries: its order, its indexes, and what showing a row takes. */
+export interface LibraryList<Row extends Listed, K extends Key> extends MergedList<Row, K> {
   /** One library's rows, through its own index. */
   readonly inLibrary: (libraryId: Id<"libraries">) => Ranges<Row, K>;
   /** Every library's rows, through the household-wide index. */
@@ -90,7 +94,7 @@ const NOT_THIS_LIST = "This page cursor did not come from this list";
 const DIVIDER = "|";
 
 const positionOf = <Row extends Listed, K extends Key>(
-  list: LibraryList<Row, K>,
+  list: MergedList<Row, K>,
   cursor: string | null | undefined,
 ): Position<K> | null => {
   if (cursor === undefined || cursor === null || cursor === "") return null;
@@ -123,7 +127,7 @@ interface Stream<Row, K extends Key> {
 
 /** One merge's list, budget, and bounds. */
 interface Merge<Row extends Listed, K extends Key> {
-  readonly list: LibraryList<Row, K>;
+  readonly list: MergedList<Row, K>;
   readonly budget: ReadBudget;
   readonly through: Position<K> | null;
   /** Rows the page goes past at most. */
@@ -131,13 +135,13 @@ interface Merge<Row extends Listed, K extends Key> {
 }
 
 const placeOf = <Row extends Listed, K extends Key>(
-  list: LibraryList<Row, K>,
+  list: MergedList<Row, K>,
   row: Row,
 ): Position<K> => ({ key: list.key(row), tie: row.tie });
 
 /** Negative when `one` comes first in the list. */
 const comparing =
-  <Row extends Listed, K extends Key>(list: LibraryList<Row, K>) =>
+  <Row extends Listed, K extends Key>(list: MergedList<Row, K>) =>
   (one: Position<K>, other: Position<K>): number =>
     (list.order === "asc" ? 1 : -1) *
     (compareValues(one.key, other.key) || compareValues(one.tie, other.tie));
@@ -283,7 +287,7 @@ const merged = async <Row extends Listed, K extends Key>(
 
 /** A page of the rows a merge went past that show, and where the next page starts. */
 const pageOf = <Row extends Listed, K extends Key>(
-  list: LibraryList<Row, K>,
+  list: MergedList<Row, K>,
   went: Merged<Row>,
   shown: ReadonlyArray<Row>,
   after: Position<K> | null,
@@ -307,6 +311,30 @@ const pageOf = <Row extends Listed, K extends Key>(
         splitCursor: cursorOf(last),
         pageStatus: "SplitRequired",
       };
+};
+
+/**
+ * One page of `list` merged from `sources` alone, whose rows all show, as `libraryPage` merges a
+ * caller's libraries: its cursor names the last row it answered. Fails when `budget` cannot pay
+ * for reading each source once, so a caller bounds how many it passes.
+ */
+export const sourcesPage = async <Row extends Listed, K extends Key>(
+  budget: ReadBudget,
+  list: MergedList<Row, K>,
+  sources: ReadonlyArray<Ranges<Row, K>>,
+  options: PaginationOptions,
+): Promise<PaginationResult<Row>> => {
+  const after = positionOf(list, options.cursor);
+  const through = positionOf(list, options.endCursor);
+
+  const rows =
+    through === null ? Math.min(pageRows(options.numItems), LIST_PAGE_MAX) : LIST_PAGE_MAX;
+
+  const went = await merged({ list, budget, through, rows }, sources, after);
+
+  if (went === null) throw new Error("A music list could not pay for one read of its sources");
+
+  return pageOf(list, went, went.rows, after, through);
 };
 
 /**

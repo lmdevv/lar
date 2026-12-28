@@ -4,13 +4,16 @@ import type { Handlers } from "../../commands/music/library";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { fail } from "../core/lib/errors";
+import { inOrder } from "../core/lib/inOrder";
 import { reachOf } from "../core/permissions/grants";
 import type { Reach } from "../core/permissions/grants";
 import { callBudget, plus, readBudget } from "../movies/reads";
 import type { ReadBudget, Reads } from "../movies/reads";
 import { ALBUM_FACTS, budgetedGates, walkMusicLibraries, walkedGates } from "./access";
 import type { Gates, Walked } from "./access";
-import { MUSIC_BOUNDS } from "./fit";
+import { MUSIC_BOUNDS, genreKeyOf } from "./fit";
+import { audiencesOf, onShelf } from "./genreShelves";
+import type { Shelf } from "./genreShelves";
 import { trackFacts } from "./items";
 import {
   albumSongs,
@@ -124,9 +127,10 @@ const BASE_OWN_SONGS = 30;
  * every read it can make, each at the writer's bound for its table (`fit.ts`). An artist's reads
  * the most: their entries, their songs' credits and songs, the album its fill starts from, and
  * two ranges of albums, each looked for in up to `BASE_LIBRARIES` libraries. A genre's or
- * decade's reads one range of albums and their songs, a part of the same. Each read reserves no
- * more than its read leaves of these, so the allowance never refuses one: 3,342 KiB, 183
- * documents, and 212 index ranges, a small part of what a call may read (`CALL_READS`).
+ * decade's reads one range of albums, from up to two shelves a library for a genre, and their
+ * songs, a part of the same. Each read reserves no more than its read leaves of these, so the
+ * allowance never refuses one: 3,342 KiB, 183 documents, and 212 index ranges, a small part of
+ * what a call may read (`CALL_READS`).
  */
 const BASE_READS: Reads = [
   rowsOf("artists", ARTIST_ENTRIES),
@@ -180,6 +184,8 @@ interface MixReader {
   readonly sees: (libraryId: Id<"libraries">) => Promise<boolean>;
   /** The caller's music libraries, which the genre, decade, and fill steps read albums from. */
   readonly libraries: ReadonlyArray<Id<"libraries">>;
+  /** The shelves of one library whose genres the caller sees, two at most. */
+  readonly shelvesIn: (libraryId: Id<"libraries">) => ReadonlyArray<Shelf>;
 }
 
 /** The songs a mix chooses from, each the caller may play: the artist's own, then the others. */
@@ -202,6 +208,7 @@ const readerOf = (
   const { principal } = call.reach;
   const plays = walkedGates(call.walked, principal, "play", beyond?.play ?? null);
   const views = walkedGates(call.walked, principal, "view", beyond?.view ?? null);
+  const audiences = audiencesOf(call.reach);
 
   return {
     rows,
@@ -209,6 +216,7 @@ const readerOf = (
       !track.missing && (await plays(track.libraryId))?.admits(trackFacts(track)) === true,
     sees: async (libraryId) => (await views(libraryId))?.admits(ALBUM_FACTS) === true,
     libraries: call.walked.gates.map((gate) => gate.library._id),
+    shelvesIn: (libraryId) => audiences.map((audience) => ({ libraryId, audience })),
   };
 };
 
@@ -263,6 +271,10 @@ export const mixKey = (target: MixTarget): string => {
     }
   }
 };
+
+/** What two targets share when they are one mix: a genre's is the same in every spelling. */
+export const mixIdentity = (target: MixTarget): string =>
+  target.kind === "genre" ? genreKeyOf(target.genre) : mixKey(target);
 
 /** The first year of the decade `year` is in. */
 const decadeOf = (year: number): number => Math.floor(year / DECADE_YEARS) * DECADE_YEARS;
@@ -448,15 +460,24 @@ const spread = async (
   return unique([...pointed, ...(await read.fromStart(count))]).slice(0, count);
 };
 
-/** A genre's albums in one library from a point, as `FromPoint` reads them over `span`. */
+/** Up to `count` albums of the genre `key` on one shelf, those with no year first. */
+const shelfAlbums = (
+  rows: Rows,
+  shelf: Shelf,
+  key: string,
+  count: number,
+): Promise<ReadonlyArray<Doc<"albums">>> =>
+  rows.take("albums", (q) => q.withIndex("by_genre", (index) => onShelf(index, shelf, key)), count);
+
+/** Albums of the genre `key` on one shelf from a point, as `FromPoint` reads them over `span`. */
 const genreFrom =
-  (rows: Rows, libraryId: Id<"libraries">, genre: string, span: Span): FromPoint =>
+  (rows: Rows, shelf: Shelf, key: string, span: Span): FromPoint =>
   async (year, tie, count) => {
     const same = await rows.take(
       "albums",
       (q) =>
-        q.withIndex("by_library_genre", (index) =>
-          index.eq("libraryId", libraryId).eq("genre", genre).eq("year", year).gte("tie", tie),
+        q.withIndex("by_genre", (index) =>
+          onShelf(index, shelf, key).eq("year", year).gte("tie", tie),
         ),
       count,
     );
@@ -466,8 +487,8 @@ const genreFrom =
     const later = await rows.take(
       "albums",
       (q) =>
-        q.withIndex("by_library_genre", (index) =>
-          index.eq("libraryId", libraryId).eq("genre", genre).gt("year", year).lte("year", span.to),
+        q.withIndex("by_genre", (index) =>
+          onShelf(index, shelf, key).gt("year", year).lte("year", span.to),
         ),
       count - same.length,
     );
@@ -476,25 +497,25 @@ const genreFrom =
   };
 
 /**
- * Up to `count` albums of a genre in one library: every one, dated or not, when it holds no more,
- * else read from points spread over its years and among its albums with no year.
+ * Up to `count` albums of the genre `key` on one shelf: every one, dated or not, when it holds no
+ * more, else read from points spread over its years and among its albums with no year.
  */
-const genreLibraryAlbums = async (
+const genreShelfAlbums = async (
   reader: MixReader,
   random: () => number,
-  libraryId: Id<"libraries">,
-  genre: string,
+  shelf: Shelf,
+  key: string,
   count: number,
 ): Promise<ReadonlyArray<Doc<"albums">>> => {
   const { rows } = reader;
 
-  const opening = await genreAnyYear(rows, libraryId, genre, count + 1);
+  const opening = await shelfAlbums(rows, shelf, key, count + 1);
 
   if (opening.length <= count) return opening;
 
   const dated = (q: QueryInitializer<NamedTableInfo<DataModel, "albums">>) =>
-    q.withIndex("by_library_genre", (index) =>
-      index.eq("libraryId", libraryId).eq("genre", genre).gte("year", Number.NEGATIVE_INFINITY),
+    q.withIndex("by_genre", (index) =>
+      onShelf(index, shelf, key).gte("year", Number.NEGATIVE_INFINITY),
     );
 
   const [first, last, undated] = await Promise.all([
@@ -502,10 +523,7 @@ const genreLibraryAlbums = async (
     rows.take("albums", (q) => dated(q).order("desc"), 1),
     rows.take(
       "albums",
-      (q) =>
-        q.withIndex("by_library_genre", (index) =>
-          index.eq("libraryId", libraryId).eq("genre", genre).eq("year", null),
-        ),
+      (q) => q.withIndex("by_genre", (index) => onShelf(index, shelf, key).eq("year", null)),
       1,
     ),
   ]);
@@ -520,12 +538,8 @@ const genreLibraryAlbums = async (
           const later = await rows.take(
             "albums",
             (q) =>
-              q.withIndex("by_library_genre", (index) =>
-                index
-                  .eq("libraryId", libraryId)
-                  .eq("genre", genre)
-                  .eq("year", null)
-                  .gte("tie", tie),
+              q.withIndex("by_genre", (index) =>
+                onShelf(index, shelf, key).eq("year", null).gte("tie", tie),
               ),
             each,
           );
@@ -535,8 +549,8 @@ const genreLibraryAlbums = async (
           const earlier = await rows.take(
             "albums",
             (q) =>
-              q.withIndex("by_library_genre", (index) =>
-                index.eq("libraryId", libraryId).eq("genre", genre).eq("year", null).lt("tie", tie),
+              q.withIndex("by_genre", (index) =>
+                onShelf(index, shelf, key).eq("year", null).lt("tie", tie),
               ),
             each - later.length,
           );
@@ -554,7 +568,7 @@ const genreLibraryAlbums = async (
     random,
     span,
     count,
-    { fromPoint: genreFrom(rows, libraryId, genre, span), fromStart: async () => opening },
+    { fromPoint: genreFrom(rows, shelf, key, span), fromStart: async () => opening },
     undatedFrom,
   );
 };
@@ -639,13 +653,34 @@ interface MixRange {
   ) => Promise<ReadonlyArray<Doc<"albums">>>;
 }
 
-/** A genre's albums, as its mix finds them. */
-const genreRange = (reader: MixReader, genre: string): MixRange => ({
-  holds: holdsGenre(reader.rows, genre),
-  sample: async (libraryId, count, random) =>
-    genreLibraryAlbums(reader, random, libraryId, genre, count),
-  fromStart: async (libraryId, count) => genreAnyYear(reader.rows, libraryId, genre, count),
-});
+/** A genre's albums in any spelling, as its page lists them (`genreShelves.ts`). */
+const genreRange = (reader: MixReader, genre: string): MixRange => {
+  const key = genreKeyOf(genre);
+
+  const fromStart = async (libraryId: Id<"libraries">, count: number) => {
+    const found: Array<Doc<"albums">> = [];
+
+    await inOrder(reader.shelvesIn(libraryId), async (shelf) => {
+      if (found.length < count) {
+        found.push(...(await shelfAlbums(reader.rows, shelf, key, count - found.length)));
+      }
+    });
+
+    return found;
+  };
+
+  return {
+    holds: async (libraryId) => (await fromStart(libraryId, 1)).length > 0,
+    sample: async (libraryId, count, random) => {
+      const found = await inOrder(reader.shelvesIn(libraryId), async (shelf) =>
+        genreShelfAlbums(reader, random, shelf, key, count),
+      );
+
+      return found.flat();
+    },
+    fromStart,
+  };
+};
 
 /** A decade's albums, from its first year to its last, as its mix finds them. */
 const decadeRange = (reader: MixReader, from: number): MixRange => {
@@ -1325,7 +1360,11 @@ export const mixSongs: Handlers["mix"] = async (ctx, { kind, key, day }, caller)
   );
 
   const base = (await baseRead(call, caller.userId, target)) ?? NO_SONGS;
-  const random = seededRandom(`${caller.userId}\u0000${kind}\u0000${key}\u0000${day}`);
+
+  const random = seededRandom(
+    `${caller.userId}\u0000${kind}\u0000${mixIdentity(target)}\u0000${day}`,
+  );
+
   const sampled = await poolOf(reader, random, target, MIX_POOL);
   const pool = sizeOf(sampled) >= MIX_MIN_SONGS ? sampled : joined(sampled, base);
 

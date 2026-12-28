@@ -5,9 +5,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
 import type { ItemGate, Reach } from "../core/permissions/grants";
-import { ratingHides } from "../core/permissions/policy";
 import { readBudget, readsOf } from "../movies/reads";
 import type { ReadBudget } from "../movies/reads";
+import { filtersExplicit } from "./access";
 import { NO_COST, meterFrom } from "./budget";
 import { TABLE_BYTES } from "./fit";
 import { LIST_PAGE_MAX, paid, rowsOf } from "./reads";
@@ -124,13 +124,7 @@ interface VisibleCounts {
 
 /** Visible song totals for cards and details that have already passed the library access check. */
 export const visibleCounts = (db: DatabaseReader, reach: Reach): VisibleCounts => {
-  const { principal } = reach.lent?.maker ?? reach;
-
-  const filtered =
-    principal.kind === "person" &&
-    principal.restrictions !== null &&
-    ratingHides(principal.restrictions, { domain: "music", explicit: true });
-
+  const filtered = filtersExplicit(reach);
   const pending = pendingTracks();
   const known = new Map<Id<"libraries">, Promise<Pending>>();
 

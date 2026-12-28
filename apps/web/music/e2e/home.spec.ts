@@ -423,6 +423,8 @@ test("collection menus open in place and create a playlist with the selected alb
   await expect(tile).toBeFocused();
 
   await page.getByRole("link", { name: "Albums", exact: true }).click();
+  // Home, still showing until Albums loads, holds a link of the same name.
+  await expect(page.getByRole("heading", { name: "Albums", level: 1 })).toBeVisible();
   const album = page.getByRole("link", { name: ROTATION.album }).first();
 
   await album.click({ button: "right" });

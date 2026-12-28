@@ -10,6 +10,7 @@ import {
   artistArtworkStatus,
   artistCredit,
   creditOverride,
+  genreAudience,
   localLyricSet,
   lrclibAnswer,
 } from "./validators";
@@ -121,6 +122,12 @@ export const musicTables = {
     key: v.string(),
     year: nullable(v.number()),
     genre: nullable(v.string()),
+    /**
+     * The genre it counts in (`genreKeyOf`) and who sees it there, both null while it has no genre
+     * or no song on disk; absent until `music/genreShelves:catchUp` files a row stored before.
+     */
+    genreKey: v.optional(nullable(v.string())),
+    genreAudience: v.optional(nullable(genreAudience)),
     artHash: nullable(v.string()),
     /** Tracks of this album on disk, and their total length. */
     trackCount: v.number(),
@@ -146,8 +153,26 @@ export const musicTables = {
     /** Autoplay's picks: albums of one genre near a year, then of any genre near it. */
     .index("by_library_genre", ["libraryId", "genre", "year", "tie"])
     .index("by_library_year", ["libraryId", "year", "tie"])
+    /** A genre's albums by year; and, with no `genreKey`, those not filed yet. */
+    .index("by_genre", ["genreKey", "libraryId", "genreAudience", "year", "tie"])
     .index("by_art", ["artHash", "libraryId"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["libraryId"] }),
+
+  /**
+   * A genre in one library, one row per audience: how many albums on disk file under it for
+   * `everyone`, and how many more for `unfiltered` people alone. A caller reads only the rows of
+   * their audiences, so no read touches a genre they may not see. `genreShelves.ts` moves a row in
+   * the mutation that files an album, and it goes with its last album.
+   */
+  genres: defineTable({
+    libraryId: v.id("libraries"),
+    audience: genreAudience,
+    key: v.string(),
+    /** The genre as first spelled in this library, for this audience (`genreNameOf`). */
+    name: v.string(),
+    /** Never 0. */
+    albumCount: v.number(),
+  }).index("by_library_key", ["libraryId", "audience", "key"]),
 
   tracks: defineTable({
     libraryId: v.id("libraries"),

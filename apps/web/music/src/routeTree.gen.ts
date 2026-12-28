@@ -17,6 +17,8 @@ import { Route as AppAlbumsIndexRouteImport } from './routes/_app/albums.index'
 import { Route as AppAlbumsAlbumIdRouteImport } from './routes/_app/albums.$albumId'
 import { Route as AppArtistsIndexRouteImport } from './routes/_app/artists.index'
 import { Route as AppArtistsArtistIdRouteImport } from './routes/_app/artists.$artistId'
+import { Route as AppGenresIndexRouteImport } from './routes/_app/genres.index'
+import { Route as AppGenresGenreRouteImport } from './routes/_app/genres.$genre'
 import { Route as AppPlaylistsIndexRouteImport } from './routes/_app/playlists.index'
 import { Route as AppPlaylistsPlaylistIdRouteImport } from './routes/_app/playlists.$playlistId'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
@@ -92,6 +94,16 @@ const AppArtistsArtistIdRoute = AppArtistsArtistIdRouteImport.update({
   path: '/artists/$artistId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGenresIndexRoute = AppGenresIndexRouteImport.update({
+  id: '/genres/',
+  path: '/genres/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGenresGenreRoute = AppGenresGenreRouteImport.update({
+  id: '/genres/$genre',
+  path: '/genres/$genre',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPlaylistsIndexRoute = AppPlaylistsIndexRouteImport.update({
   id: '/playlists/',
   path: '/playlists/',
@@ -130,11 +142,13 @@ export interface FileRoutesByFullPath {
   '/songs': typeof AppSongsRoute
   '/albums/$albumId': typeof AppAlbumsAlbumIdRoute
   '/artists/$artistId': typeof AppArtistsArtistIdRoute
+  '/genres/$genre': typeof AppGenresGenreRoute
   '/playlists/$playlistId': typeof AppPlaylistsPlaylistIdRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/playback': typeof AppSettingsPlaybackRoute
   '/albums/': typeof AppAlbumsIndexRoute
   '/artists/': typeof AppArtistsIndexRoute
+  '/genres/': typeof AppGenresIndexRoute
   '/playlists/': typeof AppPlaylistsIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
 }
@@ -149,11 +163,13 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/albums/$albumId': typeof AppAlbumsAlbumIdRoute
   '/artists/$artistId': typeof AppArtistsArtistIdRoute
+  '/genres/$genre': typeof AppGenresGenreRoute
   '/playlists/$playlistId': typeof AppPlaylistsPlaylistIdRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/playback': typeof AppSettingsPlaybackRoute
   '/albums': typeof AppAlbumsIndexRoute
   '/artists': typeof AppArtistsIndexRoute
+  '/genres': typeof AppGenresIndexRoute
   '/playlists': typeof AppPlaylistsIndexRoute
   '/settings': typeof AppSettingsIndexRoute
 }
@@ -171,11 +187,13 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/albums/$albumId': typeof AppAlbumsAlbumIdRoute
   '/_app/artists/$artistId': typeof AppArtistsArtistIdRoute
+  '/_app/genres/$genre': typeof AppGenresGenreRoute
   '/_app/playlists/$playlistId': typeof AppPlaylistsPlaylistIdRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/playback': typeof AppSettingsPlaybackRoute
   '/_app/albums/': typeof AppAlbumsIndexRoute
   '/_app/artists/': typeof AppArtistsIndexRoute
+  '/_app/genres/': typeof AppGenresIndexRoute
   '/_app/playlists/': typeof AppPlaylistsIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
 }
@@ -193,11 +211,13 @@ export interface FileRouteTypes {
     | '/songs'
     | '/albums/$albumId'
     | '/artists/$artistId'
+    | '/genres/$genre'
     | '/playlists/$playlistId'
     | '/settings/account'
     | '/settings/playback'
     | '/albums/'
     | '/artists/'
+    | '/genres/'
     | '/playlists/'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
@@ -212,11 +232,13 @@ export interface FileRouteTypes {
     | '/'
     | '/albums/$albumId'
     | '/artists/$artistId'
+    | '/genres/$genre'
     | '/playlists/$playlistId'
     | '/settings/account'
     | '/settings/playback'
     | '/albums'
     | '/artists'
+    | '/genres'
     | '/playlists'
     | '/settings'
   id:
@@ -233,11 +255,13 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/albums/$albumId'
     | '/_app/artists/$artistId'
+    | '/_app/genres/$genre'
     | '/_app/playlists/$playlistId'
     | '/_app/settings/account'
     | '/_app/settings/playback'
     | '/_app/albums/'
     | '/_app/artists/'
+    | '/_app/genres/'
     | '/_app/playlists/'
     | '/_app/settings/'
   fileRoutesById: FileRoutesById
@@ -347,6 +371,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppArtistsArtistIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/genres/': {
+      id: '/_app/genres/'
+      path: '/genres'
+      fullPath: '/genres/'
+      preLoaderRoute: typeof AppGenresIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/genres/$genre': {
+      id: '/_app/genres/$genre'
+      path: '/genres/$genre'
+      fullPath: '/genres/$genre'
+      preLoaderRoute: typeof AppGenresGenreRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/playlists/': {
       id: '/_app/playlists/'
       path: '/playlists'
@@ -412,9 +450,11 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppAlbumsAlbumIdRoute: typeof AppAlbumsAlbumIdRoute
   AppArtistsArtistIdRoute: typeof AppArtistsArtistIdRoute
+  AppGenresGenreRoute: typeof AppGenresGenreRoute
   AppPlaylistsPlaylistIdRoute: typeof AppPlaylistsPlaylistIdRoute
   AppAlbumsIndexRoute: typeof AppAlbumsIndexRoute
   AppArtistsIndexRoute: typeof AppArtistsIndexRoute
+  AppGenresIndexRoute: typeof AppGenresIndexRoute
   AppPlaylistsIndexRoute: typeof AppPlaylistsIndexRoute
 }
 
@@ -429,9 +469,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppAlbumsAlbumIdRoute: AppAlbumsAlbumIdRoute,
   AppArtistsArtistIdRoute: AppArtistsArtistIdRoute,
+  AppGenresGenreRoute: AppGenresGenreRoute,
   AppPlaylistsPlaylistIdRoute: AppPlaylistsPlaylistIdRoute,
   AppAlbumsIndexRoute: AppAlbumsIndexRoute,
   AppArtistsIndexRoute: AppArtistsIndexRoute,
+  AppGenresIndexRoute: AppGenresIndexRoute,
   AppPlaylistsIndexRoute: AppPlaylistsIndexRoute,
 }
 

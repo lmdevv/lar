@@ -105,6 +105,18 @@ const artistCard = v.object({
   coverSource: v.optional(nullable(artistArtworkSource)),
 });
 
+const genreCard = v.object({
+  /** The genre as first spelled in the music you may play. */
+  name: v.string(),
+  /** Albums on disk tagged with it, in any case or spacing. */
+  albumCount: v.number(),
+  /** Up to three covers of its newest albums. */
+  artUrls: v.array(v.string()),
+});
+
+/** A genre in any case or spacing: "rock" names "Rock". */
+const genre = v.string();
+
 /**
  * A mix Home offers: an artist's (`key` is the artist's id), a genre's (the genre as tagged), or a
  * decade's (its first year, such as `1990`).
@@ -371,6 +383,24 @@ export const music = [
     scope: "music:read",
     args: { albumId: v.id("albums"), paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(track),
+  }),
+  query("music.genres.list", {
+    summary: "List the genres of the albums you may play, by name",
+    scope: "music:read",
+    args: { paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(genreCard),
+  }),
+  query("music.genres.get", {
+    summary: "Show a genre: its name, how many albums it has, and a few covers",
+    scope: "music:read",
+    args: { genre },
+    result: genreCard,
+  }),
+  query("music.genres.albums", {
+    summary: "List the albums of a genre, newest year first",
+    scope: "music:read",
+    args: { genre, paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(albumCard),
   }),
   query("music.artists.list", {
     summary: "List the artists you may play, by name",

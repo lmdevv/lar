@@ -33,6 +33,9 @@ export type AlbumCard = Row<Music["albums"]["list"]>;
 
 export type ArtistCard = Row<Music["artists"]["list"]>;
 
+/** A genre: its name as first tagged, how many albums of it you may see, and up to three covers. */
+export type GenreCard = Row<Music["genres"]["list"]>;
+
 export type SearchResults = Answer<Music["library"]["search"]>;
 
 export type Playlist = Answer<Music["playlists"]["get"]>;

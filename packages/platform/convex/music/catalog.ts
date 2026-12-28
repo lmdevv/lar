@@ -33,6 +33,7 @@ import {
   namesWithin,
   titleKeyOf,
 } from "./fit";
+import { GENRE_FILING, OFF_SHELF, genreShelves } from "./genreShelves";
 import { forgetCost } from "./listening";
 import type { Forget } from "./listening";
 import { LYRICS_ROWS_READ, atBound } from "./write";
@@ -224,12 +225,13 @@ const CREDITS = MUSIC_BOUNDS.credits;
 const ARTIST_SETTLING = sumCost([atBound.read("artists"), atBound.patch("artists")]);
 
 /**
- * Settling one album in `finish`: it read and patched, and each artist it credits, with the one a
- * change of its credits in the call left.
+ * Settling one album in `finish`: it read and patched, filed under its genre, and each artist it
+ * credits, with the one a change of its credits in the call left.
  */
 const ALBUM_SETTLING = sumCost([
   atBound.read("albums"),
   atBound.patch("albums"),
+  GENRE_FILING,
   repeated(ARTIST_SETTLING, CREDITS + 1),
 ]);
 
@@ -510,8 +512,9 @@ export interface CatalogBatch {
   /** Rewrites whom an album credits as its album artist resolves now, as `recredit` a song. */
   readonly recreditAlbum: (albumId: Id<"albums">) => Promise<boolean>;
   /**
-   * Settles the call: patches each album and artist whose counts moved, moves the library's
-   * album, artist, and duration totals, deletes each album the call left without any track,
+   * Settles the call: patches each album and artist whose counts moved, moves the counts of the
+   * genres those albums join and leave, moves the library's album, artist, and duration totals,
+   * deletes each album the call left without any track,
    * settles the credit strings whose uses moved and asks for a recheck of those whose evidence
    * changed, and deletes each artist the call left credited by nothing, then asks to forget the
    * listening stats of the albums and artists it deleted. Answers the tracks on disk it added and
@@ -1041,6 +1044,7 @@ export const catalogBatch = (
         key: filing.albumKey,
         year: scanned.year ?? null,
         genre: scanned.genre ?? null,
+        ...OFF_SHELF,
         artHash: art.next,
         trackCount: 0,
         durationMs: 0,
@@ -1416,6 +1420,7 @@ export const catalogBatch = (
 
   const finish = async (): Promise<Counted<ReadonlyArray<string>>> => {
     const artistAlbums = new Map<Id<"artists">, number>();
+    const genres = genreShelves(store);
     const emptied: Array<Doc<"albums">> = [];
     let albumsMoved = 0;
 
@@ -1439,22 +1444,26 @@ export const catalogBatch = (
         const explicit = explicitDeltas.get(album._id) ?? { tracks: 0, durationMs: 0 };
         const trackCount = album.trackCount + delta.tracks;
 
+        const counts = {
+          trackCount,
+          durationMs: album.durationMs + delta.durationMs,
+          explicitTotals: {
+            tracks: (album.explicitTotals?.tracks ?? 0) + explicit.tracks,
+            durationMs: (album.explicitTotals?.durationMs ?? 0) + explicit.durationMs,
+          },
+        };
+
+        // The catch-up files an album an older release stored, once its explicit songs are counted.
+        const shelf = album.genreKey === undefined ? null : genres.file({ ...album, ...counts });
+
         if (
+          shelf !== null ||
           delta.tracks !== 0 ||
           delta.durationMs !== 0 ||
           explicit.tracks !== 0 ||
           explicit.durationMs !== 0
         ) {
-          const explicitTotals = {
-            tracks: (album.explicitTotals?.tracks ?? 0) + explicit.tracks,
-            durationMs: (album.explicitTotals?.durationMs ?? 0) + explicit.durationMs,
-          };
-
-          await store.setAlbumCounts(album._id, {
-            trackCount,
-            durationMs: album.durationMs + delta.durationMs,
-            explicitTotals,
-          });
+          await store.setAlbumCounts(album._id, { ...counts, ...shelf });
         }
 
         if (trackCount === 0 && losing.has(album._id)) emptied.push(album);
@@ -1478,6 +1487,8 @@ export const catalogBatch = (
         });
       }),
     );
+
+    await genres.settle();
 
     let artistsMoved = 0;
 

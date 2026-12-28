@@ -174,6 +174,8 @@ import type * as music_creditsProbe from "../music/creditsProbe.js";
 import type * as music_dependents from "../music/dependents.js";
 import type * as music_explicitTotals from "../music/explicitTotals.js";
 import type * as music_fit from "../music/fit.js";
+import type * as music_genreShelves from "../music/genreShelves.js";
+import type * as music_genres from "../music/genres.js";
 import type * as music_heat from "../music/heat.js";
 import type * as music_history from "../music/history.js";
 import type * as music_items from "../music/items.js";
@@ -381,6 +383,8 @@ declare const fullApi: ApiFromModules<{
   "music/dependents": typeof music_dependents;
   "music/explicitTotals": typeof music_explicitTotals;
   "music/fit": typeof music_fit;
+  "music/genreShelves": typeof music_genreShelves;
+  "music/genres": typeof music_genres;
   "music/heat": typeof music_heat;
   "music/history": typeof music_history;
   "music/items": typeof music_items;

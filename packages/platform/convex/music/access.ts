@@ -6,7 +6,7 @@ import { PAGE_ROWS_MAX } from "../core/lib/paginate";
 import { levelOn, requireContent, visiblePage } from "../core/permissions/grants";
 import type { ItemGate, Reach, Visible } from "../core/permissions/grants";
 import { playableBy } from "../core/permissions/items";
-import { can, contentNeeds, itemOf, resourceOf } from "../core/permissions/policy";
+import { can, contentNeeds, itemOf, ratingHides, resourceOf } from "../core/permissions/policy";
 import type { ContentAction, ContentFacts, Principal } from "../core/permissions/policy";
 import { readsOf } from "../movies/reads";
 import type { ReadBudget } from "../movies/reads";
@@ -14,6 +14,17 @@ import { trackFacts } from "./items";
 
 /** An album's facts: an album is never explicit itself; each of its tracks is decided on its own. */
 export const ALBUM_FACTS: ContentFacts = { domain: "music", explicit: false };
+
+/** Whether an explicit filter hides songs from the caller of `reach`, or from a guest's link maker. */
+export const filtersExplicit = (reach: Reach): boolean => {
+  const { principal } = reach.lent?.maker ?? reach;
+
+  return (
+    principal.kind === "person" &&
+    principal.restrictions !== null &&
+    ratingHides(principal.restrictions, { domain: "music", explicit: true })
+  );
+};
 
 const gateFor = (
   caller: Principal,

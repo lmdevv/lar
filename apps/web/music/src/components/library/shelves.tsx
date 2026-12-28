@@ -3,16 +3,15 @@ import type { HomeShelf, Mix } from "@lar-media/player/home-shelves";
 import { cn } from "@/lib/utils";
 import type { LinkProps } from "@tanstack/react-router";
 import { PlayIcon } from "lucide-react";
-import { memo, useCallback, useId, useRef, useState } from "react";
+import { memo, useId } from "react";
 import type { ReactNode } from "react";
 
 import { Spinner } from "@/components/ui/spinner";
-import { mixSongs } from "@/lib/mix";
 import type { Track } from "@/lib/models";
-import { useMusic } from "@/lib/platform";
+import { useMixPlayer } from "@/lib/use-mix-player";
 
 import { Artwork } from "./artwork";
-import { SectionHeader, usePlayTracks } from "./cards";
+import { SectionHeader } from "./cards";
 import { TrackList, householdRows } from "./track-list";
 
 /** Each Home shelf's title, the same on the web and in the iOS app. */
@@ -73,44 +72,6 @@ export function SongShelf({
     </Shelf>
   );
 }
-
-/** Which mix is reading its songs, and the activation that plays a mix. */
-interface MixPlayer {
-  /** The `mixId` of the mix whose songs are on their way, or null. */
-  readonly reading: string | null;
-  /** Stable. Does nothing while another mix reads. */
-  readonly playMix: (mix: Mix) => void;
-}
-
-/**
- * Plays a mix: reads its songs for today on this device and plays them in the order they came,
- * shuffle off. The read starts in the tap, which primes the player before any await, as every play
- * button does (`usePlayTracks`). A failed read, or a mix with no songs, shows as a failed play does.
- */
-const useMixPlayer = (): MixPlayer => {
-  const music = useMusic();
-  const play = usePlayTracks();
-  const [reading, setReading] = useState<string | null>(null);
-  // Two activations can land before the render that marks the first, so the guard can't be state.
-  const busy = useRef(false);
-
-  const playMix = useCallback(
-    (mix: Mix) => {
-      if (busy.current) return;
-
-      busy.current = true;
-      setReading(mixId(mix));
-
-      void play(mixSongs(music.library.mix, mix, Date.now()), { shuffle: false }).finally(() => {
-        busy.current = false;
-        setReading(null);
-      });
-    },
-    [music, play],
-  );
-
-  return { reading, playMix };
-};
 
 /** One mix: its art and title, which play it; a spinner on the art while its songs load. */
 const MixTile = memo(function MixTile({

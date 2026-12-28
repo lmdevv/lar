@@ -5,6 +5,7 @@
 export const MUSIC_TABLE_NAMES = [
   "artists",
   "albums",
+  "genres",
   "tracks",
   "artistCredits",
   "creditParts",

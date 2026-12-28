@@ -59,6 +59,8 @@ export const DOCUMENT_BYTES = {
   tracks: 28 * 1024,
   albums: 16 * 1024,
   artists: 8 * 1024,
+  /** A genre's name and key: a 96-character label, and its lowercase form, at most twice as long. */
+  genres: 1024,
   /** A credit string, its key, and the names it resolves to, which are parts of it. */
   artistCredits: 6 * 1024,
   /** Two keys: a part's and its credit string's. */
@@ -83,6 +85,7 @@ export const TABLE_BYTES = {
   artists: DOCUMENT_BYTES.artists,
   albums: DOCUMENT_BYTES.albums,
   tracks: DOCUMENT_BYTES.tracks,
+  genres: DOCUMENT_BYTES.genres,
   artistCredits: DOCUMENT_BYTES.artistCredits,
   creditParts: DOCUMENT_BYTES.creditParts,
   creditTracks: DOCUMENT_BYTES.creditTracks,
@@ -126,6 +129,21 @@ export const artHashWithin = (hash: string | null | undefined): string | null =>
   hash === null || hash === undefined || hash.length === 0 || hash.length > MUSIC_BOUNDS.artHash
     ? null
     : hash;
+
+/**
+ * A genre as people read it: its tag in Unicode NFC, which can lengthen it, trimmed, with single
+ * spaces, and within the label maximum.
+ */
+export const genreNameOf = (tag: string): string =>
+  label(tag.normalize("NFC").trim().replaceAll(/\s+/gu, " ")).trimEnd();
+
+/**
+ * What two genre tags share when they are one genre: the name lowercased, empty for a blank tag.
+ * A combined tag such as "Rock/Pop" is one genre. Lowercasing can leave letters NFC joins, so it
+ * ends in NFC again, and the key of a key is itself.
+ */
+export const genreKeyOf = (tag: string): string =>
+  label(genreNameOf(tag).toLowerCase().normalize("NFC")).trimEnd();
 
 /** An artist's or album's key for a name: trimmed, lowercased, and within the key maximum. */
 export const keyOf = (text: string): string =>

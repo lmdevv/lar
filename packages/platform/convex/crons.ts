@@ -72,4 +72,11 @@ crons.interval(
   {},
 );
 
+crons.interval(
+  "file albums stored before genres were counted",
+  { minutes: 10 },
+  internal.music.genreShelves.catchUp,
+  {},
+);
+
 export default crons;

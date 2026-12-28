@@ -191,6 +191,14 @@ export const artistCredit = v.object({ artistId: v.id("artists"), name: v.string
 
 export type ArtistCredit = Infer<typeof artistCredit>;
 
+/**
+ * Who sees an album in its genre: `everyone` when a song of it on disk is not explicit, or only
+ * `unfiltered` people when every one is, whom no explicit filter limits (D17).
+ */
+export const genreAudience = v.union(v.literal("everyone"), v.literal("unfiltered"));
+
+export type GenreAudience = Infer<typeof genreAudience>;
+
 /** A manager's correction of how a library resolves one credit string (`creditOverrides`). */
 export const creditOverride = v.union(v.literal("together"), v.literal("split"));
 

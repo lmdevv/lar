@@ -51,6 +51,8 @@ const router = createRouter({
   defaultErrorComponent: LazyRouteError,
   defaultNotFoundComponent: LazyPageNotFound,
   scrollRestoration: true,
+  // The shell scrolls in `main`, not the window: a new page starts at its top there.
+  scrollToTopSelectors: ["#main"],
   parseSearch,
   stringifySearch,
   Wrap: function Providers({ children }: { readonly children: ReactNode }) {

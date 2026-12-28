@@ -191,13 +191,15 @@ const oldTrack = v.object({
   albumArtist: v.optional(v.string()),
   album: v.string(),
   explicit: v.optional(v.boolean()),
+  /** Its album's genre, read from the album's first track. */
+  genre: v.optional(v.string()),
 });
 
 /**
  * Writes tracks into a music library as the release before artist credits did: each under one
  * artist, its album artist or else its artist, which its album files under too, with no credits,
- * links, or credit strings, and the counts and totals that release kept. A scan since then adopts
- * them.
+ * links, or credit strings, no genre counted, and the counts and totals that release kept. A scan
+ * since then adopts them.
  */
 export const seedBeforeCredits = internalMutation({
   args: { libraryId: v.id("libraries"), tracks: v.array(oldTrack) },
@@ -256,7 +258,7 @@ export const seedBeforeCredits = internalMutation({
               title: track.album,
               key: keyOf(track.album),
               year: null,
-              genre: null,
+              genre: track.genre ?? null,
               artHash: null,
               trackCount: siblings.length,
               durationMs: siblings.length * 1000,

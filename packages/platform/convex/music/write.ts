@@ -104,6 +104,9 @@ export type Stored<T extends "artists" | "albums" | "tracks" | "artistCredits"> 
   "_creationTime"
 >;
 
+/** The genre an album counts in, and who sees it there; both null for none. */
+export type GenreShelf = Required<Pick<Doc<"albums">, "genreKey" | "genreAudience">>;
+
 /** The listening stats tables: one row per person and song, album, or artist (`listening.ts`). */
 export type ListeningTable = "trackPlays" | "albumPlays" | "artistPlays";
 
@@ -227,8 +230,11 @@ export interface MusicStore {
   ) => Promise<void>;
   readonly setAlbumCounts: (
     id: Id<"albums">,
-    counts: Pick<Fields<"albums">, "trackCount" | "durationMs" | "explicitTotals">,
+    counts: Pick<Fields<"albums">, "trackCount" | "durationMs" | "explicitTotals"> &
+      Partial<GenreShelf>,
   ) => Promise<void>;
+  /** Files an album under its genre, whose row the caller moves too (`genreShelves.ts`). */
+  readonly setAlbumShelf: (id: Id<"albums">, shelf: GenreShelf) => Promise<void>;
   /** Writes whom an album credits, and the album artist, and its key, it files under. */
   readonly setAlbumCredits: (
     id: Id<"albums">,
@@ -237,6 +243,9 @@ export interface MusicStore {
     >,
   ) => Promise<void>;
   readonly deleteAlbum: (id: Id<"albums">) => Promise<void>;
+  readonly insertGenre: (fields: WithoutSystemFields<Doc<"genres">>) => Promise<void>;
+  readonly setGenreCount: (id: Id<"genres">, albumCount: number) => Promise<void>;
+  readonly deleteGenre: (id: Id<"genres">) => Promise<void>;
 
   /**
    * Inserts a track with its own lyrics, already fitted (`fitLyrics`). A new track's id is one no
@@ -675,6 +684,7 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
         genre: labelWithin(tags.genre),
       }),
     setAlbumCounts: (id, counts) => patch("albums", id, counts),
+    setAlbumShelf: (id, shelf) => patch("albums", id, shelf),
     setAlbumCredits: (id, credits) =>
       patch("albums", id, {
         ...credits,
@@ -683,6 +693,11 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
         credits: creditsWithin(credits.credits),
       }),
     deleteAlbum: (id) => remove("albums", id),
+    insertGenre: async (fields) => {
+      await insert("genres", fields);
+    },
+    setGenreCount: (id, albumCount) => patch("genres", id, { albumCount }),
+    deleteGenre: (id) => remove("genres", id),
 
     insertTrack: async (fields, sets) => {
       const trackId = await insert("tracks", fitTrack({ ...fields, tie: newTie() }));

@@ -5,9 +5,10 @@ import { useNowPlayingOpen } from "@/components/shell/ui-state";
 import { HOTKEYS } from "@/lib/hotkeys";
 
 /**
- * Binds the play keys of an album, playlist, liked songs, or artist page: Enter plays it and
- * Shift+Enter shuffles it. They follow the focus policy, so a focused button or row keeps its own
- * Enter, and they rest while Now Playing covers the page. The page's "…" menu binds its own key.
+ * Binds the play keys of an album, playlist, liked songs, artist, or genre page: Enter plays it
+ * and Shift+Enter shuffles it, where it can. They follow the focus policy, so a focused button or
+ * row keeps its own Enter, and they rest while Now Playing covers the page. The page's "…" menu
+ * binds its own key.
  *
  * @param start - Plays the page's songs, shuffled or not; null while it has none to play.
  */

@@ -50,6 +50,7 @@ import type { Refs as movies_titles } from "./movies/titles";
 import type { Refs as music_albums } from "./music/albums";
 import type { Refs as music_artists } from "./music/artists";
 import type { Refs as music_credits } from "./music/credits";
+import type { Refs as music_genres } from "./music/genres";
 import type { Refs as music_history } from "./music/history";
 import type { Refs as music_library } from "./music/library";
 import type { Refs as music_likes } from "./music/likes";
@@ -342,6 +343,9 @@ export const commandRefs = {
   "music.credits.removeOverride": api.music.credits
     .removeOverride satisfies music_credits["removeOverride"],
   "music.credits.setOverride": api.music.credits.setOverride satisfies music_credits["setOverride"],
+  "music.genres.albums": api.music.genres.albums satisfies music_genres["albums"],
+  "music.genres.get": api.music.genres.get satisfies music_genres["get"],
+  "music.genres.list": api.music.genres.list satisfies music_genres["list"],
   "music.history.list": api.music.history.list satisfies music_history["list"],
   "music.history.listens": api.music.history.listens satisfies music_history["listens"],
   "music.library.home": api.music.library.home satisfies music_library["home"],

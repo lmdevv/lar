@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
 import {
+  BoxesIcon,
   DiscIcon,
   HeartIcon,
   HomeIcon,
@@ -43,6 +44,7 @@ const NAV: ReadonlyArray<{
   { to: "/search", label: "Search", icon: SearchIcon, shortcut: "search.focus" },
   { to: "/albums", label: "Albums", icon: DiscIcon, shortcut: "go.albums" },
   { to: "/artists", label: "Artists", icon: UserRoundIcon, shortcut: "go.artists" },
+  { to: "/genres", label: "Genres", icon: BoxesIcon, shortcut: "go.genres" },
   { to: "/songs", label: "Songs", icon: MusicIcon, shortcut: "go.songs" },
   { to: "/radio", label: "Radio", icon: RadioIcon, shortcut: "go.radio" },
   { to: "/liked", label: "Liked songs", icon: HeartIcon, shortcut: "go.liked" },
