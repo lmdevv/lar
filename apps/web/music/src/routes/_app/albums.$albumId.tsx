@@ -12,7 +12,9 @@ import {
   CollectionHeaderSkeleton,
   householdControls,
 } from "@/components/library/collection-header";
+import { MixShelf } from "@/components/library/shelves";
 import { PlayOnMenu } from "@/components/player/play-on-menu";
+import { AlbumMixMenu } from "@/components/playlists/album-mixes";
 import { TrackListSkeleton, householdRows } from "@/components/library/track-list";
 import { asAlbumId, asTrackId } from "@/lib/models";
 import type { AlbumId } from "@/lib/models";
@@ -65,7 +67,7 @@ function AlbumPage() {
 
   if (detail === undefined || tracks === undefined) return <AlbumSkeleton />;
 
-  const { album } = detail;
+  const { album, mixes = [] } = detail;
 
   return (
     <AlbumView
@@ -88,10 +90,13 @@ function AlbumPage() {
               }}
             />
             <PlayOnMenu item={{ domain: "music", ref: { type: "album", id: album.id } }} />
+            <AlbumMixMenu mixes={mixes} />
           </>
         ),
       })}
-    />
+    >
+      {mixes.length === 0 ? null : <MixShelf title="Mixes" mixes={mixes} />}
+    </AlbumView>
   );
 }
 

@@ -13,15 +13,17 @@ import { ArtistAvatar } from "@/components/library/artist-avatar";
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork, PlayingBars } from "@/components/library/artwork";
 import { usePlayAlbum, usePlayArtist, usePlayTracks } from "@/components/library/cards";
+import { MixShelf } from "@/components/library/shelves";
 import { AlbumContextMenu, ArtistContextMenu } from "@/components/playlists/collection-menu";
 import { TrackMenu } from "@/components/playlists/track-menu";
 import { SEARCH_INPUT_ID } from "@/components/shell/keyboard";
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";
 import { artistCount, formatCount, formatDuration } from "@/lib/format";
 import type { AlbumCard as Album, ArtistCard as Artist, SearchResults, Track } from "@/lib/models";
-import { useMe, useMusic, useRead } from "@/lib/platform";
+import { useMe, useMusic, useQueryState, useRead } from "@/lib/platform";
 import { foldSearchText } from "@/lib/search-text";
 import { useHeld } from "@/lib/use-held";
+import { useSettled } from "@/lib/use-settled";
 
 const scopes = [
   { value: "all", label: "All" },
@@ -171,9 +173,7 @@ function SearchPage() {
       {radio ? (
         <StationSearch query={stationQuery} genre={genre} choose={choose} />
       ) : q.trim().length === 0 ? (
-        <p className="max-w-dialog pt-row font-sans text-md/md text-text-muted">
-          Search your songs, albums, and artists. Press / anywhere to come back here.
-        </p>
+        <Decades />
       ) : results === null ? (
         <p className="font-sans text-md/md text-text-muted">Searching…</p>
       ) : total === 0 && !updating ? (
@@ -187,6 +187,25 @@ function SearchPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * What Search shows before a query: a mix for each decade the listener may play. Nothing while
+ * they load, and a sentence about Search when there are none or the read failed. It asks once Search
+ * has settled empty, so the results for someone already typing do not wait for it.
+ */
+function Decades() {
+  const decades = useQueryState(useMusic().library.decades, useSettled() ? {} : "skip");
+
+  if (decades.status === "loading") return null;
+
+  return decades.status === "success" && decades.data.length > 0 ? (
+    <MixShelf title="Decades" mixes={decades.data} />
+  ) : (
+    <p className="max-w-dialog pt-row font-sans text-md/md text-text-muted">
+      Search your songs, albums, and artists. Press / anywhere to come back here.
+    </p>
   );
 }
 

@@ -8,6 +8,7 @@ import { Outlet, createFileRoute } from "@tanstack/react-router";
 import { GuestLinksProvider } from "@/components/guests/guest-links";
 import { CastProvider } from "@/casting/cast-provider";
 import { HouseholdListPlayer } from "@/components/library/list-player";
+import { MixPlayerProvider } from "@/components/library/mix-player";
 import { AppShell } from "@/components/shell/app-shell";
 import { MEDIA_BASE_URL } from "@/env";
 import { useMe } from "@/lib/platform";
@@ -38,9 +39,11 @@ function AppLayout() {
         <CastProvider>
           <GuestLinksProvider>
             <HouseholdListPlayer>
-              <AppShell>
-                <Outlet />
-              </AppShell>
+              <MixPlayerProvider>
+                <AppShell>
+                  <Outlet />
+                </AppShell>
+              </MixPlayerProvider>
             </HouseholdListPlayer>
           </GuestLinksProvider>
         </CastProvider>

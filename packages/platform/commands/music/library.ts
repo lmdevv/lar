@@ -10,6 +10,17 @@ import type { QueryCtx } from "../../convex/_generated/server";
 import { requireCaller } from "../../convex/core/auth/caller";
 import type { Caller } from "../../convex/core/auth/caller";
 
+const decadesArgs = v.object({});
+
+const decadesResult = v.array(
+  v.object({
+    kind: v.union(v.literal("artist"), v.literal("genre"), v.literal("decade")),
+    key: v.string(),
+    title: v.string(),
+    artUrl: v.union(v.string(), v.null()),
+  }),
+);
+
 const homeArgs = v.object({});
 
 const homeResult = v.object({
@@ -223,6 +234,13 @@ const searchResult = v.object({
 
 /** The handlers `convex/music/library.ts` passes to `register`, one per `music.library` command. */
 export interface Handlers {
+  /** `music.library.decades` (query, music:read): List a mix for each decade you may play songs from, newest first. */
+  readonly decades: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Record<string, never>,
+    caller: Caller,
+  ) => Infer<typeof decadesResult> | Promise<Infer<typeof decadesResult>>;
+
   /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
   readonly home: (
     ctx: Omit<QueryCtx, "auth">,
@@ -230,7 +248,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof homeResult> | Promise<Infer<typeof homeResult>>;
 
-  /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+  /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, music.library.decades, or music.albums.get, shuffled the same way all day. */
   readonly mix: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof mixArgs>,
@@ -254,6 +272,12 @@ export interface Handlers {
 
 /** The `api` reference of each `music.library` command; `commands/refs.ts` checks them. */
 export interface Refs {
+  readonly decades: FunctionReference<
+    "query",
+    "public",
+    Record<string, never>,
+    Infer<typeof decadesResult>
+  >;
   readonly home: FunctionReference<
     "query",
     "public",
@@ -282,6 +306,12 @@ export interface Refs {
 
 /** Registers the `music.library` commands as public Convex functions with their declared arguments and result. */
 export const register = (handlers: Handlers) => ({
+  decades: query({
+    args: decadesArgs,
+    returns: decadesResult,
+    handler: async (ctx, args) =>
+      handlers.decades(ctx, args, await requireCaller(ctx, "music:read")),
+  }),
   home: query({
     args: homeArgs,
     returns: homeResult,

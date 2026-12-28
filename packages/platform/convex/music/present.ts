@@ -24,7 +24,7 @@ export type Track = Result<TrackHandlers["list"]>["page"][number];
 export type TrackFacts = Result<PlaybackHandlers["tracks"]>["page"][number];
 
 /** An album's public facts, which a guest who may play it sees too. */
-export type AlbumFacts = Result<AlbumHandlers["get"]>;
+export type AlbumFacts = Omit<Result<AlbumHandlers["get"]>, "mixes">;
 
 /** An album in a row or a list. */
 export type AlbumCard = Result<AlbumHandlers["list"]>["page"][number];

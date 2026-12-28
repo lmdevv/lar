@@ -6083,6 +6083,20 @@ const music_albums_get = query({
     durationMs: Schema.Finite,
     genre: Schema.Union([Schema.String, Schema.Null]),
     format: Schema.String,
+    mixes: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          kind: Schema.Union([
+            Schema.Literal("artist"),
+            Schema.Literal("genre"),
+            Schema.Literal("decade"),
+          ]),
+          key: Schema.String,
+          title: Schema.String,
+          artUrl: Schema.Union([Schema.String, Schema.Null]),
+        }),
+      ),
+    ),
   }),
 });
 
@@ -6680,6 +6694,24 @@ const music_history_listens = query({
       ]),
     ),
   }),
+});
+
+const music_library_decades = query({
+  name: "music.library.decades",
+  path: "music/library:decades",
+  args: Schema.Struct({}),
+  result: Schema.Array(
+    Schema.Struct({
+      kind: Schema.Union([
+        Schema.Literal("artist"),
+        Schema.Literal("genre"),
+        Schema.Literal("decade"),
+      ]),
+      key: Schema.String,
+      title: Schema.String,
+      artUrl: Schema.Union([Schema.String, Schema.Null]),
+    }),
+  ),
 });
 
 const music_library_home = query({
@@ -8891,7 +8923,7 @@ export const effectMethods = (method: EffectBuilder) => ({
   },
   music: {
     albums: {
-      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, and format. */
+      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, format, and mixes. */
       get: method.query(music_albums_get),
       /** `music.albums.list` (query, music:read): List the albums you may play, newest first. */
       list: method.query(music_albums_list),
@@ -8939,9 +8971,11 @@ export const effectMethods = (method: EffectBuilder) => ({
       listens: method.query(music_history_listens),
     },
     library: {
+      /** `music.library.decades` (query, music:read): List a mix for each decade you may play songs from, newest first. */
+      decades: method.query(music_library_decades),
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: method.query(music_library_home),
-      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, music.library.decades, or music.albums.get, shuffled the same way all day. */
       mix: method.query(music_library_mix),
       /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
       personal: method.query(music_library_personal),
@@ -9547,7 +9581,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
   },
   music: {
     albums: {
-      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, and format. */
+      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, format, and mixes. */
       get: method.query(music_albums_get),
       /** `music.albums.list` (query, music:read): List the albums you may play, newest first. */
       list: method.query(music_albums_list),
@@ -9595,9 +9629,11 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       listens: method.query(music_history_listens),
     },
     library: {
+      /** `music.library.decades` (query, music:read): List a mix for each decade you may play songs from, newest first. */
+      decades: method.query(music_library_decades),
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: method.query(music_library_home),
-      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, music.library.decades, or music.albums.get, shuffled the same way all day. */
       mix: method.query(music_library_mix),
       /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
       personal: method.query(music_library_personal),

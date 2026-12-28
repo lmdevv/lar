@@ -484,13 +484,16 @@ describe.skipIf(stack === undefined)(
       const maker = shelf.maker.signedIn.client;
       expect(detail.kind).toBe(kind);
       // The album's public facts, and a song's for a song link: what the household's own reads
-      // answer, without whether anyone likes the song.
+      // answer, without whether anyone likes the song, or the album's mixes.
       expect(Object.keys(detail).toSorted()).toEqual(
         [...ALBUM_FACTS, "kind", ...(kind === "track" ? ["track"] : [])].toSorted(),
       );
       expect(Object.keys(detail.album).toSorted()).toEqual(ALBUM_CARD);
       expect(detail.album.artUrl).toMatch(/^\/music\/art\/test-art\?ticket=t1\./u);
-      const album = await maker.query(api.music.albums.get, { albumId: shelf.albumId });
+
+      const { mixes, ...album } = await maker.query(api.music.albums.get, {
+        albumId: shelf.albumId,
+      });
 
       if (detail.kind === "track") {
         const song = await maker.query(api.music.tracks.get, { trackId: shelf.trackId });
@@ -500,6 +503,8 @@ describe.skipIf(stack === undefined)(
       } else {
         expect(detail).toEqual({ kind: "album", ...album });
       }
+
+      expect(mixes).toEqual([]);
 
       // The ids the facts carry open nothing: a guest reads no catalog.
       expect(

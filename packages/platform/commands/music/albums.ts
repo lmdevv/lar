@@ -26,6 +26,16 @@ const getResult = v.object({
   durationMs: v.number(),
   genre: v.union(v.string(), v.null()),
   format: v.string(),
+  mixes: v.optional(
+    v.array(
+      v.object({
+        kind: v.union(v.literal("artist"), v.literal("genre"), v.literal("decade")),
+        key: v.string(),
+        title: v.string(),
+        artUrl: v.union(v.string(), v.null()),
+      }),
+    ),
+  ),
 });
 
 const listArgs = v.object({
@@ -104,7 +114,7 @@ const tracksResult = v.object({
 
 /** The handlers `convex/music/albums.ts` passes to `register`, one per `music.albums` command. */
 export interface Handlers {
-  /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, and format. */
+  /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, format, and mixes. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof getArgs>,

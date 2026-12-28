@@ -34,6 +34,7 @@ import type { LinkTarget } from "@/lib/use-copy-link";
 import { useOpenedOnce } from "@/lib/use-opened-once";
 import { useWritablePlaylists } from "@/lib/use-writable-playlists";
 
+import { AlbumMixMenu } from "./album-mixes";
 import { PlaylistDialogs, PlaylistMenuItems } from "./playlist-actions";
 import type { PlaylistDialog } from "./playlist-actions";
 import { useAddToPlaylist, useQueueActions } from "./track-menu";
@@ -174,6 +175,7 @@ export function CollectionMenu({
 
 function AlbumMenuBody({ album }: { readonly album: Pick<AlbumCard, "id" | "title"> }) {
   const music = useMusic();
+  const detail = useQueryState(music.albums.get, { albumId: album.id });
 
   const tracks = useLoadedRows(music.albums.tracks, (paginationOpts) => ({
     albumId: album.id,
@@ -194,6 +196,7 @@ function AlbumMenuBody({ album }: { readonly album: Pick<AlbumCard, "id" | "titl
             }}
           />
           <PlayOnMenu item={{ domain: "music", ref: { type: "album", id: album.id } }} />
+          <AlbumMixMenu mixes={detail.status === "success" ? (detail.data.mixes ?? []) : []} />
         </>
       }
     />
@@ -202,7 +205,7 @@ function AlbumMenuBody({ album }: { readonly album: Pick<AlbumCard, "id" | "titl
 
 /**
  * Wraps an album card or tile in a context menu matching the album header's {@link CollectionMenu}.
- * Subscribes to the album's tracks only while open.
+ * Subscribes to the album and its tracks only while open.
  */
 export function AlbumContextMenu({
   album,

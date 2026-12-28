@@ -209,7 +209,7 @@ function HomeShelfView({
           </div>
         </Shelf>
       ),
-      mixes: ({ mixes }) => <MixShelf mixes={mixes} />,
+      mixes: ({ mixes }) => <MixShelf title={SHELF_TITLES.mixes} mixes={mixes} />,
       added: ({ albums }) =>
         scanning ? (
           <>
