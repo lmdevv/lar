@@ -15,7 +15,8 @@ import {
   tileIn,
 } from "../../devices";
 import { guestsOn, makeLink } from "../../guests";
-import { movie, seedLibrary } from "../../probe";
+import { musicShelf, onAlbum, trackAt } from "../../music/shelf";
+import { movie, seedLibrary, share } from "../../probe";
 import { newestRows } from "../../rows";
 import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
@@ -413,6 +414,18 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
       favorite: true,
     });
 
+    // Private stars on one song.
+    const rated = await musicShelf(stack, [], [onAlbum("Rated", "Song")]);
+
+    const rate = async (rater: SignedIn, userId: Id<"users">, stars: 2 | 5) => {
+      await share(rated.manager, rated.library.libraryId, { kind: "user", userId }, "view");
+      await rater.client.mutation(api.music.stars.set, { trackId: trackAt(rated, 0), stars });
+    };
+
+    await rate(doomed, doomedId, 2);
+    await rate(bystander, bystanderId, 5);
+    expect(tableContains("trackStars", doomedId)).toBe(true);
+
     // Bystander's own playlist must remain untouched.
     const { playlistId: bystanderPlaylist } = await bystander.client.mutation(
       api.music.playlists.create,
@@ -552,6 +565,7 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
     expect(tableContains("playlists", privateMusicPlaylist)).toBe(false);
     expect(tableContains("videoPlaylists", privateVideoPlaylist)).toBe(false);
     expect(tableContains("radioStations", privateStation)).toBe(false);
+    expect(tableContains("trackStars", doomedId)).toBe(false);
     expect(tableContains("authSessions", doomedId)).toBe(false);
     expect(tableContains("apiKeys", doomedId)).toBe(false);
     expect(tableContains("deviceGrants", doomedId)).toBe(false);
@@ -582,7 +596,10 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
     expect(inheritedRadio.name).toBe("Household Shared Radio");
     expect(inheritedRadio.shared).toBe(true);
 
-    // Bystander's own settings and playlist are untouched.
+    // Bystander's own settings, stars, and playlist are untouched.
+    expect(
+      await bystander.client.query(api.music.stars.get, { trackId: trackAt(rated, 0) }),
+    ).toEqual({ stars: 5 });
     expect((await bystander.client.query(api.core.settings.get, {})).user.autoplay).toBe(false);
     expect(
       (await bystander.client.query(api.music.playlists.get, { playlistId: bystanderPlaylist }))

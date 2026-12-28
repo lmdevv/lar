@@ -98,6 +98,7 @@ export const TABLE_BYTES = {
   playlists: DOCUMENT_BYTES.playlists,
   playlistItems: DOCUMENT_BYTES.small,
   likes: DOCUMENT_BYTES.small,
+  trackStars: DOCUMENT_BYTES.small,
   plays: DOCUMENT_BYTES.small,
   trackPlays: DOCUMENT_BYTES.small,
   albumPlays: DOCUMENT_BYTES.small,

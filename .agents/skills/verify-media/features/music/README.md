@@ -62,6 +62,8 @@ commands, and observable proof.
   Admin, Libraries, its scan, and opening `/music` with the same sign-in.
 - [Browse](./browse.md) covers Home, the Albums, Artists, and Songs pages, an artist's page, and
   Liked songs with the like button.
+- [Star ratings](./stars.md) covers rating a song from its menu and Now Playing, who sees the
+  rating, a refused one, and the CLI's read and write.
 - [Playback](./playback.md) covers playing, pausing, and skipping with real audio on desktop and
   phone web, the queue and history from the CLI, and the music iOS app.
 - [Lyrics](./lyrics.md) covers timed and plain lyrics in Now Playing, seeking from a line, the

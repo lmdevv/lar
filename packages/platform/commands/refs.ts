@@ -60,6 +60,7 @@ import type { Refs as music_playlists } from "./music/playlists";
 import type { Refs as music_queue } from "./music/queue";
 import type { Refs as music_radio } from "./music/radio";
 import type { Refs as music_sleep } from "./music/sleep";
+import type { Refs as music_stars } from "./music/stars";
 import type { Refs as music_tracks } from "./music/tracks";
 
 /**
@@ -401,6 +402,8 @@ export const commandRefs = {
   "music.sleep.finish": api.music.sleep.finish satisfies music_sleep["finish"],
   "music.sleep.get": api.music.sleep.get satisfies music_sleep["get"],
   "music.sleep.set": api.music.sleep.set satisfies music_sleep["set"],
+  "music.stars.get": api.music.stars.get satisfies music_stars["get"],
+  "music.stars.set": api.music.stars.set satisfies music_stars["set"],
   "music.tracks.get": api.music.tracks.get satisfies music_tracks["get"],
   "music.tracks.list": api.music.tracks.list satisfies music_tracks["list"],
 } as const;

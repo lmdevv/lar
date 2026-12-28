@@ -23,9 +23,9 @@ export const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.
 /**
  * The music catalog (`artists`, `albums`, `tracks`, and `localLyrics`; ADR 0024), the artist
  * credits that link each song and album to every artist it credits, and what each person keeps of
- * it: playlists, likes, plays, their listening stats, the listening log, and the queue (ADR 0005).
- * A library's track total is its core item count, and its album, artist, and duration totals are
- * counters in `totals.ts`. LRCLIB's answers are in `lrclibLyrics`. Every write goes through
+ * it: playlists, likes, stars, plays, their listening stats, the listening log, and the queue (ADR
+ * 0005). A library's track total is its core item count, and its album, artist, and duration totals
+ * are counters in `totals.ts`. LRCLIB's answers are in `lrclibLyrics`. Every write goes through
  * `write.ts`, which keeps each document within its bound in `fit.ts`.
  *
  * Rows a release before artist credits wrote lack the credit fields, which are optional until
@@ -437,6 +437,15 @@ export const musicTables = {
   })
     .index("by_user_track", ["userId", "trackId"])
     .index("by_user_liked", ["userId", "likedAt"])
+    .index("by_track", ["trackId"]),
+
+  /** The stars a person gave a song: at most one row per person and song, and none for no rating. */
+  trackStars: defineTable({
+    userId: v.id("users"),
+    trackId: v.id("tracks"),
+    stars: v.union(v.literal(1), v.literal(2), v.literal(3), v.literal(4), v.literal(5)),
+  })
+    .index("by_user_track", ["userId", "trackId"])
     .index("by_track", ["trackId"]),
 
   /** One play of a song in a person's history. */

@@ -1313,6 +1313,16 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["music.stars.get"], {
+    path: ["music", "stars", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.stars.set"], {
+    path: ["music", "stars", "set"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["music.tracks.get"], {
     path: ["music", "tracks", "get"],
     secrets: [],

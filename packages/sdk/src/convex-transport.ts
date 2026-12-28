@@ -7,7 +7,11 @@ import {
   Unauthenticated,
 } from "@lar-media/contracts/errors";
 import { ConvexClient, ConvexHttpClient } from "convex/browser";
-import type { AuthTokenFetcher, ConnectionState as ClientConnectionState } from "convex/browser";
+import type {
+  AuthTokenFetcher,
+  ConnectionState as ClientConnectionState,
+  MutationOptions,
+} from "convex/browser";
 import type { FunctionReference } from "convex/server";
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -27,6 +31,7 @@ import {
   Stream,
 } from "effect";
 
+import { OPTIMISTIC_UPDATES } from "./optimistic";
 import type { CallError } from "./sdk-errors";
 import { ProtocolError, TransportError } from "./sdk-errors";
 
@@ -393,6 +398,7 @@ interface OneShotClient {
   readonly mutation: (
     mutation: FunctionReference<"mutation", "public", WireArgs, Value>,
     args: WireArgs,
+    options?: MutationOptions,
   ) => Promise<Value>;
   readonly action: (
     action: FunctionReference<"action", "public", WireArgs, Value>,
@@ -400,7 +406,10 @@ interface OneShotClient {
   ) => Promise<Value>;
 }
 
-/** Runs the function at `path` once on `client`, as the `kind` of function it is. */
+/**
+ * Runs the function at `path` once on `client`, as the `kind` of function it is, showing what a
+ * mutation in {@link OPTIMISTIC_UPDATES} will change until the server answers.
+ */
 const callByKind = (
   client: OneShotClient,
   kind: FunctionKind,
@@ -409,7 +418,11 @@ const callByKind = (
 ): Promise<Value> => {
   if (kind === "query") return client.query(reference("query", path), args);
 
-  if (kind === "mutation") return client.mutation(reference("mutation", path), args);
+  if (kind === "mutation") {
+    const optimisticUpdate = OPTIMISTIC_UPDATES[path];
+
+    return client.mutation(reference("mutation", path), args, { optimisticUpdate });
+  }
 
   return client.action(reference("action", path), args);
 };

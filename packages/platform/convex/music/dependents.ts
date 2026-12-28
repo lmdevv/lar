@@ -8,9 +8,9 @@ import { atBound } from "./write";
 
 /**
  * What people keep of a track that a purge deletes before it deletes the track: its playlist
- * entries, shrinking each playlist's counts, its likes, its plays and their listening stats, and
- * its queue entries, moving a queue that played one on to the entry after it. Each call clears
- * what its budget admits; a track whose rows are not all gone stays for the next call.
+ * entries, shrinking each playlist's counts, its likes, its stars, its plays and their listening
+ * stats, and its queue entries, moving a queue that played one on to the entry after it. Each call
+ * clears what its budget admits; a track whose rows are not all gone stays for the next call.
  */
 
 /** Rows of one table one track's step deletes at most. */
@@ -29,6 +29,7 @@ const STEP_MOST = sumCost([
   TRACK_STATS_COST,
   atBound.read("playlistItems", ROWS_PER_TABLE),
   atBound.read("likes", ROWS_PER_TABLE),
+  atBound.read("trackStars", ROWS_PER_TABLE),
   atBound.read("plays", ROWS_PER_TABLE),
   atBound.read("playQueueEntries", ROWS_PER_TABLE),
   ...Array.from({ length: ROWS_PER_TABLE }, () =>
@@ -37,6 +38,7 @@ const STEP_MOST = sumCost([
       atBound.read("playlists"),
       atBound.patch("playlists"),
       atBound.delete("likes"),
+      atBound.delete("trackStars"),
       atBound.delete("plays"),
       atBound.delete("playQueueEntries"),
       QUEUE_SETTLING,
@@ -121,7 +123,7 @@ const dropEntry = async (store: MusicStore, entry: Doc<"playQueueEntries">) => {
 
 /** Deletes up to `ROWS_PER_TABLE` rows of each kind for one track; answers whether all went. */
 const clearOne = async (store: MusicStore, track: Doc<"tracks">): Promise<boolean> => {
-  const [items, likes, plays, entries, statsGone] = await Promise.all([
+  const [items, likes, stars, plays, entries, statsGone] = await Promise.all([
     store.take(
       "playlistItems",
       (q) => q.withIndex("by_track", (index) => index.eq("trackId", track._id)),
@@ -129,6 +131,11 @@ const clearOne = async (store: MusicStore, track: Doc<"tracks">): Promise<boolea
     ),
     store.take(
       "likes",
+      (q) => q.withIndex("by_track", (index) => index.eq("trackId", track._id)),
+      ROWS_PER_TABLE,
+    ),
+    store.take(
+      "trackStars",
       (q) => q.withIndex("by_track", (index) => index.eq("trackId", track._id)),
       ROWS_PER_TABLE,
     ),
@@ -151,10 +158,13 @@ const clearOne = async (store: MusicStore, track: Doc<"tracks">): Promise<boolea
 
   await Promise.all([
     ...likes.map(async (like) => store.deleteLike(like._id)),
+    ...stars.map(async (row) => store.deleteStars(row._id)),
     ...plays.map(async (play) => store.deletePlay(play._id)),
   ]);
 
-  return statsGone && [items, likes, plays, entries].every((rows) => rows.length < ROWS_PER_TABLE);
+  return (
+    statsGone && [items, likes, stars, plays, entries].every((rows) => rows.length < ROWS_PER_TABLE)
+  );
 };
 
 /**

@@ -9819,6 +9819,53 @@ export const coreCommands = {
     }),
     method: (platform) => platform.music.sleep.set,
   }),
+  "music.stars.get": coreCommand({
+    name: "music.stars.get",
+    kind: "query",
+    does: "reads",
+    scope: "music:play",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "Show your own star rating of a song, 1 to 5 or null; only you see it",
+    args: Schema.Struct({ trackId: Schema.String.pipe(Schema.brand("Id<tracks>")) }),
+    result: Schema.Struct({
+      stars: Schema.Union([
+        Schema.Union([
+          Schema.Literal(1),
+          Schema.Literal(2),
+          Schema.Literal(3),
+          Schema.Literal(4),
+          Schema.Literal(5),
+        ]),
+        Schema.Null,
+      ]),
+    }),
+    method: (platform) => platform.music.stars.get,
+  }),
+  "music.stars.set": coreCommand({
+    name: "music.stars.set",
+    kind: "mutation",
+    does: "adds",
+    scope: "music:play",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "Rate a song 1 to 5 stars, or clear your rating with null; only you see it",
+    args: Schema.Struct({
+      trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+      stars: Schema.Union([
+        Schema.Union([
+          Schema.Literal(1),
+          Schema.Literal(2),
+          Schema.Literal(3),
+          Schema.Literal(4),
+          Schema.Literal(5),
+        ]),
+        Schema.Null,
+      ]),
+    }),
+    result: Schema.Null,
+    method: (platform) => platform.music.stars.set,
+  }),
   "music.tracks.get": coreCommand({
     name: "music.tracks.get",
     kind: "query",

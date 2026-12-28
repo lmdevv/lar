@@ -210,7 +210,7 @@ string dispatchers that took `v.any()` arguments (D23).
 - **Where they live.** The declarations are in `packages/commands/src/music.ts`, each with a
   `music:read`, `music:play`, or `music:edit` scope. Their handlers are in
   `packages/platform/convex/music/`, one module per group: `library`, `albums`, `artists`,
-  `tracks`, `playlists`, `likes`, `history`, `queue`, `lyrics`, and `play`. One
+  `tracks`, `playlists`, `likes`, `stars`, `history`, `queue`, `lyrics`, and `play`. One
   `pnpm --filter @lar-media/commands generate` writes a contract per module under
   `packages/platform/commands/music/`, `platform.music.*` in the SDK, the `lar music` group of
   the CLI, and `apps/cli/skills/lar/references/music.md`. A second run writes nothing.
@@ -265,14 +265,19 @@ string dispatchers that took `v.any()` arguments (D23).
   last, or into an empty queue. The other commands that take songs (`music.queue.play`,
   `music.play.reportOffline`) still take all of them or refuse with `invalid_args` before they
   write.
-- **Per-person tables.** `playlists`, `playlistItems`, `likes`, `plays`, `listens`, `playQueues`,
-  and `playQueueEntries` are in `music/schema.ts`, written only through the music store
-  (`music/write.ts`), which bounds each document and charges the call's meter, and which the
+- **Per-person tables.** `playlists`, `playlistItems`, `likes`, `trackStars`, `plays`, `listens`,
+  `playQueues`, and `playQueueEntries` are in `music/schema.ts`, written only through the music
+  store (`music/write.ts`), which bounds each document and charges the call's meter, and which the
   `media/music-writer` lint rule enforces. Old music's `playlistShares` and playlist visibility
   are the core's grants (ADR 0005). A playlist holds at most 2,000 entries and a queue 1,000, as
   in old music; likes, plays, and listens grow without limit, so their lists page and each write
   reads and writes a row or two. `listens`, the listening log, keeps a row for every start of a
   song, written once when the start ends, with the song's names copied into it.
+- **Stars.** `music.stars.get` and `music.stars.set` hold a person's own rating of a song, 1 to 5
+  whole stars in one `trackStars` row, apart from likes and shown to nobody else, admins included.
+  Both need `play` on the song: losing access hides the stars, and regaining it shows them again as
+  they were. Clearing needs no access. Song lists do not carry stars, so a page of songs keeps its
+  size and a client asks for one song's stars where it shows them.
 - **The queue is a row per entry.** Old music kept a person's queue as one array that every
   command rewrote. Each entry is now its own row with an order key between its neighbours and a
   unique tie, and `listOrder` keeps the order before shuffle, so an add, a move, or a remove
@@ -292,10 +297,10 @@ string dispatchers that took `v.any()` arguments (D23).
   is queued and the last 100 plays), reading at most 60 songs of an artist and 12 albums a step
   where old music read 300 and 24, and runs a step only while the call can still pay for it.
 - **Purges.** Removing a library's songs deletes what people kept of them, as old music's purge
-  did: their playlist entries, shrinking each playlist's counts, their likes, their plays, and
-  their queue entries, moving a queue that played one on to the next entry (`music/dependents.ts`,
-  in half of each purge call's budget, before the songs go). The listening log keeps its rows,
-  which name the song themselves.
+  did: their playlist entries, shrinking each playlist's counts, their likes, their stars, their
+  plays, and their queue entries, moving a queue that played one on to the next entry
+  (`music/dependents.ts`, in half of each purge call's budget, before the songs go). The listening
+  log keeps its rows, which name the song themselves.
 - **Artwork.** A result names a song's, album's, or artist's artwork as
   `/music/art/<hash>?ticket=<ticket>`, a shareable `image` ticket for `artworkTicketId(hash)`
   (ADR 0011), which the server's music routes serve (p5-music-server).

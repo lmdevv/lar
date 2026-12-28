@@ -74,6 +74,14 @@ export function DropdownMenuItem({
   );
 }
 
+/** Menu items of which one is chosen, such as a song's stars. */
+export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
+
+/** One choice of a {@link DropdownMenuRadioGroup}. Choosing it leaves the menu open. */
+export function DropdownMenuRadioItem({ className, ...props }: MenuPrimitive.RadioItem.Props) {
+  return <MenuPrimitive.RadioItem className={cn(itemClassName, className)} {...props} />;
+}
+
 /** The row that opens a {@link DropdownMenuSub}. */
 export function DropdownMenuSubTrigger({
   className,

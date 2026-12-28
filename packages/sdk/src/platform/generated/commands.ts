@@ -8329,6 +8329,43 @@ const music_sleep_set = mutation({
   }),
 });
 
+const music_stars_get = query({
+  name: "music.stars.get",
+  path: "music/stars:get",
+  args: Schema.Struct({ trackId: Schema.String.pipe(Schema.brand("Id<tracks>")) }),
+  result: Schema.Struct({
+    stars: Schema.Union([
+      Schema.Union([
+        Schema.Literal(1),
+        Schema.Literal(2),
+        Schema.Literal(3),
+        Schema.Literal(4),
+        Schema.Literal(5),
+      ]),
+      Schema.Null,
+    ]),
+  }),
+});
+
+const music_stars_set = mutation({
+  name: "music.stars.set",
+  path: "music/stars:set",
+  args: Schema.Struct({
+    trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+    stars: Schema.Union([
+      Schema.Union([
+        Schema.Literal(1),
+        Schema.Literal(2),
+        Schema.Literal(3),
+        Schema.Literal(4),
+        Schema.Literal(5),
+      ]),
+      Schema.Null,
+    ]),
+  }),
+  result: Schema.Null,
+});
+
 const music_tracks_get = query({
   name: "music.tracks.get",
   path: "music/tracks:get",
@@ -9066,6 +9103,12 @@ export const effectMethods = (method: EffectBuilder) => ({
       /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
       set: method.mutation(music_sleep_set),
     },
+    stars: {
+      /** `music.stars.get` (query, music:play): Show your own star rating of a song, 1 to 5 or null; only you see it. */
+      get: method.query(music_stars_get),
+      /** `music.stars.set` (mutation, music:play): Rate a song 1 to 5 stars, or clear your rating with null; only you see it. */
+      set: method.mutation(music_stars_set),
+    },
     tracks: {
       /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */
       get: method.query(music_tracks_get),
@@ -9721,6 +9764,12 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       get: method.query(music_sleep_get),
       /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
       set: method.mutation(music_sleep_set),
+    },
+    stars: {
+      /** `music.stars.get` (query, music:play): Show your own star rating of a song, 1 to 5 or null; only you see it. */
+      get: method.query(music_stars_get),
+      /** `music.stars.set` (mutation, music:play): Rate a song 1 to 5 stars, or clear your rating with null; only you see it. */
+      set: method.mutation(music_stars_set),
     },
     tracks: {
       /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */

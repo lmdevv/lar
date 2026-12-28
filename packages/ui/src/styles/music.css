@@ -109,8 +109,8 @@
   --spacing-dvh-inset-sm: calc(100dvh - 1rem);
   --spacing-dvh-message: 60dvh;
   --spacing-dvh-device-list: min(440px, 60dvh);
-  --spacing-now-playing-cover: clamp(240px, calc(100dvh - 436px), 440px);
-  --spacing-now-playing-queue-art: clamp(240px, calc(100dvh - 448px), 380px);
+  --spacing-now-playing-cover: clamp(240px, calc(100dvh - 476px), 440px);
+  --spacing-now-playing-queue-art: clamp(240px, calc(100dvh - 488px), 380px);
   --container-vw-inset: calc(100vw - 2rem);
   --shadow-dialog: 0 32px 80px color-mix(in oklab, var(--color-shadow) 24%, transparent);
   --shadow-popover: 0 24px 64px color-mix(in oklab, var(--color-shadow) 16%, transparent);

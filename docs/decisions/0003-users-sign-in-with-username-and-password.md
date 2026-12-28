@@ -246,8 +246,8 @@ in `core/permissions/policy.ts` and `refusesKeys: true`.
     live group sessions the person hosts, drops their group-session memberships, and releases any
     shared-device tile they hold.
   - All user data stays intact during suspension (watch progress, viewings, lists, playlists,
-    likes, plays, listening stats, queue, radio stations, settings, downloads metadata, group
-    memberships, grants, password, unlock code, and restrictions).
+    likes, stars, plays, listening stats, queue, radio stations, settings, downloads metadata,
+    group memberships, grants, password, unlock code, and restrictions).
   - Sign-in is blocked across every provider (`password`, `apiKey`, `mcpOAuth`, `deviceCode`,
     `grant`, `tile`, `invite`, `reset`). On `password`, Scrypt runs before checking suspension so
     unknown usernames and wrong passwords still return `unauthenticated`; a valid password for a
@@ -273,8 +273,8 @@ in `core/permissions/policy.ts` and `refusesKeys: true`.
     quota counters), `shareLinks` (and their guest users, sessions, and seats), `grants`, movies
     private tables (`watchProgress`, `moviePlaybackStarts`, `viewings`, `myList`, `watchMarks`),
     and music private tables (`playlists`, `radioStations`, `radioFavorites`,
-    `radioRecentStations`, `musicSleepTimers`, `playQueues`, `playQueueEntries`, `likes`, `plays`,
-    `trackPlays`, `albumPlays`, `artistPlays`, `listens`).
+    `radioRecentStations`, `musicSleepTimers`, `playQueues`, `playQueueEntries`, `likes`,
+    `trackStars`, `plays`, `trackPlays`, `albumPlays`, `artistPlays`, `listens`).
   - Shared resources and other users' data are preserved. Private playlists, private video
     playlists, and private or preview radio stations are deleted along with their items inside the
     deletion stages before the run reaches `done`. Sole-managed libraries and shared radio stations

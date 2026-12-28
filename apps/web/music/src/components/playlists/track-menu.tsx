@@ -24,6 +24,7 @@ import { toast } from "sonner";
 
 import { GuestLinkMenuItem } from "@/components/guests/guest-links";
 import { Artwork } from "@/components/library/artwork";
+import { StarMenuItems } from "@/components/library/star-rating";
 import { useUi } from "@/components/shell/ui-state";
 import { toastFailure } from "@/lib/action";
 import { formatCount, formatDuration, formatQuality } from "@/lib/format";
@@ -341,6 +342,7 @@ function TrackMenuBody({
           >
             {liked ? "Unlike" : "Like"}
           </DropdownMenuItem>
+          <StarMenuItems track={track} />
           {hasExtra(extra) ? (
             <>
               <DropdownMenuSeparator className="last:hidden" />

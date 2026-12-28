@@ -34,6 +34,7 @@ const platform = createPlatform({
   countMutation: (name) =>
     name.startsWith("music.playlists.") ||
     name === "music.likes.set" ||
+    name === "music.stars.set" ||
     (name.startsWith("music.queue.") &&
       name !== "music.queue.jump" &&
       name !== "music.queue.play") ||

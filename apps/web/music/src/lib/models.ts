@@ -25,6 +25,9 @@ export type AlbumFacts = Answer<Music["albums"]["get"]>;
 
 export type TrackId = Track["id"];
 
+/** A star rating, 1 to 5. */
+export type Stars = NonNullable<Answer<Music["stars"]["get"]>["stars"]>;
+
 export type AlbumId = Track["albumId"];
 
 export type ArtistId = Track["artistId"];

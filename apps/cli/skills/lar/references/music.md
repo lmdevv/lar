@@ -858,6 +858,28 @@ Fade out and pause after 1 to 1439 minutes, or at the end of the current song or
 - Arguments: `{ mode: "timed" | "song" | "album"; minutes?: number }`
 - Result: `{ id: Id<"musicSleepTimers">; target: { mode: "timed"; endsAt: number } | { mode: "song"; itemKey: string } | { mode: "album"; albumId: Id<"albums"> } }`
 
+## `music.stars.get`
+
+Show your own star rating of a song, 1 to 5 or null; only you see it.
+
+- CLI: `lar music stars get`
+- Kind: query
+- Does: reads
+- Scope: music:play
+- Arguments: `{ trackId: Id<"tracks"> }`
+- Result: `{ stars: 1 | 2 | 3 | 4 | 5 | null }`
+
+## `music.stars.set`
+
+Rate a song 1 to 5 stars, or clear your rating with null; only you see it.
+
+- CLI: `lar music stars set`
+- Kind: mutation
+- Does: adds
+- Scope: music:play
+- Arguments: `{ trackId: Id<"tracks">; stars: 1 | 2 | 3 | 4 | 5 | null }`
+- Result: `null`
+
 ## `music.tracks.get`
 
 Show a song you may see: its title, artist, and album.

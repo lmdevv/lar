@@ -153,6 +153,9 @@ const playlistEntry = v.object({
 
 const repeatMode = v.union(v.literal("off"), v.literal("all"), v.literal("one"));
 
+/** A person's own rating of a song, in whole stars. */
+const stars = v.union(v.literal(1), v.literal(2), v.literal(3), v.literal(4), v.literal(5));
+
 /**
  * How one start of a song ended: `finished` played to its end, `skipped` gave way to another song
  * before its end, and `stopped` ended there with nothing after it, as a pause that closed the app,
@@ -704,6 +707,20 @@ export const music = [
     does: "adds",
     scope: "music:play",
     args: { trackId: v.id("tracks"), liked: v.boolean() },
+    result: v.null(),
+  }),
+  query("music.stars.get", {
+    summary: "Show your own star rating of a song, 1 to 5 or null; only you see it",
+    scope: "music:play",
+    args: { trackId: v.id("tracks") },
+    /** Null for a song you have not rated. */
+    result: v.object({ stars: nullable(stars) }),
+  }),
+  mutation("music.stars.set", {
+    summary: "Rate a song 1 to 5 stars, or clear your rating with null; only you see it",
+    does: "adds",
+    scope: "music:play",
+    args: { trackId: v.id("tracks"), stars: nullable(stars) },
     result: v.null(),
   }),
   query("music.history.list", {

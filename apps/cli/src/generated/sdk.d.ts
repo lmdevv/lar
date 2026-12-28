@@ -5301,6 +5301,12 @@ export type Lar = { media: Media } & {
         }
       >;
     };
+    stars: {
+      /** `music.stars.get` (query, music:play): Show your own star rating of a song, 1 to 5 or null; only you see it. */
+      get: Call<{ trackId: Id<"tracks"> }, { stars: 1 | 2 | 3 | 4 | 5 | null }>;
+      /** `music.stars.set` (mutation, music:play): Rate a song 1 to 5 stars, or clear your rating with null; only you see it. */
+      set: Call<{ trackId: Id<"tracks">; stars: 1 | 2 | 3 | 4 | 5 | null }, null>;
+    };
     tracks: {
       /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */
       get: Call<

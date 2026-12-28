@@ -234,6 +234,17 @@ export const purgeUserMusicBatch = async (
     },
     async (limit) => {
       const rows = await store.take(
+        "trackStars",
+        (q) => q.withIndex("by_user_track", (index) => index.eq("userId", userId)),
+        limit,
+      );
+
+      await Promise.all(rows.map((row) => store.deleteStars(row._id)));
+
+      return rows.length;
+    },
+    async (limit) => {
+      const rows = await store.take(
         "plays",
         (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
         limit,

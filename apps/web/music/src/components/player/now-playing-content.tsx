@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
 import { LikeButton } from "@/components/library/like-button";
+import { StarButtons } from "@/components/library/star-rating";
 import type { NowPlayingView } from "@/components/shell/views";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { smallestArtSrc } from "@/lib/art-src";
@@ -54,7 +55,7 @@ export function NowPlayingContent({ track, lyrics, view, onView }: NowPlayingCon
     <div
       className={cn(
         "flex flex-col px-6 pt-6 pb-row md:px-12 md:pt-7",
-        beside ? "min-h-full lg:h-full lg:min-h-172" : "min-h-full",
+        beside ? "min-h-full lg:h-full lg:min-h-182" : "min-h-full",
       )}
       style={background}
     >
@@ -122,20 +123,23 @@ function PlayerColumn({
           beside ? "shadow-now-playing-art-sm" : "shadow-now-playing-art",
         )}
       />
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 className="truncate font-sans text-xl/xl font-heavy tracking-tight text-text">
-            {track.title}
-          </h2>
-          <span className="truncate font-sans text-md/base text-text-muted">
-            <ArtistCredits item={track} />
-          </span>
+      <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 className="truncate font-sans text-xl/xl font-heavy tracking-tight text-text">
+              {track.title}
+            </h2>
+            <span className="truncate font-sans text-md/base text-text-muted">
+              <ArtistCredits item={track} />
+            </span>
+          </div>
+          <LikeButton
+            track={track}
+            shortcut={HOTKEYS["player.like"].defaultHotkey}
+            className="size-9 text-text-muted hover:bg-text/10 hover:text-text aria-pressed:text-accent"
+          />
         </div>
-        <LikeButton
-          track={track}
-          shortcut={HOTKEYS["player.like"].defaultHotkey}
-          className="size-9 text-text-muted hover:bg-text/10 hover:text-text aria-pressed:text-accent"
-        />
+        <StarButtons track={track} />
       </div>
       <Progress
         layout="stacked"

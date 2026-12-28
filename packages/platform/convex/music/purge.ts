@@ -46,7 +46,7 @@ export interface PurgeNext {
  * One page of the music purge (ADR 0024): deletes the tracks of a page that no current folder of
  * the library keeps, or every track once the library is gone, with their lyrics, as many as the
  * call's budget admits, through the catalog batch. What people keep of each track (playlist
- * entries, likes, plays and their listening stats, queue entries) goes first, in half the budget
+ * entries, likes, stars, plays and their stats, queue entries) goes first, in half the budget
  * (`dependents.ts`), then its queued lyrics lookups, up to three quarters (`dropLookups`). The
  * batch settles the albums and artists those tracks filed under in the same mutation: their counts
  * and the library's totals move, and an album left without any track goes, then each artist

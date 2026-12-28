@@ -21,6 +21,7 @@ export const MUSIC_TABLE_NAMES = [
   "playlists",
   "playlistItems",
   "likes",
+  "trackStars",
   "plays",
   "trackPlays",
   "albumPlays",

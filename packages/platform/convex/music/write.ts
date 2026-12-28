@@ -50,8 +50,8 @@ import type {
 } from "./validators";
 
 /**
- * The music store: the only module that reads or writes the music tables, the catalog's, its
- * artist credits, and the per-person ones (playlists, likes, plays and their listening stats, the
+ * The music store: the only module that reads or writes the music tables, the catalog's, its artist
+ * credits, and the per-person ones (playlists, likes, stars, plays and their listening stats, the
  * listening log, the queue), in a mutation that writes them. Every insert, patch, and delete goes
  * through here, and each keeps the document within its bound in `fit.ts` (ADR 0024), so reads may
  * reserve those bounds (ADR 0005). The store sets each new row's tie. It charges its meter for each
@@ -350,6 +350,9 @@ export interface MusicStore {
 
   readonly insertLike: (fields: WithoutSystemFields<Doc<"likes">>) => Promise<Id<"likes">>;
   readonly deleteLike: (id: Id<"likes">) => Promise<void>;
+  readonly insertStars: (fields: WithoutSystemFields<Doc<"trackStars">>) => Promise<void>;
+  readonly setStars: (id: Id<"trackStars">, stars: Doc<"trackStars">["stars"]) => Promise<void>;
+  readonly deleteStars: (id: Id<"trackStars">) => Promise<void>;
   readonly insertPlay: (fields: WithoutSystemFields<Doc<"plays">>) => Promise<Id<"plays">>;
   readonly deletePlay: (id: Id<"plays">) => Promise<void>;
   /** Marks a play stored before the listening stats as in them now (`listening.ts`). */
@@ -848,6 +851,11 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
 
     insertLike: (fields) => insert("likes", fields),
     deleteLike: (id) => remove("likes", id),
+    insertStars: async (fields) => {
+      await insert("trackStars", fields);
+    },
+    setStars: (id, stars) => patch("trackStars", id, { stars }),
+    deleteStars: (id) => remove("trackStars", id),
     insertPlay: (fields) => insert("plays", fitPlay(fields)),
     deletePlay: (id) => remove("plays", id),
     setPlayCounted: (id) => patch("plays", id, { counted: true }),
