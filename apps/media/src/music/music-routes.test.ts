@@ -64,6 +64,10 @@ const TONE = "longtonetrack";
 
 const BROKEN = "brokentrack";
 
+const SMALL_MP3 = "smallmp3track";
+
+const SMALL_OPUS = "smallopustrack";
+
 /** The long tone's length: encoding it (about 11x real time) outlasts a transcode's 1 s grace. */
 const TONE_SECONDS = 60;
 
@@ -164,14 +168,22 @@ const sources = (tracks: ReadonlyMap<string, ResolvedTrack>) =>
     }),
   );
 
-const resolved = (trackId: string, path: string, codec: string): ResolvedTrack => ({
+const resolved = (
+  trackId: string,
+  path: string,
+  codec: string,
+  scanned: Partial<ResolvedTrack> = {},
+): ResolvedTrack => ({
   trackId,
   libraryId: "library1",
   path,
   roots: [library],
-  size: 1,
+  size: 1_000_000,
   mtimeMs: 1,
+  durationMs: 1000,
   codec,
+  bitrate: null,
+  ...scanned,
 });
 
 beforeAll(async () => {
@@ -184,6 +196,14 @@ beforeAll(async () => {
   await writeSong(join(library, "Album", "04 Long Tone.flac"), { seconds: TONE_SECONDS });
   // An MP3 by its name, a browser plays it, but ffmpeg cannot read it.
   await writeBytes(join(library, "Album", "05 Broken.mp3"), "not audio at all");
+  await writeSong(join(library, "Album", "06 Small.mp3"), {
+    seconds: 3,
+    encode: ["-c:a", "libmp3lame", "-b:a", "64k"],
+  });
+  await writeSong(join(library, "Album", "07 Small.opus"), {
+    seconds: 3,
+    encode: ["-c:a", "libopus", "-b:a", "64k"],
+  });
   // Far larger than socket buffers, so its response is still open when its session ends.
   await resizeFile(join(library, "Album", "03 Large.wav"), 128 * 1024 * 1024);
 
@@ -211,6 +231,22 @@ beforeAll(async () => {
     [LARGE, resolved(LARGE, join(library, "Album", "03 Large.wav"), "pcm")],
     [TONE, resolved(TONE, join(library, "Album", "04 Long Tone.flac"), "flac")],
     [BROKEN, resolved(BROKEN, join(library, "Album", "05 Broken.mp3"), "mp3")],
+    [
+      SMALL_MP3,
+      resolved(SMALL_MP3, join(library, "Album", "06 Small.mp3"), "mp3", {
+        size: 24_000,
+        durationMs: 3000,
+        bitrate: 64_000,
+      }),
+    ],
+    [
+      SMALL_OPUS,
+      resolved(SMALL_OPUS, join(library, "Album", "07 Small.opus"), "opus", {
+        size: 30_000,
+        durationMs: 3000,
+        bitrate: 80_000,
+      }),
+    ],
   ]);
 
   const http = serve(MusicRoutes.layer).pipe(
@@ -374,6 +410,72 @@ describe("music routes", { timeout: 60_000 }, () => {
     expect(get.headers.get("content-type")).toBe("audio/mpeg");
     await get.arrayBuffer();
     expect((await fetch(streamUrl(BROKEN, ticket, "&p=aac-128&finished=1"))).status).toBe(502);
+  });
+
+  it("stream a song as Opus in WebM while it encodes, from an offset, and finished", async () => {
+    const ticket = await issue(TONE);
+    const live = await fetch(streamUrl(TONE, ticket, "&p=opus-96"));
+
+    expect(live.status).toBe(200);
+    expect(live.headers.get("content-type")).toBe("audio/webm");
+    expect(live.headers.get("content-length")).toBeNull();
+    expect((await live.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+    const offset = await fetch(streamUrl(TONE, ticket, "&p=opus-96&start=500"));
+
+    expect(offset.headers.get("content-type")).toBe("audio/webm");
+    expect(offset.headers.get(MusicStreamTimingHeader.start)).toBe("24000");
+    expect(offset.headers.get(MusicStreamTimingHeader.priming)).toBe("0");
+    expect(offset.headers.get(MusicStreamTimingHeader.sampleRate)).toBe("48000");
+    expect((await offset.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+    const past = await Promise.all(
+      ["opus-96", "aac-128"].map((profile) =>
+        fetch(streamUrl(TONE, ticket, `&p=${profile}&start=90000`)),
+      ),
+    );
+
+    expect(past.map((answer) => answer.status)).toEqual([200, 200]);
+    expect(past.map((answer) => answer.headers.get("content-length"))).toEqual(["0", "0"]);
+
+    const head = await whenFinished(streamUrl(TONE, ticket, "&p=opus-96"), "HEAD");
+
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-type")).toBe("audio/webm");
+    expect(Number(head.headers.get("content-length"))).toBeGreaterThan(0);
+
+    const part = await fetch(streamUrl(TONE, ticket, "&p=opus-96"), {
+      headers: { range: "bytes=100-199" },
+    });
+
+    expect(part.status).toBe(206);
+    expect((await part.arrayBuffer()).byteLength).toBe(100);
+  });
+
+  it("answer opus-96 at its path in .webm, and with a small Opus song's packets once whole", async () => {
+    const path = musicStreamPath(SMALL_MP3, "opus-96");
+    const ticket = encodeURIComponent(await issue(SMALL_MP3));
+    const encoded = await fetch(`${baseUrl}${path}?ticket=${ticket}&p=opus-96`);
+
+    expect(path.endsWith(".webm")).toBe(true);
+    expect(encoded.status).toBe(200);
+    expect(encoded.headers.get("content-type")).toBe("audio/webm");
+    await encoded.arrayBuffer();
+
+    const copied = await fetch(streamUrl(SMALL_OPUS, await issue(SMALL_OPUS), "&p=opus-96"));
+
+    expect(copied.status).toBe(200);
+    expect(copied.headers.get("content-type")).toBe("audio/webm");
+    expect(copied.headers.get("accept-ranges")).toBe("bytes");
+    expect(Number(copied.headers.get("content-length"))).toBeGreaterThan(0);
+    await copied.arrayBuffer();
+  });
+
+  it("answer a failed Opus transcode with 502, never with the original", async () => {
+    const response = await fetch(streamUrl(BROKEN, await issue(BROKEN), "&p=opus-96"));
+
+    expect(response.status).toBe(502);
+    expect(await response.text()).toBe("Transcode failed");
   });
 
   it("stream each live transcode whole, one after another", async () => {

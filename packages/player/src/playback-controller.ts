@@ -675,6 +675,7 @@ export class PlaybackController {
   #engineGeneration = 0;
   #sample: PositionSnapshot = { positionMs: 0, updatedAt: 0, playing: false };
   readonly #transcode = new Set<string>();
+  readonly #opusFailed = new Set<string>();
   #mseFailed = false;
   #renewed: string | null = null;
   /**
@@ -2943,9 +2944,11 @@ export class PlaybackController {
       return chooseGaplessProfile(this.#snapshot.quality, track.lossless, support);
     }
 
-    return this.#transcode.has(track.id)
-      ? "aac-320"
-      : chooseStreamProfile(this.#snapshot.quality, track.codec, this.#env.canPlay);
+    const chosen = chooseStreamProfile(this.#snapshot.quality, track.codec, this.#env.canPlay);
+
+    if (chosen === "opus-96") return this.#opusFailed.has(track.id) ? "aac-128" : chosen;
+
+    return this.#transcode.has(track.id) ? "aac-320" : chosen;
   }
 
   /**
@@ -3494,7 +3497,7 @@ export class PlaybackController {
         : this.#isExpired(loaded.renewAt)
           ? "due"
           : url !== null &&
-              loaded.profile === "original" &&
+              (loaded.profile === "original" || loaded.profile === "opus-96") &&
               reason !== "network" &&
               (await Effect.runPromise(isStreamRefused(url)))
             ? "refused"
@@ -3540,6 +3543,18 @@ export class PlaybackController {
       this.#transcode.add(loaded.entry.track.id);
       this.#tell(() =>
         PlayerDiagnostics.recovery("transcode", `The original failed to play (${reason})`),
+      );
+      void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
+
+      return;
+    }
+
+    if (loaded.profile === "opus-96") {
+      this.#opusFailed.add(loaded.entry.track.id);
+      // A repeating song's preload is the same Opus stream.
+      this.#dropPreload();
+      this.#tell(() =>
+        PlayerDiagnostics.recovery("transcode", `The Opus stream failed to play (${reason})`),
       );
       void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
 

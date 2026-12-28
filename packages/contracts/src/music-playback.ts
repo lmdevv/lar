@@ -14,20 +14,31 @@ export const MUSIC_ROUTES = {
   art: "/music/art/*",
 } as const;
 
-/** The path of a song's stream, before its query. */
-export const musicStreamPath = (trackId: string): string =>
-  `/media/music/stream/${encodeURIComponent(trackId)}`;
+const WEBM_SUFFIX = ".webm";
+
+/**
+ * The path of a song's stream, before its query. Safari plays WebM that is still being written only
+ * from a path that ends in `.webm`, so that of `opus-96` does.
+ */
+export const musicStreamPath = (trackId: string, profile?: MusicStreamProfile): string =>
+  `/media/music/stream/${encodeURIComponent(trackId)}${profile === "opus-96" ? WEBM_SUFFIX : ""}`;
+
+/** The song a stream's path names, from its last segment. */
+export const streamedTrackId = (segment: string): string =>
+  segment.endsWith(WEBM_SUFFIX) ? segment.slice(0, -WEBM_SUFFIX.length) : segment;
 
 /**
  * Delivery tier asked of the media server. `original` is direct play; `aac-320` and `aac-128` are
- * fast-start MP4 for `<audio>`. `fmp4-flac` and `fmp4-aac` (AAC 256 kbps) are fragmented MP4 for
- * the gapless MSE engine; their responses carry the sample counts it needs to trim encoder delay
- * (`MusicStreamTimingHeader`).
+ * fast-start MP4 for `<audio>`. `opus-96` is for a browser that plays Opus in WebM: Opus at
+ * 96 kbps, or for a song already about that small, its own Opus packets or Opus at a lower bitrate.
+ * `fmp4-flac` and `fmp4-aac` (AAC 256 kbps) are fragmented MP4 for the gapless MSE engine; their
+ * responses carry the sample counts it needs to trim encoder delay (`MusicStreamTimingHeader`).
  */
 export const MusicStreamProfile = Schema.Literals([
   "original",
   "aac-320",
   "aac-128",
+  "opus-96",
   "fmp4-flac",
   "fmp4-aac",
 ]);
@@ -62,10 +73,12 @@ export const MUSIC_STREAM_PARAMS = {
  *
  * `start` is on a stream asked for from an offset (`&start=<ms>` on a transcoded profile): the
  * song sample the stream begins at. Such a stream also carries `priming` and `sampleRate` for
- * every transcoded profile (ADTS too), and an estimated `duration` for the `fmp4-*` profiles. Its
- * fragments sit on the song's own timeline: the first `tfdt` is `start`, and song sample `s` is at
- * `s + priming`, as in the full stream. ADTS has no timestamps: its audio begins with `priming`
- * samples of encoder delay, then song sample `start`.
+ * every transcoded profile (ADTS and WebM too), and an estimated `duration` for the `fmp4-*`
+ * profiles. Its fragments sit on the song's own timeline: the first `tfdt` is `start`, and song
+ * sample `s` is at `s + priming`, as in the full stream. ADTS has no timestamps: its audio begins
+ * with `priming` samples of encoder delay, then song sample `start`. A WebM stream (`opus-96`)
+ * names its own encoder delay, which players drop as they decode, so its `priming` is `0`: the
+ * audio a player gives begins with song sample `start`, at 48 kHz.
  */
 export const MusicStreamTimingHeader = {
   priming: "X-Music-Priming-Samples",

@@ -29,7 +29,7 @@ const QUALITIES = [
 const QUALITY_NOTES: Record<StreamQuality, string> = {
   lossless: "FLAC for lossless files, gapless where the browser supports it.",
   high: "AAC 256 kbps, gapless where the browser supports it.",
-  "data-saver": "AAC 128 kbps for slow or metered connections.",
+  "data-saver": "About 60 MB an hour or less, for slow or metered connections.",
 };
 
 const toChoice = (theme: string | undefined): ThemeChoice =>

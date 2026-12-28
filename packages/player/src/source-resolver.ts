@@ -101,7 +101,7 @@ export const streamUrl = (
     [MUSIC_STREAM_PARAMS.profile]: profile,
   });
 
-  return `${baseUrl}${musicStreamPath(trackId)}?${query.toString()}`;
+  return `${baseUrl}${musicStreamPath(trackId, profile)}?${query.toString()}`;
 };
 
 /**
@@ -141,6 +141,7 @@ export const ticketSources = (
           url: streamUrl(env.baseUrl, track.id, started.ticket, profile),
           durationMs: track.durationMs,
           finished: false,
+          webm: profile === "opus-96",
         },
       });
     } catch (error) {

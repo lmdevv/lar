@@ -188,7 +188,9 @@ const stackLayer = Layer.unwrap(
                   roots: [library],
                   size: 1,
                   mtimeMs: 1,
+                  durationMs: 1,
                   codec: "flac",
+                  bitrate: null,
                 })
               : Option.none(),
           ),

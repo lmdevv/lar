@@ -624,8 +624,9 @@ The credit tables (`artistCredits`, `creditParts`, `creditTracks`, `creditOverri
   768 KiB, and the set a client shows goes first, so `fitLyrics`, which keeps leading sets, never
   drops it; the others keep their files' and tags' order.
 - **A track's file for streaming.** `music/tracks:resolve` answers the server a track's path, its
-  library's folders now, its size, change time, and codec, or null for a track that is missing,
-  outside its folders, or not in a music library, as `movies/files:resolveFile` does for a file.
+  library's folders now, its size, change time, length, codec, and bitrate, or null for a track
+  that is missing, outside its folders, or not in a music library, as `movies/files:resolveFile`
+  does for a file.
 - **Where the port differs from old music.**
   - Tracks carry `explicit`, which old music did not have; the scanner sends it from the file's
     tags, and the core's kid restriction reads it (D17).

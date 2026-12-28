@@ -27,7 +27,9 @@ const Resolved = Schema.NullOr(
     roots: Schema.Array(Schema.String),
     size: Schema.Finite,
     mtimeMs: Schema.Finite,
+    durationMs: Schema.Finite,
     codec: Schema.String,
+    bitrate: Schema.NullOr(Schema.Finite),
   }),
 );
 
@@ -44,7 +46,7 @@ describe.skipIf(stack === undefined)("music track resolve", { timeout: 180_000 }
     const moved = `${second}/Artist/Other/01 Moved.flac`;
 
     await upsertAll(stack, lease, [
-      musicTrack(kept, 4321, 1_700_000_000_123.5),
+      musicTrack(kept, 4321, 1_700_000_000_123.5, { durationMs: 2500, bitrate: 13_827 }),
       musicTrack(gone, 99, 1, { codec: "mp3", lossless: false }),
       musicTrack(moved, 100, 2),
     ]);
@@ -61,9 +63,15 @@ describe.skipIf(stack === undefined)("music track resolve", { timeout: 180_000 }
         roots: [...roots].toSorted(),
         size: 4321,
         mtimeMs: 1_700_000_000_123.5,
+        durationMs: 2500,
         codec: "flac",
+        bitrate: 13_827,
       },
     );
+
+    expect(
+      await runServer(stack, api.music.tracks.resolve, { trackId: movedId ?? "" }, Resolved),
+    ).toMatchObject({ durationMs: 1000, bitrate: null });
 
     expect(
       await refusal(
