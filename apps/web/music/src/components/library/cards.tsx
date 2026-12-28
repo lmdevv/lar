@@ -1,7 +1,6 @@
 import type { ArtistAvatarInput } from "@lar-media/contracts/artist-artwork";
 import type { AlbumId, ArtistId } from "@/lib/models";
 import type { AlbumCard as Album, ArtistCard as Artist } from "@/lib/models";
-import { useLatestPlayer } from "@lar-media/player/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
@@ -11,11 +10,9 @@ import { memo, useCallback } from "react";
 import type { ReactNode } from "react";
 
 import { AlbumContextMenu, ArtistContextMenu } from "@/components/playlists/collection-menu";
-import { toastFailure } from "@/lib/action";
 import { readPages } from "@/lib/pages";
 import { useMusic } from "@/lib/platform";
-import { startPlay } from "@/lib/start-play";
-import type { PlayOptions, PlaySource } from "@/lib/start-play";
+import { usePlayTracks } from "@/lib/use-play-tracks";
 
 import { ArtistAvatar } from "./artist-avatar";
 import { ArtistCredits } from "./artist-credits";
@@ -24,27 +21,7 @@ import { Artwork, PlayingBars } from "./artwork";
 /** The most songs one album plays, more than any album holds. */
 const ALBUM_LIMIT = 2000;
 
-/**
- * Starts a list of songs, optionally shuffled, reporting failures as toasts. Pass a load of the
- * songs rather than awaiting it first: the tap must reach the player before any await (see
- * `startPlay`). The function is stable and reads the player when it runs, so a list of cards or
- * rows that can play doesn't re-render on every player change.
- */
-export const usePlayTracks = (): ((source: PlaySource, options?: PlayOptions) => Promise<void>) => {
-  const latestPlayer = useLatestPlayer();
-
-  return useCallback(
-    async (source, options) => {
-      try {
-        latestPlayer().returnToQueue();
-        await startPlay(latestPlayer, source, options);
-      } catch (cause) {
-        toastFailure(cause);
-      }
-    },
-    [latestPlayer],
-  );
-};
+export { usePlayTracks };
 
 /** Loads an album and plays it from the top (or shuffled). Stable, like `usePlayTracks`. */
 export const usePlayAlbum = (): ((albumId: AlbumId, shuffle?: boolean) => Promise<void>) => {

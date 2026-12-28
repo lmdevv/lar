@@ -1,4 +1,6 @@
 import type { AlbumCard, ArtistCard, Playlist, Track } from "@/lib/models";
+import { mixId } from "@lar-media/player/home-shelves";
+import type { Mix } from "@lar-media/player/home-shelves";
 import { ContextMenu } from "@lar-media/ui/components/context-menu";
 import { useAllPages } from "@lar-media/ui/lib/pages";
 import type { PageOpts, PagedQuery } from "@lar-media/ui/lib/pages";
@@ -13,6 +15,7 @@ import {
   DropdownMenuTrigger,
   menuPopupClassName,
 } from "@/components/ui/dropdown-menu";
+import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { shortcutOptions, unlessYielding } from "@lar-media/ui/lib/focus-policy";
@@ -26,11 +29,13 @@ import { Artwork } from "@/components/library/artwork";
 import { PlayOnMenu } from "@/components/player/play-on-menu";
 import { useUi } from "@/components/shell/ui-state";
 import { HOTKEYS } from "@/lib/hotkeys";
+import { artistMix } from "@/lib/mix";
 import { PAGE_ROWS } from "@/lib/pages";
 import { useMusic, useQueryState } from "@/lib/platform";
 import { playableTracks } from "@/lib/playlist-entries";
 import { useCopyLink } from "@/lib/use-copy-link";
 import type { LinkTarget } from "@/lib/use-copy-link";
+import { useMixPlayer } from "@/lib/use-mix-player";
 import { useOpenedOnce } from "@/lib/use-opened-once";
 import { useWritablePlaylists } from "@/lib/use-writable-playlists";
 
@@ -50,15 +55,33 @@ const useLoadedRows = <Args, Row>(
   return paged.status === "ready" && paged.next.kind === "done" ? paged.rows : undefined;
 };
 
+function MixMenuItem({ mix, disabled }: { readonly mix: Mix; readonly disabled: boolean }) {
+  const { reading, playMixFromMenu } = useMixPlayer();
+  const loading = reading === mixId(mix);
+
+  return (
+    <DropdownMenuItem
+      disabled={disabled || reading !== null}
+      aria-busy={loading ? true : undefined}
+      onClick={() => playMixFromMenu(mix)}
+    >
+      Play mix
+      {loading ? <Spinner className="ml-auto" /> : null}
+    </DropdownMenuItem>
+  );
+}
+
 interface CollectionMenuBodyProps {
   /** An incomplete or failed query gives `undefined`, disabling actions that need every song. */
   readonly tracks: ReadonlyArray<Track> | undefined;
   /** What "Copy link" links to; left out when absent. */
   readonly link?: LinkTarget | undefined;
+  /** What "Play mix" plays; left out when absent. */
+  readonly mix?: Mix | undefined;
   readonly extra?: ReactNode;
 }
 
-function CollectionMenuBody({ tracks, link, extra }: CollectionMenuBodyProps) {
+function CollectionMenuBody({ tracks, link, mix, extra }: CollectionMenuBodyProps) {
   const { playNext, addToQueue } = useQueueActions();
   const { openNewPlaylist } = useUi();
   const playlists = useWritablePlaylists();
@@ -76,6 +99,7 @@ function CollectionMenuBody({ tracks, link, extra }: CollectionMenuBodyProps) {
       <DropdownMenuItem disabled={empty} onClick={() => addToQueue(list)}>
         Add to queue
       </DropdownMenuItem>
+      {mix === undefined ? null : <MixMenuItem mix={mix} disabled={empty} />}
       <DropdownMenuSeparator />
       <DropdownMenuSub>
         <DropdownMenuSubTrigger disabled={empty}>Add to playlist</DropdownMenuSubTrigger>
@@ -115,14 +139,15 @@ function CollectionMenuBody({ tracks, link, extra }: CollectionMenuBodyProps) {
 }
 
 /**
- * The "…" menu for a whole album, artist, or playlist: queue it, add it to a playlist, copy a
- * link to it, plus any screen-specific `extra` items such as rename or delete. Its key opens it as
- * Enter on its button would, with focus on the first item.
+ * The "…" menu for a whole album, artist, or playlist: queue it, play its `mix`, add it to a
+ * playlist, copy a link to it, plus any screen-specific `extra` items such as rename or delete. Its
+ * key opens it as Enter on its button would, with focus on the first item.
  */
 export function CollectionMenu({
   tracks,
   label,
   link,
+  mix,
   extra,
   className,
   trigger,
@@ -166,7 +191,7 @@ export function CollectionMenu({
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="start">
-        <CollectionMenuBody tracks={tracks} link={link} extra={extra} />
+        <CollectionMenuBody tracks={tracks} link={link} mix={mix} extra={extra} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -222,7 +247,13 @@ function ArtistMenuBody({ artist }: { readonly artist: Pick<ArtistCard, "id" | "
   const detail = useQueryState(useMusic().artists.get, { artistId: artist.id });
   const tracks = detail.status === "success" ? detail.data.topTracks : undefined;
 
-  return <CollectionMenuBody tracks={tracks} link={{ kind: "artist", id: artist.id }} />;
+  return (
+    <CollectionMenuBody
+      tracks={tracks}
+      link={{ kind: "artist", id: artist.id }}
+      mix={artistMix(artist)}
+    />
+  );
 }
 
 /**

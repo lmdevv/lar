@@ -3,6 +3,7 @@ import { ariaKeyShortcuts, Keys } from "@lar-media/ui/components/keys";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowUpRightIcon,
+  BlendIcon,
   CirclePlusIcon,
   KeyboardIcon,
   ListEndIcon,
@@ -25,8 +26,10 @@ import { HOTKEYS } from "@/lib/hotkeys";
 import type { AlbumCard as Album } from "@/lib/models";
 import { useAction } from "@/lib/action";
 import { readPages } from "@/lib/pages";
+import { artistMix } from "@/lib/mix";
 import { useMusic } from "@/lib/platform";
 import { playableTracks } from "@/lib/playlist-entries";
+import { useMixPlayer } from "@/lib/use-mix-player";
 import { cn } from "@/lib/utils";
 
 import { stationItemId, type Item, type StationSource } from "./items";
@@ -41,6 +44,8 @@ const pauseIcon = <PauseIcon aria-hidden fill="currentColor" strokeWidth={0} />;
 const openIcon = <ArrowUpRightIcon aria-hidden />;
 
 const shuffleIcon = <ShuffleIcon aria-hidden />;
+
+const mixIcon = <BlendIcon aria-hidden />;
 
 const playNextIcon = <ListEndIcon aria-hidden />;
 
@@ -228,6 +233,7 @@ export const useItemActions = (onClose: () => void, radio: CommandRadioState | n
   const playAlbum = usePlayAlbum();
   const playArtist = usePlayArtist();
   const play = usePlayTracks();
+  const { reading: readingMix, playMixFromMenu } = useMixPlayer();
   const { playNext, addToQueue } = useQueueActions();
 
   const [queueAlbum, pending] = useAction(async (album: Album) => {
@@ -340,6 +346,21 @@ export const useItemActions = (onClose: () => void, radio: CommandRadioState | n
             run: () => start(true),
           },
         };
+
+        if (item.kind === "artist") {
+          return {
+            ...collection,
+            "command-menu.alt-enter": {
+              label: "Play mix",
+              icon: mixIcon,
+              pending: readingMix !== null,
+              run: () => {
+                onClose();
+                playMixFromMenu(artistMix(item.artist));
+              },
+            },
+          };
+        }
 
         if (item.kind !== "album") return collection;
 
