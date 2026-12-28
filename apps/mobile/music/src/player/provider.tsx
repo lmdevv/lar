@@ -64,6 +64,7 @@ import { Option, Schema, Struct } from "effect";
 import { requireNativeModule } from "expo";
 import type { EventEmitter } from "expo";
 import { randomUUID } from "expo-crypto";
+import * as ExpoDevice from "expo-device";
 import { Alert, AppState } from "react-native";
 import {
   createContext,
@@ -733,6 +734,7 @@ const createPhone = ({
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: describeFailure,
       reports,
+      deviceModel: ExpoDevice.modelId,
     },
   );
 

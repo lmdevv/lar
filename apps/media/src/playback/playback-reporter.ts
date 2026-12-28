@@ -2,7 +2,7 @@ import { PlaybackMode } from "@lar-media/contracts/models/playback";
 import { Context, Effect, Layer, Ref, Schema } from "effect";
 
 import { MediaFileId, PlaybackSessionId, UserId } from "@lar-media/contracts/ids";
-import { StreamId } from "@lar-media/contracts/media-playback";
+import { DeliveredVideo, StreamId } from "@lar-media/contracts/media-playback";
 
 import { LogEvent } from "../diagnostics/log-events.ts";
 import { Snapshot } from "./stream-liveness.ts";
@@ -32,8 +32,15 @@ export const PlaybackEvent = Schema.TaggedUnion({
     fileId: MediaFileId,
     streamId: Schema.optional(StreamId),
     mode: PlaybackMode,
+    /** The file's own video. */
+    sourceVideo: Schema.optional(DeliveredVideo),
+    /** The video an HLS stream delivers: the source's own for a copy; absent for direct play. */
+    outputVideo: Schema.optional(DeliveredVideo),
   },
-  /** A running session switched modes, for example from QSV to software. */
+  /**
+   * A running session switched modes, for example from QSV to software, or stayed in its mode and
+   * changed the picture it delivers, for example from HDR to SDR, when an encoder was lost.
+   */
   ModeChanged: {
     sessionId: PlaybackSessionId,
     userId: UserId,
@@ -41,7 +48,9 @@ export const PlaybackEvent = Schema.TaggedUnion({
     streamId: StreamId,
     from: PlaybackMode,
     to: PlaybackMode,
-    reason: Schema.Literals(["hardware-unavailable"]),
+    reason: Schema.Literals(["hardware-unavailable", "encoder-unavailable"]),
+    /** The video the stream delivers from here on. */
+    outputVideo: Schema.optional(DeliveredVideo),
   },
   /**
    * An HLS session closed and its temporary segments were deleted. The liveness fields say how

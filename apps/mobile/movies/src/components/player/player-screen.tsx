@@ -5,6 +5,7 @@ import { Playback } from "@lar-media/sdk/effect";
 import { useFirstRows } from "@lar-media/mobile-core/pages";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import * as Brightness from "expo-brightness";
+import * as Device from "expo-device";
 import { useKeepAwake } from "expo-keep-awake";
 import * as Network from "expo-network";
 import { router } from "expo-router";
@@ -333,6 +334,7 @@ function PlayerSession({
       // The app may already be away when the player opens; a start then opens no stream.
       background: AppState.currentState === "background",
       hdrScreen: screenShowsHdr(),
+      deviceModel: Device.modelId,
     });
 
     setController(created);

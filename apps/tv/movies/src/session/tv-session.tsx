@@ -2,6 +2,7 @@
  * Top-level TV session orchestration combining server connection, SDK client, shared-device
  * picker state, and device-code sign-in for Lar Movies TV.
  */
+import { AppEventsSender, ReportRenderErrors } from "@lar-media/mobile-core/app-events-react";
 import { ConnectionProvider, useConnection } from "@lar-media/mobile-core/connection";
 import { mobileDeviceName } from "@lar-media/mobile-core/device-name";
 import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
@@ -20,13 +21,16 @@ import {
   usePlatformQuery,
   usePlatformStatus,
 } from "@lar-media/sdk/react";
+import { tvRenderErrorFallback } from "@lar-media/tv-ui/layout";
 import { settledTvPhase } from "@lar-media/tv-ui/session-phase";
 import type { SettledTvPhase } from "@lar-media/tv-ui/session-phase";
 import { TvSetupProvider } from "@lar-media/tv-ui/tv-setup";
 import * as Device from "expo-device";
+import * as SplashScreen from "expo-splash-screen";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { appEvents } from "@/lib/app-events";
 import { appKeychains } from "@/lib/keychains";
 
 /** Session state and actions available to every screen in Lar Movies TV. */
@@ -183,6 +187,10 @@ function ConnectedTvSession({
   return <TvSessionContext.Provider value={value}>{children}</TvSessionContext.Provider>;
 }
 
+const RenderFailed = tvRenderErrorFallback(() => {
+  void SplashScreen.hideAsync();
+});
+
 function TvSessionBridge({ children }: { readonly children: ReactNode }) {
   const { connection, joining, disconnect, reconnect, attempt } = useConnection();
 
@@ -202,7 +210,11 @@ function TvSessionBridge({ children }: { readonly children: ReactNode }) {
 
   if (connection === null) {
     return (
-      <TvSessionContext.Provider value={disconnectedValue}>{children}</TvSessionContext.Provider>
+      <TvSessionContext.Provider value={disconnectedValue}>
+        <ReportRenderErrors events={appEvents} fallback={RenderFailed}>
+          {children}
+        </ReportRenderErrors>
+      </TvSessionContext.Provider>
     );
   }
 
@@ -214,9 +226,12 @@ function TvSessionBridge({ children }: { readonly children: ReactNode }) {
       storage={appKeychains().sessions}
       storageKey={sessionKeyFor(connection.mediaUrl)}
     >
-      <SignInGate>
-        <ConnectedTvSession server={connection}>{children}</ConnectedTvSession>
-      </SignInGate>
+      <AppEventsSender events={appEvents} mediaUrl={connection.mediaUrl} />
+      <ReportRenderErrors events={appEvents} fallback={RenderFailed}>
+        <SignInGate>
+          <ConnectedTvSession server={connection}>{children}</ConnectedTvSession>
+        </SignInGate>
+      </ReportRenderErrors>
     </PlatformProvider>
   );
 }
@@ -224,7 +239,7 @@ function TvSessionBridge({ children }: { readonly children: ReactNode }) {
 /** Root provider for Lar Movies TV's connection, SDK client, and session lifecycle. */
 export function TvSessionProvider({ children }: { readonly children: ReactNode }) {
   return (
-    <ConnectionProvider keychains={appKeychains}>
+    <ConnectionProvider keychains={appKeychains} onDisconnect={appEvents.signedOut}>
       <TvSetupProvider scheme="movies" tvName={deviceNameForTv()}>
         <TvSessionBridge>{children}</TvSessionBridge>
       </TvSetupProvider>

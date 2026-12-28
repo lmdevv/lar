@@ -1,6 +1,8 @@
 /**
  * Screen bounds and whole-screen states shared by Lar Movies TV and Lar Music TV.
  */
+import type { RenderErrorFallback } from "@lar-media/mobile-core/app-events-react";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -95,6 +97,27 @@ export function TvMessage({ title, description, actions = NO_ACTIONS }: TvMessag
     </View>
   );
 }
+
+/**
+ * Builds the `ReportRenderErrors` fallback for a TV app: hides the splash screen on mount so a
+ * render failure during launch is never trapped behind it, and shows a focusable "Try again"
+ * button.
+ */
+export const tvRenderErrorFallback = (hideSplash: () => void): RenderErrorFallback =>
+  function TvRenderErrorFallback({ retry }) {
+    useEffect(() => {
+      hideSplash();
+    }, []);
+
+    return (
+      <TvScreen field="calm">
+        <TvMessage
+          title="Something went wrong"
+          actions={[{ label: "Try again", onPress: () => void retry() }]}
+        />
+      </TvScreen>
+    );
+  };
 
 const styles = StyleSheet.create({
   screen: {

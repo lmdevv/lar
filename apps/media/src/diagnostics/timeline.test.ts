@@ -101,6 +101,28 @@ const RECORDS: ReadonlyArray<LogRecord> = [
   record("Sent HTTP response", 47_500, {}),
 ];
 
+const startedEntry = (annotations: LogRecord["annotations"]) =>
+  Option.getOrThrow(timelineOf(SESSION, [record(LogEvent.streamStarted, 0, annotations)], false))
+    .entries[0];
+
+/** The timeline's line for a stream that fell back to software, with `annotations` added. */
+const fallbackSummary = (annotations: LogRecord["annotations"]) =>
+  Option.getOrThrow(
+    timelineOf(
+      SESSION,
+      [
+        record(LogEvent.modeChanged, 0, {
+          streamId: "s1",
+          from: "transcode-qsv",
+          to: "transcode-software",
+          reason: "hardware-unavailable",
+          ...annotations,
+        }),
+      ],
+      false,
+    ),
+  ).entries[0]?.summary;
+
 describe("playback timeline", () => {
   const timeline = Option.getOrThrow(timelineOf(SESSION, RECORDS, false));
 
@@ -132,6 +154,128 @@ describe("playback timeline", () => {
     assert.include(ended?.summary, "every playback token that reached it had expired");
     assert.strictEqual(slow?.details["encoderWaitMs"], 31_000);
     assert.isUndefined(slow?.details["userId"]);
+  });
+
+  it("summarizes source and output video on stream-started records and keeps older records unchanged", () => {
+    const transcode = startedEntry({
+      streamId: "s1",
+      mode: "transcode-nvenc",
+      sourceVideo: { codec: "hevc", width: 3840, height: 2160, dynamicRange: "hdr10" },
+      outputVideo: { codec: "h264", width: 1920, height: 1080, dynamicRange: "sdr" },
+    });
+
+    assert.strictEqual(
+      transcode?.summary,
+      "HLS stream started (transcode-nvenc): hevc 3840x2160 hdr10 to h264 1920x1080 sdr",
+    );
+    assert.deepStrictEqual(transcode?.details["sourceVideo"], {
+      codec: "hevc",
+      width: 3840,
+      height: 2160,
+      dynamicRange: "hdr10",
+    });
+    assert.deepStrictEqual(transcode?.details["outputVideo"], {
+      codec: "h264",
+      width: 1920,
+      height: 1080,
+      dynamicRange: "sdr",
+    });
+
+    const remux = startedEntry({
+      streamId: "s2",
+      mode: "remux",
+      sourceVideo: { codec: "h264", width: 1920, height: 1080, dynamicRange: "sdr" },
+      outputVideo: { codec: "h264", width: 1920, height: 1080, dynamicRange: "sdr" },
+    });
+
+    assert.strictEqual(remux?.summary, "HLS stream started (remux): h264 1920x1080 sdr");
+
+    const baseLayer = startedEntry({
+      streamId: "s4",
+      mode: "remux",
+      sourceVideo: { codec: "hevc", width: 3840, height: 2160, dynamicRange: "dolby-vision" },
+      outputVideo: { codec: "hevc", width: 3840, height: 2160, dynamicRange: "hdr10" },
+    });
+
+    assert.strictEqual(
+      baseLayer?.summary,
+      "HLS stream started (remux): hevc 3840x2160 dolby-vision to hevc 3840x2160 hdr10",
+    );
+
+    const direct = startedEntry({
+      mode: "direct",
+      sourceVideo: { codec: "h264", width: 1920, height: 1080, dynamicRange: "sdr" },
+    });
+
+    assert.strictEqual(direct?.summary, "Direct play (direct): h264 1920x1080 sdr");
+
+    const olderHls = startedEntry({ streamId: "s3", mode: "remux" });
+    const olderDirect = startedEntry({ mode: "direct" });
+
+    assert.strictEqual(olderHls?.summary, "HLS stream started (remux)");
+    assert.strictEqual(olderDirect?.summary, "Direct play (direct)");
+  });
+
+  it("says what a stream delivers after it switched modes", () => {
+    assert.strictEqual(
+      fallbackSummary({
+        outputVideo: { codec: "h264", width: 1920, height: 1080, dynamicRange: "sdr" },
+      }),
+      "Switched from transcode-qsv to transcode-software: hardware-unavailable, now h264 1920x1080 sdr",
+    );
+    assert.strictEqual(
+      fallbackSummary({}),
+      "Switched from transcode-qsv to transcode-software: hardware-unavailable",
+    );
+    assert.strictEqual(
+      fallbackSummary({
+        to: "transcode-qsv",
+        reason: "encoder-unavailable",
+        outputVideo: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "sdr" },
+      }),
+      "Changed picture in transcode-qsv: encoder-unavailable, now hevc 1920x1080 sdr",
+    );
+  });
+
+  it("includes deviceModel on player-attached summaries when present", () => {
+    const withModel = Option.getOrThrow(
+      timelineOf(
+        SESSION,
+        [
+          player(LogEvent.playerAttached, 100, 100, {
+            platform: "tvos",
+            engine: "avplayer",
+            deviceModel: "AppleTV5,3",
+            mode: "transcode-nvenc",
+            audioCodec: "aac",
+            audioChannels: 2,
+            audioLanguage: "eng",
+          }),
+        ],
+        false,
+      ),
+    ).entries[0];
+
+    assert.strictEqual(
+      withModel?.summary,
+      "Player attached: avplayer on tvos (AppleTV5,3), transcode-nvenc; audio aac 2 ch, eng",
+    );
+
+    const withoutModel = Option.getOrThrow(
+      timelineOf(
+        SESSION,
+        [
+          player(LogEvent.playerAttached, 100, 100, {
+            platform: "web",
+            engine: "hls.js",
+            mode: "remux",
+          }),
+        ],
+        false,
+      ),
+    ).entries[0];
+
+    assert.strictEqual(withoutModel?.summary, "Player attached: hls.js on web, remux");
   });
 
   it("totals stalls, slow loads, failures, and recoveries", () => {

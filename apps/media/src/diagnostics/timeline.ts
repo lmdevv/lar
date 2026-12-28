@@ -95,6 +95,35 @@ const audioOf = (fields: Annotations): string =>
     ? `; audio ${fields["audioCodec"]} ${text(fields["audioChannels"])} ch${Predicate.isString(fields["audioLanguage"]) ? `, ${fields["audioLanguage"]}` : ""}`
     : "";
 
+const deviceModelOf = (fields: Annotations): string =>
+  Predicate.isString(fields["deviceModel"]) ? ` (${fields["deviceModel"]})` : "";
+
+const videoOf = (value: Schema.Json | undefined): string | undefined => {
+  if (!Predicate.isObject(value) || Array.isArray(value)) return undefined;
+  const { codec, width, height, dynamicRange } = value;
+
+  if (
+    !Predicate.isString(codec) ||
+    !Predicate.isNumber(width) ||
+    !Predicate.isNumber(height) ||
+    !Predicate.isString(dynamicRange)
+  ) {
+    return undefined;
+  }
+
+  return `${codec} ${String(width)}x${String(height)} ${dynamicRange}`;
+};
+
+/** What a stream plays from, and what it delivers when that differs. */
+const streamVideoOf = (fields: Annotations): string => {
+  const source = videoOf(fields["sourceVideo"]);
+
+  if (source === undefined) return "";
+  const output = videoOf(fields["outputVideo"]) ?? source;
+
+  return output === source ? `: ${source}` : `: ${source} to ${output}`;
+};
+
 const STREAM_END_REASONS: Record<StreamEndReason, string> = {
   expired: "nothing used it and every playback token that reached it had expired",
   unattended:
@@ -285,9 +314,11 @@ const RULES = new Map<string, Rule>([
       kind: "stream-started",
       source: "server",
       summary: (fields) =>
-        Predicate.isString(fields["streamId"])
-          ? `HLS stream started (${text(fields["mode"])})`
-          : `Direct play (${text(fields["mode"])})`,
+        `${
+          Predicate.isString(fields["streamId"])
+            ? `HLS stream started (${text(fields["mode"])})`
+            : `Direct play (${text(fields["mode"])})`
+        }${streamVideoOf(fields)}`,
     },
   ],
   [
@@ -354,8 +385,13 @@ const RULES = new Map<string, Rule>([
     {
       kind: "mode-changed",
       source: "server",
-      summary: (fields) =>
-        `Switched from ${text(fields["from"])} to ${text(fields["to"])}: ${text(fields["reason"])}`,
+      summary: (fields) => {
+        const output = videoOf(fields["outputVideo"]);
+        const [from, to] = [text(fields["from"]), text(fields["to"])];
+        const change = from === to ? `Changed picture in ${to}` : `Switched from ${from} to ${to}`;
+
+        return `${change}: ${text(fields["reason"])}${output === undefined ? "" : `, now ${output}`}`;
+      },
     },
   ],
   [
@@ -390,7 +426,7 @@ const RULES = new Map<string, Rule>([
       kind: "player-attached",
       source: "player",
       summary: (fields) =>
-        `Player attached: ${text(fields["engine"])} on ${text(fields["platform"])}, ${text(fields["mode"])}${audioOf(fields)}`,
+        `Player attached: ${text(fields["engine"])} on ${text(fields["platform"])}${deviceModelOf(fields)}, ${text(fields["mode"])}${audioOf(fields)}`,
     },
   ],
   [

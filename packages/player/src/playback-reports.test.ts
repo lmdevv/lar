@@ -4,6 +4,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
+  attached as makeAttached,
   engineFailed,
   makePlaybackReporter,
   REPORT_LIMITS,
@@ -483,5 +484,31 @@ describe("playback reports", () => {
         fatal: true,
       }),
     );
+  });
+
+  it("includes a recognized Apple device model on Attached and drops null or unrecognized ones", () => {
+    expect(makeAttached("original", "avplayer", "AppleTV5,3")).toStrictEqual(
+      PlayerObservation.cases.Attached.make({
+        mode: "direct",
+        engine: "avplayer",
+        deviceModel: "AppleTV5,3",
+      }),
+    );
+    expect(makeAttached("aac-320", "avplayer", "iPad13,16")).toStrictEqual(
+      PlayerObservation.cases.Attached.make({
+        mode: "audio-transcode",
+        engine: "avplayer",
+        deviceModel: "iPad13,16",
+      }),
+    );
+
+    for (const ignored of [undefined, null, "", "arm64", "AppleTV5,3 extra"]) {
+      const obs = makeAttached("original", "avplayer", ignored);
+
+      expect(obs).toStrictEqual(
+        PlayerObservation.cases.Attached.make({ mode: "direct", engine: "avplayer" }),
+      );
+      expect("deviceModel" in obs).toBe(false);
+    }
   });
 });

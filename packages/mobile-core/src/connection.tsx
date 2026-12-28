@@ -64,6 +64,8 @@ export interface ConnectionProviderProps {
   readonly keychains: () => Keychains;
   /** Keeps the session on a server the app switches away from, so connecting back resumes it. */
   readonly keepsLeftSession?: boolean;
+  /** Runs as someone leaves the server, whether or not they were signed in. */
+  readonly onDisconnect?: () => void;
   readonly children: ReactNode;
 }
 
@@ -126,6 +128,7 @@ export const persistDisconnect = (store: Keychains, previous: ServerConnection |
 export function ConnectionProvider({
   keychains,
   keepsLeftSession = false,
+  onDisconnect,
   children,
 }: ConnectionProviderProps) {
   const [connection, setConnection] = useState<ServerConnection | null>(() =>
@@ -199,9 +202,10 @@ export function ConnectionProvider({
     cancelPendingJoin();
     persistDisconnect(keychains(), current.current);
     current.current = null;
+    onDisconnect?.();
     setConnection(null);
     setAttempt(0);
-  }, [cancelPendingJoin, keychains]);
+  }, [cancelPendingJoin, keychains, onDisconnect]);
 
   const reconnect = useCallback((from: RetriedPhase) => {
     setRetriedFrom(from);

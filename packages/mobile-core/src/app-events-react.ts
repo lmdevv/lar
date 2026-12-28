@@ -195,10 +195,11 @@ export const useOpenMark = (
 
 /**
  * Names `route`, a route pattern such as `/(tabs)/(home)`, in the error reports made on it; one not
- * in the app's route list is named `unknown`.
+ * in the app's route list is named `unknown`. Call it in a component before `ReportRenderErrors`: the
+ * layout effect then names a screen before the boundary reports that its first render failed.
  */
 export const useErrorRoute = (events: AppEvents, route: string): void => {
-  useEffect(() => {
+  useLayoutEffect(() => {
     events.routeChanged(route);
   }, [events, route]);
 };

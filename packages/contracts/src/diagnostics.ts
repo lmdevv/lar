@@ -18,7 +18,7 @@
  */
 import { Schema } from "effect";
 
-import { MOVIES_ROUTES, MUSIC_ROUTES } from "./app-routes";
+import { MOVIES_ROUTES, MUSIC_ROUTES, TV_MOVIES_ROUTES, TV_MUSIC_ROUTES } from "./app-routes";
 import { PlaybackSessionId, UserId } from "./ids";
 import { PlaybackTokenInvalid, StreamId } from "./media-playback";
 import { PlaybackMode } from "./models/playback";
@@ -247,10 +247,26 @@ export const summarizeDrift = (values: readonly [number, ...Array<number>]): Dri
   };
 };
 
+/**
+ * An Apple hardware identifier such as `AppleTV5,3`, `iPhone15,2`, or `iPad13,16`. Nothing else
+ * can ride in it.
+ */
+export const DeviceModel = Schema.String.check(
+  Schema.isPattern(/^(?:AppleTV|iPhone|iPad)\d{1,2},\d{1,2}$/u),
+);
+
+/** An Apple hardware identifier such as `AppleTV5,3`, `iPhone15,2`, or `iPad13,16`. */
+export type DeviceModel = typeof DeviceModel.Type;
+
 /** Something a player saw. */
 export const PlayerObservation = Schema.TaggedUnion({
-  /** A stream was attached to the player, with its audio rendition when the player knows it. */
-  Attached: { mode: PlaybackMode, engine: PlayerEngine, audio: Schema.optional(AudioRendition) },
+  /** A stream was attached to the player, with its audio rendition and device model when known. */
+  Attached: {
+    mode: PlaybackMode,
+    engine: PlayerEngine,
+    audio: Schema.optional(AudioRendition),
+    deviceModel: Schema.optionalKey(DeviceModel),
+  },
   /**
    * The player waited `durationMs` for the playback session's stream to play for the first time,
    * then it played, the viewer paused, or the player closed. Never a stall. `stages` splits the
@@ -364,6 +380,12 @@ export const ClientPlatform = Schema.Literals(["web", "ios", "tvos"]);
 
 /** The platform a player runs on. */
 export type ClientPlatform = typeof ClientPlatform.Type;
+
+/** The Apple platforms whose apps send app events. */
+export const ApplePlatform = ClientPlatform.pick(["ios", "tvos"]);
+
+/** The Apple platforms whose apps send app events. */
+export type ApplePlatform = typeof ApplePlatform.Type;
 
 /**
  * The playback id a music ticket signs (`music.play.start`'s `playbackId`): lowercase letters,
@@ -553,22 +575,36 @@ const HomeContentTimings = Schema.Struct({ ...frameTimingFields, source: Content
   readyFirst,
 );
 
-/** A route pattern of the movies app, or `unknown` before its first screen or for any other. */
+/** A route pattern of the iOS movies app, or `unknown` before its first screen or for any other. */
 export const MoviesRoute = Schema.Literals([...MOVIES_ROUTES, "unknown"]);
 
-/** A route pattern of the music app, or `unknown`. */
+/** A route pattern of the iOS music app, or `unknown`. */
 export const MusicRoute = Schema.Literals([...MUSIC_ROUTES, "unknown"]);
 
-/** A route pattern of either app, or `unknown`. */
-export const AppRoute = Schema.Union([MoviesRoute, MusicRoute]);
+/** A route pattern of the Apple TV movies app, or `unknown`. */
+export const TvMoviesRoute = Schema.Literals([...TV_MOVIES_ROUTES, "unknown"]);
 
-/** A route pattern of either app, or `unknown`. */
+/** A route pattern of the Apple TV music app, or `unknown`. */
+export const TvMusicRoute = Schema.Literals([...TV_MUSIC_ROUTES, "unknown"]);
+
+/** A route pattern of any Apple app, or `unknown`. */
+export const AppRoute = Schema.Union([MoviesRoute, MusicRoute, TvMoviesRoute, TvMusicRoute]);
+
+/** A route pattern of any Apple app, or `unknown`. */
 export type AppRoute = typeof AppRoute.Type;
 
-/** Each app's own route patterns, with `unknown`. */
-export const APP_ROUTE: Readonly<Record<IosAppName, Schema.Schema<AppRoute>>> = {
-  movies: MoviesRoute,
-  music: MusicRoute,
+/** Each platform and app's own route patterns, with `unknown`. */
+export const APP_ROUTE: Readonly<
+  Record<ApplePlatform, Readonly<Record<IosAppName, Schema.Schema<AppRoute>>>>
+> = {
+  ios: {
+    movies: MoviesRoute,
+    music: MusicRoute,
+  },
+  tvos: {
+    movies: TvMoviesRoute,
+    music: TvMusicRoute,
+  },
 };
 
 /**
@@ -713,19 +749,21 @@ export const MAX_APP_EVENTS = 50;
  */
 export const MAX_APP_EVENTS_BYTES = 96 * 1024;
 
-/** Whether every error report in `request` names one of its own app's route patterns. */
+/** Whether every error report in `request` names one of its own platform and app's route patterns. */
 const routesAreTheApps = (request: {
+  readonly platform: ApplePlatform;
   readonly app: IosAppName;
   readonly events: ReadonlyArray<{ readonly event: AppEvent }>;
 }): boolean =>
   request.events.every(
     ({ event }) =>
-      !AppEvent.guards.ErrorCaught(event) || Schema.is(APP_ROUTE[request.app])(event.route),
+      !AppEvent.guards.ErrorCaught(event) ||
+      Schema.is(APP_ROUTE[request.platform][request.app])(event.route),
   );
 
 /** A batch of an app's events, sent as the signed-in person to `POST /api/app-events`. */
 export const AppEventsRequest = Schema.Struct({
-  platform: ClientPlatform,
+  platform: ApplePlatform,
   app: IosAppName,
   release: AppRelease,
   bundle: BundleOrigin,

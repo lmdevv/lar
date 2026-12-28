@@ -161,6 +161,14 @@ export const summaryOf = (
   ),
 });
 
+/** The source video's codec, size, and dynamic range, as `DeliveredVideo` carries them. */
+export const sourceVideo = (source: VideoStream): DeliveredVideo => ({
+  codec: source.codec,
+  width: source.width,
+  height: source.height,
+  dynamicRange: source.dynamicRange,
+});
+
 /**
  * The video a plan delivers from `source`: the source itself when copied, in the range the copy
  * delivers (a Dolby Vision copy without its record is its base layer), else the encode's.

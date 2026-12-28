@@ -1,5 +1,7 @@
 import { readdirSync } from "node:fs";
 
+export { TV_MOVIES_ROUTES, TV_MUSIC_ROUTES } from "@lar-media/contracts/app-routes";
+
 /** One segment of a route file's path, once per group of an array group such as `(home,library)`. */
 const variants = (segment: string): ReadonlyArray<string> => {
   const groups = /^\((.+,.+)\)$/u.exec(segment)?.[1];

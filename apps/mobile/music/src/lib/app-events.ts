@@ -37,6 +37,7 @@ const crashFile = new File(Paths.document, "app-events-crashes.json");
  * drawn its first frame.
  */
 export const appEvents = createAppEvents({
+  platform: "ios",
   app: "music",
   release: Constants.expoConfig?.version ?? "unknown",
   development: __DEV__,

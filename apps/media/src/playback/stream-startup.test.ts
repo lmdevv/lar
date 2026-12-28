@@ -90,6 +90,26 @@ const startsLateThenStalls = await writeFakeFfmpeg({
 
 const LATE_KEYFRAME = 383 / 24;
 
+const directScreen: ClientCapabilities = {
+  containers: ["mp4"],
+  videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
+  audioCodecs: [{ codec: "aac" }],
+  maxWidth: 1920,
+  maxHeight: 1080,
+  hls: false,
+  mse: true,
+};
+
+const wideBrowser: ClientCapabilities = {
+  containers: [],
+  videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
+  audioCodecs: [{ codec: "aac" }],
+  maxWidth: 3840,
+  maxHeight: 2160,
+  hls: false,
+  mse: true,
+};
+
 const smallScreen: ClientCapabilities = {
   containers: [],
   videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
@@ -155,11 +175,148 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
               changes.map((change) => [change.from, change.to, change.reason]),
               [["transcode-qsv", "transcode-software", "hardware-unavailable"]],
             );
+
+            const chosen = (yield* recording.events).find(
+              PlaybackReporter.PlaybackEvent.guards.ModeChosen,
+            );
+
+            assert.strictEqual(chosen?.mode, "transcode-software");
+            assert.deepStrictEqual(chosen?.outputVideo, negotiated.video);
+            assert.isDefined(chosen?.sourceVideo);
           }),
         60_000,
       );
     });
   }
+
+  layer(
+    MediaTestServer.layer(
+      { FFMPEG_PATH: qsvFailsAfterFirstFragment, HARDWARE_ACCELERATION: "qsv" },
+      {
+        probeTimeout: Duration.seconds(30),
+      },
+    ),
+    { excludeTestServices: true, timeout: "60 seconds" },
+  )((it) => {
+    it.effect(
+      "reports the source's picture for direct play, the same picture for a remux, and the smaller one a startup fallback delivers",
+      () =>
+        Effect.gen(function* () {
+          const server = yield* MediaTestServer.Service;
+          const workspace = yield* FixtureWorkspace.Service;
+          const tools = yield* MediaTools.Service;
+          const scanner = yield* LibraryScanner.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const recording = yield* PlaybackReporter.Recording;
+          const { library } = workspace;
+
+          const negotiate = (fileId: string, sid: string, capabilities: ClientCapabilities) =>
+            HttpClient.execute(
+              HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
+                HttpClientRequest.bodyJsonUnsafe({
+                  token: signTestToken({ fid: fileId, sid }),
+                  capabilities,
+                }),
+              ),
+            ).pipe(
+              Effect.flatMap((response) => response.json),
+              Effect.flatMap(decodeNegotiation),
+              Effect.orDie,
+            );
+
+          const directId = server.fileId("movies", library.directMovie);
+          const direct = yield* negotiate(directId, "direct-mode-chosen", directScreen);
+          const remux = yield* negotiate(directId, "remux-mode-chosen", remuxScreen);
+
+          // 2560x1440 MPEG-2: QSV plans 2560x1440, fails on its first fragment, and falls back to
+          // software at 1920x1080. Stream.started must record the 1920x1080 output that really ran.
+          const wideLibrary = LibraryId.make("wide-startup");
+          const wideRoot = path.join(workspace.root, "wide-startup");
+          const wideRelative = "Wide Startup (2020)/Wide Startup (2020).mkv";
+          const wideOutput = path.join(wideRoot, wideRelative);
+
+          yield* fs.makeDirectory(path.dirname(wideOutput), { recursive: true });
+          yield* tools.ffmpeg([
+            "-hide_banner",
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=2560x1440:rate=24:duration=12",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=12",
+            "-c:v",
+            "mpeg2video",
+            "-q:v",
+            "8",
+            "-g",
+            "24",
+            "-c:a",
+            "aac",
+            wideOutput,
+          ]);
+          yield* scanner.scan({ libraryId: wideLibrary, root: wideRoot, mode: "incremental" });
+
+          const fallback = yield* negotiate(
+            MemoryLibrary.fileIdOf(wideLibrary, wideRelative),
+            "fallback-mode-chosen",
+            wideBrowser,
+          );
+
+          assert.strictEqual(direct.mode, "direct");
+          assert.strictEqual(remux.mode, "remux");
+          assert.strictEqual(fallback.mode, "transcode-software");
+          assert.deepStrictEqual(fallback.video, {
+            codec: "h264",
+            width: 1920,
+            height: 1080,
+            dynamicRange: "sdr",
+          });
+
+          const chosen = (yield* recording.events).filter(
+            PlaybackReporter.PlaybackEvent.guards.ModeChosen,
+          );
+
+          const bySession = (sid: string) => chosen.find((event) => event.sessionId === sid);
+
+          const directEvent = bySession("direct-mode-chosen");
+          const remuxEvent = bySession("remux-mode-chosen");
+          const fallbackEvent = bySession("fallback-mode-chosen");
+
+          assert.deepStrictEqual(directEvent?.sourceVideo, direct.video);
+          assert.isUndefined(directEvent?.outputVideo);
+
+          assert.deepStrictEqual(remuxEvent?.sourceVideo, remux.video);
+          assert.deepStrictEqual(remuxEvent?.outputVideo, remux.video);
+
+          assert.deepStrictEqual(fallbackEvent?.sourceVideo, {
+            codec: "mpeg2video",
+            width: 2560,
+            height: 1440,
+            dynamicRange: "sdr",
+          });
+
+          const switched = (yield* recording.events).find(
+            PlaybackReporter.PlaybackEvent.guards.ModeChanged,
+          );
+
+          assert.deepStrictEqual(switched?.outputVideo, fallback.video);
+          assert.deepStrictEqual(fallbackEvent?.outputVideo, {
+            codec: "h264",
+            width: 1920,
+            height: 1080,
+            dynamicRange: "sdr",
+          });
+        }),
+      120_000,
+    );
+  });
 
   layer(
     MediaTestServer.layer({ FFMPEG_PATH: startsLateThenStalls }).pipe(

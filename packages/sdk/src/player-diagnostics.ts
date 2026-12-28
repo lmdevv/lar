@@ -3,6 +3,7 @@ import {
   type ClientDiagnosticEvent,
   ClientDiagnosticsRequest,
   type ClientPlatform,
+  DeviceModel,
   DIAGNOSTICS_ROUTES,
   MAX_CLIENT_EVENTS,
   PlayerObservation,
@@ -61,12 +62,31 @@ const audioOf = ({ started, stream }: Playback): Option.Option<AudioRendition> =
     ),
   );
 
-/** The stream of `playback` attached to a player of `engine`, with the audio rendition it plays. */
-export const attached = (playback: Playback, engine: PlayerEngine): PlayerObservation =>
+const decodeDeviceModel = Schema.decodeOption(DeviceModel);
+
+/** The `deviceModel` field of an `Attached` report: left out when `model` is not one it may carry. */
+export const deviceModelField = (
+  model: string | null | undefined,
+): { readonly deviceModel?: DeviceModel } =>
+  Option.match(Option.flatMap(Option.fromNullishOr(model), decodeDeviceModel), {
+    onNone: () => ({}),
+    onSome: (deviceModel) => ({ deviceModel }),
+  });
+
+/**
+ * The stream of `playback` attached to a player of `engine`, with the audio rendition it plays and
+ * the device's hardware identifier when recognized.
+ */
+export const attached = (
+  playback: Playback,
+  engine: PlayerEngine,
+  deviceModel?: string | null,
+): PlayerObservation =>
   PlayerObservation.cases.Attached.make({
     mode: playback.stream.mode,
     engine,
     ...Option.match(audioOf(playback), { onNone: () => ({}), onSome: (audio) => ({ audio }) }),
+    ...deviceModelField(deviceModel),
   });
 
 /**

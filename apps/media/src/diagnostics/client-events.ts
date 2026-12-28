@@ -78,10 +78,15 @@ const logObservation = (
   startup: boolean,
 ) =>
   PlayerObservation.match(observation, {
-    Attached: ({ mode, engine, audio }) => {
-      const attached = Effect.logInfo(LogEvent.playerAttached).pipe(
+    Attached: ({ mode, engine, audio, deviceModel }) => {
+      const base = Effect.logInfo(LogEvent.playerAttached).pipe(
         Effect.annotateLogs({ ...fields, mode, engine }),
       );
+
+      const attached =
+        deviceModel === undefined
+          ? base
+          : base.pipe(Effect.annotateLogs("deviceModel", deviceModel));
 
       return audio === undefined
         ? attached

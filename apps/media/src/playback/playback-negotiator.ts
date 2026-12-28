@@ -50,7 +50,7 @@ import * as PlaybackReporter from "./playback-reporter.ts";
 import * as PlaybackToken from "./playback-grants.ts";
 import * as StreamSessions from "./stream-sessions.ts";
 import * as TranscodeCapabilities from "./transcode-capabilities.ts";
-import { deliveredVideo } from "./transcode-diagnostics.ts";
+import { deliveredVideo, sourceVideo } from "./transcode-diagnostics.ts";
 import { type CapabilitySnapshot, sourceOf } from "./video-pipeline.ts";
 
 type NegotiateError =
@@ -414,12 +414,7 @@ const make = Effect.gen(function* () {
     const common = {
       durationSeconds: file.probe.durationSeconds,
       startSeconds,
-      video: {
-        codec: video.codec,
-        width: video.width,
-        height: video.height,
-        dynamicRange: video.dynamicRange,
-      },
+      video: sourceVideo(video),
       audio:
         sourceAudio === undefined
           ? undefined
@@ -441,6 +436,7 @@ const make = Effect.gen(function* () {
             userId: grant.userId,
             fileId: grant.fileId,
             mode: "direct",
+            sourceVideo: common.video,
           }),
         );
       }

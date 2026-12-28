@@ -51,6 +51,7 @@ import { useTvRemote } from "@lar-media/tv-ui/remote";
 import { Option, Schema } from "effect";
 import { requireNativeModule } from "expo";
 import type { EventEmitter } from "expo";
+import * as Device from "expo-device";
 import {
   createContext,
   useContext,
@@ -311,6 +312,7 @@ const createTvAudioRig = (platform: PlatformSdk, mediaUrl: string, userId: strin
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: describeFailure,
       reports,
+      deviceModel: Device.modelId,
     },
   );
 

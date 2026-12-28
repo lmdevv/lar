@@ -1,5 +1,5 @@
 /**
- * Every route pattern each iOS app can show, as Expo Router's `useSegments` names it: groups and
+ * Every route pattern each Apple app can show, as Expo Router's `useSegments` names it: groups and
  * parameter names, never a parameter's value. One per route file under the app's `src/app`, a
  * file under an array group such as `(home,library)` once per group, an index route by its
  * folder, and the not-found and sitemap screens Expo Router adds. An error report names one of
@@ -214,4 +214,34 @@ export const MUSIC_ROUTES = [
   "/scan-qr-code",
   "/set-up-tv",
   "/unreachable",
+] as const;
+
+/** The Apple TV movies app's route patterns. */
+export const TV_MOVIES_ROUTES = [
+  "/(tabs)",
+  "/(tabs)/my-list",
+  "/(tabs)/search",
+  "/+not-found",
+  "/_sitemap",
+  "/connect",
+  "/picker",
+  "/settings",
+  "/sign-in-code",
+  "/title/[titleId]",
+  "/watch/[titleId]",
+] as const;
+
+/** The Apple TV music app's route patterns. */
+export const TV_MUSIC_ROUTES = [
+  "/(tabs)",
+  "/(tabs)/library",
+  "/(tabs)/search",
+  "/+not-found",
+  "/_sitemap",
+  "/connect",
+  "/detail/[kind]/[id]",
+  "/now-playing",
+  "/picker",
+  "/settings",
+  "/sign-in-code",
 ] as const;

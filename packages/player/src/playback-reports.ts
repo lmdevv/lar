@@ -71,11 +71,19 @@ export const waitEnded = (
 export const stallStarted = (positionMs: number): PlayerObservation =>
   PlayerObservation.cases.BufferingStarted.make({ positionSeconds: secondsAt(positionMs) });
 
-/** `engine` took a stream at `profile`: the original as it is, or a transcode. */
-export const attached = (profile: MusicStreamProfile, engine: EngineName): PlayerObservation =>
+/**
+ * `engine` took a stream at `profile`: the original as it is, or a transcode, with the device's
+ * hardware identifier when recognized.
+ */
+export const attached = (
+  profile: MusicStreamProfile,
+  engine: EngineName,
+  deviceModel?: string | null,
+): PlayerObservation =>
   PlayerObservation.cases.Attached.make({
     mode: profile === "original" ? "direct" : "audio-transcode",
     engine,
+    ...PlayerDiagnostics.deviceModelField(deviceModel),
   });
 
 /** Text that names a URL, which an engine's message may carry and a report leaves out. */
