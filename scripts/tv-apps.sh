@@ -10,13 +10,13 @@
 #   bundle=["movies","music"]  the apps scripts/changed-packages.sh reports for the diff
 #   build=["music"]            those apps, counting only the paths that can change the native app
 #
-# A Debug simulator build skips the JavaScript bundle, so a path that only Metro reads cannot change
-# what Xcode compiles or what `EXPO_TV=1 expo prebuild` generates. That is TypeScript, JavaScript,
-# and CSS in a workspace package or in an app's src/, outside any ios/ or plugin/ folder, Markdown
-# in any workspace, and the root files that only typecheck, lint and its plugins, format, test,
-# turbo, and Nix read. Every other path counts, including Swift and podspecs anywhere, an app's
-# other files outside src/, every package.json, the lockfile, the pnpm workspace file, patches, and
-# CI.
+# The bundle job exports the JavaScript by itself, so a path that only Metro reads needs no native
+# build: it cannot change what Xcode compiles or what `EXPO_TV=1 expo prebuild` generates. That is
+# TypeScript, JavaScript, and CSS in a workspace package or in an app's src/, outside any ios/ or
+# plugin/ folder, Markdown in any workspace, and the root files that only typecheck, lint and its
+# plugins, format, test, turbo, and Nix read. Every other path counts, including Swift and podspecs
+# anywhere, an app's other files outside src/, every package.json, the lockfile, the pnpm workspace
+# file, patches, and CI.
 #
 # That holds only while every config plugin comes from an npm package: a plugin kept in this
 # repository runs during prebuild and may import any JavaScript beside it, which no path rule can

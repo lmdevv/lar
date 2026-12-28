@@ -277,8 +277,9 @@ jobs:
             echo "| JavaScript | $(bytes '*.js') |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # An unsigned Debug build for the Apple TV simulator: EXPO_TV=1 prebuild, CocoaPods, and every
-  # shared native module compile against the tvOS SDK.
+  # An unsigned Release build for the Apple TV simulator: EXPO_TV=1 prebuild, CocoaPods, and every
+  # shared native module compile against the tvOS SDK. Release, as an installed app is built: only it
+  # swaps in React Native's release binaries and embeds the JavaScript.
   tv-build:
     name: tvOS build (${{ matrix.app }})
     needs: changes
@@ -332,7 +333,7 @@ jobs:
         run: >-
           cd "apps/tv/$APP/ios" &&
           xcodebuild -workspace "$APP.xcworkspace" -scheme "$APP"
-          -configuration Debug -sdk appletvsimulator -destination "generic/platform=tvOS Simulator"
+          -configuration Release -sdk appletvsimulator -destination "generic/platform=tvOS Simulator"
           -derivedDataPath "$RUNNER_TEMP/derived-data" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
           build -quiet
       - if: steps.built.outputs.cache-hit != 'true'
