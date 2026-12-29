@@ -27,6 +27,7 @@ export const LogEvent = {
   droppedFrames: "Player.dropped_frames",
   fragmentLoaded: "Player.fragment_loaded",
   recovery: "Player.recovery",
+  viewerActed: "Player.viewer_acted",
   driftSampled: "Player.drift_sampled",
   ticketRenewal: "Player.ticket_renewal",
   unplayable: "Player.unplayable",

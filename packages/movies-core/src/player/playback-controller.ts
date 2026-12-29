@@ -1,3 +1,8 @@
+import {
+  MAX_PLAYBACK_RATE,
+  MIN_PLAYBACK_RATE,
+  ViewerAction,
+} from "@lar-media/contracts/diagnostics";
 import type { ClientDiagnosticsRequest, PlayerObservation } from "@lar-media/contracts/diagnostics";
 import type { ClientCapabilities, SeekResponse } from "@lar-media/contracts/media-playback";
 import { Milliseconds } from "@lar-media/contracts/units";
@@ -172,6 +177,8 @@ export interface PlayerControllerOptions<Video extends StreamVideo = VideoPlayer
   readonly onNewSession: (positionMs: number, intentAt: number | null, play: boolean) => void;
   /** The quality to start at, from App Settings' Streaming Quality. */
   readonly quality: QualityChoice;
+  /** The initial playback speed to restore without logging a viewer change; defaults to `1`. */
+  readonly rate?: number;
   /** A temporary data-saving quality to use for the next negotiation. */
   readonly qualityOverride?: () => QualityChoice | null;
   /**
@@ -183,6 +190,11 @@ export interface PlayerControllerOptions<Video extends StreamVideo = VideoPlayer
   readonly play: boolean;
   /** Whether playback follows a group session now, which its progress reports say. */
   readonly session: () => boolean;
+  /**
+   * Whether that session undoes this viewer's play now, as while it is paused and only the host
+   * controls it. Defaults to never.
+   */
+  readonly refusesPlay?: () => boolean;
   /** Whether the app is in the background as the player opens, from `AppState.currentState`. */
   readonly background: boolean;
   /**
@@ -286,6 +298,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   };
   readonly #listeners = new Set<() => void>();
   readonly #unsubscribePort: () => void;
+  readonly #unsubscribePresses: () => void;
 
   constructor(options: PlayerControllerOptions<Video>) {
     this.#options = options;
@@ -295,7 +308,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       options.tv4k ?? false,
     );
     this.#lifecycle = new StreamLifecycle(options.background, options.play);
-    this.#snapshot = { ...this.#snapshot, quality: options.quality };
+    this.#snapshot = { ...this.#snapshot, quality: options.quality, rate: options.rate ?? 1 };
     this.#loadedQuality = options.quality;
     this.#unsubscribePort = this.port.subscribe((event) => {
       if (event === "playing") {
@@ -307,6 +320,18 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       } else if (event === "seeked") {
         this.#moveStallWatch(this.port.positionMs());
       }
+    });
+    this.#unsubscribePresses = this.port.subscribePresses(({ kind, positionMs }) => {
+      if (kind === "play" && options.refusesPlay?.() === true) return;
+
+      this.#observe(
+        PlayerDiagnostics.viewerActed(
+          positionMs / 1000,
+          kind === "play"
+            ? ViewerAction.cases.Play.make({})
+            : ViewerAction.cases.Pause.make({ by: "viewer" }),
+        ),
+      );
     });
   }
 
@@ -386,6 +411,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   /** Follows the app's state; see `StreamLifecycle`. */
   appStateChanged(status: AppStatus): void {
+    // The system may end the app while it is away, without closing the player.
+    if (status === "background") this.#diagnostics?.recorder.leave();
     this.#followLifecycle(this.#lifecycle.appState(status, this.#holds()));
   }
 
@@ -525,6 +552,14 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     this.#diagnostics?.recorder.record(observation);
   }
 
+  /**
+   * Records `action` as what the viewer did at `positionSeconds`, the current position by default.
+   */
+  recordViewerAction(action: ViewerAction, positionSeconds = this.#positionNow() / 1000): void {
+    if (this.#disposed) return;
+    this.#observe(PlayerDiagnostics.viewerActed(positionSeconds, action));
+  }
+
   #closeDiagnostics(): void {
     const diagnostics = this.#diagnostics;
 
@@ -542,7 +577,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   }
 
   /** Moves playback to `positionMs`, as the viewer asked. */
-  seek(positionMs: number): void {
+  seek(positionMs: number, options?: { readonly record?: boolean }): void {
+    if (options?.record !== false) {
+      this.recordViewerAction(PlayerDiagnostics.seekAction(positionMs / 1000));
+    }
+
     this.#seeks += 1;
     this.port.seek(positionMs);
   }
@@ -1263,6 +1302,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (streamIndex === before) return;
 
+    const language = this.#playback?.started.file.probe.audio.find(
+      (track) => track.index === streamIndex,
+    )?.language;
+
+    this.recordViewerAction(PlayerDiagnostics.audioTrackAction(streamIndex, language));
     this.#audioGivenUp = false;
     this.#update({ audioStreamIndex: streamIndex });
     void this.#renegotiate(this.#positionNow(), {
@@ -1284,7 +1328,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     this.#update({ playback: this.#playback });
 
     if ("track" in change) this.selectSubtitle(change.track.id);
-    else if (this.#snapshot.subtitleId === change.remove) this.selectSubtitle(null);
+    else if (this.#snapshot.subtitleId === change.remove)
+      this.selectSubtitle(null, { record: false });
   }
 
   #routeChanged(external: boolean): void {
@@ -1316,9 +1361,13 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   /**
    * Applies the viewer's subtitle track to the current output. Pass `{ burnIn: true }` to start a
-   * plain text track burned into the video.
+   * plain text track burned into the video, and `{ record: false }` when the viewer did not choose
+   * it, as when remembered preferences apply or the track is gone.
    */
-  selectSubtitle(id: string | null, options?: { readonly burnIn?: boolean }): void {
+  selectSubtitle(
+    id: string | null,
+    options?: { readonly burnIn?: boolean; readonly record?: boolean },
+  ): void {
     if (id === this.#snapshot.subtitleId && options?.burnIn === undefined) {
       if (this.#snapshot.subtitleBurnError !== null) this.#update({ subtitleBurnError: null });
 
@@ -1327,6 +1376,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     const delayBefore = this.#delay;
     const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === id);
+
+    if (options?.record !== false && this.#playback !== null) {
+      this.recordViewerAction(PlayerDiagnostics.subtitlesAction(track ?? null));
+    }
 
     if (track === undefined) {
       this.#deliverSubtitle(null, "off", { delayBefore });
@@ -1375,12 +1428,14 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (burn) {
       if (this.#snapshot.subtitleDelivery === "burn") return false;
+      this.recordViewerAction(ViewerAction.cases.SubtitleBurnIn.make({ on: true }));
       this.#deliverSubtitle(track.id, "burn", { manual: true });
 
       return true;
     }
 
     if (this.#snapshot.subtitleDelivery !== "burn") return false;
+    this.recordViewerAction(ViewerAction.cases.SubtitleBurnIn.make({ on: false }));
     this.#deliverSubtitle(track.id, this.#external ? "native" : "overlay", { manual: true });
 
     return true;
@@ -1555,7 +1610,13 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (subtitleId === null || this.#snapshot.subtitleDelivery !== "overlay") return;
 
-    this.#delay = { trackId: subtitleId, ms: clampSubtitleDelay(delayMs) };
+    const clamped = clampSubtitleDelay(delayMs);
+
+    if (clamped !== this.#snapshot.subtitleDelayMs) {
+      this.recordViewerAction(ViewerAction.cases.SubtitleDelay.make({ delayMs: clamped }));
+    }
+
+    this.#delay = { trackId: subtitleId, ms: clamped };
     this.#update({});
   }
 
@@ -1565,6 +1626,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (quality === before) return;
 
+    this.recordViewerAction(ViewerAction.cases.Quality.make({ choice: quality }));
     this.#update({ quality });
     void this.#renegotiate(this.#positionNow(), {
       revert: () => {
@@ -1575,6 +1637,15 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   /** Plays at `rate` times normal speed. */
   setRate(rate: number): void {
+    if (
+      rate !== this.#snapshot.rate &&
+      Number.isFinite(rate) &&
+      rate >= MIN_PLAYBACK_RATE &&
+      rate <= MAX_PLAYBACK_RATE
+    ) {
+      this.recordViewerAction(ViewerAction.cases.Speed.make({ rate }));
+    }
+
     this.port.setPlaybackRate(rate);
     this.#update({ rate });
   }
@@ -1591,6 +1662,20 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
    * ticket; one the server refuses as expired leads to a new start.
    */
   retry(): void {
+    this.recordViewerAction(ViewerAction.cases.Retry.make({}));
+    this.#retry();
+  }
+
+  /** Tries again below the quality that played (F09 Try Lower Quality). */
+  tryLowerQuality(): void {
+    const height = this.#playback?.stream.video.height ?? 0;
+
+    this.recordViewerAction(ViewerAction.cases.LowerQuality.make({}));
+    this.#update({ quality: lowerQuality(height) ?? "480p" });
+    this.#retry();
+  }
+
+  #retry(): void {
     this.#recoveries = 0;
     this.#audioGivenUp = false;
     this.#update({
@@ -1615,14 +1700,6 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     void this.#renegotiate(positionMs);
   }
 
-  /** Tries again below the quality that played (F09 Try Lower Quality). */
-  tryLowerQuality(): void {
-    const height = this.#playback?.stream.video.height ?? 0;
-
-    this.#update({ quality: lowerQuality(height) ?? "480p" });
-    this.retry();
-  }
-
   /**
    * Stops playback, reports where it stopped, stops the server stream at once so its transcode slot
    * is free, and lets the native players go.
@@ -1633,6 +1710,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     this.#lifecycle.close();
     clearInterval(this.#stallTimer);
     this.#unsubscribePort();
+    this.#unsubscribePresses();
 
     // The last report reads the port's position, which disposing it freezes.
     const reporting = this.#reporting;

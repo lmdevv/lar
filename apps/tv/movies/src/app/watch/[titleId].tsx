@@ -1,3 +1,4 @@
+import { ViewerAction } from "@lar-media/contracts/diagnostics";
 import { segmentLabel, visibleSegment } from "@lar-media/contracts/segments";
 import type { MediaSegment } from "@lar-media/contracts/segments";
 import {
@@ -25,6 +26,7 @@ import { DEFAULT_PREFERENCES, syncedOf } from "@lar-media/movies-core/preference
 import type { PlaybackPreferences } from "@lar-media/movies-core/preferences";
 import { useStillWatching } from "@lar-media/movies-core/player/use-still-watching";
 import type { StillWatchingControl } from "@lar-media/movies-core/player/use-still-watching";
+import { PlayerDiagnostics } from "@lar-media/sdk/effect";
 import { usePlatform } from "@lar-media/sdk/react";
 import { FocusButton } from "@lar-media/tv-ui/controls";
 import { TV_MARGIN_X, TV_MARGIN_Y, TvLoading, TvMessage, TvScreen } from "@lar-media/tv-ui/layout";
@@ -210,6 +212,7 @@ function Player({
         }));
       },
       quality: initialQuality,
+      rate: initialRate,
       intentAt: launch.intentAt,
       play: launch.playImmediately,
       session: () => false,
@@ -219,8 +222,6 @@ function Player({
       tv4k,
       deviceModel: Device.modelId,
     });
-
-    if (initialRate !== 1) nextController.setRate(initialRate);
 
     controllerRef.current?.dispose();
     controllerRef.current = nextController;
@@ -339,6 +340,7 @@ function Player({
     subtitlesFor.current = playback.started.sessionId;
     controller.selectSubtitle(
       startingSubtitle(preferences, playback.stream.subtitles, playedTracks.current),
+      { record: false },
     );
   }, [controller, playback, preferences]);
 
@@ -387,7 +389,13 @@ function Player({
   useEffect(() => {
     if (!sleepPauses) return;
 
-    if (watching) controller?.port.pause();
+    if (watching) {
+      if (playingForSleep) {
+        controller?.recordViewerAction(ViewerAction.cases.Pause.make({ by: "sleep-timer" }));
+      }
+
+      controller?.port.pause();
+    }
 
     if (stopped || held || (watching && !playingForSleep)) {
       reportToSleepTimer({ itemKey: sleepKey, leftMs: null, playing: false });
@@ -418,6 +426,7 @@ function Player({
 
   const playHeld = () => {
     setHeld(false);
+    controllerRef.current?.recordViewerAction(ViewerAction.cases.Play.make({}));
     void controllerRef.current?.port.play();
   };
 
@@ -459,8 +468,17 @@ function Player({
             onAudio: (streamIndex) => controller.selectAudio(streamIndex),
             onQuality: (nextQuality) => controller.selectQuality(nextQuality),
             onRate: (nextRate) => controller.setRate(nextRate),
-            onSleep: setSleepTimerChoice,
-            onCancelSleep: cancelSleepTimer,
+            onSleep: (choice) => {
+              controller.recordViewerAction(PlayerDiagnostics.sleepTimerAction(choice));
+              setSleepTimerChoice(choice);
+            },
+            onCancelSleep: () => {
+              if (activeSleepChoice !== null) {
+                controller.recordViewerAction(PlayerDiagnostics.sleepTimerAction(null));
+              }
+
+              cancelSleepTimer();
+            },
             onNextEpisode: next.jump,
           }),
     [
@@ -529,7 +547,15 @@ function Player({
         <TvMessage
           title="Playback stopped"
           description={stopDescription(snapshot.phase.stop)}
-          actions={[{ label: "Try again", onPress: retry }]}
+          actions={[
+            {
+              label: "Try again",
+              onPress: () => {
+                controller?.recordViewerAction(ViewerAction.cases.Retry.make({}));
+                retry();
+              },
+            },
+          ]}
         />
       </TvScreen>
     );
@@ -604,7 +630,12 @@ function Player({
             label={segmentLabel(activeSegment)}
             controller={controller}
             preferredFocus
-            onPress={() => controller.seek(activeSegment.endMs)}
+            onPress={() => {
+              controller.recordViewerAction(
+                PlayerDiagnostics.skipAction(activeSegment.kind, activeSegment.endMs / 1000),
+              );
+              controller.seek(activeSegment.endMs, { record: false });
+            }}
           />
         </View>
       ) : null}

@@ -8,7 +8,12 @@ import {
   DeviceEventsRequest,
   MAX_DEVICE_EVENTS,
   MAX_DEVICE_SPAN_MS,
+  MAX_PLAYBACK_RATE,
+  MAX_SLEEP_TIMER_MINUTES,
+  MAX_SUBTITLE_DELAY_MS,
+  MIN_PLAYBACK_RATE,
   PlaybackDiagnostics,
+  ViewerAction,
 } from "./diagnostics";
 
 /** A batch as a player sends it over the wire, parsed as the media service parses its body. */
@@ -398,6 +403,155 @@ describe("music diagnostics", () => {
           app: "music",
         }),
       ),
+    ).toBe(true);
+  });
+});
+
+const strictBatch = Schema.decodeUnknownResult(Schema.toCodecJson(ClientDiagnosticsRequest), {
+  onExcessProperty: "error",
+});
+
+const viewerEvent = <Action>(action: Action, positionSeconds = 723) => ({
+  ageMs: 0,
+  observation: { _tag: "ViewerActed", positionSeconds, action },
+});
+
+const viewerBatch = <Event>(events: ReadonlyArray<Event>) => ({
+  token: "playback-token",
+  platform: "web",
+  events,
+});
+
+describe("viewer action diagnostics", () => {
+  it("round-trips every viewer action a movies player reports", () => {
+    const actions: ReadonlyArray<ViewerAction> = [
+      ViewerAction.cases.Play.make({}),
+      ViewerAction.cases.Pause.make({ by: "viewer" }),
+      ViewerAction.cases.Pause.make({ by: "sleep-timer" }),
+      ViewerAction.cases.Pause.make({ by: "still-watching" }),
+      ViewerAction.cases.Seek.make({ toSeconds: 850 }),
+      ViewerAction.cases.Skip.make({ segment: "intro", toSeconds: 90 }),
+      ViewerAction.cases.Skip.make({ segment: "recap", toSeconds: 120 }),
+      ViewerAction.cases.Skip.make({ segment: "preview", toSeconds: 45 }),
+      ViewerAction.cases.Skip.make({ segment: "commercial", toSeconds: 1080 }),
+      ViewerAction.cases.Quality.make({ choice: "auto" }),
+      ViewerAction.cases.Quality.make({ choice: "original" }),
+      ViewerAction.cases.Quality.make({ choice: "1080p" }),
+      ViewerAction.cases.Quality.make({ choice: "720p" }),
+      ViewerAction.cases.Quality.make({ choice: "480p" }),
+      ViewerAction.cases.Speed.make({ rate: MIN_PLAYBACK_RATE }),
+      ViewerAction.cases.Speed.make({ rate: 1.25 }),
+      ViewerAction.cases.Speed.make({ rate: MAX_PLAYBACK_RATE }),
+      ViewerAction.cases.AudioTrack.make({ streamIndex: 1 }),
+      ViewerAction.cases.AudioTrack.make({ streamIndex: 2, language: "eng" }),
+      ViewerAction.cases.Subtitles.make({ track: null }),
+      ViewerAction.cases.Subtitles.make({
+        track: { source: "embedded", streamIndex: 3, language: "spa" },
+      }),
+      ViewerAction.cases.Subtitles.make({ track: { source: "embedded", streamIndex: 4 } }),
+      ViewerAction.cases.Subtitles.make({ track: { source: "sidecar", language: "eng" } }),
+      ViewerAction.cases.Subtitles.make({ track: { source: "sidecar" } }),
+      ViewerAction.cases.SubtitleDelay.make({ delayMs: -MAX_SUBTITLE_DELAY_MS }),
+      ViewerAction.cases.SubtitleDelay.make({ delayMs: 0 }),
+      ViewerAction.cases.SubtitleDelay.make({ delayMs: MAX_SUBTITLE_DELAY_MS }),
+      ViewerAction.cases.SubtitleBurnIn.make({ on: true }),
+      ViewerAction.cases.SubtitleBurnIn.make({ on: false }),
+      ViewerAction.cases.SleepTimer.make({ choice: 1 }),
+      ViewerAction.cases.SleepTimer.make({ choice: MAX_SLEEP_TIMER_MINUTES }),
+      ViewerAction.cases.SleepTimer.make({ choice: "item-end" }),
+      ViewerAction.cases.SleepTimer.make({ choice: "off" }),
+      ViewerAction.cases.Episode.make({ how: "next-button" }),
+      ViewerAction.cases.Episode.make({ how: "previous-button" }),
+      ViewerAction.cases.Episode.make({ how: "play-next" }),
+      ViewerAction.cases.Episode.make({ how: "countdown" }),
+      ViewerAction.cases.Episode.make({ how: "list" }),
+      ViewerAction.cases.Version.make({}),
+      ViewerAction.cases.Retry.make({}),
+      ViewerAction.cases.LowerQuality.make({}),
+    ];
+
+    const sent = viewerBatch(actions.map((action) => viewerEvent(action)));
+    const decoded = strictBatch(sent);
+
+    expect(Result.isSuccess(decoded)).toBe(true);
+
+    if (Result.isFailure(decoded)) return;
+
+    expect(encodeBatch(decoded.success)).toEqual(sent);
+  });
+
+  it("refuses out-of-bounds values, free text, excess fields, and invalid subtitle shapes", () => {
+    const refused = [
+      viewerEvent({ _tag: "Play" }, -1),
+      viewerEvent({ _tag: "Play", title: "Dune" }),
+      viewerEvent({ _tag: "Pause", by: "auto" }),
+      viewerEvent({ _tag: "Seek", toSeconds: -5 }),
+      viewerEvent({ _tag: "Skip", segment: "credits", toSeconds: 100 }),
+      viewerEvent({ _tag: "Skip", segment: "intro", toSeconds: -1 }),
+      viewerEvent({ _tag: "Quality", choice: "4k" }),
+      viewerEvent({ _tag: "Speed", rate: MIN_PLAYBACK_RATE - 0.1 }),
+      viewerEvent({ _tag: "Speed", rate: MAX_PLAYBACK_RATE + 0.1 }),
+      viewerEvent({ _tag: "AudioTrack", streamIndex: -1 }),
+      viewerEvent({ _tag: "AudioTrack", streamIndex: 1.5 }),
+      viewerEvent({ _tag: "AudioTrack", streamIndex: 1, language: "" }),
+      viewerEvent({ _tag: "AudioTrack", streamIndex: 1, language: "a".repeat(17) }),
+      viewerEvent({ _tag: "AudioTrack", streamIndex: 1, title: "Director's Commentary" }),
+      viewerEvent({ _tag: "Subtitles", track: { source: "embedded" } }),
+      viewerEvent({ _tag: "Subtitles", track: { source: "sidecar", streamIndex: 3 } }),
+      viewerEvent({ _tag: "Subtitles", track: { source: "sidecar", language: "" } }),
+      viewerEvent({ _tag: "Subtitles", track: { source: "sidecar", language: "a".repeat(17) } }),
+      viewerEvent({ _tag: "SubtitleDelay", delayMs: MAX_SUBTITLE_DELAY_MS + 1 }),
+      viewerEvent({ _tag: "SubtitleDelay", delayMs: -MAX_SUBTITLE_DELAY_MS - 1 }),
+      viewerEvent({ _tag: "SubtitleDelay", delayMs: 12.5 }),
+      viewerEvent({ _tag: "SleepTimer", choice: 0 }),
+      viewerEvent({ _tag: "SleepTimer", choice: MAX_SLEEP_TIMER_MINUTES + 1 }),
+      viewerEvent({ _tag: "SleepTimer", choice: 15.5 }),
+      viewerEvent({ _tag: "SleepTimer", choice: "tomorrow" }),
+      viewerEvent({ _tag: "Episode", how: "autoplay" }),
+    ];
+
+    for (const event of refused) {
+      expect(Result.isFailure(strictBatch(viewerBatch([event]))), JSON.stringify(event)).toBe(true);
+    }
+  });
+
+  it("accepts viewer-acted as a timeline entry kind", () => {
+    const timeline = {
+      sessionId: PLAYBACK,
+      app: "movies" as const,
+      firstSeenAt: 1,
+      lastSeenAt: 2,
+      platform: "tvos" as const,
+      counts: {
+        streams: 1,
+        stalls: 0,
+        stalledMs: 0,
+        slowSegments: 0,
+        failedRequests: 0,
+        playerErrors: 0,
+        recoveries: 0,
+        slowFragments: 0,
+        droppedFrames: 0,
+      },
+      drift: { status: "not-measured" as const, reason: "No drift" },
+      missing: [],
+      truncated: false,
+      entries: [
+        {
+          at: 1,
+          sessionId: PLAYBACK,
+          source: "player" as const,
+          kind: "viewer-acted" as const,
+          level: "INFO" as const,
+          streamId: null,
+          summary: "Paused at 12:03",
+          details: { action: "pause", by: "viewer", positionSeconds: 723 },
+        },
+      ],
+    };
+
+    expect(
+      Result.isSuccess(Schema.decodeResult(Schema.toCodecJson(PlaybackDiagnostics))(timeline)),
     ).toBe(true);
   });
 });

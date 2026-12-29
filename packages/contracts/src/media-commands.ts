@@ -250,7 +250,7 @@ export const mediaCommands = {
   },
   "diagnostics.playback": {
     summary:
-      "Build the timeline of a playback session from the retained logs: a movie's streams, slow and failed segments, stalls, player errors, and recoveries, or a song's start by its playbackId, joined across the playbacks it went on with",
+      "Build the timeline of a playback session from the retained logs: a movie's streams, slow and failed segments, viewer actions, stalls, player errors, and recoveries, or a song's start by its playbackId, joined across the playbacks it went on with",
     group: "diagnostics",
     does: "reads",
     scope: "read",

@@ -1,9 +1,12 @@
-import type { PlaybackQuality } from "@lar-media/contracts/media-playback";
+import type {
+  PlaybackQuality,
+  QualityChoice as SharedQualityChoice,
+} from "@lar-media/contracts/media-playback";
 import { Playback } from "@lar-media/sdk/effect";
 import { Option } from "effect";
 
-/** A quality the viewer can choose. */
-export type QualityChoice = "auto" | "1080p" | "720p" | "480p";
+/** A quality the viewer can choose on Apple apps (all shared choices except Original). */
+export type QualityChoice = Exclude<SharedQualityChoice, "original">;
 
 /** One row of the quality menu. */
 export interface QualityOption {

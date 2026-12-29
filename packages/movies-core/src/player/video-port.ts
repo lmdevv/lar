@@ -114,6 +114,15 @@ export interface VideoState {
   readonly ended: boolean;
 }
 
+/**
+ * A play or pause the viewer pressed outside the app's controls: in Apple's player, Control Center,
+ * on headphones, or in Picture in Picture.
+ */
+export interface OutsidePress {
+  readonly kind: "play" | "pause";
+  readonly positionMs: number;
+}
+
 /** A `PlayerPort` over the native player of the stream playing. */
 export class VideoPort implements PlayerPort {
   #video: NativeVideo | null = null;
@@ -148,6 +157,7 @@ export class VideoPort implements PlayerPort {
   #state: VideoState = { positionSeconds: 0, playing: false, buffering: false, ended: false };
   readonly #listeners = new Set<(event: PlayerEvent) => void>();
   readonly #stateListeners = new Set<() => void>();
+  readonly #pressListeners = new Set<(press: OutsidePress) => void>();
 
   /**
    * @param now - A monotonic clock in milliseconds, which tells playing from skipping.
@@ -346,7 +356,13 @@ export class VideoPort implements PlayerPort {
     // A stop the viewer asked for is not AVPlayer's own for an end.
     this.#pausedOutsideAt = null;
 
-    if (plays === this.#wantsPlay || this.#ended) return;
+    if (this.#ended) return;
+
+    const press = { kind: plays ? "play" : "pause", positionMs: this.positionMs() } as const;
+
+    for (const listener of this.#pressListeners) listener(press);
+
+    if (plays === this.#wantsPlay) return;
 
     if (plays) {
       this.#want(true);
@@ -528,6 +544,15 @@ export class VideoPort implements PlayerPort {
   /** The state the controls draw; a new object after every change. */
   readonly getState = (): VideoState => this.#state;
 
+  /** Calls `listener` for each press outside the app; returns the function that stops it. */
+  readonly subscribePresses = (listener: (press: OutsidePress) => void): (() => void) => {
+    this.#pressListeners.add(listener);
+
+    return () => {
+      this.#pressListeners.delete(listener);
+    };
+  };
+
   /** Calls `listener` after every change of `getState`; returns the function that stops it. */
   readonly subscribeState = (listener: () => void): (() => void) => {
     this.#stateListeners.add(listener);
@@ -582,5 +607,6 @@ export class VideoPort implements PlayerPort {
     this.#video = null;
     this.#listeners.clear();
     this.#stateListeners.clear();
+    this.#pressListeners.clear();
   }
 }

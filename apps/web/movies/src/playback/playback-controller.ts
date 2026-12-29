@@ -1,5 +1,5 @@
 import { withReceiverCredential } from "@lar-media/contracts/cast";
-import type { ClientDiagnosticsRequest } from "@lar-media/contracts/diagnostics";
+import { type ClientDiagnosticsRequest, ViewerAction } from "@lar-media/contracts/diagnostics";
 import type {
   ClientCapabilities,
   NegotiateResponse,
@@ -403,9 +403,12 @@ export class PlaybackController {
    * A reload or a navigation away ends the page without unmounting the player, so `dispose` never
    * runs: stop the stream here, at once, or it holds a transcode slot until the media service's
    * idle release. A page going into the back-forward cache (`persisted`) stops it too, as it may
-   * stay there indefinitely, and keeps where it was for `#onPageShow`.
+   * stay there indefinitely, and keeps where it was for `#onPageShow`. What the viewer did last,
+   * such as the pause before closing the tab, goes to the diagnostics now too.
    */
   readonly #onPageHide = (event: PageTransitionEvent): void => {
+    this.#diagnostics?.recorder.leave();
+
     const playback = this.#playback;
 
     // A device the start was handed to plays on its own stream, which the page leaves alone.
@@ -940,6 +943,7 @@ export class PlaybackController {
 
   /** Plays after the browser asked for a gesture; call it from a click or key handler. */
   resumeWithGesture(): void {
+    this.recordViewerAction(ViewerAction.cases.Play.make({}));
     void this.#play();
   }
 
@@ -1266,6 +1270,12 @@ export class PlaybackController {
     this.#diagnostics?.recorder.record(observation);
   };
 
+  /** Records `action` as what the viewer did at `positionSeconds` (current position by default). */
+  recordViewerAction(action: ViewerAction, positionSeconds = this.positionMs() / 1000): void {
+    if (this.#disposed) return;
+    this.#observe(PlayerDiagnostics.viewerActed(positionSeconds, action));
+  }
+
   /**
    * Takes the recovery `step` from `positionMs`. `resume` says whether playback goes on afterwards
    * when it starts again with a new ticket or a first stream; by default it plays. A renegotiation
@@ -1505,6 +1515,8 @@ export class PlaybackController {
       return false;
     }
 
+    this.recordViewerAction(ViewerAction.cases.Version.make({}));
+
     if (PlaybackPhase.$is("Choosing")(phase) || PlaybackPhase.$is("Starting")(phase)) {
       this.#fileId = fileId;
       this.#subtitleBurnError = null;
@@ -1691,6 +1703,11 @@ export class PlaybackController {
   selectAudio(streamIndex: number): void {
     if (this.#playback === null || streamIndex === this.#snapshot.audioStreamIndex) return;
 
+    const language = this.#snapshot.started?.file.probe.audio.find(
+      (track) => track.index === streamIndex,
+    )?.language;
+
+    this.recordViewerAction(PlayerDiagnostics.audioTrackAction(streamIndex, language));
     this.#changeChoices(
       () => this.#update({ audioStreamIndex: streamIndex }),
       this.#snapshot.subtitleId,
@@ -1742,14 +1759,17 @@ export class PlaybackController {
     });
 
     if ("track" in change) this.selectSubtitle(change.track.id);
-    else if (this.#snapshot.subtitleId === change.remove) this.selectSubtitle(null);
+    else if (this.#snapshot.subtitleId === change.remove) {
+      this.selectSubtitle(null, { record: false });
+    }
   }
 
   /**
    * Shows the subtitle track `id`, or none. Entering or leaving a burned-in subtitle renegotiates
    * at the current position. Plain text tracks switch in place when neither track is burned in.
+   * Pass `{ record: false }` when the viewer did not choose it, as when the track is gone.
    */
-  selectSubtitle(id: string | null): void {
+  selectSubtitle(id: string | null, options?: { readonly record?: boolean }): void {
     if (this.#disposed) return;
     this.#subtitleSelectionRevision += 1;
 
@@ -1762,6 +1782,15 @@ export class PlaybackController {
       }
 
       return;
+    }
+
+    const track =
+      id === null
+        ? null
+        : (this.#snapshot.stream?.subtitles.find((candidate) => candidate.id === id) ?? null);
+
+    if (options?.record !== false && this.#playback !== null) {
+      this.recordViewerAction(PlayerDiagnostics.subtitlesAction(track));
     }
 
     this.#applySubtitle(id);
@@ -1821,6 +1850,7 @@ export class PlaybackController {
       ? "Couldn’t burn subtitles into the video"
       : "Couldn’t switch back to player subtitles";
 
+    this.recordViewerAction(ViewerAction.cases.SubtitleBurnIn.make({ on: burn }));
     this.#subtitleBurnError = null;
     this.#changeChoices(
       () => {
@@ -1862,7 +1892,13 @@ export class PlaybackController {
       return false;
     }
 
-    this.#delay = { fileId: started.file.id, trackId: subtitleId, ms: clampSubtitleDelay(delayMs) };
+    const clamped = clampSubtitleDelay(delayMs);
+
+    if (clamped !== this.#snapshot.subtitleDelayMs) {
+      this.recordViewerAction(ViewerAction.cases.SubtitleDelay.make({ delayMs: clamped }));
+    }
+
+    this.#delay = { fileId: started.file.id, trackId: subtitleId, ms: clamped };
     this.#update({});
 
     return true;
@@ -1872,22 +1908,30 @@ export class PlaybackController {
   selectQuality(quality: QualityChoice): void {
     if (quality === this.#snapshot.quality) return;
 
+    this.recordViewerAction(ViewerAction.cases.Quality.make({ choice: quality }));
     this.#changeChoices(() => this.#update({ quality }), this.#snapshot.subtitleId);
   }
 
   /**
    * Plays at `rate` times normal speed, clamped to `[0.5, 2]`. While handed off to another device
-   * or following a group session, playback stays at normal speed (`1`).
+   * or following a group session, playback stays at normal speed (`1`). Pass `{ record: false }`
+   * for automatic resets such as entering Watch Together or casting.
    */
-  setPlaybackRate(rate: number): void {
+  setPlaybackRate(rate: number, options?: { readonly record?: boolean }): void {
     if (this.#disposed) return;
 
-    const next =
-      this.#handedOff || this.#request.session() ? NORMAL_SPEED : clampPlaybackSpeed(rate);
+    const locked = this.#handedOff || this.#request.session();
+    const next = locked ? NORMAL_SPEED : clampPlaybackSpeed(rate);
 
     if (this.#element.playbackRate !== next) this.player.setPlaybackRate(next);
 
-    if (next !== this.#snapshot.playbackRate) this.#update({ playbackRate: next });
+    if (next !== this.#snapshot.playbackRate) {
+      if (options?.record !== false && !locked) {
+        this.recordViewerAction(ViewerAction.cases.Speed.make({ rate: next }));
+      }
+
+      this.#update({ playbackRate: next });
+    }
   }
 
   #applyPlaybackRate(): void {
@@ -1970,6 +2014,7 @@ export class PlaybackController {
    */
   retry(): void {
     if (this.#handedOff) return;
+    this.recordViewerAction(ViewerAction.cases.Retry.make({}));
     this.#recoveries = 0;
     this.#stallWatch = StallWatchdog.watching(this.player.positionMs(), performance.now());
 

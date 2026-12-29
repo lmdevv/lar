@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
+import { type ClientDiagnosticsRequest, ViewerAction } from "@lar-media/contracts/diagnostics";
 import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 import {
   MEDIA_ROUTES,
@@ -9,7 +10,7 @@ import {
   TranscodeCapacityReached,
   UnsupportedPlayback,
 } from "@lar-media/contracts/media-playback";
-import { Brand, Schema } from "effect";
+import { Brand, Predicate, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TimeRangesLike } from "./media-element-player";
@@ -402,6 +403,13 @@ it("stops an initial stream that arrives after the player closes", async () => {
   await settles(() => service.stops.includes(idOf("late")));
   expect(urls).toEqual([]);
 });
+
+const viewerActionsOf = (batches: ReadonlyArray<ClientDiagnosticsRequest>) =>
+  batches.flatMap((batch) =>
+    batch.events.flatMap(({ observation }) =>
+      Predicate.isTagged(observation, "ViewerActed") ? [observation] : [],
+    ),
+  );
 
 describe("PlaybackController when a stream stands still", () => {
   it("on Auto, reports the stream it replaces after a stall as stalled, and the first and a seek's as not", async () => {
@@ -1456,6 +1464,7 @@ describe("PlaybackController preferred tracks and playback speed", () => {
       },
     ]);
 
+    const batches: Array<ClientDiagnosticsRequest> = [];
     const element = new TestElement();
     const streams = recordingAttacher(element);
 
@@ -1466,7 +1475,11 @@ describe("PlaybackController preferred tracks and playback speed", () => {
           report: () => Promise.resolve({ applied: true, watched: false }),
         },
         mediaBaseUrl: service.base,
-        sendDiagnostics: () => Promise.resolve(),
+        sendDiagnostics: (request) => {
+          batches.push(request);
+
+          return Promise.resolve();
+        },
       },
       element,
       capabilities,
@@ -1496,6 +1509,10 @@ describe("PlaybackController preferred tracks and playback speed", () => {
     expect(controller.getSnapshot().subtitleId).toBe("sub-hant-b");
 
     controller.dispose();
+    await settles(() => batches.length > 0);
+    expect(viewerActionsOf(batches).map(({ action }) => action)).toStrictEqual([
+      ViewerAction.cases.Version.make({}),
+    ]);
   });
 });
 
@@ -1996,5 +2013,165 @@ describe("PlaybackController manual subtitle burn-in", () => {
     expect(element.paused).toBe(true);
 
     controller.dispose();
+  });
+});
+
+describe("PlaybackController viewer action diagnostics", () => {
+  it("records one action per viewer choice and none for initial setup, preferences, or automatic resets", async () => {
+    const audioTracks = [
+      {
+        index: 1,
+        codec: "aac",
+        profile: null,
+        channels: 2,
+        channelLayout: "stereo",
+        language: "eng",
+        title: "English",
+        default: true,
+        bitRate: null,
+      },
+      {
+        index: 2,
+        codec: "eac3",
+        profile: null,
+        channels: 6,
+        channelLayout: "5.1",
+        language: "fra",
+        title: "French",
+        default: false,
+        bitRate: null,
+      },
+    ];
+
+    const subtitles = [
+      {
+        id: "e5",
+        source: "embedded" as const,
+        codec: "subrip",
+        kind: "text" as const,
+        language: "eng",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: "http://127.0.0.1/sub-e5.vtt",
+      },
+      {
+        id: "xabcdef012345",
+        source: "sidecar" as const,
+        codec: "vtt",
+        kind: "text" as const,
+        language: "deu",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: "http://127.0.0.1/sub-x.vtt",
+      },
+    ];
+
+    const service = await mediaService((base) =>
+      Array.from({ length: 10 }, (_, index) => ({
+        stream: {
+          ...hls(base, `web-${String(index)}`, 1080),
+          audio: {
+            streamIndex: index < 2 ? 1 : 2,
+            codec: index < 2 ? "aac" : "eac3",
+            channels: index < 2 ? 2 : 6,
+          },
+          subtitles,
+        },
+      })),
+    );
+
+    const batches: Array<ClientDiagnosticsRequest> = [];
+    const element = new TestElement();
+    const attacher = recordingAttacher(element);
+
+    const startWithTracks: CoreStart = {
+      ...coreStart,
+      file: {
+        ...coreStart.file,
+        probe: { ...coreStart.file.probe, audio: audioTracks },
+      },
+    };
+
+    const controller = new PlaybackController(
+      {
+        play: {
+          start: () => Promise.resolve(startWithTracks),
+          report: () => Promise.resolve({ applied: true, watched: false }),
+        },
+        mediaBaseUrl: service.base,
+        sendDiagnostics: (request) => {
+          batches.push(request);
+
+          return Promise.resolve();
+        },
+      },
+      element,
+      capabilities,
+      attacher,
+      {
+        titleId,
+        episodeId: null,
+        fileId: null,
+        start: StartChoice.Beginning(),
+        quality: "1080p",
+        session: () => false,
+        preferences: { audioLanguage: "eng", subtitleLanguage: "eng" },
+      },
+    );
+
+    void controller.start();
+    await settles(() => attacher.urls.length === 1);
+    element.currentTime = 90;
+
+    // Initial preferred audio/subtitle and unchanged choices must not log viewer actions.
+    expect(controller.getSnapshot().subtitleId).toBe("e5");
+    controller.selectQuality("1080p");
+    controller.selectAudio(1);
+    controller.selectSubtitle("e5");
+    // Automatic speed reset (e.g. joining Watch Together or casting) must not log.
+    controller.setPlaybackRate(1, { record: false });
+    // Losing the track in use must not log.
+    controller.updateSubtitle({ fileId: coreStart.file.id, remove: "e5" });
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+
+    // Viewer actions:
+    controller.selectQuality("original");
+    await settles(() => attacher.urls.length === 2);
+
+    controller.selectAudio(2);
+    await settles(() => attacher.urls.length === 3);
+
+    controller.selectSubtitle("xabcdef012345");
+    expect(controller.setSubtitleDelay(-500)).toBe(true);
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await settles(() => attacher.urls.length === 4);
+
+    controller.selectSubtitle(null);
+    await settles(() => attacher.urls.length === 5);
+
+    controller.setPlaybackRate(1.5);
+    // Automatic reset back to 1x must not log a second Speed action.
+    controller.setPlaybackRate(1, { record: false });
+
+    controller.resumeWithGesture();
+    controller.retry();
+    await settles(() => attacher.urls.length === 6);
+
+    controller.dispose();
+    await settles(() => batches.length > 0);
+
+    expect(viewerActionsOf(batches).map((obs) => obs.action)).toStrictEqual([
+      ViewerAction.cases.Quality.make({ choice: "original" }),
+      ViewerAction.cases.AudioTrack.make({ streamIndex: 2, language: "fra" }),
+      ViewerAction.cases.Subtitles.make({ track: { source: "sidecar", language: "deu" } }),
+      ViewerAction.cases.SubtitleDelay.make({ delayMs: -500 }),
+      ViewerAction.cases.SubtitleBurnIn.make({ on: true }),
+      ViewerAction.cases.Subtitles.make({ track: null }),
+      ViewerAction.cases.Speed.make({ rate: 1.5 }),
+      ViewerAction.cases.Play.make({}),
+      ViewerAction.cases.Retry.make({}),
+    ]);
   });
 });

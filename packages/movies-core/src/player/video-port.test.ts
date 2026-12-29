@@ -11,7 +11,7 @@ import { Clock, Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { NATIVE_SEEKER, VideoPort, withinBuffer } from "./video-port";
-import type { NativeStatus, NativeVideo, NativeVideoEvents } from "./video-port";
+import type { NativeStatus, NativeVideo, NativeVideoEvents, OutsidePress } from "./video-port";
 
 type Listeners = { [Name in keyof NativeVideoEvents]: Set<NativeVideoEvents[Name]> };
 
@@ -1159,5 +1159,93 @@ describe("withinBuffer", () => {
   it("holds nothing before the generation playing began", () => {
     expect(withinBuffer(2400, 2430, 2400, 2390)).toBe(false);
     expect(withinBuffer(2420, 2450, 2400, 2405)).toBe(true);
+  });
+});
+
+const pressesOf = (port: VideoPort): Array<OutsidePress> => {
+  const presses: Array<OutsidePress> = [];
+
+  port.subscribePresses((press) => presses.push(press));
+
+  return presses;
+};
+
+describe("VideoPort presses outside the app", () => {
+  it("tells of each play and pause once, also while there is no data", () => {
+    const { video, port } = playingAt(600);
+    const presses = pressesOf(port);
+
+    video.pressPause();
+    video.pressPlay();
+    video.pressPause();
+    video.status = "loading";
+    video.fireStatus("loading");
+    video.pressPlay();
+    video.pressPause();
+
+    expect(presses.map(({ kind }) => kind)).toStrictEqual([
+      "pause",
+      "play",
+      "pause",
+      "play",
+      "pause",
+    ]);
+    expect(new Set(presses.map(({ positionMs }) => positionMs))).toStrictEqual(new Set([610_000]));
+  });
+
+  it("tells of a play pressed after an interruption stopped AVPlayer", () => {
+    const { video, port } = playingAt(600);
+    const presses = pressesOf(port);
+
+    video.pause();
+    video.pressPlay();
+
+    expect(presses.map(({ kind }) => kind)).toStrictEqual(["play"]);
+  });
+
+  it("tells of a play pressed right after the app paused, and of a pause after it played", async () => {
+    const { video, port } = playingAt(600);
+    const presses = pressesOf(port);
+
+    port.pause();
+    video.pressPlay();
+    port.pause();
+    await port.play();
+    video.pressPause();
+
+    expect(presses.map(({ kind }) => kind)).toStrictEqual(["play", "pause"]);
+  });
+
+  it("tells of nothing the app or AVPlayer does by itself", async () => {
+    const { video, port } = playingAt(600);
+    const presses = pressesOf(port);
+
+    port.pause();
+    await port.play();
+    video.stall();
+    video.ready();
+    // An interruption, such as a call, stops AVPlayer.
+    video.pause();
+
+    const next = new TestVideo();
+
+    port.attach(next, { positionMs: 610_000, durationMs: EPISODE_MS, seeker: NATIVE_SEEKER });
+    port.seek(1_200_000);
+
+    const ended = playingAt(EPISODE_MS / 1000 - 10);
+    const endedPresses = pressesOf(ended.port);
+
+    ended.video.playing = false;
+    ended.video.firePlaying(false);
+    ended.video.fireEnd();
+
+    const vanished = playingAt(MINUTES_36);
+    const vanishedPresses = pressesOf(vanished.port);
+
+    vanished.video.playing = false;
+    vanished.video.firePlaying(false);
+    vanished.video.fireEnd();
+
+    expect([...presses, ...endedPresses, ...vanishedPresses]).toStrictEqual([]);
   });
 });

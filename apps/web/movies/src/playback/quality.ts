@@ -1,13 +1,13 @@
-import type { NegotiateResponse, PlaybackQuality } from "@lar-media/contracts/media-playback";
+import {
+  QualityChoice,
+  type NegotiateResponse,
+  type PlaybackQuality,
+} from "@lar-media/contracts/media-playback";
 import { MediaLabels, Playback } from "@lar-media/sdk/effect";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Option, Schema } from "effect";
 
-/** A quality the viewer can choose. */
-export const QualityChoice = Schema.Literals(["auto", "original", "1080p", "720p", "480p"]);
-
-/** A quality the viewer can choose. */
-export type QualityChoice = typeof QualityChoice.Type;
+export { QualityChoice };
 
 /** The choices in menu order, with their labels. */
 export const QUALITY_OPTIONS: ReadonlyArray<{

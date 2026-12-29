@@ -136,6 +136,28 @@ describe("the playback timeline for people", () => {
     expect(printed).toMatch(/server +WARN +slow-segment +Segment 12 took 32\.9 s/u);
   });
 
+  it("prints viewer actions in the playback timeline", () => {
+    const printed = renderTimeline(
+      Schema.decodeSync(PlaybackDiagnostics)({
+        ...Schema.encodeSync(PlaybackDiagnostics)(diagnostics),
+        entries: [
+          {
+            at: Date.UTC(2026, 9, 21, 20, 1),
+            sessionId: "session_a",
+            source: "player",
+            kind: "viewer-acted",
+            level: "INFO",
+            streamId: "s1",
+            summary: "Chose 480p at 12:03",
+            details: { action: "quality", choice: "480p", positionSeconds: 723 },
+          },
+        ],
+      }),
+    );
+
+    expect(printed).toMatch(/player +INFO +viewer-acted +Chose 480p at 12:03/u);
+  });
+
   it("prints a measured drift with its median, worst, and how it was measured", () => {
     const printed = renderTimeline({
       ...diagnostics,

@@ -1,3 +1,4 @@
+import { ViewerAction } from "@lar-media/contracts/diagnostics";
 import { useServer } from "@lar-media/mobile-core/connection";
 import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { nextEpisodeFacts } from "@lar-media/movies-core/player/next-episode";
@@ -36,9 +37,15 @@ export function PlaybackButton({
 
       const { ended, playing } = port.getState();
 
-      if (atEnd || ended) button.onPress();
-      else if (playing) port.pause();
-      else void port.play();
+      if (atEnd || ended) {
+        button.onPress();
+      } else if (playing) {
+        controller.recordViewerAction(ViewerAction.cases.Pause.make({ by: "viewer" }));
+        port.pause();
+      } else {
+        controller.recordViewerAction(ViewerAction.cases.Play.make({}));
+        void port.play();
+      }
     },
   });
 

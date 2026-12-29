@@ -24,8 +24,8 @@ export function useSegmentJump(skips: SegmentSkips, player: Player | null) {
     return () => clearTimeout(timer);
   }, [jump]);
 
-  const skip = (offer: MediaSegment | undefined) => {
-    if (!offer || !player) return;
+  const skip = (offer: MediaSegment | undefined): SegmentJump | null => {
+    if (!offer || !player) return null;
 
     const next = skips.jump(offer, {
       positionMs: player.positionMs(),
@@ -34,19 +34,25 @@ export function useSegmentJump(skips: SegmentSkips, player: Player | null) {
       now: Date.now(),
     });
 
-    if (!next) return;
+    if (!next) return null;
 
     if (player.solo) setJump(next);
     player.seek(next.targetMs);
+
+    return next;
   };
 
-  const undo = () => {
-    if (player?.solo !== true || !jump || Date.now() >= jump.expiresAt) return;
+  const undo = (): SegmentJump | null => {
+    if (player?.solo !== true || !jump || Date.now() >= jump.expiresAt) return null;
+
+    const undone = jump;
 
     setJump(null);
-    player.seek(jump.fromMs);
+    player.seek(undone.fromMs);
 
-    if (player.ended && jump.playing) player.play();
+    if (player.ended && undone.playing) player.play();
+
+    return undone;
   };
 
   return { skip, undo, canUndo: jump !== null, clear: () => setJump(null) };
