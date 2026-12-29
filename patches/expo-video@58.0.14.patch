@@ -1,13 +1,53 @@
+diff --git a/build/VideoPlayerEvents.types.d.ts b/build/VideoPlayerEvents.types.d.ts
+index 9c7eaeaf9f27ef6735b2e356ec724af5d5ae58f3..e6ce8e3a63c65b379a1a6778e35e877335438b33 100644
+--- a/build/VideoPlayerEvents.types.d.ts
++++ b/build/VideoPlayerEvents.types.d.ts
+@@ -11,6 +11,14 @@ export type VideoPlayerEvents = {
+      * Handler for an event emitted when the player starts or stops playback.
+      */
+     playingChange(payload: PlayingChangeEventPayload): void;
++    /**
++     * Handler for an event emitted when something other than the app's own calls tells the player to
++     * play or pause: the native controls, Control Center, headphones, or Picture in Picture. Unlike
++     * `playingChange`, it comes even while the player has no data to play.
++     * @platform ios
++     * @platform tvos
++     */
++    outsidePress(payload: OutsidePressEventPayload): void;
+     /**
+      * Handler for an event emitted when the `playbackRate` property of the player changes.
+      */
+@@ -84,6 +92,19 @@ export type StatusChangeEventPayload = {
+      */
+     error?: PlayerError;
+ };
++/**
++ * Data delivered with the `outsidePress` event.
++ */
++export type OutsidePressEventPayload = {
++    /**
++     * Whether the player was told to play, rather than to pause.
++     */
++    plays: boolean;
++    /**
++     * When, in milliseconds since the Unix epoch.
++     */
++    at: number;
++};
+ /**
+  * Data delivered with the [`playingChange`](#videoplayerevents) event.
+  */
 diff --git a/build/VideoView.types.d.ts b/build/VideoView.types.d.ts
-index f2970f5943aac4b2c80cb29765e7140752f75e36..6caf21d1b0b08637300f1dfa9ebacb6b905f478c 100644
+index f2970f5943aac4b2c80cb29765e7140752f75e36..c32ad54a2165effbf527990b9593a1912e6e9050 100644
 --- a/build/VideoView.types.d.ts
 +++ b/build/VideoView.types.d.ts
-@@ -16,6 +16,21 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
+@@ -16,6 +16,22 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
   * @platform android
   */
  export type SurfaceType = 'textureView' | 'surfaceView';
 +/**
-+ * A menu the app adds to the native controls. `icon` names an SF Symbol.
++ * A menu or plain button the app adds to the native controls. `icon` names an SF Symbol.
++ * When `items` is empty, it is a plain button rather than a menu.
 + * @platform tvos
 + */
 +export type TransportMenu = {
@@ -24,7 +64,7 @@ index f2970f5943aac4b2c80cb29765e7140752f75e36..6caf21d1b0b08637300f1dfa9ebacb6b
  export interface VideoViewProps extends ViewProps {
      /**
       * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup-playerbuilderoptions) hook to create one.
-@@ -133,6 +148,27 @@ export interface VideoViewProps extends ViewProps {
+@@ -133,6 +149,27 @@ export interface VideoViewProps extends ViewProps {
       * > **Note:** This event may also be called during playback when the current video track changes (for example when the player switches video quality).
       */
      onFirstFrameRender?: () => void;
@@ -40,10 +80,10 @@ index f2970f5943aac4b2c80cb29765e7140752f75e36..6caf21d1b0b08637300f1dfa9ebacb6b
 +     */
 +    transportMenus?: ReadonlyArray<TransportMenu>;
 +    /**
-+     * Called when the viewer picks an item of `transportMenus`.
++     * Called when the viewer picks an item of `transportMenus`, or presses a plain button (`itemId` is null).
 +     * @platform tvos
 +     */
-+    onTransportMenuSelect?: (event: { nativeEvent: { menuId: string; itemId: string } }) => void;
++    onTransportMenuSelect?: (event: { nativeEvent: { menuId: string; itemId: string | null } }) => void;
 +    /**
 +     * Called when the bar of the native controls is about to show or hide.
 +     * @platform tvos
@@ -119,21 +159,22 @@ index ca097c3a9cb26a7f0e962ef346fc14c668bd5ae9..f29069c4ef10b49c8ed55ee609717c7f
      #endif
 diff --git a/ios/Records/TransportMenu.swift b/ios/Records/TransportMenu.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..4e3ba87c95c8fd31094e6e4edfba8f32bd7a488a
+index 0000000000000000000000000000000000000000..f481dd0a6dc7b49dabeff8e96302958c1595e492
 --- /dev/null
 +++ b/ios/Records/TransportMenu.swift
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,29 @@
 +// Copyright 2026-present 650 Industries. All rights reserved.
 +
 +#if os(tvOS)
 +import ExpoModulesCore
 +
-+/// A menu the app adds to the system player's transport bar.
++/// A menu or plain button the app adds to the system player's transport bar.
 +internal struct TransportMenu: Record, Equatable {
 +  @Field var id: String = ""
 +  @Field var title: String = ""
 +  /// The name of an SF Symbol.
 +  @Field var icon: String = ""
++  /// Empty for a plain button rather than a menu.
 +  @Field var items: [TransportMenuItem] = []
 +
 +  static func == (lhs: TransportMenu, rhs: TransportMenu) -> Bool {
@@ -151,6 +192,22 @@ index 0000000000000000000000000000000000000000..4e3ba87c95c8fd31094e6e4edfba8f32
 +  }
 +}
 +#endif
+diff --git a/ios/Records/VideoEventPayloads.swift b/ios/Records/VideoEventPayloads.swift
+index eb2532cab2ed9bfb8ad4589a514c240fac72276b..d921910601af1f8b1210a60bed5b99b3a498353d 100644
+--- a/ios/Records/VideoEventPayloads.swift
++++ b/ios/Records/VideoEventPayloads.swift
+@@ -13,6 +13,11 @@ internal struct IsPlayingEventPayload: Record {
+   @Field var oldIsPlaying: Bool? = nil
+ }
+ 
++internal struct OutsidePressEventPayload: Record {
++  @Field var plays: Bool = false
++  @Field var at: Double = 0
++}
++
+ internal struct VolumeChangedEventPayload: Record {
+   @Field var volume: Float = 1
+   @Field var oldVolume: Float? = nil
 diff --git a/ios/Records/VideoMetadata.swift b/ios/Records/VideoMetadata.swift
 index f897db1c14bb76ccbbb419f797d19d73b46fa9a7..82ec501b9bd58e1aa08209282fdd726bb68de925 100644
 --- a/ios/Records/VideoMetadata.swift
@@ -189,8 +246,21 @@ index f897db1c14bb76ccbbb419f797d19d73b46fa9a7..82ec501b9bd58e1aa08209282fdd726b
 +  #endif
  }
  // swiftlint:enable redundant_optional_initialization
+diff --git a/ios/VideoManager.swift b/ios/VideoManager.swift
+index f60b131f794d9fcac9bf11b9674813e55954cbf8..744583e643915769ac5f521548b956fc204a4ed3 100644
+--- a/ios/VideoManager.swift
++++ b/ios/VideoManager.swift
+@@ -90,7 +90,7 @@ class VideoManager {
+         player.ref.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+       } else if !videoView.playerViewController.isInPictureInPicture {
+         player.ref.audiovisualBackgroundPlaybackPolicy = .pauses
+-        player.ref.pause()
++        player.onAppCommand { $0.pause() }
+       }
+     }
+   }
 diff --git a/ios/VideoModule.swift b/ios/VideoModule.swift
-index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..6563af7756e04edf8f5d54d71d9ebd32b85adaac 100644
+index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..a8e8eb9dcce96bcb842880170f72005cd53942c1 100644
 --- a/ios/VideoModule.swift
 +++ b/ios/VideoModule.swift
 @@ -33,7 +33,10 @@ public final class VideoModule: Module {
@@ -246,7 +316,21 @@ index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..6563af7756e04edf8f5d54d71d9ebd32
        }
  
        Property("isLive") { player -> Bool in
-@@ -297,8 +318,14 @@ public final class VideoModule: Module {
+@@ -254,7 +275,13 @@ public final class VideoModule: Module {
+         return player.volume
+       }
+       .set { (player, volume: Float) in
++        #if os(tvOS)
++        DispatchQueue.main.async {
++          player.volume = volume
++        }
++        #else
+         player.volume = volume
++        #endif
+       }
+ 
+       Property("bufferedPosition") { player -> Double in
+@@ -297,8 +324,14 @@ public final class VideoModule: Module {
        Property("subtitleTrack") { player -> SubtitleTrack? in
          return player.subtitles.currentSubtitleTrack
        }
@@ -262,31 +346,21 @@ index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..6563af7756e04edf8f5d54d71d9ebd32
        }
  
        Property("availableAudioTracks") { player -> [AudioTrack] in
-@@ -338,11 +365,23 @@ public final class VideoModule: Module {
+@@ -338,11 +371,11 @@ public final class VideoModule: Module {
        }
  
        Function("play") { player in
-+        #if os(tvOS)
-+        DispatchQueue.main.async {
-+          player.ref.play()
-+        }
-+        #else
-         player.ref.play()
-+        #endif
+-        player.ref.play()
++        player.onAppCommand { $0.play() }
        }
  
        Function("pause") { player in
-+        #if os(tvOS)
-+        DispatchQueue.main.async {
-+          player.ref.pause()
-+        }
-+        #else
-         player.ref.pause()
-+        #endif
+-        player.ref.pause()
++        player.onAppCommand { $0.pause() }
        }
  
        Function("replace") { (player, source: Either<String, VideoSource>?) in
-@@ -356,14 +395,28 @@ public final class VideoModule: Module {
+@@ -356,14 +389,28 @@ public final class VideoModule: Module {
        }
  
        Function("seekBy") { (player, seconds: Double) in
@@ -316,25 +390,44 @@ index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..6563af7756e04edf8f5d54d71d9ebd32
  
        AsyncFunction("generateThumbnailsAsync") { (player: VideoPlayer, times: [CMTime]?, options: VideoThumbnailOptions?) -> [VideoThumbnail] in
 diff --git a/ios/VideoPlayer.swift b/ios/VideoPlayer.swift
-index 3c2fde463a10c78546947dacd8c0fda67f0494c7..0f3b299a8be1fcbda6bf6d14f974020cb578e642 100644
+index 3c2fde463a10c78546947dacd8c0fda67f0494c7..8d3967fdcbc157a4931bf2cff60a65a4269576fc 100644
 --- a/ios/VideoPlayer.swift
 +++ b/ios/VideoPlayer.swift
-@@ -35,7 +35,14 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
+@@ -14,6 +14,9 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
+   lazy var seeker: VideoPlayerSeeker = VideoPlayerSeeker(player: self)
+   private var tracksLoadingTask: Task<(), Never>?
+   private let didRelease = Mutex(false)
++  /// Whether AVPlayer was last seen meant to play, and how many of the app's own commands have yet to run.
++  private let told = Mutex((plays: false, commands: 0))
++  private var rateChanges: NSObjectProtocol?
+ 
+   var loop = false
+   var audioMixingMode: AudioMixingMode = .auto {
+@@ -35,7 +38,10 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
        if #available(iOS 16.0, tvOS 16.0, *) {
          ref.defaultRate = playbackRate
        }
-+      #if os(tvOS)
+-      ref.rate = playbackRate
 +      // Setting the rate starts a paused player. `defaultRate` applies when it next plays.
 +      if ref.timeControlStatus != .paused {
 +        ref.rate = playbackRate
 +      }
-+      #else
-       ref.rate = playbackRate
-+      #endif
      }
    }
  
-@@ -190,6 +197,11 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
+@@ -185,11 +191,23 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
+     super.init(ref)
+     observer = VideoPlayerObserver(owner: self, videoSourceLoader: videoSourceLoader)
+     observer?.registerDelegate(delegate: self)
++    rateChanges = NotificationCenter.default.addObserver(
++      forName: AVPlayer.rateDidChangeNotification,
++      object: ref,
++      queue: nil
++    ) { [weak self] notification in
++      self?.onRateSet(reason: notification.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason)
++    }
+     VideoManager.shared.register(videoPlayer: self)
+ 
      // Disable automatic subtitle selection
      let selectionCriteria = AVPlayerMediaSelectionCriteria(preferredLanguages: [], preferredMediaCharacteristics: [.legible])
      ref.setMediaSelectionCriteria(selectionCriteria, forMediaCharacteristic: .legible)
@@ -346,6 +439,65 @@ index 3c2fde463a10c78546947dacd8c0fda67f0494c7..0f3b299a8be1fcbda6bf6d14f974020c
    }
  
    deinit {
+@@ -344,6 +362,9 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
+     observer?.notifyPlayerDeinit(player: self)
+     observer?.cleanup()
+     observer = nil
++    if let rateChanges {
++      NotificationCenter.default.removeObserver(rateChanges)
++    }
+     NowPlayingManager.shared.unregisterPlayer(self)
+     VideoManager.shared.unregister(videoPlayer: self)
+ 
+@@ -396,6 +417,48 @@ internal final class VideoPlayer: SharedRef<AVPlayer>, Hashable, VideoPlayerObse
+     VideoManager.shared.setAppropriateAudioSessionOrWarn()
+   }
+ 
++  /// Runs `command`, the app's own play or pause, which `outsidePress` does not report.
++  func onAppCommand(_ command: @escaping (AVPlayer) -> Void) {
++    told.withLock { $0.commands += 1 }
++
++    let run = { [ref, told] in
++      command(ref)
++      told.withLock {
++        $0.plays = ref.rate != 0
++        $0.commands -= 1
++      }
++    }
++
++    #if os(tvOS)
++    DispatchQueue.main.async(execute: run)
++    #else
++    run()
++    #endif
++  }
++
++  /// Reports a play or pause the app did not ask for. A command of the app that has yet to run
++  /// replaces it.
++  private func onRateSet(reason: AVPlayer.RateDidChangeReason?) {
++    let plays = ref.rate != 0
++
++    let isNews = told.withLock { told in
++      guard told.commands == 0 && told.plays != plays else {
++        return false
++      }
++      told.plays = plays
++      return true
++    }
++
++    // AVPlayer also stops on its own, as at an interruption, at the end, or when its stream fails.
++    guard isNews && (plays || (reason == .setRateCalled && ref.currentItem?.status != .failed)) else {
++      return
++    }
++    safeEmit(
++      event: "outsidePress",
++      payload: OutsidePressEventPayload(plays: plays, at: Date().timeIntervalSince1970 * 1000)
++    )
++  }
++
+   func onRateChanged(player: AVPlayer, oldRate: Float?, newRate: Float) {
+     if #available(iOS 16.0, tvOS 16.0, *) {
+       if player.defaultRate != playbackRate {
 diff --git a/ios/VideoPlayerItem.swift b/ios/VideoPlayerItem.swift
 index fe34ffac1f93735a89a738bf1a4c63fa379fb37a..f9ef5745f3183a3e69b3d184d222f8ee9c63a4ab 100644
 --- a/ios/VideoPlayerItem.swift
@@ -371,7 +523,7 @@ index fe34ffac1f93735a89a738bf1a4c63fa379fb37a..f9ef5745f3183a3e69b3d184d222f8ee
      self.createTracksLoadingTask()
    }
 diff --git a/ios/VideoView.swift b/ios/VideoView.swift
-index 152c74e72c65a447e01e468b137ea8d193771faf..5f540d685f8cdc793040010a8133d370f6731cd5 100644
+index 152c74e72c65a447e01e468b137ea8d193771faf..708d466a9b8c9272f8042d7a077d54d73d7de63e 100644
 --- a/ios/VideoView.swift
 +++ b/ios/VideoView.swift
 @@ -14,6 +14,10 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
@@ -411,7 +563,7 @@ index 152c74e72c65a447e01e468b137ea8d193771faf..5f540d685f8cdc793040010a8133d370
  
    var firstFrameObserver: NSKeyValueObservation?
  
-@@ -103,6 +119,41 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+@@ -103,6 +119,46 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
    // MARK: - AVPlayerViewControllerDelegate
  
    #if os(tvOS)
@@ -440,7 +592,12 @@ index 152c74e72c65a447e01e468b137ea8d193771faf..5f540d685f8cdc793040010a8133d370
 +  }
 +
 +  private func showTransportMenus() {
-+    playerViewController.transportBarCustomMenuItems = transportMenus.map { menu in
++    playerViewController.transportBarCustomMenuItems = transportMenus.map { (menu) -> UIMenuElement in
++      guard !menu.items.isEmpty else {
++        return UIAction(title: menu.title, image: UIImage(systemName: menu.icon)) { [weak self] _ in
++          self?.onTransportMenuSelect(["menuId": menu.id, "itemId": NSNull()])
++        }
++      }
 +      let actions = menu.items.map { item in
 +        UIAction(title: item.title, state: item.selected ? .on : .off) { [weak self] _ in
 +          self?.onTransportMenuSelect(["menuId": menu.id, "itemId": item.id])
@@ -453,16 +610,58 @@ index 152c74e72c65a447e01e468b137ea8d193771faf..5f540d685f8cdc793040010a8133d370
    // TV actually presents the playerViewController, so it implements the view controller
    // dismissal delegate methods
    public func playerViewControllerWillBeginDismissalTransition(_ playerViewController: AVPlayerViewController) {
+diff --git a/src/VideoPlayerEvents.types.ts b/src/VideoPlayerEvents.types.ts
+index c53b0821c46601d52d52bab17e2b81d3a2bc22a9..b69a6c86050fbc74c40be3585a13bef441d8d523 100644
+--- a/src/VideoPlayerEvents.types.ts
++++ b/src/VideoPlayerEvents.types.ts
+@@ -21,6 +21,15 @@ export type VideoPlayerEvents = {
+    */
+   playingChange(payload: PlayingChangeEventPayload): void;
+ 
++  /**
++   * Handler for an event emitted when something other than the app's own calls tells the player to
++   * play or pause: the native controls, Control Center, headphones, or Picture in Picture. Unlike
++   * `playingChange`, it comes even while the player has no data to play.
++   * @platform ios
++   * @platform tvos
++   */
++  outsidePress(payload: OutsidePressEventPayload): void;
++
+   /**
+    * Handler for an event emitted when the `playbackRate` property of the player changes.
+    */
+@@ -110,6 +119,20 @@ export type StatusChangeEventPayload = {
+   error?: PlayerError;
+ };
+ 
++/**
++ * Data delivered with the `outsidePress` event.
++ */
++export type OutsidePressEventPayload = {
++  /**
++   * Whether the player was told to play, rather than to pause.
++   */
++  plays: boolean;
++  /**
++   * When, in milliseconds since the Unix epoch.
++   */
++  at: number;
++};
++
+ /**
+  * Data delivered with the [`playingChange`](#videoplayerevents) event.
+  */
 diff --git a/src/VideoView.types.ts b/src/VideoView.types.ts
-index 0602ad659298136cdf6bbf2e9d603bedf98a980a..65e3e523c4cda7e402785f0b843a04563335b9d8 100644
+index 0602ad659298136cdf6bbf2e9d603bedf98a980a..4543176d9b4f8ecf9fab6e85d0833187de642358 100644
 --- a/src/VideoView.types.ts
 +++ b/src/VideoView.types.ts
-@@ -20,6 +20,21 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
+@@ -20,6 +20,22 @@ export type VideoContentFit = 'contain' | 'cover' | 'fill';
   */
  export type SurfaceType = 'textureView' | 'surfaceView';
  
 +/**
-+ * A menu the app adds to the native controls. `icon` names an SF Symbol.
++ * A menu or plain button the app adds to the native controls. `icon` names an SF Symbol.
++ * When `items` is empty, it is a plain button rather than a menu.
 + * @platform tvos
 + */
 +export type TransportMenu = {
@@ -479,7 +678,7 @@ index 0602ad659298136cdf6bbf2e9d603bedf98a980a..65e3e523c4cda7e402785f0b843a0456
  export interface VideoViewProps extends ViewProps {
    /**
     * A video player instance. Use [`useVideoPlayer()`](#usevideoplayersource-setup-playerbuilderoptions) hook to create one.
-@@ -152,6 +167,31 @@ export interface VideoViewProps extends ViewProps {
+@@ -152,6 +168,33 @@ export interface VideoViewProps extends ViewProps {
     */
    onFirstFrameRender?: () => void;
  
@@ -497,10 +696,12 @@ index 0602ad659298136cdf6bbf2e9d603bedf98a980a..65e3e523c4cda7e402785f0b843a0456
 +  transportMenus?: ReadonlyArray<TransportMenu>;
 +
 +  /**
-+   * Called when the viewer picks an item of `transportMenus`.
++   * Called when the viewer picks an item of `transportMenus`, or presses a plain button (`itemId` is null).
 +   * @platform tvos
 +   */
-+  onTransportMenuSelect?: (event: { nativeEvent: { menuId: string; itemId: string } }) => void;
++  onTransportMenuSelect?: (event: {
++    nativeEvent: { menuId: string; itemId: string | null };
++  }) => void;
 +
 +  /**
 +   * Called when the bar of the native controls is about to show or hide.

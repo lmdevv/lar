@@ -1,5 +1,10 @@
 import { segmentLabel, visibleSegment } from "@lar-media/contracts/segments";
 import type { MediaSegment } from "@lar-media/contracts/segments";
+import {
+  SleepTimer,
+  sleepHoldsAutoplay,
+  sleepPausesPlayback,
+} from "@lar-media/contracts/sleep-timer";
 import { useServer } from "@lar-media/mobile-core/connection";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { asEpisodeId, asMediaFileId, asTitleId } from "@lar-media/movies-core/catalog";
@@ -14,6 +19,8 @@ import {
 } from "@lar-media/movies-core/player/playback-controller";
 import { PlaybackStop } from "@lar-media/movies-core/player/policy";
 import { drawnSubtitleUrl } from "@lar-media/movies-core/player/subtitle-cues";
+import { useSleepTimer } from "@lar-media/movies-core/player/use-sleep-timer";
+import type { SleepTimerControl } from "@lar-media/movies-core/player/use-sleep-timer";
 import { DEFAULT_PREFERENCES, syncedOf } from "@lar-media/movies-core/preferences";
 import type { PlaybackPreferences } from "@lar-media/movies-core/preferences";
 import { useStillWatching } from "@lar-media/movies-core/player/use-still-watching";
@@ -26,26 +33,26 @@ import { Result } from "effect";
 import * as Device from "expo-device";
 import { router, useLocalSearchParams } from "expo-router";
 import { createVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { TransportMenu } from "expo-video";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { RefObject } from "react";
 import { AppState, StyleSheet, useTVEventHandler, View } from "react-native";
 
 import { NextEpisode, OFFER_HEIGHT, PlaybackButton } from "@/components/next-episode";
 import { SubtitleOverlay } from "@/components/subtitle-overlay";
 import { useNextEpisode } from "@/components/use-next-episode";
 import { inTime } from "@/lib/in-time";
-import { isRemoteInput } from "@/lib/next-episode";
-import {
-  pickTrack,
-  playedAfter,
-  startingAudio,
-  startingSubtitle,
-  transportMenus,
-} from "@/lib/play-tracks";
+import { isRemoteInput, playingEpisodeId } from "@/lib/next-episode";
+import { forNextEpisode, playedAfter, startingAudio, startingSubtitle } from "@/lib/play-tracks";
 import type { PlayedTracks } from "@/lib/play-tracks";
 import { decideSessionRestart, RECOVERED_AFTER_MS } from "@/lib/playback-recovery";
+import { playerControls } from "@/lib/player-controls";
 import { playerMetadata } from "@/lib/player-metadata";
 import type { TvController } from "@/lib/tv-controller";
 import { viewerSeekMs } from "@/lib/viewer-seek";
+
+/** Empty bar controls passed until the first frame, and while AVKit's own controls are hidden. */
+const NO_MENUS: ReadonlyArray<TransportMenu> = [];
 
 /** How long a film waits for details it can play without. */
 const DETAILS_WAIT_MS = 2_000;
@@ -77,10 +84,12 @@ type WatchParams = {
   readonly fromStart?: string;
 };
 
-/** The viewer's activity spans episodes. Each player owns one file and all its retries. */
+/** Activity, sleep timer, and chosen quality span episodes. Each player owns one file and its retries. */
 export default function WatchRoute() {
   const params = useLocalSearchParams<WatchParams>();
+  const sleepTimer = useSleepTimer();
   const stillWatching = useStillWatching(router.back);
+  const carried = useRef<PlayedTracks | null>(null);
 
   useTVEventHandler(({ eventType }) => {
     if (isRemoteInput(eventType)) stillWatching.acted();
@@ -90,17 +99,23 @@ export default function WatchRoute() {
     <Player
       key={[params.titleId, params.episodeId, params.mediaFileId, params.fromStart].join("|")}
       params={params}
+      sleepTimer={sleepTimer}
       stillWatching={stillWatching}
+      carried={carried}
     />
   );
 }
 
 function Player({
   params,
+  sleepTimer,
   stillWatching,
+  carried,
 }: {
   readonly params: WatchParams;
+  readonly sleepTimer: SleepTimerControl;
   readonly stillWatching: StillWatchingControl;
+  readonly carried: RefObject<PlayedTracks | null>;
 }) {
   const server = useServer();
   const platform = usePlatform();
@@ -150,6 +165,10 @@ function Player({
     let cancelled = false;
 
     playedFromMs.current = null;
+    playedTracks.current ??= carried.current;
+
+    const initialQuality = playedTracks.current?.quality ?? "auto";
+    const initialRate = playedTracks.current?.rate ?? 1;
 
     const hdr = screenShowsHdr();
     const tv4k = isAppleTv4K(Device.modelId);
@@ -190,7 +209,7 @@ function Player({
           nonce: current.nonce + 1,
         }));
       },
-      quality: "auto",
+      quality: initialQuality,
       intentAt: launch.intentAt,
       play: launch.playImmediately,
       session: () => false,
@@ -200,6 +219,8 @@ function Player({
       tv4k,
       deviceModel: Device.modelId,
     });
+
+    if (initialRate !== 1) nextController.setRate(initialRate);
 
     controllerRef.current?.dispose();
     controllerRef.current = nextController;
@@ -279,11 +300,12 @@ function Player({
         ended,
         ended.playback !== null && ended.playback.started.sessionId === subtitlesFor.current,
       );
+      carried.current = forNextEpisode(playedTracks.current);
       nextController.dispose();
 
       if (controllerRef.current === nextController) controllerRef.current = null;
     };
-  }, [titleId, episodeId, mediaFileId, fromStart, platform, server.mediaUrl, launch]);
+  }, [titleId, episodeId, mediaFileId, fromStart, platform, server.mediaUrl, launch, carried]);
 
   useEffect(() => {
     if (controller === null) return undefined;
@@ -322,21 +344,68 @@ function Player({
 
   const audioStreamIndex = snapshot?.audioStreamIndex ?? null;
   const subtitleId = snapshot?.subtitleId ?? null;
+  const quality = snapshot?.quality ?? "auto";
+  const rate = snapshot?.rate ?? 1;
+  const started = playback?.started;
+  const playingEpisode = playingEpisodeId(started?.episodeId, started?.file.extraTitle);
+  const sleepKey = `${rawTitleId ?? ""}:${playingEpisode ?? ""}`;
+  const episodeSleepKey = playingEpisode === null ? null : sleepKey;
+  const durationSeconds = (started?.file.probe.durationMs ?? 0) / 1000;
+  const positionSeconds = portState?.positionSeconds ?? 0;
+  const positionMs = positionSeconds * 1000;
+  const watching = snapshot !== null && PlayerPhase.$is("Playing")(snapshot.phase);
 
-  const menus = useMemo(
-    () =>
-      playback === null
-        ? []
-        : transportMenus({
-            audio: playback.started.file.probe.audio,
-            audioStreamIndex,
-            subtitles: playback.stream.subtitles,
-            subtitleId,
-          }),
-    [playback, audioStreamIndex, subtitleId],
-  );
+  const stopped =
+    startError !== null || (snapshot !== null && PlayerPhase.$is("Stopped")(snapshot.phase));
 
-  const positionMs = (portState?.positionSeconds ?? 0) * 1000;
+  const sleepLeftMs =
+    durationSeconds > 0 ? (Math.max(0, durationSeconds - positionSeconds) * 1000) / rate : null;
+
+  const playingForSleep = watching && portState?.playing === true;
+
+  const {
+    report: reportToSleepTimer,
+    set: setSleepTimerChoice,
+    cancel: cancelSleepTimer,
+    timer: activeSleepTimer,
+    choice: activeSleepChoice,
+    volume: sleepFade,
+  } = sleepTimer;
+
+  useEffect(() => {
+    if (watching) {
+      reportToSleepTimer({ itemKey: sleepKey, leftMs: sleepLeftMs, playing: playingForSleep });
+    }
+  }, [reportToSleepTimer, watching, sleepKey, sleepLeftMs, playingForSleep]);
+
+  const sleepPauses = sleepPausesPlayback(activeSleepTimer);
+
+  // Pauses as the sleep timer runs out, and pauses the next episode too if the timer ran out while
+  // it loaded; the sound stays off until the pause. A player that already stands still, paused,
+  // ended, stalled, stopped, or held, never reports the pause, so it is reported here. Then the
+  // next Play is the viewer's.
+  useEffect(() => {
+    if (!sleepPauses) return;
+
+    if (watching) controller?.port.pause();
+
+    if (stopped || held || (watching && !playingForSleep)) {
+      reportToSleepTimer({ itemKey: sleepKey, leftMs: null, playing: false });
+    }
+  }, [
+    sleepPauses,
+    watching,
+    stopped,
+    held,
+    playingForSleep,
+    controller,
+    reportToSleepTimer,
+    sleepKey,
+  ]);
+
+  useEffect(() => {
+    controller?.setVolume(sleepPauses ? 0 : sleepFade);
+  }, [controller, sleepPauses, sleepFade]);
 
   useEffect(() => {
     if (positionMs <= 0) return;
@@ -352,6 +421,13 @@ function Player({
     void controllerRef.current?.port.play();
   };
 
+  const sleepsAtEnd = activeSleepChoice?.kind === "itemEnd";
+
+  /** A timer to this episode's end has no say over the one the viewer picks instead. */
+  const leaveEpisode = useCallback(() => {
+    if (sleepsAtEnd) cancelSleepTimer();
+  }, [sleepsAtEnd, cancelSleepTimer]);
+
   const next = useNextEpisode({
     snapshot: startError === null ? snapshot : null,
     media: portState,
@@ -359,9 +435,53 @@ function Player({
     controller,
     stillWatching,
     held,
+    sleepHoldsAutoplay: sleepHoldsAutoplay(activeSleepTimer, sleepKey),
+    slept: SleepTimer.$is("Slept")(activeSleepTimer),
+    onJump: leaveEpisode,
   });
 
-  const asking = next?.kind === "ask";
+  const barControls = useMemo(
+    () =>
+      playback === null || controller === null
+        ? []
+        : playerControls({
+            audio: playback.started.file.probe.audio,
+            audioStreamIndex,
+            subtitles: playback.stream.subtitles,
+            subtitleId,
+            quality,
+            stream: playback.stream,
+            rate,
+            sleepTimer: activeSleepTimer,
+            sleepChoice: activeSleepChoice,
+            episodeSleepKey,
+            onSubtitle: (id) => controller.selectSubtitle(id),
+            onAudio: (streamIndex) => controller.selectAudio(streamIndex),
+            onQuality: (nextQuality) => controller.selectQuality(nextQuality),
+            onRate: (nextRate) => controller.setRate(nextRate),
+            onSleep: setSleepTimerChoice,
+            onCancelSleep: cancelSleepTimer,
+            onNextEpisode: next.jump,
+          }),
+    [
+      playback,
+      controller,
+      audioStreamIndex,
+      subtitleId,
+      quality,
+      rate,
+      activeSleepTimer,
+      activeSleepChoice,
+      episodeSleepKey,
+      setSleepTimerChoice,
+      cancelSleepTimer,
+      next.jump,
+    ],
+  );
+
+  const menus = useMemo(() => barControls.map((control) => control.menu), [barControls]);
+
+  const asking = next.action?.kind === "ask";
   /** Menus given to AVKit while its controls are off keep focus from the app's own buttons. */
   const controls = !held && !asking;
   const bottom = barVisible && controls ? ABOVE_BAR : TV_MARGIN_Y;
@@ -442,9 +562,12 @@ function Player({
 
             controller.seek(viewerSeekMs(nativeEvent, port.settling() ? port.positionMs() : null));
           }}
-          transportMenus={controls ? menus : []}
+          transportMenus={controls && watching ? menus : NO_MENUS}
           onTransportMenuSelect={({ nativeEvent }) => {
-            if (controller !== null) pickTrack(nativeEvent, controller);
+            stillWatching.acted();
+            barControls
+              .find((control) => control.menu.id === nativeEvent.menuId)
+              ?.pick(nativeEvent.itemId);
           }}
           onTransportBarVisibilityChange={({ nativeEvent }) => setBarVisible(nativeEvent.visible)}
         />
@@ -460,7 +583,7 @@ function Player({
           style={preferences.subtitleStyle}
           positionSeconds={portState?.positionSeconds ?? 0}
           delayMs={snapshot.subtitleDelayMs}
-          bottom={next === null ? bottom : bottom + OFFER_HEIGHT}
+          bottom={next.action === null ? bottom : bottom + OFFER_HEIGHT}
         />
       )}
 
@@ -470,8 +593,8 @@ function Player({
         </View>
       ) : null}
 
-      {next !== null && controller !== null ? (
-        <NextEpisode action={next} controller={controller} bottom={bottom} />
+      {next.action !== null && controller !== null ? (
+        <NextEpisode action={next.action} controller={controller} bottom={bottom} />
       ) : !held &&
         activeSegment !== null &&
         activeSegment.kind !== "credits" &&

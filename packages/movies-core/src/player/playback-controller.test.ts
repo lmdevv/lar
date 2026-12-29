@@ -27,6 +27,7 @@ type VideoEvents = Pick<
   | "statusChange"
   | "playToEnd"
   | "timeUpdate"
+  | "outsidePress"
   | "sourceLoad"
   | "isExternalPlaybackActiveChange"
   | "subtitleTrackChange"
@@ -66,6 +67,7 @@ class TestVideo implements StreamVideo {
     statusChange: new Set(),
     playToEnd: new Set(),
     timeUpdate: new Set(),
+    outsidePress: new Set(),
     sourceLoad: new Set(),
     isExternalPlaybackActiveChange: new Set(),
     subtitleTrackChange: new Set(),

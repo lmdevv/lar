@@ -20,8 +20,13 @@ import type { TvController } from "@/lib/tv-controller";
  */
 export function PlaybackButton({
   controller,
+  atEnd = false,
   ...button
-}: Omit<FocusButtonProps, "onFocus" | "onBlur"> & { readonly controller: TvController }) {
+}: Omit<FocusButtonProps, "onFocus" | "onBlur"> & {
+  readonly controller: TvController;
+  /** True when a sleep timer stopped the video a moment before its end. */
+  readonly atEnd?: boolean;
+}) {
   const [focused, setFocused] = useState(false);
 
   useTvRemote({
@@ -29,9 +34,11 @@ export function PlaybackButton({
     onPlayPause: () => {
       const { port } = controller;
 
-      if (port.getState().ended) button.onPress();
-      else if (port.isPaused()) void port.play();
-      else port.pause();
+      const { ended, playing } = port.getState();
+
+      if (atEnd || ended) button.onPress();
+      else if (playing) port.pause();
+      else void port.play();
     },
   });
 
@@ -96,6 +103,7 @@ export function NextEpisode({
         <View style={styles.actions}>
           <PlaybackButton
             controller={controller}
+            atEnd={action.dismiss === null}
             label={seconds === null ? "Play next" : `Play next in ${String(seconds)}s`}
             rank="primary"
             icon="skip-forward"

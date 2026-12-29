@@ -27,6 +27,7 @@ import { formatClock } from "@lar-media/movies-core/player/clock";
 import { QUALITY_OPTIONS } from "@lar-media/movies-core/player/quality";
 import type { QualityChoice } from "@lar-media/movies-core/player/quality";
 import type { ChapterRow } from "@lar-media/movies-core/player/scrubbing";
+import { SPEEDS, speedLabel } from "@lar-media/movies-core/player/speed";
 import { SUBTITLE_DELAY, formatSubtitleDelay } from "@lar-media/movies-core/player/subtitle-delay";
 import { audioTrackLabels, subtitleTrackLabels } from "@lar-media/movies-core/player/tracks";
 
@@ -481,11 +482,6 @@ export function QualityPanel({
     </SidePanel>
   );
 }
-
-const SPEEDS: ReadonlyArray<number> = [0.5, 0.75, 1, 1.25, 1.5, 2];
-
-/** `1×`, `1.25×`. */
-export const speedLabel = (rate: number): string => `${String(rate)}×`;
 
 /** Playback speed, as rows like Playback Quality's. */
 export function SpeedPanel({

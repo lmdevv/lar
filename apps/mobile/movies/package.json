@@ -60,5 +60,12 @@
     "@types/react": "catalog:",
     "fast-check": "5.0.1",
     "typescript": "catalog:"
+  },
+  "expo": {
+    "autolinking": {
+      "buildFromSource": [
+        "expo-video"
+      ]
+    }
   }
 }
