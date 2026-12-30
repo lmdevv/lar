@@ -1,0 +1,36 @@
+---
+title: Backups
+description: Where Lar keeps its nightly backups, and how to back up and restore.
+---
+
+Lar backs up its whole database every night at 03:00 UTC, and again before each upgrade. It keeps
+14 days of backups. A backup holds accounts, libraries, history, and settings. It does not hold
+your movies or music, which Lar never changes.
+
+## Back up now
+
+Open **Admin** → **Backups**, or run:
+
+```sh
+lar admin backups run
+```
+
+## Copy backups off the server
+
+| Install | Folder                                                       |
+| ------- | ------------------------------------------------------------ |
+| Compose | `/data/core/backups` in the `lar-data` volume                |
+| NixOS   | `backupDir`, which is `/var/lib/lar/core/backups` by default |
+
+Archives hold password hashes. Store the copies as carefully as the server itself.
+
+## Restore
+
+1. Open **Admin** → **Backups**.
+2. Choose a backup and restore it.
+3. Sign in again. A restore signs everyone out.
+
+A restore replaces every account, library, and setting with the backup's.
+
+To restore onto a new machine, or without the media service running, follow
+[the operations guide](https://github.com/lmdevv/lar/blob/main/docs/operations.md#restore).

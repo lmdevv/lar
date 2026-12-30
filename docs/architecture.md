@@ -192,3 +192,14 @@ Two measurements shaped the core's helpers:
   each failed) and reads a NaN or infinite one as no limit, so `paginate` bounds both first. It
   ignores both on a page reloaded up to its `endCursor`: such a page read 5,000 rows, and one of
   20,000 rows ran out of time.
+
+## Licenses
+
+Lar is MIT-licensed. What it runs and ships has licenses of its own:
+
+- **Convex.** The self-hosted backend (`ghcr.io/convex/convex-backend`) is FSL-1.1-Apache-2.0. Each
+  release converts to Apache-2.0 two years after it ships.
+- **ffmpeg.** The image includes Debian's build (LGPL and GPL). The NixOS module uses nixpkgs
+  `ffmpeg-full`.
+- **Intel's media driver.** The image includes the non-free build, whose encoding kernels are
+  proprietary.

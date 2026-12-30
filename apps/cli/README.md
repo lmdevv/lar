@@ -11,8 +11,8 @@ lar movies titles list --human
 
 Each release ships the CLI with the same version as the server. Other installs (the release
 binaries, Nix, Home Manager), the agent skill in `skills/lar/SKILL.md`, and `lar mcp`, which serves
-every command as an MCP tool for Claude Code, Codex, and other agents, are described in the
-[README](https://github.com/lmdevv/lar#cli).
+every command as an MCP tool for Claude Code, Codex, and other agents, are described in the docs:
+[Command line](https://lar-docs.lmdev.workers.dev/command-line/) and [Connect an agent](https://lar-docs.lmdev.workers.dev/agents/).
 
 ## Script with the Promise SDK
 

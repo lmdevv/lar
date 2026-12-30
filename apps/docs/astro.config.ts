@@ -34,7 +34,21 @@ export default defineConfig({
             { label: "NixOS", slug: "install/nixos" },
           ],
         },
-        { label: "Connect an agent", slug: "agents" },
+        {
+          label: "Run it",
+          items: [
+            { label: "Remote access", slug: "remote-access" },
+            { label: "Backups", slug: "backups" },
+            { label: "Settings", slug: "settings" },
+          ],
+        },
+        {
+          label: "Beyond the apps",
+          items: [
+            { label: "Command line", slug: "command-line" },
+            { label: "Connect an agent", slug: "agents" },
+          ],
+        },
       ],
       customCss: ["./src/styles/lar.css"],
       components: {

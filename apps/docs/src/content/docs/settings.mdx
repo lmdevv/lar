@@ -1,0 +1,104 @@
+---
+title: Settings
+description: Every Lar setting for Docker Compose and NixOS, with its default.
+---
+
+Each row gives the Compose name, then the NixOS option. Compose reads its names from
+`deploy/compose/.env`, and the options go under `services.lar`. An empty value means the default.
+
+## Addresses and folders
+
+| Setting                                       | What it sets                                                                         | Default                 |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------- |
+| `LAR_LIBRARY` <br /> `libraryDirs`            | Host folder mounted read-only at `/media/library`                                    |                         |
+| `LAR_BASE_URL` <br /> `publicUrl`             | The one public URL of the web clients, Convex, and streams                           | `http://localhost:8080` |
+| `LAR_GUEST_URL` <br /> `guestUrl`             | Public address that serves guest links, and `/mcp` once an admin allows agents there | none                    |
+| `LAR_BIND` <br /> `listenAddress`             | Address the port listens on                                                          | `127.0.0.1`             |
+| `LAR_PORT` <br /> `port`                      | Port of the whole product                                                            | `8080`                  |
+| `LAR_TRUSTED_PROXIES` <br /> `trustedProxies` | CIDRs of proxies in front whose `X-Forwarded-For` names the client                   | none                    |
+| `LIBRARY_ROOTS` <br /> `libraryDirs`          | Approved library folders in the container                                            | `/media`                |
+
+## The container
+
+| Setting                               | What it sets                        | Default                     |
+| ------------------------------------- | ----------------------------------- | --------------------------- |
+| `PUID`, `PGID` <br /> `user`, `group` | User and group of the media service | `1000`                      |
+| `LAR_IMAGE`                           | Image to run                        | `ghcr.io/lmdevv/lar:latest` |
+| `TZ`                                  | Time zone                           | `UTC`                       |
+
+## Artwork, scores, subtitles, and lyrics
+
+| Setting                                                   | What it sets                                              | Default              |
+| --------------------------------------------------------- | --------------------------------------------------------- | -------------------- |
+| `TMDB` <br /> `tmdb.enable`                               | Metadata and artwork from TMDB, `on` or `off`             | `on`                 |
+| `TMDB_API_KEY` <br /> `tmdbApiKeyFile`                    | TMDB key or read token that replaces the built-in key     | built in             |
+| `OMDB_API_KEY` <br /> `omdbApiKeyFile`                    | OMDb key for IMDb, Rotten Tomatoes, and Metacritic scores | none                 |
+| `OPENSUBTITLES` <br /> `openSubtitles.enable`             | `off` stops provider requests. Saved subtitles still play | on                   |
+| `OPENSUBTITLES_API_KEY` <br /> `openSubtitles.apiKeyFile` | Replaces Lar's built-in OpenSubtitles key                 | built in             |
+| `LRCLIB_URL` <br /> `lrclibUrl`                           | Where music looks up lyrics                               | `https://lrclib.net` |
+
+## Playback and GPUs
+
+| Setting                                                         | What it sets                                            | Default               |
+| --------------------------------------------------------------- | ------------------------------------------------------- | --------------------- |
+| `HARDWARE_ACCELERATION` <br /> `hardwareAcceleration`           | `auto`, `qsv`, `vaapi`, `nvenc`, or `none`              | `auto`                |
+| `QSV_DEVICE` <br /> `qsvDevice`                                 | Render node for Quick Sync                              | `/dev/dri/renderD128` |
+| `VAAPI_DEVICE` <br /> `vaapiDevice`                             | Render node for VA-API                                  | `/dev/dri/renderD128` |
+| `LIBVA_DRIVER_NAME` <br /> `extraEnvironment`                   | VA-API driver, such as `iHD`                            | detected              |
+| `CUDA_DEVICE` <br /> `cudaDevice`                               | NVIDIA GPU index in PCI bus order, or the full GPU UUID | `0`                   |
+| `MAX_CONCURRENT_TRANSCODES` <br /> `maxConcurrentTranscodes`    | Simultaneous transcodes                                 | `3`                   |
+| `MAX_CONCURRENT_REMUXES` <br /> `maxConcurrentRemuxes`          | Simultaneous remux and audio-only streams               | `10`                  |
+| `STREAM_IDLE_SECONDS` <br /> `streamIdleSeconds`                | A quiet stream's encoder stops after this               | `60`                  |
+| `STREAM_BUFFER_AHEAD_SECONDS` <br /> `streamBufferAheadSeconds` | How far ffmpeg runs ahead of the player                 | `120`                 |
+| `MIN_FREE_TRANSCODE_MB` <br /> `minFreeTranscodeMb`             | Free space the transcode folder keeps, in MiB           | `2048`                |
+
+## Scanning and thumbnails
+
+| Setting                                                         | What it sets                                                     | Default |
+| --------------------------------------------------------------- | ---------------------------------------------------------------- | ------- |
+| `LIBRARY_WATCH` <br /> `libraryWatch`                           | `auto`, `events`, or `poll`. `auto` polls network shares         | `auto`  |
+| `LIBRARY_POLL_SECONDS` <br /> `libraryPollSeconds`              | Seconds between polls of a share                                 | `60`    |
+| `LIBRARY_RECONCILE_MINUTES` <br /> `libraryReconcileMinutes`    | Time between full checks of every library                        | `360`   |
+| `PROBE_TIMEOUT_SECONDS` <br /> `probeTimeoutSeconds`            | Longest probe or artwork resize                                  | `60`    |
+| `FILE_SCAN_TIMEOUT_SECONDS` <br /> `fileScanTimeoutSeconds`     | Longest whole-file scan                                          | `900`   |
+| `TRICKPLAY` <br /> `trickplay.enable`                           | Scrub thumbnails, `on` or `off`                                  | `on`    |
+| `TRICKPLAY_INTERVAL_SECONDS` <br /> `trickplay.intervalSeconds` | Seconds between scrub thumbnails                                 | `10`    |
+| `TRICKPLAY_CONCURRENCY` <br /> `trickplay.concurrency`          | Files given thumbnails at once                                   | `1`     |
+| `CACHE_MAX_MB` <br /> `cacheMaxMb`                              | Size the caches are pruned to, music transcodes included, in MiB | `2048`  |
+
+## Backups, logs, and updates
+
+| Setting                                              | What it sets                                                     | Default |
+| ---------------------------------------------------- | ---------------------------------------------------------------- | ------- |
+| `BACKUP_RETENTION_DAYS` <br /> `backupRetentionDays` | Days of nightly backups kept                                     | `14`    |
+| `LOG_LEVEL` <br /> `logLevel`                        | Least severe level logged and kept                               | `info`  |
+| `LOG_RETENTION_DAYS` <br /> `logRetentionDays`       | Days the logs are kept                                           | `14`    |
+| `LOG_MAX_MB` <br /> `logMaxMb`                       | Size the kept logs never pass, in MiB, at least 8                | `512`   |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` <br /> `otlpEndpoint`  | OTLP/HTTP collector for traces and logs                          | none    |
+| `LAR_UPDATE_CHECK` <br /> `updateCheck.enable`       | Ask GitHub once a day for a newer Lar release, `true` or `false` | `true`  |
+
+## NixOS secrets and extras
+
+`environmentFile` reads secrets, such as `OMDB_API_KEY`, from a root-only file. `extraEnvironment`
+sets any name above that has no option of its own. `openFirewall` is off by default.
+
+Both installs connect the media service to the database themselves. Its own settings are in the
+[media service's README](https://github.com/lmdevv/lar/blob/main/apps/media/README.md).
+
+## What Lar sends out
+
+Lar sends no analytics. The server contacts other services for these reasons:
+
+- **Updates.** It asks GitHub once a day for the newest release. `LAR_UPDATE_CHECK=false` turns
+  this off, and so does the switch on the account client's Server page.
+- **Movies and shows.** It gets artwork and details from TMDB, scores from OMDb when you set a key,
+  and subtitles from OpenSubtitles.
+- **Music.** It gets lyrics from LRCLIB, and artist pictures from Deezer, MusicBrainz, Wikimedia,
+  and TheAudioDB, plus Fanart.tv when you set a key. An admin turns each lookup on or off under **Admin** → **Libraries**.
+- **Radio.** It finds stations through Radio Browser and plays them from their own servers.
+
+A trailer plays from YouTube in the viewer's browser.
+
+Logs are JSON lines with tokens, keys, and passwords redacted. They stay on your server unless you
+set `OTEL_EXPORTER_OTLP_ENDPOINT`. For a local collector with Compose, set it to
+`http://otel-collector:4318` and run `docker compose --profile telemetry up -d`.

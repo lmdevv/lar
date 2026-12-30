@@ -229,7 +229,7 @@ The same for both methods. Open the public URL in a browser.
 4. **Play.** Open `/movies`, pick a movie, and press `Play`; music is at `/music`. The same
    sign-in opens both.
 
-The `lar` CLI does the same from a terminal ([README.md](../README.md#cli)). With Compose it is
+The `lar` CLI does the same from a terminal ([Command line](https://lar-docs.lmdev.workers.dev/command-line/)). With Compose it is
 in the image: prefix each command with `docker compose exec -T lar`. On NixOS the module installs
 it, pointed at the server through session variables that a shell gets at its next login.
 

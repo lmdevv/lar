@@ -43,8 +43,8 @@ services:
       PGID: ${PGID:-1000}
       TZ: ${TZ:-UTC}
       LAR_TRUSTED_PROXIES: ${LAR_TRUSTED_PROXIES:-}
-      # Media service settings, set in .env. Empty means the service's default (README.md,
-      # Configuration).
+      # Media service settings, set in .env. Empty means the service's default. The
+      # docs site's settings page explains each one.
       LIBRARY_ROOTS: ${LIBRARY_ROOTS:-}
       TMDB: ${TMDB:-}
       TMDB_API_KEY: ${TMDB_API_KEY:-}

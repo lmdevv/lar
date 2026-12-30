@@ -118,7 +118,7 @@ imports the core for backups and restores).
 QSV needs an ffmpeg built with libvpl; the Nix dev shell uses `ffmpeg-full` for that. ffmpeg and
 ffprobe see `LIBVA_DRIVER_NAME`, `LIBVA_DRIVERS_PATH`, and `ONEVPL_SEARCH_PATH` when they are set.
 The installs expose every setting: `deploy/compose/.env.example`, the NixOS module's options, and
-the README's configuration table (`scripts/check-deploy.sh` keeps them in step).
+the docs site's [settings page](https://lar-docs.lmdev.workers.dev/settings/) (`scripts/check-deploy.sh` keeps them in step).
 
 Every response carries a content security policy (scripts from this origin only), `nosniff`,
 `Referrer-Policy: no-referrer` (media URLs carry tokens), and `frame-ancestors 'none'`. Request

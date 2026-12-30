@@ -90,13 +90,14 @@ read -r service_proxies with_transport < <(
 ((service_proxies > 0 && service_proxies == with_transport)) ||
   fail "$((service_proxies - with_transport)) of the Caddyfile's $service_proxies proxies to the media service do not import media-service-transport"
 
+settings_page=apps/docs/src/content/docs/settings.mdx
 user_facing=(LIBRARY_ROOTS "${entrypoint_forwarded[@]}" "${image_settings[@]}")
 for name in "${user_facing[@]}"; do
   grep -qE "^      ${name}: \\$\\{${name}:-\\}$" deploy/compose/compose.yaml ||
     fail "$name is passed on by init but compose.yaml lacks '${name}: \${${name}:-}'"
   grep -qE "^${name}=" deploy/compose/.env.example || fail "$name is not in deploy/compose/.env.example"
   grep -qE "^${name}=" .env.example || fail "$name is not in .env.example"
-  grep -qF "\`${name}\`" README.md || fail "$name is not in README.md's configuration table"
+  grep -qF "\`${name}\`" "$settings_page" || fail "$name is not in $settings_page"
 done
 
 mapfile -t jellyfin_refs < <(
