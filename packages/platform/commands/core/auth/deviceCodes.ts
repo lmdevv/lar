@@ -22,6 +22,9 @@ const approveArgs = v.object({
       v.literal("music:read"),
       v.literal("music:play"),
       v.literal("music:edit"),
+      v.literal("photos:read"),
+      v.literal("photos:play"),
+      v.literal("photos:edit"),
     ),
   ),
 });

@@ -13,6 +13,7 @@ import { updateCheckDocument, updateCheckSettingsDocument } from "./core/updateC
 import { jobDocument, jobItemDocument, jobKindDocument } from "./core/jobs/model";
 import { moviesTables } from "./movies/schema";
 import { musicTables } from "./music/schema";
+import { photosTables } from "./photos/schema";
 import {
   beatDocument,
   entryDocument,
@@ -143,6 +144,7 @@ const approvalFields = {
 export default defineSchema({
   ...moviesTables,
   ...musicTables,
+  ...photosTables,
 
   /**
    * The principals. A person has a role, and exactly one person is the owner once the server is

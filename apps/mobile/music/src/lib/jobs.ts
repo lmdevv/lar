@@ -29,6 +29,7 @@ const KINDS: Readonly<Partial<Record<Job["kind"], string>>> = {
   "music.lyrics": "Lyrics lookup",
   "music.artistArtwork": "Artist artwork lookup",
   "movies.scan": "Movies scan",
+  "photos.scan": "Photos scan",
 };
 
 export const jobName = (job: Pick<Job, "kind" | "library">): string =>

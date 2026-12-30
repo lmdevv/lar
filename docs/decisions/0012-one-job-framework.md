@@ -148,8 +148,8 @@ Settled by the movies catalog (2026-11-09):
 
 - Each kind names its server pool (ADR 0014) in `KINDS`: `movies.scan`, `movies.metadata`, and
   `movies.person` run in `movies`, `movies.trickplay` in `movies.background`, `music.scan` in
-  `music`, and `server.backup` in `server`. The `probe.*` kinds name `probe`, which no server pool
-  claims. A kind's cap bounds it across every worker; the pool's cap bounds its kinds on one
+  `music`, `photos.scan` in `photos`, and `server.backup` in `server`. The `probe.*` kinds name
+  `probe`, which no server pool claims, and the server has no `photos` pool yet (ADR 0032). A kind's cap bounds it across every worker; the pool's cap bounds its kinds on one
   server.
 - A movies job's dedupe key names the revision of what it works from, not just the row
   (amended 2026-11-09, Codex review of #126). `movies.metadata` (`{ titleId, match, revision }`)

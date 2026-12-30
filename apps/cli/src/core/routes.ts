@@ -79,6 +79,7 @@ const SUMMARIES = {
     "Manage the core's users, invites, reset links, groups, and restrictions; reset a password on the server host",
   movies: "Movies and shows",
   music: "Music",
+  photos: "Photos: your private vault, and the photo libraries shared with you",
 } as const satisfies { readonly [Group in CoreGroup]: string };
 
 const EMPTY = {
@@ -86,6 +87,7 @@ const EMPTY = {
   admin: "None yet",
   movies: "None yet",
   music: "None yet",
+  photos: "None yet",
 } as const satisfies { readonly [Group in CoreGroup]: string };
 
 const inGroup = (group: CoreGroup): ReadonlyArray<CoreEntry> =>

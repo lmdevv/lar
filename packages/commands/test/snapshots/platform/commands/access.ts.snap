@@ -35,6 +35,7 @@ export const resourceTypes = {
     table: "playlists",
     shares: { user: ["view", "edit"], group: [], household: ["view"] },
   },
+  photoVault: { table: "photoVaults", shares: { user: [], group: [], household: [] } },
 } as const;
 
 /** A resource type a grant can name. */
@@ -46,6 +47,7 @@ export const resourceType = v.union(
   v.literal("radioStation"),
   v.literal("videoPlaylist"),
   v.literal("playlist"),
+  v.literal("photoVault"),
 );
 
 /** The id of a row of any resource type. */
@@ -54,6 +56,7 @@ export const resourceId = v.union(
   v.id("radioStations"),
   v.id("videoPlaylists"),
   v.id("playlists"),
+  v.id("photoVaults"),
 );
 
 /** Every kind of domain item a device can keep for offline play, the table that holds it, and what its download serves. */

@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 
-import type { ContentDomain } from "../../../commands/scopes";
+import type { ResourceType } from "../../../commands/access";
+import { playableDomain } from "../../../commands/scopes";
+import type { PlayableDomain } from "../../../commands/scopes";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internalMutation } from "../../_generated/server";
@@ -13,6 +15,7 @@ import {
   transferOwnedPlaylist,
   transferOwnedStation,
 } from "../../music/accountCleanup";
+import { purgeUserPhotosBatch } from "../../photos/accountCleanup";
 import { purgeUserDownloadsBatch } from "../downloads";
 import { inOrder } from "../lib/inOrder";
 import { signInLimit } from "../lib/passwords";
@@ -24,8 +27,6 @@ import { dropMember } from "../together/members";
 import { endSession as endTogetherSession } from "../together/sessions";
 import { accountDeletionStages } from "./model";
 import type { AccountDeletionStage } from "./model";
-
-const CONTENT_DOMAINS: ReadonlyArray<ContentDomain> = ["movies", "music"];
 
 const BATCH_SIZE = 100;
 
@@ -64,7 +65,7 @@ const ownerIdOf = async (db: DatabaseReader): Promise<Id<"users"> | null> => {
 const evictDomainPresence = async (
   ctx: CleanupCtx,
   userId: Id<"users">,
-  domain: ContentDomain,
+  domain: PlayableDomain,
 ): Promise<number> => {
   const member = await memberIn(ctx.db, userId, domain);
 
@@ -146,7 +147,9 @@ export const evictLivePresence = async (
   beforeGeneration?: number,
 ): Promise<number> => {
   const [domainCounts, tiles] = await Promise.all([
-    Promise.all(CONTENT_DOMAINS.map((domain) => evictDomainPresence(ctx, userId, domain))),
+    Promise.all(
+      playableDomain.members.map(({ value: domain }) => evictDomainPresence(ctx, userId, domain)),
+    ),
     clearHeldTilesBatch(ctx.db, userId, beforeGeneration),
   ]);
 
@@ -360,7 +363,7 @@ const deleteGuestAccount = async (ctx: CleanupCtx, guestId: Id<"users">): Promis
   await Promise.all([
     ...settings.map((row) => ctx.db.delete(row._id)),
     ...userSettings.map((row) => ctx.db.delete(row._id)),
-    ...CONTENT_DOMAINS.map(async (domain) => {
+    ...playableDomain.members.map(async ({ value: domain }) => {
       const member = await memberIn(ctx.db, guestId, domain);
 
       if (member !== null) await dropMember(ctx, member);
@@ -369,8 +372,10 @@ const deleteGuestAccount = async (ctx: CleanupCtx, guestId: Id<"users">): Promis
 
   const movies = await purgeUserMoviesBatch(ctx, guestId);
   const music = await purgeUserMusicBatch(ctx, guestId);
+  const photos = await purgeUserPhotosBatch(ctx, guestId);
 
-  const allCleared = sessions.done && settings.length < BATCH_SIZE && movies.done && music.done;
+  const allCleared =
+    sessions.done && settings.length < BATCH_SIZE && movies.done && music.done && photos.done;
 
   const baseCleaned =
     sessions.cleaned + settings.length + userSettings.length + movies.cleaned + music.cleaned;
@@ -569,31 +574,36 @@ type ManagedResource =
   | { readonly type: "videoPlaylist"; readonly id: Id<"videoPlaylists"> }
   | { readonly type: "radioStation"; readonly id: Id<"radioStations"> };
 
-const resolveManagedResource = (
-  db: DatabaseReader,
-  grant: Doc<"grants">,
-): ManagedResource | null => {
-  if (grant.resourceType === "library") {
-    const id = db.normalizeId("libraries", grant.resourceId);
+/**
+ * Reads what a grant is on, for every resource type someone may take over: a new one fails to
+ * compile here. A photo vault goes with its owner, in the `photos` stage.
+ */
+const managedReaders = {
+  library: (db: DatabaseReader, raw: string) => {
+    const id = db.normalizeId("libraries", raw);
 
     return id === null ? null : { type: "library", id };
-  }
-
-  if (grant.resourceType === "playlist") {
-    const id = db.normalizeId("playlists", grant.resourceId);
+  },
+  playlist: (db: DatabaseReader, raw: string) => {
+    const id = db.normalizeId("playlists", raw);
 
     return id === null ? null : { type: "playlist", id };
-  }
-
-  if (grant.resourceType === "videoPlaylist") {
-    const id = db.normalizeId("videoPlaylists", grant.resourceId);
+  },
+  videoPlaylist: (db: DatabaseReader, raw: string) => {
+    const id = db.normalizeId("videoPlaylists", raw);
 
     return id === null ? null : { type: "videoPlaylist", id };
-  }
+  },
+  radioStation: (db: DatabaseReader, raw: string) => {
+    const id = db.normalizeId("radioStations", raw);
 
-  const id = db.normalizeId("radioStations", grant.resourceId);
-
-  return id === null ? null : { type: "radioStation", id };
+    return id === null ? null : { type: "radioStation", id };
+  },
+} satisfies {
+  readonly [Type in Exclude<ResourceType, "photoVault">]: (
+    db: DatabaseReader,
+    raw: string,
+  ) => Extract<ManagedResource, { readonly type: Type }> | null;
 };
 
 /**
@@ -624,7 +634,15 @@ const purgeResourceGrantsBatch = async (
 };
 
 const handleManagedGrant = async (ctx: CleanupCtx, grant: Doc<"grants">): Promise<StageResult> => {
-  const ref = resolveManagedResource(ctx.db, grant);
+  // Only the vault's owner takes it with them, and the `photos` stage finds it by that. This grant
+  // goes alone, whoever's vault it is on, and is not counted: an admin reads the count.
+  if (grant.resourceType === "photoVault") {
+    await ctx.db.delete(grant._id);
+
+    return { cleaned: 0, done: true };
+  }
+
+  const ref = managedReaders[grant.resourceType](ctx.db, grant.resourceId);
   const doc = ref === null ? null : await ctx.db.get(ref.id);
 
   if (ref === null || doc === null) {
@@ -730,7 +748,7 @@ const purgeGrantsStage = async (ctx: CleanupCtx, userId: Id<"users">): Promise<S
     await Promise.all(nonManage.map((row) => ctx.db.delete(row._id)));
 
     return {
-      cleaned: nonManage.length,
+      cleaned: nonManage.filter((row) => row.resourceType !== "photoVault").length,
       done: nonManage.length === rows.length && rows.length < GRANTS_BATCH,
     };
   }
@@ -828,6 +846,7 @@ const stageRunners: Readonly<
   grants: purgeGrantsStage,
   movies: purgeUserMoviesBatch,
   music: purgeUserMusicBatch,
+  photos: async (ctx, userId) => ({ cleaned: 0, ...(await purgeUserPhotosBatch(ctx, userId)) }),
 };
 
 /** Executes one bounded, retry-safe cleanup batch for a deleted account and schedules the next. */

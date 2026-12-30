@@ -37,6 +37,7 @@ const listResult = v.object({
       kind: v.union(
         v.literal("movies.scan"),
         v.literal("music.scan"),
+        v.literal("photos.scan"),
         v.literal("movies.metadata"),
         v.literal("movies.person"),
         v.literal("movies.trickplay"),

@@ -1,0 +1,130 @@
+import { defineTable } from "convex/server";
+import type { TableDefinition } from "convex/server";
+import { v } from "convex/values";
+
+import { nullable } from "../movies/validators";
+import type { PhotosTableName } from "./tables";
+
+/** What a photo's file was read into, whichever place holds it. */
+const factFields = {
+  /** Orders photos of one moment: unique across every place, and never changed. */
+  tie: v.string(),
+  kind: v.union(v.literal("image"), v.literal("video")),
+  /**
+   * `processing` until the server has read the file, then `ready`, or `failed` when it could not. A
+   * photo is on its shelf, listed and counted, in every one of them.
+   */
+  state: v.union(v.literal("processing"), v.literal("ready"), v.literal("failed")),
+  /**
+   * The wall-clock time where it was taken, written as if that were UTC, so a photo files under the
+   * day its people lived. The writer holds it between 1900 and tomorrow, which bounds the months
+   * one place can have.
+   */
+  takenAt: v.number(),
+  /** Minutes ahead of UTC there, or null when the file does not say. */
+  takenOffset: nullable(v.number()),
+  takenFrom: v.union(v.literal("exif"), v.literal("filename"), v.literal("modified")),
+  name: v.string(),
+  /** The size of the original file. */
+  bytes: v.number(),
+  width: nullable(v.number()),
+  height: nullable(v.number()),
+  durationMs: nullable(v.number()),
+  /** A thumbhash in base64, about 25 bytes before it. */
+  blur: nullable(v.string()),
+  /** Names the pictures made from the file, and changes when they are made again. */
+  version: nullable(v.string()),
+  camera: nullable(
+    v.object({
+      make: nullable(v.string()),
+      model: nullable(v.string()),
+      lens: nullable(v.string()),
+      aperture: nullable(v.number()),
+      exposureSeconds: nullable(v.number()),
+      iso: nullable(v.number()),
+      focalLengthMm: nullable(v.number()),
+    }),
+  ),
+  position: nullable(v.object({ lat: v.number(), lng: v.number() })),
+};
+
+const inVault = {
+  ...factFields,
+  place: v.id("photoVaults"),
+  source: v.object({ kind: v.literal("upload"), uploadId: v.string(), sha256: v.string() }),
+};
+
+const inLibrary = {
+  ...factFields,
+  place: v.id("libraries"),
+  source: v.object({ kind: v.literal("file"), path: v.string(), mtimeMs: v.number() }),
+};
+
+/**
+ * A photo as its place and its shelf allow it to be, so a row cannot say it is in the trash of a
+ * library, which Lar never writes to, or archived with no time it was. A vault's photo is on the
+ * `timeline`, in the `archive`, or in the `trash`; a library's is on the `timeline`, or `missing`
+ * while its file is gone. `purging` is the end of both: no read shows the photo, while what points
+ * at it is deleted in batches before the row is.
+ */
+const photoDocument = v.union(
+  v.object({ ...inVault, shelf: v.literal("timeline") }),
+  v.object({ ...inVault, shelf: v.literal("archive"), archivedAt: v.number() }),
+  v.object({
+    ...inVault,
+    shelf: v.literal("trash"),
+    trashedAt: v.number(),
+    /** When it was archived, for one trashed out of the archive, which a restore puts back there. */
+    archivedAt: nullable(v.number()),
+  }),
+  v.object({ ...inVault, shelf: v.literal("purging") }),
+  v.object({ ...inLibrary, shelf: v.literal("timeline") }),
+  v.object({ ...inLibrary, shelf: v.literal("missing") }),
+  v.object({ ...inLibrary, shelf: v.literal("purging") }),
+);
+
+/**
+ * The photos domain (ADR 0032): each person's vault, every photo in a vault or a photo library, how
+ * many each month holds, and what each person favors. `write.ts` is its only writer, and keeps each
+ * document within its bound in `fit.ts`.
+ */
+export const photosTables = {
+  /**
+   * A person's private photos, at most one row each. The owner's `manage` grant opens it, and no
+   * other grant can be made on it. The bytes it holds are a counter, so an upload does not rewrite
+   * the row every access check reads.
+   */
+  photoVaults: defineTable({ ownerId: v.id("users") }).index("by_owner", ["ownerId"]),
+
+  photos: defineTable(photoDocument).index("by_place_shelf_taken", [
+    "place",
+    "shelf",
+    "takenAt",
+    "tie",
+  ]),
+
+  /** How many photos of a place's shelf were taken in one month; no row for none. */
+  photoMonths: defineTable({
+    place: v.union(v.id("photoVaults"), v.id("libraries")),
+    shelf: v.union(
+      v.literal("timeline"),
+      v.literal("archive"),
+      v.literal("trash"),
+      v.literal("missing"),
+    ),
+    /** The year and month, such as `2024-07`. */
+    month: v.string(),
+    count: v.number(),
+  }).index("by_place_shelf_month", ["place", "shelf", "month"]),
+
+  /** A person's favorite, with the photo's date and tie, so their list is in the photos' order. */
+  photoFavorites: defineTable({
+    userId: v.id("users"),
+    photoId: v.id("photos"),
+    takenAt: v.number(),
+    tie: v.string(),
+  })
+    .index("by_user_taken", ["userId", "takenAt", "tie"])
+    .index("by_user_photo", ["userId", "photoId"])
+    .index("by_photo", ["photoId"]),
+} satisfies Record<PhotosTableName, TableDefinition>;

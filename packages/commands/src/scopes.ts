@@ -1,12 +1,21 @@
 import { domains } from "./command.ts";
 import type { Domain } from "./command.ts";
 
-/** A domain that holds content, such as movies or music. The core holds accounts, not content. */
+/** A domain that holds content, such as movies or photos. The core holds accounts, not content. */
 export type ContentDomain = Exclude<Domain, "core">;
 
 export const contentDomains = domains.filter(
   (domain): domain is ContentDomain => domain !== "core",
 );
+
+/**
+ * The content domains whose items play on a device: in a group session (ADR 0017), through Connect
+ * (ADR 0018), and behind a guest's share link (ADR 0007). Photos are in none of them.
+ */
+export const playableDomains = ["movies", "music"] as const satisfies ReadonlyArray<ContentDomain>;
+
+/** A domain whose items play on a device. */
+export type PlayableDomain = (typeof playableDomains)[number];
 
 /**
  * What a credential may do in a content domain. `read` browses, searches, and opens details.
@@ -15,14 +24,23 @@ export const contentDomains = domains.filter(
  */
 export const contentVerbs = ["read", "play", "edit"] as const;
 
-type ContentVerb = (typeof contentVerbs)[number];
+export type ContentVerb = (typeof contentVerbs)[number];
 
 type DomainScope = `${ContentDomain}:${ContentVerb}`;
 
-/** Every content domain's scopes: what a session on a shared device may hold (ADR 0006). */
-export const domainScopes: ReadonlyArray<DomainScope> = contentDomains.flatMap((domain) =>
-  contentVerbs.map((verb) => `${domain}:${verb}` as const),
-);
+const scopesOfDomain = <const D extends ContentDomain>(domain: D) =>
+  contentVerbs.map((verb) => `${domain}:${verb}` as const);
+
+/** Every content domain's scopes. */
+export const domainScopes: ReadonlyArray<DomainScope> = contentDomains.flatMap(scopesOfDomain);
+
+/**
+ * The playable domains' scopes, the only ones a session on a shared device may hold (ADR 0006).
+ * Photos are left out: an adult's tile opens without a code unless a lock applies, so a family TV
+ * would open its people's private vaults (ADR 0032).
+ */
+export const playableScopes: ReadonlyArray<`${PlayableDomain}:${ContentVerb}`> =
+  playableDomains.flatMap(scopesOfDomain);
 
 /**
  * The scopes a sign-in credential can hold. `account` manages the caller's own sessions, API keys,
@@ -69,5 +87,5 @@ export const roleScopes = {
   owner: ["account", "admin", ...domainScopes],
   admin: ["account", "admin", ...domainScopes],
   member: ["account", ...domainScopes],
-  guest: contentDomains.map((domain) => `${domain}:play` as const),
+  guest: playableDomains.map((domain) => `${domain}:play` as const),
 } as const satisfies { readonly [R in Role]: ReadonlyArray<CredentialScope> };
