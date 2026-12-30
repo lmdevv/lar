@@ -997,6 +997,7 @@ export function PlayerScreen({
     open: editing,
     openedByKeyboard: editingState.keyboard,
     onOpenChange: setEditingOpen,
+    takeEscape,
     container: overlayContainer,
     hint: HINTS.editSegments,
   });

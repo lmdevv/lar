@@ -19,6 +19,8 @@ catalog:
   oxfmt: 0.72.0
   "@types/react": ^19.2.18
   "@types/react-dom": ^19.2.7
+  "@tanstack/hotkeys": 1.1.0
+  "@tanstack/react-hotkeys": 1.1.0
   tailwindcss: ^4.3.3
 minimumReleaseAgeExclude:
   - "@effect/vitest@4.0.3"

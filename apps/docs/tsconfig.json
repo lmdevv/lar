@@ -1,5 +1,9 @@
 {
   "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "${configDir}/.tsbuildinfo"
+  },
   "include": [".astro/types.d.ts", "astro.config.ts", "src/**/*.ts"],
   "exclude": ["dist"]
 }

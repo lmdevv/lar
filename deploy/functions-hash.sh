@@ -7,5 +7,5 @@
 #   deploy/functions-hash.sh /app/platform
 set -eu
 cd "$1"
-find convex package.json node_modules -type f \( -path 'convex/*' -o -name package.json \) -print0 |
+find convex package.json node_modules -type f \( -path 'convex/*' -o -name package.json \) ! -name '*.tsbuildinfo' -print0 |
   LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12

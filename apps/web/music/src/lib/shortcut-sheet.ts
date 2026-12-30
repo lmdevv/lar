@@ -1,3 +1,4 @@
+import { resolvePlatformHotkey } from "@tanstack/hotkeys";
 import type { AppHotkey, Hotkey } from "@tanstack/hotkeys";
 
 /** One line of the shortcuts list: an action and every key that runs it. */
@@ -23,14 +24,16 @@ export const shortcutSheet = (
   const groups = new Map<string, Map<string, Array<Hotkey>>>();
 
   for (const { id, hotkey, meta } of hotkeys) {
-    if (hotkey === null) continue;
+    const resolved = resolvePlatformHotkey(hotkey);
+
+    if (resolved === null) continue;
 
     const group = meta?.group ?? "";
     const name = meta?.name ?? id;
     const rows = groups.get(group) ?? new Map<string, Array<Hotkey>>();
 
     groups.set(group, rows);
-    rows.set(name, [...(rows.get(name) ?? []), hotkey]);
+    rows.set(name, [...(rows.get(name) ?? []), resolved]);
   }
 
   return [...groups].map(([group, rows]) => ({

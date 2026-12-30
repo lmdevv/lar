@@ -8,9 +8,15 @@ import { KeyHint } from "@lar-media/ui/components/key-hint";
 import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { PlayerButton } from "@lar-media/ui/components/player-controls";
 import type { ScrubberTrim } from "@lar-media/ui/components/player-controls";
-import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
+import {
+  keepsShortcutsProps,
+  shortcutOptions,
+  unlessYielding,
+  useKeyboardFocusReturn,
+} from "@lar-media/ui/lib/focus-policy";
 import type { LiveValue } from "@lar-media/ui/lib/live-value";
 import { cn } from "@lar-media/ui/lib/utils";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { CheckIcon, ChevronDownIcon, PlusIcon, ScissorsIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
@@ -483,6 +489,7 @@ export function useSegmentEditor({
   open,
   openedByKeyboard = false,
   onOpenChange,
+  takeEscape,
   container,
   hint,
 }: {
@@ -493,11 +500,13 @@ export function useSegmentEditor({
   readonly open: boolean;
   readonly openedByKeyboard?: boolean | undefined;
   readonly onOpenChange: (open: boolean, byKeyboard?: boolean) => void;
+  readonly takeEscape?: ((event: KeyboardEvent) => boolean) | undefined;
   readonly container: HTMLElement | undefined;
   readonly hint?: KeyHintSpec | undefined;
 }): PlayerSegmentEditor {
   const platform = usePlatform();
   const edit = useAction(platform.movies.segments.edit, { quiet: true });
+  const barRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -515,6 +524,18 @@ export function useSegmentEditor({
   const [localError, setLocalError] = useState<string | undefined>(undefined);
 
   const active = open && file !== null && file.canEdit;
+
+  // Bind Escape on the dialog bar itself because TanStack Hotkeys yields window-level Escape
+  // while focus sits inside a role="dialog" container.
+  useHotkey(
+    "Escape",
+    unlessYielding((event) => {
+      if (event.repeat || takeEscape?.(event) === true) return;
+
+      onOpenChange(false);
+    }),
+    { ...shortcutOptions, target: barRef, enabled: active },
+  );
 
   useEffect(() => {
     if (!wasActive.current && active) {
@@ -753,6 +774,7 @@ export function useSegmentEditor({
 
   const desktopBar = (
     <div
+      ref={barRef}
       {...keepsShortcutsProps}
       role="dialog"
       aria-label="Edit segments"

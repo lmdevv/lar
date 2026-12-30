@@ -229,8 +229,8 @@ export function DeviceList() {
   const list = useRef<HTMLDivElement>(null);
 
   // TanStack leaves letters inside an ARIA menu to its typeahead, so the global D can't close
-  // this list while focus is in it. Binding D on the list itself can.
-  useHotkey(HOTKEYS["devices.toggle"], closePlayOn, { target: list });
+  // this list while focus is in it. Binding D on the list directly in capture phase can.
+  useHotkey(HOTKEYS["devices.toggle"], closePlayOn, { target: list, capture: true });
   const activeId = player.remote?.id ?? null;
   const playing = player.status === "playing";
   const starting = `Starting at ${formatDuration(position)}…`;

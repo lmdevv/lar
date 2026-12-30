@@ -212,7 +212,7 @@ run_typecheck() {
     export GOMAXPROCS="$turbo_concurrency"
   fi
   if (($# == 0)); then
-    node_modules/.bin/turbo run typecheck ${args[@]+"${args[@]}"} && pnpm exec tsc --noEmit -p scripts
+    exec node_modules/.bin/turbo run typecheck typecheck:scripts ${args[@]+"${args[@]}"}
   else
     exec node_modules/.bin/turbo run typecheck ${args[@]+"${args[@]}"} "$@"
   fi

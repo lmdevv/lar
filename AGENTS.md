@@ -34,6 +34,11 @@ iOS (movies and music), CLI and MCP, media server, Convex backend, deploy, and d
 - **Never weaken a lint rule or add a suppression to pass checks.** Fix the code or report it.
   Casts other than `as const` need a `// SAFETY:` comment.
 - **No module mocks.** Test through real seams.
+- **Typecheck through Turborepo.** Run `pnpm exec turbo run typecheck --filter=<pkg>` for one
+  package, `pnpm typecheck` for the whole repo, or `scripts/changed-packages.sh` for changed
+  packages. Avoid `pnpm --filter <pkg> typecheck`, `cd <pkg> && pnpm typecheck`, or raw
+  `tsc --noEmit`, which bypass the shared Turborepo cache used by `lefthook` hooks and other
+  worktrees.
 - **Comments and docs say what the code does now**, not what came before;
   `scripts/check-history.sh` enforces it.
 

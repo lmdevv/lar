@@ -3,6 +3,7 @@
 **/.env*
 !.env.example
 **/.turbo
+**/*.tsbuildinfo
 **/test-results
 **/playwright-report
 .git
