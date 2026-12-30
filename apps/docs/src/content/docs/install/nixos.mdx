@@ -35,6 +35,7 @@ OCI container, and Caddy in front on one port.
    ```
 
    Without `listenAddress` and `publicUrl`, Lar stays on this machine at `http://localhost:8080`.
+   [Settings](/settings/) lists every option.
 
 3. **Switch.**
 
@@ -106,5 +107,5 @@ nix flake update lar
 sudo nixos-rebuild switch --flake .#<host>
 ```
 
-Each upgrade backs up first. An install from 0.11 or earlier takes some steps once first:
+Each upgrade [backs up first](/backups/). An install from 0.11 or earlier takes some steps once first:
 [From 0.11 or earlier](https://github.com/lmdevv/lar/blob/main/docs/operations.md#from-011-or-earlier).

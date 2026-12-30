@@ -30,7 +30,8 @@ store version is exempt.
 ## Consequences
 
 - Every setting is renamed once, in phase 2, and `scripts/check-deploy.sh` keeps naming any
-  setting missing from the Compose files, `nix/module.nix`, or the READMEs.
+  setting missing from the Compose files, `nix/module.nix`, the media service's
+  README, or the docs site's settings page.
 - A domain's state lives under its own folder in the data root, so the domains' paths no longer
   clash.
 - Music moves to Effect 4.0.3 and Convex 1.46. Movies moves to Expo 58.0.17.

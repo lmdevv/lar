@@ -1,7 +1,8 @@
 # Operations
 
 Running a Lar install: what the two installs do at startup, where state lives, backups and
-restores, upgrades, hardware acceleration, and telemetry. The README has the quick start.
+restores, upgrades, hardware acceleration, and telemetry. The docs site has the
+[quick start](https://lar-docs.lmdev.workers.dev/quick-start/).
 
 ## What runs
 
@@ -193,7 +194,7 @@ and every build also gets `sha-<commit>`. The NixOS module follows whatever revi
 input points at. A release also publishes the `lar` CLI at the same version: `@lmdevv/lar` on
 npm and standalone binaries on the tag's GitHub Release. Upgrade a CLI installed that way with
 `npm install -g @lmdevv/lar@X.Y.Z` or the release's binary, fetched with `curl` as in the
-[README](../README.md#cli) (macOS quarantines a browser download, and Gatekeeper then blocks the
+[Command line](https://lar-docs.lmdev.workers.dev/command-line/#download-the-binary) (macOS quarantines a browser download, and Gatekeeper then blocks the
 ad hoc signed binary until `xattr -d com.apple.quarantine`); the image and the Nix modules carry
 their own.
 

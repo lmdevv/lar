@@ -9,7 +9,7 @@
 #   services.lar = {
 #     enable = true;
 #     libraryDirs = [ "/srv/media/movies" "/srv/media/shows" ];
-#     # Reached over Tailscale; see README.md.
+#     # Reached over Tailscale; see docs/homelab.md.
 #     listenAddress = "100.64.0.1";
 #     publicUrl = "http://nas.tailnet.ts.net:8080";
 #     hardwareAcceleration = "qsv";

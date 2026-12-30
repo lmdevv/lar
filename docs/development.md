@@ -4,6 +4,26 @@ Working on Lar from a checkout: the per-worktree stack, the test suites that nee
 for deploy and sandbox changes, and how CI is laid out. `AGENTS.md` has the repo rules, surface
 scoping policy, and PR standards.
 
+## Set up
+
+```sh
+nix develop                  # Node 24, pnpm, ffmpeg-full
+pnpm install
+scripts/dev-stack.sh up      # Convex backends for this worktree
+pnpm dev                     # web on :3001 and Convex dev
+pnpm typecheck && pnpm lint && pnpm fmt:check && pnpm test
+scripts/stack-e2e.sh         # build the image and test the packaged install
+nix flake check              # build the Nix package and evaluate the NixOS module
+```
+
+`pnpm --filter @lmdevv/lar build` writes the CLI to `apps/cli/dist/lar.js`.
+
+## The iOS apps
+
+The movies and music apps run on iPhone and iPad. You build them on a Mac with Xcode, then type your
+server's address. Follow [the movies app's README](../apps/mobile/movies/README.md) or
+[the music app's](../apps/mobile/music/README.md).
+
 ## The worktree stack
 
 `scripts/dev-stack.sh up` starts the core's self-hosted Convex backend in Docker, deploys and
@@ -68,7 +88,8 @@ busy or low on memory.
 ## The docs site
 
 `apps/docs` is the public documentation site, built with Astro and Starlight: a landing page,
-the quick start, installation guides and agent setup. Its pages are MDX in `src/content/docs`, and
+the quick start, installation guides, remote access, backups, settings, the command line, and agent
+setup. Its pages are MDX in `src/content/docs`, and
 `src/styles/lar.css` gives Starlight the account client's colours and type. The top bar, the
 theme button, search, the site navigation on the left, and the mark in the table of contents on
 the right are its own components in `src/components`; the bar and search are drawn as the
@@ -100,7 +121,8 @@ fetch saves nothing unless the host lets the page stay fresh for a while.
 ## Checks for specific changes
 
 - **A new media service setting** goes in `deploy/image/rootfs/app/bin/init`, `deploy/compose`
-  (`compose.yaml`, `.env.example`), the root `.env.example`, `nix/module.nix`, and both READMEs.
+  (`compose.yaml`, `.env.example`), the root `.env.example`, `nix/module.nix`, `apps/media/README.md`,
+  and the docs site's settings page (`apps/docs/src/content/docs/settings.mdx`).
   `scripts/check-deploy.sh` names what is missing.
 - **The packaged stack:** `scripts/stack-e2e.sh` builds the image and smoke-tests it.
   `scripts/nixos-module-e2e.sh` does the same for the NixOS module on a NixOS host, and

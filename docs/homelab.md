@@ -60,7 +60,7 @@ open with that sign-in.
   `:main` to follow development, since `compose.yaml` passes the settings of its release.
   `docker compose build` builds the image from your checkout instead. Images exist for amd64 and
   arm64; Quick Sync drivers are amd64 only.
-- **Settings.** Every name in `.env.example`, explained in the README's configuration table. The
+- **Settings.** Every name in `.env.example`, explained on the [settings page](https://lar-docs.lmdev.workers.dev/settings/). The
   install sets the rest (paths, ports, Convex credentials, the media service's key) itself.
 - **Privileges.** s6 runs init as root only to set up. It runs the media service as `PUID:PGID`
   with no capabilities, and the Convex backend and Caddy as their own unprivileged users.
@@ -125,7 +125,7 @@ Guest links can open on a public address while the household keeps its private o
 that guest address for guest links and nothing else: the guest page, the movies or music guest
 player, and the streams a link names. `/` sends a guest who leaves to the guest page, every other
 path answers 404 there, and only guests sign in (ADR 0007). An admin may also let agents reach
-`/mcp` there with API keys switched to it (README, "Agents over MCP"). Anyone with a link plays it from any
+`/mcp` there with API keys switched to it ([Let an agent in from the internet](https://lar-docs.lmdev.workers.dev/agents/#let-an-agent-in-from-the-internet)). Anyone with a link plays it from any
 network, with no Tailscale of their own.
 
 The guest address needs a host name of its own, apart from the household's `LAR_BASE_URL`. For

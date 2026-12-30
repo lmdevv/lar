@@ -43,7 +43,25 @@ and `/media/library/Shows` as a shows library. With plain `docker run`, the same
 `--mount type=image,source=ghcr.io/lmdevv/media-demo-library:v2,target=/media/library`. To mount
 only the music, add `image-subpath=Music` to that mount.
 
-## Build it
+## Build a library with the script
+
+`scripts/demo-library.sh` downloads the films and shows into a folder of your own, with no image:
+
+```sh
+scripts/demo-library.sh --dir ~/movies-demo                 # about 3 GB
+scripts/demo-library.sh --dir ~/movies-demo --set minimal   # about 0.6 GB
+scripts/demo-library.sh --dir ~/movies-demo --set full      # about 6 GB, adds Pioneer One
+scripts/demo-library.sh --dir ~/hdr-demo --set hdr          # about 0.75 GB, Sol Levante alone
+```
+
+It needs `curl`, `ffmpeg`, and `unzip`, plus `spumux` from dvdauthor for the image subtitle. The hdr
+set needs an ffmpeg with zimg, libx265, and SVT-AV1. `nix develop` has all of them.
+
+Point `LAR_LIBRARY` at `~/movies-demo`, then add its `Movies` folder as a movies library and its
+`Shows` folder as a shows library. The hdr set makes only `~/hdr-demo/Movies`. Credits and licenses
+are written to `CREDITS.md` in the library folder.
+
+## Build the image
 
 `deploy/demo-library/Dockerfile` builds the image from three published images, each pinned by
 digest. `ghcr.io/lmdevv/movies-demo-library:v1` is the base, so its film and show layers carry

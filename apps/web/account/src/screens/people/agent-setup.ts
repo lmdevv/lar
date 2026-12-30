@@ -1,7 +1,8 @@
 /**
  * The lines Connect an agent prints for each agent and each way it reaches Lar, as one table filled
- * with this server's address, the person, and the key made on the page. The README's "Agents over
- * MCP" section gives the same lines with its example address, and a test holds the two together.
+ * with this server's address, the person, and the key made on the page. The docs site's
+ * Connect an agent page gives the same lines with its example address, and a test holds the two
+ * together.
  */
 
 /** An agent the page sets up; `other` is any other MCP client. */
@@ -13,7 +14,7 @@ export type Agent = "claude" | "codex" | "executor" | "other";
  */
 export type Way = "computer" | "network";
 
-/** What the key reads as in the lines until one is made on the page, as the README writes it. */
+/** What the key reads as in the lines until one is made on the page, as the docs write it. */
 export const KEY_PLACEHOLDER = "mk_your_key";
 
 /** What fills the lines. */

@@ -1,0 +1,48 @@
+---
+title: Remote access
+description: Reach Lar away from home over Tailscale, and open guest links on a public address.
+---
+
+Lar listens on `127.0.0.1` until you give it another address. Its port speaks plain HTTP, so keep it
+off the internet.
+
+## Use Tailscale
+
+1. Put the server and each person's devices on your tailnet.
+2. Set the port's address to the server's Tailscale address, and the public URL to its tailnet name.
+
+   ```dotenv title=".env"
+   LAR_BIND=100.64.0.1
+   LAR_BASE_URL=http://nas.tailnet.ts.net:8080
+   ```
+
+   On NixOS, these are `listenAddress` and `publicUrl`.
+
+3. Restart Lar, then open the public URL on each device.
+
+## Add HTTPS on your tailnet
+
+Some browser features, such as casting, need HTTPS. Keep `LAR_BIND` empty and let Tailscale serve
+the port:
+
+```sh
+tailscale serve --bg --https=443 http://127.0.0.1:8080
+```
+
+Set `LAR_BASE_URL=https://nas.tailnet.ts.net`. Then name the proxy as trusted, so Lar sees each
+device's own address:
+
+- **Compose:** `LAR_TRUSTED_PROXIES=172.16.0.0/12`
+- **NixOS:** `trustedProxies = [ "127.0.0.1/32" ];`
+
+## Give guests a public address
+
+A guest link can open for someone with no Tailscale and no account. Lar serves guest links at an
+address of their own, `LAR_GUEST_URL`, and answers 404 there for the rest of the household.
+
+[Guest links over Tailscale Funnel](https://github.com/lmdevv/lar/blob/main/docs/homelab.md#guest-links-over-tailscale-funnel)
+sets that address up. An agent outside your home uses
+[the same address](/agents/#let-an-agent-in-from-the-internet).
+
+For a reverse proxy on your LAN, follow
+[Caddy on your LAN](https://github.com/lmdevv/lar/blob/main/docs/homelab.md#caddy-on-your-lan).

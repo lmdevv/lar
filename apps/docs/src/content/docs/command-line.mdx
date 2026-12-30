@@ -1,0 +1,110 @@
+---
+title: Command line
+description: Install the lar command, sign in, and run Lar from a terminal or a script.
+---
+
+`lar` does everything the apps can. It prints JSON by default, and `--human` prints text for people.
+
+## Install it
+
+| Where                       | How                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------ |
+| Anywhere with Node 22+      | `npm install -g @lmdevv/lar`                                                               |
+| The Compose server          | In the image. Run `docker compose exec lar lar auth login --username <name>`               |
+| The NixOS server            | Installed by `services.lar`, pointed at the server                                         |
+| Linux or macOS without Node | `lar-<os>-<arch>` from the [latest release](https://github.com/lmdevv/lar/releases/latest) |
+| Another NixOS machine       | [`nixosModules.cli`](#nixos-and-home-manager)                                              |
+| Home Manager                | [`homeManagerModules.lar`](#nixos-and-home-manager)                                        |
+| Nix, once                   | `nix run github:lmdevv/lar -- --help`                                                      |
+
+Each release ships the command with the same version as the server.
+
+## Sign in
+
+Use your server's address plus `/convex`:
+
+```sh
+lar auth login --server http://nas.tailnet.ts.net:8080/convex
+```
+
+It prints a code. Approve it from a device where you are signed in. With `--username <name>` it asks
+for your password instead. Every command then uses that session.
+
+In the image and on the NixOS server the address is already set, so `lar auth login` needs no
+`--server`. In the image `lar` runs as root, and its sign-in stays in the `lar-data` volume across
+upgrades.
+
+## Try it
+
+```sh
+lar movies titles search --query alien
+lar movies titles home --human
+lar movies play start --title-id <id>
+```
+
+`lar --help` lists the `auth`, `admin`, `movies`, and `music` groups. `lar logs` and
+`lar diagnostics` help with playback problems. The stream URL that `lar movies stream` prints is the
+server's public one, so a player on another machine can open it.
+
+To write a script, use [`lar call` or the SDK](/agents/#write-a-script-with-claude-code-or-codex).
+
+## Download the binary
+
+Binaries cover Linux on x64 and arm64, and macOS on Apple silicon.
+
+```sh
+curl -fLO https://github.com/lmdevv/lar/releases/latest/download/lar-linux-x64
+curl -fLO https://github.com/lmdevv/lar/releases/latest/download/SHA256SUMS
+grep lar-linux-x64 SHA256SUMS | sha256sum -c
+mkdir -p ~/.local/bin && install -m 755 lar-linux-x64 ~/.local/bin/lar
+```
+
+On a Mac, use `lar-darwin-arm64` and `shasum -a 256 -c`. The macOS binary is not notarized, so
+macOS blocks a copy that a browser downloaded. Download it with `curl`, or clear the block with
+`xattr -d com.apple.quarantine lar-darwin-arm64`.
+
+## NixOS and Home Manager
+
+Add `inputs.lar.nixosModules.cli` to a NixOS system's modules, or
+`inputs.lar.homeManagerModules.lar` to Home Manager's, on Linux or macOS.
+
+```nix
+programs.lar = {
+  enable = true;
+  convexUrl = "http://nas.tailnet.ts.net:8080/convex";
+  mediaUrl = "http://nas.tailnet.ts.net:8080";
+  # It builds with your nixpkgs. On an older one, use the flake's own build:
+  # package = inputs.lar.packages.${pkgs.stdenv.hostPlatform.system}.cli;
+};
+```
+
+Home Manager puts the addresses in `home.sessionVariables`, which only the shells it configures
+load. On macOS, enable `programs.zsh` or your shell in Home Manager, or pass `--server` and
+`--media-url` to `lar auth login`. On the server itself, `programs.lar.enable = false` leaves the
+command out.
+
+## Addresses and keys
+
+| Variable           | Meaning                                                            |
+| ------------------ | ------------------------------------------------------------------ |
+| `LAR_CORE_URL`     | The server's address plus `/convex`                                |
+| `LAR_SERVER_URL`   | The media server, when it is not at that address without `/convex` |
+| `LAR_CORE_API_KEY` | An API key to use in place of a sign-in                            |
+
+A variable wins over a saved sign-in, whatever `--profile` says. While `LAR_CORE_URL` names another
+server, a saved sign-in stays unused. Clear both addresses to use it:
+
+```sh
+LAR_CORE_URL= LAR_SERVER_URL= lar auth sessions current
+```
+
+## Reset a password
+
+Run this on the server:
+
+```sh
+docker compose exec lar lar admin reset-password <username>
+```
+
+Outside the image, `lar admin reset-password [<username>]` needs the database's admin key, from
+`--env-file` or from `LAR_CORE_URL` and `LAR_CORE_ADMIN_KEY`.
