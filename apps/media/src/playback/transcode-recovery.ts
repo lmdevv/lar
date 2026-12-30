@@ -101,8 +101,8 @@ export const CRASH_SIGNALS: ReadonlySet<string> = new Set([
 /** The filters of the audio graph the service writes (`-af`). */
 const AUDIO_FILTERS = /^Parsed_(?:aresample|anull|asetpts)_\d+$/u;
 
-/** A full disk, whichever part met it. */
-const DISK_FULL = /No space left on device|Disk quota exceeded/u;
+/** What ffmpeg writes of a full disk or a used-up quota, whichever part met it. */
+export const DISK_FULL = /No space left on device|Disk quota exceeded/u;
 
 /** What ffmpeg writes when a signal ended it. */
 const ENDED_BY_SIGNAL = /received signal \d+|system signals, hard exiting/u;

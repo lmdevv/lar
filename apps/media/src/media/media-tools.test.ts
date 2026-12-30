@@ -41,6 +41,9 @@ const writesTwice = (first: string, second: string, code: number) => [
   `process.stdout.write(${JSON.stringify(first)}); setTimeout(() => { process.stdout.write(${JSON.stringify(second)}); process.exit(${String(code)}); }, 30000);`,
 ];
 
+/** Memory enough for Node to start, and for no large picture. */
+const PHOTO_MEMORY_KIB = 1024 * 1024;
+
 const hangingLayer = MediaTools.layer.pipe(
   Layer.provide(testConfigLayer({ FFMPEG_PATH: "sleep", PROBE_TIMEOUT_SECONDS: "1" })),
   Layer.provideMerge(NodeServices.layer),
@@ -225,6 +228,64 @@ describe("media tools", () => {
         assert.strictEqual(failure.exitCode, 1);
         assert.strictEqual(failure.stderr, "no such file");
       }),
+    );
+
+    tools.effect("returns what a photo run printed, in the folder it was given", () =>
+      Effect.gen(function* () {
+        const service = yield* MediaTools.Service;
+        const fs = yield* FileSystem.FileSystem;
+        const folder = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+
+        const printed = yield* service.photoTool(
+          "ffprobe",
+          ["-e", "process.stdout.write(process.cwd()); process.stderr.write('a warning')"],
+          { timeout: Duration.seconds(30), memoryKib: PHOTO_MEMORY_KIB, folder },
+        );
+
+        assert.deepStrictEqual(printed, { stdout: folder, stderr: "a warning" });
+      }),
+    );
+
+    tools.effect("ends a photo run that prints more than it may", () =>
+      Effect.gen(function* () {
+        const service = yield* MediaTools.Service;
+
+        const failure = yield* service
+          .photoTool(
+            "ffprobe",
+            [
+              "-e",
+              "process.stdout.write('x'.repeat(5 * 1024 * 1024)); setTimeout(() => {}, 60000)",
+            ],
+            { timeout: Duration.seconds(30), memoryKib: PHOTO_MEMORY_KIB },
+          )
+          .pipe(Effect.flip);
+
+        assert.include(failure.stderr, "printed more than");
+      }),
+    );
+
+    tools.effect.skipIf(process.platform !== "linux")(
+      "refuses a photo run more memory than it may have",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* MediaTools.Service;
+          const allocate = ["-e", "process.stdout.write(String(Buffer.alloc(3e9).length))"];
+          const timeout = Duration.seconds(30);
+
+          const failure = yield* service
+            .photoTool("ffprobe", allocate, { timeout, memoryKib: PHOTO_MEMORY_KIB })
+            .pipe(Effect.flip);
+
+          assert.notStrictEqual(failure.exitCode, 0);
+
+          const { stdout } = yield* service.photoTool("ffprobe", allocate, {
+            timeout,
+            memoryKib: 4 * PHOTO_MEMORY_KIB,
+          });
+
+          assert.strictEqual(stdout, "3000000000");
+        }),
     );
   });
 
