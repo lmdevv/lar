@@ -189,24 +189,34 @@ jobs:
       # A build that passed proves every later one with the same inputs, so it leaves a marker
       # under a key of those inputs and a run that finds the marker stops here. Expo's fingerprint
       # hashes what prebuild and Xcode read: the app config and its files, the native modules in
-      # this repository, and each linked package's version. The lockfile and patches cover a
-      # package's contents, this file and the setup action the build's own steps, and the Xcode and
-      # runner image versions the toolchain. No Podfile.lock is committed, so prebuild resolves the
-      # pods anew and a pod's patch release can change the build under the same inputs. The key holds
-      # the ISO week, so a build runs at least once a week. The release's version compiles into no
-      # native code, so the fingerprint reads a fixed one and a release reuses the build before it.
+      # this repository, and each linked package's version. The app's resolved packages, the
+      # workspace settings, and the patches cover a package's contents, this job's text, the text
+      # above `jobs`, and the setup action the build's own steps, and the Xcode, runner image, and
+      # pnpm versions the toolchain. No Podfile.lock is committed, so prebuild resolves the pods
+      # anew and a pod's patch release can change the build under the same inputs. The key holds the
+      # ISO week, so a build runs at least once a week. The release's version compiles into no native
+      # code, so the fingerprint reads a fixed one and a release reuses the build before it.
       - id: inputs
+        shell: bash
         run: |
           scripts/set-release.sh 0.0.0
           fingerprint="$(pnpm --config.verify-deps-before-run=false --filter "@lar-media/mobile-$APP" exec fingerprint fingerprint:generate --platform ios | jq -er .hash)"
           git checkout -- apps packages
-          toolchain="$(xcodebuild -version | tr -s ' \n' '-')$ImageVersion"
-          echo "key=ios-built-$APP-$(date -u +%G-%V)-$toolchain-$fingerprint" >> "$GITHUB_OUTPUT"
+          toolchain="$(xcodebuild -version | tr -s ' \n' '-')$ImageVersion-pnpm-$(pnpm --version)"
+          packages="$(pnpm --config.verify-deps-before-run=false --filter "@lar-media/mobile-$APP" list --depth Infinity --parseable |
+            sed "s#^$GITHUB_WORKSPACE/##" | LC_ALL=C sort -u | grep node_modules/)"
+          steps="$(awk 'BEGIN { inside = 1 }
+            /^jobs:$/ { jobs = 1; inside = 0 }
+            jobs && /^  [a-z-]+:$/ { inside = ($1 == "ios-build:"); found += inside }
+            inside
+            END { exit (found != 1) }' .github/workflows/ci.yml)"
+          sources="$(printf '%s\n' "$packages" "$steps" | shasum -a 256 | cut -d' ' -f1)"
+          echo "key=ios-built-$APP-$(date -u +%G-%V)-$toolchain-$fingerprint-$sources" >> "$GITHUB_OUTPUT"
       - id: built
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ios-built
-          key: ${{ steps.inputs.outputs.key }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.github/workflows/ci.yml', '.github/actions/setup/**') }}
+          key: ${{ steps.inputs.outputs.key }}-${{ hashFiles('pnpm-workspace.yaml', 'patches/**', '.github/actions/setup/**') }}
       # CocoaPods and React Native keep their downloads (pods, the prebuilt React Native core, and
       # Hermes) under a name and version, so an older cache is safe to start from. Only main saves
       # them, for the reason the setup action gives.
