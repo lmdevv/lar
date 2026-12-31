@@ -2,8 +2,8 @@ import { Conflict, NotFound, Unauthenticated } from "@lar-media/contracts/errors
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { PhotoId } from "@/library/photo-id";
-import type { Tile } from "@/timeline/tile";
+import { PhotoId } from "./photo-id";
+import type { Tile } from "./tile";
 
 import { changesOf } from "./changes";
 import { undoList } from "./undo";
@@ -222,6 +222,7 @@ const open = (count: number) => {
       };
     },
     trouble: (words, again) => told.push({ words, answer: again }),
+    describe: (cause) => (cause instanceof Error ? cause.message : "It failed"),
   });
 
   return {

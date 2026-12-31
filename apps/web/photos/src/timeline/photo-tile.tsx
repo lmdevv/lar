@@ -1,3 +1,6 @@
+import { momentTitle } from "@lar-media/photos-core/dates";
+import type { Tile } from "@lar-media/photos-core/tile";
+import { lengthOf, nameOfTile } from "@lar-media/photos-core/tile-words";
 import { cn } from "@lar-media/ui/lib/utils";
 import { CheckIcon, CircleDotDashedIcon, HeartIcon, ImageOffIcon, PlayIcon } from "lucide-react";
 import { memo, useMemo } from "react";
@@ -7,9 +10,7 @@ import { FileImage } from "@/library/file-image";
 import { useFile } from "@/library/pictures";
 
 import { blurImage } from "./blur";
-import { momentTitle } from "./dates";
 import { useDaysLeft } from "./days-left";
-import type { Tile, TileState } from "./tile";
 
 /** What a person does to a tile, by its id. One object serves every tile, so tiles stay memoized. */
 export interface TileActions {
@@ -18,43 +19,6 @@ export interface TileActions {
   /** Pressed on its check. */
   readonly pick: (id: string, event: MouseEvent) => void;
 }
-
-const SECOND = 1000;
-
-const MINUTE = 60;
-
-const HOUR = 60 * MINUTE;
-
-const twoDigits = (value: number): string => String(value).padStart(2, "0");
-
-/** A video's length, such as `0:07`, `12:30`, or `1:02:03`. */
-export const lengthOf = (durationMs: number): string => {
-  const seconds = Math.round(durationMs / SECOND);
-  const hours = Math.floor(seconds / HOUR);
-  const minutes = Math.floor((seconds % HOUR) / MINUTE);
-  const rest = twoDigits(seconds % MINUTE);
-
-  return hours > 0 ? `${hours}:${twoDigits(minutes)}:${rest}` : `${minutes}:${rest}`;
-};
-
-const STATE_WORDS = {
-  processing: ", not ready yet",
-  ready: "",
-  failed: ", can't be shown",
-} as const satisfies Record<TileState, string>;
-
-const KIND_WORDS = { photo: "Photo", video: "Video", live: "Live Photo" } as const;
-
-/** A tile's accessible name, such as `Favorite video, 0:12, Wednesday, July 3, 2024 at 2:05 PM`. */
-export const nameOfTile = (tile: Tile): string => {
-  const word = KIND_WORDS[tile.live ? "live" : tile.kind];
-  const kind = tile.favorite ? `Favorite ${tile.live ? word : tile.kind}` : word;
-
-  const length =
-    tile.kind === "video" && tile.durationMs !== null ? `, ${lengthOf(tile.durationMs)}` : "";
-
-  return `${kind}${length}, ${momentTitle(tile.takenAt)}${STATE_WORDS[tile.state]}`;
-};
 
 /** A tile's picture, which fills what it is in: a blur first, or a sign that it can't be shown. */
 export function TilePicture({ tile }: { readonly tile: Tile }) {

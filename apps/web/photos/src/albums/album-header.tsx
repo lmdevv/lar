@@ -1,3 +1,4 @@
+import type { Album } from "@lar-media/photos-core/album";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Dialog, DialogContent } from "@lar-media/ui/components/dialog";
 import {
@@ -12,7 +13,6 @@ import { EllipsisVerticalIcon, PencilIcon, Trash2Icon, UserPlusIcon } from "luci
 import { useState } from "react";
 import { toast } from "sonner";
 
-import type { Album } from "@/library/album";
 import { ICON_ACTION, IconAction } from "@/view/icon-action";
 import { onDemand } from "@/view/on-demand";
 import { Question } from "@/view/question";

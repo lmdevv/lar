@@ -1,10 +1,9 @@
+import type { Album } from "@lar-media/photos-core/album";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 import { preloadFirstPage, useAllPages } from "@lar-media/ui/lib/pages";
 import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
 import { useMemo } from "react";
-
-import type { Album } from "@/library/album";
 
 /** The most albums the server puts on a page. */
 const ROWS = 50;

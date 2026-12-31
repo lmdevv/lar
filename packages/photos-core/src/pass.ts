@@ -5,7 +5,7 @@ export interface IssuedPass {
   readonly expiresAt: number;
 }
 
-/** The page's pass: the newest ticket, asked for again before it ends. */
+/** The client's pass: the newest ticket, asked for again before it ends. */
 export interface PhotoPass {
   /** The ticket to put in addresses; null until the first one arrives. */
   readonly get: () => string | null;

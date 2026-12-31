@@ -52,6 +52,7 @@ COPY packages/commands/package.json packages/commands/
 COPY packages/config/package.json packages/config/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/mobile-core/package.json packages/mobile-core/
+COPY packages/photos-core/package.json packages/photos-core/
 COPY packages/platform/package.json packages/platform/
 COPY packages/player/package.json packages/player/
 COPY packages/sdk/package.json packages/sdk/
@@ -92,6 +93,7 @@ COPY tsconfig.json ./
 COPY brand ./brand
 COPY packages/config ./packages/config
 COPY packages/contracts ./packages/contracts
+COPY packages/photos-core ./packages/photos-core
 COPY packages/sdk ./packages/sdk
 COPY packages/ui ./packages/ui
 COPY apps/web/photos ./apps/web/photos

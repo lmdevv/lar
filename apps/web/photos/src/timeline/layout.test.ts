@@ -1,6 +1,3 @@
-import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
-
 import {
   bucketsOf,
   collection,
@@ -11,7 +8,10 @@ import {
   photo,
   shares,
   worldFrom,
-} from "./collections.testing";
+} from "@lar-media/photos-core/testing/collections";
+import * as fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
 import { layoutTimeline } from "./layout";
 import type { Row, TimelineLayout } from "./layout";
 import { rowBottom } from "./viewport";
@@ -145,6 +145,18 @@ describe("the timeline's layout", () => {
     fc.assert(
       fc.property(anyLayout, shares, ({ months, layout, width }, more) => {
         const input = { months: bucketsOf(months), tiles: loadedShares(months, more), width };
+
+        expect(layoutTimeline(input, layout)).toEqual(layoutTimeline(input));
+      }),
+    );
+  });
+
+  it("lays every month out again at another width", () => {
+    fc.assert(
+      fc.property(collection, shares, pageWidth, pageWidth, (whole, loaded, before, width) => {
+        const months = { months: bucketsOf(whole), tiles: loadedShares(whole, loaded) };
+        const layout = layoutTimeline({ ...months, width: before });
+        const input = { ...months, width };
 
         expect(layoutTimeline(input, layout)).toEqual(layoutTimeline(input));
       }),

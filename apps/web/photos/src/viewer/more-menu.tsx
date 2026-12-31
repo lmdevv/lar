@@ -1,3 +1,4 @@
+import type { PictureFile } from "@lar-media/photos-core/tile";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -6,7 +7,6 @@ import {
 } from "@lar-media/ui/components/dropdown-menu";
 import { EllipsisVerticalIcon, FileVideoIcon, ImageMinusIcon, ImagePlusIcon } from "lucide-react";
 
-import type { PictureFile } from "@/timeline/tile";
 import { ICON_ACTION } from "@/view/icon-action";
 import { useSaving } from "@/view/use-saving";
 

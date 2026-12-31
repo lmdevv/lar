@@ -1,7 +1,8 @@
 import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { returnsTogether } from "./returns";
+import { returnsOf, returnsTogether } from "./returns";
+import type { OnConnection } from "./returns";
 
 const TOGETHER_MS = 10_000;
 
@@ -97,5 +98,75 @@ describe("returns to the page", () => {
       }),
       { numRuns: 1000 },
     );
+  });
+});
+
+/** A device whose person and connection come and go as the test says. */
+const deviceOf = () => {
+  const presence = new Set<() => void>();
+  const connection = new Set<Parameters<OnConnection>[0]>();
+
+  const listen = returnsOf(
+    (onReturn) => {
+      presence.add(onReturn);
+
+      return () => void presence.delete(onReturn);
+    },
+    (listener) => {
+      connection.add(listener);
+
+      return async () => void connection.delete(listener);
+    },
+  );
+
+  return {
+    listen,
+    comeBack: () => {
+      for (const onReturn of presence) onReturn();
+    },
+    connect: (connected: boolean) => {
+      for (const listener of connection) listener({ connected });
+    },
+    following: () => [presence.size, connection.size],
+  };
+};
+
+describe("returns to a client", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("are the person's, and the server's from after it was out of reach", () => {
+    const device = deviceOf();
+    const hearer = hearerOf(device);
+
+    device.connect(true);
+    expect(hearer.count()).toBe(0);
+    device.connect(false);
+    expect(hearer.count()).toBe(0);
+    device.connect(true);
+    expect(hearer.count()).toBe(1);
+
+    vi.advanceTimersByTime(TOGETHER_MS);
+    device.connect(true);
+    expect(hearer.count()).toBe(1);
+    device.comeBack();
+    expect(hearer.count()).toBe(2);
+  });
+
+  it("are followed once for everyone, and only while someone listens", () => {
+    const device = deviceOf();
+
+    expect(device.following()).toEqual([0, 0]);
+
+    const one = hearerOf(device);
+    const other = hearerOf(device);
+
+    expect(device.following()).toEqual([1, 1]);
+    one.leave();
+    expect(device.following()).toEqual([1, 1]);
+    device.comeBack();
+    expect([one.count(), other.count()]).toEqual([0, 1]);
+    other.leave();
+    expect(device.following()).toEqual([0, 0]);
   });
 });

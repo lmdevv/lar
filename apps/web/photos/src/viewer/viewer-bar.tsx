@@ -1,3 +1,7 @@
+import { momentTitle } from "@lar-media/photos-core/dates";
+import type { OwnDetail, PhotoDetail } from "@lar-media/photos-core/details";
+import type { PhotosView } from "@lar-media/photos-core/lists";
+import type { PictureFile, Tile } from "@lar-media/photos-core/tile";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -9,14 +13,10 @@ import {
   Trash2Icon,
 } from "lucide-react";
 
-import type { PhotosView } from "@/library/lists";
 import { ConnectionSign } from "@/shell/connection";
-import { momentTitle } from "@/timeline/dates";
-import type { PictureFile, Tile } from "@/timeline/tile";
 import { usePhotoChanges } from "@/view/changes";
 import { IconAction, IconDownload } from "@/view/icon-action";
 
-import type { OwnDetail, PhotoDetail } from "./details";
 import { More } from "./more";
 
 /** What can be done with a photo from its screen, by where the photo is now. */

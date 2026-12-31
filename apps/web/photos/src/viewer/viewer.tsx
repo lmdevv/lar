@@ -1,3 +1,10 @@
+import { photoIn } from "@lar-media/photos-core/details";
+import { orderOf } from "@lar-media/photos-core/lists";
+import type { PhotosView } from "@lar-media/photos-core/lists";
+import { neighborsOf } from "@lar-media/photos-core/neighbors";
+import { fileOf } from "@lar-media/photos-core/row";
+import type { Order, PictureFile, Tile } from "@lar-media/photos-core/tile";
+import { nameOfTile } from "@lar-media/photos-core/tile-words";
 import { usePlatform } from "@lar-media/sdk/react";
 import { CalmState } from "@lar-media/ui/components/calm-state";
 import { Dialog, DialogContent } from "@lar-media/ui/components/dialog";
@@ -13,12 +20,7 @@ import {
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 
-import { orderOf, usePhotoList } from "@/library/lists";
-import type { PhotosView } from "@/library/lists";
-import { neighborsOf } from "@/library/neighbors";
-import { fileOf } from "@/library/row";
-import { nameOfTile } from "@/timeline/photo-tile";
-import type { Order, PictureFile, Tile } from "@/timeline/tile";
+import { usePhotoList } from "@/library/lists";
 import { IconAction } from "@/view/icon-action";
 import { toasts } from "@/view/toasts";
 
@@ -30,7 +32,7 @@ import { Slide } from "./slide";
 import { usePresses } from "./use-presses";
 import type { AtRest } from "./use-presses";
 import { useQuiet } from "./use-quiet";
-import { photoIn, useShown } from "./use-shown";
+import { useShown } from "./use-shown";
 import { BETWEEN, SLIDE_MS, useStage } from "./use-stage";
 import type { Way } from "./use-stage";
 import { useViewerKeys } from "./use-viewer-keys";

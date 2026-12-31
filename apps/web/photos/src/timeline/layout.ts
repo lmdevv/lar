@@ -9,9 +9,10 @@
  * its photos. A phone 412 pixels wide gets there at about 710,000 photos, and a window 1440 wide at
  * about 870,000. The oldest photos past that can't be scrolled to.
  */
-import { dayOf } from "./dates";
-import { isBefore } from "./tile";
-import type { MonthBucket, MonthTiles, Order, Tile } from "./tile";
+import { dayOf } from "@lar-media/photos-core/dates";
+import { showMonths } from "@lar-media/photos-core/months";
+import type { MonthsInput, ShownMonth, ShownMonths } from "@lar-media/photos-core/months";
+import type { MonthTiles, Tile } from "@lar-media/photos-core/tile";
 
 /** The sizes rows are built from. */
 export interface Metrics {
@@ -58,39 +59,23 @@ export interface Row {
   readonly days: ReadonlyArray<DayStart>;
 }
 
-/** One month of the timeline. */
-export interface Block {
-  readonly month: string;
-  /** The photos in the month: the loaded ones once all are, else the bucket's count. */
-  readonly count: number;
+/** One month of the timeline. Each of its photos is in a row once the month is `done`. */
+export interface Block extends ShownMonth {
   readonly top: number;
   readonly height: number;
   readonly rows: ReadonlyArray<Row>;
   /** Where the exact rows end and the estimate begins, from the top of the month. */
   readonly rowsEnd: number;
-  readonly tiles: ReadonlyArray<Tile>;
-  /** Whether every photo of the month is in a row. */
-  readonly done: boolean;
-  /** How many of its photos are loaded, those kept out of `tiles` too. */
-  readonly loaded: number;
-  /** The loaded tiles and count the rows were built from, to tell an unchanged month. */
-  readonly from: { readonly loaded: MonthTiles | undefined; readonly count: number };
 }
 
 /** The whole timeline. */
-export interface TimelineLayout {
-  readonly order: Order;
+export interface TimelineLayout extends ShownMonths {
   readonly width: number;
   readonly height: number;
   readonly metrics: Metrics;
   readonly blocks: ReadonlyArray<Block>;
   /** Every photo in it. */
   readonly count: number;
-  /**
-   * Months that take no room because all their photos are gone but some that arrived while the
-   * person is selecting, which stay out until that ends.
-   */
-  readonly heldOut: ReadonlyArray<Block>;
 }
 
 const NARROWEST = 0.5;
@@ -237,113 +222,56 @@ const estimateHeight = (count: number, total: number, width: number, metrics: Me
   return Math.round(rows * (rowHeight + gap) + dated * dayHeight);
 };
 
-const NOTHING_LOADED: MonthTiles = { tiles: [], done: false };
-
-/**
- * A month's loaded tiles without those that arrived in the part of it that `shown` was built from.
- * The rest of a month loads after that part.
- */
-const withoutArrivals = (loaded: MonthTiles, shown: Block, order: Order): MonthTiles => {
-  const were = new Set(shown.tiles.map(({ id }) => id));
-  const part = shown.from.loaded ?? NOTHING_LOADED;
-  const last = part.tiles.at(-1);
-
-  return {
-    ...loaded,
-    tiles: loaded.tiles.filter(
-      (tile) =>
-        were.has(tile.id) || (!part.done && (last === undefined || isBefore(order, last, tile))),
-    ),
-  };
-};
-
-const layoutMonth = (
-  bucket: MonthBucket,
-  loaded: MonthTiles | undefined,
-  width: number,
-  metrics: Metrics,
-  shown: Block | undefined,
-  order: Order,
-): Omit<Block, "top"> => {
-  const all = loaded ?? NOTHING_LOADED;
-  const { tiles, done } = shown === undefined ? all : withoutArrivals(all, shown, order);
-  const { rows, end } = fillRows({ tiles, done }, width, metrics);
-  const out = all.tiles.length - tiles.length;
+const layoutMonth = (shown: ShownMonth, width: number, metrics: Metrics): Omit<Block, "top"> => {
+  const { month, count, tiles, done, loaded, from } = shown;
+  const { rows, end } = fillRows(shown, width, metrics);
   const last = rows.at(-1);
   const placed = last === undefined ? 0 : last.first + last.boxes.length;
-  const count = done ? tiles.length : Math.max(bucket.count - out, tiles.length);
 
   return {
-    month: bucket.month,
+    month,
     count,
     height: end + estimateHeight(count - placed, count, width, metrics),
     rows,
     rowsEnd: end,
     tiles,
     done,
-    loaded: all.tiles.length,
-    from: { loaded, count: bucket.count },
+    loaded,
+    from,
   };
 };
 
 /** What a timeline is laid out from. */
-export interface TimelineInput {
-  /** The months in `order`, each once. */
-  readonly months: ReadonlyArray<MonthBucket>;
-  /** The loaded tiles by month. A month's entry is replaced, never changed, when its tiles change. */
-  readonly tiles: ReadonlyMap<string, MonthTiles>;
+export interface TimelineInput extends MonthsInput {
   /** The whole pixels across, more than 0. */
   readonly width: number;
-  /**
-   * Whether the person is selecting photos. Those that arrive in the loaded part of a month then
-   * stay out until this ends, so none on the page makes way for them.
-   */
-  readonly picking?: boolean;
-  /** The order of the months and of their tiles; the newest first unless it says otherwise. */
-  readonly order?: Order;
 }
 
 /**
  * Lays the timeline out. Give it the layout before, and it keeps every month that did not change.
  */
 export const layoutTimeline = (
-  { months, tiles, width, picking = false, order = "newest" }: TimelineInput,
+  { width, ...input }: TimelineInput,
   previous: TimelineLayout | null = null,
 ): TimelineLayout => {
   const metrics = metricsFor(width);
+  const { order, blocks: months, heldOut } = showMonths(input, previous);
 
-  const before = new Map(
-    [...(previous?.blocks ?? []), ...(previous?.heldOut ?? [])].map((block) => [
-      block.month,
-      block,
-    ]),
+  /** The months laid out before, by what {@link showMonths} answers for one that did not change. */
+  const before = new Map<ShownMonth, Block>(
+    previous?.width === width ? previous.blocks.map((block) => [block, block]) : [],
   );
 
   const blocks: Array<Block> = [];
-  const heldOut: Array<Block> = [];
   let top = 0;
   let count = 0;
 
-  for (const bucket of months) {
-    const loaded = tiles.get(bucket.month);
-    const had = before.get(bucket.month);
+  for (const shown of months) {
+    const block = before.get(shown) ?? layoutMonth(shown, width, metrics);
 
-    const same =
-      had !== undefined &&
-      previous?.width === width &&
-      had.from.loaded === loaded &&
-      had.from.count === bucket.count &&
-      (picking || had.tiles.length === had.loaded);
-
-    const block = same
-      ? had
-      : layoutMonth(bucket, loaded, width, metrics, picking ? had : undefined, order);
-
-    if (block.count > 0) {
-      blocks.push({ ...block, top });
-      top += block.height;
-      count += block.count;
-    } else if (block.loaded > 0) heldOut.push({ ...block, top });
+    blocks.push({ ...block, top });
+    top += block.height;
+    count += block.count;
   }
 
   return { order, width, height: top, metrics, blocks, count, heldOut };

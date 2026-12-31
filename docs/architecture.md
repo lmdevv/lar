@@ -30,7 +30,7 @@ product spans six surfaces over one backend:
 | iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`                                                                                                                       |
 | CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                                                      |
 | Backend         | `packages/platform/convex` (`core`, `movies`, `music`, `photos` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg)                            |
-| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/config`                                                           |
+| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/photos-core` (photo rules), `packages/config`                     |
 | Deploy and docs | `deploy/` (all-in-one image and Compose), `nix/` (NixOS module), and `apps/docs` (public Astro Starlight docs site)                                                                            |
 
 The server keeps its folder, `apps/media`, under the package name `@lar-media/server`. Moving it to

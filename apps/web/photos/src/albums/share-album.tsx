@@ -1,3 +1,5 @@
+import { isShared } from "@lar-media/photos-core/album";
+import type { Album } from "@lar-media/photos-core/album";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
@@ -23,8 +25,6 @@ import { retryOf, useAllPages } from "@lar-media/ui/lib/pages";
 import { ChevronDownIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { isShared } from "@/library/album";
-import type { Album } from "@/library/album";
 import { useAsk } from "@/view/ask";
 
 type Person = Awaited<

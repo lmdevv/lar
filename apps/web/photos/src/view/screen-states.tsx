@@ -1,3 +1,6 @@
+import { mayFill } from "@lar-media/photos-core/album";
+import type { PhotosView, ViewName } from "@lar-media/photos-core/lists";
+import type { ListFailure } from "@lar-media/photos-core/photo-list";
 import { Button } from "@lar-media/ui/components/button";
 import { CalmState } from "@lar-media/ui/components/calm-state";
 import { Spinner } from "@lar-media/ui/components/spinner";
@@ -7,9 +10,6 @@ import { ArchiveIcon, HeartIcon, ImageIcon, ImagesIcon, Trash2Icon } from "lucid
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { mayFill } from "@/library/album";
-import type { PhotosView, ViewName } from "@/library/lists";
-import type { ListFailure } from "@/library/photo-list";
 import { UploadButton } from "@/upload/upload-button";
 
 /** Each screen's name, over it and on its tab; the timeline is the app itself. */

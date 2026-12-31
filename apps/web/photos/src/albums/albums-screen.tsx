@@ -1,3 +1,4 @@
+import type { Album } from "@lar-media/photos-core/album";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { CalmState } from "@lar-media/ui/components/calm-state";
@@ -7,7 +8,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ImagesIcon, PlusIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import type { Album } from "@/library/album";
 import { AppShell } from "@/shell/app-shell";
 import { MoreOnView } from "@/view/more-on-view";
 import { Centered, FailedPhotos, LoadTrouble, WaitingPhotos } from "@/view/screen-states";

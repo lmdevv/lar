@@ -1,8 +1,7 @@
+import { photo } from "@lar-media/photos-core/testing/collections";
+import type { TileState } from "@lar-media/photos-core/tile";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-
-import { photo } from "@/timeline/collections.testing";
-import type { TileState } from "@/timeline/tile";
 
 import { Slide } from "./slide";
 import { WHOLE } from "./zoom";

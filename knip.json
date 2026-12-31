@@ -38,6 +38,7 @@
     "packages/ui": {},
     "packages/sdk": {},
     "packages/tools": {},
+    "packages/photos-core": {},
     "packages/player": {},
     "apps/cli": {
       "entry": ["src/main.ts", "src/sdk.ts", "scripts/*.ts"]

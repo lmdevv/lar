@@ -1,14 +1,19 @@
 import { Conflict, InvalidArgs } from "@lar-media/contracts/errors";
-import type { PageOf, PageSpan, Watch } from "@lar-media/ui/lib/pages";
+import { describeFailure } from "@lar-media/ui/lib/failure";
+import { pagedStore } from "@lar-media/ui/lib/pages";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { MonthBucket } from "@/timeline/tile";
+import type { MonthBucket } from "../tile";
 
-import { row, rowsFrom, serverOf } from "./live-pages.testing";
-import { shelfList, wholeList } from "./photo-list";
-import type { PhotoList } from "./photo-list";
-import type { PhotoRow } from "./row";
+import { row, rowsFrom, serverOf } from "../testing/live-pages";
+import { shelfList, wholeList } from "../photo-list";
+import type { PageOf, PageSpan, Paging, Watch } from "../paging";
+import type { PhotoList } from "../photo-list";
+import type { PhotoRow } from "../row";
+
+/** What the web client brings to the lists. */
+const PAGING: Paging = { pagedStore, describeFailure };
 
 const DAY = 86_400_000;
 
@@ -64,7 +69,7 @@ describe("a shelf's photos", () => {
   const open = () => {
     const server = serverOf(photos, 10);
 
-    return { server, list: shelfList(server.counts, server.page) };
+    return { server, list: shelfList(PAGING, server.counts, server.page) };
   };
 
   it("counts the months, and loads the pages of one until it has what is asked for", () => {
@@ -120,7 +125,7 @@ describe("a shelf's photos", () => {
   it("shows a photo once while two pages have it", () => {
     const rows = rowsFrom(JULY, 4, "july").toReversed();
     const { pageAt, answer } = pagesByHand();
-    const list = shelfList(serverOf(rows, 10).counts, () => pageAt);
+    const list = shelfList(PAGING, serverOf(rows, 10).counts, () => pageAt);
     const stop = list.subscribe(nothing);
 
     list.want("grid", [{ month: "2024-07", count: 4 }]);
@@ -135,7 +140,7 @@ describe("a shelf's photos", () => {
     const rows = rowsFrom(JULY, 4, "july").toReversed();
     const ids = rows.map(({ id }) => id);
     const { pageAt, answer } = pagesByHand();
-    const list = shelfList(serverOf(rows, 10).counts, () => pageAt);
+    const list = shelfList(PAGING, serverOf(rows, 10).counts, () => pageAt);
     const stop = list.subscribe(nothing);
 
     list.want("grid", [{ month: "2024-07", count: 4 }]);
@@ -167,8 +172,14 @@ describe("a shelf's photos", () => {
 
   it("tells more places than one list takes from trouble that may pass", () => {
     const { page } = serverOf([], 10);
-    const crowded = shelfList(failing(new InvalidArgs({ message: "Name one place" })), page);
-    const trouble = shelfList(failing(new Conflict({ message: "Not now" })), page);
+
+    const crowded = shelfList(
+      PAGING,
+      failing(new InvalidArgs({ message: "Name one place" })),
+      page,
+    );
+
+    const trouble = shelfList(PAGING, failing(new Conflict({ message: "Not now" })), page);
 
     expect(crowded.getSnapshot().failure).toEqual({ kind: "crowded" });
     expect(trouble.getSnapshot().failure).toMatchObject({ kind: "trouble", message: "Not now" });
@@ -228,7 +239,7 @@ describe("one photo that changes", () => {
   it("leaves every other photo the tile it had", () => {
     const photos = rowsFrom(JUNE, 20, "june");
     const server = serverOf(photos, 200);
-    const list = wholeList(server.page(null));
+    const list = wholeList(PAGING, server.page(null));
     const stop = list.subscribe(nothing);
     const shown = () => list.getSnapshot().tiles.get("2024-06")?.tiles ?? [];
     const before = new Set(shown());
@@ -246,7 +257,7 @@ describe("one photo that changes", () => {
 describe("the favorites", () => {
   it("tells months as far as it is loaded, and more to come in the last one", () => {
     const server = serverOf([...rowsFrom(JULY, 8, "july"), ...rowsFrom(JUNE, 9, "june")], 10);
-    const list = wholeList(server.page(null));
+    const list = wholeList(PAGING, server.page(null));
     const stop = list.subscribe(nothing);
 
     expect(list.getSnapshot().months).toEqual([

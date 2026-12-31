@@ -1,10 +1,10 @@
+import { AlbumId } from "@lar-media/photos-core/album";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { CalmState } from "@lar-media/ui/components/calm-state";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
 import { Link, useRouterState } from "@tanstack/react-router";
 
-import { AlbumId } from "@/library/album";
 import { AppShell } from "@/shell/app-shell";
 import { PhotosScreen } from "@/view/photos-screen";
 import { Centered, FailedPhotos, WaitingPhotos } from "@/view/screen-states";

@@ -93,7 +93,7 @@ export const startOver = (tries: Tries): Tries => {
   return tries.failed === 0 ? tries : { ...tries, failed: 0 };
 };
 
-/** What {@link getOver} asks of the page. */
+/** What {@link getOver} asks of the client. */
 export interface Help {
   /** Finds out why the address failed, until `signal` says that nobody asks any more. */
   readonly whyFailed: (address: string, signal: AbortSignal) => Promise<PictureFailure>;
@@ -107,7 +107,7 @@ export interface Help {
  * to {@link startOver}.
  *
  * @param settle - Hears how the loading goes on.
- * @returns What ends it, as when the picture leaves the page or starts over.
+ * @returns What ends it, as when the picture leaves the screen or starts over.
  */
 export const getOver = (
   tries: Tries,

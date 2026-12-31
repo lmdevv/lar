@@ -1,7 +1,8 @@
 /** Where the arrow keys take a person from one photo to the next. */
+import { isMonthBefore } from "@lar-media/photos-core/tile";
+import type { Spot } from "@lar-media/photos-core/tile";
+
 import type { Block, Row, TimelineLayout } from "./layout";
-import { isMonthBefore } from "./tile";
-import type { Spot } from "./tile";
 import { findTile } from "./viewport";
 
 /** An arrow key's direction. */

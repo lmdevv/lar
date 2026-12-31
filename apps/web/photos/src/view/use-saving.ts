@@ -1,7 +1,7 @@
+import type { PictureFile } from "@lar-media/photos-core/tile";
 import type { MouseEvent } from "react";
 
 import { usePictures } from "@/library/pictures";
-import type { PictureFile } from "@/timeline/tile";
 
 /**
  * What makes a link save a file. The pass in its address can have ended since the page drew it, as

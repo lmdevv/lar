@@ -3,8 +3,8 @@
  * change their date, and months the app unloads. The harness and the property tests share these, so
  * both replay the same changes.
  */
-import { isBefore, isMonthBefore } from "../timeline/tile";
-import type { MonthBucket, MonthTiles, Order, Tile } from "../timeline/tile";
+import { isBefore, isMonthBefore } from "../tile";
+import type { MonthBucket, MonthTiles, Order, Tile } from "../tile";
 
 /** One change to a collection. */
 export type Edit =

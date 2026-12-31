@@ -1,3 +1,21 @@
+import {
+  NOTHING,
+  isPicking,
+  pickedAt,
+  selectThrough,
+  settleSelection,
+  togglePhoto,
+  wantsOfSelection,
+} from "@lar-media/photos-core/selection";
+import type { Selection } from "@lar-media/photos-core/selection";
+import type {
+  MonthBucket,
+  MonthTiles,
+  Order,
+  Picked,
+  Spot,
+  Want,
+} from "@lar-media/photos-core/tile";
 import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import {
   useCallback,
@@ -12,22 +30,11 @@ import {
 import { flushSync } from "react-dom";
 
 import { DateScrubber } from "./date-scrubber";
+import type { Block, TimelineLayout } from "./layout";
 import { MonthSection } from "./month-section";
 import { followPhoto, stepFrom } from "./moves";
-import type { Block, TimelineLayout } from "./layout";
 import type { Direction } from "./moves";
 import type { TileActions } from "./photo-tile";
-import {
-  NOTHING,
-  isPicking,
-  pickedAt,
-  selectThrough,
-  settleSelection,
-  togglePhoto,
-  wantsOfSelection,
-} from "./selection";
-import type { Selection } from "./selection";
-import type { MonthBucket, MonthTiles, Order, Picked, Spot, Want } from "./tile";
 import { usePress } from "./use-press";
 import { SAME_PLACE, bandHolds, lastTop, nextView } from "./view";
 import {

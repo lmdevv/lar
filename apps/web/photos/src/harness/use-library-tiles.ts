@@ -1,9 +1,9 @@
+import { withoutSpares } from "@lar-media/photos-core/spares";
+import { editCollection } from "@lar-media/photos-core/testing/edits";
+import type { Edit, LiveCollection } from "@lar-media/photos-core/testing/edits";
+import type { MonthBucket, MonthTiles, Want } from "@lar-media/photos-core/tile";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { withoutSpares } from "../library/spares";
-import type { MonthBucket, MonthTiles, Want } from "../timeline/tile";
-import { editCollection } from "./edits";
-import type { Edit, LiveCollection } from "./edits";
 import type { Library } from "./library";
 
 const PAGE = 200;

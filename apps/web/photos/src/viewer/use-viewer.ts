@@ -1,7 +1,6 @@
+import type { ListFailure } from "@lar-media/photos-core/photo-list";
 import { guardRouteImport } from "@lar-media/ui/lib/stale-build";
 import { useEffect, useState } from "react";
-
-import type { ListFailure } from "@/library/photo-list";
 
 /** The viewer is code of its own, which the first look at the photos doesn't wait for. */
 const loadViewer = guardRouteImport(() => import("./viewer"));

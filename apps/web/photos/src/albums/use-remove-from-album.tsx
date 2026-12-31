@@ -1,11 +1,12 @@
+import type { Album } from "@lar-media/photos-core/album";
+import { lentAmong } from "@lar-media/photos-core/album-changes";
+import type { Tile } from "@lar-media/photos-core/tile";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import type { Album } from "@/library/album";
-import type { Tile } from "@/timeline/tile";
 import { onDemand } from "@/view/on-demand";
 
-import { lentAmong, useAlbumChanges } from "./changes";
+import { useAlbumChanges } from "./changes";
 
 const Question = onDemand(async () => (await import("@/view/question")).Question);
 

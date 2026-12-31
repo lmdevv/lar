@@ -1,10 +1,10 @@
+import type { PictureFile, Tile } from "@lar-media/photos-core/tile";
 import { ImageOffIcon, HourglassIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo } from "react";
 
 import { FileImage } from "@/library/file-image";
 import { useFile } from "@/library/pictures";
 import { blurImage } from "@/timeline/blur";
-import type { PictureFile, Tile } from "@/timeline/tile";
 
 import { boxIn } from "./zoom";
 import type { Size, Zoom } from "./zoom";

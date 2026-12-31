@@ -1,12 +1,12 @@
-import type { PageOf, PageSpan, Watch } from "@lar-media/ui/lib/pages";
 import { Schema } from "effect";
 
-import { isNewer } from "@/timeline/tile";
-import type { MonthBucket } from "@/timeline/tile";
+import { isNewer } from "../tile";
+import type { MonthBucket } from "../tile";
 
-import { monthOf } from "./neighbors";
-import { PhotoId } from "./photo-id";
-import type { PhotoRow } from "./row";
+import { monthOf } from "../neighbors";
+import type { PageOf, PageSpan, Watch } from "../paging";
+import { PhotoId } from "../photo-id";
+import type { PhotoRow } from "../row";
 
 /** A ready photo of the person's own, as a list has it. */
 export const row = (id: string, takenAt: number, favorite = false): PhotoRow => ({

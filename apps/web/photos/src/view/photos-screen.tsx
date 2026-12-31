@@ -1,16 +1,17 @@
+import { mayFill } from "@lar-media/photos-core/album";
+import { orderOf } from "@lar-media/photos-core/lists";
+import type { PhotosView } from "@lar-media/photos-core/lists";
+import type { ShownPhotos } from "@lar-media/photos-core/photo-list";
+import { NOTHING, asTheyAre, isPicking } from "@lar-media/photos-core/selection";
+import type { Selection } from "@lar-media/photos-core/selection";
+import type { Spot, Tile, Want } from "@lar-media/photos-core/tile";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { mayFill } from "@/library/album";
-import { orderOf, usePhotoList } from "@/library/lists";
-import type { PhotosView } from "@/library/lists";
-import type { ShownPhotos } from "@/library/photo-list";
+import { usePhotoList } from "@/library/lists";
 import { AppShell, TOP_BAR_HEIGHT } from "@/shell/app-shell";
-import { NOTHING, isPicking } from "@/timeline/selection";
-import type { Selection } from "@/timeline/selection";
 import { SelectionBar } from "@/timeline/selection-bar";
-import type { Picked, Spot, Tile, Want } from "@/timeline/tile";
 import { Timeline } from "@/timeline/timeline";
 import { useViewer } from "@/viewer/use-viewer";
 
@@ -33,20 +34,6 @@ const findPhoto = (tiles: ShownPhotos["tiles"], id: string | undefined): Found |
   }
 
   return null;
-};
-
-/** The selected photos as they are now, such as whether each is a favorite by now. */
-const asTheyAre = (
-  photos: ReadonlyMap<string, Picked>,
-  tiles: ShownPhotos["tiles"],
-): ReadonlyArray<Tile> => {
-  const now = new Map<string, Tile>();
-
-  for (const month of new Set([...photos.values()].map((photo) => photo.month))) {
-    for (const tile of tiles.get(month)?.tiles ?? []) now.set(tile.id, tile);
-  }
-
-  return [...photos.values()].map((photo) => now.get(photo.id) ?? photo);
 };
 
 /** The way in and out of an open photo, whose address is the screen's with `?photo=` added. */
@@ -148,7 +135,7 @@ export function PhotosScreen({
         actions={
           <SelectionActions
             view={view}
-            tiles={asTheyAre(selection.photos, tiles)}
+            tiles={asTheyAre(selection, tiles)}
             onDone={() => setSelection(NOTHING)}
           />
         }

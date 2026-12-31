@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { photo } from "@/timeline/collections.testing";
-import type { MonthTiles } from "@/timeline/tile";
+import { photo } from "./testing/collections";
+import type { MonthTiles } from "./tile";
 import { withoutSpares } from "./spares";
 
 const loaded = (count: number): MonthTiles => ({

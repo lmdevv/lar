@@ -418,6 +418,16 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
   original's own streams when they are H.264 and AAC, else a 1080p H.264 encode inside the server's
   one encoder limit (ADR 0014). `photos.video` makes it, one at a time, after the photo is shown.
 
+### What every client decides alike
+
+`packages/photos-core` holds the rules that draw nothing: the lists and their pages, the months a
+grid shows, the order, dates and words, the pass, the tries for a picture, returns, selection, and
+changes with Undo. The web client uses it, and an iOS app can, so it has no React, no DOM, and
+nothing Hermes lacks. What differs by client comes in from outside: the paged store (`paging.ts`), the
+words for a failure (`failure.ts`), how a message is shown (`telling.ts`), and how a person's return
+is noticed (`returns.ts`). Where photos go on the screen, and what a pointer, a key, or a dropped
+file does, stays with each client.
+
 ### The web client
 
 - **One screen for each list:** the timeline, favorites, the archive, the trash, the albums, and each

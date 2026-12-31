@@ -1,9 +1,9 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { anyOrder, collection, inOrder } from "@/timeline/collections.testing";
-import { isBefore } from "@/timeline/tile";
-import type { MonthTiles, Tile } from "@/timeline/tile";
+import { anyOrder, collection, inOrder } from "./testing/collections";
+import { isBefore } from "./tile";
+import type { MonthTiles, Tile } from "./tile";
 
 import { monthOf, neighborsOf } from "./neighbors";
 

@@ -2,9 +2,10 @@
  * The part of a timeline a person sees: which months and rows are in it, what to load for it, and
  * where it goes when the layout changes under it. Distances are from the top of the timeline.
  */
+import { isMonthBefore } from "@lar-media/photos-core/tile";
+import type { Order, Spot, Want } from "@lar-media/photos-core/tile";
+
 import type { Block, Row, TimelineLayout } from "./layout";
-import { isMonthBefore } from "./tile";
-import type { Order, Spot, Want } from "./tile";
 
 /** The index of the first item that ends after `y`, or the length when none does. */
 const firstEndingAfter = <Item>(

@@ -1,7 +1,6 @@
+import type { PictureFile } from "@lar-media/photos-core/tile";
 import { cn } from "@lar-media/ui/lib/utils";
 import type { LucideIcon } from "lucide-react";
-
-import type { PictureFile } from "@/timeline/tile";
 
 import { useSaving } from "./use-saving";
 
