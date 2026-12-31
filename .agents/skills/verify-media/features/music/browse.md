@@ -19,6 +19,8 @@ own.
   `Recently played`. A mix tile plays the mix; a song row plays its shelf from that song.
 - `browse-albums` lists the albums, and `browse-songs` every song with a count and total time.
 - `browse-artist` lists the artists and opens one with `Latest in library` and `Top songs`.
+- `browse-genres` lists the genres at `/genres`, each a cube of its covers, and opens one with its
+  mix and its albums, newest first.
 - `like-song` likes and unlikes a song from its row.
 - `browse-actions` opens actions for the selected song, album, artist, or playlist in place.
 - `liked-page` lists the liked songs, newest first, at `/liked`.
@@ -26,8 +28,9 @@ own.
 
 ## How to get to it (user POV)
 
-- Desktop web: the Library sidebar's `Home`, `Albums`, `Artists`, `Songs`, and `Liked songs`, or
-  the keys `g h`, `g a`, `g r`, `g s`, and `g l`. Each item's tooltip shows its keys.
+- Desktop web: the Library sidebar's `Home`, `Albums`, `Artists`, `Genres`, `Songs`, and
+  `Liked songs`, or the keys `g h`, `g b`, `g a`, `g e`, `g s`, and `g l`. Each item's tooltip
+  shows its keys.
 - A song row's `Like <title>` button, which then reads `Unlike <title>`.
 - On desktop, right-click a song row, album, artist, or playlist. On iOS, touch and hold it.
 - Terminal: `lar music likes list`, `lar music albums list`, and

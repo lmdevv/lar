@@ -189,7 +189,12 @@ function Frame({ children }: { readonly children: ReactNode }) {
           <SidebarBar />
           <ConnectionBanners />
           <JamBand />
-          <main id="main" className="relative min-h-0 grow overflow-y-auto overscroll-y-contain">
+          {/* The router keeps its scroll position by this id, whatever banner shows above it. */}
+          <main
+            id="main"
+            data-scroll-restoration-id="main"
+            className="relative min-h-0 grow overflow-y-auto overscroll-y-contain"
+          >
             {children}
           </main>
         </div>

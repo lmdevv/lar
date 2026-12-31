@@ -7741,6 +7741,113 @@ export const coreCommands = {
     result: Schema.Null,
     method: (platform) => platform.music.credits.setOverride,
   }),
+  "music.genres.albums": coreCommand({
+    name: "music.genres.albums",
+    kind: "query",
+    does: "reads",
+    scope: "music:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "List the albums of a genre, newest year first",
+    args: Schema.Struct({
+      genre: Schema.String,
+      paginationOpts: Schema.Struct({
+        numItems: Schema.Finite,
+        cursor: Schema.Union([Schema.String, Schema.Null]),
+        endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        id: Schema.optionalKey(Schema.Finite),
+        maximumRowsRead: Schema.optionalKey(Schema.Finite),
+        maximumBytesRead: Schema.optionalKey(Schema.Finite),
+      }),
+    }),
+    result: Schema.Struct({
+      page: Schema.Array(
+        Schema.Struct({
+          id: Schema.String.pipe(Schema.brand("Id<albums>")),
+          title: Schema.String,
+          artist: Schema.String,
+          artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+          credits: Schema.optionalKey(
+            Schema.Array(
+              Schema.Struct({
+                artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+                name: Schema.String,
+              }),
+            ),
+          ),
+          year: Schema.Union([Schema.Finite, Schema.Null]),
+          artUrl: Schema.Union([Schema.String, Schema.Null]),
+          trackCount: Schema.Finite,
+        }),
+      ),
+      continueCursor: Schema.String,
+      isDone: Schema.Boolean,
+      splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      pageStatus: Schema.optionalKey(
+        Schema.Union([
+          Schema.Literal("SplitRecommended"),
+          Schema.Literal("SplitRequired"),
+          Schema.Null,
+        ]),
+      ),
+    }),
+    method: (platform) => platform.music.genres.albums,
+  }),
+  "music.genres.get": coreCommand({
+    name: "music.genres.get",
+    kind: "query",
+    does: "reads",
+    scope: "music:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "Show a genre: its name, how many albums it has, and a few covers",
+    args: Schema.Struct({ genre: Schema.String }),
+    result: Schema.Struct({
+      name: Schema.String,
+      albumCount: Schema.Finite,
+      artUrls: Schema.Array(Schema.String),
+    }),
+    method: (platform) => platform.music.genres.get,
+  }),
+  "music.genres.list": coreCommand({
+    name: "music.genres.list",
+    kind: "query",
+    does: "reads",
+    scope: "music:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "List the genres of the albums you may play, by name",
+    args: Schema.Struct({
+      paginationOpts: Schema.Struct({
+        numItems: Schema.Finite,
+        cursor: Schema.Union([Schema.String, Schema.Null]),
+        endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        id: Schema.optionalKey(Schema.Finite),
+        maximumRowsRead: Schema.optionalKey(Schema.Finite),
+        maximumBytesRead: Schema.optionalKey(Schema.Finite),
+      }),
+    }),
+    result: Schema.Struct({
+      page: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          albumCount: Schema.Finite,
+          artUrls: Schema.Array(Schema.String),
+        }),
+      ),
+      continueCursor: Schema.String,
+      isDone: Schema.Boolean,
+      splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      pageStatus: Schema.optionalKey(
+        Schema.Union([
+          Schema.Literal("SplitRecommended"),
+          Schema.Literal("SplitRequired"),
+          Schema.Null,
+        ]),
+      ),
+    }),
+    method: (platform) => platform.music.genres.list,
+  }),
   "music.history.list": coreCommand({
     name: "music.history.list",
     kind: "query",

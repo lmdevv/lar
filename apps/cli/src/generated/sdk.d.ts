@@ -4283,6 +4283,60 @@ export type Lar = { media: Media } & {
         null
       >;
     };
+    genres: {
+      /** `music.genres.albums` (query, music:read): List the albums of a genre, newest year first. */
+      albums: Call<
+        {
+          genre: string;
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            id: Id<"albums">;
+            title: string;
+            artist: string;
+            artistId: Id<"artists">;
+            credits?: Array<{ artistId: Id<"artists">; name: string }>;
+            year: number | null;
+            artUrl: string | null;
+            trackCount: number;
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+      /** `music.genres.get` (query, music:read): Show a genre: its name, how many albums it has, and a few covers. */
+      get: Call<{ genre: string }, { name: string; albumCount: number; artUrls: Array<string> }>;
+      /** `music.genres.list` (query, music:read): List the genres of the albums you may play, by name. */
+      list: Call<
+        {
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{ name: string; albumCount: number; artUrls: Array<string> }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+    };
     history: {
       /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
       list: Call<

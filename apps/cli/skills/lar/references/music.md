@@ -209,6 +209,41 @@ Correct an artist credit in a music library you manage: together keeps it one ar
 - Arguments: `{ libraryId: Id<"libraries">; name: string; mode: "together" | "split" }`
 - Result: `null`
 
+## `music.genres.albums`
+
+List the albums of a genre, newest year first.
+
+- CLI: `lar music genres albums`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Arguments: `{ genre: string; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
+## `music.genres.get`
+
+Show a genre: its name, how many albums it has, and a few covers.
+
+- CLI: `lar music genres get`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Arguments: `{ genre: string }`
+- Result: `{ name: string; albumCount: number; artUrls: Array<string> }`
+
+## `music.genres.list`
+
+List the genres of the albums you may play, by name.
+
+- CLI: `lar music genres list`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ name: string; albumCount: number; artUrls: Array<string> }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
 ## `music.history.list`
 
 List the songs you played, most recent first.

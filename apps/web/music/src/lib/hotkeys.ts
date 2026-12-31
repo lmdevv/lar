@@ -64,6 +64,7 @@ export const HOTKEYS = defineAppHotkeys({
   "go.home": { hotkey: ["G", "H"], meta: { name: "Home", group: BROWSING } },
   "go.albums": { hotkey: ["G", "B"], meta: { name: "Albums", group: BROWSING } },
   "go.artists": { hotkey: ["G", "A"], meta: { name: "Artists", group: BROWSING } },
+  "go.genres": { hotkey: ["G", "E"], meta: { name: "Genres", group: BROWSING } },
   "go.songs": { hotkey: ["G", "S"], meta: { name: "Songs", group: BROWSING } },
   "go.radio": { hotkey: ["G", "R"], meta: { name: "Internet radio", group: BROWSING } },
   "go.liked": { hotkey: ["G", "L"], meta: { name: "Liked songs", group: BROWSING } },

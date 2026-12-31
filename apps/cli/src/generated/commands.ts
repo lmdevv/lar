@@ -1028,6 +1028,21 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["music.genres.albums"], {
+    path: ["music", "genres", "albums"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["music.genres.get"], {
+    path: ["music", "genres", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.genres.list"], {
+    path: ["music", "genres", "list"],
+    secrets: [],
+    paginated: true,
+  }),
   cliCommand(coreCommands["music.history.list"], {
     path: ["music", "history", "list"],
     secrets: [],

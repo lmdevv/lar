@@ -6574,6 +6574,98 @@ const music_credits_setOverride = mutation({
   result: Schema.Null,
 });
 
+const music_genres_albums = query({
+  name: "music.genres.albums",
+  path: "music/genres:albums",
+  args: Schema.Struct({
+    genre: Schema.String,
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const music_genres_get = query({
+  name: "music.genres.get",
+  path: "music/genres:get",
+  args: Schema.Struct({ genre: Schema.String }),
+  result: Schema.Struct({
+    name: Schema.String,
+    albumCount: Schema.Finite,
+    artUrls: Schema.Array(Schema.String),
+  }),
+});
+
+const music_genres_list = query({
+  name: "music.genres.list",
+  path: "music/genres:list",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        albumCount: Schema.Finite,
+        artUrls: Schema.Array(Schema.String),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
 const music_history_list = query({
   name: "music.history.list",
   path: "music/history:list",
@@ -8932,6 +9024,14 @@ export const effectMethods = (method: EffectBuilder) => ({
       /** `music.credits.setOverride` (mutation, music:edit): Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it. */
       setOverride: method.mutation(music_credits_setOverride),
     },
+    genres: {
+      /** `music.genres.albums` (query, music:read): List the albums of a genre, newest year first. */
+      albums: method.query(music_genres_albums),
+      /** `music.genres.get` (query, music:read): Show a genre: its name, how many albums it has, and a few covers. */
+      get: method.query(music_genres_get),
+      /** `music.genres.list` (query, music:read): List the genres of the albums you may play, by name. */
+      list: method.query(music_genres_list),
+    },
     history: {
       /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
       list: method.query(music_history_list),
@@ -9587,6 +9687,14 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       removeOverride: method.mutation(music_credits_removeOverride),
       /** `music.credits.setOverride` (mutation, music:edit): Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it. */
       setOverride: method.mutation(music_credits_setOverride),
+    },
+    genres: {
+      /** `music.genres.albums` (query, music:read): List the albums of a genre, newest year first. */
+      albums: method.query(music_genres_albums),
+      /** `music.genres.get` (query, music:read): Show a genre: its name, how many albums it has, and a few covers. */
+      get: method.query(music_genres_get),
+      /** `music.genres.list` (query, music:read): List the genres of the albums you may play, by name. */
+      list: method.query(music_genres_list),
     },
     history: {
       /** `music.history.list` (query, music:read): List the songs you played, most recent first. */

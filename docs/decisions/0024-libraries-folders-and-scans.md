@@ -788,6 +788,44 @@ artist's page lists it once.
   stop crediting. Albums an artist only features on are not listed as their own albums; the songs
   are.
 
+### Genres (added 2026-12-27)
+
+`music.genres.list`, `get`, and `albums` answer the genres of the albums a caller may see.
+
+- **One genre.** Two tags are one genre when they match after NFC, trimming, single spaces, and
+  lowercasing (`genreKeyOf` in `music/fit.ts`, the only place that decides it). It reads as its
+  first album spelled it. "Rock/Pop" is one genre as tagged. An album with a blank tag, or with no
+  song on disk, is in none. An album keeps the first genre its songs gave it, as it keeps their
+  first year, so changing the tag of its files later does not move it.
+- **Shelves.** An album is on at most one shelf: its library, its genre's key, and an audience.
+  `everyone` holds albums with a song on disk that is not explicit, and `unfiltered` those whose
+  songs on disk are all explicit. A person who hides explicit music reads only the first. So every
+  range a call reads holds only albums its caller may see, and no name, count, cover, or cursor
+  needs hiding afterwards. `genres` holds one row per shelf with its album count, and
+  `albums.by_genre` lists a shelf by year.
+- **Counts.** An album stores the shelf it was counted on (`genreKey`, `genreAudience`).
+  `genreShelves` compares that with where it belongs and moves only the difference, once per genre
+  and call, in the mutation that changed the album. Filing an album twice changes nothing. A row
+  goes with its last album, and `purge:rest` deletes any left.
+- **Albums stored before genres.** Both fields are optional. A cron starts
+  `genreShelves:catchUp` when a release that adds it deploys, and every 10 minutes after, and that
+  files 100 albums a second until none is left. It waits until `explicitTotals:catchUp` has
+  counted every older explicit song, since an album with an uncounted one could show a filtered
+  person a genre whose every song is explicit. A scan moves an unfiled album's songs and leaves its
+  filing to the catch-up. Until then the genre pages and genre mixes leave the album out. Every
+  write that puts a song in an album counts it, so no album is uncounted again.
+- **Reading.** The list reads each shelf from its cursor, a genre's key, and answers the genres up
+  to the least key any unfinished shelf reached, so each has all its rows. A genre's covers come
+  from its newest albums. Its albums merge its shelves as the album list merges libraries. A
+  caller with more libraries than one call can walk, hundreds, gets the genres of those it
+  reached, as with mixes. A genre's albums come from 200 of its shelves at most, so a genre held
+  by more than 100 libraries can list fewer albums than it counts.
+- **Mixes.** A genre's mix reads the same shelves in any spelling, so it plays the albums the
+  genre's page lists. Home counts every spelling toward one mix.
+
+One count per library with a second count of clean albums was rejected: a filtered person's page
+would skip hidden rows, and its cursor could name one.
+
 ### Artist portraits and banners (added 2026-12-25)
 
 An artist may have a square portrait and a wide cover banner. Both are optional, and

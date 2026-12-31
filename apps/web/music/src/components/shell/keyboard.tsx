@@ -146,6 +146,7 @@ export function KeyboardShortcuts() {
       { hotkey: HOTKEYS["go.home"], callback: go("/") },
       { hotkey: HOTKEYS["go.albums"], callback: go("/albums") },
       { hotkey: HOTKEYS["go.artists"], callback: go("/artists") },
+      { hotkey: HOTKEYS["go.genres"], callback: go("/genres") },
       { hotkey: HOTKEYS["go.songs"], callback: go("/songs") },
       {
         hotkey: HOTKEYS["go.radio"],

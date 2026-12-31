@@ -1,4 +1,5 @@
 import { getDocumentSize } from "convex/values";
+import { assert, property, string } from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import type { Id } from "../../convex/_generated/dataModel";
@@ -16,6 +17,8 @@ import {
   fitListen,
   fitLyrics,
   fitTrack,
+  genreKeyOf,
+  genreNameOf,
   keyOf,
   lyricsFieldsOf,
   sameLyrics,
@@ -55,6 +58,43 @@ const longCredits = () =>
     artistId: idOf("artists"),
     name: wide(10_000),
   }));
+
+describe("genre folding", () => {
+  it("read tags as one genre whatever their case, spacing, and Unicode form", () => {
+    const spellings = ["Hip Hop", " hip  hop ", "HIP\tHOP", "Hip\u00a0Hop"];
+
+    expect(new Set(spellings.map(genreKeyOf))).toEqual(new Set(["hip hop"]));
+    expect(genreKeyOf("Me\u0301tal")).toBe(genreKeyOf("MÉTAL"));
+    expect(genreNameOf("  Hip \n Hop ")).toBe("Hip Hop");
+  });
+
+  it("keep a combined tag whole and other tags apart", () => {
+    expect(genreKeyOf("Rock/Pop")).toBe("rock/pop");
+    expect(genreKeyOf("R&B; Soul")).toBe("r&b; soul");
+    expect(genreKeyOf("Hip-Hop")).not.toBe(genreKeyOf("Hip Hop"));
+  });
+
+  it("keep a name that Unicode NFC lengthens within the label maximum, so its mix takes it", () => {
+    expect(genreNameOf("\u0958".repeat(MUSIC_BOUNDS.label))).toHaveLength(MUSIC_BOUNDS.label);
+  });
+
+  it("read a blank tag as no genre", () => {
+    expect(["", "   ", "\t\n"].map(genreKeyOf)).toEqual(["", "", ""]);
+  });
+
+  it("find a genre again by its name or its key", () => {
+    assert(
+      property(string({ unit: "binary", maxLength: 200 }), (tag) => {
+        const key = genreKeyOf(tag);
+
+        expect(genreNameOf(tag).length).toBeLessThanOrEqual(MUSIC_BOUNDS.label);
+        expect(genreKeyOf(genreNameOf(tag))).toBe(key);
+        expect(genreKeyOf(key)).toBe(key);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+});
 
 describe("music document bounds", () => {
   it("keep a song's and an album's credits to their count and the length of their names", () => {
@@ -131,6 +171,8 @@ describe("music document bounds", () => {
       key: keyOf(wide(10_000)),
       year: 1,
       genre: wide(10_000),
+      genreKey: genreKeyOf(wide(MUSIC_BOUNDS.label)),
+      genreAudience: "unfiltered",
       artHash: "a".repeat(MUSIC_BOUNDS.artHash),
       trackCount: Number.MAX_SAFE_INTEGER,
       durationMs: Number.MAX_SAFE_INTEGER,
@@ -155,6 +197,24 @@ describe("music document bounds", () => {
 
     expect(getDocumentSize(album)).toBeLessThanOrEqual(TABLE_BYTES.albums);
     expect(getDocumentSize(artist)).toBeLessThanOrEqual(TABLE_BYTES.artists);
+  });
+
+  it("keep a genre row within its bound, its name and key at their longest", () => {
+    // The capital that lowercases to the most bytes: one letter becomes two.
+    const name = "İ".repeat(MUSIC_BOUNDS.label);
+
+    const genre = {
+      libraryId: idOf("libraries"),
+      audience: "unfiltered",
+      key: genreKeyOf(name),
+      name,
+      albumCount: Number.MAX_SAFE_INTEGER,
+    };
+
+    expect(getDocumentSize(genre)).toBeLessThanOrEqual(TABLE_BYTES.genres);
+    expect(
+      getDocumentSize({ ...genre, name: wide(MUSIC_BOUNDS.label), key: wide(MUSIC_BOUNDS.label) }),
+    ).toBeLessThanOrEqual(TABLE_BYTES.genres);
   });
 
   it("keep a listening log row within its bound, its names and playback id at their maximums", () => {

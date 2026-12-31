@@ -9,7 +9,7 @@ import { ALBUM_FACTS, budgetedGates, walkMusicLibraries } from "./access";
 import type { Gates, Walked } from "./access";
 import { addRanks, rankAtHeat } from "./heat";
 import { trackFacts } from "./items";
-import { albumMix, mixFills, mixKey, mixTitle } from "./mixes";
+import { albumMix, mixFills, mixIdentity, mixKey, mixTitle } from "./mixes";
 import type { MixCall, MixTarget } from "./mixes";
 import { ARTIST_ART_READS, artistArt, likedAmong, catalogPresenter } from "./present";
 import type { AlbumCard, ArtistCard, CatalogPresenter, MusicPresenter, Track } from "./present";
@@ -399,7 +399,7 @@ const fillingMixes = async (
  * The genre or decade mixes of the person's hottest albums, each weighed by its albums' heat
  * relative to the hottest, heaviest first, with the artwork of its hottest album that has some.
  * Each is the mix its key names (`albumMix`), so the mix Home checks is the one the key opens; an
- * album whose key names no mix counts toward none.
+ * album whose key names no mix counts toward none, and every spelling of a genre toward one.
  */
 const weighed = (
   albums: ReadonlyArray<Ranked<Doc<"albums">>>,
@@ -413,12 +413,12 @@ const weighed = (
 
     if (target === null) continue;
 
-    const key = mixKey(target);
+    const key = mixIdentity(target);
     const known = groups.get(key);
     const weight = 2 ** (rank - top);
 
     groups.set(key, {
-      target,
+      target: known?.target ?? target,
       weight: (known?.weight ?? 0) + weight,
       art: known?.art ?? doc.artHash,
     });
