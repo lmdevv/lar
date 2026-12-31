@@ -1,4 +1,7 @@
 import { monthTitle, shortMonth } from "@lar-media/photos-core/dates";
+import { blockIndexAt, endOf } from "@lar-media/photos-core/places";
+import type { Place } from "@lar-media/photos-core/places";
+import { alongTrack, placeAlong, trackOf, yearMarks } from "@lar-media/photos-core/track";
 import { cn } from "@lar-media/ui/lib/utils";
 import { ChevronsUpDownIcon } from "lucide-react";
 import {
@@ -13,10 +16,7 @@ import {
 import type { KeyboardEvent, PointerEvent } from "react";
 
 import type { TimelineLayout } from "./layout";
-import { alongTrack, placeAlong, trackOf, yearMarks } from "./track";
 import { SAME_PLACE } from "./view";
-import { blockIndexAt, endOf } from "./viewport";
-import type { Place } from "./viewport";
 
 /** How long the thumb stays after a scroll on a touch screen, and the month beside it anywhere. */
 const LINGER_MS = 1200;

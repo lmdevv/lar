@@ -74,6 +74,24 @@ describe("the pass that opens photos", () => {
     stop();
   });
 
+  it("asks for one that was due while the device slept, whose timers stood still", async () => {
+    const core = coreOf((asked) => ({ ticket: `t${asked}`, expiresAt: Date.now() + 3 * HOUR }));
+    const pass = photoPass(core.ask);
+    const stop = pass.subscribe(nothing);
+
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(2 * HOUR);
+    pass.catchUp();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pass.get()).toBe("t1");
+
+    vi.setSystemTime(8 * HOUR);
+    pass.catchUp();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pass.get()).toBe("t2");
+    stop();
+  });
+
   it("does not ask over and over when this device's clock is ahead of the server's", async () => {
     const core = coreOf(() => ({ ticket: "t", expiresAt: Date.now() - HOUR }));
     const stop = photoPass(core.ask).subscribe(nothing);

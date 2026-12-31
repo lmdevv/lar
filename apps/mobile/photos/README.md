@@ -6,9 +6,32 @@ theme follows the system until the person picks one in their account.
 
 ## What it does
 
-A person connects to their server, signs in, and sees two tabs, Photos and Albums. Each says how many
-they have, with no pictures. The button with their picture opens their account: name, server,
-devices, appearance, and sign out.
+A person connects to their server, signs in, and sees two tabs, Photos and Albums. The button
+beside the title opens their account: name, server, devices, appearance, and sign out.
+
+Photos is the timeline: their photos by month, newest first. A pinch changes how many are in a row,
+and a drag along the edge goes to any month. Albums says how many they have.
+
+- `src/timeline` is the grid. `view.ts` decides what is drawn and where the person is, and has no
+  React in it. The rules shared with the web are in `packages/photos-core`.
+- `src/library` is what the server gives: the lists, and the pictures with their pass and what the
+  phone keeps of them.
+- `modules/url-cache` keeps iOS from storing the pictures a second time. `package.json` has
+  `expo-image` built from source, so its patch in `patches/` applies.
+
+[ADR 0032](../../../docs/decisions/0032-photos-live-in-a-vault-or-a-library.md), "The iOS client",
+has the details.
+
+## What stays on the phone
+
+- **Pictures,** up to 500 MB, for seven days after they were last shown. Signing out deletes them
+  all. A photo that is no longer shared is not drawn, but its picture lies there until then.
+- **The newest page of the timeline,** for a start without waiting. A photo that went while the app
+  was closed therefore shows at the start until the server answers, about a quarter of a second. Out
+  of reach of the server it shows for eight seconds, until the app says so.
+- **iOS's own pictures of the screen,** which it takes for the app switcher and keeps in the app's
+  `Library/SplashBoard`. They show the photos that were on the screen, and stay after signing out
+  until iOS takes the next ones. iOS gives an app no call that deletes them.
 
 ## How it connects
 
@@ -17,6 +40,7 @@ boundary. On a phone where another Lar app is signed in, it connects to that ser
 without asking, as its own device. Once it has had a session of its own, it asks for the password
 instead (D59). Scan QR code reads an invite or reset link, a device's sign-in code, or a server's
 address. Its links open with `larphotos://`, such as `larphotos://invite/<code>?server=<server>`.
+A link to nothing the app has leaves it where it is.
 
 `src/lib/session-phase.ts` decides which screens show: connecting, unreachable, signed out, a server
 with no owner yet, a session without photos, or the tabs. A session has photos when its scopes

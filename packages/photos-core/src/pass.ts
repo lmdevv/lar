@@ -15,6 +15,11 @@ export interface PhotoPass {
    * Callers at the same time share one request. A refusal keeps the last ticket.
    */
   readonly renew: () => Promise<void>;
+  /**
+   * Asks for the next ticket now if that was due already. Timers stand still while a device sleeps,
+   * so a client calls it when a person is back.
+   */
+  readonly catchUp: () => void;
 }
 
 /** How long before a ticket ends the next one is asked for. */
@@ -36,9 +41,12 @@ export const photoPass = (ask: () => Promise<IssuedPass>): PhotoPass => {
   let ticket: string | null = null;
   let asking: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** When the next ticket is asked for, on this device's clock. */
+  let dueAt = Number.POSITIVE_INFINITY;
 
   const renewIn = (wait: number): void => {
     clearTimeout(timer);
+    dueAt = Date.now() + wait;
 
     if (listeners.size > 0) timer = setTimeout(() => void renew(), wait);
   };
@@ -81,5 +89,8 @@ export const photoPass = (ask: () => Promise<IssuedPass>): PhotoPass => {
       };
     },
     renew,
+    catchUp: () => {
+      if (listeners.size > 0 && Date.now() >= dueAt) void renew();
+    },
   };
 };

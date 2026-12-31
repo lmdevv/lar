@@ -3,11 +3,13 @@ import { dirname, join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { MISSING_IN_HERMES } from "./testing/hermes";
+
 const root = import.meta.dirname;
 
 /** The package's modules that clients ship: all but the tests and what only tests use. */
 const shipped = readdirSync(root, { encoding: "utf8", recursive: true }).filter(
-  (name) => /(?<!\.test)\.tsx?$/u.test(name) && !/^(?:testing|web-store)\//u.test(name),
+  (name) => /(?<!\.test)\.tsx?$/u.test(name) && !name.startsWith("testing/"),
 );
 
 const code = (name: string): string =>
@@ -54,8 +56,6 @@ describe("what clients ship of the photo rules", () => {
   });
 
   it("uses nothing Hermes lacks", () => {
-    expect(having(/\.toSorted\(/u)).toEqual([]);
-    // Of `Intl`, Hermes has these three alone.
-    expect(having(/\bIntl\.(?!(?:DateTimeFormat|NumberFormat|Collator)\b)/u)).toEqual([]);
+    expect(having(MISSING_IN_HERMES)).toEqual([]);
   });
 });

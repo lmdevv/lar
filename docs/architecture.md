@@ -80,8 +80,7 @@ group sessions and downloads.
   `PHOTOS_DIR`, which the nightly backup does not hold and which needs a backup of its own. The
   server serves both after asking the core about each request. Its clients are
   `apps/web/photos`, which uploads and manages photos as the CLI does, and `apps/mobile/photos`,
-  which signs a person in and counts their photos and albums. Agents only manage photos
-  (ADR 0032).
+  which shows the timeline and counts the albums. Agents only manage photos (ADR 0032).
 
 Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
 sessions for their own domain only (ADR 0017).

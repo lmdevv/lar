@@ -1,0 +1,159 @@
+diff --git a/ios/ImageModule.swift b/ios/ImageModule.swift
+index c480af35f737fcfbea1b77cd40a9ff348db15821..ffa9cc7cbbde2af91f0c6c05c93a965abf538495 100644
+--- a/ios/ImageModule.swift
++++ b/ios/ImageModule.swift
+@@ -383,6 +383,8 @@ public final class ImageModule: Module {
+   }
+ 
+   static func configureCache(config: ImageCacheConfig) {
++    // An image that is on the screen stays found in memory, however little of it the cache may take.
++    SDImageCache.shared.config.shouldUseWeakMemoryCache = true
+     if let maxMemoryCount = config.maxMemoryCount {
+       SDImageCache.shared.config.maxMemoryCount = maxMemoryCount
+     }
+diff --git a/ios/ImageView.swift b/ios/ImageView.swift
+index bf865ebaa990861eb534b3e1695d9594b0e55de6..ccd454b664852b615e7652c07fce54e3b0474808 100644
+--- a/ios/ImageView.swift
++++ b/ios/ImageView.swift
+@@ -174,6 +174,7 @@ public final class ImageView: ExpoView {
+       }
+     }
+     guard let source = bestSource else {
++      displayThumbhashIfNecessary()
+       displayPlaceholderIfNecessary()
+       return
+     }
+@@ -220,9 +221,19 @@ public final class ImageView: ExpoView {
+       with: source.uri,
+       options: loadingOptions,
+       context: context,
+-      progress: imageLoadProgress(_:_:_:),
+-      completed: imageLoadCompleted(_:_:_:_:_:_:)
++      // Weak, so a view that is gone from the screen is freed and `deinit` cancels its load.
++      progress: { @Sendable [weak self] receivedSize, expectedSize, imageUrl in
++        DispatchQueue.main.async {
++          self?.imageLoadProgress(receivedSize, expectedSize, imageUrl)
++        }
++      },
++      completed: { [weak self] image, data, error, cacheType, finished, imageUrl in
++        self?.imageLoadCompleted(image, data, error, cacheType, finished, imageUrl)
++      }
+     )
++
++    // An image in memory is there by now. Any other takes a while, and its thumbhash does not.
++    displayThumbhashIfNecessary()
+   }
+ 
+   /// The pixel size to decode a vector source to a bitmap at, or `nil` to keep it a vector.
+@@ -509,7 +520,7 @@ public final class ImageView: ExpoView {
+   func loadPlaceholderIfNecessary() {
+     // Exit early if placeholder is not set or there is already an image attached to the view.
+     // The placeholder is only used until the first image is loaded.
+-    guard canDisplayPlaceholder, let placeholder = bestPlaceholder else {
++    guard canDisplayPlaceholder, let placeholder = bestPlaceholder, !placeholder.isThumbhash else {
+       return
+     }
+ 
+@@ -539,6 +550,33 @@ public final class ImageView: ExpoView {
+     }
+   }
+ 
++  /**
++   Draws the thumbhash and displays it. Through the image manager it would wait for the disk behind
++   every image that is read from it, and the view would be empty until then. An image of high priority
++   is on the screen, so its thumbhash is there at once. Any other leaves the main thread free meanwhile.
++   */
++  private func displayThumbhashIfNecessary() {
++    guard !bounds.isEmpty, canDisplayPlaceholder, let placeholder = bestPlaceholder, placeholder.isThumbhash, let url = placeholder.uri else {
++      return
++    }
++    if loadingOptions.contains(.highPriority) {
++      displayThumbhash(ThumbhashLoader.draw(url))
++      return
++    }
++    Task { [weak self] in
++      let image = await Task.detached(priority: .userInitiated) { ThumbhashLoader.draw(url) }.value
++      if let self, self.bestPlaceholder?.uri == url {
++        self.displayThumbhash(image)
++      }
++    }
++  }
++
++  private func displayThumbhash(_ image: UIImage?) {
++    placeholderImage = image
++    placeholderContentFit = contentFit
++    displayPlaceholderIfNecessary()
++  }
++
+   /**
+    Displays a placeholder if necessary – the placeholder can only be displayed when no image has been displayed yet or the sources are unset.
+    */
+diff --git a/ios/Loaders/ThumbhashLoader.swift b/ios/Loaders/ThumbhashLoader.swift
+index 82ac11bf281be13c9b5b31eaea22d6c5f0156248..86ce5f49ab7bce6c8068a6211e0eae28aaeecdc1 100644
+--- a/ios/Loaders/ThumbhashLoader.swift
++++ b/ios/Loaders/ThumbhashLoader.swift
+@@ -22,18 +22,7 @@ class ThumbhashLoader: NSObject, SDImageLoader {
+       completedBlock?(nil, nil, error, false)
+       return nil
+     }
+-    // The URI looks like this: thumbhash:/3OcRJYB4d3h\iIeHeEh3eIhw+j2w
+-    // ThumbHash may include slashes which could break the structure of the URL, so we replace them
+-    // with backslashes on the JS side and revert them back to slashes here, before generating the image.
+-    var thumbhash = url.pathComponents[1].replacingOccurrences(of: "\\", with: "/")
+-
+-    // Thumbhashes with transparency cause the conversion to data to fail, padding the thumbhash string to correct length fixes that
+-    let remainder = thumbhash.count % 4
+-    if remainder > 0 {
+-      thumbhash = thumbhash.padding(toLength: thumbhash.count + 4 - remainder, withPad: "=", startingAt: 0)
+-    }
+-
+-    guard !thumbhash.isEmpty, let thumbhashData = Data(base64Encoded: thumbhash, options: .ignoreUnknownCharacters) else {
++    guard let thumbhashData = Self.thumbhash(in: url) else {
+       let error = makeNSError(description: "URL provided to ThumbhashLoader is invalid")
+       completedBlock?(nil, nil, error, false)
+       return nil
+@@ -49,6 +38,44 @@ class ThumbhashLoader: NSObject, SDImageLoader {
+     return nil
+   }
+ 
++  /// Draws the image of a thumbhash on the thread that asks, which takes about a tenth of a millisecond.
++  static func draw(_ url: URL) -> UIImage? {
++    return thumbhash(in: url).map { image(fromThumbhash: $0) }
++  }
++
++  private static func thumbhash(in url: URL) -> Data? {
++    guard url.pathComponents.count > 1 else {
++      return nil
++    }
++    // The URI looks like this: thumbhash:/3OcRJYB4d3h\iIeHeEh3eIhw+j2w
++    // ThumbHash may include slashes which could break the structure of the URL, so we replace them
++    // with backslashes on the JS side and revert them back to slashes here, before generating the image.
++    var thumbhash = url.pathComponents[1].replacingOccurrences(of: "\\", with: "/")
++
++    // Thumbhashes with transparency cause the conversion to data to fail, padding the thumbhash string to correct length fixes that
++    let remainder = thumbhash.count % 4
++    if remainder > 0 {
++      thumbhash = thumbhash.padding(toLength: thumbhash.count + 4 - remainder, withPad: "=", startingAt: 0)
++    }
++    return Data(base64Encoded: thumbhash, options: .ignoreUnknownCharacters).flatMap { isWhole($0) ? $0 : nil }
++  }
++
++  /// Whether a thumbhash has a size and every byte its first five ask for. `thumbHashToRGBA` reads them unchecked.
++  private static func isWhole(_ hash: Data) -> Bool {
++    guard hash.count >= 5 else {
++      return false
++    }
++    let hasAlpha = hash[2] & 0x80 != 0
++    let long = hasAlpha ? 5 : 7
++    let short = Int(hash[3] & 7)
++    // Half a byte for each factor but the first: of the light as many as its two sides have, of each of
++    // the two colors five, and of the transparency fourteen.
++    let rows = max(3, short)
++    let light = (0..<rows).reduce(-1) { $0 + (long * (rows - $1) + rows - 1) / rows }
++    let factors = light + 10 + (hasAlpha ? 14 : 0)
++    return short > 0 && hash.count >= (hasAlpha ? 6 : 5) + (factors + 1) / 2
++  }
++
+   func shouldBlockFailedURL(with url: URL, error: Error) -> Bool {
+     return true
+   }

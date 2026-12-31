@@ -183,6 +183,7 @@ interface Launch {
   readonly queries?: ReadonlyArray<string>;
   readonly release?: string;
   readonly maxLength?: number;
+  readonly choose?: SaveAnswers["choose"];
 }
 
 const open = (fake: FakeConvex.FakeConvex, launch: Launch): PlatformSdk => {
@@ -192,6 +193,7 @@ const open = (fake: FakeConvex.FakeConvex, launch: Launch): PlatformSdk => {
     queries: launch.queries ?? [INFO, ME],
     maxAge: "7 days",
     maxLength: launch.maxLength ?? 100_000,
+    choose: launch.choose,
   };
 
   return createPlatform({
@@ -658,6 +660,62 @@ describe("saved answers", () => {
     },
     20_000,
   );
+
+  it("keeps only the answers the app chooses, of its last launch and of this one", async () => {
+    const names = await withFake((fake) =>
+      Effect.gen(function* () {
+        const disk = memoryFile(adaFile(fake));
+        const asked: Array<ReadonlyArray<string>> = [];
+
+        yield* fake.reply("core/server:info", Reply.Success({ value: SERVER_NOW }));
+        yield* fake.reply("core/auth/sessions:current", Reply.Success({ value: ADA_ME }));
+
+        const platform = open(fake, {
+          subject: ADA,
+          file: disk.file,
+          choose: (answers) => {
+            asked.push(answers.map(({ query }) => query));
+
+            return answers.filter(({ query }) => query === INFO);
+          },
+        });
+
+        return yield* Effect.promise(async () => {
+          const info = follow(platform.core.server.info.watch());
+
+          await until(() => isLive(info.now()) && disk.state.writes > 0);
+
+          const { writes } = disk.state;
+          const me = follow(platform.core.auth.sessions.current.watch());
+
+          // The file read held an answer to it, and this is the second one offered.
+          await until(() => asked.filter((queries) => queries.includes(ME)).length > 1);
+
+          // A write for it would come before that of a launch whose timer is set only now.
+          const after = memoryFile(null);
+          const later = open(fake, { subject: ADA, file: after.file });
+          const other = follow(later.core.server.info.watch());
+
+          await until(() => after.state.writes > 0);
+          other.stop();
+          await later.dispose();
+          me.stop();
+          info.stop();
+
+          const more = disk.state.writes - writes;
+
+          await platform.dispose();
+
+          return { asked, more, written: queriesIn(parseWritten(disk.state.text)) };
+        });
+      }),
+    );
+
+    expect(names.asked[0]?.toSorted()).toStrictEqual([ME, INFO]);
+    expect(names.written).toStrictEqual([INFO]);
+    // What the app leaves out changes nothing in the file, so it is not written again.
+    expect(names.more).toBe(0);
+  });
 
   it("reads a file longer than its limit as nothing saved, and never writes one", async () => {
     const answer = gate();

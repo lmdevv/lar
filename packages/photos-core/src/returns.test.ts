@@ -41,6 +41,41 @@ describe("returns to the page", () => {
     expect(hearer.count()).toBe(3);
   });
 
+  it("are told at once after a sleep in which the steady clock stood still", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+
+    const steady = vi.spyOn(performance, "now").mockReturnValue(5000);
+    const returns = returnsTogether();
+    const hearer = hearerOf(returns);
+
+    returns.onReturn();
+    vi.setSystemTime(Date.now() + TOGETHER_MS * 6);
+    returns.onReturn();
+    expect(hearer.count()).toBe(2);
+    steady.mockRestore();
+  });
+
+  it("are told at once after a sleep in which the timer of the ones before stood still", () => {
+    const returns = returnsTogether();
+    const hearer = hearerOf(returns);
+
+    returns.onReturn();
+    vi.advanceTimersByTime(1000);
+    returns.onReturn();
+    expect(hearer.count()).toBe(1);
+    vi.setSystemTime(Date.now() + TOGETHER_MS * 6);
+    returns.onReturn();
+    expect(hearer.count()).toBe(2);
+
+    // The next ones wait as long after this as after any, and not for that old timer.
+    vi.advanceTimersByTime(1000);
+    returns.onReturn();
+    vi.advanceTimersByTime(TOGETHER_MS - 1001);
+    expect(hearer.count()).toBe(2);
+    vi.advanceTimersByTime(1);
+    expect(hearer.count()).toBe(3);
+  });
+
   it("each reach everyone who is there, once and in time, and no one who came later or left", () => {
     const step = fc.oneof(
       fc.constantFrom("return", "return", "come", "leave"),

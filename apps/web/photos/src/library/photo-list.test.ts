@@ -4,13 +4,12 @@ import { pagedStore } from "@lar-media/ui/lib/pages";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { MonthBucket } from "../tile";
-
-import { row, rowsFrom, serverOf } from "../testing/live-pages";
-import { shelfList, wholeList } from "../photo-list";
-import type { PageOf, PageSpan, Paging, Watch } from "../paging";
-import type { PhotoList } from "../photo-list";
-import type { PhotoRow } from "../row";
+import type { MonthBucket } from "@lar-media/photos-core/tile";
+import { row, rowsFrom, serverOf } from "@lar-media/photos-core/testing/live-pages";
+import { shelfList, wholeList } from "@lar-media/photos-core/photo-list";
+import type { PageOf, PageSpan, Paging, Watch } from "@lar-media/photos-core/paging";
+import type { PhotoList } from "@lar-media/photos-core/photo-list";
+import type { PhotoRow } from "@lar-media/photos-core/row";
 
 /** What the web client brings to the lists. */
 const PAGING: Paging = { pagedStore, describeFailure };

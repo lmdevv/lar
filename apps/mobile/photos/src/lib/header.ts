@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 import { useThemeColor } from "./theme-color";
 
 /** From iOS 26 the system draws its own glass bar; an older one gets the blur it had. */
-const SYSTEM_GLASS = Number.parseInt(String(Platform.Version), 10) >= 26;
+export const SYSTEM_GLASS = Number.parseInt(String(Platform.Version), 10) >= 26;
 
 /** The native header every stack of the app uses, in the app's type and colors. */
 export const useHeaderOptions = (): NativeStackNavigationOptions => {

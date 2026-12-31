@@ -1,6 +1,5 @@
 {
   "extends": "@lar-media/config/tsconfig.base.json",
   "compilerOptions": { "jsx": "react-jsx" },
-  "include": ["src"],
-  "exclude": ["src/web-store"]
+  "include": ["src"]
 }

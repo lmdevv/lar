@@ -118,6 +118,22 @@ describe("joining the server another Lar app signed in to", () => {
     expect(visited).toEqual([server]);
   });
 
+  it("goes on when a link that answers after it connects to none", async () => {
+    const server = await larServer();
+    const { connections, visited } = launch(phoneSignedInTo(server));
+    const answers = Promise.withResolvers<void>();
+    const opened = connections.openFirst(() => answers.promise);
+
+    await connections.join();
+    expect(connections.read()).toMatchObject({ connection: null, joining: true });
+
+    answers.resolve();
+    await opened;
+
+    expect(visited).toEqual([server]);
+    expect(connections.read().joining).toBe(false);
+  });
+
   it("ends on Welcome when the server does not answer as one", async () => {
     const { connections } = launch(phoneSignedInTo(await startServer({})));
 

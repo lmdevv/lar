@@ -454,9 +454,8 @@ from the server and signs in through it. Building and running it is in
 [apps/mobile/movies/README.md](apps/mobile/movies/README.md).
 
 `apps/mobile/photos` is Lar Photos for iPhone and iPad, built the same way. A phone signed in to one
-Lar app opens the others signed in. It has the person's Photos and Albums tabs, which count what
-they have, and their account. [apps/mobile/photos/README.md](apps/mobile/photos/README.md) has the
-rest.
+Lar app opens the others signed in. It shows the person's timeline, counts their albums, and has
+their account. [apps/mobile/photos/README.md](apps/mobile/photos/README.md) has the rest.
 
 ## Telemetry
 

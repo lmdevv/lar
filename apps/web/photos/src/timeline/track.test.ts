@@ -1,3 +1,4 @@
+import { topOfPlace } from "@lar-media/photos-core/places";
 import {
   bucketsOf,
   collection,
@@ -6,12 +7,11 @@ import {
   share,
   shares,
 } from "@lar-media/photos-core/testing/collections";
+import { alongTrack, placeAlong, trackOf, yearMarks } from "@lar-media/photos-core/track";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { layoutTimeline } from "./layout";
-import { alongTrack, placeAlong, trackOf, yearMarks } from "./track";
-import { topOfPlace } from "./viewport";
 
 const track = fc
   .record({ whole: collection, loaded: shares, width: pageWidth })

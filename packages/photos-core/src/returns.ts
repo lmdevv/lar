@@ -6,6 +6,26 @@ export type OnConnection = (
 /** How long after a return the next ones wait, to be told of as one. */
 const TOGETHER_MS = 10_000;
 
+/** A moment by both of a device's clocks. */
+interface Moment {
+  readonly steady: number;
+  readonly wall: number;
+}
+
+const now = (): Moment => ({ steady: performance.now(), wall: Date.now() });
+
+/**
+ * How long ago `then` was. The steady clock of an iPhone stops while the phone sleeps, and the wall
+ * clock can be set back, so it is the longer of what the two say.
+ */
+const since = (then: Moment | null): number => {
+  if (then === null) return Number.POSITIVE_INFINITY;
+
+  const { steady, wall } = now();
+
+  return Math.max(steady - then.steady, wall - then.wall);
+};
+
 /** Hears each time a person or the connection comes back to the client. */
 export type OnReturn = (listener: () => void) => () => void;
 
@@ -24,15 +44,16 @@ export const returnsTogether = (): Returns => {
   const listeners = new Set<() => void>();
   /** Those a return is yet to be told to. */
   const waiting = new Set<() => void>();
-  let told = Number.NEGATIVE_INFINITY;
+  let told: Moment | null = null;
   let next: ReturnType<typeof setTimeout> | undefined;
 
   const tell = (): void => {
+    clearTimeout(next);
     next = undefined;
 
     if (waiting.size === 0) return;
 
-    told = performance.now();
+    told = now();
 
     for (const listener of waiting) {
       waiting.delete(listener);
@@ -54,9 +75,10 @@ export const returnsTogether = (): Returns => {
     onReturn: () => {
       for (const listener of listeners) waiting.add(listener);
 
-      const wait = told + TOGETHER_MS - performance.now();
+      const wait = TOGETHER_MS - since(told);
 
-      if (wait <= 0 && next === undefined) tell();
+      // A timer of an iPhone stands still while the phone sleeps, so one can be set though it is time.
+      if (wait <= 0) tell();
       else next ??= setTimeout(tell, wait);
     },
   };

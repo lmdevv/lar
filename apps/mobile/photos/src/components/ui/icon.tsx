@@ -12,6 +12,7 @@ const TONE_VARIABLES = {
   danger: "--color-danger",
   onAccent: "--color-on-accent",
   overCamera: "--color-over-camera",
+  onText: "--color-bg",
 } as const satisfies Record<TextTone, `--color-${string}`>;
 
 const SIZES = { inline: 20, row: 24, state: 56 } as const;

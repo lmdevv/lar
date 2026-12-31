@@ -1,4 +1,4 @@
-import { parseEntryLink } from "@/lib/entry-link";
+import { pathFor } from "@/lib/app-link";
 
 export const redirectSystemPath = ({
   path,
@@ -6,8 +6,4 @@ export const redirectSystemPath = ({
 }: {
   readonly path: string;
   readonly initial: boolean;
-}): string | null => {
-  if (parseEntryLink(path) === null) return path;
-
-  return initial ? "/" : null;
-};
+}): string | null => pathFor(path, initial);
