@@ -26,7 +26,7 @@ jobs:
       verify-media: ${{ steps.skill.outputs.changed }}
       e2e-groups: ${{ steps.e2e.outputs.groups }}
       ios-bundle: ${{ steps.ios.outputs.bundle }}
-      ios-build: ${{ steps.stamp.outputs.only && '[]' || steps.ios.outputs.build }}
+      ios-build: ${{ steps.fast.outputs.only && '[]' || steps.ios.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,13 +38,18 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter=. --ignore-scripts
-      # main runs every job on a release's commit before the release publishes, so a pull request to it
-      # that only stamps a version leaves the stack, media, Nix, and native iOS jobs to it.
-      - id: stamp
-        if: github.base_ref == 'main'
-        run: if scripts/release-only.sh HEAD^1; then echo "only=true" >> "$GITHUB_OUTPUT"; fi
+      # Two kinds of pull request leave the stack, media, Nix, and native iOS jobs to a later run.
+      # One stacked on another pull request's branch gets them on the first push after its base
+      # becomes main, which it needs to merge. One to main that only stamps a version gets them on
+      # main, which runs every job on a release's commit before the release publishes.
+      - id: fast
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ "$GITHUB_BASE_REF" != main ] || scripts/release-only.sh HEAD^1; then
+            echo "only=true" >> "$GITHUB_OUTPUT"
+          fi
       - id: scope
-        if: steps.stamp.outputs.only != 'true'
+        if: steps.fast.outputs.only != 'true'
         run: |
           workspaces="$(scripts/changed-packages.sh $CHANGED)"
           echo "workspaces=$(jq -Rsc 'split("\n") | map(select(. != ""))' <<<"$workspaces")" >> "$GITHUB_OUTPUT"
@@ -499,9 +504,10 @@ jobs:
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
       - run: nix flake check -L
 
-  # main requires this check, so a new job goes in `needs`.
+  # main requires the check named `CI passed`, so a new job goes in `needs`. A stacked pull request
+  # gets another name, so its fast run can never stand in for the full one when it targets main.
   passed:
-    name: CI passed
+    name: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' && 'Fast checks passed' || 'CI passed' }}
     if: always()
     needs:
       [
