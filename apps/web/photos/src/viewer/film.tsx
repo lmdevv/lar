@@ -1,3 +1,4 @@
+import type { PictureFile } from "@lar-media/photos-core/tile";
 import { PauseGlyph, PlayGlyph } from "@lar-media/ui/components/icons";
 import { PlayerButton, Scrubber } from "@lar-media/ui/components/player-controls";
 import { Spinner } from "@lar-media/ui/components/spinner";
@@ -17,7 +18,6 @@ import {
 import type { Ref } from "react";
 
 import { useFile } from "@/library/pictures";
-import type { PictureFile } from "@/timeline/tile";
 import { useSaving } from "@/view/use-saving";
 
 import { letGo } from "./live-clip";

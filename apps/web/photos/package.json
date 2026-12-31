@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@lar-media/contracts": "workspace:*",
+    "@lar-media/photos-core": "workspace:*",
     "@lar-media/sdk": "workspace:*",
     "@lar-media/ui": "workspace:*",
     "@noble/hashes": "2.5.1",

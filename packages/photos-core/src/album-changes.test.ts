@@ -2,13 +2,13 @@ import { Conflict, Forbidden, NotFound } from "@lar-media/contracts/errors";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { AlbumId } from "@/library/album";
-import type { Album } from "@/library/album";
-import { PhotoId } from "@/library/photo-id";
-import { photo } from "@/timeline/collections.testing";
-import { undoList } from "@/view/undo";
+import { AlbumId } from "./album";
+import type { Album } from "./album";
+import { PhotoId } from "./photo-id";
+import { photo } from "./testing/collections";
+import { undoList } from "./undo";
 
-import { albumChangesOf, albumCommands } from "./changes";
+import { albumChangesOf, albumCommands } from "./album-changes";
 
 const TRIP = { id: AlbumId.make("trip"), name: "Trip" };
 
@@ -106,6 +106,7 @@ const open = (...given: Parameters<typeof serverOf>) => {
       };
     },
     trouble: (words, again) => told.push({ words, isOffered: again !== undefined }),
+    describe: (cause) => (cause instanceof Error ? cause.message : "It failed"),
   });
 
   return {

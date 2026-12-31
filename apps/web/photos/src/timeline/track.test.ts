@@ -1,6 +1,3 @@
-import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
-
 import {
   bucketsOf,
   collection,
@@ -8,7 +5,10 @@ import {
   pageWidth,
   share,
   shares,
-} from "./collections.testing";
+} from "@lar-media/photos-core/testing/collections";
+import * as fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
 import { layoutTimeline } from "./layout";
 import { alongTrack, placeAlong, trackOf, yearMarks } from "./track";
 import { topOfPlace } from "./viewport";

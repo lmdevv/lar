@@ -1,8 +1,8 @@
+import type { Album } from "@lar-media/photos-core/album";
+import { tileOf } from "@lar-media/photos-core/row";
 import { cn } from "@lar-media/ui/lib/utils";
 import { ImagesIcon } from "lucide-react";
 
-import type { Album } from "@/library/album";
-import { tileOf } from "@/library/row";
 import { TilePicture } from "@/timeline/photo-tile";
 
 /** An album's newest photo as a square, or a sign that it shows none. */

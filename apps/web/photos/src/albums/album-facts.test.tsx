@@ -1,8 +1,7 @@
+import { AlbumId } from "@lar-media/photos-core/album";
+import type { Album } from "@lar-media/photos-core/album";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-
-import { AlbumId } from "@/library/album";
-import type { Album } from "@/library/album";
 
 import { AlbumFacts } from "./album-facts";
 import { lastChangedFirst } from "./use-albums";

@@ -5,8 +5,9 @@
  * scroll position, though, so the marks still move a little when a month near the end loads and its
  * height is not the one estimated.
  */
+import { yearOf } from "@lar-media/photos-core/dates";
+
 import type { TimelineLayout } from "./layout";
-import { yearOf } from "./dates";
 import { blockIndexAt, endOf } from "./viewport";
 import type { Place } from "./viewport";
 

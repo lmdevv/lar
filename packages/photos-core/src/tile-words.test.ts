@@ -1,10 +1,8 @@
-import { rgbaToThumbHash } from "thumbhash";
 import { describe, expect, it } from "vitest";
 
-import { blurImage } from "./blur";
-import { photo } from "./collections.testing";
 import { momentTitle } from "./dates";
-import { lengthOf, nameOfTile } from "./photo-tile";
+import { photo } from "./testing/collections";
+import { lengthOf, nameOfTile } from "./tile-words";
 
 describe("a tile's words", () => {
   it("writes a video's length as players do", () => {
@@ -32,16 +30,5 @@ describe("a tile's words", () => {
     );
     expect(nameOfTile(photo({ id: "c", state: "processing" }))).toMatch(/, not ready yet$/u);
     expect(nameOfTile(photo({ id: "d", state: "failed" }))).toMatch(/, can't be shown$/u);
-  });
-});
-
-describe("a tile's blur", () => {
-  it("draws a ThumbHash and nothing else", () => {
-    const pixels = new Uint8Array(4 * 4 * 4).fill(200);
-    const hash = btoa(String.fromCharCode(...rgbaToThumbHash(4, 4, pixels)));
-
-    expect(blurImage(hash)).toMatch(/^data:image\/png;base64,/u);
-    expect(blurImage("not base64!")).toBeNull();
-    expect(blurImage("")).toBeNull();
   });
 });

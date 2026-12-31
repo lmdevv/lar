@@ -1,10 +1,10 @@
+import type { ViewName } from "@lar-media/photos-core/lists";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { sessionHolds } from "@lar-media/ui/lib/session-identity";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Schema } from "effect";
 
 import { preloadView } from "@/library/lists";
-import type { ViewName } from "@/library/lists";
 import { AppShell } from "@/shell/app-shell";
 import { RouteErrorScreen } from "@/shell/states";
 

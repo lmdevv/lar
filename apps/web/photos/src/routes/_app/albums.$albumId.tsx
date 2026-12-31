@@ -1,8 +1,8 @@
+import { AlbumId } from "@lar-media/photos-core/album";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AlbumScreen } from "@/albums/album-screen";
-import { AlbumId } from "@/library/album";
 import { preloadAlbum } from "@/library/lists";
 import { photoSearch, screenRoute } from "@/view/photos-route";
 

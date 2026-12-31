@@ -16,13 +16,13 @@ import {
   portion,
   shares,
   worldFrom,
-} from "./collections.testing";
-import type { World } from "./collections.testing";
-import { layoutTimeline } from "./layout";
-import type { TimelineLayout } from "./layout";
-import { followPhoto, stepFrom } from "./moves";
+} from "./testing/collections";
+import type { World } from "./testing/collections";
+import { showMonths } from "./months";
+import type { ShownMonths } from "./months";
 import {
   NOTHING,
+  asTheyAre,
   isPicking,
   pickedAt,
   selectThrough,
@@ -34,15 +34,13 @@ import type { Selection } from "./selection";
 import { isBefore, isMonthBefore } from "./tile";
 import type { Picked } from "./tile";
 
-const WIDTH = 1200;
-
 const ALL = Array.from({ length: 8 }, () => 1);
 
 const layoutOf = (
   { months, order, tiles }: World,
-  previous: TimelineLayout | null = null,
+  previous: ShownMonths | null = null,
   picking = false,
-) => layoutTimeline({ months, order, tiles, width: WIDTH, picking }, previous);
+) => showMonths({ months, order, tiles, picking }, previous);
 
 /** Any collection in either order, with a share of each month loaded. */
 const anyWorld = fc
@@ -50,7 +48,7 @@ const anyWorld = fc
   .map(([whole, loaded, order]) => worldFrom(inOrder(whole, order), loaded, order));
 
 /** Every photo loaded in a layout, in order. */
-const loadedIn = (layout: TimelineLayout): ReadonlyArray<Picked> =>
+const loadedIn = (layout: ShownMonths): ReadonlyArray<Picked> =>
   layout.blocks.flatMap(({ month, tiles }) => tiles.map((tile) => ({ ...tile, month })));
 
 const sorted = (ids: Iterable<string>): ReadonlyArray<string> => [...ids].toSorted();
@@ -148,6 +146,13 @@ describe("selecting photos", () => {
 
     expect(idsOf(longer)).toEqual(["a", "c", "d", "e"]);
     expect(idsOf(selectThrough(longer, pickedIn(world, "d"), layout))).toEqual(["a", "c", "d"]);
+  });
+
+  it("finds no photo where its month is not loaded", () => {
+    const unloaded = edited(gap, [{ kind: "unload", month: "2024-07" }]);
+
+    expect(pickedAt(layoutOf(gap), { month: "2024-07", id: "b" })).toEqual(pickedIn(gap, "b"));
+    expect(pickedAt(layoutOf(unloaded), { month: "2024-07", id: "b" })).toBeNull();
   });
 
   it("selects a range within a month that is loaded in part without the rest of it", () => {
@@ -303,6 +308,20 @@ describe("a month whose loaded part has only photos that arrived since", () => {
     expect(before.blocks.map(({ month }) => month)).toEqual(["2024-07"]);
     expect(idsOf(left)).toEqual(["b"]);
     expect(settleSelection(left, layoutOf(moved, before, true), before)).toEqual(NOTHING);
+  });
+});
+
+describe("the selected photos as they are now", () => {
+  it("are the loaded ones, and as they were picked where they are not", () => {
+    const picked = togglePhoto(togglePhoto(NOTHING, pickedIn(gap, "a")), pickedIn(gap, "c"));
+    const [a, b] = gap.whole("2024-07");
+
+    if (a === undefined || b === undefined) throw new Error("July is empty");
+
+    const liked = { ...a, favorite: true };
+    const tiles = new Map([["2024-07", { tiles: [liked, b], done: true }]]);
+
+    expect(asTheyAre(picked, tiles)).toEqual([liked, pickedIn(gap, "c")]);
   });
 });
 
@@ -774,115 +793,6 @@ describe("any gestures while the collection changes", () => {
       }),
       { numRuns: 400 },
     );
-  });
-});
-
-describe("the arrow keys", () => {
-  it("go through every photo in order, and back", () => {
-    fc.assert(
-      fc.property(anyWorld, (whole) => {
-        const layout = layoutOf(loadedWhole(whole));
-        const spots = loadedIn(layout).map(({ month, id }) => ({ month, id }));
-
-        for (const [index, spot] of spots.entries()) {
-          expect(stepFrom(layout, spot, "right")).toEqual(spots[index + 1] ?? null);
-          expect(stepFrom(layout, spot, "left")).toEqual(spots[index - 1] ?? null);
-        }
-      }),
-      { numRuns: 30 },
-    );
-  });
-
-  it("go down a row at a time to the last one", () => {
-    fc.assert(
-      fc.property(anyWorld, (whole) => {
-        const layout = layoutOf(loadedWhole(whole));
-        const rows = layout.blocks.reduce((sum, block) => sum + block.rows.length, 0);
-        const [first] = loadedIn(layout);
-        let spot = first === undefined ? null : { month: first.month, id: first.id };
-        let steps = 0;
-
-        while (spot !== null) {
-          const next = stepFrom(layout, spot, "down");
-
-          spot = next === null ? null : { month: next.month, id: next.id };
-          steps += 1;
-        }
-
-        expect(steps).toBe(rows);
-      }),
-    );
-  });
-
-  it("stop where the photos are not loaded", () => {
-    fc.assert(
-      fc.property(anyWorld, (made) => {
-        const layout = layoutOf(made);
-
-        for (const { month, rows, tiles, done } of layout.blocks) {
-          const last = rows.at(-1);
-          const end = last === undefined ? undefined : tiles[last.first + last.boxes.length - 1];
-
-          if (!done && end !== undefined) {
-            expect(stepFrom(layout, { month, id: end.id }, "right")).toBeNull();
-            expect(stepFrom(layout, { month, id: end.id }, "down")).toBeNull();
-          }
-        }
-      }),
-    );
-  });
-});
-
-describe("the photo with the focus", () => {
-  it("stays the same one while it is there, and gives way to a neighbor once it is gone", () => {
-    fc.assert(
-      fc.property(anyWorld, portion, happenings, (made, one, story) => {
-        let world = loadedWhole(made);
-        let layout = layoutOf(world);
-        const first = pickFrom(loadedIn(layout), one);
-
-        if (first === undefined) return;
-
-        let spot = { month: first.month, id: first.id };
-
-        for (const [index, happening] of story.entries()) {
-          // Every photo stays loaded, as the months beside the focus are.
-          world = loadedWhole(after(world, happening, index));
-
-          const now = layoutOf(world, layout);
-          const order = loadedIn(layout).map(({ id }) => id);
-          const here = new Set(loadedIn(now).map(({ id }) => id));
-          const next = followPhoto(layout, now, spot);
-
-          if (here.size === 0) return;
-
-          if (next === null) throw new Error("The focus is on no photo");
-
-          expect(here.has(next.id)).toBe(true);
-
-          if (here.has(spot.id)) expect(next.id).toBe(spot.id);
-          else {
-            // Nothing that was between the two is still there.
-            const [from, to] = [order.indexOf(spot.id), order.indexOf(next.id)];
-            const between = order.slice(Math.min(from, to) + 1, Math.max(from, to));
-
-            if (to !== -1) expect(between.filter((id) => here.has(id))).toEqual([]);
-          }
-
-          spot = next;
-          layout = now;
-        }
-      }),
-    );
-  });
-
-  it("waits for a photo whose month is not loaded", () => {
-    const world = worldFrom([monthOf("2024-07", ["a", "b"])], ALL);
-    const unloaded = edited(world, [{ kind: "unload", month: "2024-07" }]);
-    const spot = { month: "2024-07", id: "b" };
-
-    expect(followPhoto(layoutOf(world), layoutOf(unloaded), spot)).toBeNull();
-    expect(pickedAt(layoutOf(unloaded), spot)).toBeNull();
   });
 });
 

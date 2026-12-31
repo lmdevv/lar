@@ -2,12 +2,10 @@
  * How any change to photos is made: in the person's order, as many photos at a time as the server
  * takes, told in words, and taken back by what the server says it did.
  */
-import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
-import type { FailureTag } from "@lar-media/ui/lib/failure";
-
-import { PhotoId } from "@/library/photo-id";
-import type { Tile } from "@/timeline/tile";
-
+import { isFailure } from "./failure";
+import type { DescribeFailure, FailureTag } from "./failure";
+import { PhotoId } from "./photo-id";
+import type { Tile } from "./tile";
 import type { TakeBack } from "./undo";
 
 /** A photo a change moved, and the shelf it left it on; null for a change of no shelf. */
@@ -44,6 +42,8 @@ export interface Tell {
   };
   /** Says what was not done, and offers to try again where that can help. */
   readonly trouble: (words: string, again?: () => void) => void;
+  /** The client's line for any failure of a command. */
+  readonly describe: DescribeFailure;
 }
 
 /** The most photos one command changes. */
@@ -194,7 +194,7 @@ export const maker = (tell: Tell): Make => {
   const stopped = ({ left, cause, closed }: Outcome, goOn: () => void): void => {
     if (left.length === 0) return;
 
-    if (closed === null) tell.trouble(describeFailure(cause), goOn);
+    if (closed === null) tell.trouble(tell.describe(cause), goOn);
     else tell.trouble(closed);
   };
 
@@ -267,7 +267,7 @@ export const maker = (tell: Tell): Make => {
     }
 
     if (refusals.length > 0) {
-      tell.trouble(refusedInWords(refusals.length, describeFailure(refusals[0])));
+      tell.trouble(refusedInWords(refusals.length, tell.describe(refusals[0])));
     }
 
     stopped(outcome, () => void make({ ids: left, also: "" }, change, quiet));

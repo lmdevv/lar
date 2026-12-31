@@ -1,3 +1,5 @@
+import type { PhotosView } from "@lar-media/photos-core/lists";
+import type { Tile } from "@lar-media/photos-core/tile";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -8,8 +10,6 @@ import {
 } from "lucide-react";
 
 import { AddSelection, AlbumSelection } from "@/albums/selection-actions";
-import type { PhotosView } from "@/library/lists";
-import type { Tile } from "@/timeline/tile";
 
 import { usePhotoChanges } from "./changes";
 import { IconAction } from "./icon-action";

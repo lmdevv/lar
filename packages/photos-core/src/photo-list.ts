@@ -1,21 +1,18 @@
-import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
-import { pagedStore } from "@lar-media/ui/lib/pages";
-import type { PageOf, PageSpan, Paged, Watch } from "@lar-media/ui/lib/pages";
-
-import type { MonthBucket, MonthTiles, Tile, Want } from "@/timeline/tile";
-
 import type { AlbumId } from "./album";
+import { isFailure } from "./failure";
 import { monthOf } from "./neighbors";
+import type { PageOf, PageSpan, PageTrouble, Paged, PagedStore, Paging, Watch } from "./paging";
 import { tileOf } from "./row";
 import type { PhotoRow } from "./row";
 import { withoutSpares } from "./spares";
+import type { MonthBucket, MonthTiles, Tile, Want } from "./tile";
 
 /** What stops a list from loading: trouble that may pass, or more libraries than one list takes. */
 export type ListFailure =
-  | { readonly kind: "trouble"; readonly message: string; readonly retry: () => void }
+  | ({ readonly kind: "trouble" } & PageTrouble)
   | { readonly kind: "crowded" };
 
-const troubleOf = ({ message, retry }: Omit<Extract<ListFailure, { kind: "trouble" }>, "kind">) =>
+const troubleOf = ({ message, retry }: PageTrouble) =>
   ({ kind: "trouble", message, retry }) as const;
 
 /** A list of photos as a screen shows it. */
@@ -125,7 +122,7 @@ const shownOf = (
 
 /** One month's pages, live while the list is on a screen. */
 interface MonthPages {
-  readonly pages: ReturnType<typeof pagedStore<PhotoRow>>;
+  readonly pages: PagedStore<PhotoRow>;
   stop: (() => void) | null;
   shown: MonthTiles | null;
 }
@@ -134,10 +131,12 @@ interface MonthPages {
  * The photos of a shelf, whose months the server counts, each month loaded in pages of its own when
  * something asks for it. It keeps the months asked for and some more, all live.
  *
+ * @param paging - What the client pages with, and words failures with.
  * @param counts - Follows the months and their counts.
  * @param pageAt - Follows a page of one month.
  */
 export const shelfList = (
+  { pagedStore, describeFailure }: Paging,
   counts: Watch<ReadonlyArray<MonthBucket>>,
   pageAt: (month: string) => PageAt,
 ): PhotoList => {
@@ -317,9 +316,14 @@ const byMonth = ({ tiles, done }: MonthTiles): Pick<ShownPhotos, "months" | "til
  * loads when something asks past the last one. All loaded pages stay live, since each starts where
  * the one before it ends, and they alone say which months there are.
  *
+ * @param paging - What the client pages with.
  * @param album - The album the photos are of, or null.
  */
-export const wholeList = (pageAt: PageAt, album: AlbumId | null = null): PhotoList => {
+export const wholeList = (
+  { pagedStore }: Pick<Paging, "pagedStore">,
+  pageAt: PageAt,
+  album: AlbumId | null = null,
+): PhotoList => {
   const wants = new Map<Asker, ReadonlyArray<Want>>();
   const pages = pagedStore(pageAt);
   let shown: MonthTiles | null = null;

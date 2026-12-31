@@ -1,5 +1,5 @@
-import type { MonthBucket, Moment, MonthTiles, Order, Tile, Want } from "@/timeline/tile";
-import { isBefore, isMonthBefore } from "@/timeline/tile";
+import type { MonthBucket, Moment, MonthTiles, Order, Tile, Want } from "./tile";
+import { isBefore, isMonthBefore } from "./tile";
 
 /** The photos on either side of one in a list's order. */
 export interface Neighbors {

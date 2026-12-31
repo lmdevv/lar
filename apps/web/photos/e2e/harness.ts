@@ -1,7 +1,6 @@
+import type { Edit } from "@lar-media/photos-core/testing/edits";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-
-import type { Edit } from "../src/harness/edits";
 
 /** The top bar's height, which the timeline starts under. */
 const BAR = 56;

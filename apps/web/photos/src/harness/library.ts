@@ -1,5 +1,6 @@
 /** A made-up photo collection of any size, the same each time, whose months are made when asked for. */
-import type { MonthBucket, PictureFile, Tile, TileState } from "../timeline/tile";
+import type { MonthBucket, PictureFile, Tile, TileState } from "@lar-media/photos-core/tile";
+
 import type { Picture } from "./pictures";
 
 const NEWEST = Date.UTC(2026, 11, 1);

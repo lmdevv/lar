@@ -1,0 +1,28 @@
+{
+  "name": "@lar-media/photos-core",
+  "version": "0.23.0",
+  "private": true,
+  "description": "What every Lar Photos client decides alike: the lists and their pages, dates and words, passes and tries for pictures, selection, and changes with Undo. It draws nothing and runs outside a browser.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/web-store",
+    "test": "vitest run --root ../.. --project other packages/photos-core"
+  },
+  "dependencies": {
+    "@lar-media/contracts": "workspace:*",
+    "@lar-media/sdk": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@lar-media/config": "workspace:*",
+    "@lar-media/ui": "workspace:*",
+    "@types/node": "catalog:",
+    "fast-check": "4.10.2",
+    "typescript": "catalog:",
+    "vitest": "5.0.3"
+  }
+}

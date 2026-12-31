@@ -1,3 +1,6 @@
+import { mayFill } from "@lar-media/photos-core/album";
+import type { Album } from "@lar-media/photos-core/album";
+import type { Tile } from "@lar-media/photos-core/tile";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { Dialog, DialogBody, DialogContent } from "@lar-media/ui/components/dialog";
@@ -5,10 +8,6 @@ import { Spinner } from "@lar-media/ui/components/spinner";
 import { retryOf } from "@lar-media/ui/lib/pages";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
-
-import { mayFill } from "@/library/album";
-import type { Album } from "@/library/album";
-import type { Tile } from "@/timeline/tile";
 
 import { AlbumCover } from "./album-cover";
 import { AlbumFacts } from "./album-facts";

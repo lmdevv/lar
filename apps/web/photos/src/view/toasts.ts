@@ -1,60 +1,39 @@
+import { tellWith } from "@lar-media/photos-core/telling";
+import type { Answer } from "@lar-media/photos-core/telling";
+import { undoList } from "@lar-media/photos-core/undo";
+import { describeFailure } from "@lar-media/ui/lib/failure";
 import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { useEffect } from "react";
 import { toast } from "sonner";
 
-import type { Tell } from "./change";
-import { undoList } from "./undo";
-
-/** How long a message that can be answered stays, so there is time to reach it. */
-const ANSWER_MS = 10_000;
-
 const undos = undoList();
 
+const actionOf = (answer: Answer | null) =>
+  answer === null ? undefined : { label: answer.label, onClick: answer.onPress };
+
 /** Tells of changes with toasts. */
-export const toasts: Tell = {
-  start: (ids, onTaken) => {
-    let message: number | string | undefined;
+export const toasts = tellWith(undos, {
+  success: (words, stay) => {
+    const message =
+      stay === undefined
+        ? toast.success(words)
+        : toast.success(words, {
+            duration: stay.forMs,
+            action: actionOf(stay.answer),
+            onAutoClose: stay.onGone,
+            onDismiss: stay.onGone,
+          });
 
-    const change = undos.add(ids, (over) => {
-      if (message !== undefined) toast.dismiss(message);
-
-      onTaken(over);
-    });
-
-    const say: ReturnType<Tell["start"]>["say"] = (words, takeBack, offered = true) => {
-      const isOffered = change.settle(takeBack);
-
-      if (!isOffered) {
-        if (words !== null && takeBack === null) toast.success(words);
-
-        return;
-      }
-
-      if (words === null) {
-        setTimeout(change.forget, ANSWER_MS);
-
-        return;
-      }
-
-      message = toast.success(words, {
-        duration: ANSWER_MS,
-        action: offered ? { label: "Undo", onClick: change.takeBack } : undefined,
-        onAutoClose: change.forget,
-        onDismiss: change.forget,
-      });
-    };
-
-    return { turn: change.turn, say, again: change.again };
+    return () => void toast.dismiss(message);
   },
-  trouble: (words, again) => {
+  trouble: (words, stay) => {
     toast.error(
       words,
-      again === undefined
-        ? {}
-        : { duration: ANSWER_MS, action: { label: "Try again", onClick: again } },
+      stay === undefined ? {} : { duration: stay.forMs, action: actionOf(stay.answer) },
     );
   },
-};
+  describe: describeFailure,
+});
 
 /** Done once all that was asked of any photo by now is, what is being taken back too. */
 export const allAsked = undos.settled;

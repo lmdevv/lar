@@ -14,6 +14,7 @@ on:
       - "packages/commands/**"
       - "packages/config/**"
       - "packages/contracts/**"
+      - "packages/photos-core/**"
       - "packages/platform/**"
       - "packages/player/**"
       - "packages/sdk/**"

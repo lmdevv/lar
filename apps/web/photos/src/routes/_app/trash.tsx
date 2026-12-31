@@ -1,6 +1,6 @@
+import { screenView } from "@lar-media/photos-core/lists";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { screenView } from "@/library/lists";
 import { EmptyTrash } from "@/view/empty-trash";
 import { photosRoute } from "@/view/photos-route";
 import { PhotosScreen } from "@/view/photos-screen";

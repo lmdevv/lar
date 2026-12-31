@@ -1,9 +1,8 @@
+import { NOTHING, isPicking } from "@lar-media/photos-core/selection";
+import type { Selection } from "@lar-media/photos-core/selection";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
-
-import { NOTHING, isPicking } from "./selection";
-import type { Selection } from "./selection";
 
 /**
  * Covers the top bar while photos are selected: how many, a way to clear them, and what can be done

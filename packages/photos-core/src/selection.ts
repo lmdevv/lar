@@ -9,9 +9,9 @@
  *
  * What a person does with a selection may not be undone, so in doubt it holds too little.
  */
-import type { Block, TimelineLayout } from "./layout";
+import type { ShownMonth, ShownMonths } from "./months";
 import { isBefore, isMonthBefore } from "./tile";
-import type { Order, Picked, Spot, Tile, Want } from "./tile";
+import type { MonthTiles, Order, Picked, Spot, Tile, Want } from "./tile";
 
 /** The photos after one and before another, neither of them included; null for no limit. */
 interface Stretch {
@@ -101,7 +101,7 @@ const tilesIn = (
   );
 
 /** The photo at `spot` as it is now; null when it is not loaded. */
-export const pickedAt = (layout: TimelineLayout, { month, id }: Spot): Picked | null => {
+export const pickedAt = (layout: ShownMonths, { month, id }: Spot): Picked | null => {
   const block = layout.blocks.find((each) => each.month === month);
   const tile = block?.tiles.find((each) => each.id === id);
 
@@ -117,8 +117,8 @@ export const pickedAt = (layout: TimelineLayout, { month, id }: Spot): Picked | 
  */
 const goneFrom = (
   photos: Parts["photos"],
-  layout: TimelineLayout,
-  since: TimelineLayout | null,
+  layout: ShownMonths,
+  since: ShownMonths | null,
 ): ReadonlyArray<string> => {
   const before = new Map(
     [...(since?.blocks ?? []), ...(since?.heldOut ?? [])].map(({ month, from }) => [
@@ -127,7 +127,7 @@ const goneFrom = (
     ]),
   );
 
-  const isChanged = ({ month, from }: Block): boolean => before.get(month) !== from.loaded;
+  const isChanged = ({ month, from }: ShownMonth): boolean => before.get(month) !== from.loaded;
   /** The last loaded photo of each month that is there and not all loaded, null for none. */
   const ends = new Map<string, Tile | null>();
   const found = new Map<string, Picked>();
@@ -169,8 +169,8 @@ const goneFrom = (
  */
 export const settleSelection = (
   selection: Selection,
-  layout: TimelineLayout,
-  since: TimelineLayout | null,
+  layout: ShownMonths,
+  since: ShownMonths | null,
 ): Selection => {
   const { gathering, start } = selection;
   const gone = goneFrom(selection.photos, layout, since);
@@ -211,11 +211,7 @@ export const settleSelection = (
  * photo. A range that must load takes the place of one that is still loading, whose photos so far
  * stay. Selects `spot` alone when the last one picked is not selected any more.
  */
-export const selectThrough = (
-  selection: Selection,
-  spot: Spot,
-  layout: TimelineLayout,
-): Selection => {
+export const selectThrough = (selection: Selection, spot: Spot, layout: ShownMonths): Selection => {
   const settled = settleSelection(selection, layout, null);
   const { start, gathering } = settled;
   const end = pickedAt(layout, spot);
@@ -271,8 +267,22 @@ export const selectThrough = (
 /** The tiles a loading range needs; none once it is whole. */
 export const wantsOfSelection = (
   { gathering }: Selection,
-  layout: TimelineLayout,
+  layout: ShownMonths,
 ): ReadonlyArray<Want> =>
   layout.blocks.flatMap(({ month, count, loaded }) =>
     gathering?.waiting.has(month) === true ? [{ month, count: Math.max(count, loaded + 1) }] : [],
   );
+
+/** The selected photos as they are now, such as whether each is a favorite by now. */
+export const asTheyAre = (
+  { photos }: Selection,
+  tiles: ReadonlyMap<string, MonthTiles>,
+): ReadonlyArray<Tile> => {
+  const now = new Map<string, Tile>();
+
+  for (const month of new Set([...photos.values()].map((photo) => photo.month))) {
+    for (const tile of tiles.get(month)?.tiles ?? []) now.set(tile.id, tile);
+  }
+
+  return [...photos.values()].map((photo) => now.get(photo.id) ?? photo);
+};

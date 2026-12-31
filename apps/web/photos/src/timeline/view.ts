@@ -3,9 +3,10 @@
  * and the band of rows to draw. A pure reducer, so what the person looks at staying put is a
  * property of these functions and not of a browser.
  */
+import type { MonthBucket, MonthTiles, Order } from "@lar-media/photos-core/tile";
+
 import { layoutTimeline } from "./layout";
 import type { TimelineLayout } from "./layout";
-import type { MonthBucket, MonthTiles, Order } from "./tile";
 import { anchorAt, topOfAnchor, topOfFirst, topOfPlace, waitsBetween } from "./viewport";
 import type { Anchor, Place } from "./viewport";
 

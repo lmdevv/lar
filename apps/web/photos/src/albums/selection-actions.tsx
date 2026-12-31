@@ -1,11 +1,11 @@
+import type { Album } from "@lar-media/photos-core/album";
+import { lentAmong } from "@lar-media/photos-core/album-changes";
+import type { Tile } from "@lar-media/photos-core/tile";
 import { ImageMinusIcon, ImagePlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { Album } from "@/library/album";
-import type { Tile } from "@/timeline/tile";
 import { IconAction } from "@/view/icon-action";
 
-import { lentAmong } from "./changes";
 import { AddToAlbum } from "./on-demand";
 import { useRemoveFromAlbum } from "./use-remove-from-album";
 

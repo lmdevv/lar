@@ -1,10 +1,10 @@
+import { dayTitle, monthTitle, shortDay } from "@lar-media/photos-core/dates";
+import type { Selection } from "@lar-media/photos-core/selection";
 import { memo } from "react";
 
-import { dayTitle, monthTitle, shortDay } from "./dates";
 import type { Block, Metrics } from "./layout";
 import { PhotoTile } from "./photo-tile";
 import type { TileActions } from "./photo-tile";
-import type { Selection } from "./selection";
 
 /**
  * One month: its heading, the rows from `start` up to `end`, the row at `kept` wherever it is, and a

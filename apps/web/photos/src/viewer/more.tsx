@@ -1,11 +1,11 @@
+import { mayFill } from "@lar-media/photos-core/album";
+import type { Album } from "@lar-media/photos-core/album";
+import type { PictureFile, Tile } from "@lar-media/photos-core/tile";
 import { EllipsisVerticalIcon } from "lucide-react";
 import { useState } from "react";
 
 import { AddToAlbum } from "@/albums/on-demand";
 import { useRemoveFromAlbum } from "@/albums/use-remove-from-album";
-import { mayFill } from "@/library/album";
-import type { Album } from "@/library/album";
-import type { PictureFile, Tile } from "@/timeline/tile";
 import { IconAction } from "@/view/icon-action";
 import { onDemand } from "@/view/on-demand";
 

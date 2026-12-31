@@ -1,4 +1,4 @@
-import type { MonthTiles, Want } from "@/timeline/tile";
+import type { MonthTiles, Want } from "./tile";
 
 /** The most tiles kept that nothing asks for. */
 const SPARE_TILES = 10_000;

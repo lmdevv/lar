@@ -1,3 +1,4 @@
+import { countText } from "@lar-media/photos-core/count-text";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
@@ -6,8 +7,6 @@ import { toastFailure } from "@lar-media/ui/lib/failure";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-
-import { countText } from "@/library/count-text";
 
 import { Question } from "./question";
 import { allAsked } from "./toasts";

@@ -1,9 +1,9 @@
 /** Made-up photo collections for the timeline's property tests. */
 import * as fc from "fast-check";
 
-import { editCollection } from "../harness/edits";
-import type { Edit, LiveCollection } from "../harness/edits";
-import type { MonthBucket, MonthTiles, Order, Tile } from "./tile";
+import { editCollection } from "./edits";
+import type { Edit, LiveCollection } from "./edits";
+import type { MonthBucket, MonthTiles, Order, Tile } from "../tile";
 
 const MONTH_MS = 28 * 86_400_000;
 

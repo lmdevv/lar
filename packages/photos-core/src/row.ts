@@ -1,7 +1,7 @@
 import { versionInAddress } from "@lar-media/contracts/photo-seal";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 
-import type { PictureFile, Tile } from "@/timeline/tile";
+import type { PictureFile, Tile } from "./tile";
 
 import type { AlbumId } from "./album";
 
@@ -21,7 +21,7 @@ export type PhotoRow = Awaited<
 type Rendition = "thumb" | "preview" | "play" | "original";
 
 /**
- * One file of a photo as a page asks for it; null while the server offers none.
+ * One file of a photo as a client asks for it; null while the server offers none.
  *
  * @param album - The album the photo was read from. Its address names the album unless the photo is
  *   in the person's own vault, since the album may be all that shows it to them.

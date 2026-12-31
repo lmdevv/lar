@@ -1,15 +1,14 @@
+import { NOTHING, isPicking } from "@lar-media/photos-core/selection";
+import type { Selection } from "@lar-media/photos-core/selection";
+import type { Edit } from "@lar-media/photos-core/testing/edits";
 import { useEffect, useMemo, useState } from "react";
-
-import { AppShell, TOP_BAR_HEIGHT } from "@/shell/app-shell";
-import { NOTHING, isPicking } from "@/timeline/selection";
-import type { Selection } from "@/timeline/selection";
-import { SelectionBar } from "@/timeline/selection-bar";
-import { Timeline } from "@/timeline/timeline";
 
 import { PicturesFrom } from "@/library/pictures";
 import type { Pictures } from "@/library/pictures";
+import { AppShell, TOP_BAR_HEIGHT } from "@/shell/app-shell";
+import { SelectionBar } from "@/timeline/selection-bar";
+import { Timeline } from "@/timeline/timeline";
 
-import type { Edit } from "./edits";
 import { makeLibrary } from "./library";
 import type { Library } from "./library";
 import type { Picture } from "./pictures";

@@ -1,8 +1,8 @@
+import type { PictureFile } from "@lar-media/photos-core/tile";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useFile } from "@/library/pictures";
-import type { PictureFile } from "@/timeline/tile";
 
 import type { Size } from "./zoom";
 

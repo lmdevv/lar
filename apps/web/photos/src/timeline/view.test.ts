@@ -1,6 +1,3 @@
-import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
-
 import {
   after,
   anyOrder,
@@ -15,8 +12,11 @@ import {
   share,
   shares,
   worldFrom,
-} from "./collections.testing";
-import type { World } from "./collections.testing";
+} from "@lar-media/photos-core/testing/collections";
+import type { World } from "@lar-media/photos-core/testing/collections";
+import * as fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
 import { bandHolds, lastTop, nextView } from "./view";
 import type { View } from "./view";
 import {

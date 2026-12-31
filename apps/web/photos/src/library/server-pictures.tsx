@@ -1,16 +1,16 @@
 import { photoImagePath } from "@lar-media/contracts/photo-seal";
+import { photoPass } from "@lar-media/photos-core/pass";
+import type { PictureFile } from "@lar-media/photos-core/tile";
+import type { PictureFailure } from "@lar-media/photos-core/tries";
 import { usePlatform } from "@lar-media/sdk/react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 import { MEDIA_BASE_URL } from "@/env";
-import type { PictureFile } from "@/timeline/tile";
 
-import { photoPass } from "./pass";
 import { PicturesFrom } from "./pictures";
 import type { Pictures } from "./pictures";
 import { pageReturns } from "./returns";
-import type { PictureFailure } from "./tries";
 
 const UNAUTHORIZED = 401;
 

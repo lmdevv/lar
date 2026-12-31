@@ -1,11 +1,16 @@
+import type { OnReturn } from "@lar-media/photos-core/returns";
+import type { PictureFile } from "@lar-media/photos-core/tile";
+import {
+  afterLoss,
+  afterStall,
+  firstTry,
+  getOver,
+  patienceFor,
+  startOver,
+} from "@lar-media/photos-core/tries";
+import type { Help, Tries } from "@lar-media/photos-core/tries";
 import { createContext, use, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-
-import type { PictureFile } from "@/timeline/tile";
-
-import type { OnReturn } from "./returns";
-import { afterLoss, afterStall, firstTry, getOver, patienceFor, startOver } from "./tries";
-import type { Help, Tries } from "./tries";
 
 /** Where the page's pictures come from. */
 export interface Pictures extends Help {
