@@ -99,10 +99,10 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
 </script>
 
 <script>
+  import { parsePagefindModule, searchIndexOf } from "../search/pagefind";
   import type { SearchIndex } from "../search/pagefind";
   import { excerptParts, labelMatches, rowsOf } from "../search/results";
   import type { SearchRow } from "../search/results";
-  import { isPointerClick } from "../pointer";
 
   const PAGES_LOADED_PER_QUERY = 5;
 
@@ -129,12 +129,12 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
     target instanceof HTMLTextAreaElement ||
     (target instanceof HTMLElement && target.isContentEditable);
 
+  /** The site's index, or undefined when nothing serves one. */
   const loadIndex = async (url: string): Promise<SearchIndex | undefined> => {
     try {
-      const { PagefindModule, searchIndexOf } = await import("../search/pagefind");
-      const loaded = PagefindModule.safeParse(await import(/* @vite-ignore */ url));
+      const pagefind = parsePagefindModule(await import(/* @vite-ignore */ url));
 
-      return loaded.success ? searchIndexOf(loaded.data) : undefined;
+      return pagefind === undefined ? undefined : searchIndexOf(pagefind);
     } catch {
       return undefined;
     }
@@ -185,7 +185,11 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
     constructor() {
       super();
 
-      this.#trigger.addEventListener("click", (event) => this.#open(!isPointerClick(event)));
+      this.#trigger.addEventListener("click", (event) => {
+        // A click made with the keyboard carries no click count.
+        this.#open(event.detail === 0);
+      });
+
       this.#input.addEventListener("input", () => this.#ask(this.#input.value));
       this.#input.addEventListener("keydown", (event) => this.#onKey(event));
 
@@ -494,7 +498,8 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
     border-radius: var(--lar-radius);
     padding-inline: 0.3125rem;
     background-color: color-mix(in srgb, var(--lar-text) 6%, transparent);
-    font-family: var(--__sl-font-mono);
+    /* The system's mono, so the landing page needs no font file for two key caps. */
+    font-family: ui-monospace, monospace;
     font-size: 0.6875rem;
     line-height: 0.875rem;
     color: var(--lar-text-muted);
@@ -719,7 +724,7 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
     align-items: center;
     gap: 1.25rem;
     padding: 0.75rem 1.25rem 0.875rem;
-    font-family: var(--__sl-font-mono);
+    font-family: ui-monospace, monospace;
     font-size: 0.6875rem;
     line-height: 0.875rem;
     color: var(--lar-text-muted);

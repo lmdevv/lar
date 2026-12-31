@@ -1,16 +1,74 @@
 import starlight from "@astrojs/starlight";
-import { defineConfig } from "astro/config";
+import { defineConfig, fontProviders } from "astro/config";
+
+import { immutableHeaders } from "./src/headers";
 
 const REPOSITORY = "https://github.com/lmdevv/lar";
+
+const SANS_FALLBACKS = ["Helvetica Neue", "Arial", "sans-serif"];
+
+const MONO_FALLBACKS = ["ui-monospace", "monospace"];
+
+const localFont = (
+  name: string,
+  cssVariable: `--${string}`,
+  src: string,
+  weight: string,
+  fallbacks: Array<string>,
+) => {
+  const variants: [{ src: [string]; weight: string; style: "normal" }] = [
+    { src: [src], weight, style: "normal" },
+  ];
+
+  return {
+    name,
+    cssVariable,
+    provider: fontProviders.local(),
+    fallbacks,
+    options: { variants },
+  };
+};
+
+/** Every link to a page of this site; one with `download` is a file to save. */
+const PAGE_LINKS = {
+  source: "document",
+  where: { and: [{ href_matches: "/*" }, { not: { selector_matches: "[download]" } }] },
+  eagerness: "moderate",
+};
 
 export default defineConfig({
   // Where `.github/workflows/docs.yml` deploys the site; canonical links and the sitemap use it.
   site: "https://lar-docs.lmdev.workers.dev",
-  // Starlight has every link fetch its page when the pointer rests on it. A browser asks for that
-  // page again on the click unless the host says the page stays fresh, so the fetch alone saves
-  // nothing. With this, a browser that has speculation rules renders the page ahead instead and
-  // shows it at the click; the others keep the plain fetch.
-  experimental: { clientPrerender: true },
+  // The speculation rules in `head` load pages ahead of a click, without Astro's script.
+  prefetch: false,
+  fonts: [
+    // Archivo's Latin file with its width axis fixed at 112 and its weights cut to the headings'
+    // two, made with fontTools' `instancer.instantiateVariableFont(font, { "wdth": 112, "wght":
+    // (700, 800) })`.
+    localFont(
+      "Archivo",
+      "--lar-font-display",
+      "./src/assets/fonts/archivo-latin-expanded.woff2",
+      "700 800",
+      SANS_FALLBACKS,
+    ),
+    localFont(
+      "Instrument Sans",
+      "--lar-font-sans",
+      import.meta
+        .resolve("@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2"),
+      "400 700",
+      SANS_FALLBACKS,
+    ),
+    localFont(
+      "JetBrains Mono",
+      "--lar-font-mono",
+      import.meta
+        .resolve("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2"),
+      "100 800",
+      MONO_FALLBACKS,
+    ),
+  ],
   integrations: [
     starlight({
       title: "Lar",
@@ -23,7 +81,16 @@ export default defineConfig({
         alt: "",
       },
       favicon: "/favicon.svg",
-      head: [{ tag: "link", attrs: { rel: "icon", href: "/favicon.ico", sizes: "32x32" } }],
+      head: [
+        { tag: "link", attrs: { rel: "icon", href: "/favicon.ico", sizes: "32x32" } },
+        {
+          // When the pointer rests on a link, a browser with speculation rules renders its page
+          // and shows it at the click. The prefetch covers a page the browser will not render.
+          tag: "script",
+          attrs: { type: "speculationrules" },
+          content: JSON.stringify({ prerender: [PAGE_LINKS], prefetch: [PAGE_LINKS] }),
+        },
+      ],
       social: [{ icon: "github", label: "GitHub", href: REPOSITORY }],
       sidebar: [
         { label: "Quick start", slug: "quick-start" },
@@ -52,11 +119,13 @@ export default defineConfig({
       ],
       customCss: ["./src/styles/lar.css"],
       components: {
+        Head: "./src/components/Head.astro",
         Header: "./src/components/Header.astro",
         Hero: "./src/components/Hero.astro",
         Search: "./src/components/Search.astro",
         Sidebar: "./src/components/Sidebar.astro",
         TableOfContents: "./src/components/TableOfContents.astro",
+        ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",
       },
       expressiveCode: {
@@ -89,5 +158,6 @@ export default defineConfig({
         },
       },
     }),
+    immutableHeaders(),
   ],
 });

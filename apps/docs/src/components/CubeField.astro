@@ -79,18 +79,22 @@ const LIT = [
 
     #last: Cube | undefined;
 
-    #inView = true;
+    #inView = false;
 
-    constructor() {
-      super();
+    #ambient: number | undefined;
 
+    #observer: IntersectionObserver | undefined;
+
+    #listening: AbortController | undefined;
+
+    connectedCallback(): void {
       const field = this.querySelector("svg");
       const lights = this.querySelector("[data-lights]");
 
       if (field === null || lights === null) return;
 
       const light = (cube: Cube, timing: typeof TRAIL | typeof AMBIENT): void => {
-        if (!this.#motion.matches || lights.childElementCount >= MOST_LIGHTS) return;
+        if (lights.childElementCount >= MOST_LIGHTS) return;
 
         const top = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
         const duration = timing.riseMs + timing.fallMs;
@@ -108,9 +112,40 @@ const LIT = [
         fade.addEventListener("cancel", () => top.remove());
       };
 
+      const lightSomewhere = (): void => {
+        const { width, height } = field.viewBox.baseVal;
+
+        light(
+          cubeUnder(
+            between(AMBIENT_AREA.left, AMBIENT_AREA.right) * width,
+            between(AMBIENT_AREA.top, AMBIENT_AREA.bottom) * height,
+          ),
+          AMBIENT,
+        );
+      };
+
+      /** Runs the ambient lights while someone can see them, and at no other time. */
+      const syncAmbient = (): void => {
+        const wanted =
+          this.#inView && this.#motion.matches && document.visibilityState === "visible";
+
+        if (wanted) {
+          this.#ambient ??= window.setInterval(lightSomewhere, AMBIENT_EVERY_MS);
+        } else {
+          window.clearInterval(this.#ambient);
+          this.#ambient = undefined;
+        }
+      };
+
+      this.#listening = new AbortController();
+
+      const { signal } = this.#listening;
+
       window.addEventListener(
         "pointermove",
         (event) => {
+          if (!this.#inView || !this.#motion.matches) return;
+
           const box = field.getBoundingClientRect();
           const x = ((event.clientX - box.left) / box.width) * field.viewBox.baseVal.width;
           const y = ((event.clientY - box.top) / box.height) * field.viewBox.baseVal.height;
@@ -128,26 +163,27 @@ const LIT = [
           this.#last = cube;
           light(cube, TRAIL);
         },
-        { passive: true },
+        { passive: true, signal },
       );
 
-      new IntersectionObserver(([entry]) => {
-        this.#inView = entry?.isIntersecting ?? true;
-      }).observe(field);
+      document.addEventListener("visibilitychange", syncAmbient, { signal });
+      this.#motion.addEventListener("change", syncAmbient, { signal });
 
-      window.setInterval(() => {
-        if (!this.#inView || document.visibilityState !== "visible") return;
+      // Reports once as it starts, which starts the ambient lights.
+      this.#observer = new IntersectionObserver((entries) => {
+        this.#inView = entries.at(-1)?.isIntersecting ?? false;
+        syncAmbient();
+      });
 
-        const { width, height } = field.viewBox.baseVal;
+      this.#observer.observe(field);
+    }
 
-        light(
-          cubeUnder(
-            between(AMBIENT_AREA.left, AMBIENT_AREA.right) * width,
-            between(AMBIENT_AREA.top, AMBIENT_AREA.bottom) * height,
-          ),
-          AMBIENT,
-        );
-      }, AMBIENT_EVERY_MS);
+    disconnectedCallback(): void {
+      this.#listening?.abort();
+      this.#observer?.disconnect();
+      window.clearInterval(this.#ambient);
+      this.#ambient = undefined;
+      this.#inView = false;
     }
   }
 

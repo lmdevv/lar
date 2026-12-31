@@ -1,0 +1,26 @@
+---
+/**
+ * Sets the reader's theme on the page, in place of Starlight's: `data-theme` is the theme to draw,
+ * and `data-theme-choice` is what they picked, which the theme button shows. The stored value
+ * reads as `parseThemeChoice` in `../theme` reads it.
+ */
+---
+
+{/* Inline, so the first paint has the right theme and the right icon. */}
+<script is:inline>
+  (() => {
+    let stored = null;
+
+    try {
+      stored = localStorage.getItem("starlight-theme");
+    } catch {
+      // A browser set to block site data throws here. The page follows the system.
+    }
+
+    const choice = stored === "light" || stored === "dark" ? stored : "auto";
+    const system = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+
+    document.documentElement.dataset.theme = choice === "auto" ? system : choice;
+    document.documentElement.dataset.themeChoice = choice;
+  })();
+</script>

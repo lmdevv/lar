@@ -12,10 +12,10 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.2",
-    "@fontsource-variable/archivo": "5.3.0",
     "@fontsource-variable/instrument-sans": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
-    "astro": "^7.4.14"
+    "astro": "^7.4.14",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
