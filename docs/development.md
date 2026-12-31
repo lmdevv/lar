@@ -154,7 +154,7 @@ prints the selected packages. CI on `main` runs everything.
   refuses, run outside it in the first shard.
 - Stack jobs as matrices: the backend one runs the platform's files in four shards and the other
   packages beside them, the movies one runs each Playwright group, and the music one runs its
-  spec files in two shards.
+  spec files in three groups that `ci.yml` names, with new files in `rest`.
 - Vitest's `--shard` splits files by the time each took in CI, from `scripts/test-seconds.json`,
   so the shards of a job take about the same time (`scripts/timed-shards.ts`). A file the list
   lacks counts as one second. When the suites' times have moved, write the list again from a run

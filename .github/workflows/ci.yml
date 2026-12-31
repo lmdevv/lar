@@ -404,7 +404,7 @@ jobs:
         run: scripts/dev-stack.sh destroy
 
   music-stack:
-    name: music client against a local Convex (${{ matrix.shard }}/2)
+    name: music client against a local Convex (${{ matrix.group }})
     needs: changes
     if: >-
       contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/music')
@@ -413,11 +413,20 @@ jobs:
       || contains(fromJSON(needs.changes.outputs.workspaces), 'packages/platform')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/media')
     runs-on: ubuntu-latest
-    # Each spec file starts its own media service, so the files split across two stacks.
+    # Each spec file starts its own media service, so the files split across three stacks that take
+    # about the same time. Playwright's own shards count tests, and Connect's eight take as long as
+    # forty others. `rest` runs every spec file its list does not name, so a name goes in both a
+    # group and that list.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          - group: connect
+            tests: --grep "connect.spec.ts"
+          - group: playing
+            tests: --grep "(jam|play|radio|radio-access).spec.ts"
+          - group: rest
+            tests: --grep-invert "(connect|jam|play|radio|radio-access).spec.ts"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -431,12 +440,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @lar-media/web-music exec playwright install chromium
       - run: scripts/dev-stack.sh up
-      - run: pnpm --filter @lar-media/web-music exec playwright test --shard=${{ matrix.shard }}/2
+      - run: pnpm --filter @lar-media/web-music exec playwright test ${{ matrix.tests }}
       - if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: music-playwright-results-${{ matrix.shard }}
+          name: music-playwright-results-${{ matrix.group }}
           path: apps/web/music/test-results
           retention-days: 7
       - if: always()
