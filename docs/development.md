@@ -161,6 +161,9 @@ prints the selected packages. CI on `main` runs everything.
   of the whole suite: `gh run view <run id> --log | node scripts/test-seconds.ts`.
 - The Nix job, in three parts: the VM test, the VM test of nested backup folders, and every other
   flake check. Each VM test boots an install of its own, which takes minutes.
+- Jobs start with `.github/actions/setup`, which restores the pnpm store. GitHub keeps 10 GB of
+  caches for the whole repository, so only `main` saves the large ones: the pnpm stores, and the
+  CocoaPods and React Native downloads. A pull request starts from `main`'s.
 - Two jobs per iOS app. `iOS bundle` exports the production JavaScript bundle on Linux. `iOS
   build` runs `expo prebuild` and an unsigned Debug simulator build on macOS, whose runners can
   queue for half an hour.

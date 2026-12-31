@@ -32,11 +32,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - run: pnpm install --frozen-lockfile --filter=. --ignore-scripts
       # main runs every job on a release's commit before the release publishes, so a pull request to it
       # that only stamps a version leaves the stack, media, Nix, and native iOS jobs to it.
@@ -70,11 +66,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - run: pnpm install --frozen-lockfile
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -111,12 +103,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - id: setup
+        uses: ./.github/actions/setup
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/save-store
+        with:
+          store: ${{ steps.setup.outputs.store }}
+          key: ${{ steps.setup.outputs.store-key }}
+          hit: ${{ steps.setup.outputs.store-hit }}
       - run: scripts/changed-packages.sh $CHANGED test --project other
 
   # scripts/ios-apps.sh scopes both iOS jobs: the bundle job to each app a diff affects, and the
@@ -134,11 +128,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # The production export fails the job when a module doesn't resolve; its size never does.
       - name: Bundle and its size
@@ -172,11 +162,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - id: setup
+        uses: ./.github/actions/setup
       # The newest released Xcode on the image, as the owner's Mac runs the newest release.
       - run: |
           xcode="$(printf '%s\n' /Applications/Xcode_*.app | grep -E '/Xcode_[0-9.]+\.app$' | sort -V | tail -1)"
@@ -189,15 +176,21 @@ jobs:
           swiftc "$module/ios/StationArtwork.swift" "$module/tests/main.swift" -o "$RUNNER_TEMP/test-artwork"
           "$RUNNER_TEMP/test-artwork"
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - if: matrix.app == 'music'
+        uses: ./.github/actions/save-store
+        with:
+          store: ${{ steps.setup.outputs.store }}
+          key: ${{ steps.setup.outputs.store-key }}
+          hit: ${{ steps.setup.outputs.store-hit }}
       # A build that passed proves every later one with the same inputs, so it leaves a marker
       # under a key of those inputs and a run that finds the marker stops here. Expo's fingerprint
       # hashes what prebuild and Xcode read: the app config and its files, the native modules in
       # this repository, and each linked package's version. The lockfile and patches cover a
-      # package's contents, this file the build's own steps, and the Xcode and runner image
-      # versions the toolchain. No Podfile.lock is committed, so prebuild resolves the pods anew
-      # and a pod's patch release can change the build under the same inputs. The key holds the
-      # ISO week, so a build runs at least once a week. The release's version compiles into no native
-      # code, so the fingerprint reads a fixed one and a release reuses the build before it.
+      # package's contents, this file and the setup action the build's own steps, and the Xcode and
+      # runner image versions the toolchain. No Podfile.lock is committed, so prebuild resolves the
+      # pods anew and a pod's patch release can change the build under the same inputs. The key holds
+      # the ISO week, so a build runs at least once a week. The release's version compiles into no
+      # native code, so the fingerprint reads a fixed one and a release reuses the build before it.
       - id: inputs
         run: |
           scripts/set-release.sh 0.0.0
@@ -209,11 +202,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ios-built
-          key: ${{ steps.inputs.outputs.key }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.github/workflows/ci.yml') }}
+          key: ${{ steps.inputs.outputs.key }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.github/workflows/ci.yml', '.github/actions/setup/**') }}
       # CocoaPods and React Native keep their downloads (pods, the prebuilt React Native core, and
-      # Hermes) under a name and version, so an older cache is safe to start from.
-      - if: steps.built.outputs.cache-hit != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Hermes) under a name and version, so an older cache is safe to start from. Only main saves
+      # them, for the reason the setup action gives.
+      - id: downloads
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/CocoaPods
@@ -231,6 +226,15 @@ jobs:
           build -quiet
       - if: steps.built.outputs.cache-hit != 'true'
         run: date -u > .ios-built
+      - if: >-
+          github.ref == 'refs/heads/main' && steps.built.outputs.cache-hit != 'true'
+          && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
 
   verify-media-skill:
     name: verify-media skill tests
@@ -241,11 +245,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - uses: ./.github/actions/ffmpeg
       # The transcode benchmark's tests plan with the media service's own code, and the check of the
       # skill's docs reads the command list.
@@ -293,11 +293,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - if: matrix.media
         uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
@@ -327,11 +323,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - if: matrix.group != 'kit'
         uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
@@ -384,11 +376,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @lar-media/web-account exec playwright install chromium
       - run: scripts/dev-stack.sh up
@@ -431,11 +419,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @lar-media/web-music exec playwright install chromium
@@ -467,11 +451,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
       # The filter refuses new namespaces, so the tests that make one run outside it. Ubuntu's

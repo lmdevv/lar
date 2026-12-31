@@ -1,0 +1,34 @@
+name: setup
+description: >-
+  Puts pnpm and Node on PATH and restores the pnpm store. Only main saves a store, through
+  save-store: GitHub keeps 10 GB of caches for the whole repository and evicts the oldest, and
+  stores of 600 MB to 1 GB for each pull request would evict every other cache.
+outputs:
+  store:
+    description: The pnpm store's folder.
+    value: ${{ steps.store.outputs.path }}
+  store-key:
+    description: The key the store is saved under.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  store-hit:
+    description: true when the restored store is this lockfile's own.
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - id: store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    # A pull request may start from another lockfile's store, since pnpm downloads only what it
+    # lacks. main starts empty instead, so the store it saves holds this lockfile's packages only.
+    - id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('pnpm-store-{0}-{1}-', runner.os, runner.arch) || '' }}
