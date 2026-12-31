@@ -44,6 +44,8 @@ export interface EngineSource {
    * engine never needs to ask the media service whether it is ready. False for streams.
    */
   readonly finished: boolean;
+  /** The URL answers with WebM (`opus-96`), whose length some browsers do not know at first. */
+  readonly webm?: boolean;
 }
 
 /**

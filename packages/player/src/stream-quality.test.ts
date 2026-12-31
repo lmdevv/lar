@@ -15,6 +15,8 @@ const everything = (): boolean => true;
 
 const nothing = (): boolean => false;
 
+const opusInOggOnly = (type: string): boolean => !type.startsWith("audio/webm");
+
 describe("codecMimeType", () => {
   it.each([
     ["FLAC", "audio/flac"],
@@ -47,13 +49,20 @@ describe("chooseStreamProfile", () => {
     expect(chooseStreamProfile("lossless", "Windows Media Audio 9", everything)).toBe("aac-320");
   });
 
-  it("high and data-saver ignore the codec and the browser", () => {
+  it("plays data saver as Opus only where the browser plays it in WebM", () => {
+    expect(chooseStreamProfile("data-saver", "AAC", everything)).toBe("opus-96");
+    expect(chooseStreamProfile("data-saver", "Opus", opusInOggOnly)).toBe("aac-128");
+  });
+
+  it("high ignores the codec and the browser, and data saver the codec", () => {
     fc.assert(
       fc.property(fc.string(), fc.boolean(), (codec, playable) => {
         const canPlay = playable ? everything : nothing;
 
         expect(chooseStreamProfile("high", codec, canPlay)).toBe("aac-320");
-        expect(chooseStreamProfile("data-saver", codec, canPlay)).toBe("aac-128");
+        expect(chooseStreamProfile("data-saver", codec, canPlay)).toBe(
+          playable ? "opus-96" : "aac-128",
+        );
       }),
     );
   });

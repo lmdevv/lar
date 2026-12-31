@@ -283,8 +283,12 @@ export const ResolvedTrack = Schema.Struct({
   roots: Schema.Array(Schema.String),
   size: Schema.Finite,
   mtimeMs: Schema.Finite,
+  /** 0 when the scan could not tell. */
+  durationMs: Schema.Finite,
   /** The scanner's short codec name (`flac`, `mp3`, ...), which picks what a transcode copies. */
   codec: Schema.String,
+  /** The bits per second the file names for its audio; null when the scan could not tell. */
+  bitrate: Schema.NullOr(Schema.Finite),
 });
 
 /** A track the server streams. */

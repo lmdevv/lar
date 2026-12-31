@@ -12,6 +12,7 @@ import {
   MUSIC_ROUTES,
   MUSIC_STREAM_PARAMS,
   MusicStreamProfile,
+  streamedTrackId,
 } from "@lar-media/contracts/music-playback";
 import {
   Cache,
@@ -40,6 +41,7 @@ import * as PlaybackToken from "../playback/playback-grants.ts";
 import { artPath, imageContentType, isArtHash } from "./art-store.ts";
 import { contentTypeFor, isBrowserPlayable } from "./audio-format.ts";
 import { type Classified, ClassifyWithin, COPIED_KINDS, coverKind } from "./cover-copy.ts";
+import { sourceRate } from "./data-saver.ts";
 import { isFragmentedProfile } from "./ffmpeg-args.ts";
 import * as Files from "./music-files.ts";
 import {
@@ -220,7 +222,7 @@ export const layer: Layer.Layer<
         return text(405, "Use GET or HEAD", { allow: "GET, HEAD" });
       }
 
-      const { trackId = "" } = yield* HttpRouter.params;
+      const trackId = streamedTrackId((yield* HttpRouter.params)["trackId"] ?? "");
       const search = searchOf(request);
       const profile = decodeProfile(search.get(MUSIC_STREAM_PARAMS.profile) ?? "original");
       const startMs = parseStart(search.get(MUSIC_STREAM_PARAMS.start));
@@ -334,6 +336,7 @@ export const layer: Layer.Layer<
           source: real.value,
           mtimeMs: source.mtimeMs,
           codec: source.codec,
+          bitrate: sourceRate(source),
         };
 
         const failed = (error: MusicTranscoder.TranscodeError) =>
@@ -355,8 +358,12 @@ export const layer: Layer.Layer<
           );
 
         // A browser plays the original of a song whose AAC transcode failed, when it can play it.
+        // A failed `opus-96` answers 502, so its player asks for `aac-128` before a far larger
+        // original.
         const failedOrOriginal = (error: MusicTranscoder.TranscodeError) =>
-          !isFragmentedProfile(transcodeProfile) && isBrowserPlayable(source.codec, source.path)
+          !isFragmentedProfile(transcodeProfile) &&
+          transcodeProfile !== "opus-96" &&
+          isBrowserPlayable(source.codec, source.path)
             ? Effect.logWarning(LogEvent.musicTranscodeFallback).pipe(
                 Effect.annotateLogs({
                   trackId,

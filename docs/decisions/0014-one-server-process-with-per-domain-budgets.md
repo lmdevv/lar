@@ -1,8 +1,8 @@
 # 0014. Run one server process with per-domain worker caps and one transcode limit
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-10 with the pools on the core and guests' streams.
-  Amended 2026-11-13 with music's pool, its art lane, and its audio transcodes, and 2026-11-14
-  with music's background pool.
+  Amended 2026-11-13 with music's pool, its art lane, and its audio transcodes, 2026-11-14 with
+  music's background pool, and 2026-12-27 with data saver's Opus streams.
 - Decisions: D29
 
 ## Context
@@ -67,6 +67,38 @@ mount media read-only.
   (`pipe:3`) while it writes the cached file, as in old music. `MediaTools.startFfmpegPiped` opens
   that pipe through the same `setpriv` start as every tool, so music's ffmpeg dies with the server
   and sees only the tools' environment.
+- **Data saver plays Opus on the web** (amended 2026-12-27). A browser that plays Opus in WebM asks
+  for `opus-96`; every other client's data saver is `aac-128`. It runs under the same caps as the
+  other shared transcodes, prepared files, and offset encodes, and is cached apart from them, as
+  `.webm`.
+  - WebM carries both the live stream and the finished file. Safari cuts a finished Ogg file short
+    and does not play a live MP4 of Opus. The stream carries no tags, since ffmpeg writes a source's
+    `DURATION` tag as a live stream's length, and a player then seeks in it as in a file.
+  - Browsers differ on a WebM stream that is still being written. Safari plays one only from a path
+    that ends in `.webm`, so the path of `opus-96` does. Its length is `Infinity` in Chromium and
+    `NaN` in Safari, and some Firefox versions give it the length that has arrived. So the player
+    also asks for more, with `&start=`, when a seek, an end, or a stall comes where that length is
+    short of the song. An answer without audio ends the song.
+  - It is Opus at 96 kbps with a constrained variable bitrate, which stays near 100 kbps on every
+    song. The encoder's free variable bitrate sounds no better there and ran past 130 kbps, more
+    than some sources have.
+  - The server decides what a song needs, from the size, length, codec, and bitrate its scan stored,
+    so no request runs ffprobe. Opus averaging 120 kbps or less is copied into WebM, as it has next
+    to nothing to gain from a second lossy encode. Anything else is encoded at 96 kbps or under its
+    file's own average, whichever is lower. A file counts with its artwork, and not by the bitrate
+    it names, which can be a target or an MP3's last frame. Only Opus's is measured from its
+    packets, so artwork does not get a small Opus file encoded again.
+  - A small MP3 or AAC file is encoded too. Sending it as it is scores within 0.06 of the encode
+    (ViSQOL, of 5), and an MP3 that does not state its length sends browsers past its end.
+  - WebM takes 14 to 17 KB a minute more than Ogg around the same packets, about 2% at 96 kbps, so
+    a copy is that much larger than an Ogg file without artwork. Two encodes can also pass
+    their source: of a song averaging under about 15 kbps, as Opus takes at least 6 kbps, and of a
+    clip under about 15 seconds, by up to about 2 KB, as part of what WebM adds is fixed and the
+    encoder can start over its target.
+  - A copy is served only once whole, which takes a moment, so a player seeks in it by range. A seek
+    in a live stream asks for an encode from the offset, which would encode the Opus again.
+  - A failed `opus-96` answers `502` rather than the original, which can be many times larger. The
+    player then asks for `aac-128`, once per song.
 - **Where music writes.** Finished transcodes and their timing go under `DATA_DIR/cache/music`,
   which the cache pruner keeps within `CACHE_MAX_MB` with the server's other caches, replacing old
   music's own `MEDIA_CACHE_MAX_MB`. One pruner serves the server: its hourly prune and every

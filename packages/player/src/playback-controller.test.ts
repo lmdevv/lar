@@ -773,6 +773,101 @@ describe("PlaybackController", () => {
     });
   });
 
+  it("plays a song whose Opus stream fails as AAC at data saver's tier, once, from where it was", async () => {
+    const media = await mediaServer();
+    const run = setup({ playCurrent: "1", baseUrl: media.baseUrl });
+    const stream = `${media.baseUrl}/media/music/stream`;
+
+    try {
+      run.controller.setQuality("data-saver");
+      await run.controller.playTracks(["a", "b"], 0);
+      run.controller.sync(queueOf([one, two], "1"));
+      await settle();
+      run.listen(60_000);
+      run.engine().emit({ type: "error", reason: "decode", message: "Cannot decode" });
+
+      await vi.waitFor(() => {
+        expect(run.record.loads).toStrictEqual([
+          { kind: "html", url: `${stream}/a.webm?ticket=t1&p=opus-96`, startMs: 0 },
+          { kind: "html", url: `${stream}/a?ticket=t2&p=aac-128`, startMs: 60_000 },
+        ]);
+      });
+
+      run.engine().emit({ type: "error", reason: "decode", message: "Cannot decode AAC" });
+
+      await vi.waitFor(() => {
+        expect(run.controller.getSnapshot().error).toBe("Cannot decode AAC");
+      });
+
+      expect(run.record.loads).toHaveLength(2);
+
+      await run.controller.jump("2");
+      await run.controller.jump("1");
+      await settle();
+
+      expect(
+        run.record.loads.slice(2).map(({ url }) => new URL(url).searchParams.get("p")),
+      ).toEqual(["opus-96", "aac-128"]);
+    } finally {
+      run.stop();
+      media.close();
+    }
+  });
+
+  it("plays a song whose original failed as Opus when the listener turns data saver on", async () => {
+    const media = await mediaServer();
+    const run = setup({ playCurrent: "1", baseUrl: media.baseUrl });
+    const stream = `${media.baseUrl}/media/music/stream`;
+
+    try {
+      run.record.broken.add(`${stream}/a?ticket=t1&p=original`);
+      await run.controller.playTracks(["a", "b"], 0);
+      run.controller.sync(queueOf([one, two], "1"));
+
+      await vi.waitFor(() => {
+        expect(run.record.loads.at(-1)?.url).toBe(`${stream}/a?ticket=t2&p=aac-320`);
+      });
+
+      run.controller.setQuality("data-saver");
+      await run.controller.jump("2");
+      await run.controller.jump("1");
+      await settle();
+
+      expect(
+        run.record.loads.slice(2).map(({ url }) => new URL(url).searchParams.get("p")),
+      ).toEqual(["opus-96", "opus-96"]);
+    } finally {
+      run.stop();
+      media.close();
+    }
+  });
+
+  it("plays a repeating song whose Opus stream fails near its end as AAC", async () => {
+    const media = await mediaServer();
+    const run = setup({ playCurrent: "1", baseUrl: media.baseUrl });
+    const stream = `${media.baseUrl}/media/music/stream`;
+
+    try {
+      run.controller.setQuality("data-saver");
+      await run.controller.playTracks(["a"], 0);
+      run.controller.sync(queueOf([one], "1", { repeat: "all" }));
+      await settle();
+      run.listen(one.track.durationMs - 5000);
+      await settle();
+
+      expect(run.record.preloads.at(-1)?.url).toBe(`${stream}/a.webm?ticket=t2&p=opus-96`);
+
+      run.engine().emit({ type: "error", reason: "decode", message: "Cannot decode" });
+
+      await vi.waitFor(() => {
+        expect(run.record.loads.at(-1)?.url).toContain("p=aac-128");
+      });
+    } finally {
+      run.stop();
+      media.close();
+    }
+  });
+
   it("renews a ticket before it expires when playback resumes", async () => {
     const { controller, record, clock } = setup({ playCurrent: "1", ticketMs: 60_000 });
 

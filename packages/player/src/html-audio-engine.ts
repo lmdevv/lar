@@ -32,6 +32,7 @@ export interface AudioElement extends Pick<
   HTMLAudioElement,
   | "readyState"
   | "duration"
+  | "buffered"
   | "paused"
   | "seeking"
   | "ended"
@@ -86,6 +87,8 @@ interface Slot {
   startMs: number;
   /** The element plays a stream of unknown length (see `isLive`); known from its metadata. */
   live: boolean;
+  /** The song has nothing left where it stands, and the element is empty: playing moves on. */
+  over: boolean;
   watch: Watch | null;
   /** Recoveries since playback last got going again, and where the last one reopened. */
   recoveries: number;
@@ -97,9 +100,18 @@ interface Slot {
   retries: number;
 }
 
-const isLive = (element: AudioElement): boolean =>
-  element.readyState >= HTMLMediaElement.HAVE_METADATA &&
-  element.duration === Number.POSITIVE_INFINITY;
+/** True when an element found a stream without a length: `Infinity`, or `NaN` for WebM in Safari. */
+const isLive = ({ readyState, duration }: AudioElement, source: EngineSource | null): boolean =>
+  readyState >= HTMLMediaElement.HAVE_METADATA &&
+  (duration === Number.POSITIVE_INFINITY || (source?.webm === true && Number.isNaN(duration)));
+
+/**
+ * True when the element's length is short of the song. Some Firefox versions give WebM that is still
+ * being written the length that has arrived, so the media service can have more.
+ */
+const fallsShort = ({ element, source }: Slot): boolean =>
+  source?.webm === true &&
+  (source.durationMs === 0 || endedEarly(element.duration * 1000, source.durationMs));
 
 const errorReason = (error: MediaError | null): EngineErrorReason => {
   if (error?.code === MediaError.MEDIA_ERR_NETWORK) return "network";
@@ -186,7 +198,7 @@ export class HtmlAudioEngine implements PlayerEngine {
 
     if (readiness !== "ready") return;
 
-    if (slot.live && startMs >= LIVE_RESTART_MS) {
+    if (startMs >= LIVE_RESTART_MS && !this.#reaches(slot, startMs)) {
       const reopening = { positionMs: startMs, play: autoplay, abort: new AbortController() };
       slot.reopening = reopening;
       this.#emit({ type: "time", positionMs: startMs });
@@ -197,7 +209,7 @@ export class HtmlAudioEngine implements PlayerEngine {
       return;
     }
 
-    const start = slot.live ? 0 : startMs;
+    const start = this.#startIn(slot, startMs);
 
     if (start > 0) slot.element.currentTime = start / 1000;
     this.#emit({ type: "time", positionMs: start });
@@ -237,11 +249,14 @@ export class HtmlAudioEngine implements PlayerEngine {
       return;
     }
 
-    if (slot.source !== null) await this.#start(slot);
+    if (slot.over) this.#advance(slot);
+    else if (slot.source !== null) await this.#start(slot);
   }
 
   pause(): void {
     const slot = this.#currentSlot();
+
+    if (this.#endedUnsaid(slot)) this.#failStream(slot);
     const reopening = slot.reopening;
 
     if (reopening === null) {
@@ -260,9 +275,10 @@ export class HtmlAudioEngine implements PlayerEngine {
     const slot = this.#currentSlot();
 
     if (slot.source === null) return;
+    slot.retries = 0;
 
     if (slot.reopening !== null) slot.reopening.positionMs = positionMs;
-    else if (slot.live) {
+    else if (!this.#reaches(slot, positionMs)) {
       const play = !slot.element.paused;
 
       void this.#reopen(slot, { positionMs, play, abort: new AbortController() });
@@ -317,6 +333,7 @@ export class HtmlAudioEngine implements PlayerEngine {
       reopening: null,
       startMs: 0,
       live: false,
+      over: false,
       watch: null,
       recoveries: 0,
       recoveredAtMs: 0,
@@ -346,6 +363,7 @@ export class HtmlAudioEngine implements PlayerEngine {
     slot.source = null;
     slot.startMs = 0;
     slot.live = false;
+    slot.over = false;
     slot.watch = null;
     slot.recoveries = 0;
     slot.recoveredAtMs = 0;
@@ -353,6 +371,43 @@ export class HtmlAudioEngine implements PlayerEngine {
     slot.element.pause();
     slot.element.removeAttribute("src");
     slot.element.load();
+  }
+
+  /** True when a seek within the element gets to `positionMs`. */
+  #reaches(slot: Slot, positionMs: number): boolean {
+    if (slot.live || slot.over) return false;
+
+    return !fallsShort(slot) || positionMs <= slot.element.duration * 1000;
+  }
+
+  /**
+   * Where a freshly opened element starts for `positionMs`. A stream still arriving starts at its
+   * beginning: under `LIVE_RESTART_MS`, the position may be past what it has so far.
+   */
+  #startIn(slot: Slot, positionMs: number): number {
+    if (slot.live) return 0;
+
+    return positionMs < LIVE_RESTART_MS && fallsShort(slot) ? 0 : positionMs;
+  }
+
+  /** True when a stop can be the stream's rather than the song's (see `fallsShort`). */
+  #mayBeCut(slot: Slot): boolean {
+    const { duration, buffered } = slot.element;
+
+    return (
+      slot.live ||
+      (fallsShort(slot) && buffered.length > 0 && buffered.end(buffered.length - 1) >= duration)
+    );
+  }
+
+  /**
+   * True when a live WebM ended without a pause or an `ended` event, as WebKitGTK ends one where it
+   * was when the last byte arrived. Another start would end the same way.
+   */
+  #endedUnsaid(slot: Slot): boolean {
+    const { ended, paused } = slot.element;
+
+    return ended && !paused && slot.reopening === null && this.#mayBeCut(slot);
   }
 
   /**
@@ -436,9 +491,9 @@ export class HtmlAudioEngine implements PlayerEngine {
   #watch(slot: Slot): void {
     const { element } = slot;
 
-    if (slot.source === null || slot.reopening !== null || !slot.live) return;
+    if (slot.source === null || slot.reopening !== null || !this.#mayBeCut(slot)) return;
 
-    if (element.paused || element.seeking || element.ended) {
+    if (element.paused || element.seeking) {
       slot.watch = null;
 
       return;
@@ -457,14 +512,17 @@ export class HtmlAudioEngine implements PlayerEngine {
     const limit =
       element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA ? STALL_MS : WAITING_STALL_MS;
 
-    if (now - slot.watch.at >= limit) void this.#recover(slot, true);
+    if (now - slot.watch.at < limit) return;
+
+    if (this.#endedUnsaid(slot)) this.#failStream(slot);
+    else void this.#recover(slot, true);
   }
 
   #attach(slot: Slot): void {
     const { element } = slot;
 
     element.addEventListener("loadedmetadata", () => {
-      slot.live = slot.startMs > 0 || isLive(element);
+      slot.live = slot.startMs > 0 || isLive(element, slot.source);
     });
 
     element.addEventListener("playing", () => {
@@ -491,7 +549,7 @@ export class HtmlAudioEngine implements PlayerEngine {
     element.addEventListener("ended", () => {
       if (!this.#isCurrent(slot) || slot.source === null || slot.reopening !== null) return;
 
-      if (slot.live && endedEarly(this.#positionOf(slot), slot.source.durationMs)) {
+      if (this.#mayBeCut(slot) && endedEarly(this.#positionOf(slot), slot.source.durationMs)) {
         void this.#recover(slot, true);
 
         return;
@@ -503,7 +561,7 @@ export class HtmlAudioEngine implements PlayerEngine {
     element.addEventListener("error", () => {
       if (!this.#isCurrent(slot) || slot.source === null || slot.reopening !== null) return;
 
-      if (slot.live) {
+      if (this.#mayBeCut(slot)) {
         void this.#recover(slot, !element.paused);
 
         return;
@@ -540,6 +598,13 @@ export class HtmlAudioEngine implements PlayerEngine {
     this.#release(finished);
   }
 
+  /** Gives up on the slot's stream: the song moves on when it has no more, and fails otherwise. */
+  #failStream(slot: Slot): void {
+    slot.recoveries = MAX_RECOVERIES;
+    void this.#recover(slot, true);
+    slot.element.pause();
+  }
+
   async #recover(slot: Slot, play: boolean): Promise<void> {
     if (slot.reopening !== null || slot.source === null) return;
     const positionMs = this.#positionOf(slot);
@@ -571,13 +636,17 @@ export class HtmlAudioEngine implements PlayerEngine {
 
     if (source === null) return;
     slot.reopening = reopening;
-
-    const probe = await probeOffset(
-      offsetUrl(source.url, reopening.positionMs),
-      reopening.abort.signal,
-    );
+    const { positionMs } = reopening;
+    const probe = await probeOffset(offsetUrl(source.url, positionMs), reopening.abort.signal);
 
     if (slot.reopening !== reopening) return;
+
+    // A seek meanwhile: the answer is about a position the listener has left.
+    if (reopening.positionMs !== positionMs) {
+      await this.#reopen(slot, reopening);
+
+      return;
+    }
 
     const again =
       slot.retries < MAX_BUSY_RETRIES &&
@@ -602,8 +671,11 @@ export class HtmlAudioEngine implements PlayerEngine {
 
     if (!this.#isCurrent(slot)) return;
 
-    if (OffsetProbe.$is("Empty")(probe)) this.#advance(slot);
-    else if (OffsetProbe.$is("Expired")(probe)) {
+    if (OffsetProbe.$is("Empty")(probe)) {
+      slot.over = true;
+
+      if (reopening.play) this.#advance(slot);
+    } else if (OffsetProbe.$is("Expired")(probe)) {
       this.#emit({
         type: "error",
         reason: "expired",
@@ -640,7 +712,7 @@ export class HtmlAudioEngine implements PlayerEngine {
 
     const wanted = reopening.positionMs < LIVE_RESTART_MS ? 0 : reopening.positionMs;
 
-    if (ready && slot.live && wanted !== slot.startMs) {
+    if (wanted !== slot.startMs && !(ready && this.#reaches(slot, wanted))) {
       await this.#reopen(slot, reopening);
 
       return;
@@ -658,7 +730,9 @@ export class HtmlAudioEngine implements PlayerEngine {
     slot.reopening = null;
     slot.retries = 0;
 
-    if (!slot.live) slot.element.currentTime = reopening.positionMs / 1000;
+    const start = this.#startIn(slot, reopening.positionMs);
+
+    if (start > 0) slot.element.currentTime = start / 1000;
 
     if (reopening.play) await this.#start(slot);
     else this.#emit({ type: "time", positionMs: this.#positionOf(slot) });
@@ -674,6 +748,7 @@ export class HtmlAudioEngine implements PlayerEngine {
   #openAt(slot: Slot, url: string, startMs: number): void {
     slot.startMs = startMs;
     slot.live = false;
+    slot.over = false;
     slot.watch = null;
     slot.element.src = url;
     slot.element.load();

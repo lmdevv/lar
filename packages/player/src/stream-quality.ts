@@ -12,7 +12,7 @@ import type { LocalEngineKind } from "./engine";
  * With HTML audio (browsers without MSE, and always for data saver):
  * - `lossless`: the original file when this browser can decode it, else AAC 320 kbps.
  * - `high`: AAC 320 kbps.
- * - `data-saver`: AAC 128 kbps.
+ * - `data-saver`: Opus at 96 kbps where the browser plays it in WebM, else AAC 128 kbps.
  */
 export type StreamQuality = "lossless" | "high" | "data-saver";
 
@@ -67,6 +67,9 @@ export const codecMimeType = (codec: string): string | null => {
   return null;
 };
 
+/** The MIME type of what `opus-96` streams. */
+const OPUS_IN_WEBM = 'audio/webm; codecs="opus"';
+
 /**
  * Picks the stream profile for a track. `canPlay` answers whether this browser decodes a MIME
  * type (`audio.canPlayType(type) !== ""`).
@@ -76,7 +79,7 @@ export const chooseStreamProfile = (
   codec: string,
   canPlay: (mimeType: string) => boolean,
 ): StreamProfile => {
-  if (quality === "data-saver") return "aac-128";
+  if (quality === "data-saver") return canPlay(OPUS_IN_WEBM) ? "opus-96" : "aac-128";
 
   if (quality === "high") return "aac-320";
   const mimeType = codecMimeType(codec);
@@ -94,7 +97,7 @@ export interface MseSupport {
 
 /**
  * Which engine plays at this quality. The gapless MSE engine needs MSE support and has not
- * failed in this session; data saver always uses HTML audio and its 128 kbps transcode.
+ * failed in this session; data saver always uses HTML audio and its small transcodes.
  */
 export const chooseEngine = (
   quality: StreamQuality,

@@ -36,11 +36,13 @@ const OUTPUT_CODEC: Readonly<Record<TranscodeProfile, string>> = {
   "fmp4-aac": "aac",
   "aac-320": "aac",
   "aac-128": "aac",
+  "opus-96": "opus",
 };
 
 const profilesBrowsersAskFor = (format: AudioFormat): ReadonlyArray<TranscodeProfile> => [
   format.lossless ? "fmp4-flac" : "fmp4-aac",
   ...(format.browser ? [] : ["aac-320" as const]),
+  "opus-96",
 ];
 
 let library = "";

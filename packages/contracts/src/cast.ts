@@ -24,7 +24,7 @@ import { Schema } from "effect";
 
 import type { ClientCapabilities } from "./media-playback";
 import { PlaybackSessionEnded, PlaybackTokenInvalid } from "./media-playback";
-import { MUSIC_ROUTES } from "./music-playback";
+import { MUSIC_ROUTES, streamedTrackId } from "./music-playback";
 import type { MusicStreamProfile } from "./music-playback";
 import { TICKET_PARAM } from "./ticket";
 
@@ -94,6 +94,8 @@ export const castMusicProfile = (codec: string): MusicStreamProfile =>
 
 /** The content type a receiver is told a song's stream at `profile` holds. */
 export const castMusicContentType = (profile: MusicStreamProfile, codec: string): string => {
+  if (profile === "opus-96") return "audio/webm";
+
   if (profile !== "original") return "audio/mp4";
 
   const name = codec.toLowerCase();
@@ -111,7 +113,7 @@ export const streamedTrack = (url: string): string | null => {
   if (id === undefined) return null;
 
   try {
-    return decodeURIComponent(id);
+    return streamedTrackId(decodeURIComponent(id));
   } catch {
     return null;
   }

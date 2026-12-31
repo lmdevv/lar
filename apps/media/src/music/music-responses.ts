@@ -10,7 +10,7 @@ import { HttpEffect, type HttpServerRequest, HttpServerResponse } from "effect/h
 
 import { ByteRange, parseByteRange } from "../http/byte-range.ts";
 import { isNotFound } from "../platform/file-info.ts";
-import { isFragmentedProfile } from "./ffmpeg-args.ts";
+import { isFragmentedProfile, type TranscodeProfile } from "./ffmpeg-args.ts";
 import * as Files from "./music-files.ts";
 import { estimatedTimingHeaders, timingHeaders } from "./sample-timing.ts";
 import * as MusicTranscoder from "./transcoder.ts";
@@ -245,11 +245,12 @@ const isGone = (error: unknown): error is Files.FileError =>
 
 const finishedFile = (
   request: HttpServerRequest.HttpServerRequest,
+  profile: TranscodeProfile,
   { path, timing }: Transcoded,
   sessionEnded: Effect.Effect<void> | undefined,
 ) =>
   fileResponse(request, path, {
-    contentType: "audio/mp4",
+    contentType: profile === "opus-96" ? "audio/webm" : "audio/mp4",
     headers: Option.match(timing, { onNone: () => [], onSome: timingHeaders }),
     sessionEnded,
   });
@@ -260,6 +261,12 @@ const finishedFile = (
  * builds this with the fields its own lines carry.
  */
 export type LiveFailed = (error: MusicTranscoder.TranscodeError) => Effect.Effect<void>;
+
+const liveContentType = (profile: TranscodeProfile): string => {
+  if (profile === "opus-96") return "audio/webm";
+
+  return isFragmentedProfile(profile) ? "audio/mp4" : "audio/aac";
+};
 
 const liveResponse = (
   input: TranscodeInput,
@@ -276,7 +283,7 @@ const liveResponse = (
           "cache-control": "no-store",
           ...lowercased(timing),
         },
-        contentType: isFragmentedProfile(input.profile) ? "audio/mp4" : "audio/aac",
+        contentType: liveContentType(input.profile),
       },
     ),
   );
@@ -285,11 +292,11 @@ const liveResponse = (
  * Answers `request` with the transcode of `input`. A `GET` for the whole stream while it is still
  * being transcoded gets a `200` streamed as ffmpeg writes it, with no `Content-Length`, no `ETag`,
  * and `Cache-Control: no-store`: fragmented profiles as `audio/mp4` with estimated timing headers
- * (`MusicStreamTimingHeader.estimated`), AAC profiles as ADTS (`audio/aac`). A failure after the
- * first byte aborts the response and is logged with `liveFailed`. Other requests wait for the
- * finished file. The live stream holds
- * the transcode in the request's scope until its body ends, and keeps the transcode's files in the
- * cache.
+ * (`MusicStreamTimingHeader.estimated`), AAC profiles as ADTS (`audio/aac`), and `opus-96` as
+ * `audio/webm`. A failure after the first byte aborts the response and is logged with `liveFailed`.
+ * Other requests wait for the finished file, and so does every request for Opus packets being
+ * copied (`copiesSource`). The live stream holds the transcode in the request's scope until its
+ * body ends, and keeps the transcode's files in the cache.
  *
  * @returns The response, or `TranscodeError` when the transcode fails before its first byte, or
  *   `FileError` when the finished file cannot be read.
@@ -309,15 +316,19 @@ export const transcodedResponse = Effect.fn("MusicResponses.transcoded")(functio
   // The pruner spares a file the transcoder answered until the request ends, so it is gone only if
   // something else deleted it: transcode it again once rather than answer that it is gone.
   const servedFinished = (transcoded: Transcoded) =>
-    finishedFile(request, transcoded, sessionEnded).pipe(
+    finishedFile(request, input.profile, transcoded, sessionEnded).pipe(
       Effect.catchIf(isGone, () =>
         transcoder
           .transcode(input)
-          .pipe(Effect.flatMap((again) => finishedFile(request, again, sessionEnded))),
+          .pipe(
+            Effect.flatMap((again) => finishedFile(request, input.profile, again, sessionEnded)),
+          ),
       ),
     );
 
-  if (!wantsWholeStream(request)) return yield* servedFinished(yield* transcoder.transcode(input));
+  if (MusicTranscoder.copiesSource(input) || !wantsWholeStream(request)) {
+    return yield* servedFinished(yield* transcoder.transcode(input));
+  }
 
   const opened = yield* transcoder.open(input);
 
@@ -357,7 +368,7 @@ export const finishedResponse = Effect.fn("MusicResponses.finished")(function* (
   return yield* Prepared.$match(prepared, {
     // A finished file deleted outside the pruner is prepared again, and the client polls.
     Ready: ({ transcoded }) =>
-      finishedFile(request, transcoded, sessionEnded).pipe(
+      finishedFile(request, input.profile, transcoded, sessionEnded).pipe(
         Effect.catchIf(isGone, () =>
           transcoder
             .prepare(input)
@@ -378,7 +389,8 @@ export const finishedResponse = Effect.fn("MusicResponses.finished")(function* (
  * transcoded profile) with a fresh encode from that point, whatever the cache holds: a `200`
  * streamed like a live transcode, with `X-Music-Start-Samples`, `X-Music-Priming-Samples`, and
  * `X-Music-Sample-Rate`, plus an estimated `X-Music-Duration-Samples` for the fragmented profiles.
- * Ranges and validators do not apply. ffmpeg stops when the client goes away; a failure after the
+ * Ranges and validators do not apply. An offset past the song's end answers `Content-Length: 0`,
+ * since Firefox asks again and again for an empty stream without a length. ffmpeg stops when the client goes away; a failure after the
  * first byte is logged with `liveFailed`.
  *
  * @returns The response, or `TranscodeError` when ffmpeg fails before its first byte, or
@@ -407,6 +419,7 @@ export const offsetResponse = Effect.fn("MusicResponses.offset")(function* (
           [MusicStreamTimingHeader.estimated, "1"] as const,
         ],
       }),
+      ...(opened.empty ? [["content-length", "0"] as const] : []),
     ],
     sessionEnded,
     liveFailed,

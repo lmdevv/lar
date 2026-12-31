@@ -1,10 +1,12 @@
 /**
- * The ffmpeg and ffprobe arguments of music's transcodes: fast-start AAC for `<audio>`, fragmented
- * FLAC and AAC for the gapless player, and fresh encodes from an offset for a seek ahead of the
- * cached transcode. Every run writes its stream to file descriptor 3 (`pipe:3`), which
- * `music-tools.ts` reads.
+ * The ffmpeg and ffprobe arguments of music's transcodes: fast-start AAC and Opus in WebM for
+ * `<audio>`, fragmented FLAC and AAC for the gapless player, and fresh encodes from an offset for
+ * a seek ahead of the cached transcode. Every run writes its stream to file descriptor 3
+ * (`pipe:3`), which `music-tools.ts` reads.
  */
 import type { MusicStreamProfile } from "@lar-media/contracts/music-playback";
+
+import { copiesOpus, opusBitrate } from "./data-saver.ts";
 
 /** Stream profiles the transcoder produces. */
 export type TranscodeProfile = Exclude<MusicStreamProfile, "original">;
@@ -16,49 +18,86 @@ export type FragmentedProfile = Extract<TranscodeProfile, "fmp4-flac" | "fmp4-aa
 export const isFragmentedProfile = (profile: TranscodeProfile): profile is FragmentedProfile =>
   profile === "fmp4-flac" || profile === "fmp4-aac";
 
-const BITRATES: Record<Exclude<TranscodeProfile, FragmentedProfile>, string> = {
-  "aac-320": "320k",
-  "aac-128": "128k",
-};
+const AAC_BITRATES = { "aac-320": "320k", "aac-128": "128k" } as const;
+
+/** The sample rate of `opus-96`: Opus always decodes at 48 kHz. */
+export const OPUS_RATE = 48_000;
+
+/**
+ * Constrained, since the encoder's free variable bitrate runs past 130 kbps on some songs, which
+ * can be more than the source has.
+ */
+const opusEncode = (sourceBitrate: number): ReadonlyArray<string> => [
+  "-c:a",
+  "libopus",
+  "-vbr",
+  "constrained",
+  "-b:a",
+  String(opusBitrate(sourceBitrate)),
+  "-ar",
+  String(OPUS_RATE),
+  "-ac",
+  "2",
+];
+
+/**
+ * Keeps the source's tags out of a WebM stream. ffmpeg writes a `DURATION` tag of the source as
+ * the length of a stream it is still writing, and a player that reads a length takes the stream
+ * for a finished file it can seek in.
+ */
+const NO_TAGS = ["-map_metadata", "-1"];
 
 const teeEscape = (name: string): string => name.replaceAll(/[\\'|[\]]/gu, String.raw`\$&`);
 
 /**
- * ffmpeg arguments that transcode the first audio stream of `source` to stereo 44.1 kHz AAC,
- * keeping tags and dropping cover art streams. The tee muxer writes the encoded stream twice: to
- * a fast-start MP4 (`.m4a`) at `destination`, whose `moov` ffmpeg moves to the front once the
- * file is complete, and as ADTS (`audio/aac`) to file descriptor 3 (`pipe:3`). ADTS frames carry
- * their own headers, so every byte of it is final the moment it is written and a player can
- * start on the first frame.
+ * ffmpeg arguments that transcode the first audio stream of `source`, whose audio is `codec` at
+ * `bitrate` bits per second, dropping cover art streams. The tee muxer writes the encoded stream
+ * twice: to a file at `destination`, whose index ffmpeg moves to the front once the file is
+ * complete, and to file descriptor 3 (`pipe:3`), where every byte is final the moment it is
+ * written and a player can start on the first frame.
+ *
+ * - `aac-320`, `aac-128`: stereo 44.1 kHz AAC with the source's tags, as a fast-start MP4 (`.m4a`)
+ *   and as ADTS (`audio/aac`), whose frames carry their own headers.
+ * - `opus-96`: stereo 48 kHz Opus without tags, or the source's own packets (`copiesOpus`), as
+ *   WebM both times; the live copy has no length and no index.
  */
 export const transcodeArgs = (
   source: string,
   destination: string,
   profile: Exclude<TranscodeProfile, FragmentedProfile>,
-): ReadonlyArray<string> => [
-  "-hide_banner",
-  "-nostdin",
-  "-v",
-  "error",
-  "-y",
-  "-i",
-  source,
-  "-map",
-  "0:a:0",
-  "-c:a",
-  "aac",
-  "-b:a",
-  BITRATES[profile],
-  "-ar",
-  "44100",
-  "-ac",
-  "2",
-  "-map_metadata",
-  "0",
-  "-f",
-  "tee",
-  `[f=mp4:movflags=+faststart]${teeEscape(destination)}|[f=adts]pipe:3`,
-];
+  codec: string,
+  bitrate: number,
+): ReadonlyArray<string> => {
+  const input = ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i", source, "-map", "0:a:0"];
+
+  if (profile === "opus-96") {
+    return [
+      ...input,
+      ...(copiesOpus(codec, bitrate) ? ["-c:a", "copy"] : opusEncode(bitrate)),
+      ...NO_TAGS,
+      "-f",
+      "tee",
+      `[f=webm:cues_to_front=1]${teeEscape(destination)}|[f=webm]pipe:3`,
+    ];
+  }
+
+  return [
+    ...input,
+    "-c:a",
+    "aac",
+    "-b:a",
+    AAC_BITRATES[profile],
+    "-ar",
+    "44100",
+    "-ac",
+    "2",
+    "-map_metadata",
+    "0",
+    "-f",
+    "tee",
+    `[f=mp4:movflags=+faststart]${teeEscape(destination)}|[f=adts]pipe:3`,
+  ];
+};
 
 /**
  * Digital silence appended to the input before AAC encoding. ffmpeg shortens the duration of the
@@ -208,6 +247,8 @@ const ffmpegSeconds = (seconds: number): string => seconds.toFixed(6);
  *
  * - `aac-320`, `aac-128`: ADTS, as the profiles' live stream; it starts with `AAC_PRIMING`
  *   samples of encoder delay.
+ * - `opus-96`: WebM, always encoded so it starts exactly at the offset, from a source of `bitrate`
+ *   bits per second. An offset past the end leaves only the header.
  * - `fmp4-flac`: fragmented MP4 holding FLAC at the source rate (re-encoded even from FLAC, so the
  *   first frame starts exactly at the offset).
  * - `fmp4-aac`: fragmented MP4 holding AAC as `fragmentedArgs` encodes it, with the same tail
@@ -220,6 +261,7 @@ export const offsetArgs = (
   profile: TranscodeProfile,
   startSeconds: number,
   aacRate: number,
+  bitrate: number,
 ): ReadonlyArray<string> => {
   const preroll = Math.min(OFFSET_PREROLL_SECONDS, startSeconds);
 
@@ -275,6 +317,21 @@ export const offsetArgs = (
     ];
   }
 
+  if (profile === "opus-96") {
+    return [
+      ...input,
+      "-filter_complex",
+      `${trim}[encode]`,
+      "-map",
+      "[encode]",
+      ...opusEncode(bitrate),
+      ...NO_TAGS,
+      "-f",
+      "webm",
+      "pipe:3",
+    ];
+  }
+
   return [
     ...input,
     "-filter_complex",
@@ -284,7 +341,7 @@ export const offsetArgs = (
     "-c:a",
     "aac",
     "-b:a",
-    BITRATES[profile],
+    AAC_BITRATES[profile],
     "-ar",
     String(AAC_PROFILE_RATE),
     "-ac",

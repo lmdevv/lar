@@ -6,6 +6,7 @@ import type { DatabaseReader } from "../_generated/server";
 import { foldersOf, isInside } from "../core/folders";
 import { serverQuery } from "../core/lib/serverFacing";
 import { reachOf } from "../core/permissions/grants";
+import { nullable } from "../movies/validators";
 import { requireTrack } from "./access";
 import { trackFacts } from "./items";
 import { libraryPage } from "./merged";
@@ -91,10 +92,10 @@ export const { list, get } = register({
 
 /**
  * What the server needs to stream a track a ticket names: its path, its library's folders now, its
- * file's size and change time, and its codec. Null for an id that names no track, and for a track a
- * scan marked missing, whose library is gone or is not a music library, or that no folder of its
- * library holds now (a removed folder's purge has yet to reach it). Reads the track, its library,
- * and its folders: at most 18 documents.
+ * file's size, change time, and length, and its codec and bitrate. Null for an id that names no
+ * track, and for a track a scan marked missing, whose library is gone or is not a music library, or
+ * that no folder of its library holds now (a removed folder's purge has yet to reach it). Reads the
+ * track, its library, and its folders: at most 18 documents.
  */
 export const resolve = serverQuery({
   args: { trackId: v.string() },
@@ -107,7 +108,9 @@ export const resolve = serverQuery({
       roots: v.array(v.string()),
       size: v.number(),
       mtimeMs: v.number(),
+      durationMs: v.number(),
       codec: v.string(),
+      bitrate: nullable(v.number()),
     }),
   ),
   handler: async (ctx, { trackId }) => {
@@ -131,7 +134,9 @@ export const resolve = serverQuery({
       roots: [...roots],
       size: track.size,
       mtimeMs: track.mtimeMs,
+      durationMs: track.durationMs,
       codec: track.codec,
+      bitrate: track.bitrate,
     };
   },
 });

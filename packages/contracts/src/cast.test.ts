@@ -25,6 +25,7 @@ describe("castMusicProfile", () => {
     expect(castMusicContentType("original", "MPEG 1 Layer 3")).toBe("audio/mpeg");
     expect(castMusicContentType("original", "MPEG-4/AAC")).toBe("audio/mp4");
     expect(castMusicContentType("aac-320", "FLAC")).toBe("audio/mp4");
+    expect(castMusicContentType("opus-96", "FLAC")).toBe("audio/webm");
   });
 });
 
@@ -53,6 +54,7 @@ describe("receiver credentials", () => {
 
   it("reads the song a music stream URL plays", () => {
     expect(streamedTrack("http://nas.lan/media/music/stream/song%201?ticket=x")).toBe("song 1");
+    expect(streamedTrack("http://nas.lan/media/music/stream/song1.webm?p=opus-96")).toBe("song1");
     expect(streamedTrack("http://nas.lan/media/direct/f1?ticket=x")).toBeNull();
     expect(streamedTrack("http://nas.lan/media/music/stream/%E0%A4%A?ticket=x")).toBeNull();
   });

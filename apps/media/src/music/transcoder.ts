@@ -38,6 +38,7 @@ import * as CachePruner from "../cache-pruner.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import type { MediaToolFailed } from "../media/media-tools.ts";
 import * as MediaConfig from "../media-config.ts";
+import { copiesOpus } from "./data-saver.ts";
 import {
   AAC_PRIMING,
   AAC_PROFILE_RATE,
@@ -48,6 +49,7 @@ import {
   fragmentedArgs,
   isFragmentedProfile,
   offsetArgs,
+  OPUS_RATE,
   sourceProbeArgs,
   timelineProbeArgs,
   transcodeArgs,
@@ -85,7 +87,13 @@ const TRANSCODE_TIMEOUT = Duration.minutes(10);
 
 const ABANDON_GRACE = Duration.seconds(1);
 
-const PROFILES: ReadonlyArray<TranscodeProfile> = ["aac-320", "aac-128", "fmp4-flac", "fmp4-aac"];
+const PROFILES: ReadonlyArray<TranscodeProfile> = [
+  "aac-320",
+  "aac-128",
+  "opus-96",
+  "fmp4-flac",
+  "fmp4-aac",
+];
 
 const SIDECAR_SUFFIX = ".json";
 
@@ -138,6 +146,11 @@ export interface TranscodeInput {
   readonly mtimeMs: number;
   /** The scanner's normalized source codec (`flac`, `mp3`, ...); FLAC remuxes for `fmp4-flac`. */
   readonly codec: string;
+  /**
+   * The source's bits per second (`sourceRate`), which bounds what `opus-96` encodes it at. A
+   * source without one is encoded at the profile's full bitrate.
+   */
+  readonly bitrate?: number;
 }
 
 /** A finished transcode. */
@@ -189,8 +202,9 @@ export type Opened = Data.TaggedEnum<{
     /**
      * The stream from its first byte as ffmpeg writes it. Fragmented profiles: `ftyp`, `moov`,
      * then fragments, with no `sidx` and no `mfra` (the finished file has both, so its byte
-     * offsets differ). AAC profiles: ADTS, while the finished file is an MP4. Ends once the
-     * finished file is in the cache; fails when the transcode fails.
+     * offsets differ). AAC profiles: ADTS, while the finished file is an MP4. `opus-96`: WebM
+     * without a length or an index, which the finished file has. Ends once the finished file is in
+     * the cache; fails when the transcode fails.
      */
     readonly bytes: Stream.Stream<Uint8Array, TranscodeError>;
     /** Waits for the finished transcode. */
@@ -222,6 +236,8 @@ export const Prepared = Data.taggedEnum<Prepared>();
  * - AAC profiles: ADTS, which carries no timestamps; the decoded audio starts with the priming,
  *   so playback position `t` seconds in the stream is song sample
  *   `startSamples - primingSamples + t * sampleRate`.
+ * - `opus-96`: WebM, whose header has the decoder drop the encoder's delay, so `primingSamples` is
+ *   0 and position `t` is song sample `startSamples + t * sampleRate`.
  * - Fragmented profiles: `ftyp`, `moov`, then fragments (no `sidx`, no `mfra`) on the song's own
  *   timeline, as in the full stream: the first fragment's decode time (`tfdt`) is
  *   `startSamples`, so song sample `s` sits at timeline position `s + primingSamples` exactly
@@ -239,6 +255,8 @@ interface FromOffset {
    * closes; it fails when ffmpeg fails.
    */
   readonly bytes: Stream.Stream<Uint8Array, TranscodeError>;
+  /** True when the song has no audio from there, so `bytes` is empty. */
+  readonly empty: boolean;
 }
 
 /** Transcoded files on demand. */
@@ -306,6 +324,29 @@ interface Job {
   readonly holds: Ref.Ref<{ readonly readers: number; readonly settled: boolean }>;
   readonly fiber: Deferred.Deferred<Fiber.Fiber<void>>;
 }
+
+const bitrateOf = (input: TranscodeInput): number => input.bitrate ?? Number.POSITIVE_INFINITY;
+
+/** True when a transcode of `input` copies the song's own packets rather than encoding it. */
+export const copiesSource = (input: TranscodeInput): boolean =>
+  input.profile === "opus-96" && copiesOpus(input.codec, bitrateOf(input));
+
+/** The element ID of a WebM cluster, which holds audio; the header before the first holds none. */
+const WEBM_CLUSTER = Buffer.from([0x1f, 0x43, 0xb6, 0x75]);
+
+/** Holds a WebM header until its first cluster, so a stream without audio is empty. */
+const holdHeader = <E>(webm: Stream.Stream<Uint8Array, E>): Stream.Stream<Uint8Array, E> =>
+  webm.pipe(
+    Stream.mapAccum(
+      (): Buffer | null => Buffer.alloc(0),
+      (held, chunk) => {
+        if (held === null) return [null, [chunk]];
+        const start = Buffer.concat([held, chunk]);
+
+        return start.includes(WEBM_CLUSTER) ? [null, [start]] : [start, []];
+      },
+    ),
+  );
 
 type LivePage = readonly [ReadonlyArray<Uint8Array>, Option.Option<number>];
 
@@ -493,8 +534,10 @@ const make = Effect.gen(function* () {
         timing = Option.some(measured);
       } else {
         yield* startLive(job, Option.none());
-        yield* runPiped(tools, transcodeArgs(input.source, temporary, profile), (chunk) =>
-          appendLive(job, chunk),
+        yield* runPiped(
+          tools,
+          transcodeArgs(input.source, temporary, profile, input.codec, bitrateOf(input)),
+          (chunk) => appendLive(job, chunk),
         );
       }
 
@@ -684,7 +727,11 @@ const make = Effect.gen(function* () {
     );
 
   const outputOf = (input: TranscodeInput): string =>
-    join(cacheDir, input.profile, `${input.trackId}-${Math.trunc(input.mtimeMs)}.m4a`);
+    join(
+      cacheDir,
+      input.profile,
+      `${input.trackId}-${Math.trunc(input.mtimeMs)}.${input.profile === "opus-96" ? "webm" : "m4a"}`,
+    );
 
   const open = Effect.fn("Transcoder.open")(function* (input: TranscodeInput) {
     const output = outputOf(input);
@@ -841,6 +888,15 @@ const make = Effect.gen(function* () {
   });
 
   const offsetTiming = Effect.fn("Transcoder.offsetTiming")(function* (input: TranscodeInput) {
+    if (input.profile === "opus-96") {
+      return {
+        sampleRate: OPUS_RATE,
+        aacRate: OPUS_RATE,
+        primingSamples: 0,
+        durationSamples: Option.none<number>(),
+      };
+    }
+
     if (!isFragmentedProfile(input.profile)) {
       return {
         sampleRate: AAC_PROFILE_RATE,
@@ -894,7 +950,7 @@ const make = Effect.gen(function* () {
 
     const encoded = streamPiped(
       tools,
-      offsetArgs(input.source, input.profile, startSamples / sampleRate, aacRate),
+      offsetArgs(input.source, input.profile, startSamples / sampleRate, aacRate, bitrateOf(input)),
     );
 
     const bytes: Stream.Stream<Uint8Array, TranscodeError> = (
@@ -906,7 +962,9 @@ const make = Effect.gen(function* () {
                 Effect.fromResult(shiftTimeline(BigInt(startSamples))(state, chunk)),
             ),
           )
-        : encoded
+        : input.profile === "opus-96"
+          ? holdHeader(encoded)
+          : encoded
     ).pipe(Stream.mapError(failure(input)));
 
     const [first, rest] = yield* Stream.peel(bytes, Sink.head());
@@ -916,6 +974,7 @@ const make = Effect.gen(function* () {
       primingSamples,
       sampleRate,
       durationSamples,
+      empty: Option.isNone(first),
       bytes: Option.match(first, {
         onNone: () => Stream.empty,
         onSome: (chunk) => Stream.concat(Stream.make(chunk), rest),
