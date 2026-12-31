@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
+import "./lib/scorer-ffmpeg.mjs";
 import {
   cutArgs,
   cutPlan,

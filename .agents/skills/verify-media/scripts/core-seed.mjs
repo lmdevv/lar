@@ -102,6 +102,14 @@ export const openJobs = (log) => {
 };
 
 /**
+ * Which of the jobs the core lists still hold the wait up: the ones that run, and the queued ones no
+ * worker took yet. A queued job with attempts behind it retries, at once or, when a metadata or
+ * artwork provider asked for a pause, much later; one that retries at once soon runs again.
+ */
+export const pendingJobs = (listed) =>
+  listed.filter((job) => job.status === "running" || (job.status === "queued" && job.attempts === 0)).map((job) => job.jobId);
+
+/**
  * Where first scans stand: `failed <error>` when a scan failed, `done` when `want` libraries exist,
  * each scanned with nothing queued or running and no job open, else `busy <why>`.
  */
@@ -132,6 +140,19 @@ export const cliEnv = (state, handle, env = process.env) => {
   for (const name of FOREIGN_SETTINGS) delete clean[name];
   return clean;
 };
+
+/** A CLI command that failed, with its exit code (apps/cli/src/cli-errors.ts). */
+export class CliError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// The exit codes that asking again can't change: a wrong command line (2), no sign-in (3), and no
+// permission (4). Any other, such as a core that isn't answering yet, may pass.
+const FINAL_CODES = new Set([2, 3, 4]);
+export const isFinal = (error) => error instanceof CliError && FINAL_CODES.has(error.status);
 
 const sorted = (names) => [...names].sort();
 const same = (actual, expected) => JSON.stringify(sorted(actual)) === JSON.stringify(sorted(expected));
@@ -183,7 +204,7 @@ async function main() {
   const media = async (handle, ...args) => {
     const result = await run(handle, args);
     if (result.status !== 0) {
-      throw new Error(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
+      throw new CliError(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`, result.status);
     }
     return JSON.parse(result.stdout || "null");
   };
@@ -197,8 +218,23 @@ async function main() {
   throw new Error("usage: core-seed.mjs wait|seed --state <dir> ...");
 
   // Waits until the first scans are really done: `want` libraries, each scanned, and no core job
-  // open, including the metadata and scrub-thumbnail jobs a scan queues. The quiet must hold for
-  // three checks in a row, since a scan's follow-up jobs appear just as it finishes.
+  // open, including the metadata and scrub-thumbnail jobs a scan queues. The core lists the jobs
+  // that wait or run, and the service's log adds one it still works on after the core let it go.
+  // The quiet must hold for three checks in a row, since a scan's follow-up jobs appear just as it
+  // finishes.
+  async function jobsThat(status) {
+    const all = [];
+    let cursor;
+    for (;;) {
+      const args = ["admin", "jobs", "list", "--status", status, "--limit", "100"];
+      if (cursor !== undefined) args.push("--cursor", cursor);
+      const reply = await media("lucia", ...args);
+      all.push(...(reply.page ?? []));
+      if (reply.isDone !== false || !reply.continueCursor || reply.continueCursor === cursor) return all;
+      cursor = reply.continueCursor;
+    }
+  }
+
   async function waitForScans() {
     let quiet = 0;
     let now = "busy";
@@ -213,8 +249,11 @@ async function main() {
         // The service logs to both streams, and Docker keeps them apart.
         const logs = await runAsync("docker", ["logs", flags.container], { maxBuffer: 1 << 28, timeout: 15_000 });
         if (logs.status !== 0) throw new Error(`docker logs exited ${logs.status}`);
-        now = scanState(libraries, openJobs(`${logs.stdout}\n${logs.stderr}`), Number(flags.want));
+        const listed = await Promise.all(["queued", "running"].map(jobsThat));
+        const open = new Set([...pendingJobs(listed.flat()), ...openJobs(`${logs.stdout}\n${logs.stderr}`)]);
+        now = scanState(libraries, [...open], Number(flags.want));
       } catch (error) {
+        if (isFinal(error)) throw error;
         now = `busy (${error.message.split("\n")[0]})`;
       }
       if (now.startsWith("failed")) throw new Error(`a first scan ${now}`);

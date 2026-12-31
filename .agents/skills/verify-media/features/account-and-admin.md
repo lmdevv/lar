@@ -12,12 +12,17 @@ devices, guests, server, and backups. The `lar` CLI's `auth` and `admin` groups 
 - `account-devices` lists the person's signed-in devices and signs one out.
 - `account-add-device` makes a sign-in link to yourself with its QR code, which signs a phone in.
 - `account-api-key` makes a key with chosen scopes, shows it once, and revokes it.
-- `account-connect-agent` gives the setup lines that connect Claude Code, Codex, Executor, or
-  another MCP client, by `lar mcp` or by `/mcp` with a key made on the page.
+- `account-connect-agent` gives the setup that connects Claude Code, Codex, Executor, or another MCP
+  client: a prompt for the agent, a browser sign-in, or a key made on the page.
+- `account-oauth` asks the person before an agent that signs in through the browser gets access, with
+  the permissions they pick, and lists it under API keys to revoke.
 - `account-approve-device` signs a device in from the code it shows.
 - `account-sign-in-phone` signs a browser in from the sign-in page with a code a phone approves.
 - `account-invite-switch` asks before an invite signs out someone else signed in on the browser.
 - `admin-sign-in-link` makes a person's sign-in link with its QR code, beside their reset link.
+- `admin-suspend` stops a person's sessions, keys, and links at once and keeps their data, and
+  reactivates them.
+- `admin-delete-account` removes a person for good after their username is typed.
 - `admin-kid-limits` changes a member's highest movie age, and what they see follows.
 - `admin-groups` makes a group, adds people to it, and shares a library with it.
 - `admin-library` shares a library, scans it, and shows its folders.
@@ -38,7 +43,8 @@ devices, guests, server, and backups. The `lar` CLI's `auth` and `admin` groups 
   `/admin/libraries`, `/admin/jobs`, `/admin/devices`, `/admin/guests`, `/admin/server`, and
   `/admin/backups`.
 - Terminal: `lar auth sessions list`, `lar auth api-keys list`, `lar auth login`,
-  `lar admin users list`, `lar admin groups list`, `lar admin jobs list`, and
+  `lar admin users list`, `lar admin users suspend <user-id>`,
+  `lar admin users reactivate <user-id>`, `lar admin groups list`, `lar admin jobs list`, and
   `lar admin backups list`.
 
 ## Driving it with verify-media
@@ -72,7 +78,12 @@ Preconditions:
   --name Revoke --exact`: the page reads `No API keys.`, and the probe's next command exits 3.
 - **Connect an agent.** Open `/agents`, or click `Connect an agent` on `/api-keys`. The group
   `Agent` holds `Claude Code`, `Codex`, `Executor`, and `Other`, and `Runs on` holds `This
-  computer` and `Home or tailnet` (Executor has only `/mcp`, so no `Runs on`). Each line of the
+  computer` and `Home or tailnet`. On `This computer` the region `Setup prompt` holds a prompt to paste
+  into the agent (`Copy setup prompt`), and `Manual setup` the lines behind it. On `Home or tailnet` the
+  region `Connect with OAuth` holds the command or the `MCP URL` for a browser sign-in, and `Use an API
+  key instead` the key's lines. For `Executor`, `Runs on` holds `Executor Local`, which signs in the same
+  way, and `Executor Cloud`, whose setup prompt needs a public address: without one the page reads
+  `Executor Cloud needs a public MCP address.` Each line of the
   list `Setup` is a status named by its label: read one with `$S browser text --page owner --role
   status --name Add` (or `Sign in`, `Key`, `URL`, `Header`). On `Home or tailnet` the region
   `Create key` makes the key, and the lines hold it in place of `mk_your_key` until `Done` or a
@@ -82,6 +93,19 @@ Preconditions:
   music` gives no `movies_` tools and only the read `music_` tools. For a screenshot, read every
   line first, then hide the secret in the page, and open `/agents` again before the next key: a
   secret hidden in the DOM corrupts the lines React renders next.
+- **Approve an agent's sign-in.** An MCP client with `http://localhost:<port>/mcp` and no key opens this
+  page by itself. Stand in for one with `curl`: register it with `curl -s -X POST
+  http://localhost:<port>/api/oauth/register -H 'content-type: application/json' -d
+  '{"client_name":"Verify probe","redirect_uris":["http://localhost:<port>/home"]}'`, then open
+  `$S browser open --page owner "/api/oauth/authorize?response_type=code&client_id=<client_id>&redirect_uri=http://localhost:<port>/home&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&scope=mcp&state=s1&resource=http://localhost:<port>/mcp"`
+  (the challenge is the example of RFC 7636, whose verifier is
+  `dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk`). The page `Approve MCP access` reads `Verify probe wants
+  MCP access as lucia.` with the `Callback` and `Destination`, `Browse movies` and `Play movies` checked
+  under `Tool permissions`, and `Expires after`. `Approve` returns to the callback with a `code`, and
+  `Deny` with an error. Trade the code at `/api/oauth/token` (`grant_type=authorization_code`, `code`,
+  `client_id`, `redirect_uri`, `code_verifier`, `resource`) without printing the answer, and `/api-keys`
+  lists `Verify probe` marked `OAuth`. `Revoke Verify probe`, confirmed in its note, ends it: `/mcp`
+  answers its token `unauthenticated`.
 - **Approve a device.** Start a sign-in that waits for its code: `$S cli --as codeprobe -- auth
   login --server http://localhost:<port>/convex`, in the background with its output in a file. Its
   first line is `{"event":"device_code","userCode":"XXXX-XXXX",…}`. On Sam's page open `/device`,
@@ -110,6 +134,18 @@ Preconditions:
   `XXXX-XXXX`, and `Expires in 9:59 · localhost:<port>/device`. On Sam's page open
   `/device?code=<code>` and click Approve: the first page lands on `Hi, sam.` within five seconds.
   Deny instead, and it reads `Sign-in denied.` with `Get a new code`.
+- **Suspend and reactivate.** Use a person of your own: `$S browser create-account --page owner
+  --username verify-lee`. Open `/admin`, click `--role button --name "Manage verify-lee"`, `Suspend
+  account`, then `--role button --name Suspend --exact`. The row reads `Member · Suspended`,
+  `$S cli -- admin users list` shows `"status": "suspended"`, a page of theirs goes back to the sign-in
+  page, and signing in again reads `This account is suspended. Ask an admin to reactivate it.` (the CLI
+  exits 4 with it). `Reactivate account`, then `Reactivate`, lets them sign in with the same password;
+  their earlier sessions and links stay ended. An admin who isn't the owner sees `Only the server owner
+  can suspend, reactivate, or delete an admin.` for another admin.
+- **Delete an account.** In the same panel click `Delete account`. The text says what goes and what
+  stays, and `Delete permanently` stays disabled until `fill --label "Type verify-lee to confirm" --value
+  verify-lee` matches exactly. Click it: the person leaves the list `People`, and their sign-in reads
+  `Wrong username or password.` There is no undo.
 - **Kid limits.** Open `/admin`, click `--role button --name "Manage kids"`, run
   `$S browser select --page owner --label "Highest movie age" --value "13 · PG-13"`, and click
   `--role button --name "Save limits"`: a toast reads `Limits saved`, and
@@ -170,5 +206,7 @@ Preconditions:
   for lucia`. Use another person for the name step.
 - A sign-in of its own, `$S cli --as <name> -- auth login`, keeps its config in the side's state
   folder until `down`. Sign it out or revoke its key when the step ends.
+- Never suspend or delete a seeded person: later recipes sign in as them.
+- An OAuth address and an access token are secrets like a key. Never print one or capture the callback.
 - Guest links, restoring a backup, removing a library, and handing over ownership change the side
   for every later recipe. Run them last, or on a side of their own.

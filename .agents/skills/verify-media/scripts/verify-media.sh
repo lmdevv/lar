@@ -8,7 +8,7 @@
 #   verify-media.sh hardware-matrix [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] [--grid-only]
 #   verify-media.sh apple-check [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] | apple-check FILE... | apple-check [--side S] --playlist URL
 #   verify-media.sh transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N] | transcode-bench compare [--allow-dirty] A B
-#   verify-media.sh browser [--side S] [--app movies|music|account] <command> [flags]
+#   verify-media.sh browser [--side S] [--engine chromium|webkit] [--app movies|music|account] <command> [flags]
 #   verify-media.sh cli [--side S] [--as PERSON] -- <lar args>
 #   verify-media.sh logs [--side S] [lines]
 #   verify-media.sh lyrics-probe [--side S]
@@ -18,8 +18,11 @@
 #   verify-media.sh evidence <add|list|clear|publish> ...
 #   verify-media.sh status
 #   verify-media.sh down [--side S] [--purge]
+#   verify-media.sh prune [--dry-run]
 #
 # LAR_VERIFY_HEALTH_SECONDS bounds how long `up` waits for the stack to answer (default 360).
+# LAR_VERIFY_MEMORY caps a side's container (default 6g; 0 for no cap). LAR_VERIFY_NO_COMPUTE_SLOT=1
+# runs builds and benchmarks without waiting for one of this host's compute slots.
 # LAR_VERIFY_RUN names the run (default: the checkout's directory name). A run has two sides:
 # `after` is built from this checkout, `before` from main. Each side is its own Compose project,
 # media-verify-<run>-<side>: that side's own revision of deploy/compose, the all-in-one image on one
@@ -27,15 +30,24 @@
 # /music when the image holds it (music_core). Every person is a core user who signs in once at /.
 set -euo pipefail
 
+# A Git hook names its own repository and index in the environment, and they win over `git -C`.
+while read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
+unset name
+
 skill="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 root="$(cd "$skill/../../.." && pwd)"
 scripts="$skill/scripts"
 
 slug() { tr '[:upper:]' '[:lower:]' <<<"$1" | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//'; }
-run="$(slug "${LAR_VERIFY_RUN:-$(basename "$root")}")"
+# Every run's state on this host, each in a folder named for it.
+runs_root="${TMPDIR:-/tmp}/media-verify"
+use_run() {
+  run="$1"
+  state_root="$runs_root/$run"
+  evidence_root="$root/captures/verify/$run"
+}
+use_run "$(slug "${LAR_VERIFY_RUN:-$(basename "$root")}")"
 [[ -n "$run" ]] || { echo "LAR_VERIFY_RUN is empty after cleaning" >&2; exit 2; }
-state_root="${TMPDIR:-/tmp}/media-verify/$run"
-evidence_root="$root/captures/verify/$run"
 mac="${MAC_HOST:-darwin}"
 axe='$HOME/media-ios/tools/axe/axe'
 mac_dir="media-ios"
@@ -44,6 +56,7 @@ demo_image="$(<"$root/deploy/demo-library/image")"
 cli_js="$root/apps/cli/dist/lar.js"
 password="password123"
 health_seconds="${LAR_VERIFY_HEALTH_SECONDS:-360}"
+memory_limit="${LAR_VERIFY_MEMORY:-6g}"
 
 die() { echo "verify-media: $*" >&2; exit 1; }
 say() { echo "verify-media: $*" >&2; }
@@ -65,8 +78,40 @@ take_side() {
   project="media-verify-$run-$side"
 }
 
+# A side's settings, one small file each. Its phase, worktree, limits, and processes live in
+# side.json, which only side-state.mjs writes.
 read_state() { cat "$state/$1" 2>/dev/null || true; }
 write_state() { printf '%s\n' "$2" > "$state/$1"; }
+side_state() { node "$scripts/lib/side-state.mjs" "$1" --state "$state" "${@:2}"; }
+
+# Fails unless the side is there and has the address its commands need.
+require_up() {
+  side_state exists || die "no $side side in run $run; run \`up --side $side\`"
+  [[ -n "$(read_state port)" ]] || die "the $side side has no address: it is $(side_state phase). Wait for its \`up\`, or run \`down --side $side\`"
+}
+
+# Held while a side's folder is claimed and while `prune` looks and removes, so neither sees the
+# other halfway. File descriptor 9 holds the lock until it is closed. A host without flock(1) goes
+# without it.
+lock_runs() {
+  mkdir -p "$runs_root"
+  exec 9>>"$runs_root/.lock"
+  ! command -v flock >/dev/null || flock 9
+}
+unlock_runs() { exec 9>&-; }
+
+# Fills `slot` with the prefix that makes a heavy command wait for one of this host's compute slots,
+# which every worktree shares, and for free memory. A command inside a slot already runs at once: it
+# would wait for the slot its own caller holds. An array rather than a function, so a command
+# started in the background is the process its pid names.
+slot=()
+take_slot() {
+  slot=()
+  [[ "${LAR_VERIFY_NO_COMPUTE_SLOT:-}" != 1 && -z "${LAR_COMPUTE_SLOT_HELD:-}" ]] || return 0
+  command -v flock >/dev/null || return 0
+  slot=(env "LAR_COMPUTE_SLOT_DIR=${LAR_COMPUTE_SLOT_DIR:-$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/compute-slots}"
+    "$root/scripts/with-compute-slot.sh" --)
+}
 
 free_port() {
   node -e 'const s = require("node:net").createServer().listen(0, "127.0.0.1", () => {
@@ -137,13 +182,14 @@ compose() {
   files=(-f "$dir/compose.yaml")
   while read -r name; do unset+=(-u "$name"); done < <(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$dir/.env.example")
   [[ "$(read_state library)" == "$demo_image" ]] && files+=(-f "$dir/compose.demo.yaml")
-  hardware="$(read_state hardware)"
+  hardware="$(side_state get hardware)"
   if [[ "$hardware" == qsv || "$hardware" == vaapi ]]; then
     [[ -f "$dir/compose.$hardware.yaml" ]] || die "this side's deploy/compose has no compose.$hardware.yaml"
     files+=(-f "$dir/compose.$hardware.yaml")
   fi
-  env "${unset[@]}" -u COMPOSE_PROFILES -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME -u COMPOSE_ENV_FILES \
-    ${docker_limit:+timeout --kill-after=5 "$docker_limit"} docker compose -p "$project" --env-file "$state/compose.env" "${files[@]}" -f "$state/compose.verify.yaml" "$@"
+  local cmd=(env "${unset[@]}" -u COMPOSE_PROFILES -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME -u COMPOSE_ENV_FILES
+    ${docker_limit:+timeout --kill-after=5 "$docker_limit"} docker compose -p "$project" --env-file "$state/compose.env" "${files[@]}" -f "$state/compose.verify.yaml" "$@")
+  if ((run_step_exec)); then exec "${cmd[@]}"; else "${cmd[@]}"; fi
 }
 
 # Docker for a check or a cleanup on the way out, which a stalled daemon must not hold up: each call
@@ -171,18 +217,85 @@ stack_logs() {
     say "could not read the containers' logs (status $?)"
 }
 
+run_step_exec=0
+up_claimed=0
+step_pid=""
 cli_build_pid=""
 
-# Removes a side that did not start, so a failed `up` leaves nothing running. The removal runs
-# whatever its own steps do, and `up` still fails with the reason it stopped.
-start_failed() {
-  if [[ -n "$cli_build_pid" ]]; then
-    kill "$cli_build_pid" 2>/dev/null || true
-    wait "$cli_build_pid" 2>/dev/null || true
-    cli_build_pid=""
+# Runs a long step of `up` so a signal to `up` interrupts `wait`, stops the step, and waits for it
+# to finish before removing the side.
+run_step() {
+  run_step_exec=1 "$@" &
+  step_pid=$!
+  local code=0
+  wait "$step_pid" || code=$?
+  step_pid=""
+  return "$code"
+}
+
+still_owns_side() {
+  if ((up_claimed)); then
+    side_state owns --pid "$$" 2>/dev/null
+  else
+    return 0
   fi
+}
+
+stop_up_children() {
+  local pid deadline=$((SECONDS + 10))
+  for pid in "$step_pid" "$cli_build_pid"; do
+    [[ -n "$pid" ]] || continue
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  for pid in "$step_pid" "$cli_build_pid"; do
+    [[ -n "$pid" ]] || continue
+    while kill -0 "$pid" 2>/dev/null && ((SECONDS < deadline)); do sleep 0.1; done
+    kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+  step_pid=""
+  cli_build_pid=""
+}
+
+# Removes a side that did not start, so a failed `up` leaves nothing running, whatever the
+# removal's own steps do.
+remove_unstarted() {
+  stop_up_children
   side_down "$side" >&2 || say "could not finish removing the $side side (status $?)"
+}
+
+# Fails `up` with the reason it stopped, after the removal's own output.
+start_failed() {
+  trap - INT TERM HUP EXIT
+  stop_up_children
+  if still_owns_side; then
+    remove_unstarted
+  fi
   die "$1"
+}
+
+# What runs when `up` exits any other way before the side is ready: a build or a pull that failed, a
+# refused flag, or an error nobody foresaw. If `down` already took the side over, leave it alone.
+up_ended() {
+  local code="$1"
+  trap - INT TERM HUP EXIT
+  stop_up_children
+  if still_owns_side; then
+    say "\`up\` stopped before the $side side was ready; removing it"
+    remove_unstarted
+  fi
+  exit "$((code == 0 ? 1 : code))"
+}
+
+up_signal() {
+  local code=$((128 + $1))
+  trap - INT TERM HUP EXIT
+  stop_up_children
+  if still_owns_side; then
+    say "\`up\` stopped before the $side side was ready; removing it"
+    remove_unstarted
+  fi
+  exit "$code"
 }
 
 # Waits until the side reports its backend connected. On a stack that stops or never answers it
@@ -212,7 +325,8 @@ wait_healthy() {
 }
 
 browser() {
-  CHROMIUM_PATH="$(chromium_path)" ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$scripts/browser.mjs" --state "$state" "$@"
+  local cmd=(env CHROMIUM_PATH="$(chromium_path)" ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$scripts/browser.mjs" --state "$state" "$@")
+  if ((run_step_exec)); then exec "${cmd[@]}"; else "${cmd[@]}"; fi
 }
 
 # Starts the browser host. When it doesn't start, `up` removes the side (`start_failed`), and a
@@ -226,26 +340,24 @@ start_browser() {
   # that ran `up` leaves the host running.
   local own_session=()
   command -v setsid >/dev/null && own_session=(setsid)
-  CHROMIUM_PATH="$(chromium_path)" nohup "${own_session[@]}" node "$scripts/browser.mjs" serve --state "$state" \
+  CHROMIUM_PATH="$(chromium_path)" MAC_HOST="$mac" nohup "${own_session[@]}" node "$scripts/browser.mjs" serve --state "$state" \
     --base "$(movies_url)/" --account "$(url)" "${music[@]}" > "$state/browser.log" 2>&1 &
-  write_state browser.pid "$!"
+  local pid=$!
+  side_state record browser --pid "$pid" --cmd="browser.mjs serve --state $state " ${own_session:+--group} || true
   for _ in $(seq 1 100); do
     if [[ -S "$state/browser.sock" ]]; then
       sed -n 's/^browser: /verify-media: /p' "$state/browser.log" >&2
       return 0
     fi
-    kill -0 "$(read_state browser.pid)" 2>/dev/null || { cat "$state/browser.log" >&2; "$failed" "the browser host exited"; }
+    kill -0 "$pid" 2>/dev/null || { cat "$state/browser.log" >&2; "$failed" "the browser host exited"; }
     sleep 0.2
   done
   cat "$state/browser.log" >&2
   "$failed" "the browser host did not start in 20s"
 }
 
-# Whether a pid is this side's browser host. A host that was killed leaves its pid on file, and the
-# number may be another process's by now.
-is_browser_host() {
-  [[ -n "$1" ]] && ps -p "$1" -o args= 2>/dev/null | grep -qF "browser.mjs serve --state $state "
-}
+# Stops the browser host, which first finishes any recording and closes its browsers.
+stop_browser() { side_state stop browser --grace 30; }
 
 # Runs one step of `up`, such as signing in or seeding, within some seconds: `browser`, the CLIs,
 # and the seeds read `cli_timeout` and run under timeout(1), which exits 124 when time runs out, as
@@ -254,7 +366,7 @@ is_browser_host() {
 within() {
   local seconds="$1" step="$2" code=0
   shift 2
-  cli_timeout="$seconds" "$@" || code=$?
+  cli_timeout="$seconds" run_step "$@" || code=$?
   ((code == 124 || code == 137)) && start_failed "$step did not finish in ${seconds}s"
   return "$code"
 }
@@ -262,14 +374,23 @@ within() {
 # The CLI for one person, with their own config folder, so sessions never mix. Lucía is the owner.
 as="lucia"
 cli_raw() {
-  env -u LAR_SERVER_URL -u LAR_PROFILE -u LAR_PASSWORD -u LAR_CORE_URL -u LAR_CORE_SIGN_IN_URL \
-    -u LAR_CORE_API_KEY -u LAR_CORE_ADMIN_KEY XDG_CONFIG_HOME="$state/cli/$as" ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$cli_js" "$@"
+  local cmd=(env -u LAR_SERVER_URL -u LAR_PROFILE -u LAR_PASSWORD -u LAR_CORE_URL -u LAR_CORE_SIGN_IN_URL
+    -u LAR_CORE_API_KEY -u LAR_CORE_ADMIN_KEY XDG_CONFIG_HOME="$state/cli/$as" ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$cli_js" "$@")
+  if ((run_step_exec)); then exec "${cmd[@]}"; else "${cmd[@]}"; fi
 }
 
 # Signs a person's CLI in with their username and password, the way `lar auth login` documents it.
 cli_login() {
   mkdir -p "$state/cli/$as"
-  printf %s "$password" | cli_raw auth login --server "$(convex_url)" --username "$1" >/dev/null
+  if ((run_step_exec)); then
+    local pw_file="$state/cli/$as/.login-pw"
+    printf %s "$password" > "$pw_file"
+    exec 3<"$pw_file"
+    rm -f "$pw_file"
+    cli_raw auth login --server "$(convex_url)" --username "$1" <&3 >/dev/null
+  else
+    printf %s "$password" | cli_raw auth login --server "$(convex_url)" --username "$1" >/dev/null
+  fi
 }
 
 # Who a person's CLI is signed in as.
@@ -281,7 +402,8 @@ wait_libraries() {
 }
 
 core_seed() {
-  ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$scripts/core-seed.mjs" "$1" --state "$state" "${@:2}"
+  local cmd=(${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$scripts/core-seed.mjs" "$1" --state "$state" "${@:2}")
+  if ((run_step_exec)); then exec "${cmd[@]}"; else "${cmd[@]}"; fi
 }
 
 # ---------------------------------------------------------------------------------------------- up
@@ -290,12 +412,13 @@ cmd_up() {
   take_side "$@"
   local image="" library="" hardware="" setup=1 seed=1 music=1 started=$SECONDS step=$SECONDS
   [[ "$health_seconds" =~ ^[1-9][0-9]*$ ]] || die "LAR_VERIFY_HEALTH_SECONDS must be a whole number of seconds"
+  [[ "$memory_limit" =~ ^(0|[1-9][0-9]*[bkmgBKMG]?)$ ]] || die "LAR_VERIFY_MEMORY must be an amount such as 6g, or 0 for no limit, not $memory_limit"
   set -- "${args[@]}"
   while (($#)); do
     case "$1" in
-      --image) image="$2"; shift 2 ;;
-      --library) library="$2"; shift 2 ;;
-      --hardware) hardware="$2"; shift 2 ;;
+      --image) image="${2:?--image needs an image}"; shift 2 ;;
+      --library) library="${2:?--library needs demo, fixtures, or a folder}"; shift 2 ;;
+      --hardware) hardware="${2:?--hardware needs none, qsv, or vaapi}"; shift 2 ;;
       --no-music) music=0; shift ;;
       --no-setup) setup=0; seed=0; shift ;;
       --no-seed) seed=0; shift ;;
@@ -303,46 +426,73 @@ cmd_up() {
     esac
   done
   [[ -z "$hardware" ]] || hardware_usable "$hardware"
-  [[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")" && ! -d "$state" ]] ||
+  [[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")" ]] ||
     die "$project already exists; run \`down --side $side\` first"
-  mkdir -p "$state" "$evidence"
-  write_state up.pid "$$"
+  lock_runs
+  local claimed=0
+  side_state claim --run "$run" --side "$side" --worktree "$root" --memory "$memory_limit" --pid "$$" || claimed=$?
+  ((claimed != 1)) || die "$project already exists; run \`down --side $side\` first"
+  ((claimed == 0)) || die "could not record the $side side in $state"
+  # From here every way out but success removes the side.
+  up_claimed=1
+  trap 'up_ended "$?"' EXIT
+  trap 'up_signal 2' INT
+  trap 'up_signal 15' TERM
+  trap 'up_signal 1' HUP
+  unlock_runs
+  mkdir -p "$evidence"
   timing() { say "$1 took $((SECONDS - step))s"; step=$SECONDS; }
 
-  local built=0
+  local built=0 worktree image_id build_rev=""
+  worktree="$(side_state get worktreePath)"
   if [[ -z "$image" && "$side" == before ]]; then
     image="$before_image_default"
     say "pulling $image"
-    docker pull -q "$image" >/dev/null
+    run_step docker pull -q "$image" >/dev/null
   elif [[ -z "$image" ]]; then
     image="media:verify-$run"
     say "building $image from $root"
-    docker build -q -f "$root/deploy/image/Dockerfile" --label "media.verify.run=$run" \
-      --label "media.verify.side=$side" --label "media.verify.rev=$(checkout_rev)" -t "$image" "$root" >/dev/null
+    build_rev="$(checkout_rev)"
+    take_slot
+    run_step "${slot[@]}" docker build -q -f "$root/deploy/image/Dockerfile" --label "media.verify.run=$run" \
+      --label "media.verify.side=$side" --label "media.verify.worktree=$worktree" \
+      --label "media.verify.rev=$build_rev" -t "$image" "$root" >/dev/null
     built=1
   fi
   # Each side runs its own revision's Compose files, so a change to the deploy shape still compares
   # against the shape main ships.
   mkdir -p "$state/deploy"
   if [[ "$side" == before ]]; then
-    git -C "$root" fetch -q origin main || say "could not fetch main; using the local origin/main"
+    run_step git -C "$root" fetch -q origin main || say "could not fetch main; using the local origin/main"
     git -C "$root" archive origin/main deploy/compose | tar -x -C "$state"
   else
     cp -R "$root/deploy/compose" "$state/deploy/compose"
   fi
   # An image that serves the music client at /music runs music too; one without it runs movies alone.
-  # The probe's status is checked on its own: inside a condition errexit is off, so its `die` would
-  # end only the substitution's subshell and a failed look would read as no music.
-  local has_music=0
-  if ((music)); then has_music="$(music_in "$image")" || exit $?; fi
+  # Run the probe via run_step so `down` or SIGTERM stops it immediately instead of waiting 60s, and
+  # label it with both the Compose project and verify-media labels so `down` and `prune` remove any
+  # container left in `Created`.
+  local has_music=0 probe_code=0
+  if ((music)); then
+    run_step timeout --kill-after=5 60 docker run --rm --network none \
+      --label "com.docker.compose.project=$project" \
+      --label "media.verify.run=$run" --label "media.verify.side=$side" --label "media.verify.worktree=$worktree" \
+      --entrypoint test "$image" -d /app/music || probe_code=$?
+    case "$probe_code" in
+      0) has_music=1 ;;
+      1) has_music=0 ;;
+      *) die "could not look inside $image for its music client (docker run exited $probe_code)" ;;
+    esac
+  fi
   if ((music)) && [[ "$has_music" != 1 ]]; then
     say "$image has no music client, so this side runs movies alone"
     music=0
   fi
+  image_id="$(docker image inspect -f '{{.Id}}' "$image")"
   write_state image "$image"
   write_state built "$built"
-  write_state image_id "$(docker image inspect -f '{{.Id}}' "$image")"
-  write_state rev "$(checkout_rev)"
+  write_state image_id "$image_id"
+  write_state rev "${build_rev:-$(checkout_rev)}"
   timing "the image"
 
   # The demo library is a data-only image that every side on this machine mounts read-only, so
@@ -353,7 +503,7 @@ cmd_up() {
     library="$demo_image"
     if ! docker image inspect "$library" >/dev/null 2>&1; then
       say "pulling $library (about 8.3 GB, once per machine)"
-      docker pull -q "$library" >/dev/null || die "could not pull $library; check Docker and access to ghcr.io, then retry"
+      run_step docker pull -q "$library" >/dev/null || die "could not pull $library; check Docker and access to ghcr.io, then retry"
       timing "the demo library pull"
     fi
     mount=""
@@ -362,7 +512,8 @@ cmd_up() {
       # Its own folder, never a state file's name: `library` holds the library's name below.
       library="$state/fixtures"
       rm -rf "$library"
-      node "$root/apps/media/scripts/generate-fixtures.ts" "$library" >/dev/null
+      take_slot
+      run_step "${slot[@]}" node "$root/apps/media/scripts/generate-fixtures.ts" "$library" >/dev/null
       chmod -R a+rX "$library"
       # The fixtures hold films and shows only.
       ((music)) && say "the fixture library has no music, so this side runs movies alone"
@@ -405,31 +556,36 @@ PGID=$(id -g)
 TZ=UTC
 ENV
   [[ -z "$hardware" ]] || set_hardware "$hardware"
+  local memory="" label="${worktree//\$/\$\$}"
+  [[ "$memory_limit" == 0 ]] || memory="    mem_limit: $memory_limit"
   # Compose merges a service's volumes by their target, so either library mount replaces
-  # compose.yaml's LAR_LIBRARY line.
+  # compose.yaml's LAR_LIBRARY line. It reads a dollar sign as a variable unless it is doubled.
   cat > "$state/compose.verify.yaml" <<YAML
 services:
   $(service):
-    labels: { media.verify.run: "$run", media.verify.side: "$side" }
+$memory
+    labels: { media.verify.run: "$run", media.verify.side: "$side", media.verify.worktree: "$label" }
     volumes:
       - { type: bind, source: "$state/fixtures", target: /media/verify-fixtures, read_only: true }
 $mount
 YAML
-  compose up -d --pull missing --no-build --quiet-pull > "$state/compose.log" 2>&1 ||
+  run_step compose up -d --pull missing --no-build --quiet-pull > "$state/compose.log" 2>&1 ||
     { cat "$state/compose.log" >&2; die "docker compose up failed"; }
   # Build the checkout's CLI in parallel with waiting for the stack to become healthy.
   cli_build_pid=""
   if [[ "$side" == after || ! -f "$cli_js" ]]; then
-    pnpm --dir "$root" --filter @lmdevv/lar build > "$state/cli-build.log" 2>&1 &
+    take_slot
+    "${slot[@]}" pnpm --dir "$root" --filter @lmdevv/lar build > "$state/cli-build.log" 2>&1 &
     cli_build_pid=$!
   fi
   say "waiting for $project on port $port"
   wait_healthy
   timing "starting the stack"
   if [[ -n "$cli_build_pid" ]]; then
-    local build_pid="$cli_build_pid"
+    local build_code=0
+    wait "$cli_build_pid" || build_code=$?
     cli_build_pid=""
-    wait "$build_pid" || { tail -20 "$state/cli-build.log" >&2; start_failed "could not build the Lar CLI"; }
+    ((build_code == 0)) || { tail -20 "$state/cli-build.log" >&2; start_failed "could not build the Lar CLI"; }
   fi
   start_browser
   if ((setup)); then
@@ -461,7 +617,9 @@ YAML
     fi
     timing "the seed"
   fi
-  write_state ready "$((SECONDS - started))"
+  side_state move ready --owner "$$"
+  up_claimed=0
+  trap - INT TERM HUP EXIT
   local music_note=""
   music_core && music_note=" music $(music_url),"
   echo "ready: $(url) in $((SECONDS - started))s (run $run, side $side, project $project, image $image,$music_note library $library, evidence $evidence)"
@@ -469,52 +627,72 @@ YAML
 
 # Music's demo data on the core, through each person's own Lar CLI that the movies seed signed in.
 music_core_seed() {
-  ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$scripts/music-core-seed.mjs" --state "$state" \
-    --cli "$cli_js" >&2
+  local cmd=(${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$scripts/music-core-seed.mjs" --state "$state" --cli "$cli_js")
+  if ((run_step_exec)); then exec "${cmd[@]}" >&2; else "${cmd[@]}" >&2; fi
 }
 
 # ------------------------------------------------------------------------------------------ doctor
 
+# Doctor's checks, each on the side's container $m, its port, and what `up` recorded.
+container_runs() { [[ "$(docker_brief inspect -f '{{.State.Running}}' "$m")" == true ]]; }
+container_labeled() { [[ "$(docker_brief inspect -f '{{index .Config.Labels "media.verify.run"}}' "$m")" == "$run" ]]; }
+container_has_port() { grep -q ":$(read_state port)\$" <<<"$(docker_brief port "$m" 8080/tcp)"; }
+container_runs_image() { [[ "$(docker_brief inspect -f '{{.Image}}' "$m")" == "$(read_state image_id)" ]]; }
+deployed_version() { docker_brief exec "$m" cat /data/core/version; }
+functions_deployed() {
+  local deployed image
+  deployed="$(deployed_version)" || return 1
+  image="$(docker_brief exec "$m" sh -c 'echo "$(node -p "require(\"/app/platform/package.json\").version")+$(cat /app/platform/.functions-hash)"')" || return 1
+  [[ -n "$deployed" && "$deployed" == "$image" ]]
+}
+owner_signed_in() { grep -qF "$owner" <<<"$(cli_whoami)"; }
+music_served() { grep -qF '<title>Lar Music</title>' <<<"$(curl -fsS --connect-timeout 5 --max-time 10 "$(music_url)/")"; }
+# Whether the browser's process is in a network namespace of its own.
+browser_isolated() {
+  local browser_ns host_ns
+  browser_ns="$(readlink "/proc/$1/ns/net")" || return 1
+  host_ns="$(readlink /proc/self/ns/net)" || return 1
+  [[ "$browser_ns" != "$host_ns" ]]
+}
+
 cmd_doctor() {
   take_side "$@"
-  local failed=0 port image_id
-  check() { if eval "$2" >/dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi; }
-  port="$(read_state port)"
-  image_id="$(read_state image_id)"
-  [[ -n "$port" ]] || die "no $side side in run $run; run \`up --side $side\`"
-  local m
+  require_up
+  local failed=0 m phase network browser_pid
+  check() {
+    local what="$1"
+    shift
+    if "$@" >/dev/null 2>&1; then echo "ok    $what"; else echo "FAIL  $what"; failed=1; fi
+  }
   m="$(container)"
-  check "container $m runs" "[[ \$(docker inspect -f '{{.State.Running}}' $m) == true ]]"
-  check "it belongs to run $run" "[[ \$(docker inspect -f '{{index .Config.Labels \"media.verify.run\"}}' $m) == $run ]]"
-  check "port $port maps to $m" "docker port $m 8080/tcp | grep -q ':$port\$'"
-  check "/api/health reports the backend connected" "healthy"
-  check "the media service runs the image from up" "[[ \$(docker inspect -f '{{.Image}}' $m) == $image_id ]]"
-  check "startup deployed this image's core functions" \
-    "[[ \$(docker exec $m cat /data/core/version) == \$(docker exec $m sh -c 'echo \$(node -p \"require(\\\"/app/platform/package.json\\\").version\")+\$(cat /app/platform/.functions-hash)') ]]"
-  check "browser host answers" "browser url"
-  local network browser_pid browser_ns host_ns
-  read -r network browser_pid <<<"$(browser network 2>/dev/null || true)"
-  browser_ns="$( [[ -n "$browser_pid" ]] && readlink "/proc/$browser_pid/ns/net" 2>/dev/null || true)"
-  host_ns="$(readlink /proc/self/ns/net 2>/dev/null || true)"
+  phase="$(side_state phase)"
+  check "the side is ready (it is $phase)" test "$phase" = ready
+  check "container $m runs" container_runs
+  check "it belongs to run $run" container_labeled
+  check "port $(read_state port) maps to $m" container_has_port
+  check "/api/health reports the backend connected" healthy
+  check "the media service runs the image from up" container_runs_image
+  check "startup deployed this image's core functions" functions_deployed
+  check "browser host answers" browser pages
+  read -r network browser_pid <<<"$(browser network 2>/dev/null || true)" || true
   case "$network" in
-    isolated) check "the browser has its own network namespace" \
-      "[[ -n '$browser_ns' && -n '$host_ns' && '$browser_ns' != '$host_ns' ]]" ;;
+    isolated) check "the browser has its own network namespace" browser_isolated "$browser_pid" ;;
     host) echo "info  $(sed -n 's/^browser: //p' "$state/browser.log" | tail -1)" ;;
     *) echo "FAIL  the browser host does not report its network"; failed=1 ;;
   esac
   if [[ -n "$(read_state people)" ]]; then
-    check "the CLI signs in as the owner" "cli_whoami | grep -qF '$owner'"
+    check "the CLI signs in as the owner" owner_signed_in
   else
-    echo "skip  CLI (up ran with --no-setup)"
+    echo "skip  CLI (setup has not signed Lucía in on this side)"
   fi
   if [[ "$(read_state built)" == 1 ]]; then
     if [[ "$(read_state rev)" == "$(checkout_rev)" ]]; then echo "ok    image matches the checkout"
     else echo "FAIL  the checkout changed since up; run \`down --side $side\` and \`up --side $side\` to test it"; failed=1; fi
   fi
-  echo "info  version $(docker exec "$m" cat /data/core/version), image $(read_state image), library $(read_state library)"
-  echo "info  HARDWARE_ACCELERATION=$(hardware_setting); the media service reports $(reported_hardware)"
+  echo "info  version $(deployed_version 2>/dev/null || echo unknown), image $(read_state image), library $(read_state library)"
+  echo "info  HARDWARE_ACCELERATION=$(hardware_setting); the media service reports $(reported_hardware || true); memory limit $(memory_setting)"
   if music_core; then
-    check "/music is the music client" "curl -fsS '$(music_url)/' | grep -qF '<title>Lar Music</title>'"
+    check "/music is the music client" music_served
     echo "info  music is the image's client at $(music_url), on the core"
   else
     echo "info  no music (the image has no music client on the core, the library is the fixtures, or up ran with --no-music)"
@@ -526,17 +704,9 @@ cmd_doctor() {
 
 cmd_browser() {
   take_side "$@"
-  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
+  require_up
   if [[ "${args[0]:-}" == restart ]]; then
-    local pid tries=0
-    pid="$(read_state browser.pid)"
-    if is_browser_host "$pid"; then
-      kill "$pid" 2>/dev/null || true
-      while is_browser_host "$pid"; do
-        (( ++tries <= 300 )) || die "the browser host $pid did not stop"
-        sleep 0.1
-      done
-    fi
+    stop_browser || die "the browser host did not stop"
     start_browser die
     if [[ -n "$(read_state people)" ]]; then
       browser sign-in >/dev/null
@@ -553,7 +723,7 @@ cmd_browser() {
 
 cmd_cli() {
   take_side "$@"
-  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
+  require_up
   set -- "${args[@]}"
   while (($#)); do
     case "$1" in
@@ -593,7 +763,7 @@ cmd_logs() {
 # one with a timed `.lrc` beside it and one with a plain `.txt`.
 cmd_lyrics_probe() {
   take_side "$@"
-  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
+  require_up
   music_core || die "the $side side has no music"
   local dir=/media/lyrics-probe
   docker exec "$(container)" sh -c '
@@ -621,7 +791,7 @@ cmd_lyrics_probe() {
 # apps/media/src/music/testing/audio-formats.ts that music's tests read too.
 cmd_formats_probe() {
   take_side "$@"
-  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
+  require_up
   music_core || die "the $side side has no music"
   local dir="$state/fixtures/formats"
   rm -rf "$dir"
@@ -636,7 +806,7 @@ cmd_formats_probe() {
 # format to the side's music/formats evidence, and exits 1 when any row fails.
 cmd_formats_check() {
   take_side "$@"
-  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
+  require_up
   music_core || die "the $side side has no music"
   [[ -n "$(read_state music/people)" ]] || die "the check plays in a tab of page music, which up's setup signs in; run \`up\` without --no-setup"
   node "$scripts/formats-check.mjs" --helper "$scripts/verify-media.sh" --side "$side" --out "$evidence/music/formats"
@@ -648,8 +818,15 @@ cmd_formats_check() {
 # media service's default.
 hardware_setting() {
   local setting
-  setting="$(read_state hardware)"
+  setting="$(side_state get hardware)"
   echo "${setting:-auto (unset)}"
+}
+
+# The container's memory limit, as `up` set it.
+memory_setting() {
+  local limit
+  limit="$(side_state get memoryLimit)"
+  [[ -n "$limit" && "$limit" != 0 ]] && echo "$limit" || echo none
 }
 
 # What /api/health says the media service encodes with: qsv, vaapi, or none.
@@ -681,38 +858,65 @@ hardware_usable() {
 # Records HARDWARE_ACCELERATION=$1 for the side: in compose.env, and in the state that makes
 # `compose` add the GPU override.
 set_hardware() {
-  write_state hardware "$1"
+  side_state set-hardware "$1"
   sed -i '/^HARDWARE_ACCELERATION=/d' "$state/compose.env"
   echo "HARDWARE_ACCELERATION=$1" >> "$state/compose.env"
 }
 
+# Has Compose recreate the running side's container with the settings now in compose.env, waits for
+# it, and leaves the side in the phase that says how it went. Caller must already hold `upgrading`
+# (via `side_state move upgrading --pid "$$" --if-idle`) and pass the prior phase in `$2`. A side
+# that does not come back is left as it is, for `logs`, then `down`. $1 names the change.
+recreate() {
+  local was="$2" target
+  trap 'stop_up_children; exit 143' TERM
+  trap 'stop_up_children; exit 130' INT
+  trap 'stop_up_children; exit 129' HUP
+  docker_limit=300 run_step compose up -d --no-build --quiet-pull > "$state/compose.log" 2>&1 ||
+    { trap - INT TERM HUP; cat "$state/compose.log" >&2; recreate_failed "docker compose up failed for $1"; }
+  say "waiting for $project with $1"
+  wait_healthy recreate_failed
+  trap - INT TERM HUP
+  # Only a ready side becomes ready again after recreate; a failed side stays failed until `down`.
+  target="$([[ "$was" == ready ]] && echo ready || echo failed)"
+  side_state move "$target" --owner "$$"
+}
+recreate_failed() {
+  trap - INT TERM HUP
+  stop_up_children
+  if side_state owns --pid "$$" 2>/dev/null; then
+    side_state move failed || true
+  fi
+  die "$1"
+}
+
 # Moves a running side to HARDWARE_ACCELERATION=none, qsv, or vaapi. Compose recreates the one
 # container with the same image, data, and port, so the side keeps its people and libraries; the
-# browser host and the CLI sessions carry on. A side that does not come back is left as it is, for
-# `logs`, then `down`.
+# browser host and the CLI sessions carry on.
 cmd_hardware() {
   take_side "$@"
-  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
-  local to="${args[0]:-}"
+  require_up
+  local to="${args[0]:-}" phase was
   hardware_usable "$to"
-  if [[ "$(read_state hardware)" != "$to" ]]; then
+  phase="$(side_state phase)"
+  case "$phase" in
+    starting|upgrading|removing) die "the $side side is busy ($phase); wait for it to finish, or run \`down --side $side\`" ;;
+  esac
+  if [[ "$(side_state get hardware)" != "$to" ]]; then
+    was="$(side_state move upgrading --pid "$$" --if-idle)" || die "the $side side is busy; wait for it to finish, or run \`down --side $side\`"
     set_hardware "$to"
-    docker_limit=300 compose up -d --no-build --quiet-pull > "$state/compose.log" 2>&1 ||
-      { cat "$state/compose.log" >&2; die "docker compose up failed for HARDWARE_ACCELERATION=$to"; }
-    say "waiting for $project with HARDWARE_ACCELERATION=$to"
-    wait_healthy die
+    recreate "HARDWARE_ACCELERATION=$to" "$was"
   fi
   echo "$side: HARDWARE_ACCELERATION=$to; the media service reports $(reported_hardware)"
 }
 
 # Moves a running side to another image, as an owner updates Lar: Compose recreates the one
 # container from IMG on the same volumes and port, so the side keeps its people, libraries, and
-# sessions, and the browser host keeps its pages open on the old build. A side that does not come
-# back is left as it is, for `logs`, then `down`.
+# sessions, and the browser host keeps its pages open on the old build.
 cmd_upgrade() {
   take_side "$@"
-  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
-  local image=""
+  require_up
+  local image="" image_id was
   set -- "${args[@]}"
   while (($#)); do
     case "$1" in
@@ -723,16 +927,15 @@ cmd_upgrade() {
   [[ -n "$image" ]] || die "upgrade needs --image IMG"
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null ||
     die "could not find or pull $image"
+  image_id="$(docker image inspect -f '{{.Id}}' "$image")"
+  was="$(side_state move upgrading --pid "$$" --if-idle)" || die "the $side side is busy; wait for it to finish, or run \`down --side $side\`"
   sed -i '/^LAR_IMAGE=/d' "$state/compose.env"
   echo "LAR_IMAGE=$image" >> "$state/compose.env"
   write_state image "$image"
-  write_state image_id "$(docker image inspect -f '{{.Id}}' "$image")"
+  write_state image_id "$image_id"
   # Not the checkout's build any more, so doctor stops comparing the two.
   write_state built 0
-  docker_limit=300 compose up -d --no-build --quiet-pull > "$state/compose.log" 2>&1 ||
-    { cat "$state/compose.log" >&2; die "docker compose up failed for $image"; }
-  say "waiting for $project on $image"
-  wait_healthy die
+  recreate "$image" "$was"
   echo "$side: $image at $(url)"
 }
 
@@ -742,12 +945,16 @@ cmd_upgrade() {
 # grid from the cells on disk and needs no side.
 cmd_hardware_matrix() {
   take_side "$@"
+  slot=()
+  local ctr=""
   if [[ " ${args[*]} " != *" --grid-only "* ]]; then
-    [[ -n "$(read_state ready)" ]] || die "the $side side is not ready; run \`up --side $side\` first"
+    [[ "$(side_state phase)" == ready ]] || die "the $side side is not ready; run \`up --side $side\` first"
     [[ -n "$(read_state people)" ]] || die "the matrix plays as Lucía, whom up's setup makes; run \`up\` without --no-setup"
+    ctr="$(container)"
+    take_slot
   fi
-  node "$scripts/hardware-matrix-run.mjs" --helper "$scripts/verify-media.sh" --side "$side" --state "$state" \
-    --container "$(container)" --url "$(url)" --cli "$cli_js" --image "$(read_state image)" \
+  "${slot[@]}" node "$scripts/hardware-matrix-run.mjs" --helper "$scripts/verify-media.sh" --side "$side" --state "$state" \
+    --container "$ctr" --url "$(url)" --cli "$cli_js" --image "$(read_state image)" \
     --out "$evidence_root/hardware-matrix" --run "$run" --uid "$(id -u)" --gid "$(id -g)" "${args[@]}"
 }
 
@@ -762,7 +969,8 @@ cmd_transcode_bench() {
     node "$scripts/transcode-bench-run.mjs" compare --out "$evidence_root/transcode-bench" "$@"
     return
   fi
-  node "$scripts/transcode-bench-run.mjs" --root "$root" --out "$evidence_root/transcode-bench" \
+  take_slot
+  "${slot[@]}" node "$scripts/transcode-bench-run.mjs" --root "$root" --out "$evidence_root/transcode-bench" \
     --work "$state_root/transcode-bench" "$@"
 }
 
@@ -839,19 +1047,19 @@ cmd_apple_check() (
   ! grep -qvE ' video=true frames=[1-9]' <<<"$report"
 )
 
-side_phase() {
-  if [[ -n "$(read_state ready)" ]]; then echo ready
-  elif kill -0 "$(read_state up.pid)" 2>/dev/null; then echo starting
-  else echo failed; fi
-}
-
 cmd_status() {
-  local s
+  local s phase
   for s in after before; do
     take_side --side "$s"
-    [[ -n "$(read_state port)" ]] || continue
-    echo "$s: $(side_phase) movies $(movies_url) (Convex $(convex_url)) project $project ($(docker inspect -f '{{.State.Status}}' "$(container)" 2>/dev/null || echo gone)) image $(read_state image), HARDWARE_ACCELERATION=$(hardware_setting)"
-    music_core && echo "$s: $(side_phase) music $(music_url) on the image"
+    side_state exists || continue
+    phase="$(side_state phase)"
+    [[ "$phase" != failed ]] || phase="failed (run \`down --side $s\`)"
+    if [[ -z "$(read_state port)" ]]; then
+      echo "$s: $phase project $project, with no address yet"
+      continue
+    fi
+    echo "$s: $phase movies $(movies_url) (Convex $(convex_url)) project $project ($(docker_brief inspect -f '{{.State.Status}}' "$(container)" 2>/dev/null || echo gone)) image $(read_state image), HARDWARE_ACCELERATION=$(hardware_setting), memory limit $(memory_setting)"
+    music_core && echo "$s: $phase music $(music_url) on the image"
     [[ -n "$(read_state ios_udid)" ]] && echo "$s ios: simulator $(read_state ios_udid), metro $(read_state metro_port)"
   done
   echo "evidence: $evidence_root"
@@ -1017,43 +1225,31 @@ ios_build() {
 # each get an ssh of their own, so the server's can stop while the app keeps its code.
 forward_settle="${LAR_VERIFY_FORWARD_SETTLE:-2}"
 
-# Whether the pid on file under $1 is still a forward this side started.
-forward_runs() {
-  local pid
-  pid="$(read_state "$1")"
-  [[ -n "$pid" ]] && ps -p "$pid" -o args= 2>/dev/null | grep -qF "ssh -N"
-}
-
-# Forwards port $2 and records the ssh under $1. The Mac may still hold the port for a forward that
+# Forwards port $2 and records the ssh as $1. The Mac may still hold the port for a forward that
 # just stopped, so a forward it refuses is tried again.
 forward_start() {
-  local try
+  local try pid
   for try in 1 2 3 4 5; do
     nohup ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -R "$2:127.0.0.1:$2" \
       "$mac" > "$state/$1.log" 2>&1 &
-    write_state "$1" "$!"
+    pid=$!
+    side_state record "$1" --pid "$pid" --cmd="-R $2:127.0.0.1:$2" || true
     sleep "$forward_settle"
-    forward_runs "$1" && return 0
+    side_state runs "$1" && return 0
   done
   cat "$state/$1.log" >&2
   die "the ssh forward of port $2 to $mac failed"
 }
 
-forward_stop() {
-  local pid tries=0
-  forward_runs "$1" || return 0
-  pid="$(read_state "$1")"
-  kill "$pid" 2>/dev/null || true
-  while kill -0 "$pid" 2>/dev/null; do
-    (( ++tries <= 100 )) || die "the ssh forward $pid did not stop"
-    sleep 0.1
-  done
-}
-
-# Brings up whichever forward is not running: both after `ios up`, and either one that died.
+# Brings up whichever forward is not running: both after `ios up`, and either one that died. The
+# browser host forwards the server's port too while a WebKit page is open, and the Mac gives a port
+# to one forward at a time, so the host gives its own up first; WebKit then uses this one.
 forwards_up() {
-  forward_runs forward_pid || forward_start forward_pid "$(read_state metro_port)"
-  forward_runs server_forward_pid || forward_start server_forward_pid "$(read_state port)"
+  side_state runs metroForward || forward_start metroForward "$(read_state metro_port)"
+  if ! side_state runs serverForward; then
+    [[ ! -S "$state/browser.sock" ]] || browser yield-forward >/dev/null || say "the browser host did not give up its forward"
+    forward_start serverForward "$(read_state port)"
+  fi
   rm -f "$state/ios_offline"
 }
 
@@ -1062,12 +1258,12 @@ cmd_ios_up() {
   set -- "${args[@]:1}"
   while (($#)); do
     case "$1" in
-      --device) sim_type="$2"; shift 2 ;;
-      --js) js="$2"; shift 2 ;;
-      --source) source="$(cd "$2" && pwd)"; shift 2 ;;
+      --device) sim_type="${2:?--device needs a simulator type}"; shift 2 ;;
+      --js) js="${2:?--js needs dev or production}"; shift 2 ;;
+      --source) source="$(cd "${2:?--source needs a checkout}" && pwd)"; shift 2 ;;
       --light) dark=0; shift ;;
-      --app) name="$2"; shift 2 ;;
-      --udid) given="$2"; shift 2 ;;
+      --app) name="${2:?--app needs movies or music}"; shift 2 ;;
+      --udid) given="${2:?--udid needs a simulator}"; shift 2 ;;
       --no-sign-in) sign_in=0; shift ;;
       *) die "ios up: unknown flag $1" ;;
     esac
@@ -1113,7 +1309,7 @@ cmd_ios_up() {
   [[ "$js" == production ]] && mode=(--no-dev --minify)
   setsid bash -c 'cd "$1" && REACT_NATIVE_PACKAGER_HOSTNAME=127.0.0.1 exec pnpm --filter "@lar-media/mobile-$3" exec \
     expo start --dev-client --port "$2" "${@:4}"' metro "$src" "$metro" "$name" "${mode[@]}" < /dev/null > "$state/metro.log" 2>&1 &
-  write_state metro_pid "$!"
+  side_state record metro --pid "$!" --group --cmd="--port $metro" || true
   for _ in $(seq 1 120); do
     curl -fsS --max-time 5 "http://127.0.0.1:$metro/status" 2>/dev/null | grep -q running && break
     sleep 1
@@ -1167,21 +1363,38 @@ cmd_ios_up() {
 }
 
 # Records the simulator's screen to $1 until ios_record_stop. simctl writes a frame each time the
-# screen changes, stamped with when it showed.
+# screen changes, stamped with when it showed. The recorder runs on the Mac, so its pid there is a
+# setting of the side, not one of this host's processes.
 ios_record_start() {
-  on_mac "rm -f /tmp/media-verify-$run-$side.mp4; nohup xcrun simctl io $(udid) recordVideo --codec h264 --force /tmp/media-verify-$run-$side.mp4 > /tmp/media-verify-$run-$side.rec.log 2>&1 &"
+  local id clip="/tmp/media-verify-$run-$side.mp4"
+  [[ -z "$(read_state ios_record)" ]] || die "the $side side is already recording to $(read_state ios_record)"
+  id="$(udid)"
+  write_state ios_recorder "$(on_mac "rm -f $clip; nohup xcrun simctl io $id recordVideo --codec h264 --force $clip > ${clip%.mp4}.rec.log 2>&1 & echo \$!")"
   write_state ios_record "$1"
   sleep 2
+}
+
+# Interrupts the recorder, which then finishes its file, and waits for it to end. Only a process on
+# the recorded pid that writes this side's clip is touched.
+ios_recorder_stop() {
+  local pid
+  pid="$(read_state ios_recorder)"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  on_mac "recording() { ps -ww -p $pid -o args= 2>/dev/null | grep -F 'media-verify-$run-$side.mp4' >/dev/null; }
+    recording || exit 0
+    kill -INT $pid
+    for _ in \$(seq 100); do recording || exit 0; sleep 0.1; done
+    kill -KILL $pid; exit 1"
 }
 
 ios_record_stop() {
   local out
   out="$(read_state ios_record)"
   [[ -n "$out" ]] || die "no recording in progress on the $side side"
-  on_mac "pkill -INT -f 'recordVideo.*media-verify-$run-$side.mp4' || true; sleep 3"
+  ios_recorder_stop || say "the recorder did not finish its file; the clip may be cut short"
   mkdir -p "$(dirname "$out")"
   scp -q "$mac:/tmp/media-verify-$run-$side.mp4" "$out"
-  rm -f "$state/ios_record"
+  rm -f "${state:?}/ios_record" "${state:?}/ios_recorder"
   echo "$out"
 }
 
@@ -1297,7 +1510,7 @@ cmd_ios() {
       id="$(udid)"
       local offline=0
       [[ -n "$(read_state ios_offline)" ]] && offline=1
-      if forward_runs forward_pid && { ((offline)) || forward_runs server_forward_pid; }; then echo "ok    ssh forwards to $mac"
+      if side_state runs metroForward && { ((offline)) || side_state runs serverForward; }; then echo "ok    ssh forwards to $mac"
       else echo "FAIL  ssh forwards to $mac; \`ios offline off\` starts them again"; failed=1; fi
       curl -fsS --max-time 5 "http://127.0.0.1:$(read_state metro_port)/status" 2>/dev/null | grep -q running && echo "ok    Metro on $(read_state metro_port)" || { echo "FAIL  Metro"; failed=1; }
       on_mac "xcrun simctl list devices | grep -F '$id) (Booted)' >/dev/null" && echo "ok    simulator $id booted" || { echo "FAIL  simulator $id"; failed=1; }
@@ -1311,7 +1524,12 @@ cmd_ios() {
     offline)
       udid >/dev/null
       case "${args[1]:-}" in
-        on) forward_stop server_forward_pid; write_state ios_offline 1; echo "the app's server is out of reach" ;;
+        on)
+          # First the mark, which keeps the browser host from forwarding the port again.
+          write_state ios_offline 1
+          [[ ! -S "$state/browser.sock" ]] || browser yield-forward >/dev/null || true
+          side_state stop serverForward
+          echo "the app's server is out of reach" ;;
         off) forwards_up; echo "the app reaches its server again" ;;
         *) die "ios offline on|off" ;;
       esac ;;
@@ -1355,6 +1573,13 @@ cmd_ios() {
   esac
 }
 
+# The shell line that sets `ad` on the Mac to agent-device: AGENT_DEVICE_BIN when this shell sets it,
+# else the one on the Mac's PATH, else the newest that T3's device hub keeps there. find rather than
+# a glob, since the Mac's zsh ends a line whose glob matches nothing.
+agent_device_lookup() {
+  printf 'ad=%q; [ -n "$ad" ] || ad=$(command -v agent-device || true); [ -n "$ad" ] || ad=$(find ~/.t3/device/tools -maxdepth 1 -name "agent-device@*" 2>/dev/null | sort -V | tail -1); [ ! -d "$ad" ] || ad=$ad/node_modules/.bin/agent-device' "${AGENT_DEVICE_BIN:-}"
+}
+
 # Runs an agent-device command in this side's session on the simulator. agent-device, which T3's
 # device hub keeps on the Mac, acts within a session, and opening the running app in one only
 # brings it forward. Its runner turns commands away while a slow capture finishes, so a failure gets
@@ -1370,7 +1595,7 @@ ios_agent() {
 
 # One try, for a probe whose failure is an answer, such as no alert on screen.
 ios_agent_once() {
-  on_mac "ad=\$(ls -d ~/.t3/device/tools/agent-device@*/node_modules/.bin/agent-device | tail -1); session=media-verify-$run-$side \
+  on_mac "$(agent_device_lookup); [ -n \"\$ad\" ] || { echo 'no agent-device on this Mac; set AGENT_DEVICE_BIN' >&2; exit 1; }; session=media-verify-$run-$side \
     && \$ad open dev.lmdevv.lar.$(ios_app) --udid $(udid) --platform ios --session \$session >/dev/null \
     && \$ad $* --session \$session"
 }
@@ -1420,9 +1645,9 @@ ios_matrix() {
   local out="" orientations="portrait landscape" only=""
   while (($#)); do
     case "$1" in
-      --out) out="$2"; shift 2 ;;
-      --orientations) orientations="${2//,/ }"; shift 2 ;;
-      --screens) only=",$2,"; shift 2 ;;
+      --out) out="${2:?--out needs a folder}"; shift 2 ;;
+      --orientations) orientations="${2:?--orientations needs a list}"; orientations="${orientations//,/ }"; shift 2 ;;
+      --screens) only=",${2:?--screens needs a list},"; shift 2 ;;
       *) die "ios matrix --out DIR [--orientations portrait,landscape] [--screens a,b]" ;;
     esac
   done
@@ -1516,8 +1741,8 @@ ios_timings() {
   local runs=10 out="$evidence_root/$side/app-timings" record=0
   while (($#)); do
     case "$1" in
-      --runs) runs="$2"; shift 2 ;;
-      --out) out="$2"; shift 2 ;;
+      --runs) runs="${2:?--runs needs a number}"; shift 2 ;;
+      --out) out="${2:?--out needs a folder}"; shift 2 ;;
       --record) record=1; shift ;;
       *) die "ios timings [--runs N] [--out DIR] [--record]" ;;
     esac
@@ -1635,29 +1860,24 @@ title_id() {
 }
 
 ios_down() {
-  local id pid
+  local id
   id="$(read_state ios_udid)"
   if [[ -n "$id" ]]; then
-    on_mac "pkill -INT -f 'recordVideo.*media-verify-$run-$side' || true" || true
+    ios_recorder_stop || true
     # A simulator `ios up --udid` borrowed stays, with the app on it.
-    [[ "$(read_state ios_owned)" == 0 ]] || on_mac "xcrun simctl shutdown $id 2>/dev/null || true; xcrun simctl delete $id" || true
-    on_mac "ad=\$(ls -d ~/.t3/device/tools/agent-device@*/node_modules/.bin/agent-device 2>/dev/null | tail -1); \
+    [[ "$(read_state ios_owned)" == 0 ]] || on_mac "xcrun simctl shutdown $id 2>/dev/null || true; xcrun simctl delete $id" ||
+      say "could not delete the simulator $id on $mac; run \`xcrun simctl delete $id\` there"
+    on_mac "$(agent_device_lookup); \
       [ -z \"\$ad\" ] || \$ad close --session media-verify-$run-$side >/dev/null 2>&1 || true" || true
     # `ios shot` and `ios record` stage their files here before copying them back.
     on_mac "rm -f /tmp/media-verify-$run-$side.png /tmp/media-verify-$run-$side.mp4 /tmp/media-verify-$run-$side.rec.log" || true
   fi
-  # Metro leads its own process group; pnpm ignores SIGTERM, so the group gets SIGKILL after it.
-  pid="$(read_state metro_pid)"
-  if [[ -n "$pid" ]]; then
-    kill -TERM -- "-$pid" 2>/dev/null || true
-    sleep 1
-    kill -KILL -- "-$pid" 2>/dev/null || true
-  fi
-  forward_stop forward_pid
-  forward_stop server_forward_pid
-  rm -f "$state/ios_udid" "$state/ios_device" "$state/ios_owned" "$state/ios_app" "$state/metro_pid" \
-    "$state/metro_port" "$state/forward_pid" "$state/server_forward_pid" "$state/forward_pid.log" \
-    "$state/server_forward_pid.log" "$state/ios_offline" "$state/ios_record"
+  # pnpm ignores SIGTERM, so Metro's whole group is killed after a moment's grace.
+  local name
+  for name in metro:1 metroForward:5 serverForward:5; do
+    side_state stop "${name%:*}" --grace "${name#*:}" || say "could not stop ${name%:*}"
+  done
+  rm -f "${state:?}"/{ios_udid,ios_device,ios_owned,ios_app,ios_offline,ios_record,ios_recorder,metro_port,metroForward.log,serverForward.log}
 }
 
 # ----------------------------------------------------------------------------------------- evidence
@@ -1668,18 +1888,28 @@ cmd_evidence() {
 
 # --------------------------------------------------------------------------------------------- down
 
+# Removes a side: its simulator and processes, then its Docker resources, then its state. Each step
+# is bounded, and one that fails or runs out leaves the rest to run. When Docker still holds
+# something of the side, or can't say, the state stays, marked failed, so `down` can finish later;
+# the removal then answers 1.
 side_down() {
   take_side --side "$1"
-  local label="label=com.docker.compose.project=$project" pid
-  [[ -d "$state" || -n "$(docker_brief ps -aq --filter "$label")$(docker_brief volume ls -q --filter "$label")" ]] || return 0
-  mkdir -p "$state"
-  ios_down
-  pid="$(read_state browser.pid)"
-  [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true
+  local label="label=com.docker.compose.project=$project" started=0 check_docker=0
+  if side_state exists; then
+    side_state take-over --pid "$$" --grace 15 || { say "could not stop the helper working on the $side side"; return 1; }
+    ios_down
+    stop_browser || say "the browser host did not stop"
+    [[ ! -f "$state/compose.log" ]] || started=1
+    check_docker=1
+  elif [[ ! -d "$state" ]]; then
+    docker_holds_nothing && return 0
+    check_docker=1
+  else
+    check_docker=1
+  fi
   # The project's containers, network, and named volumes, and nothing else. Compose labels each
   # with the project's name, which also finds them when the state folder is gone.
-  # Each step is bounded, and one that fails or runs out leaves the rest to run.
-  if [[ -f "$state/compose.env" ]] && ! docker_limit=60 compose down --volumes --remove-orphans --timeout 10 >/dev/null 2>&1; then
+  if ((started)) && ! docker_limit=60 compose down --volumes --remove-orphans --timeout 10 >/dev/null 2>&1; then
     say "compose down did not finish for $project; check \`docker ps -a --filter $label\`"
   fi
   docker_brief ps -aq --filter "$label" | xargs -r timeout --kill-after=5 15 docker rm -f >/dev/null 2>&1 || true
@@ -1687,27 +1917,137 @@ side_down() {
   docker_brief network ls -q --filter "$label" | xargs -r timeout --kill-after=5 15 docker network rm >/dev/null 2>&1 || true
   docker_brief images -q --filter "label=media.verify.run=$run" --filter "label=media.verify.side=$side" | sort -u |
     xargs -r timeout --kill-after=5 15 docker image rm -f >/dev/null 2>&1 || true
+  if ((check_docker)) && ! docker_holds_nothing; then
+    ! side_state exists || side_state move failed || true
+    say "Docker still holds some of $project, or did not answer; run \`down --side $side\` again"
+    return 1
+  fi
   [[ -d "$state/src" ]] && git -C "$root" worktree remove --force "$state/src" 2>/dev/null || true
-  rm -rf "$state"
-  say "removed the $side side (evidence kept in $evidence)"
+  rm -rf "${state_root:?}/${side:?}"
+  say "removed the $side side$([[ ! -d "$evidence" ]] || echo " (evidence kept in $evidence)")"
+}
+
+# Whether Docker answers that it has no container and no volume of the side.
+docker_holds_nothing() {
+  local label="label=com.docker.compose.project=$project" containers volumes
+  containers="$(docker_brief ps -aq --filter "$label" 2>/dev/null)" || return 1
+  volumes="$(docker_brief volume ls -q --filter "$label" 2>/dev/null)" || return 1
+  [[ -z "$containers$volumes" ]]
 }
 
 cmd_down() {
-  local only="" purge=0
+  local only="" purge=0 code=0
   while (($#)); do
     case "$1" in
-      --side) only="$2"; shift 2 ;;
+      --side) only="${2:?--side needs after or before}"; shift 2 ;;
       --purge) purge=1; shift ;;
       *) die "down: unknown flag $1" ;;
     esac
   done
-  if [[ -n "$only" ]]; then side_down "$only"; else side_down after; side_down before; fi
+  if [[ -n "$only" ]]; then side_down "$only" || code=1
+  else
+    side_down after || code=1
+    side_down before || code=1
+  fi
   if ((purge)); then
     on_mac "rm -rf ~/$mac_dir/verify-$run ~/$mac_dir/dd-verify-$run ~/$mac_dir/dev-client-$(native_hash "$root" movies) \
       ~/$mac_dir/dev-client-$(native_hash "$root" music)" || true
     say "removed the iOS build cache on $mac"
   fi
-  [[ -z "$only" ]] && rmdir "$state_root" 2>/dev/null || true
+  [[ -z "$only" ]] && rmdir "${runs_root:?}/${run:?}" 2>/dev/null || true
+  return "$code"
+}
+
+# ---------------------------------------------------------------------------------------------- prune
+
+# Removes one side of run $1, or with `dry` set only names it.
+prune_side() {
+  if [[ -n "$dry" ]]; then
+    echo "would remove $1 $2"
+    return 0
+  fi
+  use_run "$1"
+  if side_down "$2"; then
+    echo "removed $1 $2"
+    rmdir "${runs_root:?}/${run:?}" 2>/dev/null || true
+  else
+    echo "could not remove $1 $2" >&2
+    failed=1
+  fi
+}
+
+# Removes the runs of deleted worktrees: their processes, simulators, containers, volumes, built
+# images, and state. A side belongs to the worktree its side.json records. One that records none is
+# removed only when no worktree of this repository is named for its run, none of its processes runs,
+# and Docker holds nothing of it; otherwise it is left, and how to remove it is printed, since its
+# run may have a name of its own (LAR_VERIFY_RUN) or another clone's.
+cmd_prune() {
+  local dry="" failed=0 found line verdict name held=() id
+  case "$#:${1:-}" in
+    0:) ;;
+    1:--dry-run) dry=1 ;;
+    *) die "prune takes only --dry-run" ;;
+  esac
+  lock_runs
+  found="$(node "$scripts/lib/side-state.mjs" sides --root "$runs_root" --repo "$root")" || die "could not read the runs under $runs_root"
+  while IFS=$'\t' read -r -u 8 line verdict name; do
+    case "$verdict" in
+      abandoned) prune_side "$line" "$name" ;;
+      empty)
+        if [[ -n "$dry" ]]; then echo "would remove $line"
+        elif rmdir "${runs_root:?}/${line:?}"; then echo "removed $line"; fi ;;
+      unrecorded | unknown)
+        use_run "$line"
+        take_side --side "$name"
+        if [[ "$verdict" == unrecorded ]] && docker_holds_nothing; then prune_side "$line" "$name"
+        else say "left $line $name, which records no worktree and still holds something; \`LAR_VERIFY_RUN=$line $0 down --side $name\` removes it"; fi ;;
+    esac
+  done 8<<<"$found"
+  # A container and an image name their worktree too, which finds them when the state is gone, as
+  # after a restart that empties the temporary folder. Keep inspect stderr separate from stdout so
+  # Docker CLI warnings (such as a malformed config.json) never corrupt the parsed tab-separated line.
+  local worktree docker_out line_info inspect_err label='{{index .Config.Labels "media.verify.run"}}{{"\t"}}{{index .Config.Labels "media.verify.side"}}{{"\t"}}{{index .Config.Labels "media.verify.worktree"}}'
+  inspect_err="$(mktemp "${TMPDIR:-/tmp}/verify-media-inspect.XXXXXX")"
+  if docker_out="$(docker_brief ps -aq --filter label=media.verify.worktree)"; then
+    mapfile -t held <<<"$docker_out"
+    for id in "${held[@]}"; do
+      [[ -n "$id" ]] || continue
+      if ! line_info="$(docker_brief inspect -f "$label" "$id" 2>"$inspect_err")"; then
+        if grep -qiE 'no such (object|container|image)' "$inspect_err"; then continue; fi
+        say "Docker did not answer while inspecting container $id"
+        failed=1
+        continue
+      fi
+      IFS=$'\t' read -r line name worktree <<<"$line_info"
+      [[ -z "$worktree" || -d "$runs_root/$line/$name" ]] || ! node "$scripts/lib/side-state.mjs" gone "$worktree" --repo "$root" --run "$line" || prune_side "$line" "$name"
+    done
+  else
+    say "Docker did not answer while listing containers"
+    failed=1
+  fi
+  if docker_out="$(docker_brief images -q --filter label=media.verify.worktree)"; then
+    mapfile -t held < <(sort -u <<<"$docker_out")
+    for id in "${held[@]}"; do
+      [[ -n "$id" ]] || continue
+      if ! line_info="$(docker_brief image inspect -f "$label" "$id" 2>"$inspect_err")"; then
+        if grep -qiE 'no such (object|image)' "$inspect_err"; then continue; fi
+        say "Docker did not answer while inspecting image $id"
+        failed=1
+        continue
+      fi
+      IFS=$'\t' read -r line name worktree <<<"$line_info"
+      [[ -n "$worktree" && ! -d "$runs_root/$line/$name" ]] && node "$scripts/lib/side-state.mjs" gone "$worktree" --repo "$root" --run "$line" || continue
+      if [[ -n "$dry" ]]; then echo "would remove image $id of $line $name"
+      elif docker_brief image rm -f "$id" >/dev/null 2>&1; then echo "removed image $id of $line $name"
+      else echo "could not remove image $id of $line $name" >&2; failed=1; fi
+    done
+  else
+    say "Docker did not answer while listing images"
+    failed=1
+  fi
+  rm -f -- "$inspect_err"
+  unlock_runs
+  return "$failed"
 }
 
 # Bash reads a script as it runs, so an edit made during a long `up` or `ios up` would run whatever
@@ -1733,7 +2073,8 @@ main() {
     evidence) cmd_evidence "$@" ;;
     status) cmd_status ;;
     down) cmd_down "$@" ;;
-    *) sed -n '2,24p' "$0" >&2; exit 2 ;;
+    prune) cmd_prune "$@" ;;
+    *) sed -n '/^set -euo/q; 2,$p' "$0" >&2; exit 2 ;;
   esac
 }
 # Tests source the script to call its functions; run as a command, it runs main.

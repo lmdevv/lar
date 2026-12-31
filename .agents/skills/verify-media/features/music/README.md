@@ -13,7 +13,7 @@ music commands start with `music`; Connect's are `auth targets`.
 - The side holds the demo library's `Music` library: 5 albums by 4 artists, including
   `Vienna Blue` by `Doc & Lena Selyanina`, whose songs include `Wanderer` and `Doppelgänger`.
   Read them from `$S cli -- music albums list`.
-- The side holds the seeded [demo data](../../SKILL.md#demo-data): Lucía, Mateo, Aiko, and Sam,
+- The side holds the seeded [demo data](../../references/demo-data.md): Lucía, Mateo, Aiko, and Sam,
   the playlists `Sunday morning`, `Deep focus`, `Lossless`, and `Waltzes`, and their likes.
 - Page `music` is signed in as `lucia`, with the session the account client at `/` keeps. `$S cli`
   runs as Lucía, and `--as mateo|aiko|sam|kids` as the others.
@@ -60,15 +60,18 @@ commands, and observable proof.
 
 - [Music library](./library.md) covers adding the `Music` library from the account client's
   Admin, Libraries, its scan, and opening `/music` with the same sign-in.
-- [Browse](./browse.md) covers Home, the Albums, Artists, and Songs pages, an artist's page, and
-  Liked songs with the like button.
+- [Browse](./browse.md) covers Home, the Albums, Artists, and Songs pages, an artist's page with its
+  portrait or banner, and Liked songs with the like button.
 - [Playback](./playback.md) covers playing, pausing, and skipping with real audio on desktop and
   phone web, the queue and history from the CLI, and the music iOS app.
+- [Internet radio](./radio.md) covers finding, previewing, saving, and adding stations, playing one
+  live, sharing it with the household, and who can't use radio.
 - [Lyrics](./lyrics.md) covers timed and plain lyrics in Now Playing, seeking from a line, the
   CLI's read, and the admin's online lookups.
 - [Audio formats](./formats.md) covers a song in every format the scanner accepts: its codec and
   length from the CLI, real audio in the web app, and Now Playing's times.
-- [Search](./search.md) covers the search page, the `/` shortcut, accent folding, and CLI search.
+- [Search](./search.md) covers the search page, the `/` shortcut, its scopes, accent folding, and CLI
+  search.
 - [Playlists](./playlists.md) covers creating, adding to, renaming, and deleting playlists from
   the web and from the CLI.
 - [Casting](../casting.md) covers casting a song to a scripted Chromecast from Play on, the cast on

@@ -18,7 +18,10 @@ own.
 - `browse-home-ios` shows the iOS app's Home: the person's shelves in the shared order, then
   `Recently played`. A mix tile plays the mix; a song row plays its shelf from that song.
 - `browse-albums` lists the albums, and `browse-songs` every song with a count and total time.
-- `browse-artist` lists the artists and opens one with `Latest in library` and `Top songs`.
+- `browse-artist` lists the artists and opens one with `Latest in library` and its songs.
+- `artist-artwork` heads an artist's page with a wide banner, else a portrait, else an album's cover,
+  and lets an admin upload, clear, or refresh the two images.
+- `artist-artwork-lookup` finds missing artist images online, which an admin can turn off.
 - `like-song` likes and unlikes a song from its row.
 - `browse-actions` opens actions for the selected song, album, artist, or playlist in place.
 - `liked-page` lists the liked songs, newest first, at `/liked`.
@@ -27,9 +30,11 @@ own.
 ## How to get to it (user POV)
 
 - Desktop web: the Library sidebar's `Home`, `Albums`, `Artists`, `Songs`, and `Liked songs`, or
-  the keys `g h`, `g a`, `g r`, `g s`, and `g l`. Each item's tooltip shows its keys.
+  the keys `g h`, `g b`, `g a`, `g s`, and `g l`. Each item's tooltip shows its keys.
 - A song row's `Like <title>` button, which then reads `Unlike <title>`.
 - On desktop, right-click a song row, album, artist, or playlist. On iOS, touch and hold it.
+- An admin's `More actions for <artist>`, then `Manage artwork…`, and in the account client Admin,
+  Libraries, `Artist artwork`.
 - Terminal: `lar music likes list`, `lar music albums list`, and
   `lar music albums tracks --album-id <id>`.
 
@@ -52,9 +57,9 @@ Preconditions:
   `Forgotten favorites`; any play adds its artist to `Top artists` and its album to the tiles;
   mixes need 15 songs of a played artist, genre, or decade. `$S cli --as aiko -- music library personal`
   prints the shelves as Home reads them.
-- **Never played** lists albums added 14 days ago or more, which a fresh side has none of. Move an
-  album's add time back by hand, as the Convex dashboard does: `_system/frontend/patchDocumentsFields`
-  on table `albums` with `{"addedAt": <epoch ms>}`, sent with the side's admin key (the request is in Gotchas).
+- **Never played** lists albums added 14 days ago or more that the person never played. A fresh side
+  has none, and no user action makes one, so report the shelf as not reached there. The shelf's
+  own tests are in `packages/platform/test/music/home-shelves.test.ts`.
 - **Song shelf.** On desktop, double-click a row in `--in region="On repeat"`; the player then
   plays that song, and `$S cli --as aiko -- music queue list` holds the whole shelf from it.
 - **Mix.** Click `Play <title>` in `--in region="Made for you"`, such as `Play Ambient mix`. The tile
@@ -70,19 +75,13 @@ Preconditions:
     the mix; in the demo library that is Doc & Lena Selyanina and raymundo mendoza, not Andy G.
     Cohen's one 11-song album.
   - `Forgotten favorites`: 5 plays or more, none in the last 60 days.
-  - `Never played`: an album added over 14 days ago that the person never played. A fresh stack's
-    albums are all new, so back-date one: make an admin key in the side's container with
-    `docker exec -u 0 <container> sh -c 'LD_PRELOAD=/app/convex/argv-secret.so ARGV_SECRET_FILE=/data/core/secrets/instance_secret /app/convex/generate_key core @ARGV_SECRET_FILE | tail -n 1'`,
-    POST `{"path":"_system/frontend/patchDocumentsFields","args":{"table":"albums","ids":["<albumId>"],"fields":{"addedAt":<ms>}},"format":"json"}`
-    to `<side>/convex/api/mutation` with `Authorization: Convex <key>`, delete the key, and say
-    so in the evidence.
+  - `Never played`: see above; a fresh side can't show it.
 
-  One plan that fills every shelf: Prisma's first five songs 6 plays each 70–140 days ago, five
-  more songs 4 plays each in the last 6 days, three more 2 plays each 1–10 days ago, and Cosmic
-  Lullabies back-dated 30 days and never played. `$S cli -- music library personal` prints the
+  One plan that fills every shelf but `Never played`: Prisma's first five songs 6 plays each 70–140 days ago, five
+  more songs 4 plays each in the last 6 days, and three more 2 plays each 1–10 days ago. `$S cli -- music library personal` prints the
   shelves. On the simulator, Home's headings read `Back in rotation`, `On repeat`, `Top artists`,
-  `Made for you`, `Recently added`, `Forgotten favorites`, `Never played`, `Recently played`; a
-  new person such as Sam sees `Recently added` and `Never played` alone. Tap a mix tile
+  `Made for you`, `Recently added`, `Forgotten favorites`, `Recently played`; a new person such as Sam
+  sees `Recently added` alone. Tap a mix tile
   (`raymundo mendoza mix`): `$S cli -- music queue list` then holds
   `$S cli -- music library mix --kind artist --key <artistId> --day <YYYY-MM-DD>`'s songs in
   order, shuffle off. With `ios offline on`, the same tap answers at once with an alert,
@@ -92,7 +91,21 @@ Preconditions:
 - **Artist.** Run `$S browser --app music click --role link --name Artists --in navigation=Library`:
   the heading `Artists` and four links, `Andy G. Cohen`, `Dadive`, `Doc & Lena Selyanina`, and
   `raymundo mendoza`. Then `$S browser --app music click --role link --name "Andy G. Cohen" --in main --nth 0`
-  opens the artist with the headings `Latest in library` and `Top songs`.
+  opens the artist with the headings `Latest in library` and `Songs`.
+- **Artist artwork.** Take the artist's id from `$S cli -- music artists list` and upload a wide image:
+  `$S cli -- call media.artistArtwork.upload --artist-id <id> --slot cover --image <file.png>`. The
+  open page turns into a full-width banner with the name over it; `$S browser --app music attr --css
+  "[data-artist-hero-kind]" --attr data-artist-hero-kind` prints `banner`, `portrait` after an upload to
+  `--slot portrait` alone, and `album` before either. Then click `--role button --name "More actions
+  for <artist>"` and `--role menuitem --name "Manage artwork…"`: the dialog `Manage artwork` lists
+  `Portrait` and `Cover banner` with where each came from (`Manual`, `Local folder`, `Automatic`, or
+  `None`), `Upload`, `Replace`, and `Clear` for each, and `Refresh automatic artwork`. `Clear banner`
+  puts the header back to the portrait. Capture desktop and phone: a phone fades the image into the
+  page. Aiko's menu has no `Manage artwork…`, and the upload exits 4 as her.
+- **Artwork lookups.** On an account page as Lucía open `/admin/libraries`: the region `Artist artwork`
+  has the switch `Look up artist artwork online` and the button `Backfill missing artwork`. With the
+  switch off the button is disabled, and `$S cli -- music artists artwork-status` prints
+  `"remote": false`. Turn it on again when you're done.
 - **Liked songs.** Run `$S browser --app music click --role link --name "Liked songs" --in navigation=Library`.
   The heading `Liked songs` stands under `3 songs · 21 min`, with the table `Liked songs`, and
   `$S cli -- music likes list` lists `Hoist`, `Doppelgänger`, and `Wanderer`.
@@ -116,12 +129,9 @@ Preconditions:
 
 - Home waits up to a second for the personal shelves; when they fail it opens with `Recently added`
   and the tiles alone. Plays count as they land, so a shelf can appear or reorder while Home is open.
-- The admin key lives in the side's container. Read it there with
-  `docker exec media-verify-<run>-<side>-lar-1 sh -c "sed -n 's/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p' /run/lar/media.env"`,
-  never by sourcing that file: the key's `|` makes `sh` print its secret half. Write
-  `Authorization: Convex <key>` into a header file, then
-  `curl -H @<file> -H 'Content-Type: application/json' --data '{"path":"_system/frontend/patchDocumentsFields","args":{"table":"albums","ids":["<album id>"],"fields":{"addedAt":<epoch ms>}},"format":"json"}' http://localhost:<port>/convex/api/mutation`
-  answers 200. Delete the file afterwards.
+- An artist's page shows `album` artwork until an image is found or uploaded. Looking one up needs the
+  internet and takes a moment, and the demo library's artists may have none anywhere, so upload one to
+  see a banner.
 - `Songs` needs `--exact` in the sidebar: `Liked songs` and each playlist's `<n> songs` hold the
   same word.
 - Likes are per person: Mateo likes `Drifting Cargo`, and Aiko `Neptune` and `Naughty Waltz`.

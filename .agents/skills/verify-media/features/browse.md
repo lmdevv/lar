@@ -14,6 +14,7 @@ CLI. Everything shown is limited to the libraries and ratings the person may see
 - `browse-genre` lists a genre's movies and shows at `/genre/<name>`, and filters a grid by a genre
   chip.
 - `browse-collection` lists a collection's titles at `/collection/<id>`.
+- `curate-collection` lets an admin make a collection, order it, pick its artwork, and delete it.
 - `browse-person` lists a director's or actor's titles in the library at `/person/<id>`.
 - `search-menu` finds a title from the command menu (`Search`).
 - `search-page` finds titles on `/search`, with `All`, `Movies`, and `Shows` counts.
@@ -25,7 +26,8 @@ CLI. Everything shown is limited to the libraries and ratings the person may see
   `Search` button in the banner.
 - Any poster opens `/title/<id>`. Its `Genres` links open `/genre/<name>`, and its `Directed by`,
   `Written by`, and `Starring` links open `/person/<id>`.
-- Home's `Collections` row, or `See all` beside it for `/collections`.
+- Home's `Collections` row, or `See all` beside it for `/collections`, where an admin has `New
+  collection`. A collection's page has `Edit collection`.
 - `/search?q=<words>` directly.
 - Terminal: `lar movies titles search --query <words>`, `lar movies titles list`,
   `lar movies titles get --title-id <id>`.
@@ -59,6 +61,13 @@ Preconditions:
   `Animation` reads `7 titles`, movies and shows together.
 - **Collection.** On Home, `$S browser click --role link --name "Blender Open Movies" --in region=Collections`
   opens `/collection/<id>`: the heading `Blender Open Movies` reads `5 titles`, oldest first.
+- **Curate a collection.** As Lucía open `/collections` and click `New collection`. In the dialog,
+  `fill --label Name --value "Weekend picks"`, `fill --label "Add movies and shows" --value Sintel`, and
+  click `Add Sintel · 2010`; add `Tears of Steel · 2012` the same way. `Move Tears of Steel up` changes
+  the order and `Use artwork from Sintel` the picture. `Save collection` opens its page, with the
+  heading, `2 titles`, and the titles in that order; `$S cli --as aiko -- movies collections list` lists
+  it. Aiko's `/collections` shows it with no `New collection`. `Edit collection`, `Delete`, then `Delete
+  collection` removes it and leaves the titles.
 - **Person.** On Sintel's page, `$S browser click --role link --name "Colin Levy" --exact --in main`
   opens `/person/<id>`: the heading `Colin Levy`, and under `In your library` the links
   `[movies] Feature Test 2010 · Director` and `Sintel 2010 · Director`.

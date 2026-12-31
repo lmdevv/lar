@@ -12,6 +12,7 @@ included, lands in their listening log once it ends, with the time heard and how
 - `play-pause` pauses and resumes from the player bar.
 - `play-next` skips to the next song.
 - `play-now-playing` opens Now Playing from the player bar.
+- `play-sleep` stops the music after some minutes, or at the end of the song or the album.
 - `play-cli` reads the queue and the history from the terminal.
 - `play-listens` reads how each start ended from the listening log, a closed tab's too.
 - `play-diagnostics` reads one start of a song as a timeline, the player's reports beside the
@@ -23,10 +24,12 @@ included, lands in their listening log once it ends, with the time heard and how
 
 - Desktop web: `Albums` in the Library sidebar, an album, then its `Play` button or Enter
   (Shift+Enter shuffles). Settings → Playback lists every key.
-- Phone web: the `Library` tab, an album, then `Play`. The mini player opens Now Playing.
+- Phone web: the button `Show sidebar`, `Albums`, an album, then `Play`. The mini player opens Now Playing.
 - The player bar's `Play`/`Pause`, `Next`, and `Open Now Playing` buttons, or the keys Space, `]`,
   and `f`. The bar shows no file format; the `FORMAT` column of `Songs` and a playlist's table, and
   a song's `File info`, do.
+- The player bar's `Sleep timer`, in Now Playing on a phone.
+- Terminal: `lar music sleep get`, `lar music sleep set timed --minutes 20`, and `lar music sleep cancel`.
 - Terminal: `lar music queue get`, `lar music queue list`, `lar music history list`, and
   `lar music history listens`; for owners and admins, `lar diagnostics sessions` and
   `lar diagnostics playback <playback-id>`.
@@ -49,6 +52,14 @@ Preconditions:
 - **Next.** Resume with `$S browser --app music click --role button --name Play --exact --in region=Player`,
   then run `$S browser --app music click --role button --name Next --exact --in region=Player` and
   `$S browser --app music wait-audio --advance 1`. The player bar shows `Doppelgänger`.
+- **Sleep timer.** With a song playing, run `$S browser --app music click --role button --name "Sleep
+  timer" --in region=Player`. The dialog `Sleep timer` reads `Off` over `15 minutes` to `120 minutes`,
+  the field `Custom minutes` with `Set`, `End of song`, and `End of album`. Click `End of song`: the
+  button is pressed, `$S cli -- music sleep get` prints `"mode": "song"`, and the player pauses when the
+  song ends (`$S browser --app music audio` prints `"playing":false`) and starts no other. `$S cli --
+  music sleep set timed --minutes 20` shows on the open page as the time left, `19:59`. The timer
+  belongs to the person, so it follows the music to another device ([Connect](./connect.md)). Turn it
+  off with `$S cli -- music sleep cancel`.
 - **CLI.** `$S cli -- music queue get` shows `"count": 7` and the entry playing as `current`,
   and `$S cli -- music queue list` lists the album's songs, the one whose `itemId` is `current`
   being `Doppelgänger`. `$S cli -- music history list` doesn't list `Wanderer`, skipped after a
@@ -69,28 +80,9 @@ Preconditions:
   `player-attached` (`mse on web, audio-transcode`), the server's `stream-started`
   (`Stream requested: fmp4-aac`), and `startup` (`Started playing after … ms`). A song the player
   reached by itself at the end of the last one has only its `stream-started` line.
-- **Diagnostics under faults.** Put the ffmpeg wrapper of [ffmpeg faults](#ffmpeg-faults) in front
-  of the side's ffmpeg, then play a song of another album each time, so the queue's next song is
-  not one you broke:
-  - `fail` on `Drifting_Cargo`, then the `Frightening Freighters EP` album's `Play`: the timeline
-    joins two playbacks, `#1` and `#2`: `request-failed` (`Transcode to fmp4-flac failed;
-    answered 502`), `player-error` (`mse fatal error unsupported: The stream answered 502`),
-    `recovery` (`Recovery: html-audio`), then `#2`'s `Stream requested: original (bytes=0-)` and
-    `startup`. Either playback id prints the same timeline.
-  - `stall` on `wrist_watch`, then the `translations ep` album's `Play`: the audio stops near 0:07
-    for about 7 seconds, and the timeline has `buffering-started` and `buffering-ended`
-    (`Stalled 6.8 s, then playing again`).
-  - `fail` on a song the browser can't play as stored, such as a WMA: write one into the side's
-    fixtures folder (`ffmpeg -f lavfi -i sine=duration=40 -ac 2 -c:a wmav2 -metadata
-    title="Fault Probe" <state>/fixtures/faults/fault-probe.wma`, `chmod -R a+rX`), add
-    `/media/verify-fixtures/faults` as a Music library as in [Music library](./library.md), and
-    play it from `/search`. The player bar says `Couldn't play this song`, and the timeline ends
-    with `unplayable` (`Gave up on the song: every way the player tried to play the song
-    failed`).
-
-  `$S cli --as mateo` reads the same timelines as an admin; `$S cli --as aiko` exits 5 with `No
-  playback records`. A ticket renewal needs a ticket that runs out while the song plays, which
-  takes hours, so the player tests cover it.
+- **Diagnostics under faults.** [Fault injection](../../references/fault-injection.md) has the
+  recipes for a song whose stream fails or stalls: how to break it, and the timeline, the player
+  bar, and the recovery each fault should show.
 - **Phone and Now Playing.** Run `$S browser --app music sign-in --page music-phone --device "iPhone 15" --dark`
   and `$S browser --app music open /albums --page music-phone`, then the album and play steps
   with `--page music-phone`. The mini player is the button `Open Now Playing: <song>`. Then
@@ -110,23 +102,6 @@ Preconditions:
   `$S browser --app music close-page --page music-phone` at the end. Take stills with
   `$S browser --app music screenshot --path captures/verify/<run>/after/music/playback/album.png` and
   `$S browser --app music snapshot --in region=Player --path captures/verify/<run>/after/music/playback/player.aria.txt`.
-
-## ffmpeg faults
-
-The wrapper is a shell script at `/run/verify-fault/ffmpeg` in the side's container, owned by
-`lar`, with `FFMPEG_PATH=/run/verify-fault/ffmpeg` appended to `/run/lar/media.env` and the
-media service restarted (`/command/s6-svc -r /run/service/media`, then wait for `/api/health`).
-`/run/verify-fault/mode` holds a mode on its first line and a piece of a source path on its
-second; an empty file, or a run whose arguments name no such path, goes straight to
-`/usr/bin/ffmpeg` with `exec`.
-
-- `fail` prints `verify-fault: injected ffmpeg failure` and exits 1 before the first byte.
-- `stall` adds `-readrate 1 -readrate_initial_burst 4` before each `-i`, runs ffmpeg in the
-  background with `pipe:3` inherited, stops it with `SIGSTOP` 6 seconds in, and continues it 8
-  seconds later. It forwards `SIGTERM` so the service can still end the run.
-
-Each matched run appends a line to `/run/verify-fault/runs.log`. Empty the mode file when you're
-done; `$S down` removes the container with all of it.
 
 ## Gotchas
 
@@ -158,7 +133,5 @@ done; `$S down` removes the container with all of it.
   by point.
 - The player sends its reports every 10 seconds, and when the tab hides or the app leaves the
   foreground, so a timeline read straight after a play lacks the player's lines.
-- A transcode the server already has in its cache never runs ffmpeg again: pick a song nobody
-  played on the side before you put a fault on it.
 - The CLI has no pause, resume, or next of its own; it controls a device through Connect
   (`lar auth targets control`, [Connect](./connect.md)).

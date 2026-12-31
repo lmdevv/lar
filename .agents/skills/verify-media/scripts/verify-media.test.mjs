@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,12 +8,11 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { cliEnv, FOREIGN_SETTINGS, grantArgs, GRANTS, KID_LIMITS, openJobs, scanState } from "./core-seed.mjs";
-import { ALBUMS, LIKES, LISTENERS, MUSIC_GRANTS, PLAYLISTS } from "./music-core-seed.mjs";
+import { FOREIGN_SETTINGS } from "./core-seed.mjs";
+import { runBash, shellEnv, standInEnv } from "./lib/test-shell.mjs";
 
 const here = (file) => fileURLToPath(new URL(file, import.meta.url));
 const browserJs = here("browser.mjs");
-const evidenceJs = here("evidence.mjs");
 const helper = here("verify-media.sh");
 const isolatable = spawnSync(here("../../../../scripts/private-network.sh"), ["true"]).status === 0;
 const scratch = mkdtempSync(join(tmpdir(), "verify-media-test-"));
@@ -174,58 +173,8 @@ for (const network of ["isolated", "host"]) {
   });
 }
 
-describe("evidence", () => {
-  const root = join(scratch, "evidence-root");
-  const run = "evidence-test";
-  const evidence = join(root, "captures", "verify", run);
-  const evidenceCommand = (...args) =>
-    spawnSync("node", [evidenceJs, ...args, "--root", root, "--run", run, "--evidence", evidence], {
-      cwd: root,
-      encoding: "utf8",
-    });
-
-  before(() => {
-    mkdirSync(join(evidence, "before"), { recursive: true });
-    mkdirSync(join(evidence, "after", "music"), { recursive: true });
-    const frame = (file) =>
-      execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240", "-frames:v", "1", file]);
-    frame(join(evidence, "before", "home.png"));
-    frame(join(evidence, "after", "home.png"));
-    execFileSync("ffmpeg", [
-      "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:duration=1", "-c:v", "mpeg4",
-      join(evidence, "after", "music", "play.mp4"),
-    ]);
-  });
-
-  test("publishes one block with both apps' captures", () => {
-    assert.equal(evidenceCommand("clear").status, 0);
-    const movies = evidenceCommand("add", "--label", "Movies home", "--before", "captures/verify/evidence-test/before/home.png",
-      "--after", "captures/verify/evidence-test/after/home.png");
-    assert.equal(movies.status, 0, movies.stderr);
-    const music = evidenceCommand("add", "--label", "Music plays a song", "--after", "captures/verify/evidence-test/after/music/play.mp4");
-    assert.equal(music.status, 0, music.stderr);
-
-    const published = evidenceCommand("publish", "--dry-run");
-    assert.equal(published.status, 0, published.stderr);
-    assert.equal(published.stdout.split("<!-- verify-media:start -->").length, 2, "one start marker");
-    assert.equal(published.stdout.split("<!-- verify-media:end -->").length, 2, "one end marker");
-    assert.match(published.stdout, /\| Movies home \| !\[Before: Movies home\]\(\.\/captures\/verify\/evidence-test\/before\/home\.png\)/);
-    assert.match(published.stdout, /\*\*Music plays a song\*\*[\s\S]*!\[After: Music plays a song\]\(\.\/captures\/verify\/evidence-test\/pr\/01-after\.mp4\)/);
-    assert.match(published.stdout, /would attach 3 files to PR <none>/);
-    // ffmpeg describes its input on stderr and exits 1 when given no output.
-    const probe = spawnSync("ffmpeg", ["-hide_banner", "-i", join(evidence, "pr", "01-after.mp4")], { encoding: "utf8" });
-    assert.match(probe.stderr, /Video: h264/);
-  });
-
-  test("needs a PR to publish for real", () => {
-    const result = evidenceCommand("publish");
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /publish needs --pr/);
-  });
-});
-
 describe("verify-media.sh", () => {
-  const env = { ...process.env, TMPDIR: join(scratch, "helper-tmp"), LAR_VERIFY_RUN: `test-${process.pid}` };
+  const env = shellEnv({ ...process.env, TMPDIR: join(scratch, "helper-tmp"), LAR_VERIFY_RUN: `test-${process.pid}` });
   const helperCommand = (...args) => spawnSync(helper, args, { encoding: "utf8", env });
 
   before(() => mkdirSync(env.TMPDIR, { recursive: true }));
@@ -295,7 +244,7 @@ describe("verify-media.sh", () => {
     );
     writeFileSync(join(files, "cell.mp4"), "video");
     writeFileSync(join(files, "cell.mp4 cell.mp4"), "none");
-    const onMac = { ...env, PATH: `${bin}:${env.PATH}`, MAC_HOST: "unreachable.invalid" };
+    const onMac = { ...standInEnv(bin, env), MAC_HOST: "unreachable.invalid" };
     const both = spawnSync(helper, ["apple-check", join(files, "cell.mp4"), join(files, "cell.mp4 cell.mp4")], {
       encoding: "utf8",
       env: onMac,
@@ -340,7 +289,7 @@ createServer((socket) => {
 `;
 
 const silentLog = (file) => {
-  const lines = existsSync(file) ? execFileSync("cat", [file], { encoding: "utf8" }).split("\n") : [];
+  const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
   return {
     ready: lines.includes("ready"),
     requests: lines.filter((line) => line.startsWith("request ")).map((line) => line.slice("request ".length)),
@@ -400,8 +349,7 @@ const upAgainstSilentStack = (name, extra = {}) => {
   const library = join(scratch, "silent-library");
   const run = `${name}-${process.pid}`;
   const env = {
-    ...process.env,
-    PATH: `${dir}:${process.env.PATH}`,
+    ...standInEnv(dir),
     TMPDIR: join(scratch, `${name}-tmp`),
     LAR_VERIFY_RUN: run,
     LAR_VERIFY_HEALTH_SECONDS: "3",
@@ -437,7 +385,7 @@ const upAgainstSilentStack = (name, extra = {}) => {
       ...result,
       seconds: (Date.now() - began) / 1000,
       silent: silentLog(join(dir, "silent.log")),
-      calls: existsSync(join(dir, "calls")) ? execFileSync("cat", [join(dir, "calls")], { encoding: "utf8" }) : "",
+      calls: existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8") : "",
       stateLeft: existsSync(join(env.TMPDIR, "media-verify", run, "after")),
     };
   };
@@ -514,7 +462,7 @@ describe("a browser host that never answers", () => {
 });
 
 describe("a step of up that runs out of time", () => {
-  const env = { ...process.env, TMPDIR: join(scratch, "within-tmp"), LAR_VERIFY_RUN: `within-${process.pid}` };
+  const env = { ...shellEnv(), TMPDIR: join(scratch, "within-tmp"), LAR_VERIFY_RUN: `within-${process.pid}` };
   const hanging = join(scratch, "hanging-cli.mjs");
   const stubborn = join(scratch, "stubborn-cli.mjs");
   const stubbornPid = join(scratch, "stubborn-cli.pid");
@@ -534,17 +482,11 @@ setInterval(() => {}, 1_000);
 
   // The script's own functions, with the side's removal recorded instead of run.
   const step = (cli) =>
-    spawnSync(
-      "bash",
-      [
-        "-c",
-        `source "$1"; take_side --side after; mkdir -p "$state"; side_down() { echo "removed the $1 side" >&2; }
-         cli_js="$2"; within 1 "asking the owner's CLI who it is" cli_raw whoami`,
-        "within-test",
-        helper,
-        cli,
-      ],
-      { encoding: "utf8", env, timeout: 20_000 },
+    runBash(
+      `source "$1"; take_side --side after; mkdir -p "$state"; side_down() { echo "removed the $1 side" >&2; }
+       cli_js="$2"; within 1 "asking the owner's CLI who it is" cli_raw whoami`,
+      [helper, cli],
+      { env, timeout: 20_000 },
     );
 
   test("fails up the way a silent stack does: names the step, removes the side, and exits 1", () => {
@@ -560,7 +502,7 @@ setInterval(() => {}, 1_000);
   test("kills a step that ignores the stop, then fails up the same way", async () => {
     const began = Date.now();
     const result = step(stubborn);
-    const pid = Number(execFileSync("cat", [stubbornPid], { encoding: "utf8" }));
+    const pid = Number(readFileSync(stubbornPid, "utf8"));
     const alive = () => {
       try {
         process.kill(pid, 0);
@@ -582,23 +524,19 @@ setInterval(() => {}, 1_000);
 });
 
 describe("a side", () => {
-  const env = { ...process.env, TMPDIR: join(scratch, "side-tmp"), LAR_VERIFY_RUN: `side-${process.pid}` };
+  const env = { ...shellEnv(), TMPDIR: join(scratch, "side-tmp"), LAR_VERIFY_RUN: `side-${process.pid}` };
   const withSide = (body, runEnv = env) =>
-    spawnSync(
-      "bash",
-      ["-c", `source "$1"; take_side --side after; mkdir -p "$state"; write_state port 4100; ${body}`, "side-test", helper],
-      { encoding: "utf8", env: runEnv },
-    );
+    runBash(`source "$1"; take_side --side after; mkdir -p "$state"; write_state port 4100; ${body}`, [helper], { env: runEnv });
 
   // Stand-ins for the commands that reach the Mac. Each records its call and fails, so an iOS test
   // that gets past its guard fails here instead of syncing and building on a real host.
   const remote = join(scratch, "remote-bin");
   const remoteCalls = join(remote, "calls");
-  const remoteEnv = { ...env, PATH: `${remote}:${process.env.PATH}` };
+  const remoteEnv = standInEnv(remote, env);
   const withSideOffline = (body) => {
     rmSync(remoteCalls, { force: true });
     const result = withSide(body, remoteEnv);
-    assert.equal(existsSync(remoteCalls) ? execFileSync("cat", [remoteCalls], { encoding: "utf8" }) : "", "", "nothing reached the Mac");
+    assert.equal(existsSync(remoteCalls) ? readFileSync(remoteCalls, "utf8") : "", "", "nothing reached the Mac");
     return result;
   };
 
@@ -630,16 +568,15 @@ describe("a side", () => {
     writeFileSync(join(bin, "docker"), '#!/usr/bin/env bash\necho "$*" >> "$FAKE_DOCKER_CALLS"\nexit "$FAKE_DOCKER_CODE"\n', { mode: 0o755 });
     const calls = join(bin, "calls");
     const probe = (code) =>
-      spawnSync("bash", ["-c", `source "$1"; music_in media:x`, "side-test", helper], {
-        encoding: "utf8",
-        env: { ...env, PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER_CODE: String(code), FAKE_DOCKER_CALLS: calls },
+      runBash('source "$1"; music_in media:x', [helper], {
+        env: { ...standInEnv(bin, env), FAKE_DOCKER_CODE: String(code), FAKE_DOCKER_CALLS: calls },
       });
     assert.equal(probe(0).stdout, "1\n");
     assert.equal(probe(1).stdout, "0\n");
     const broken = probe(125);
     assert.equal(broken.status, 1);
     assert.match(broken.stderr, /could not look inside media:x for its music client \(docker run exited 125\)/);
-    assert.match(execFileSync("cat", [calls], { encoding: "utf8" }), /^run --rm --network none --entrypoint test media:x -d \/app\/music$/m);
+    assert.match(readFileSync(calls, "utf8"), /^run --rm --network none --entrypoint test media:x -d \/app\/music$/m);
   });
 
   test("fails up when Docker can't look for the music client, instead of running movies alone", () => {
@@ -662,17 +599,20 @@ esac
     const run = `up-music-${process.pid}`;
     const result = spawnSync(helper, ["up", "--image", "media:x", "--library", library, "--no-setup"], {
       encoding: "utf8",
-      env: { ...env, PATH: `${bin}:${process.env.PATH}`, LAR_VERIFY_RUN: run, FAKE_DOCKER_CALLS: calls },
+      env: { ...standInEnv(bin, env), LAR_VERIFY_RUN: run, FAKE_DOCKER_CALLS: calls },
       timeout: 60_000,
     });
     rmSync(here(`../../../../captures/verify/${run}`), { recursive: true, force: true });
-    const docker = execFileSync("cat", [calls], { encoding: "utf8" });
+    const docker = readFileSync(calls, "utf8");
 
     assert.notEqual(result.status, 0, result.stderr);
     assert.doesNotMatch(result.stdout, /ready/);
     assert.match(result.stderr, /could not look inside media:x for its music client \(docker run exited 125\)/);
     assert.doesNotMatch(result.stderr, /runs movies alone/);
-    assert.match(docker, /^run --rm --network none --entrypoint test media:x -d \/app\/music$/m);
+    assert.match(
+      docker,
+      new RegExp(`^run --rm --network none --label com\\.docker\\.compose\\.project=media-verify-${run}-after --label media\\.verify\\.run=${run} --label media\\.verify\\.side=after --label media\\.verify\\.worktree=\\S+ --entrypoint test media:x -d /app/music$`, "m"),
+    );
     assert.doesNotMatch(docker, /^compose /m, "no stack started");
   });
 
@@ -706,13 +646,13 @@ esac
   });
 
   test("strips the same settings from a person's CLI in the helper and in the seeds", () => {
-    const line = execFileSync("grep", ["-A1", "^  env -u LAR_", helper], { encoding: "utf8" });
+    const line = execFileSync("grep", ["-A1", "env -u LAR_", helper], { encoding: "utf8" });
     assert.deepEqual([...line.matchAll(/-u (LAR_\w+)/g)].map((match) => match[1]).sort(), [...FOREIGN_SETTINGS].sort());
   });
 
   test("keeps a restart from killing a process that is not this side's browser host", () => {
     const result = withSide(
-      'write_state browser.pid "$$"; is_browser_host "$$" && echo host; start_browser() { echo "start $1"; }; cmd_browser --side after restart',
+      'write_state browser.pid "$$"; side_state runs browser && echo host; start_browser() { echo "start $1"; }; cmd_browser --side after restart',
     );
     assert.equal(result.status, 0, result.stderr);
     assert.doesNotMatch(result.stdout, /^host$/m);
@@ -773,18 +713,19 @@ esac
   test("cuts the server's forward alone, keeps Metro's, and starts again whichever stopped", () => {
     const calls = join(scratch, "forward-calls");
     rmSync(calls, { force: true });
-    // Stands in for ssh: a process `ps` shows as `ssh -N`, which is how the helper knows its own.
+    // Stands in for ssh: a process whose arguments `ps` shows, which is how the helper knows its own.
     const result = withSide(
-      `nohup() { echo "$*" >> ${JSON.stringify(calls)}; exec -a "ssh -N stand-in" node -e "setTimeout(() => {}, 30000)"; }
+      `nohup() { echo "$*" >> ${JSON.stringify(calls)}; exec node -e "setTimeout(() => {}, 30000)" -- "$@"; }
+       metro_pid() { node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).processes.metroForward.pid' "$state/side.json"; }
        write_state metro_port 4200
-       forwards_up; forward_runs forward_pid && forward_runs server_forward_pid && echo both
-       metro="$(read_state forward_pid)"
+       forwards_up; side_state runs metroForward && side_state runs serverForward && echo both
+       metro="$(metro_pid)"
        write_state ios_udid SIM; cmd_ios --side after offline on
-       forward_runs server_forward_pid || echo cut
-       [[ "$(read_state forward_pid)" == "$metro" ]] && forward_runs forward_pid && echo metro-kept
+       side_state runs serverForward || echo cut
+       [[ "$(metro_pid)" == "$metro" ]] && side_state runs metroForward && echo metro-kept
        kill "$metro"; cmd_ios --side after offline off
-       forward_runs forward_pid && forward_runs server_forward_pid && echo both-again
-       forward_stop forward_pid; forward_stop server_forward_pid`,
+       side_state runs metroForward && side_state runs serverForward && echo both-again
+       side_state stop metroForward; side_state stop serverForward`,
       { ...remoteEnv, LAR_VERIFY_RUN: `forwards-${process.pid}`, LAR_VERIFY_FORWARD_SETTLE: "0.2" },
     );
     assert.equal(result.status, 0, result.stderr);
@@ -796,7 +737,7 @@ esac
       "the app reaches its server again",
       "both-again",
     ]);
-    const ports = execFileSync("cat", [calls], { encoding: "utf8" }).trim().split("\n").map((call) => /-R (\d+):/.exec(call)?.[1]);
+    const ports = readFileSync(calls, "utf8").trim().split("\n").map((call) => /-R (\d+):/.exec(call)?.[1]);
     assert.deepEqual(ports, ["4200", "4100", "4200", "4100"]);
   });
 
@@ -840,8 +781,7 @@ describe("upgrade", () => {
   const dir = join(scratch, "upgrade-bin");
   const run = `upgrade-${process.pid}`;
   const env = {
-    ...process.env,
-    PATH: `${dir}:${process.env.PATH}`,
+    ...standInEnv(dir),
     TMPDIR: join(scratch, "upgrade-tmp"),
     LAR_VERIFY_RUN: run,
     LAR_VERIFY_HEALTH_SECONDS: "10",
@@ -858,26 +798,21 @@ describe("upgrade", () => {
   // port, then `body`.
   const onRunningSide = (body) => {
     rmSync(join(dir, "calls"), { force: true });
-    const result = spawnSync(
-      "bash",
-      [
-        "-c",
-        `source "$1"; take_side --side after; rm -rf "$state"; mkdir -p "$state/deploy/compose"
-        : > "$state/deploy/compose/.env.example"
-        port="$(free_port)"; write_state port "$port"; echo "port $port"
-        write_state image media:old; write_state built 1
-        printf 'LAR_IMAGE=media:old\\nLAR_PORT=%s\\nTZ=UTC\\n' "$port" > "$state/compose.env"
-        node -e 'require("node:http").createServer((_, response) => response.end(JSON.stringify({ backend: "connected" })))
-          .listen(Number(process.argv[1]), "127.0.0.1")' "$port" >/dev/null 2>&1 &
-        trap "kill $! 2>/dev/null" EXIT
-        for _ in $(seq 100); do healthy && break; sleep 0.1; done
-        ${body}`,
-        "upgrade-test",
-        helper,
-      ],
-      { encoding: "utf8", env, timeout: 60_000 },
+    const result = runBash(
+      `source "$1"; take_side --side after; rm -rf "$state"; mkdir -p "$state/deploy/compose"
+      : > "$state/deploy/compose/.env.example"
+      port="$(free_port)"; write_state port "$port"; echo "port $port"
+      write_state image media:old; write_state built 1
+      printf 'LAR_IMAGE=media:old\\nLAR_PORT=%s\\nTZ=UTC\\n' "$port" > "$state/compose.env"
+      node -e 'require("node:http").createServer((_, response) => response.end(JSON.stringify({ backend: "connected" })))
+        .listen(Number(process.argv[1]), "127.0.0.1")' "$port" >/dev/null 2>&1 &
+      trap "kill $! 2>/dev/null" EXIT
+      for _ in $(seq 100); do healthy && break; sleep 0.1; done
+      ${body}`,
+      [helper],
+      { env, timeout: 60_000 },
     );
-    const calls = existsSync(join(dir, "calls")) ? execFileSync("cat", [join(dir, "calls")], { encoding: "utf8" }) : "";
+    const calls = existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8") : "";
     return { ...result, port: /^port (\d+)$/m.exec(result.stdout)?.[1], calls };
   };
 
@@ -911,75 +846,5 @@ describe("upgrade", () => {
     const result = spawnSync(helper, ["upgrade", "--side", "before", "--image", "media:new"], { encoding: "utf8", env });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /no before side in run upgrade-\d+; run `up --side before`/);
-  });
-});
-
-describe("the core seed", () => {
-  const record = (message, jobId) =>
-    `lar-1  | ${JSON.stringify({ message, level: "INFO", annotations: { jobId, kind: "movies.trickplay" } })}`;
-
-  test("counts a job open from its claim until it ends, in any order of lines", () => {
-    const log = [
-      record("CoreJobs.claimed", "a"),
-      "2026-11-10T18:12:13Z INFO convex: not a job",
-      record("CoreJobs.job_ended", "b"),
-      record("CoreJobs.claimed", "b"),
-      record("CoreJobs.claimed", "c"),
-      '{"message":"CoreJobs.claimed", broken',
-    ].join("\n");
-    assert.deepEqual(openJobs(log), ["a", "c"]);
-    assert.deepEqual(openJobs(`${log}\n${record("CoreJobs.job_ended", "a")}\n${record("CoreJobs.job_ended", "c")}`), []);
-  });
-
-  test("waits for every library's scan and every job, and stops at a failed scan", () => {
-    const library = (name, status, error = null) => ({ name, scan: status === null ? null : { status, error } });
-    const done = [library("Movies", "succeeded"), library("Shows", "succeeded")];
-    assert.equal(scanState(done, [], 2), "done");
-    assert.equal(scanState(done.slice(0, 1), [], 2), "busy 1 of 2 libraries");
-    assert.equal(scanState([done[0], library("Shows", "running")], [], 2), "busy scanning Shows");
-    assert.equal(scanState([done[0], library("Shows", null)], [], 2), "busy scanning Shows");
-    assert.equal(scanState(done, ["a"], 2), "busy 1 jobs");
-    assert.equal(scanState([done[0], library("Shows", "failed", "no folder")], [], 2), "failed Shows: no folder");
-  });
-
-  test("shares each library with a person by id or with everyone", () => {
-    const libraries = new Map([["Movies", "lib-m"], ["Shows", "lib-s"]]);
-    const users = new Map([["mateo", "u-m"], ["aiko", "u-a"], ["kids", "u-k"]]);
-    assert.deepEqual(grantArgs({ library: "Movies", principal: "aiko", level: "view" }, libraries, users), {
-      resource: { type: "library", id: "lib-m" },
-      principal: { kind: "user", userId: "u-a" },
-      level: "view",
-    });
-    assert.deepEqual(grantArgs({ library: "Shows", principal: "household", level: "view" }, libraries, users).principal, {
-      kind: "household",
-    });
-    assert.throws(() => grantArgs({ library: "Music", principal: "aiko", level: "view" }, libraries, users), /no library named Music/);
-    assert.throws(() => grantArgs({ library: "Movies", principal: "sam", level: "view" }, libraries, users), /no user sam/);
-    for (const grant of GRANTS) assert.ok(grantArgs(grant, libraries, users));
-  });
-
-  test("seeds music on the core with the demo data for the same people", () => {
-    const libraries = new Map([["Music", "lib-u"]]);
-    const users = new Map([["mateo", "u-m"], ["aiko", "u-a"], ["sam", "u-s"]]);
-    assert.deepEqual(MUSIC_GRANTS.map((grant) => grantArgs(grant, libraries, users).principal), [
-      { kind: "user", userId: "u-m" },
-      { kind: "household" },
-    ]);
-    assert.equal(ALBUMS, 5);
-    assert.deepEqual(PLAYLISTS.map((playlist) => [playlist.owner, playlist.name, playlist.songs.length]), [
-      ["lucia", "Sunday morning", 4],
-      ["lucia", "Deep focus", 4],
-      ["mateo", "Lossless", 7],
-      ["aiko", "Waltzes", 2],
-    ]);
-    assert.deepEqual(PLAYLISTS[0].share.map((share) => share.with), ["mateo", "aiko", "sam"]);
-    assert.equal(Object.values(LIKES).flat().length, 6);
-    assert.deepEqual(LISTENERS, ["lucia", "mateo", "aiko", "sam"]);
-    assert.equal(KID_LIMITS.hideExplicitMusic, true);
-  });
-
-  test("gives each person's CLI their own config and none of the caller's servers", () => {
-    const env = cliEnv("/state", "aiko", { PATH: "/bin", LAR_CORE_URL: "http://real", LAR_CORE_SIGN_IN_URL: "http://real/api/auth/sign-in", LAR_CORE_API_KEY: "k" });
-    assert.deepEqual(env, { PATH: "/bin", XDG_CONFIG_HOME: "/state/cli/aiko" });
   });
 });

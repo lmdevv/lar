@@ -166,6 +166,10 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 
 // ------------------------------------------------------------------------------------------ source
 
+// A Git hook's GIT_DIR and GIT_INDEX_FILE win over `git -C`.
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+const runGit = (args, options = {}) => run("git", args, { env: gitEnv, ...options });
+
 /**
  * The checkout whose service plans the encodes: a folder, or a revision of this repository checked
  * out into the work folder with its dependencies installed, removed again at the end unless
@@ -174,26 +178,26 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 const sourceOf = () => {
   const given = flags.source ?? root;
   if (existsSync(join(given, "apps", "media", "src"))) return resolve(given);
-  const revision = run("git", ["-C", root, "rev-parse", "--verify", `${given}^{commit}`]).trim();
+  const revision = runGit(["-C", root, "rev-parse", "--verify", `${given}^{commit}`]).trim();
   const folder = join(work, `src-${revision.slice(0, 12)}`);
   if (!existsSync(join(folder, "node_modules"))) {
-    spawnSync("git", ["-C", root, "worktree", "remove", "--force", folder]);
+    spawnSync("git", ["-C", root, "worktree", "remove", "--force", folder], { env: gitEnv });
     rmSync(folder, { recursive: true, force: true });
     say(`checking out ${given} (${revision.slice(0, 12)}) into ${folder}`);
-    run("git", ["-C", root, "worktree", "add", "--detach", folder, revision]);
+    runGit(["-C", root, "worktree", "add", "--detach", folder, revision]);
     run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], { cwd: folder, stdio: ["ignore", "ignore", "pipe"] });
   }
-  if (!flags.keep) cleanups.push(() => spawnSync("git", ["-C", root, "worktree", "remove", "--force", folder]));
+  if (!flags.keep) cleanups.push(() => spawnSync("git", ["-C", root, "worktree", "remove", "--force", folder], { env: gitEnv }));
   return folder;
 };
 
 mkdirSync(work, { recursive: true });
 const source = sourceOf();
-const revision = run("git", ["-C", source, "rev-parse", "HEAD"]).trim();
-const dirty = run("git", ["-C", source, "status", "--porcelain", "--untracked-files=no"]).trim() !== "";
+const revision = runGit(["-C", source, "rev-parse", "HEAD"]).trim();
+const dirty = runGit(["-C", source, "status", "--porcelain", "--untracked-files=no"]).trim() !== "";
 const tool = {
-  revision: run("git", ["-C", root, "rev-parse", "HEAD"]).trim(),
-  dirty: run("git", ["-C", root, "status", "--porcelain", "--", ".agents/skills/verify-media/scripts"]).trim() !== "",
+  revision: runGit(["-C", root, "rev-parse", "HEAD"]).trim(),
+  dirty: runGit(["-C", root, "status", "--porcelain", "--", ".agents/skills/verify-media/scripts"]).trim() !== "",
 };
 const label = flags.label ?? `${revision.slice(0, 12)}${dirty ? "-dirty" : ""}`;
 const out = join(resolve(flags.out), label);

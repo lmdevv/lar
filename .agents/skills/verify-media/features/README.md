@@ -13,7 +13,7 @@ before you drive the app, then use the matching feature file as the recipe.
   library at `/media/library/Shows` with `Caminandes` (3 episodes) and `Pioneer One` (6
   episodes). With the fixture library the names differ. Read them from
   `$S cli -- movies titles list`.
-- The side holds the seeded [demo data](../SKILL.md#demo-data). Each person sees exactly this:
+- The side holds the seeded [demo data](../references/demo-data.md). Each person sees exactly this:
 
   | Who                   | Sees                                                    | Watching                                                                           |
   | --------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -71,14 +71,16 @@ commands, and observable proof.
 - [First-run setup](./first-run-setup.md) covers the owner account, the first library and its
   scan, and adding a second library from Admin.
 - [Browse and search](./browse.md) covers Home, the Movies and Shows pages, a title's page, genre,
-  collection, and person pages, the command menu, the search page, and CLI search.
+  collection, and person pages, curating a collection, the command menu, the search page, and CLI search.
 - [Playback](./playback.md) covers direct play, HLS with the audio or the whole video transcoded,
-  HDR10 tone mapped to SDR, resuming, the player's controls, and the iOS app.
+  HDR10 tone mapped to SDR, resuming, the player's controls and shortcuts, speed, the sleep timer,
+  skipping and editing segments, subtitles with their look, burn-in, and online search, playlists of
+  videos, and the iOS app.
 - [People and access](./people-and-access.md) covers signing in once at `/` for `/movies`, the
   kid user, a library that a member wasn't shared, and a shared device's picker.
 - [Account and admin](./account-and-admin.md) covers the account client: a person's name, devices,
-  and API keys, connecting an agent, approving a device from its code, and an admin's users, kid
-  limits, groups, libraries, jobs, devices, guests, server, and backups.
+  and API keys, connecting an agent (Executor and browser sign-in included), approving a device from
+  its code, and an admin's users, suspending and deleting an account, kid limits, groups, libraries, jobs, devices, guests, server, and backups.
 - [My List and Continue watching](./my-list.md) covers adding to My List and the Continue
   watching row with its resume point and next episode.
 - [Casting](./casting.md) covers Chromecast from the player and from `/music`'s Play on, a

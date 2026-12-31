@@ -20,7 +20,7 @@ reported side by side.
 - `logs-follow` keeps printing new records.
 - `diag-access` refuses a member the log, and hides other people's sessions from them.
 - `app-events` writes each iOS app's launches, screen opens, and unexpected errors to the log as
-  `App.launched`, `App.screenOpened`, and `Client.error`; the skill's [App timings](../SKILL.md#app-timings)
+  `App.launched`, `App.screenOpened`, and `Client.error`; the skill's [App timings](../references/app-timings.md)
   says how `ios timings` and `ios force-error` drive and read them.
 - `web-errors` writes the movies, music, and account web apps' unexpected errors to the log as
   `Client.error` with `app`, as a signed-in person; a page that isn't signed in writes nothing.

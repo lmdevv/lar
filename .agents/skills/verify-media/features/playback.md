@@ -14,6 +14,15 @@ progress offers to resume where the person stopped.
   for a browser on an SDR screen.
 - `play-resume` resumes a half-watched title from Continue watching.
 - `play-controls` pauses, seeks, and leaves the player.
+- `play-speed` plays from 0.5× to 2×, for this title only.
+- `play-shortcuts` does all of it from the keyboard.
+- `play-sleep` stops playback after a preset or a time of the person's own.
+- `play-segments` offers to skip an intro, recap, preview, or the credits, with an undo, and lets an
+  editor change where they start and end.
+- `play-subtitles` picks a subtitle, its delay, and how it looks.
+- `play-burn-in` draws a subtitle into the video, by choice or because an image subtitle needs it.
+- `play-find-subtitles` finds a subtitle online and adds it, for people who may edit the title.
+- `play-playlist` plays a playlist of movies and episodes in its order.
 - `play-ios` plays a title in the iOS app.
 - `play-auto-fit` answers a player on Auto that stood still with a stream that fits its
   connection. The iOS and web apps on Auto restart a stream that stood still for 8 seconds in all
@@ -32,6 +41,14 @@ progress offers to resume where the person stopped.
 - A `Resume …` card in the `Continue watching for <username>` row on Home.
 - The player at `/watch/<id>`: `Pause`/`Play`, `Back 10 seconds`, `Forward 10 seconds`, the `Seek`
   slider, `Audio, subtitles, and quality`, `Watch together`, `Full screen`, and `Back to details`.
+- The keys, with focus outside a field: Space or `k`, `j` and `l` for 10 seconds, the arrows for 5
+  seconds and volume, `f`, `m`, `v` speed, `c` tracks, Shift+C subtitles, `g` and `h` subtitle delay,
+  `b` chapters, `e` episodes, `s` skip or sleep timer, `u` undo a skip, Shift+S sleep timer, `x`
+  segments, `w` watch together, `d` cast, `i` stream info, and Escape to leave.
+- `/playlists`, from the `Playlists` link on My List, and in the iOS app under You.
+- A title page's `Find subtitles`, and a show page's `Review segments`, for people who may edit it.
+- Terminal: `lar movies playlists list`, `lar movies playlists items <playlist-id>`,
+  `lar movies segments get <file-id>`, and `lar movies files subtitles <file-id>`.
 - Terminal: `lar movies play start --title-id <id>` takes a play ticket on the core, and
   `lar movies stream <title>` prints a stream URL for mpv or VLC.
 - iOS app: a title, then `Play`.
@@ -77,6 +94,46 @@ Preconditions:
 - **Pause.** Run `$S browser hover --testid player-video`, then
   `$S browser click --role button --name Pause --exact`. `$S browser video` prints
   `"playing":false`, and its seconds stay put on a second read.
+- **Speed.** Hover the player and click `--role button --name "Playback speed"`, then
+  `--role menuitemradio --name "1.5×"`: `$S browser eval --js 'document.querySelector("video").playbackRate'`
+  prints `1.5`. The next title starts at 1 again.
+- **Shortcuts.** With the video playing, `$S browser press --key j` takes 10 seconds off what
+  `$S browser video` prints, `press --key k` stops it, and `press --key "Shift+C"` turns a subtitle on
+  and off. A menu that is open takes the keys: close it with Escape first.
+- **Sleep timer.** `$S browser press --key "Shift+S"` opens the menu `Sleep timer` with `15 minutes` to
+  `2 hours` and `Custom…`, whose dialog `Custom sleep timer` has `Hours` and `Minutes`. Once one is
+  set, the button's name holds the time left, such as `Sleep timer, 14:59 left`.
+- **Skip a segment.** Lucía may edit, so she can make one. Play Caminandes' first episode, pause, and
+  `$S browser press --key x`: the dialog `Edit segments` opens. Click `Add segment`, `fill --label Start
+  --exact --value 6`, `fill --label End --exact --value 20`, `Save segment`, then `Close segment editor`.
+  Play on: at 0:06 the button `Skip intro` shows. Click it or press `s`: `$S browser video` prints
+  about 20 seconds and the button reads `Undo`, which goes back (or `u`). `Set start here` and `Set end
+  here` take the playhead's time, and `Remove` in the editor takes a segment away. The show's page then
+  lists it under `Review segments`, in the dialog `Season 1 segments`, as `Intro for episode 1, 00:06 –
+  00:20`. Aiko, who only views, has no `Edit segments`.
+- **Credits.** In Sintel, `$S browser press --key b` and click `Chapter 08 12:24`. At 12:27 the region
+  `Credits` offers `Watch credits`.
+- **Subtitles and their look.** `$S browser press --key c`, then click `--in radiogroup=Subtitles
+  --role radio --name English`. Under `Subtitle delay`, `Earlier`, `Later`, and `Reset` turn on.
+  `Appearance` lists `Size`, `Color`, and `Backdrop`; pick `Yellow` with a cue on screen and screenshot
+  the player, then `Back to tracks`. The look is the person's, on every device.
+- **Burn in.** In the same dialog click `Burn subtitles into video`. The player starts a stream with
+  the video transcoded (`$S logs | grep Stream.started` shows `transcode` in its `mode`), the button is
+  pressed, and the delay reads `Burned into the video. Appearance and delay are fixed.` Click it again
+  to go back. An image subtitle, such as the DVD one of the Feature Test's `Multi-Audio and Subtitles`
+  version, is burned in without asking, and the button reads `Burned · Image`.
+- **Find subtitles.** On Sintel's page click `Find subtitles`. The dialog has the field `Language` and
+  quick picks; click `--in "dialog=Find subtitles" --role button --name English --exact`, and within
+  seconds it lists rows such as `sintel_en English Add`. Click one to save it: `$S cli -- movies files
+  subtitles <file-id>` lists it, and the player offers it. The results come from OpenSubtitles through
+  the internet. Aiko has no `Find subtitles`.
+- **Playlist.** Open `/playlists` and click `New playlist`, `fill --label Name`, and `Create`. Click `Add
+  videos`, `fill --label "Find a movie or show" --value Sintel`, and `Add Sintel`; for a show, `Browse
+  <show>` lists its episodes. `Move entry 2 up` and `Remove entry 1` change the order. Click the entry's
+  link in the list: the player's button reads `Next in playlist`, and plays the second entry. `Share`
+  lists each person with `viewer` and `collaborator`, and `Share with household`: click
+  `--name "viewer for aiko"`, and `$S cli --as aiko -- movies playlists list` lists it with `"access":
+  "viewer"`, without `Add videos` on her page.
 - **Leave.** Run `$S browser hover --testid player-video` and
   `$S browser click --role button --name "Back to details"`. The title's page shows the links
   `Resume <time>` and `Play from start` instead of `Play`.
@@ -135,6 +192,10 @@ Preconditions:
 
 ## Gotchas
 
+- `/watch/<id>?start=` takes `0` or `resume` and nothing else; another value shows `Something went
+  wrong`. Reach a time with the `Seek` slider, a chapter, or the keys.
+- A segment, a found subtitle, and a playlist stay on the side for later recipes. Remove them when the
+  next one needs the baseline.
 - While the video plays, the player hides its controls, and the video element takes clicks.
   Hover `--testid player-video` before each control click, or the click times out on
   `<video> intercepts pointer events`.
