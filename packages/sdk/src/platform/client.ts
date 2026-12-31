@@ -22,6 +22,7 @@ import type { CallError, TransportError } from "../sdk-errors";
 import type { TokenStorage, TokenStorageError } from "../token-storage";
 import type { Command, EffectBuilder, Id, Params, PlatformError } from "./command";
 import { effectMethods } from "./generated/commands";
+import type { EffectMethods } from "./generated/commands";
 
 /** What lets a person past their tile's lock on a shared device. */
 export type TileProof = Data.TaggedEnum<{
@@ -193,7 +194,7 @@ export interface Interface {
 }
 
 /** Every command as an Effect method: `methods.core.server.info()` runs `core.server.info`. */
-export type EffectMethods = ReturnType<typeof effectMethods>;
+export type { EffectMethods };
 
 /** The platform client. Internal: the entry points expose it as methods. */
 export class Client extends Context.Service<Client, Interface>()(

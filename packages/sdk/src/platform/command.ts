@@ -51,9 +51,13 @@ export const action = <Args, Result>(
 /** A method's parameters: its arguments object, which may be left out when no field is required. */
 export type Params<Args> = {} extends Args ? [args?: Args] : [args: Args];
 
-type EffectCall<Args, Result> = (...params: Params<Args>) => Effect.Effect<Result, PlatformError>;
+/** An Effect mutation or action method. */
+export type EffectCall<Args, Result> = (
+  ...params: Params<Args>
+) => Effect.Effect<Result, PlatformError>;
 
-interface EffectQuery<Args, Result> {
+/** An Effect query method, which can also stream live updates with `watch`. */
+export interface EffectQuery<Args, Result> {
   (...params: Params<Args>): Effect.Effect<Result, PlatformError>;
   /** The result now and after every change. Ends only by failing or being interrupted. */
   readonly watch: (...params: Params<Args>) => Stream.Stream<Result, PlatformError>;
@@ -72,7 +76,8 @@ export interface EffectBuilder {
   ) => EffectCall<Args, Result>;
 }
 
-type PromiseCall<Args, Result> = (...params: Params<Args>) => Promise<Result>;
+/** A Promise mutation or action method. */
+export type PromiseCall<Args, Result> = (...params: Params<Args>) => Promise<Result>;
 
 /** A Promise query method, which can also follow the query's result as it changes. */
 export interface PromiseQuery<Args, Result> {
