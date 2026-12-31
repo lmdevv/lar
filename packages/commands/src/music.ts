@@ -106,10 +106,13 @@ const artistCard = v.object({
 });
 
 /**
- * A mix Home offers: an artist's (`key` is the artist's id), a genre's (the genre as tagged), or a
+ * What a mix is of: an artist's (`key` is the artist's id), a genre's (the genre as tagged), or a
  * decade's (its first year, such as `1990`).
  */
 const mixKind = v.union(v.literal("artist"), v.literal("genre"), v.literal("decade"));
+
+/** A mix you may play, which `music.library.mix` fills by its kind and key. */
+const mix = v.object({ kind: mixKind, key: v.string(), title: v.string(), artUrl });
 
 /** Someone named on shared things: a playlist's owner, or who added a song. */
 const contributor = v.object({ id: v.id("users"), name: v.string() });
@@ -324,16 +327,22 @@ export const music = [
       /** Up to 12 albums added over 14 days ago that you never played, newest first. */
       neverPlayed: v.array(albumCard),
       /** Up to 6 mixes of what you play, each able to fill 15 songs; play one with music.library.mix. */
-      mixes: v.array(v.object({ kind: mixKind, key: v.string(), title: v.string(), artUrl })),
+      mixes: v.array(mix),
     }),
+  }),
+  query("music.library.decades", {
+    summary: "List a mix for each decade you may play songs from, newest first",
+    scope: "music:read",
+    args: {},
+    result: v.array(mix),
   }),
   query("music.library.mix", {
     summary:
-      "Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day",
+      "Pick up to 50 songs you may play for a mix from music.library.personal, music.library.decades, or music.albums.get, shuffled the same way all day",
     scope: "music:read",
     args: {
       kind: mixKind,
-      /** The mix's key, as music.library.personal answers it. */
+      /** The mix's key, as the command that listed the mix answers it. */
       key: v.string(),
       /** Today as YYYY-MM-DD on your device: the same day keeps the same songs and order. */
       day: v.string(),
@@ -361,10 +370,17 @@ export const music = [
     result: paginationResultValidator(albumCard),
   }),
   query("music.albums.get", {
-    summary: "Show an album: its artist, year, length, genre, and format",
+    summary: "Show an album: its artist, year, length, genre, format, and mixes",
     scope: "music:read",
     args: { albumId: v.id("albums") },
-    result: albumFacts,
+    result: v.object({
+      ...albumFacts.fields,
+      /**
+       * The mixes of its genre and of its decade; none when you may play no song of it. Absent
+       * from a server before them.
+       */
+      mixes: v.optional(v.array(mix)),
+    }),
   }),
   query("music.albums.tracks", {
     summary: "List an album's songs on disk in disc and track order",

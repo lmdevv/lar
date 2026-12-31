@@ -3970,7 +3970,7 @@ export type Lar = { media: Media } & {
   };
   music: {
     albums: {
-      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, and format. */
+      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, format, and mixes. */
       get: Call<
         { albumId: Id<"albums"> },
         {
@@ -3987,6 +3987,12 @@ export type Lar = { media: Media } & {
           durationMs: number;
           genre: string | null;
           format: string;
+          mixes?: Array<{
+            kind: "artist" | "genre" | "decade";
+            key: string;
+            title: string;
+            artUrl: string | null;
+          }>;
         }
       >;
       /** `music.albums.list` (query, music:read): List the albums you may play, newest first. */
@@ -4363,6 +4369,16 @@ export type Lar = { media: Media } & {
       >;
     };
     library: {
+      /** `music.library.decades` (query, music:read): List a mix for each decade you may play songs from, newest first. */
+      decades: Call<
+        {},
+        Array<{
+          kind: "artist" | "genre" | "decade";
+          key: string;
+          title: string;
+          artUrl: string | null;
+        }>
+      >;
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: Call<
         {},
@@ -4401,7 +4417,7 @@ export type Lar = { media: Media } & {
           stats: { tracks: number; albums: number; artists: number; durationMs: number };
         }
       >;
-      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, music.library.decades, or music.albums.get, shuffled the same way all day. */
       mix: Call<
         { kind: "artist" | "genre" | "decade"; key: string; day: string },
         { title: string; trackIds: Array<Id<"tracks">> }

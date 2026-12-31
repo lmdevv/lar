@@ -1,5 +1,6 @@
 import { formatTotal, plural } from "@/lib/format";
 import type { AlbumFacts, TrackFacts, TrackId } from "@/lib/models";
+import type { ReactNode } from "react";
 
 import { ArtistCredits } from "./artist-credits";
 import { Artwork } from "./artwork";
@@ -21,6 +22,7 @@ export function AlbumView<T extends TrackFacts>({
   rowActions,
   artistLinks,
   highlight,
+  children,
 }: {
   readonly detail: AlbumFacts;
   /** The songs it lists and plays: the album's, or a song link's one song. */
@@ -31,6 +33,8 @@ export function AlbumView<T extends TrackFacts>({
   readonly artistLinks: boolean;
   /** A song to highlight and scroll to, from a shared song link. */
   readonly highlight?: TrackId | null | undefined;
+  /** What follows the songs. */
+  readonly children?: ReactNode;
 }) {
   const { album } = detail;
   const year = album.year === null ? null : String(album.year);
@@ -65,6 +69,7 @@ export function AlbumView<T extends TrackFacts>({
         artistLinks={artistLinks}
         highlight={highlight ?? null}
       />
+      {children}
     </div>
   );
 }

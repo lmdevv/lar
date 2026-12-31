@@ -832,6 +832,23 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     It then reads the day's sample with what is left, and adds the day-free songs when the sample
     finds fewer than 15. A mix Home offers opens with at least 15 songs on every day while the data and
     permissions stay as they were.
+  - `music.library.decades` lists the decade mixes the caller may play, newest first. It lists one
+    only when its day-free read finds a song the caller may play, so a listed mix opens with songs
+    on every day, though maybe fewer than Home's 15, and takes its artwork from those songs. A guest
+    is refused.
+    `decades` steps from one decade that holds an album to the next in the 48 libraries that read
+    looks in, checks at most 40, and stops when the call's budget cannot set aside another read,
+    so the oldest are left out first. A mix whose first albums hold no song the caller may play is
+    not listed, even when a later album does.
+  - `music.albums.get` names the mixes of the album's genre and decade when the caller may play a
+    song of the album, since that song is of both; a session that reads music and does not play it is
+    named none, and a year that is not whole names no decade. It reads nothing for them, so an album opens and
+    plays as fast with them. Such a mix finds no songs only when every album it reads holds none the
+    caller may play, and then says so when played.
+  - A decade from year 20 to 99 keeps four digits in its title (`0090s mix`), so it does not read
+    as one of the 1900s. Tags that differ in case are different genres.
+  - On the web, Search shows the decade mixes before a query, and an album's page and menus play
+    its genre's and decade's.
   - Each album gives at most 3 songs and each artist at most 6 while the pool has others. An
     artist's own songs in their mix are outside both caps, taken from the artist's albums in turn
     in the day's order, the first 25 and any more after them, so one album gives most of them only

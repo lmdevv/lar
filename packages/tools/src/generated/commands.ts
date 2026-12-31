@@ -7131,7 +7131,7 @@ export const coreCommands = {
     scope: "music:read",
     refusesKeys: false,
     tool: "anywhere",
-    summary: "Show an album: its artist, year, length, genre, and format",
+    summary: "Show an album: its artist, year, length, genre, format, and mixes",
     args: Schema.Struct({ albumId: Schema.String.pipe(Schema.brand("Id<albums>")) }),
     result: Schema.Struct({
       album: Schema.Struct({
@@ -7154,6 +7154,20 @@ export const coreCommands = {
       durationMs: Schema.Finite,
       genre: Schema.Union([Schema.String, Schema.Null]),
       format: Schema.String,
+      mixes: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            kind: Schema.Union([
+              Schema.Literal("artist"),
+              Schema.Literal("genre"),
+              Schema.Literal("decade"),
+            ]),
+            key: Schema.String,
+            title: Schema.String,
+            artUrl: Schema.Union([Schema.String, Schema.Null]),
+          }),
+        ),
+      ),
     }),
     method: (platform) => platform.music.albums.get,
   }),
@@ -7860,6 +7874,29 @@ export const coreCommands = {
     }),
     method: (platform) => platform.music.history.listens,
   }),
+  "music.library.decades": coreCommand({
+    name: "music.library.decades",
+    kind: "query",
+    does: "reads",
+    scope: "music:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "List a mix for each decade you may play songs from, newest first",
+    args: Schema.Struct({}),
+    result: Schema.Array(
+      Schema.Struct({
+        kind: Schema.Union([
+          Schema.Literal("artist"),
+          Schema.Literal("genre"),
+          Schema.Literal("decade"),
+        ]),
+        key: Schema.String,
+        title: Schema.String,
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+      }),
+    ),
+    method: (platform) => platform.music.library.decades,
+  }),
   "music.library.home": coreCommand({
     name: "music.library.home",
     kind: "query",
@@ -7957,7 +7994,7 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day",
+      "Pick up to 50 songs you may play for a mix from music.library.personal, music.library.decades, or music.albums.get, shuffled the same way all day",
     args: Schema.Struct({
       kind: Schema.Union([
         Schema.Literal("artist"),

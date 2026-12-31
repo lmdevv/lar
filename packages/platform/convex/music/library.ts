@@ -11,7 +11,7 @@ import type { ReadBudget } from "../movies/reads";
 import { ALBUM_FACTS, budgetedGates, walkMusicLibraries } from "./access";
 import { visibleLibraryTotals } from "./explicitTotals";
 import { trackFacts } from "./items";
-import { mixSongs } from "./mixes";
+import { decadeMixes, mixSongs } from "./mixes";
 import { personalShelves } from "./personal";
 import { ARTIST_ART_READS, artistArt, likedAmong, catalogPresenter } from "./present";
 import { LIKED_READS, getsOf, paid, rowsOf } from "./reads";
@@ -177,8 +177,9 @@ const searchLimit = (limit: number | undefined): number => {
     : fail("invalid_args", `Ask for 1 to ${SEARCH_MAX} results of each kind`);
 };
 
-export const { home, search, personal, mix } = register({
+export const { home, search, personal, mix, decades } = register({
   personal: personalShelves,
+  decades: decadeMixes,
   mix: mixSongs,
   home: async (ctx, _args, caller) => {
     const reach = await reachOf(ctx.db, caller);

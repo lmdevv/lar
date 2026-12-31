@@ -344,6 +344,7 @@ export const commandRefs = {
   "music.credits.setOverride": api.music.credits.setOverride satisfies music_credits["setOverride"],
   "music.history.list": api.music.history.list satisfies music_history["list"],
   "music.history.listens": api.music.history.listens satisfies music_history["listens"],
+  "music.library.decades": api.music.library.decades satisfies music_library["decades"],
   "music.library.home": api.music.library.home satisfies music_library["home"],
   "music.library.mix": api.music.library.mix satisfies music_library["mix"],
   "music.library.personal": api.music.library.personal satisfies music_library["personal"],

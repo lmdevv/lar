@@ -60,6 +60,10 @@ Preconditions:
 - **Mix.** Click `Play <title>` in `--in region="Made for you"`, such as `Play Ambient mix`. The tile
   shows a spinner while its songs load; `music queue get` then reports `shuffle` false, and
   `music queue list` matches `music library mix --kind <kind> --key <key> --day <YYYY-MM-DD>`.
+- **Decade and album mixes.** `/search` with no query shows a region `Decades` with a tile
+  `Play 2010s mix` for each decade `$S cli -- music library decades` lists. An album's page ends in
+  a region `Mixes`, and `Play mix` in its `More actions` menu and its card's context menu opens the
+  same mixes, as `mixes` in `$S cli -- music albums get --album-id <id>` lists them.
 - **iOS Home.** The seed alone gives Lucía `Recently added` and `Recently played`; the other
   shelves need plays spread over months, which `$S cli -- music play report-offline --json
   '{"plays":[{"trackId":"<id>","playedAt":<ms>}],"clockOffsetMs":0}'` records back-dated (500 a

@@ -4,14 +4,14 @@
 
 ## `music.albums.get`
 
-Show an album: its artist, year, length, genre, and format.
+Show an album: its artist, year, length, genre, format, and mixes.
 
 - CLI: `lar music albums get`
 - Kind: query
 - Does: reads
 - Scope: music:read
 - Arguments: `{ albumId: Id<"albums"> }`
-- Result: `{ album: { id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }; durationMs: number; genre: string | null; format: string }`
+- Result: `{ album: { id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }; durationMs: number; genre: string | null; format: string; mixes?: Array<{ kind: "artist" | "genre" | "decade"; key: string; title: string; artUrl: string | null }> }`
 
 ## `music.albums.list`
 
@@ -233,6 +233,17 @@ List every start of a song you played and how it ended, early skips included, mo
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
 - Result: `{ page: Array<{ trackId: Id<"tracks">; albumId: Id<"albums">; title: string; artist: string; album: string; durationMs: number; playbackId: string | null; startedAt: number; endedAt: number; deviceId: Id<"devices"> | null; heardMs: number; end: "finished" | "skipped" | "stopped"; autoplay: boolean; session: boolean; utcOffsetMinutes: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
+## `music.library.decades`
+
+List a mix for each decade you may play songs from, newest first.
+
+- CLI: `lar music library decades`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Arguments: none
+- Result: `Array<{ kind: "artist" | "genre" | "decade"; key: string; title: string; artUrl: string | null }>`
+
 ## `music.library.home`
 
 Show your music home: recently added and recently played albums, recently played artists, and library totals.
@@ -246,7 +257,7 @@ Show your music home: recently added and recently played albums, recently played
 
 ## `music.library.mix`
 
-Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day.
+Pick up to 50 songs you may play for a mix from music.library.personal, music.library.decades, or music.albums.get, shuffled the same way all day.
 
 - CLI: `lar music library mix`
 - Kind: query

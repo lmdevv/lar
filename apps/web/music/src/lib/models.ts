@@ -21,7 +21,7 @@ export type Track = Answer<Music["tracks"]["get"]>;
 export type TrackFacts = Row<Music["playback"]["tracks"]>;
 
 /** An album's public facts: its card, length, genre, and format, which a guest sees too. */
-export type AlbumFacts = Answer<Music["albums"]["get"]>;
+export type AlbumFacts = Omit<Answer<Music["albums"]["get"]>, "mixes">;
 
 export type TrackId = Track["id"];
 

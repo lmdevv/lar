@@ -3,12 +3,14 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { paginateAtMost } from "../core/lib/paginate";
 import { reachOf } from "../core/permissions/grants";
+import { can, resourceOf } from "../core/permissions/policy";
 import { readsOf } from "../movies/reads";
 import { ALBUM_FACTS, requireAlbum } from "./access";
 import { TABLE_BYTES } from "./fit";
 import { trackFacts } from "./items";
 import { libraryPage } from "./merged";
 import type { LibraryList } from "./merged";
+import { albumMixes } from "./mixes";
 import { catalogPresenter, likedAmong, musicPresenter } from "./present";
 import { TRACK_ROW_BYTES, pageRowsFor } from "./reads";
 
@@ -83,9 +85,16 @@ export const { list, get, tracks } = register({
   },
   get: async (ctx, { albumId }, caller) => {
     const reach = await reachOf(ctx.db, caller);
-    const { row: album } = await requireAlbum(ctx.db, reach, albumId);
+    const { row: album, gate } = await requireAlbum(ctx.db, reach, albumId);
 
-    return catalogPresenter(ctx.db, reach).albumFacts(album);
+    const facts = await catalogPresenter(ctx.db, reach).albumFacts(album);
+
+    // A session may read and not play. `trackCount` counts the songs on disk this caller sees.
+    const plays =
+      facts.album.trackCount > 0 &&
+      can(reach.principal, "play", resourceOf("library", gate.library, gate.level)).allowed;
+
+    return { ...facts, mixes: plays ? albumMixes(album) : [] };
   },
   tracks: async (ctx, { albumId, paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);

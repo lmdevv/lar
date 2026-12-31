@@ -3,6 +3,7 @@ import type { NamedTableInfo, QueryInitializer } from "convex/server";
 import type { Handlers } from "../../commands/music/library";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
+import type { Caller } from "../core/auth/caller";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import type { Reach } from "../core/permissions/grants";
@@ -25,7 +26,7 @@ import {
   yearAlbums,
 } from "./picking";
 import type { Rows } from "./picking";
-import { creditsOf } from "./present";
+import { creditsOf, musicPresenter } from "./present";
 import { getsOf, rowsOf } from "./reads";
 
 /**
@@ -151,6 +152,15 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 /** A decade's key: its first year, four digits. */
 const DECADE = /^\d{4}$/u;
 
+/** Where the years a decade's key can name end: the first year past them. */
+const YEARS_END = 10_000;
+
+/**
+ * Decades `music.library.decades` checks at most, newest first: four centuries of them, so a
+ * library with a stray tag in every decade still ends the call early.
+ */
+const DECADES_CHECKED = 40;
+
 /** What a mix picks songs like: an artist's, a genre's, or a decade's. */
 export type MixTarget =
   | { readonly kind: "artist"; readonly artist: Doc<"artists"> }
@@ -170,6 +180,17 @@ export interface MixCall {
   readonly walked: Walked;
   readonly budget: ReadBudget;
 }
+
+/**
+ * What a command that reads mixes starts from: `caller`'s walk, which reads at most a quarter of
+ * the call's budget. Each starts the same, so each finds the same libraries.
+ */
+const mixCall = async (db: DatabaseReader, caller: Caller): Promise<MixCall> => {
+  const reach = await reachOf(db, caller);
+  const budget = callBudget(reach);
+
+  return { db, reach, walked: await walkMusicLibraries(db, reach, budget.part(0.25)), budget };
+};
 
 /** What picking a mix reads through and decides songs by. */
 interface MixReader {
@@ -222,7 +243,10 @@ const dayReader = (call: MixCall): MixReader =>
     view: budgetedGates(call.db, call.reach, "view", call.budget),
   });
 
-/** A mix's title: `<Artist> mix`, `<Genre> mix`, or `90s mix`. */
+/**
+ * A mix's title: `<Artist> mix`, `<Genre> mix`, or `90s mix`. The decades from year 20 to 99 keep
+ * their key's four digits (`0090s mix`), so none reads as one of the 1900s.
+ */
 export const mixTitle = (target: MixTarget): string => {
   switch (target.kind) {
     case "artist":
@@ -232,6 +256,8 @@ export const mixTitle = (target: MixTarget): string => {
       return `${target.genre} mix`;
 
     case "decade":
+      if (target.from >= 20 && target.from < 100) return `${mixKey(target)}s mix`;
+
       return target.from >= 1920 && target.from < 2000
         ? `${target.from - 1900}s mix`
         : `${target.from}s mix`;
@@ -647,12 +673,15 @@ const genreRange = (reader: MixReader, genre: string): MixRange => ({
   fromStart: async (libraryId, count) => genreAnyYear(reader.rows, libraryId, genre, count),
 });
 
-/** A decade's albums, from its first year to its last, as its mix finds them. */
+/**
+ * A decade's albums, from its first year to its last, as its mix finds them. Its first albums are
+ * read from its first year on, so a library with enough of them there never reads the other nine.
+ */
 const decadeRange = (reader: MixReader, from: number): MixRange => {
   const span = { from, to: from + DECADE_YEARS - 1 };
 
   const fromStart = async (libraryId: Id<"libraries">, count: number) =>
-    yearAlbums(reader.rows, libraryId, span.from, span.to, count);
+    decadeFrom(reader.rows, libraryId, span)(span.from, "", count);
 
   return {
     holds: holdsYears(reader.rows, span.from, span.to),
@@ -1310,10 +1339,8 @@ const targetOf = async (
 export const mixSongs: Handlers["mix"] = async (ctx, { kind, key, day }, caller) => {
   if (!isCalendarDay(day)) return fail("invalid_args", "Send the day as a date, YYYY-MM-DD");
 
-  const reach = await reachOf(ctx.db, caller);
-  const budget = callBudget(reach);
-  const walked = await walkMusicLibraries(ctx.db, reach, budget.part(0.25));
-  const call: MixCall = { db: ctx.db, reach, walked, budget };
+  const call = await mixCall(ctx.db, caller);
+  const { reach, walked, budget } = call;
   const reader = dayReader(call);
 
   const target = await targetOf(
@@ -1331,3 +1358,127 @@ export const mixSongs: Handlers["mix"] = async (ctx, { kind, key, day }, caller)
 
   return { title: mixTitle(target), trackIds: [...chosen(pool, random)] };
 };
+
+/** A mix as the commands that list mixes answer it. */
+type ListedMix = Awaited<ReturnType<Handlers["decades"]>>[number];
+
+/**
+ * The mix of `target` as a list shows it, or null when `base`, its day-free read, found no song
+ * the caller may play. `music.library.mix` makes the same read, so a listed mix opens with songs on
+ * every day while the data and permissions stay as they were. Its artwork is of the first song
+ * found that has some, so it never shows a cover of songs the caller may not play.
+ */
+const listedMix = async (target: KeyedTarget, base: Pool | null): Promise<ListedMix | null> => {
+  const songs = base?.others ?? [];
+
+  if (songs.length === 0) return null;
+
+  const artHash = songs.find((track) => track.artHash !== null)?.artHash ?? null;
+
+  return {
+    kind: target.kind,
+    key: mixKey(target),
+    title: mixTitle(target),
+    artUrl: await musicPresenter().art(artHash),
+  };
+};
+
+/**
+ * The newest album year from 0 to `before` that a library holds, `before` left out; null for none.
+ * The backend reads a whole range to answer its last row, so this looks in the years ahead of
+ * `now` first, which hold few albums, then in the year below, then in twice as many below that,
+ * until it finds one: it reads little of a library with albums in most years, and crosses the
+ * longest gap in a few ranges.
+ */
+const newestYear = async (
+  rows: Rows,
+  libraryId: Id<"libraries">,
+  before: number,
+  now: number,
+  width = 1,
+): Promise<number | null> => {
+  if (before <= 0) return null;
+
+  const ahead = before > now + 1;
+  const from = ahead ? now + 1 : Math.max(0, before - width);
+
+  const [album] = await rows.take(
+    "albums",
+    (q) =>
+      q
+        .withIndex("by_library_year", (index) =>
+          index.eq("libraryId", libraryId).gte("year", from).lt("year", before),
+        )
+        .order("desc"),
+    1,
+  );
+
+  return album?.year ?? newestYear(rows, libraryId, from, now, ahead ? 1 : 2 * width);
+};
+
+/**
+ * `music.library.decades`: the decade mixes the caller may play, newest first. It steps from each
+ * decade that holds an album to the next one down, in the libraries a day-free read looks in, and
+ * looks further only in the libraries that held the last one, whatever the years between them. It
+ * ends after `DECADES_CHECKED` decades, or once the budget cannot set aside another day-free read,
+ * which leaves out the oldest.
+ */
+export const decadeMixes: Handlers["decades"] = async (ctx, _args, caller) => {
+  const call = await mixCall(ctx.db, caller);
+  const { rows, libraries } = dayReader(call);
+  const now = new Date().getUTCFullYear();
+
+  const from = async (
+    newest: ReadonlyArray<{ readonly libraryId: Id<"libraries">; readonly year: number | null }>,
+    checks: number,
+    found: ReadonlyArray<ListedMix>,
+  ): Promise<ReadonlyArray<ListedMix>> => {
+    const years = newest.flatMap(({ year }) => (year === null ? [] : [year]));
+
+    if (checks === 0 || years.length === 0) return found;
+
+    const target = { kind: "decade", from: decadeOf(Math.max(...years)) } as const;
+    const base = await baseRead(call, caller.userId, target);
+
+    if (base === null) return found;
+
+    const mix = await listedMix(target, base);
+
+    const next = await Promise.all(
+      newest.map(async ({ libraryId, year }) => ({
+        libraryId,
+        year:
+          year === null || year < target.from
+            ? year
+            : await newestYear(rows, libraryId, target.from, now),
+      })),
+    );
+
+    return from(next, checks - 1, mix === null ? found : [...found, mix]);
+  };
+
+  const newest = await Promise.all(
+    libraries.slice(0, BASE_LIBRARIES).map(async (libraryId) => ({
+      libraryId,
+      year: await newestYear(rows, libraryId, YEARS_END, now),
+    })),
+  );
+
+  return [...(await from(newest, DECADES_CHECKED, []))];
+};
+
+/**
+ * The mixes of `album`'s genre and decade, for a caller who may play a song of it: that song is of
+ * both, so naming them reads nothing. A decade's mix reads from its first whole year to its last, so
+ * a year of -0, which sorts before 0, or of 1999.5 names none. They carry no artwork, since the
+ * album's own is beside them.
+ */
+export const albumMixes = (album: Doc<"albums">): Array<ListedMix> =>
+  [
+    albumMix("genre", album),
+    Number.isInteger(album.year) && !Object.is(album.year, -0) ? albumMix("decade", album) : null,
+  ].flatMap((target) =>
+    target === null
+      ? []
+      : [{ kind: target.kind, key: mixKey(target), title: mixTitle(target), artUrl: null }],
+  );
