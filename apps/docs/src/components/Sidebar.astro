@@ -4,11 +4,35 @@
  * window it is the menu the top bar's button opens, and holds the repository link and the theme
  * button under the pages.
  */
-import MobileMenuFooter from "@astrojs/starlight/components/MobileMenuFooter.astro";
+import SocialIcons from "@astrojs/starlight/components/SocialIcons.astro";
 
 import SidebarEntries from "./SidebarEntries.astro";
+import ThemeSelect from "./ThemeSelect.astro";
 ---
 
 <SidebarEntries entries={Astro.locals.starlightRoute.sidebar} />
 
-<div class="md:sl-hidden"><MobileMenuFooter /></div>
+<div class="md:sl-hidden">
+  <div class="mobile-preferences sl-flex">
+    <div class="social-icons"><SocialIcons /></div>
+    <ThemeSelect />
+  </div>
+</div>
+
+<style>
+  .mobile-preferences {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 1rem;
+    border-top: 1px solid var(--lar-hairline);
+    padding-block: 1rem;
+  }
+
+  .social-icons {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-inline-end: auto;
+  }
+</style>

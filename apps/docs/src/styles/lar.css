@@ -1,7 +1,3 @@
-@import "@fontsource-variable/archivo/wdth.css";
-@import "@fontsource-variable/instrument-sans";
-@import "@fontsource-variable/jetbrains-mono";
-
 /* Starlight keeps its own rules in cascade layers, so every rule here, being outside a layer,
    wins over them. */
 
@@ -30,11 +26,11 @@
   --lar-mark-height: 0.4rem;
   --lar-mark-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 
-  --lar-font-display: "Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif;
   --lar-radius: 4px;
 
-  --sl-font: "Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", Arial;
-  --sl-font-mono: "JetBrains Mono Variable", "JetBrains Mono";
+  /* `fonts` in astro.config.ts defines the `--lar-font-*` families; Head.astro writes them. */
+  --sl-font: var(--lar-font-sans);
+  --sl-font-mono: var(--lar-font-mono);
 
   --sl-color-white: var(--lar-text);
   --sl-color-gray-1: #e4e4df;
@@ -145,7 +141,6 @@ body {
   font-family: var(--lar-font-display);
   font-size: 1.5rem;
   font-weight: 800;
-  font-stretch: 112%;
   letter-spacing: -0.02em;
   color: var(--lar-text);
 }
@@ -202,16 +197,6 @@ body {
   background-color: color-mix(in srgb, var(--lar-text) 7%, transparent);
 }
 
-.mobile-preferences {
-  align-items: center;
-  border-top-color: var(--lar-hairline);
-  padding-block: 1rem;
-}
-
-.mobile-preferences .social-icons {
-  padding-block: 0;
-}
-
 :root {
   --sl-sidebar-pad-x: var(--sl-nav-pad-x);
 }
@@ -252,7 +237,6 @@ mobile-starlight-toc .toggle {
 h1#_top,
 .sl-markdown-content :is(h1, h2, h3, h4):not(:where(.not-content *)) {
   font-family: var(--lar-font-display);
-  font-stretch: 112%;
   color: var(--lar-text);
 }
 
@@ -395,7 +379,6 @@ starlight-tabs [role="tab"][aria-selected="true"] {
   font-family: var(--lar-font-display);
   font-size: var(--sl-text-xl);
   font-weight: 700;
-  font-stretch: 112%;
   letter-spacing: -0.01em;
   color: var(--lar-text);
 }

@@ -1,4 +1,4 @@
-import { z } from "astro/zod";
+import { Predicate } from "effect";
 
 import type { IndexedPage } from "./results";
 
@@ -8,53 +8,126 @@ export interface SearchIndex {
   readonly search: (query: string, limit: number) => Promise<ReadonlyArray<IndexedPage>>;
 }
 
-const Section = z.object({ title: z.string(), url: z.string(), excerpt: z.string() });
+/** A loaded Pagefind module, with what its functions return already read. */
+export interface PagefindModule {
+  /**
+   * The results for `query`, best first, each a function that loads its page and rejects when
+   * what loads is not a page. Rejects when Pagefind does or its answer is not a list of results.
+   */
+  readonly search: (query: string) => Promise<ReadonlyArray<() => Promise<IndexedPage>>>;
+}
 
-const Page = z
-  .object({
-    url: z.string(),
-    excerpt: z.string().default(""),
-    meta: z.object({ title: z.string().optional() }).default({}),
-    sub_results: z.array(Section).default([]),
-  })
-  .transform((page): IndexedPage => ({
+/** What an import of the index's address gives, before its exports are read. */
+interface ServedModule {
+  readonly search?: unknown;
+}
+
+/** What `search` resolves with, before it is read. */
+interface ServedAnswer {
+  readonly results?: unknown;
+}
+
+/** What a result's `data` resolves with, before it is read. */
+interface ServedPage {
+  readonly url?: unknown;
+}
+
+interface PagefindResult {
+  readonly data: () => Promise<ServedPage>;
+}
+
+/** A page as Pagefind writes it. */
+interface PagefindPage {
+  readonly url: string;
+  readonly excerpt?: string | undefined;
+  readonly meta?: { readonly title?: string | undefined } | undefined;
+  readonly sub_results?: IndexedPage["sections"] | undefined;
+}
+
+/** Pagefind's exports as the site calls them. What they resolve with is read when it arrives. */
+interface PagefindExports {
+  readonly search: (query: string) => Promise<ServedAnswer>;
+}
+
+const isPagefindExports = (served: ServedModule | null | undefined): served is PagefindExports =>
+  Predicate.isObject(served) && Predicate.isFunction(served.search);
+
+const isResult = (served: unknown): served is PagefindResult =>
+  Predicate.isObject(served) && Predicate.isFunction(served["data"]);
+
+const isAnswer = (served: unknown): served is { readonly results: ReadonlyArray<PagefindResult> } =>
+  Predicate.isObject(served) &&
+  Array.isArray(served["results"]) &&
+  served["results"].every(isResult);
+
+const isOptionalString = (served: unknown): served is string | undefined =>
+  Predicate.isUndefined(served) || Predicate.isString(served);
+
+const isSection = (served: unknown): served is IndexedPage["sections"][number] =>
+  Predicate.isObject(served) &&
+  Predicate.isString(served["title"]) &&
+  Predicate.isString(served["url"]) &&
+  Predicate.isString(served["excerpt"]);
+
+const isPage = (served: unknown): served is PagefindPage => {
+  if (!Predicate.isObject(served)) return false;
+
+  const { url, excerpt, meta = {}, sub_results: sections = [] } = served;
+
+  return (
+    Predicate.isString(url) &&
+    isOptionalString(excerpt) &&
+    Predicate.isObject(meta) &&
+    isOptionalString(meta["title"]) &&
+    Array.isArray(sections) &&
+    sections.every(isSection)
+  );
+};
+
+const loadPage = async (result: PagefindResult): Promise<IndexedPage> => {
+  const page = await result.data();
+
+  if (!isPage(page)) throw new Error("Pagefind: a result's data is not a page");
+
+  return {
     url: page.url,
-    title: page.meta.title,
-    excerpt: page.excerpt,
-    sections: page.sub_results,
-  }));
-
-/** One result: `data` loads its page, and rejects when what loads is not a page. */
-const Result = z.object({ data: z.function({ input: [], output: z.promise(Page) }) });
-
-const Answer = z.object({ results: z.array(Result) });
+    title: page.meta?.title,
+    excerpt: page.excerpt ?? "",
+    sections: (page.sub_results ?? []).map(({ title, url, excerpt }) => ({ title, url, excerpt })),
+  };
+};
 
 /**
- * Pagefind's module as the built site serves it. Anything else at that address, such as a page
- * the dev server answers with, has no `search` function and does not parse. A `search` rejects
- * when Pagefind does or when its answer is not a list of results.
+ * Pagefind's module as the built site serves it, or undefined for anything else at that address,
+ * such as a page the dev server answers with, which has no `search` function.
  */
-export const PagefindModule = z.object({
-  search: z.function({ input: [z.string()], output: z.promise(Answer) }),
-});
+export const parsePagefindModule = (
+  served: ServedModule | null | undefined,
+): PagefindModule | undefined => {
+  if (!isPagefindExports(served)) return undefined;
 
-/** A loaded Pagefind module, with what its functions return already read. */
-export type PagefindModule = z.infer<typeof PagefindModule>;
+  const { search } = served;
+
+  return {
+    search: async (query) => {
+      const answer = await search(query);
+
+      if (!isAnswer(answer)) throw new Error("Pagefind: the answer is not a list of results");
+
+      return answer.results.map((result) => () => loadPage(result));
+    },
+  };
+};
 
 /** The index a loaded Pagefind module gives. A result whose page does not load is left out. */
 export const searchIndexOf = (pagefind: PagefindModule): SearchIndex => ({
   search: async (query, limit) => {
-    const { results } = await pagefind.search(query);
+    const results = await pagefind.search(query);
 
     const pages = await Promise.all(
-      results.slice(0, limit).map((result) =>
-        result.data().then(
-          (page) => [page],
-          () => [],
-        ),
-      ),
+      results.slice(0, limit).map((load) => load().catch(() => undefined)),
     );
 
-    return pages.flat();
+    return pages.filter((page) => page !== undefined);
   },
 });

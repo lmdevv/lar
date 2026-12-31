@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PagefindModule, searchIndexOf } from "./pagefind";
+import { parsePagefindModule, searchIndexOf } from "./pagefind";
 import { excerptParts, labelMatches, rowsOf } from "./results";
 
 const quickStart = {
@@ -13,27 +13,38 @@ const quickStart = {
   ],
 };
 
-const pagefindWith = (pages: ReadonlyArray<unknown>) => ({
-  search: (query: string) =>
-    Promise.resolve({
-      results:
-        query === "nothing" ? [] : pages.map((page) => ({ data: () => Promise.resolve(page) })),
-    }),
+/** A Pagefind module as the site serves one, answering `results` to every query but "nothing". */
+const pagefindWith = (results: ReadonlyArray<unknown>) => ({
+  search: (query: string) => Promise.resolve({ results: query === "nothing" ? [] : results }),
 });
 
-const indexOver = (pages: ReadonlyArray<unknown>) =>
-  searchIndexOf(PagefindModule.parse(pagefindWith(pages)));
+const resultOf = <Page>(page: Page) => ({ data: () => Promise.resolve(page) });
 
-describe("the Pagefind module", () => {
-  it("is nothing without a search function", () => {
-    expect(PagefindModule.safeParse(undefined).success).toBe(false);
-    expect(PagefindModule.safeParse({ search: "no" }).success).toBe(false);
+const indexIn = (served: Parameters<typeof parsePagefindModule>[0]) => {
+  const pagefind = parsePagefindModule(served);
+
+  if (pagefind === undefined) throw new Error("not a Pagefind module");
+
+  return searchIndexOf(pagefind);
+};
+
+const indexOver = (pages: ReadonlyArray<unknown>) => indexIn(pagefindWith(pages.map(resultOf)));
+
+describe("parsePagefindModule", () => {
+  it.each([
+    ["nothing", undefined],
+    ["null", null],
+    ["a list", Object.assign([], pagefindWith([]))],
+    ["a module without search", {}],
+    ["a search that is not a function", { search: "no" }],
+  ])("is nothing for %s", (_, served) => {
+    expect(parsePagefindModule(served)).toBeUndefined();
   });
+});
 
-  it("returns each matched page with its sections, and leaves out what is not a page", async () => {
-    const pages = await indexOver([quickStart, { excerpt: "no url" }, null]).search("machine", 5);
-
-    expect(pages).toEqual([
+describe("searchIndexOf", () => {
+  it("returns each matched page with its sections", async () => {
+    expect(await indexOver([quickStart]).search("machine", 5)).toEqual([
       {
         url: "/quick-start/",
         title: "Quick start",
@@ -43,25 +54,104 @@ describe("the Pagefind module", () => {
     ]);
   });
 
-  it("reads a page without a title, an excerpt, or sections", async () => {
-    expect(await indexOver([{ url: "/x/" }]).search("machine", 5)).toEqual([
-      { url: "/x/", title: undefined, excerpt: "", sections: [] },
+  it("keeps only the fields it reads", async () => {
+    const page = {
+      url: "/x/",
+      word_count: 9,
+      meta: { title: "X", image: "/x.png" },
+      sub_results: [{ title: "Next", url: "/x/#next", excerpt: "next", anchor: { id: "next" } }],
+    };
+
+    expect(await indexOver([page]).search("machine", 5)).toEqual([
+      {
+        url: "/x/",
+        title: "X",
+        excerpt: "",
+        sections: [{ title: "Next", url: "/x/#next", excerpt: "next" }],
+      },
     ]);
   });
 
+  it("reads a page without a title, an excerpt, or sections", async () => {
+    const bare = { url: "/x/", title: undefined, excerpt: "", sections: [] };
+
+    expect(
+      await indexOver([{ url: "/x/" }, { url: "/x/", meta: {} }]).search("machine", 5),
+    ).toEqual([bare, bare]);
+  });
+
+  it.each([
+    ["is null", null],
+    ["is a list", [quickStart]],
+    ["has no url", { excerpt: "no url" }],
+    ["has a url that is not text", { ...quickStart, url: 1 }],
+    ["has an excerpt that is not text", { ...quickStart, excerpt: null }],
+    ["has meta that is not a record", { ...quickStart, meta: "Quick start" }],
+    ["has null meta", { ...quickStart, meta: null }],
+    ["has a list for meta", { ...quickStart, meta: ["Quick start"] }],
+    ["has a title that is not text", { ...quickStart, meta: { title: 1 } }],
+    ["has sections that are not a list", { ...quickStart, sub_results: { title: "Next" } }],
+    ["has a null section", { ...quickStart, sub_results: [null] }],
+    [
+      "has one section without an excerpt",
+      { ...quickStart, sub_results: [...quickStart.sub_results, { title: "Next", url: "/x/" }] },
+    ],
+  ])("leaves out a page that %s", async (_, page) => {
+    const found = await indexOver([page, quickStart]).search("machine", 5);
+
+    expect(found.map(({ url }) => url)).toEqual(["/quick-start/"]);
+  });
+
+  it("leaves out a page that does not load", async () => {
+    const index = indexIn(
+      pagefindWith([
+        { data: () => Promise.reject(new Error("offline")) },
+        {
+          data: () => {
+            throw new Error("offline");
+          },
+        },
+        resultOf(quickStart),
+      ]),
+    );
+
+    expect(await index.search("machine", 5)).toHaveLength(1);
+  });
+
   it("loads no more pages than the limit", async () => {
-    const index = indexOver([quickStart, quickStart, quickStart]);
+    let loaded = 0;
+
+    const counted = {
+      data: () => {
+        loaded += 1;
+
+        return Promise.resolve(quickStart);
+      },
+    };
+
+    const index = indexIn(pagefindWith([counted, counted, counted]));
 
     expect(await index.search("machine", 2)).toHaveLength(2);
+    expect(loaded).toBe(2);
     expect(await index.search("nothing", 2)).toEqual([]);
   });
 
-  it("rejects when the answer is not a list of results", async () => {
-    const index = searchIndexOf(
-      PagefindModule.parse({ search: () => Promise.resolve("nonsense") }),
-    );
+  it.each([
+    ["text", "nonsense"],
+    ["null", null],
+    ["results that are not a list", { results: "nonsense" }],
+    ["a result without data", { results: [resultOf(quickStart), {}] }],
+    ["a result whose data is not a function", { results: [{ data: quickStart }] }],
+  ])("rejects when the answer is %s", async (_, answer) => {
+    const index = indexIn({ search: () => Promise.resolve(answer) });
 
-    await expect(index.search("machine", 2)).rejects.toThrow();
+    await expect(index.search("machine", 2)).rejects.toThrow("not a list of results");
+  });
+
+  it("rejects when Pagefind does", async () => {
+    const index = indexIn({ search: () => Promise.reject(new Error("no index")) });
+
+    await expect(index.search("machine", 2)).rejects.toThrow("no index");
   });
 });
 

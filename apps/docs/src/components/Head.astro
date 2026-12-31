@@ -1,0 +1,13 @@
+---
+/**
+ * The page's head: Starlight's tags, then the site's fonts. Text in the first screen uses the
+ * display and sans faces on every page; the mono face shows from the start only beside a sidebar.
+ */
+import Default from "@astrojs/starlight/components/Head.astro";
+import { Font } from "astro:assets";
+---
+
+<Default />
+<Font cssVariable="--lar-font-display" preload />
+<Font cssVariable="--lar-font-sans" preload />
+<Font cssVariable="--lar-font-mono" preload={Astro.locals.starlightRoute.hasSidebar} />
