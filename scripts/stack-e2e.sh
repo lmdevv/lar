@@ -315,24 +315,6 @@ cli_ticket() {
     in_media lar movies play start --title-id "$title" | json_at ticket
 }
 
-# The sign-in boundary (ADR 0007). Sign-ins straight to the core are refused, and one client gets
-# 10 sign-ins at once through the boundary. An unknown username keeps the owner's own limit whole.
-straight_sign_in="$(curl -s -X POST -H "content-type: application/json" \
-  -d "{\"path\":\"auth:signIn\",\"args\":{\"provider\":\"password\",\"params\":{\"username\":\"$owner_name\",\"password\":\"$owner_password\"}},\"format\":\"json\"}" \
-  "${core_convex_url}/api/action")"
-check "a sign-in sent straight to auth:signIn over /convex is refused" \
-  'grep -qF "\"code\":\"forbidden\"" <<<"$straight_sign_in" && ! grep -qF "refreshToken" <<<"$straight_sign_in"'
-# The packaged suite above signed in from this host, so wait until the host's budget is whole:
-# 10 tries, one every 5 seconds.
-sleep 50
-sign_ins="$(burst "${LAR_BASE_URL}/api/auth/sign-in" 11 -X POST -H "content-type: application/json" \
-  -d '{"provider":"password","params":{"username":"nobody-e2e","password":"wrong-password"}}')"
-check "the eleventh fast sign-in from one client gets a rate limit" \
-  '[[ "$(head -n 10 <<<"$sign_ins" | sort -u)" == 401 && "$(tail -n 1 <<<"$sign_ins")" == 429 ]]'
-check "the boundary logs its sign-ins without a password" \
-  'compose logs --no-color lar 2>&1 | grep -F "SignInBoundary.relayed" >/dev/null &&
-    ! compose logs --no-color lar 2>&1 | found -F -e "$owner_password" -e wrong-password'
-
 # A published `main` image is labelled `main` instead, so the label is checked only when this
 # script built the image (and in the Image workflow, which builds it with the version).
 if [[ -z "${IMAGE:-}" ]]; then
@@ -445,6 +427,22 @@ check "a restart reuses the media service's key" \
 
 check "a deployed upgrade clears its backup marker" '! in_media test -e /data/core/upgrade-backup'
 
+# The sign-in boundary (ADR 0007). Sign-ins straight to the core are refused, and one client gets
+# 10 sign-ins at once through the boundary. Running right after the restart above starts with the
+# host's in-memory sign-in budget full, and an unknown username keeps the owner's own limit whole.
+straight_sign_in="$(curl -s -X POST -H "content-type: application/json" \
+  -d "{\"path\":\"auth:signIn\",\"args\":{\"provider\":\"password\",\"params\":{\"username\":\"$owner_name\",\"password\":\"$owner_password\"}},\"format\":\"json\"}" \
+  "${core_convex_url}/api/action")"
+check "a sign-in sent straight to auth:signIn over /convex is refused" \
+  'grep -qF "\"code\":\"forbidden\"" <<<"$straight_sign_in" && ! grep -qF "refreshToken" <<<"$straight_sign_in"'
+sign_ins="$(burst "${LAR_BASE_URL}/api/auth/sign-in" 11 -X POST -H "content-type: application/json" \
+  -d '{"provider":"password","params":{"username":"nobody-e2e","password":"wrong-password"}}')"
+check "the eleventh fast sign-in from one client gets a rate limit" \
+  '[[ "$(head -n 10 <<<"$sign_ins" | sort -u)" == 401 && "$(tail -n 1 <<<"$sign_ins")" == 429 ]]'
+check "the boundary logs its sign-ins without a password" \
+  'compose logs --no-color lar 2>&1 | grep -F "SignInBoundary.relayed" >/dev/null &&
+    ! compose logs --no-color lar 2>&1 | found -F -e "$owner_password" -e wrong-password'
+
 after="$(archives)"
 in_media sh -c 'cp /data/core/version /data/core/upgrade-backup && echo 0.0.0-previous > /data/core/version'
 compose restart lar >/dev/null
@@ -479,7 +477,6 @@ through_outer_proxy() {
 outer="$(through_outer_proxy)"
 check "an untrusted outer proxy's clients count as one client" \
   'grep -qx 429 <<<"$outer" && [[ "$(tail -n 1 <<<"$outer")" == 429 ]]'
-sleep 7
 export LAR_TRUSTED_PROXIES=127.0.0.1/32
 compose up -d --no-build >/dev/null 2>&1
 for _ in $(seq 1 60); do
