@@ -74,16 +74,17 @@ export const wireSchema = (wire: Wire): string =>
     }),
   );
 
-/** The fields of an object as a TypeScript type, such as `{ name: string; year?: number }`. */
-export const fieldsType = (fields: ReadonlyArray<WireField>): string =>
+const renderFieldsType = (fields: ReadonlyArray<WireField>, readonly: boolean): string =>
   fields.length === 0
     ? "{}"
     : `{ ${fields
-        .map((field) => `${key(field.name)}${field.optional ? "?" : ""}: ${wireType(field.wire)}`)
+        .map(
+          (field) =>
+            `${readonly ? "readonly " : ""}${key(field.name)}${field.optional ? "?" : ""}: ${renderWireType(field.wire, readonly)}`,
+        )
         .join("; ")} }`;
 
-/** A value as a TypeScript type, such as `Array<string>`, for references people and agents read. */
-export const wireType = (wire: Wire): string =>
+const renderWireType = (wire: Wire, readonly: boolean): string =>
   Match.value(wire).pipe(
     Match.discriminatorsExhaustive("kind")({
       string: () => "string",
@@ -94,12 +95,37 @@ export const wireType = (wire: Wire): string =>
       bytes: () => "ArrayBuffer",
       id: (id) => `Id<${JSON.stringify(id.table)}>`,
       literal: (literal) => literalSource(literal.value),
-      array: (array) => `Array<${wireType(array.element)}>`,
-      record: (record) => `Record<${wireType(record.key)}, ${wireType(record.value)}>`,
-      union: (union) => union.members.map(wireType).join(" | "),
-      object: (object) => fieldsType(object.fields),
+      array: (array) =>
+        `${readonly ? "ReadonlyArray" : "Array"}<${renderWireType(array.element, readonly)}>`,
+      record: (record) => {
+        const rendered = `Record<${renderWireType(record.key, readonly)}, ${renderWireType(record.value, readonly)}>`;
+
+        return readonly ? `Readonly<${rendered}>` : rendered;
+      },
+      union: (union) => union.members.map((member) => renderWireType(member, readonly)).join(" | "),
+      object: (object) => renderFieldsType(object.fields, readonly),
     }),
   );
+
+/** The fields of an object as a TypeScript type, such as `{ name: string; year?: number }`. */
+export const fieldsType = (fields: ReadonlyArray<WireField>): string =>
+  renderFieldsType(fields, false);
+
+/** A value as a TypeScript type, such as `Array<string>`, for references people and agents read. */
+export const wireType = (wire: Wire): string => renderWireType(wire, false);
+
+/**
+ * The fields of an object as the readonly TypeScript type Effect Schema decodes, such as
+ * `{ readonly name: string; readonly year?: number }`.
+ */
+export const sdkFieldsType = (fields: ReadonlyArray<WireField>): string =>
+  renderFieldsType(fields, true);
+
+/**
+ * A value as the readonly TypeScript type Effect Schema decodes, such as `ReadonlyArray<string>`,
+ * for explicit SDK method interfaces.
+ */
+export const sdkWireType = (wire: Wire): string => renderWireType(wire, true);
 
 const isSchema = (value: unknown): value is JsonSchema.JsonSchema =>
   Predicate.isObject(value) && !Array.isArray(value);

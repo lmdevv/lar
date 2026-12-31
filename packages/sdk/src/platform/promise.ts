@@ -23,6 +23,7 @@ import type { KeyValueStore } from "../token-storage";
 import * as Client from "./client";
 import type { Command, Id, Params, PromiseBuilder, PromiseQuery } from "./command";
 import { promiseMethods } from "./generated/commands";
+import type { PromiseMethods } from "./generated/commands";
 import * as SavedAnswers from "./saved-answers";
 import type { SaveAnswers } from "./saved-answers";
 
@@ -193,8 +194,6 @@ export interface PlatformSession {
     useHeldToken?: boolean,
   ) => Promise<A>;
 }
-
-type PromiseMethods = ReturnType<typeof promiseMethods>;
 
 /** The platform client as Promises. */
 export interface PlatformSdk extends PromiseMethods {

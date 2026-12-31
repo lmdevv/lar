@@ -4,7 +4,7334 @@
 import { Schema } from "effect";
 
 import { action, mutation, query } from "../command";
-import type { EffectBuilder, PromiseBuilder } from "../command";
+import type {
+  EffectBuilder,
+  EffectCall,
+  EffectQuery,
+  Id,
+  PromiseBuilder,
+  PromiseCall,
+  PromiseQuery,
+} from "../command";
+
+type Core_Accounts_Directory_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Accounts_Directory_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly userId: Id<"users">;
+    readonly name: string;
+    readonly role: "owner" | "admin" | "member" | "guest";
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Accounts_Invites_Create_Args = {
+  readonly role?: "admin" | "member";
+  readonly expiresInDays?: number;
+};
+
+type Core_Accounts_Invites_Create_Result = {
+  readonly inviteId: Id<"invites">;
+  readonly code: string;
+  readonly expiresAt: number;
+};
+
+type Core_Accounts_Invites_CreateSignIn_Args = { readonly userId: Id<"users"> };
+
+type Core_Accounts_Invites_CreateSignIn_Result = {
+  readonly inviteId: Id<"invites">;
+  readonly code: string;
+  readonly expiresAt: number;
+};
+
+type Core_Accounts_Invites_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Accounts_Invites_List_Result = {
+  readonly page: ReadonlyArray<
+    | {
+        readonly kind: "join";
+        readonly inviteId: Id<"invites">;
+        readonly role: "admin" | "member";
+        readonly invitedBy: string;
+        readonly expiresAt: number;
+      }
+    | {
+        readonly kind: "signIn";
+        readonly inviteId: Id<"invites">;
+        readonly username: string;
+        readonly invitedBy: string;
+        readonly expiresAt: number;
+      }
+  >;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Accounts_Invites_Lookup_Args = { readonly code: string };
+
+type Core_Accounts_Invites_Lookup_Result =
+  | {
+      readonly kind: "join";
+      readonly role: "admin" | "member";
+      readonly invitedBy: string;
+      readonly expiresAt: number;
+    }
+  | {
+      readonly kind: "signIn";
+      readonly username: string;
+      readonly invitedBy: string;
+      readonly expiresAt: number;
+    };
+
+type Core_Accounts_Invites_Revoke_Args = { readonly inviteId: Id<"invites"> };
+
+type Core_Accounts_Invites_Revoke_Result = null;
+
+type Core_Accounts_Me_ChangePassword_Args = {
+  readonly currentPassword: string;
+  readonly newPassword: string;
+};
+
+type Core_Accounts_Me_ChangePassword_Result = null;
+
+type Core_Accounts_Me_Rename_Args = { readonly username: string };
+
+type Core_Accounts_Me_Rename_Result = null;
+
+type Core_Accounts_Me_SetDisplayName_Args = { readonly displayName: string | null };
+
+type Core_Accounts_Me_SetDisplayName_Result = null;
+
+type Core_Accounts_ResetLinks_Create_Args = { readonly userId: Id<"users"> };
+
+type Core_Accounts_ResetLinks_Create_Result = { readonly code: string; readonly expiresAt: number };
+
+type Core_Accounts_ResetLinks_Lookup_Args = { readonly code: string };
+
+type Core_Accounts_ResetLinks_Lookup_Result = {
+  readonly username: string;
+  readonly expiresAt: number;
+};
+
+type Core_Accounts_Users_Create_Args = {
+  readonly username: string;
+  readonly password: string;
+  readonly role?: "admin" | "member";
+};
+
+type Core_Accounts_Users_Create_Result = { readonly userId: Id<"users"> };
+
+type Core_Accounts_Users_DeletionStatus_Args = { readonly deletionId: Id<"accountDeletions"> };
+
+type Core_Accounts_Users_DeletionStatus_Result = {
+  readonly deletionId: Id<"accountDeletions">;
+  readonly userId: Id<"users">;
+  readonly stage:
+    | "authSessions"
+    | "apiKeys"
+    | "deviceGrants"
+    | "invites"
+    | "resetLinks"
+    | "tileApprovals"
+    | "unlockStrikes"
+    | "deviceSettings"
+    | "downloads"
+    | "shareLinks"
+    | "grants"
+    | "movies"
+    | "music"
+    | "done";
+  readonly cleaned: number;
+  readonly startedAt: number;
+  readonly updatedAt: number;
+  readonly completedAt: number | null;
+};
+
+type Core_Accounts_Users_HandOverOwnership_Args = { readonly userId: Id<"users"> };
+
+type Core_Accounts_Users_HandOverOwnership_Result = null;
+
+type Core_Accounts_Users_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Accounts_Users_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly userId: Id<"users">;
+    readonly username: string;
+    readonly displayName: string | null;
+    readonly role: "owner" | "admin" | "member" | "guest";
+    readonly status: "active" | "suspended";
+    readonly suspendedAt: number | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Accounts_Users_Reactivate_Args = { readonly userId: Id<"users"> };
+
+type Core_Accounts_Users_Reactivate_Result = null;
+
+type Core_Accounts_Users_Remove_Args = {
+  readonly userId: Id<"users">;
+  readonly confirmUsername: string;
+};
+
+type Core_Accounts_Users_Remove_Result = {
+  readonly deletionId: Id<"accountDeletions">;
+  readonly userId: Id<"users">;
+};
+
+type Core_Accounts_Users_SetRole_Args = {
+  readonly userId: Id<"users">;
+  readonly role: "admin" | "member";
+};
+
+type Core_Accounts_Users_SetRole_Result = null;
+
+type Core_Accounts_Users_Suspend_Args = { readonly userId: Id<"users"> };
+
+type Core_Accounts_Users_Suspend_Result = null;
+
+type Core_Auth_ApiKeys_Create_Args = {
+  readonly name: string;
+  readonly scopes: ReadonlyArray<
+    | "account"
+    | "admin"
+    | "movies:read"
+    | "movies:play"
+    | "movies:edit"
+    | "music:read"
+    | "music:play"
+    | "music:edit"
+  >;
+  readonly expiresInDays?: number;
+};
+
+type Core_Auth_ApiKeys_Create_Result = {
+  readonly keyId: Id<"apiKeys">;
+  readonly key: string;
+  readonly expiresAt: number | null;
+};
+
+type Core_Auth_ApiKeys_EndAll_Args = {};
+
+type Core_Auth_ApiKeys_EndAll_Result = null;
+
+type Core_Auth_ApiKeys_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Auth_ApiKeys_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly keyId: Id<"apiKeys">;
+    readonly name: string;
+    readonly scopes: ReadonlyArray<
+      | "account"
+      | "admin"
+      | "movies:read"
+      | "movies:play"
+      | "movies:edit"
+      | "music:read"
+      | "music:play"
+      | "music:edit"
+    >;
+    readonly createdAt: number;
+    readonly expiresAt: number | null;
+    readonly lastUsedAt: number | null;
+    readonly internet: boolean;
+    readonly kind: "apiKey" | "oauth";
+    readonly oauth: null | { readonly redirectOrigin: string };
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Auth_ApiKeys_Revoke_Args = { readonly keyId: Id<"apiKeys"> };
+
+type Core_Auth_ApiKeys_Revoke_Result = null;
+
+type Core_Auth_ApiKeys_SetInternet_Args = {
+  readonly keyId: Id<"apiKeys">;
+  readonly internet: boolean;
+};
+
+type Core_Auth_ApiKeys_SetInternet_Result = null;
+
+type Core_Auth_DeviceCodes_Approve_Args = {
+  readonly userCode: string;
+  readonly scopes: ReadonlyArray<
+    | "account"
+    | "admin"
+    | "movies:read"
+    | "movies:play"
+    | "movies:edit"
+    | "music:read"
+    | "music:play"
+    | "music:edit"
+  >;
+};
+
+type Core_Auth_DeviceCodes_Approve_Result = null;
+
+type Core_Auth_DeviceCodes_Deny_Args = { readonly userCode: string };
+
+type Core_Auth_DeviceCodes_Deny_Result = null;
+
+type Core_Auth_DeviceCodes_Lookup_Args = { readonly userCode: string };
+
+type Core_Auth_DeviceCodes_Lookup_Result = {
+  readonly clientName: string;
+  readonly state: "pending" | "approved" | "denied" | "redeemed" | "expired";
+  readonly expiresAt: number;
+};
+
+type Core_Auth_DeviceCodes_Start_Args = { readonly clientName: string };
+
+type Core_Auth_DeviceCodes_Start_Result = {
+  readonly deviceCode: string;
+  readonly userCode: string;
+  readonly expiresAt: number;
+  readonly intervalSeconds: number;
+};
+
+type Core_Auth_Oauth_Approve_Args = {
+  readonly requestId: string;
+  readonly scopes: ReadonlyArray<
+    | "account"
+    | "admin"
+    | "movies:read"
+    | "movies:play"
+    | "movies:edit"
+    | "music:read"
+    | "music:play"
+    | "music:edit"
+  >;
+  readonly expiresInDays?: number;
+};
+
+type Core_Auth_Oauth_Approve_Result = { readonly redirectUrl: string };
+
+type Core_Auth_Oauth_Deny_Args = { readonly requestId: string };
+
+type Core_Auth_Oauth_Deny_Result = { readonly redirectUrl: string };
+
+type Core_Auth_Oauth_Lookup_Args = { readonly requestId: string };
+
+type Core_Auth_Oauth_Lookup_Result = {
+  readonly requestId: Id<"oauthAuthRequests">;
+  readonly clientName: string;
+  readonly redirectUri: string;
+  readonly redirectOrigin: string;
+  readonly resource: string;
+  readonly requestedScopes: ReadonlyArray<string>;
+  readonly state: "pending" | "approved" | "denied" | "consumed" | "expired";
+  readonly expiresAt: number;
+};
+
+type Core_Auth_Sessions_Current_Args = {};
+
+type Core_Auth_Sessions_Current_Result = {
+  readonly userId: Id<"users">;
+  readonly username: string;
+  readonly displayName: string | null;
+  readonly role: "owner" | "admin" | "member" | "guest";
+  readonly sessionId: Id<"authSessions">;
+  readonly kind: "password" | "apiKey" | "deviceCode" | "tile" | "guest" | "grant";
+  readonly scopes: ReadonlyArray<
+    | "account"
+    | "admin"
+    | "movies:read"
+    | "movies:play"
+    | "movies:edit"
+    | "music:read"
+    | "music:play"
+    | "music:edit"
+  >;
+  readonly device: null | { readonly deviceId: Id<"devices">; readonly joinSequence: number };
+  readonly internet: boolean;
+};
+
+type Core_Auth_Sessions_End_Args = { readonly sessionId: Id<"authSessions"> };
+
+type Core_Auth_Sessions_End_Result = null;
+
+type Core_Auth_Sessions_EndAll_Args = { readonly keepCurrent: boolean };
+
+type Core_Auth_Sessions_EndAll_Result = null;
+
+type Core_Auth_Sessions_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Auth_Sessions_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly sessionId: Id<"authSessions">;
+    readonly kind: "password" | "apiKey" | "deviceCode" | "tile" | "grant";
+    readonly name: string | null;
+    readonly device: null | { readonly deviceId: Id<"devices">; readonly name: string };
+    readonly scopes: ReadonlyArray<
+      | "account"
+      | "admin"
+      | "movies:read"
+      | "movies:play"
+      | "movies:edit"
+      | "music:read"
+      | "music:play"
+      | "music:edit"
+    >;
+    readonly signedInAt: number;
+    readonly expiresAt: number;
+    readonly current: boolean;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Auth_Sessions_Revoke_Args = { readonly refreshToken: string };
+
+type Core_Auth_Sessions_Revoke_Result = { readonly confirmed: true };
+
+type Core_Connect_Player_Report_Args = {
+  readonly output:
+    | { readonly kind: "local" }
+    | { readonly kind: "cast"; readonly receiver: string | null }
+    | { readonly kind: "airplay"; readonly receiver: string | null };
+  readonly playback: {
+    readonly item:
+      | {
+          readonly domain: "movies";
+          readonly ref:
+            | { readonly type: "title"; readonly id: Id<"titles"> }
+            | { readonly type: "episode"; readonly id: Id<"episodes"> }
+            | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+        }
+      | {
+          readonly domain: "music";
+          readonly ref:
+            | { readonly type: "track"; readonly id: Id<"tracks"> }
+            | { readonly type: "album"; readonly id: Id<"albums"> };
+        };
+    readonly playing: boolean;
+    readonly positionMs: number;
+    readonly session?: Id<"togetherSessions">;
+  } | null;
+  readonly applied: number;
+};
+
+type Core_Connect_Player_Report_Result = { readonly reportedAt: number };
+
+type Core_Connect_Player_Requested_Args = {};
+
+type Core_Connect_Player_Requested_Result = null | {
+  readonly revision: number;
+  readonly ask:
+    | {
+        readonly kind: "transport";
+        readonly item:
+          | {
+              readonly domain: "movies";
+              readonly ref:
+                | { readonly type: "title"; readonly id: Id<"titles"> }
+                | { readonly type: "episode"; readonly id: Id<"episodes"> }
+                | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+            }
+          | {
+              readonly domain: "music";
+              readonly ref:
+                | { readonly type: "track"; readonly id: Id<"tracks"> }
+                | { readonly type: "album"; readonly id: Id<"albums"> };
+            };
+        readonly playing: boolean;
+        readonly positionMs: number;
+        readonly at: number;
+      }
+    | {
+        readonly kind: "load";
+        readonly item:
+          | {
+              readonly domain: "movies";
+              readonly ref:
+                | { readonly type: "title"; readonly id: Id<"titles"> }
+                | { readonly type: "episode"; readonly id: Id<"episodes"> }
+                | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+            }
+          | {
+              readonly domain: "music";
+              readonly ref:
+                | { readonly type: "track"; readonly id: Id<"tracks"> }
+                | { readonly type: "album"; readonly id: Id<"albums"> };
+            };
+        readonly playing: boolean;
+        readonly positionMs: number;
+        readonly at: number;
+        readonly loadRevision: number;
+      }
+    | { readonly kind: "stop"; readonly at: number };
+};
+
+type Core_Connect_Targets_Control_Args = {
+  readonly deviceId: Id<"devices">;
+  readonly playing?: boolean;
+  readonly positionMs?: number;
+};
+
+type Core_Connect_Targets_Control_Result = { readonly revision: number };
+
+type Core_Connect_Targets_List_Args = {};
+
+type Core_Connect_Targets_List_Result = ReadonlyArray<{
+  readonly deviceId: Id<"devices">;
+  readonly name: string;
+  readonly mode: "personal" | "shared";
+  readonly output:
+    | { readonly kind: "local" }
+    | { readonly kind: "cast"; readonly receiver: string | null }
+    | { readonly kind: "airplay"; readonly receiver: string | null };
+  readonly playback: null | {
+    readonly domain: "movies" | "music";
+    readonly item:
+      | {
+          readonly domain: "movies";
+          readonly ref:
+            | { readonly type: "title"; readonly id: Id<"titles"> }
+            | { readonly type: "episode"; readonly id: Id<"episodes"> }
+            | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+        }
+      | {
+          readonly domain: "music";
+          readonly ref:
+            | { readonly type: "track"; readonly id: Id<"tracks"> }
+            | { readonly type: "album"; readonly id: Id<"albums"> };
+        }
+      | null;
+    readonly playing: boolean;
+    readonly positionMs: number;
+    readonly at: number;
+    readonly pending: boolean;
+  };
+  readonly reportedAt: number;
+}>;
+
+type Core_Connect_Targets_Load_Args = {
+  readonly deviceId: Id<"devices">;
+  readonly item:
+    | {
+        readonly domain: "movies";
+        readonly ref:
+          | { readonly type: "title"; readonly id: Id<"titles"> }
+          | { readonly type: "episode"; readonly id: Id<"episodes"> }
+          | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+      }
+    | {
+        readonly domain: "music";
+        readonly ref:
+          | { readonly type: "track"; readonly id: Id<"tracks"> }
+          | { readonly type: "album"; readonly id: Id<"albums"> };
+      };
+  readonly positionMs?: number;
+};
+
+type Core_Connect_Targets_Load_Result = { readonly revision: number };
+
+type Core_Connect_Targets_Move_Args = { readonly from: Id<"devices">; readonly to: Id<"devices"> };
+
+type Core_Connect_Targets_Move_Result = { readonly revision: number };
+
+type Core_Devices_Approvals_Approve_Args = { readonly approvalId: Id<"tileApprovals"> };
+
+type Core_Devices_Approvals_Approve_Result = null;
+
+type Core_Devices_Approvals_Deny_Args = { readonly approvalId: Id<"tileApprovals"> };
+
+type Core_Devices_Approvals_Deny_Result = null;
+
+type Core_Devices_Approvals_Pending_Args = {};
+
+type Core_Devices_Approvals_Pending_Result = ReadonlyArray<{
+  readonly approvalId: Id<"tileApprovals">;
+  readonly intent: "open" | "leave";
+  readonly deviceName: string;
+  readonly userId: Id<"users">;
+  readonly username: string;
+  readonly expiresAt: number;
+}>;
+
+type Core_Devices_Approvals_Request_Args = {
+  readonly device: string;
+  readonly ask:
+    | { readonly intent: "open"; readonly userId: Id<"users"> }
+    | { readonly intent: "leave" };
+};
+
+type Core_Devices_Approvals_Request_Result = {
+  readonly approvalId: Id<"tileApprovals">;
+  readonly expiresAt: number;
+};
+
+type Core_Devices_DeviceGrants_Issue_Args = { readonly name: string; readonly grant?: string };
+
+type Core_Devices_DeviceGrants_Issue_Result = {
+  readonly grantId: Id<"deviceGrants">;
+  readonly grant: string;
+};
+
+type Core_Devices_DeviceGrants_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Devices_DeviceGrants_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly grantId: Id<"deviceGrants">;
+    readonly name: string;
+    readonly issuedAt: number;
+    readonly signsIn: boolean;
+    readonly devices: ReadonlyArray<{ readonly deviceId: Id<"devices">; readonly name: string }>;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Devices_DeviceGrants_Revoke_Args = { readonly grantId: Id<"deviceGrants"> };
+
+type Core_Devices_DeviceGrants_Revoke_Result = null;
+
+type Core_Devices_Picker_Show_Args = { readonly device: string };
+
+type Core_Devices_Picker_Show_Result =
+  | {
+      readonly deviceId: Id<"devices">;
+      readonly name: string;
+      readonly mode: "personal";
+      readonly tiles: ReadonlyArray<{ readonly userId: Id<"users">; readonly username: string }>;
+    }
+  | {
+      readonly deviceId: Id<"devices">;
+      readonly name: string;
+      readonly mode: "shared";
+      readonly holder: Id<"users"> | null;
+      readonly tiles: ReadonlyArray<{
+        readonly userId: Id<"users">;
+        readonly username: string;
+        readonly kid: boolean;
+        readonly code: "none" | "ready" | "off";
+        readonly lock:
+          | { readonly state: "open" }
+          | {
+              readonly state: "locked";
+              readonly because: ReadonlyArray<"admin-rule" | "kid-listed" | "kid-holds-device">;
+              readonly opensWith: "self" | "adult" | "self-or-adult";
+            };
+      }>;
+      readonly approval: {
+        readonly approvalId: Id<"tileApprovals">;
+        readonly intent: "open" | "leave";
+        readonly userId: Id<"users">;
+        readonly state: "pending" | "approved" | "denied" | "redeemed";
+        readonly expiresAt: number;
+      } | null;
+    };
+
+type Core_Devices_Registry_Enroll_Args = { readonly name: string; readonly device?: string };
+
+type Core_Devices_Registry_Enroll_Result = {
+  readonly deviceId: Id<"devices">;
+  readonly device: string;
+  readonly joinSequence: number;
+};
+
+type Core_Devices_Registry_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Devices_Registry_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly deviceId: Id<"devices">;
+    readonly name: string;
+    readonly mode: "personal" | "shared";
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Devices_Registry_Remove_Args = { readonly deviceId: Id<"devices"> };
+
+type Core_Devices_Registry_Remove_Result = null;
+
+type Core_Devices_Registry_SetMode_Args = {
+  readonly deviceId: Id<"devices">;
+  readonly mode: "personal" | "shared";
+};
+
+type Core_Devices_Registry_SetMode_Result = null;
+
+type Core_Devices_Tiles_SetListed_Args = { readonly userId: Id<"users">; readonly listed: boolean };
+
+type Core_Devices_Tiles_SetListed_Result = null;
+
+type Core_Devices_Tiles_SetLock_Args = { readonly userId: Id<"users">; readonly locked: boolean };
+
+type Core_Devices_Tiles_SetLock_Result = null;
+
+type Core_Devices_UnlockCodes_Reset_Args = {
+  readonly deviceId: Id<"devices">;
+  readonly userId: Id<"users">;
+};
+
+type Core_Devices_UnlockCodes_Reset_Result = null;
+
+type Core_Devices_UnlockCodes_Set_Args = { readonly code: string | null };
+
+type Core_Devices_UnlockCodes_Set_Result = null;
+
+type Core_Downloads_Add_Args = {
+  readonly item:
+    | { readonly kind: "file"; readonly id: Id<"mediaFiles"> }
+    | { readonly kind: "track"; readonly id: Id<"tracks"> };
+};
+
+type Core_Downloads_Add_Result = null;
+
+type Core_Downloads_Fetch_Args = {
+  readonly item:
+    | { readonly kind: "file"; readonly id: Id<"mediaFiles"> }
+    | { readonly kind: "track"; readonly id: Id<"tracks"> };
+};
+
+type Core_Downloads_Fetch_Result =
+  | {
+      readonly state: "available";
+      readonly revision: string;
+      readonly quality: "standard" | "high";
+      readonly bytes: number;
+      readonly resource: { readonly kind: "file" | "track"; readonly id: string };
+      readonly ticket: string;
+      readonly expiresAt: number;
+    }
+  | { readonly state: "expired"; readonly because: "access" | "restricted" | "device" }
+  | { readonly state: "gone" };
+
+type Core_Downloads_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Downloads_List_Result = {
+  readonly page: ReadonlyArray<
+    | {
+        readonly item:
+          | { readonly kind: "file"; readonly id: Id<"mediaFiles"> }
+          | { readonly kind: "track"; readonly id: Id<"tracks"> };
+        readonly state: "available";
+        readonly revision: string;
+        readonly extrasRevision: string | null;
+        readonly quality: "standard" | "high";
+        readonly bytes: number;
+        readonly label: string;
+      }
+    | {
+        readonly item:
+          | { readonly kind: "file"; readonly id: Id<"mediaFiles"> }
+          | { readonly kind: "track"; readonly id: Id<"tracks"> };
+        readonly state: "expired";
+        readonly because: "access" | "restricted" | "device";
+      }
+    | {
+        readonly item:
+          | { readonly kind: "file"; readonly id: Id<"mediaFiles"> }
+          | { readonly kind: "track"; readonly id: Id<"tracks"> };
+        readonly state: "gone";
+      }
+  >;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Downloads_Remove_Args = {
+  readonly item:
+    | { readonly kind: "file"; readonly id: Id<"mediaFiles"> }
+    | { readonly kind: "track"; readonly id: Id<"tracks"> };
+};
+
+type Core_Downloads_Remove_Result = null;
+
+type Core_Downloads_SetCap_Args = {
+  readonly deviceId: Id<"devices">;
+  readonly bytes: number | null;
+};
+
+type Core_Downloads_SetCap_Result = null;
+
+type Core_Downloads_Usage_Args = {};
+
+type Core_Downloads_Usage_Result = {
+  readonly bytes: number;
+  readonly items: number;
+  readonly capBytes: number;
+  readonly capItems: number;
+};
+
+type Core_Guests_Allow_Args = { readonly userId: Id<"users">; readonly allowed: boolean };
+
+type Core_Guests_Allow_Result = null;
+
+type Core_Guests_Configure_Args = { readonly enabled: boolean };
+
+type Core_Guests_Configure_Result = null;
+
+type Core_Guests_Current_Args = {};
+
+type Core_Guests_Current_Result = null | {
+  readonly name: string;
+  readonly sharedBy: string;
+  readonly target:
+    | {
+        readonly kind: "item";
+        readonly item:
+          | {
+              readonly domain: "movies";
+              readonly ref:
+                | { readonly type: "title"; readonly id: Id<"titles"> }
+                | { readonly type: "episode"; readonly id: Id<"episodes"> }
+                | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+            }
+          | {
+              readonly domain: "music";
+              readonly ref:
+                | { readonly type: "track"; readonly id: Id<"tracks"> }
+                | { readonly type: "album"; readonly id: Id<"albums"> };
+            };
+      }
+    | { readonly kind: "session"; readonly domain: "movies" | "music" };
+  readonly expiresAt: number;
+};
+
+type Core_Guests_Links_Activity_Args = {
+  readonly linkId: Id<"shareLinks">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Guests_Links_Activity_Result = {
+  readonly page: ReadonlyArray<{
+    readonly guestId: Id<"users">;
+    readonly name: string;
+    readonly openedAt: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Guests_Links_Create_Args = {
+  readonly target:
+    | {
+        readonly kind: "item";
+        readonly item:
+          | {
+              readonly domain: "movies";
+              readonly ref:
+                | { readonly type: "title"; readonly id: Id<"titles"> }
+                | { readonly type: "episode"; readonly id: Id<"episodes"> }
+                | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+            }
+          | {
+              readonly domain: "music";
+              readonly ref:
+                | { readonly type: "track"; readonly id: Id<"tracks"> }
+                | { readonly type: "album"; readonly id: Id<"albums"> };
+            };
+      }
+    | { readonly kind: "session"; readonly domain: "movies" | "music" };
+  readonly expiresInDays?: number;
+};
+
+type Core_Guests_Links_Create_Result = {
+  readonly linkId: Id<"shareLinks">;
+  readonly url: string;
+  readonly expiresAt: number;
+};
+
+type Core_Guests_Links_List_Args = {
+  readonly whose: "mine" | "everyone";
+  readonly target?: {
+    readonly kind: "item";
+    readonly item:
+      | {
+          readonly domain: "movies";
+          readonly ref:
+            | { readonly type: "title"; readonly id: Id<"titles"> }
+            | { readonly type: "episode"; readonly id: Id<"episodes"> }
+            | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+        }
+      | {
+          readonly domain: "music";
+          readonly ref:
+            | { readonly type: "track"; readonly id: Id<"tracks"> }
+            | { readonly type: "album"; readonly id: Id<"albums"> };
+        };
+  };
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Guests_Links_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly linkId: Id<"shareLinks">;
+    readonly madeBy: string;
+    readonly kind: "item" | "session";
+    readonly domain: "movies" | "music";
+    readonly target:
+      | {
+          readonly kind: "item";
+          readonly item:
+            | {
+                readonly domain: "movies";
+                readonly ref:
+                  | { readonly type: "title"; readonly id: Id<"titles"> }
+                  | { readonly type: "episode"; readonly id: Id<"episodes"> }
+                  | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+              }
+            | {
+                readonly domain: "music";
+                readonly ref:
+                  | { readonly type: "track"; readonly id: Id<"tracks"> }
+                  | { readonly type: "album"; readonly id: Id<"albums"> };
+              };
+        }
+      | { readonly kind: "session"; readonly domain: "movies" | "music" }
+      | null;
+    readonly state: "open" | "revoked" | "expired" | "dead";
+    readonly madeAt: number;
+    readonly expiresAt: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Guests_Links_Revoke_Args = { readonly linkId: Id<"shareLinks"> };
+
+type Core_Guests_Links_Revoke_Result = null;
+
+type Core_Guests_Status_Args = {};
+
+type Core_Guests_Status_Result = {
+  readonly enabled: boolean;
+  readonly address: string | null;
+  readonly mayShare: boolean;
+};
+
+type Core_Jobs_List_Args = {
+  readonly status?: "queued" | "running" | "succeeded" | "failed" | "canceled";
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Jobs_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly jobId: Id<"jobs">;
+    readonly kind:
+      | "movies.scan"
+      | "music.scan"
+      | "movies.metadata"
+      | "movies.person"
+      | "movies.trickplay"
+      | "movies.segments"
+      | "movies.import.jellyfin"
+      | "movies.import.plex"
+      | "music.lyrics"
+      | "music.artistArtwork"
+      | "server.backup";
+    readonly status: "queued" | "running" | "succeeded" | "failed" | "canceled";
+    readonly library: {
+      readonly libraryId: Id<"libraries">;
+      readonly name: string;
+      readonly level: "view" | "edit" | "manage";
+    } | null;
+    readonly attempts: number;
+    readonly done: number;
+    readonly total: number | null;
+    readonly message: string | null;
+    readonly error: string | null;
+    readonly canceling: boolean;
+    readonly createdAt: number;
+    readonly finishedAt: number | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Libraries_CancelScan_Args = { readonly jobId: Id<"jobs">; readonly attempt: number };
+
+type Core_Libraries_CancelScan_Result =
+  | { readonly outcome: "finished"; readonly status: "succeeded" | "failed" | "canceled" }
+  | { readonly outcome: "canceling" }
+  | { readonly outcome: "movedOn" };
+
+type Core_Libraries_Create_Args = {
+  readonly name: string;
+  readonly kind: "movies" | "music";
+  readonly folders: ReadonlyArray<string>;
+};
+
+type Core_Libraries_Create_Result = {
+  readonly libraryId: Id<"libraries">;
+  readonly scanJobId: Id<"jobs">;
+};
+
+type Core_Libraries_Get_Args = { readonly libraryId: Id<"libraries"> };
+
+type Core_Libraries_Get_Result = {
+  readonly libraryId: Id<"libraries">;
+  readonly name: string;
+  readonly kind: "movies" | "music";
+  readonly level: "view" | "edit" | "manage";
+  readonly items: number | null;
+  readonly folders: ReadonlyArray<string> | null;
+  readonly scan: {
+    readonly jobId: Id<"jobs">;
+    readonly status: "queued" | "running" | "succeeded" | "failed" | "canceled";
+    readonly done: number | null;
+    readonly total: number | null;
+    readonly error: string | null;
+    readonly message: string | null;
+    readonly startedAt: number | null;
+    readonly attempt: number;
+    readonly canceling: boolean;
+    readonly finishedAt: number | null;
+  } | null;
+};
+
+type Core_Libraries_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Libraries_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly libraryId: Id<"libraries">;
+    readonly name: string;
+    readonly kind: "movies" | "music";
+    readonly level: "view" | "edit" | "manage";
+    readonly scan?: {
+      readonly jobId: Id<"jobs">;
+      readonly status: "queued" | "running" | "succeeded" | "failed" | "canceled";
+      readonly done: number | null;
+      readonly total: number | null;
+      readonly error: string | null;
+      readonly message: string | null;
+      readonly startedAt: number | null;
+      readonly attempt: number;
+      readonly canceling: boolean;
+      readonly finishedAt: number | null;
+    } | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Libraries_Remove_Args = { readonly libraryId: Id<"libraries"> };
+
+type Core_Libraries_Remove_Result = null;
+
+type Core_Libraries_Rename_Args = { readonly libraryId: Id<"libraries">; readonly name: string };
+
+type Core_Libraries_Rename_Result = null;
+
+type Core_Libraries_Scan_Args = {
+  readonly libraryId: Id<"libraries">;
+  readonly mode?: "incremental" | "full";
+};
+
+type Core_Libraries_Scan_Result = { readonly jobId: Id<"jobs">; readonly created: boolean };
+
+type Core_Libraries_SetFolders_Args = {
+  readonly libraryId: Id<"libraries">;
+  readonly folders: ReadonlyArray<string>;
+};
+
+type Core_Libraries_SetFolders_Result = { readonly scanJobId: Id<"jobs"> | null };
+
+type Core_Permissions_Grants_List_Args = {
+  readonly resource:
+    | { readonly type: "library"; readonly id: Id<"libraries"> }
+    | { readonly type: "radioStation"; readonly id: Id<"radioStations"> }
+    | { readonly type: "videoPlaylist"; readonly id: Id<"videoPlaylists"> }
+    | { readonly type: "playlist"; readonly id: Id<"playlists"> };
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Permissions_Grants_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly principal:
+      | { readonly kind: "user"; readonly userId: Id<"users">; readonly username: string }
+      | { readonly kind: "group"; readonly groupId: Id<"groups">; readonly name: string }
+      | { readonly kind: "household" };
+    readonly level: "view" | "edit" | "manage";
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Permissions_Grants_Remove_Args = {
+  readonly resource:
+    | { readonly type: "library"; readonly id: Id<"libraries"> }
+    | { readonly type: "radioStation"; readonly id: Id<"radioStations"> }
+    | { readonly type: "videoPlaylist"; readonly id: Id<"videoPlaylists"> }
+    | { readonly type: "playlist"; readonly id: Id<"playlists"> };
+  readonly principal:
+    | { readonly kind: "user"; readonly userId: Id<"users"> }
+    | { readonly kind: "group"; readonly groupId: Id<"groups"> }
+    | { readonly kind: "household" };
+};
+
+type Core_Permissions_Grants_Remove_Result = null;
+
+type Core_Permissions_Grants_Set_Args = {
+  readonly resource:
+    | { readonly type: "library"; readonly id: Id<"libraries"> }
+    | { readonly type: "radioStation"; readonly id: Id<"radioStations"> }
+    | { readonly type: "videoPlaylist"; readonly id: Id<"videoPlaylists"> }
+    | { readonly type: "playlist"; readonly id: Id<"playlists"> };
+  readonly principal:
+    | { readonly kind: "user"; readonly userId: Id<"users"> }
+    | { readonly kind: "group"; readonly groupId: Id<"groups"> }
+    | { readonly kind: "household" };
+  readonly level: "view" | "edit" | "manage";
+};
+
+type Core_Permissions_Grants_Set_Result = null;
+
+type Core_Permissions_Groups_AddMember_Args = {
+  readonly groupId: Id<"groups">;
+  readonly userId: Id<"users">;
+};
+
+type Core_Permissions_Groups_AddMember_Result = null;
+
+type Core_Permissions_Groups_Create_Args = { readonly name: string };
+
+type Core_Permissions_Groups_Create_Result = { readonly groupId: Id<"groups"> };
+
+type Core_Permissions_Groups_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Permissions_Groups_List_Result = {
+  readonly page: ReadonlyArray<{ readonly groupId: Id<"groups">; readonly name: string }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Permissions_Groups_MemberOf_Args = {
+  readonly userId: Id<"users">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Permissions_Groups_MemberOf_Result = {
+  readonly page: ReadonlyArray<{ readonly groupId: Id<"groups">; readonly name: string }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Permissions_Groups_Members_Args = {
+  readonly groupId: Id<"groups">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Permissions_Groups_Members_Result = {
+  readonly page: ReadonlyArray<{ readonly userId: Id<"users">; readonly username: string }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Permissions_Groups_Remove_Args = { readonly groupId: Id<"groups"> };
+
+type Core_Permissions_Groups_Remove_Result = null;
+
+type Core_Permissions_Groups_RemoveMember_Args = {
+  readonly groupId: Id<"groups">;
+  readonly userId: Id<"users">;
+};
+
+type Core_Permissions_Groups_RemoveMember_Result = null;
+
+type Core_Permissions_Groups_Rename_Args = {
+  readonly groupId: Id<"groups">;
+  readonly name: string;
+};
+
+type Core_Permissions_Groups_Rename_Result = null;
+
+type Core_Restrictions_Get_Args = { readonly userId: Id<"users"> };
+
+type Core_Restrictions_Get_Result = {
+  readonly maxMovieAge: number | null;
+  readonly hideUnrated: boolean;
+  readonly hideExplicitMusic: boolean;
+  readonly libraries: ReadonlyArray<Id<"libraries">> | null;
+} | null;
+
+type Core_Restrictions_Set_Args = {
+  readonly userId: Id<"users">;
+  readonly restrictions: {
+    readonly maxMovieAge: number | null;
+    readonly hideUnrated: boolean;
+    readonly hideExplicitMusic: boolean;
+    readonly libraries: ReadonlyArray<Id<"libraries">> | null;
+  } | null;
+};
+
+type Core_Restrictions_Set_Result = null;
+
+type Core_Server_Agents_Configure_Args = { readonly internet: boolean };
+
+type Core_Server_Agents_Configure_Result = null;
+
+type Core_Server_Agents_Status_Args = {};
+
+type Core_Server_Agents_Status_Result = {
+  readonly internet: boolean;
+  readonly address: string | null;
+};
+
+type Core_Server_Backups_Active_Args = {};
+
+type Core_Server_Backups_Active_Result = null | {
+  readonly jobId: Id<"jobs">;
+  readonly status: "queued" | "running";
+};
+
+type Core_Server_Backups_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Server_Backups_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"backups">;
+    readonly fileName: string;
+    readonly sizeBytes: number;
+    readonly trigger: "nightly" | "manual";
+    readonly takenAt: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Server_Backups_Run_Args = {};
+
+type Core_Server_Backups_Run_Result = { readonly jobId: Id<"jobs"> };
+
+type Core_Server_Info_Args = {};
+
+type Core_Server_Info_Result = {
+  readonly name: string;
+  readonly version: string;
+  readonly hasOwner: boolean;
+};
+
+type Core_Server_Status_Args = {};
+
+type Core_Server_Status_Result = null | {
+  readonly version: string;
+  readonly activeStreams: number;
+  readonly runsAwaitingExit: number;
+  readonly startedAt: number;
+  readonly reportedAt: number;
+  readonly transcoding: {
+    readonly build: null | {
+      readonly version: string | null;
+      readonly kernel: string;
+      readonly checkedAt: number;
+    };
+    readonly devices: ReadonlyArray<{
+      readonly domain: string;
+      readonly node: string;
+      readonly opened: boolean;
+      readonly model?: string;
+      readonly bus?: string;
+      readonly pci: string | null;
+      readonly kernelDriver: string | null;
+      readonly userDriver: string | null;
+      readonly checkedAt: number;
+    }>;
+    readonly capabilities: ReadonlyArray<{
+      readonly key: string;
+      readonly domain: string;
+      readonly status: "unknown" | "verified" | "unsupported";
+      readonly source: "listing" | "probe" | null;
+      readonly checkedAt: number | null;
+      readonly reason: string | null;
+      readonly quarantineEndsAt: number | "restart" | null;
+    }>;
+  };
+};
+
+type Core_Server_Time_Args = {};
+
+type Core_Server_Time_Result = { readonly serverTime: number };
+
+type Core_Server_Updates_Configure_Args = { readonly enabled: boolean };
+
+type Core_Server_Updates_Configure_Result = null;
+
+type Core_Server_Updates_Status_Args = {};
+
+type Core_Server_Updates_Status_Result = {
+  readonly enabled: boolean;
+  readonly server: null | {
+    readonly allowed: boolean;
+    readonly install: "docker" | "nixos" | "other";
+    readonly available: null | string;
+    readonly checkedAt: null | number;
+  };
+};
+
+type Core_Settings_Get_Args = {};
+
+type Core_Settings_Get_Result = {
+  readonly user: {
+    readonly subtitleLanguage: string | null;
+    readonly audioLanguage: string | null;
+    readonly subtitleStyle: {
+      readonly size: "small" | "medium" | "large";
+      readonly color: "white" | "yellow";
+      readonly backdrop: "none" | "shadow" | "box";
+    };
+    readonly recentSubtitleLanguages: ReadonlyArray<string>;
+    readonly autoplay: boolean;
+    readonly skipIntros: boolean;
+    readonly skipRecaps: boolean;
+    readonly skipCommercials: boolean;
+    readonly explicitFilter: boolean;
+    readonly crossfade: number;
+    readonly gapless: boolean;
+  };
+  readonly device: {
+    readonly streamQuality: "auto" | "original" | "high" | "standard" | "low";
+    readonly downloadQuality: "standard" | "high";
+    readonly volume: number;
+  } | null;
+};
+
+type Core_Settings_Set_Args = {
+  readonly subtitleLanguage?: string | null;
+  readonly audioLanguage?: string | null;
+  readonly subtitleStyle?: {
+    readonly size: "small" | "medium" | "large";
+    readonly color: "white" | "yellow";
+    readonly backdrop: "none" | "shadow" | "box";
+  };
+  readonly recentSubtitleLanguages?: ReadonlyArray<string>;
+  readonly autoplay?: boolean;
+  readonly skipIntros?: boolean;
+  readonly skipRecaps?: boolean;
+  readonly skipCommercials?: boolean;
+  readonly explicitFilter?: boolean;
+  readonly crossfade?: number;
+  readonly gapless?: boolean;
+  readonly streamQuality?: "auto" | "original" | "high" | "standard" | "low";
+  readonly downloadQuality?: "standard" | "high";
+  readonly volume?: number;
+};
+
+type Core_Settings_Set_Result = {
+  readonly user: {
+    readonly subtitleLanguage: string | null;
+    readonly audioLanguage: string | null;
+    readonly subtitleStyle: {
+      readonly size: "small" | "medium" | "large";
+      readonly color: "white" | "yellow";
+      readonly backdrop: "none" | "shadow" | "box";
+    };
+    readonly recentSubtitleLanguages: ReadonlyArray<string>;
+    readonly autoplay: boolean;
+    readonly skipIntros: boolean;
+    readonly skipRecaps: boolean;
+    readonly skipCommercials: boolean;
+    readonly explicitFilter: boolean;
+    readonly crossfade: number;
+    readonly gapless: boolean;
+  };
+  readonly device: {
+    readonly streamQuality: "auto" | "original" | "high" | "standard" | "low";
+    readonly downloadQuality: "standard" | "high";
+    readonly volume: number;
+  } | null;
+};
+
+type Core_Together_Add_Args = {
+  readonly item:
+    | {
+        readonly domain: "movies";
+        readonly ref:
+          | { readonly type: "title"; readonly id: Id<"titles"> }
+          | { readonly type: "episode"; readonly id: Id<"episodes"> }
+          | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+      }
+    | {
+        readonly domain: "music";
+        readonly ref:
+          | { readonly type: "track"; readonly id: Id<"tracks"> }
+          | { readonly type: "album"; readonly id: Id<"albums"> };
+      };
+  readonly at?: "next" | "end";
+  readonly revision?: number;
+  readonly sessionId?: Id<"togetherSessions">;
+};
+
+type Core_Together_Add_Result = { readonly entryId: Id<"togetherEntries"> };
+
+type Core_Together_AddItems_Args = {
+  readonly domain: "movies" | "music";
+  readonly sessionId: Id<"togetherSessions">;
+  readonly items: ReadonlyArray<
+    | {
+        readonly domain: "movies";
+        readonly ref:
+          | { readonly type: "title"; readonly id: Id<"titles"> }
+          | { readonly type: "episode"; readonly id: Id<"episodes"> }
+          | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+      }
+    | {
+        readonly domain: "music";
+        readonly ref:
+          | { readonly type: "track"; readonly id: Id<"tracks"> }
+          | { readonly type: "album"; readonly id: Id<"albums"> };
+      }
+  >;
+};
+
+type Core_Together_AddItems_Result = { readonly taken: number };
+
+type Core_Together_Admit_Args = {
+  readonly domain: "movies" | "music";
+  readonly userId: Id<"users">;
+};
+
+type Core_Together_Admit_Result = null;
+
+type Core_Together_Block_Args = {
+  readonly domain: "movies" | "music";
+  readonly userId: Id<"users">;
+};
+
+type Core_Together_Block_Result = null;
+
+type Core_Together_Configure_Args = {
+  readonly domain: "movies" | "music";
+  readonly join: "open" | "approval" | "locked";
+  readonly control: boolean;
+  readonly add: boolean;
+};
+
+type Core_Together_Configure_Result = null;
+
+type Core_Together_Control_Args = {
+  readonly domain: "movies" | "music";
+  readonly op:
+    | { readonly kind: "play"; readonly revision?: number }
+    | { readonly kind: "pause"; readonly revision?: number }
+    | { readonly kind: "rate"; readonly playbackRate: number }
+    | { readonly kind: "seek"; readonly positionMs: number; readonly revision: number }
+    | {
+        readonly kind: "next";
+        readonly revision: number;
+        readonly entryId?: Id<"togetherEntries">;
+      };
+  readonly sessionId?: Id<"togetherSessions">;
+};
+
+type Core_Together_Control_Result = {
+  readonly status: "playing" | "paused";
+  readonly positionAtAnchorMs: number;
+  readonly anchorServerTime: number;
+  readonly playbackRate: number;
+  readonly revision: number;
+};
+
+type Core_Together_Create_Args = {
+  readonly item:
+    | {
+        readonly domain: "movies";
+        readonly ref:
+          | { readonly type: "title"; readonly id: Id<"titles"> }
+          | { readonly type: "episode"; readonly id: Id<"episodes"> }
+          | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+      }
+    | {
+        readonly domain: "music";
+        readonly ref:
+          | { readonly type: "track"; readonly id: Id<"tracks"> }
+          | { readonly type: "album"; readonly id: Id<"albums"> };
+      };
+  readonly join?: "open" | "approval" | "locked";
+  readonly control?: boolean;
+  readonly add?: boolean;
+};
+
+type Core_Together_Create_Result = {
+  readonly sessionId: Id<"togetherSessions">;
+  readonly link: string;
+};
+
+type Core_Together_Ended_Args = {
+  readonly domain: "movies" | "music";
+  readonly sessionId: Id<"togetherSessions">;
+  readonly entryId: Id<"togetherEntries"> | null;
+  readonly revision: number;
+};
+
+type Core_Together_Ended_Result = {
+  readonly status: "playing" | "paused";
+  readonly positionAtAnchorMs: number;
+  readonly anchorServerTime: number;
+  readonly playbackRate: number;
+  readonly revision: number;
+};
+
+type Core_Together_Get_Args = { readonly domain: "movies" | "music" };
+
+type Core_Together_Get_Result =
+  | null
+  | {
+      readonly state: "pending";
+      readonly sessionId: Id<"togetherSessions">;
+      readonly host: string;
+      readonly hostDisplayName: string | null;
+    }
+  | {
+      readonly state: "ended";
+      readonly sessionId: Id<"togetherSessions">;
+      readonly reason: "host-left" | "abandoned";
+    }
+  | {
+      readonly state: "joined";
+      readonly sessionId: Id<"togetherSessions">;
+      readonly host: string;
+      readonly hostDisplayName: string | null;
+      readonly role: "host" | "guest";
+      readonly link: string;
+      readonly settings: {
+        readonly join: "open" | "approval" | "locked";
+        readonly control: boolean;
+        readonly add: boolean;
+      };
+      readonly may: { readonly control: boolean; readonly add: boolean; readonly manage: boolean };
+      readonly clock: {
+        readonly status: "playing" | "paused";
+        readonly positionAtAnchorMs: number;
+        readonly anchorServerTime: number;
+        readonly playbackRate: number;
+        readonly revision: number;
+      };
+      readonly item:
+        | {
+            readonly domain: "movies";
+            readonly ref:
+              | { readonly type: "title"; readonly id: Id<"titles"> }
+              | { readonly type: "episode"; readonly id: Id<"episodes"> }
+              | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+          }
+        | {
+            readonly domain: "music";
+            readonly ref:
+              | { readonly type: "track"; readonly id: Id<"tracks"> }
+              | { readonly type: "album"; readonly id: Id<"albums"> };
+          }
+        | null;
+      readonly entryId: Id<"togetherEntries"> | null;
+      readonly lengthMs: number | null;
+      readonly members: ReadonlyArray<{
+        readonly userId: Id<"users">;
+        readonly username: string;
+        readonly displayName: string | null;
+        readonly role: "host" | "guest";
+        readonly present: boolean;
+        readonly linkGuest: boolean;
+      }>;
+      readonly pending: ReadonlyArray<{
+        readonly userId: Id<"users">;
+        readonly username: string;
+        readonly displayName: string | null;
+        readonly present: boolean;
+      }> | null;
+    };
+
+type Core_Together_Heartbeat_Args = { readonly domain: "movies" | "music" };
+
+type Core_Together_Heartbeat_Result = { readonly serverTime: number };
+
+type Core_Together_Join_Args = { readonly domain: "movies" | "music"; readonly link: string };
+
+type Core_Together_Join_Result = { readonly state: "joined" | "pending" };
+
+type Core_Together_Leave_Args = { readonly domain: "movies" | "music" };
+
+type Core_Together_Leave_Result = null;
+
+type Core_Together_PlayNow_Args = {
+  readonly item:
+    | {
+        readonly domain: "movies";
+        readonly ref:
+          | { readonly type: "title"; readonly id: Id<"titles"> }
+          | { readonly type: "episode"; readonly id: Id<"episodes"> }
+          | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+      }
+    | {
+        readonly domain: "music";
+        readonly ref:
+          | { readonly type: "track"; readonly id: Id<"tracks"> }
+          | { readonly type: "album"; readonly id: Id<"albums"> };
+      };
+  readonly sessionId: Id<"togetherSessions">;
+};
+
+type Core_Together_PlayNow_Result = {
+  readonly status: "playing" | "paused";
+  readonly positionAtAnchorMs: number;
+  readonly anchorServerTime: number;
+  readonly playbackRate: number;
+  readonly revision: number;
+};
+
+type Core_Together_Queue_Args = {
+  readonly domain: "movies" | "music";
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Core_Together_Queue_Result = {
+  readonly page: ReadonlyArray<{
+    readonly entryId: Id<"togetherEntries">;
+    readonly item:
+      | {
+          readonly domain: "movies";
+          readonly ref:
+            | { readonly type: "title"; readonly id: Id<"titles"> }
+            | { readonly type: "episode"; readonly id: Id<"episodes"> }
+            | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+        }
+      | {
+          readonly domain: "music";
+          readonly ref:
+            | { readonly type: "track"; readonly id: Id<"tracks"> }
+            | { readonly type: "album"; readonly id: Id<"albums"> };
+        }
+      | null;
+    readonly track: {
+      readonly id: Id<"tracks">;
+      readonly title: string;
+      readonly artist: string;
+      readonly artistId: Id<"artists">;
+      readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+      readonly album: string;
+      readonly albumId: Id<"albums">;
+      readonly trackNumber: number | null;
+      readonly discNumber: number | null;
+      readonly durationMs: number;
+      readonly codec: string;
+      readonly lossless: boolean;
+      readonly bitrate: number | null;
+      readonly sampleRate: number | null;
+      readonly bitDepth: number | null;
+      readonly artUrl: string | null;
+      readonly liked: boolean;
+    } | null;
+    readonly addedBy: string | null;
+    readonly addedByDisplayName: string | null;
+    readonly removable: boolean;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Core_Together_Remove_Args = {
+  readonly domain: "movies" | "music";
+  readonly entryId: Id<"togetherEntries">;
+};
+
+type Core_Together_Remove_Result = null;
+
+type Core_Together_Reorder_Args = {
+  readonly domain: "movies" | "music";
+  readonly entryId: Id<"togetherEntries">;
+  readonly afterEntryId?: Id<"togetherEntries">;
+};
+
+type Core_Together_Reorder_Result = null;
+
+type Movies_Collections_Create_Args = {
+  readonly overview?: string | null;
+  readonly artworkTitleId?: Id<"titles"> | null;
+  readonly dryRun?: boolean;
+  readonly name: string;
+  readonly titleIds: ReadonlyArray<Id<"titles">>;
+};
+
+type Movies_Collections_Create_Result = {
+  readonly collectionId: Id<"collections"> | null;
+  readonly name: string;
+  readonly titleIds: ReadonlyArray<Id<"titles">>;
+  readonly dryRun: boolean;
+};
+
+type Movies_Collections_Edit_Args = {
+  readonly overview?: string | null;
+  readonly artworkTitleId?: Id<"titles"> | null;
+  readonly dryRun?: boolean;
+  readonly revision: string;
+  readonly collectionId: Id<"collections">;
+  readonly name?: string;
+  readonly titleIds?: ReadonlyArray<Id<"titles">>;
+};
+
+type Movies_Collections_Edit_Result = {
+  readonly collectionId: Id<"collections"> | null;
+  readonly name: string;
+  readonly titleIds: ReadonlyArray<Id<"titles">>;
+  readonly dryRun: boolean;
+};
+
+type Movies_Collections_Get_Args = { readonly collectionId: Id<"collections"> };
+
+type Movies_Collections_Get_Result = {
+  readonly revision: string | null;
+  readonly artworkTitleId: Id<"titles"> | null;
+  readonly id: Id<"collections">;
+  readonly name: string;
+  readonly overview: string | null;
+  readonly artwork: { readonly poster: string | null; readonly backdrop: string | null };
+  readonly titles: ReadonlyArray<{
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  }>;
+};
+
+type Movies_Collections_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Collections_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly revision: string | null;
+    readonly artworkTitleId: Id<"titles"> | null;
+    readonly id: Id<"collections">;
+    readonly name: string;
+    readonly overview: string | null;
+    readonly artwork: { readonly poster: string | null; readonly backdrop: string | null };
+    readonly titles: ReadonlyArray<{
+      readonly id: Id<"titles">;
+      readonly kind: "movie" | "show";
+      readonly name: string;
+      readonly year: number | null;
+      readonly certification: string | null;
+      readonly ageRating: number | null;
+      readonly runtimeMs: number | null;
+      readonly genres: ReadonlyArray<string>;
+      readonly artwork: {
+        readonly poster: string | null;
+        readonly backdrop: string | null;
+        readonly logo: string | null;
+      };
+      readonly available: boolean;
+      readonly addedAt: number;
+    }>;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Collections_OfTitle_Args = { readonly titleId: Id<"titles"> };
+
+type Movies_Collections_OfTitle_Result = {
+  readonly revision: string | null;
+  readonly artworkTitleId: Id<"titles"> | null;
+  readonly id: Id<"collections">;
+  readonly name: string;
+  readonly overview: string | null;
+  readonly artwork: { readonly poster: string | null; readonly backdrop: string | null };
+  readonly titles: ReadonlyArray<{
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  }>;
+} | null;
+
+type Movies_Collections_Remove_Args = {
+  readonly collectionId: Id<"collections">;
+  readonly revision: string;
+  readonly dryRun?: boolean;
+};
+
+type Movies_Collections_Remove_Result = {
+  readonly collectionId: Id<"collections"> | null;
+  readonly name: string;
+  readonly titleIds: ReadonlyArray<Id<"titles">>;
+  readonly dryRun: boolean;
+};
+
+type Movies_Extras_Edit_Args = {
+  readonly titleId: Id<"titles">;
+  readonly fileId: Id<"mediaFiles">;
+  readonly title?: string;
+  readonly kind?:
+    | "trailer"
+    | "featurette"
+    | "behind-the-scenes"
+    | "deleted-scene"
+    | "interview"
+    | "scene"
+    | "short"
+    | "extra";
+  readonly order?: number;
+  readonly hidden?: boolean;
+};
+
+type Movies_Extras_Edit_Result = null;
+
+type Movies_Extras_List_Args = {
+  readonly titleId: Id<"titles">;
+  readonly seasonNumber?: number;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Extras_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly fileId: Id<"mediaFiles">;
+    readonly seasonNumber: number | null;
+    readonly title: string;
+    readonly kind:
+      | "trailer"
+      | "featurette"
+      | "behind-the-scenes"
+      | "deleted-scene"
+      | "interview"
+      | "scene"
+      | "short"
+      | "extra";
+    readonly order: number;
+    readonly hidden: boolean;
+    readonly canEdit: boolean;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Files_List_Args = {
+  readonly libraryId: Id<"libraries">;
+  readonly filter?: "all" | "missing" | "unmatched";
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Files_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"mediaFiles">;
+    readonly path: string;
+    readonly version: {
+      readonly id: Id<"mediaFiles">;
+      readonly versionName: string | null;
+      readonly width: number | null;
+      readonly height: number | null;
+      readonly hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision";
+      readonly videoCodec: string | null;
+      readonly videoProfile: string | null;
+      readonly videoLevel: number | null;
+      readonly videoBitDepth: number | null;
+      readonly dolbyVision?: {
+        readonly profile: number;
+        readonly level: number;
+        readonly compatibility: number;
+      };
+      readonly dolbyVisionRpu?: boolean;
+      readonly videoColour?: { readonly transfer?: string };
+      readonly audioCodec: string | null;
+      readonly audioChannels: number | null;
+      readonly audioTracks: number;
+      readonly container: string;
+      readonly sizeBytes: number;
+      readonly durationMs: number;
+      readonly lastPlayed: boolean;
+    };
+    readonly missing: boolean;
+    readonly missingSince: number | null;
+    readonly title: {
+      readonly id: Id<"titles">;
+      readonly kind: "movie" | "show";
+      readonly name: string;
+      readonly year: number | null;
+      readonly poster: string | null;
+      readonly matchStatus: "matched" | "unmatched" | "manual";
+    };
+    readonly episode: {
+      readonly id: Id<"episodes">;
+      readonly seasonNumber: number;
+      readonly episodeNumber: number;
+    } | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Files_Subtitles_Args = { readonly fileId: Id<"mediaFiles"> };
+
+type Movies_Files_Subtitles_Result = {
+  readonly canEdit: boolean;
+  readonly tracks: ReadonlyArray<{
+    readonly id: string;
+    readonly providerId: number;
+    readonly language: string;
+    readonly title: string;
+    readonly hearingImpaired: boolean;
+  }>;
+};
+
+type Movies_Files_Summary_Args = { readonly libraryId: Id<"libraries"> };
+
+type Movies_Files_Summary_Result = {
+  readonly missing: number | null;
+  readonly missingSince: number | null;
+  readonly unmatched: number | null;
+};
+
+type Movies_History_ContinueWatching_Args = {};
+
+type Movies_History_ContinueWatching_Result = ReadonlyArray<{
+  readonly reason: "resume" | "next";
+  readonly title: {
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  };
+  readonly episode: {
+    readonly id: Id<"episodes">;
+    readonly titleId: Id<"titles">;
+    readonly seasonId: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly episodeNumber: number;
+    readonly name: string;
+    readonly overview: string | null;
+    readonly airDate: string | null;
+    readonly runtimeMs: number | null;
+    readonly still: string | null;
+    readonly rating: number | null;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+    readonly available: boolean;
+    readonly progress: {
+      readonly positionMs: number;
+      readonly durationMs: number;
+      readonly watched: boolean;
+      readonly updatedAt: number;
+    } | null;
+  } | null;
+  readonly progress: {
+    readonly positionMs: number;
+    readonly durationMs: number;
+    readonly watched: boolean;
+    readonly updatedAt: number;
+  } | null;
+}>;
+
+type Movies_History_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_History_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly title: {
+      readonly id: Id<"titles">;
+      readonly kind: "movie" | "show";
+      readonly name: string;
+      readonly year: number | null;
+      readonly certification: string | null;
+      readonly ageRating: number | null;
+      readonly runtimeMs: number | null;
+      readonly genres: ReadonlyArray<string>;
+      readonly artwork: {
+        readonly poster: string | null;
+        readonly backdrop: string | null;
+        readonly logo: string | null;
+      };
+      readonly available: boolean;
+      readonly addedAt: number;
+    };
+    readonly episode: {
+      readonly id: Id<"episodes">;
+      readonly titleId: Id<"titles">;
+      readonly seasonId: Id<"seasons">;
+      readonly seasonNumber: number;
+      readonly episodeNumber: number;
+      readonly name: string;
+      readonly overview: string | null;
+      readonly airDate: string | null;
+      readonly runtimeMs: number | null;
+      readonly still: string | null;
+      readonly rating: number | null;
+      readonly externalIds: {
+        readonly tmdb: string | null;
+        readonly imdb: string | null;
+        readonly tvdb: string | null;
+      };
+      readonly available: boolean;
+      readonly progress: {
+        readonly positionMs: number;
+        readonly durationMs: number;
+        readonly watched: boolean;
+        readonly updatedAt: number;
+      } | null;
+    } | null;
+    readonly progress: {
+      readonly positionMs: number;
+      readonly durationMs: number;
+      readonly watched: boolean;
+      readonly updatedAt: number;
+    };
+    readonly lastPlayedAt: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_History_MarkUnwatched_Args = {
+  readonly titleId: Id<"titles">;
+  readonly episodeId?: Id<"episodes">;
+};
+
+type Movies_History_MarkUnwatched_Result = null;
+
+type Movies_History_MarkWatched_Args = {
+  readonly titleId: Id<"titles">;
+  readonly episodeId?: Id<"episodes">;
+};
+
+type Movies_History_MarkWatched_Result = null;
+
+type Movies_History_Viewings_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_History_Viewings_Result = {
+  readonly page: ReadonlyArray<{
+    readonly titleId: Id<"titles">;
+    readonly episodeId: Id<"episodes"> | null;
+    readonly fileId: Id<"mediaFiles">;
+    readonly name: string;
+    readonly episode: {
+      readonly seasonNumber: number;
+      readonly episodeNumber: number;
+      readonly name: string;
+    } | null;
+    readonly startedAt: number;
+    readonly lastAt: number;
+    readonly watchedMs: number;
+    readonly fromPositionMs: number;
+    readonly toPositionMs: number;
+    readonly durationMs: number;
+    readonly session: boolean;
+    readonly offline: boolean;
+    readonly deviceId: Id<"devices"> | null;
+    readonly utcOffsetMinutes: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Imports_Cancel_Args = { readonly importId: Id<"imports">; readonly attempt: number };
+
+type Movies_Imports_Cancel_Result =
+  | { readonly outcome: "finished"; readonly status: "succeeded" | "failed" | "canceled" }
+  | { readonly outcome: "canceling" }
+  | { readonly outcome: "movedOn" };
+
+type Movies_Imports_Get_Args = { readonly importId: Id<"imports"> };
+
+type Movies_Imports_Get_Result = {
+  readonly importId: Id<"imports">;
+  readonly source: "jellyfin" | "plex";
+  readonly serverName: string;
+  readonly createdAt: number;
+  readonly phase: "libraries" | "scanning" | "watchState" | "collections" | "overrides" | "done";
+  readonly users: number;
+  readonly imported: {
+    readonly librariesAdded: number;
+    readonly watched: number;
+    readonly inProgress: number;
+    readonly favorites: number;
+    readonly collections: number;
+    readonly overrides: number;
+    readonly keptLocal: number;
+    readonly unmatched: number;
+  };
+  readonly job: {
+    readonly jobId: Id<"jobs">;
+    readonly status: "queued" | "running" | "succeeded" | "failed" | "canceled";
+    readonly done: number;
+    readonly total: number | null;
+    readonly message: string | null;
+    readonly error: string | null;
+    readonly startedAt: number | null;
+    readonly attempt: number;
+    readonly canceling: boolean;
+    readonly finishedAt: number | null;
+  };
+};
+
+type Movies_Imports_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Imports_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly importId: Id<"imports">;
+    readonly source: "jellyfin" | "plex";
+    readonly serverName: string;
+    readonly createdAt: number;
+    readonly phase: "libraries" | "scanning" | "watchState" | "collections" | "overrides" | "done";
+    readonly users: number;
+    readonly imported: {
+      readonly librariesAdded: number;
+      readonly watched: number;
+      readonly inProgress: number;
+      readonly favorites: number;
+      readonly collections: number;
+      readonly overrides: number;
+      readonly keptLocal: number;
+      readonly unmatched: number;
+    };
+    readonly job: {
+      readonly jobId: Id<"jobs">;
+      readonly status: "queued" | "running" | "succeeded" | "failed" | "canceled";
+      readonly done: number;
+      readonly total: number | null;
+      readonly message: string | null;
+      readonly error: string | null;
+      readonly startedAt: number | null;
+      readonly attempt: number;
+      readonly canceling: boolean;
+      readonly finishedAt: number | null;
+    };
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Metadata_Edit_Args = {
+  readonly titleId: Id<"titles">;
+  readonly set?: {
+    readonly name?: string;
+    readonly sortName?: string;
+    readonly year?: number;
+    readonly overview?: string;
+    readonly certification?: string;
+    readonly ageRating?: number;
+  };
+  readonly clear?: ReadonlyArray<
+    "name" | "sortName" | "year" | "overview" | "certification" | "ageRating"
+  >;
+};
+
+type Movies_Metadata_Edit_Result = null;
+
+type Movies_Metadata_Match_Args = {
+  readonly titleId: Id<"titles">;
+  readonly provider: "tmdb";
+  readonly providerId: string;
+};
+
+type Movies_Metadata_Match_Result = { readonly jobId: Id<"jobs"> };
+
+type Movies_Metadata_Refresh_Args = { readonly titleId: Id<"titles"> };
+
+type Movies_Metadata_Refresh_Result = { readonly jobId: Id<"jobs"> };
+
+type Movies_MyList_Add_Args = { readonly titleId: Id<"titles"> };
+
+type Movies_MyList_Add_Result = null;
+
+type Movies_MyList_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_MyList_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_MyList_Remove_Args = { readonly titleId: Id<"titles"> };
+
+type Movies_MyList_Remove_Result = null;
+
+type Movies_People_Get_Args = { readonly personId: Id<"people"> };
+
+type Movies_People_Get_Result = {
+  readonly id: Id<"people">;
+  readonly name: string;
+  readonly profile: string | null;
+  readonly externalIds: {
+    readonly tmdb: string | null;
+    readonly imdb: string | null;
+    readonly tvdb: string | null;
+  };
+  readonly biography: string | null;
+  readonly birthDate: string | null;
+  readonly deathDate: string | null;
+  readonly birthPlace: string | null;
+  readonly knownFor: string | null;
+  readonly detailsPending: boolean;
+  readonly credits: ReadonlyArray<{
+    readonly title: {
+      readonly id: Id<"titles">;
+      readonly kind: "movie" | "show";
+      readonly name: string;
+      readonly year: number | null;
+      readonly certification: string | null;
+      readonly ageRating: number | null;
+      readonly runtimeMs: number | null;
+      readonly genres: ReadonlyArray<string>;
+      readonly artwork: {
+        readonly poster: string | null;
+        readonly backdrop: string | null;
+        readonly logo: string | null;
+      };
+      readonly available: boolean;
+      readonly addedAt: number;
+    };
+    readonly kind:
+      | "actor"
+      | "guest-star"
+      | "director"
+      | "writer"
+      | "creator"
+      | "producer"
+      | "composer";
+    readonly role: string | null;
+    readonly episodeCount: number;
+  }>;
+};
+
+type Movies_People_RequestDetails_Args = { readonly personId: Id<"people"> };
+
+type Movies_People_RequestDetails_Result = null;
+
+type Movies_People_Search_Args = { readonly query: string; readonly limit?: number };
+
+type Movies_People_Search_Result = ReadonlyArray<{
+  readonly id: Id<"people">;
+  readonly name: string;
+  readonly profile: string | null;
+  readonly knownFor: string | null;
+}>;
+
+type Movies_Play_Report_Args = {
+  readonly fileId: Id<"mediaFiles">;
+  readonly positionMs: number;
+  readonly durationMs?: number;
+  readonly event: "tick" | "pause" | "resume" | "seek" | "ended";
+  readonly playbackId: string;
+  readonly startedAt: number;
+  readonly viewing?: {
+    readonly watchedMs: number;
+    readonly session: boolean;
+    readonly utcOffsetMinutes: number;
+  };
+};
+
+type Movies_Play_Report_Result = { readonly applied: boolean; readonly watched: boolean };
+
+type Movies_Play_ReportOffline_Args = {
+  readonly fileId: Id<"mediaFiles">;
+  readonly positionMs: number;
+  readonly durationMs: number;
+  readonly playedAt: number;
+  readonly clockOffsetMs?: number;
+  readonly sentAt?: number;
+  readonly viewing?: {
+    readonly startedAt: number;
+    readonly fromPositionMs: number;
+    readonly watchedMs: number;
+    readonly utcOffsetMinutes: number;
+  };
+};
+
+type Movies_Play_ReportOffline_Result = { readonly applied: boolean; readonly watched: boolean };
+
+type Movies_Play_Start_Args = {
+  readonly titleId: Id<"titles">;
+  readonly episodeId?: Id<"episodes">;
+  readonly fileId?: Id<"mediaFiles">;
+  readonly capabilities?: {
+    readonly containers: ReadonlyArray<"mp4" | "mov" | "mkv" | "webm" | "avi" | "ts" | "other">;
+    readonly videoCodecs: ReadonlyArray<{
+      readonly codec: string;
+      readonly profiles?: ReadonlyArray<string>;
+      readonly maxLevel?: number;
+      readonly maxBitDepth?: number;
+      readonly dynamicRanges?: ReadonlyArray<"sdr" | "hdr10" | "hlg" | "dolby-vision">;
+    }>;
+    readonly audioCodecs: ReadonlyArray<{ readonly codec: string; readonly maxChannels?: number }>;
+    readonly maxWidth: number;
+    readonly maxHeight: number;
+    readonly hls: boolean;
+    readonly mse: boolean;
+  };
+};
+
+type Movies_Play_Start_Result = {
+  readonly titleId: Id<"titles">;
+  readonly episodeId: Id<"episodes"> | null;
+  readonly episode: {
+    readonly id: Id<"episodes">;
+    readonly titleId: Id<"titles">;
+    readonly seasonId: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly episodeNumber: number;
+    readonly name: string;
+    readonly overview: string | null;
+    readonly airDate: string | null;
+    readonly runtimeMs: number | null;
+    readonly still: string | null;
+    readonly rating: number | null;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+    readonly available: boolean;
+    readonly progress: {
+      readonly positionMs: number;
+      readonly durationMs: number;
+      readonly watched: boolean;
+      readonly updatedAt: number;
+    } | null;
+  } | null;
+  readonly file: {
+    readonly id: Id<"mediaFiles">;
+    readonly titleId: Id<"titles">;
+    readonly episodeId: Id<"episodes"> | null;
+    readonly extraTitle?: string;
+    readonly versionName: string | null;
+    readonly sizeBytes: number;
+    readonly probe: {
+      readonly container: string;
+      readonly formatName?: string;
+      readonly durationMs: number;
+      readonly startMs?: number;
+      readonly bitRate: number | null;
+      readonly video: ReadonlyArray<{
+        readonly index: number;
+        readonly codec: string;
+        readonly profile: string | null;
+        readonly level?: number;
+        readonly width: number;
+        readonly height: number;
+        readonly frameRate: number | null;
+        readonly bitDepth: number | null;
+        readonly pixelFormat: string | null;
+        readonly hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision";
+        readonly bitRate: number | null;
+        readonly fieldOrder?: "progressive" | "tff" | "bff" | "unknown";
+        readonly colour?: {
+          readonly transfer?: string;
+          readonly primaries?: string;
+          readonly matrix?: string;
+          readonly range?: "limited" | "full";
+          readonly chromaLocation?: string;
+          readonly mastering?: {
+            readonly minLuminance: number;
+            readonly maxLuminance: number;
+            readonly primaries?: {
+              readonly red: { readonly x: number; readonly y: number };
+              readonly green: { readonly x: number; readonly y: number };
+              readonly blue: { readonly x: number; readonly y: number };
+              readonly whitePoint: { readonly x: number; readonly y: number };
+            };
+          };
+          readonly contentLight?: { readonly maxCll: number; readonly maxFall: number };
+        };
+        readonly dolbyVision?: {
+          readonly profile: number;
+          readonly level: number;
+          readonly compatibility: number;
+        };
+        readonly dolbyVisionRpu?: boolean;
+      }>;
+      readonly audio: ReadonlyArray<{
+        readonly index: number;
+        readonly codec: string;
+        readonly profile: string | null;
+        readonly channels: number;
+        readonly channelLayout: string | null;
+        readonly sampleRate?: number;
+        readonly language: string | null;
+        readonly title: string | null;
+        readonly default: boolean;
+        readonly bitRate: number | null;
+        readonly endMs?: number;
+      }>;
+      readonly subtitles: ReadonlyArray<{
+        readonly index: number;
+        readonly codec: string;
+        readonly kind: "text" | "image";
+        readonly language: string | null;
+        readonly title: string | null;
+        readonly default: boolean;
+        readonly forced: boolean;
+        readonly hearingImpaired?: boolean;
+      }>;
+      readonly chapters: ReadonlyArray<{
+        readonly startMs: number;
+        readonly endMs: number;
+        readonly title: string | null;
+      }>;
+      readonly unsafeChapters?: boolean;
+    };
+    readonly segments?: ReadonlyArray<
+      | {
+          readonly startMs: number;
+          readonly endMs: number;
+          readonly confidence: number;
+          readonly source:
+            | "chapter"
+            | "plex"
+            | "jellyfin"
+            | "audio"
+            | "subtitle"
+            | "visual"
+            | "manual";
+          readonly kind: "credits";
+          readonly final: boolean;
+        }
+      | {
+          readonly startMs: number;
+          readonly endMs: number;
+          readonly confidence: number;
+          readonly source:
+            | "chapter"
+            | "plex"
+            | "jellyfin"
+            | "audio"
+            | "subtitle"
+            | "visual"
+            | "manual";
+          readonly kind: "intro" | "recap" | "preview" | "commercial";
+        }
+    >;
+    readonly externalSubtitles: ReadonlyArray<{
+      readonly fileName: string;
+      readonly codec: string;
+      readonly language: string | null;
+      readonly title?: string;
+      readonly forced: boolean;
+      readonly hearingImpaired?: boolean;
+      readonly default?: boolean;
+    }>;
+    readonly hdr: boolean;
+    readonly trickplay: {
+      readonly version: string;
+      readonly intervalMs: number;
+      readonly tileWidth: number;
+      readonly tileHeight: number;
+      readonly columns: number;
+      readonly rows: number;
+      readonly thumbnailCount: number;
+      readonly sheetCount: number;
+    } | null;
+  };
+  readonly recentPrevious?: boolean;
+  readonly resumePositionMs: number;
+  readonly playbackId: string;
+  readonly startedAt: number;
+  readonly ticket: string;
+  readonly expiresAt: number;
+};
+
+type Movies_Playback_Episodes_Args = {
+  readonly titleId: Id<"titles">;
+  readonly seasonNumber: number;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Playback_Episodes_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"episodes">;
+    readonly titleId: Id<"titles">;
+    readonly seasonId: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly episodeNumber: number;
+    readonly name: string;
+    readonly overview: string | null;
+    readonly airDate: string | null;
+    readonly runtimeMs: number | null;
+    readonly still: string | null;
+    readonly rating: number | null;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+    readonly available: boolean;
+    readonly credits: ReadonlyArray<{
+      readonly personId: Id<"people">;
+      readonly name: string;
+      readonly kind:
+        | "actor"
+        | "guest-star"
+        | "director"
+        | "writer"
+        | "creator"
+        | "producer"
+        | "composer";
+      readonly role: string | null;
+      readonly profile: string | null;
+      readonly order: number;
+    }>;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Playback_Get_Args = {
+  readonly item:
+    | { readonly type: "title"; readonly id: Id<"titles"> }
+    | { readonly type: "episode"; readonly id: Id<"episodes"> }
+    | { readonly type: "file"; readonly id: Id<"mediaFiles"> };
+};
+
+type Movies_Playback_Get_Result = {
+  readonly id: Id<"titles">;
+  readonly kind: "movie" | "show";
+  readonly name: string;
+  readonly year: number | null;
+  readonly certification: string | null;
+  readonly ageRating: number | null;
+  readonly runtimeMs: number | null;
+  readonly genres: ReadonlyArray<string>;
+  readonly artwork: {
+    readonly poster: string | null;
+    readonly backdrop: string | null;
+    readonly logo: string | null;
+  };
+  readonly available: boolean;
+  readonly addedAt: number;
+  readonly overview: string | null;
+  readonly tagline: string | null;
+  readonly externalIds: {
+    readonly tmdb: string | null;
+    readonly imdb: string | null;
+    readonly tvdb: string | null;
+  };
+  readonly originalName: string | null;
+  readonly releaseDate: string | null;
+  readonly status: "returning" | "ended" | "canceled" | "in-production" | "planned" | null;
+  readonly originalLanguage: string | null;
+  readonly studios: ReadonlyArray<string>;
+  readonly countries: ReadonlyArray<string>;
+  readonly ratings: {
+    readonly tmdb: { readonly value: number; readonly votes: number | null } | null;
+    readonly imdb: { readonly value: number; readonly votes: number | null } | null;
+    readonly rottenTomatoes: number | null;
+    readonly metacritic: number | null;
+  };
+  readonly trailer: {
+    readonly site: "youtube";
+    readonly key: string;
+    readonly name: string | null;
+  } | null;
+  readonly cast: ReadonlyArray<{
+    readonly personId: Id<"people">;
+    readonly name: string;
+    readonly kind:
+      | "actor"
+      | "guest-star"
+      | "director"
+      | "writer"
+      | "creator"
+      | "producer"
+      | "composer";
+    readonly role: string | null;
+    readonly profile: string | null;
+    readonly order: number;
+  }>;
+  readonly crew: ReadonlyArray<{
+    readonly personId: Id<"people">;
+    readonly name: string;
+    readonly kind:
+      | "actor"
+      | "guest-star"
+      | "director"
+      | "writer"
+      | "creator"
+      | "producer"
+      | "composer";
+    readonly role: string | null;
+    readonly profile: string | null;
+    readonly order: number;
+  }>;
+  readonly seasons: ReadonlyArray<{
+    readonly id: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly name: string;
+    readonly poster: string | null;
+    readonly episodeCount: number;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+  }>;
+  readonly episode: {
+    readonly id: Id<"episodes">;
+    readonly titleId: Id<"titles">;
+    readonly seasonId: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly episodeNumber: number;
+    readonly name: string;
+    readonly overview: string | null;
+    readonly airDate: string | null;
+    readonly runtimeMs: number | null;
+    readonly still: string | null;
+    readonly rating: number | null;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+    readonly available: boolean;
+    readonly credits: ReadonlyArray<{
+      readonly personId: Id<"people">;
+      readonly name: string;
+      readonly kind:
+        | "actor"
+        | "guest-star"
+        | "director"
+        | "writer"
+        | "creator"
+        | "producer"
+        | "composer";
+      readonly role: string | null;
+      readonly profile: string | null;
+      readonly order: number;
+    }>;
+  } | null;
+  readonly versions: ReadonlyArray<{
+    readonly id: Id<"mediaFiles">;
+    readonly versionName: string | null;
+    readonly width: number | null;
+    readonly height: number | null;
+    readonly hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision";
+    readonly videoCodec: string | null;
+    readonly videoProfile: string | null;
+    readonly videoLevel: number | null;
+    readonly videoBitDepth: number | null;
+    readonly dolbyVision?: {
+      readonly profile: number;
+      readonly level: number;
+      readonly compatibility: number;
+    };
+    readonly dolbyVisionRpu?: boolean;
+    readonly videoColour?: { readonly transfer?: string };
+    readonly audioCodec: string | null;
+    readonly audioChannels: number | null;
+    readonly audioTracks: number;
+    readonly container: string;
+    readonly sizeBytes: number;
+    readonly durationMs: number;
+    readonly lastPlayed: boolean;
+  }>;
+};
+
+type Movies_Playback_Seasons_Args = {
+  readonly titleId: Id<"titles">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Playback_Seasons_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly name: string;
+    readonly poster: string | null;
+    readonly episodeCount: number;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Playlists_Add_Args = {
+  readonly playlistId: Id<"videoPlaylists">;
+  readonly titleId: Id<"titles">;
+  readonly seasonNumber?: number;
+  readonly episodeId?: Id<"episodes">;
+};
+
+type Movies_Playlists_Add_Result = { readonly added: number };
+
+type Movies_Playlists_Create_Args = { readonly name: string; readonly description?: string };
+
+type Movies_Playlists_Create_Result = { readonly playlistId: Id<"videoPlaylists"> };
+
+type Movies_Playlists_Following_Args = {
+  readonly itemId: Id<"videoPlaylistItems">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Playlists_Following_Result = {
+  readonly page: ReadonlyArray<{
+    readonly itemId: Id<"videoPlaylistItems">;
+    readonly video: {
+      readonly titleId: Id<"titles">;
+      readonly episodeId: Id<"episodes"> | null;
+      readonly name: string;
+      readonly available: boolean;
+    };
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Playlists_Items_Args = {
+  readonly playlistId: Id<"videoPlaylists">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Playlists_Items_Result = {
+  readonly page: ReadonlyArray<{
+    readonly itemId: Id<"videoPlaylistItems">;
+    readonly video: {
+      readonly titleId: Id<"titles">;
+      readonly episodeId: Id<"episodes"> | null;
+      readonly name: string;
+      readonly available: boolean;
+    } | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Playlists_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Playlists_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly playlistId: Id<"videoPlaylists">;
+    readonly name: string;
+    readonly description: string | null;
+    readonly access: "viewer" | "collaborator" | "owner";
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Playlists_MoveItem_Args = {
+  readonly playlistId: Id<"videoPlaylists">;
+  readonly itemId: Id<"videoPlaylistItems">;
+  readonly afterItemId?: Id<"videoPlaylistItems">;
+};
+
+type Movies_Playlists_MoveItem_Result = null;
+
+type Movies_Playlists_Remove_Args = { readonly playlistId: Id<"videoPlaylists"> };
+
+type Movies_Playlists_Remove_Result = null;
+
+type Movies_Playlists_RemoveItem_Args = {
+  readonly playlistId: Id<"videoPlaylists">;
+  readonly itemId: Id<"videoPlaylistItems">;
+};
+
+type Movies_Playlists_RemoveItem_Result = null;
+
+type Movies_Playlists_Share_Args = {
+  readonly playlistId: Id<"videoPlaylists">;
+  readonly userId: Id<"users">;
+  readonly role: "viewer" | "collaborator";
+};
+
+type Movies_Playlists_Share_Result = null;
+
+type Movies_Playlists_Sharing_Args = { readonly playlistId: Id<"videoPlaylists"> };
+
+type Movies_Playlists_Sharing_Result = {
+  readonly household: boolean;
+  readonly people: ReadonlyArray<{
+    readonly userId: Id<"users">;
+    readonly role: "viewer" | "collaborator";
+  }>;
+};
+
+type Movies_Playlists_Unshare_Args = {
+  readonly playlistId: Id<"videoPlaylists">;
+  readonly userId: Id<"users">;
+};
+
+type Movies_Playlists_Unshare_Result = null;
+
+type Movies_Playlists_Update_Args = {
+  readonly playlistId: Id<"videoPlaylists">;
+  readonly name?: string;
+  readonly description?: string;
+};
+
+type Movies_Playlists_Update_Result = null;
+
+type Movies_Playlists_Visibility_Args = {
+  readonly playlistId: Id<"videoPlaylists">;
+  readonly household: boolean;
+};
+
+type Movies_Playlists_Visibility_Result = null;
+
+type Movies_Segments_CanEdit_Args = { readonly titleId: Id<"titles"> };
+
+type Movies_Segments_CanEdit_Result = boolean;
+
+type Movies_Segments_Edit_Args = {
+  readonly fileId: Id<"mediaFiles">;
+  readonly revision: number;
+  readonly segments: ReadonlyArray<
+    | {
+        readonly startMs: number;
+        readonly endMs: number;
+        readonly kind: "intro" | "recap" | "preview" | "commercial";
+      }
+    | {
+        readonly startMs: number;
+        readonly endMs: number;
+        readonly kind: "credits";
+        readonly final: boolean;
+      }
+  >;
+  readonly suppressed: ReadonlyArray<{
+    readonly startMs: number;
+    readonly endMs: number;
+    readonly kind: "intro" | "recap" | "preview" | "commercial" | "credits";
+  }>;
+  readonly seed?: boolean;
+};
+
+type Movies_Segments_Edit_Result = null;
+
+type Movies_Segments_Get_Args = { readonly fileId: Id<"mediaFiles"> };
+
+type Movies_Segments_Get_Result = {
+  readonly fileId: Id<"mediaFiles">;
+  readonly revision: number;
+  readonly durationMs: number;
+  readonly canEdit: boolean;
+  readonly segments: ReadonlyArray<
+    | {
+        readonly startMs: number;
+        readonly endMs: number;
+        readonly confidence: number;
+        readonly source:
+          | "chapter"
+          | "plex"
+          | "jellyfin"
+          | "audio"
+          | "subtitle"
+          | "visual"
+          | "manual";
+        readonly kind: "credits";
+        readonly final: boolean;
+      }
+    | {
+        readonly startMs: number;
+        readonly endMs: number;
+        readonly confidence: number;
+        readonly source:
+          | "chapter"
+          | "plex"
+          | "jellyfin"
+          | "audio"
+          | "subtitle"
+          | "visual"
+          | "manual";
+        readonly kind: "intro" | "recap" | "preview" | "commercial";
+      }
+  >;
+  readonly suppressed: ReadonlyArray<{
+    readonly startMs: number;
+    readonly endMs: number;
+    readonly kind: "intro" | "recap" | "preview" | "commercial" | "credits";
+  }>;
+  readonly seed: boolean;
+};
+
+type Movies_Segments_Season_Args = {
+  readonly titleId: Id<"titles">;
+  readonly seasonNumber: number;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Segments_Season_Result = {
+  readonly page: ReadonlyArray<{
+    readonly episodeId: Id<"episodes">;
+    readonly episodeNumber: number;
+    readonly name: string;
+    readonly files: ReadonlyArray<{
+      readonly fileId: Id<"mediaFiles">;
+      readonly revision: number;
+      readonly durationMs: number;
+      readonly canEdit: boolean;
+      readonly segments: ReadonlyArray<
+        | {
+            readonly startMs: number;
+            readonly endMs: number;
+            readonly confidence: number;
+            readonly source:
+              | "chapter"
+              | "plex"
+              | "jellyfin"
+              | "audio"
+              | "subtitle"
+              | "visual"
+              | "manual";
+            readonly kind: "credits";
+            readonly final: boolean;
+          }
+        | {
+            readonly startMs: number;
+            readonly endMs: number;
+            readonly confidence: number;
+            readonly source:
+              | "chapter"
+              | "plex"
+              | "jellyfin"
+              | "audio"
+              | "subtitle"
+              | "visual"
+              | "manual";
+            readonly kind: "intro" | "recap" | "preview" | "commercial";
+          }
+      >;
+      readonly suppressed: ReadonlyArray<{
+        readonly startMs: number;
+        readonly endMs: number;
+        readonly kind: "intro" | "recap" | "preview" | "commercial" | "credits";
+      }>;
+      readonly seed: boolean;
+      readonly versionName: string | null;
+    }>;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Titles_Episode_Args = { readonly episodeId: Id<"episodes"> };
+
+type Movies_Titles_Episode_Result = {
+  readonly id: Id<"episodes">;
+  readonly titleId: Id<"titles">;
+  readonly seasonId: Id<"seasons">;
+  readonly seasonNumber: number;
+  readonly episodeNumber: number;
+  readonly name: string;
+  readonly overview: string | null;
+  readonly airDate: string | null;
+  readonly runtimeMs: number | null;
+  readonly still: string | null;
+  readonly rating: number | null;
+  readonly externalIds: {
+    readonly tmdb: string | null;
+    readonly imdb: string | null;
+    readonly tvdb: string | null;
+  };
+  readonly available: boolean;
+  readonly progress: {
+    readonly positionMs: number;
+    readonly durationMs: number;
+    readonly watched: boolean;
+    readonly updatedAt: number;
+  } | null;
+};
+
+type Movies_Titles_Episodes_Args = {
+  readonly titleId: Id<"titles">;
+  readonly seasonNumber?: number;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Movies_Titles_Episodes_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"episodes">;
+    readonly titleId: Id<"titles">;
+    readonly seasonId: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly episodeNumber: number;
+    readonly name: string;
+    readonly overview: string | null;
+    readonly airDate: string | null;
+    readonly runtimeMs: number | null;
+    readonly still: string | null;
+    readonly rating: number | null;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+    readonly available: boolean;
+    readonly credits: ReadonlyArray<{
+      readonly personId: Id<"people">;
+      readonly name: string;
+      readonly kind:
+        | "actor"
+        | "guest-star"
+        | "director"
+        | "writer"
+        | "creator"
+        | "producer"
+        | "composer";
+      readonly role: string | null;
+      readonly profile: string | null;
+      readonly order: number;
+    }>;
+    readonly progress: {
+      readonly positionMs: number;
+      readonly durationMs: number;
+      readonly watched: boolean;
+      readonly updatedAt: number;
+    } | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Titles_Genres_Args = { readonly kind?: "movie" | "show" };
+
+type Movies_Titles_Genres_Result = ReadonlyArray<{ readonly name: string; readonly count: number }>;
+
+type Movies_Titles_Get_Args = { readonly titleId: Id<"titles"> };
+
+type Movies_Titles_Get_Result = {
+  readonly id: Id<"titles">;
+  readonly kind: "movie" | "show";
+  readonly name: string;
+  readonly year: number | null;
+  readonly certification: string | null;
+  readonly ageRating: number | null;
+  readonly runtimeMs: number | null;
+  readonly genres: ReadonlyArray<string>;
+  readonly artwork: {
+    readonly poster: string | null;
+    readonly backdrop: string | null;
+    readonly logo: string | null;
+  };
+  readonly available: boolean;
+  readonly addedAt: number;
+  readonly overview: string | null;
+  readonly tagline: string | null;
+  readonly externalIds: {
+    readonly tmdb: string | null;
+    readonly imdb: string | null;
+    readonly tvdb: string | null;
+  };
+  readonly originalName: string | null;
+  readonly releaseDate: string | null;
+  readonly status: "returning" | "ended" | "canceled" | "in-production" | "planned" | null;
+  readonly originalLanguage: string | null;
+  readonly studios: ReadonlyArray<string>;
+  readonly countries: ReadonlyArray<string>;
+  readonly ratings: {
+    readonly tmdb: { readonly value: number; readonly votes: number | null } | null;
+    readonly imdb: { readonly value: number; readonly votes: number | null } | null;
+    readonly rottenTomatoes: number | null;
+    readonly metacritic: number | null;
+  };
+  readonly trailer: {
+    readonly site: "youtube";
+    readonly key: string;
+    readonly name: string | null;
+  } | null;
+  readonly cast: ReadonlyArray<{
+    readonly personId: Id<"people">;
+    readonly name: string;
+    readonly kind:
+      | "actor"
+      | "guest-star"
+      | "director"
+      | "writer"
+      | "creator"
+      | "producer"
+      | "composer";
+    readonly role: string | null;
+    readonly profile: string | null;
+    readonly order: number;
+  }>;
+  readonly crew: ReadonlyArray<{
+    readonly personId: Id<"people">;
+    readonly name: string;
+    readonly kind:
+      | "actor"
+      | "guest-star"
+      | "director"
+      | "writer"
+      | "creator"
+      | "producer"
+      | "composer";
+    readonly role: string | null;
+    readonly profile: string | null;
+    readonly order: number;
+  }>;
+  readonly seasons: ReadonlyArray<{
+    readonly id: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly name: string;
+    readonly poster: string | null;
+    readonly episodeCount: number;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+  }>;
+  readonly libraryId: Id<"libraries">;
+  readonly sortName: string;
+  readonly matchStatus: "matched" | "unmatched" | "manual";
+  readonly tags: ReadonlyArray<string>;
+  readonly collection: { readonly id: Id<"collections">; readonly name: string } | null;
+  readonly files: ReadonlyArray<{
+    readonly id: Id<"mediaFiles">;
+    readonly titleId: Id<"titles">;
+    readonly episodeId: Id<"episodes"> | null;
+    readonly extraTitle?: string;
+    readonly versionName: string | null;
+    readonly sizeBytes: number;
+    readonly probe: {
+      readonly container: string;
+      readonly formatName?: string;
+      readonly durationMs: number;
+      readonly startMs?: number;
+      readonly bitRate: number | null;
+      readonly video: ReadonlyArray<{
+        readonly index: number;
+        readonly codec: string;
+        readonly profile: string | null;
+        readonly level?: number;
+        readonly width: number;
+        readonly height: number;
+        readonly frameRate: number | null;
+        readonly bitDepth: number | null;
+        readonly pixelFormat: string | null;
+        readonly hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision";
+        readonly bitRate: number | null;
+        readonly fieldOrder?: "progressive" | "tff" | "bff" | "unknown";
+        readonly colour?: {
+          readonly transfer?: string;
+          readonly primaries?: string;
+          readonly matrix?: string;
+          readonly range?: "limited" | "full";
+          readonly chromaLocation?: string;
+          readonly mastering?: {
+            readonly minLuminance: number;
+            readonly maxLuminance: number;
+            readonly primaries?: {
+              readonly red: { readonly x: number; readonly y: number };
+              readonly green: { readonly x: number; readonly y: number };
+              readonly blue: { readonly x: number; readonly y: number };
+              readonly whitePoint: { readonly x: number; readonly y: number };
+            };
+          };
+          readonly contentLight?: { readonly maxCll: number; readonly maxFall: number };
+        };
+        readonly dolbyVision?: {
+          readonly profile: number;
+          readonly level: number;
+          readonly compatibility: number;
+        };
+        readonly dolbyVisionRpu?: boolean;
+      }>;
+      readonly audio: ReadonlyArray<{
+        readonly index: number;
+        readonly codec: string;
+        readonly profile: string | null;
+        readonly channels: number;
+        readonly channelLayout: string | null;
+        readonly sampleRate?: number;
+        readonly language: string | null;
+        readonly title: string | null;
+        readonly default: boolean;
+        readonly bitRate: number | null;
+        readonly endMs?: number;
+      }>;
+      readonly subtitles: ReadonlyArray<{
+        readonly index: number;
+        readonly codec: string;
+        readonly kind: "text" | "image";
+        readonly language: string | null;
+        readonly title: string | null;
+        readonly default: boolean;
+        readonly forced: boolean;
+        readonly hearingImpaired?: boolean;
+      }>;
+      readonly chapters: ReadonlyArray<{
+        readonly startMs: number;
+        readonly endMs: number;
+        readonly title: string | null;
+      }>;
+      readonly unsafeChapters?: boolean;
+    };
+    readonly segments?: ReadonlyArray<
+      | {
+          readonly startMs: number;
+          readonly endMs: number;
+          readonly confidence: number;
+          readonly source:
+            | "chapter"
+            | "plex"
+            | "jellyfin"
+            | "audio"
+            | "subtitle"
+            | "visual"
+            | "manual";
+          readonly kind: "credits";
+          readonly final: boolean;
+        }
+      | {
+          readonly startMs: number;
+          readonly endMs: number;
+          readonly confidence: number;
+          readonly source:
+            | "chapter"
+            | "plex"
+            | "jellyfin"
+            | "audio"
+            | "subtitle"
+            | "visual"
+            | "manual";
+          readonly kind: "intro" | "recap" | "preview" | "commercial";
+        }
+    >;
+    readonly externalSubtitles: ReadonlyArray<{
+      readonly fileName: string;
+      readonly codec: string;
+      readonly language: string | null;
+      readonly title?: string;
+      readonly forced: boolean;
+      readonly hearingImpaired?: boolean;
+      readonly default?: boolean;
+    }>;
+    readonly hdr: boolean;
+    readonly trickplay: {
+      readonly version: string;
+      readonly intervalMs: number;
+      readonly tileWidth: number;
+      readonly tileHeight: number;
+      readonly columns: number;
+      readonly rows: number;
+      readonly thumbnailCount: number;
+      readonly sheetCount: number;
+    } | null;
+  }>;
+  readonly versions: ReadonlyArray<{
+    readonly id: Id<"mediaFiles">;
+    readonly versionName: string | null;
+    readonly width: number | null;
+    readonly height: number | null;
+    readonly hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision";
+    readonly videoCodec: string | null;
+    readonly videoProfile: string | null;
+    readonly videoLevel: number | null;
+    readonly videoBitDepth: number | null;
+    readonly dolbyVision?: {
+      readonly profile: number;
+      readonly level: number;
+      readonly compatibility: number;
+    };
+    readonly dolbyVisionRpu?: boolean;
+    readonly videoColour?: { readonly transfer?: string };
+    readonly audioCodec: string | null;
+    readonly audioChannels: number | null;
+    readonly audioTracks: number;
+    readonly container: string;
+    readonly sizeBytes: number;
+    readonly durationMs: number;
+    readonly lastPlayed: boolean;
+  }>;
+  readonly progress: {
+    readonly positionMs: number;
+    readonly durationMs: number;
+    readonly watched: boolean;
+    readonly updatedAt: number;
+  } | null;
+  readonly nextEpisode: {
+    readonly id: Id<"episodes">;
+    readonly titleId: Id<"titles">;
+    readonly seasonId: Id<"seasons">;
+    readonly seasonNumber: number;
+    readonly episodeNumber: number;
+    readonly name: string;
+    readonly overview: string | null;
+    readonly airDate: string | null;
+    readonly runtimeMs: number | null;
+    readonly still: string | null;
+    readonly rating: number | null;
+    readonly externalIds: {
+      readonly tmdb: string | null;
+      readonly imdb: string | null;
+      readonly tvdb: string | null;
+    };
+    readonly available: boolean;
+    readonly progress: {
+      readonly positionMs: number;
+      readonly durationMs: number;
+      readonly watched: boolean;
+      readonly updatedAt: number;
+    } | null;
+  } | null;
+  readonly inMyList: boolean;
+};
+
+type Movies_Titles_Home_Args = {};
+
+type Movies_Titles_Home_Result = {
+  readonly featured: {
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  } | null;
+  readonly featuredDetail?: {
+    readonly id: Id<"titles">;
+    readonly overview: string | null;
+    readonly seasonCount: number;
+    readonly version: {
+      readonly id: Id<"mediaFiles">;
+      readonly versionName: string | null;
+      readonly width: number | null;
+      readonly height: number | null;
+      readonly hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision";
+      readonly videoCodec: string | null;
+      readonly videoProfile: string | null;
+      readonly videoLevel: number | null;
+      readonly videoBitDepth: number | null;
+      readonly dolbyVision?: {
+        readonly profile: number;
+        readonly level: number;
+        readonly compatibility: number;
+      };
+      readonly dolbyVisionRpu?: boolean;
+      readonly videoColour?: { readonly transfer?: string };
+      readonly audioCodec: string | null;
+      readonly audioChannels: number | null;
+      readonly audioTracks: number;
+      readonly container: string;
+      readonly sizeBytes: number;
+      readonly durationMs: number;
+      readonly lastPlayed: boolean;
+    } | null;
+    readonly progress: {
+      readonly positionMs: number;
+      readonly durationMs: number;
+      readonly watched: boolean;
+      readonly updatedAt: number;
+    } | null;
+    readonly nextEpisode: {
+      readonly id: Id<"episodes">;
+      readonly titleId: Id<"titles">;
+      readonly seasonId: Id<"seasons">;
+      readonly seasonNumber: number;
+      readonly episodeNumber: number;
+      readonly name: string;
+      readonly overview: string | null;
+      readonly airDate: string | null;
+      readonly runtimeMs: number | null;
+      readonly still: string | null;
+      readonly rating: number | null;
+      readonly externalIds: {
+        readonly tmdb: string | null;
+        readonly imdb: string | null;
+        readonly tvdb: string | null;
+      };
+      readonly available: boolean;
+      readonly progress: {
+        readonly positionMs: number;
+        readonly durationMs: number;
+        readonly watched: boolean;
+        readonly updatedAt: number;
+      } | null;
+    } | null;
+    readonly inMyList: boolean;
+  };
+  readonly continueWatching: ReadonlyArray<{
+    readonly reason: "resume" | "next";
+    readonly title: {
+      readonly id: Id<"titles">;
+      readonly kind: "movie" | "show";
+      readonly name: string;
+      readonly year: number | null;
+      readonly certification: string | null;
+      readonly ageRating: number | null;
+      readonly runtimeMs: number | null;
+      readonly genres: ReadonlyArray<string>;
+      readonly artwork: {
+        readonly poster: string | null;
+        readonly backdrop: string | null;
+        readonly logo: string | null;
+      };
+      readonly available: boolean;
+      readonly addedAt: number;
+    };
+    readonly episode: {
+      readonly id: Id<"episodes">;
+      readonly titleId: Id<"titles">;
+      readonly seasonId: Id<"seasons">;
+      readonly seasonNumber: number;
+      readonly episodeNumber: number;
+      readonly name: string;
+      readonly overview: string | null;
+      readonly airDate: string | null;
+      readonly runtimeMs: number | null;
+      readonly still: string | null;
+      readonly rating: number | null;
+      readonly externalIds: {
+        readonly tmdb: string | null;
+        readonly imdb: string | null;
+        readonly tvdb: string | null;
+      };
+      readonly available: boolean;
+      readonly progress: {
+        readonly positionMs: number;
+        readonly durationMs: number;
+        readonly watched: boolean;
+        readonly updatedAt: number;
+      } | null;
+    } | null;
+    readonly progress: {
+      readonly positionMs: number;
+      readonly durationMs: number;
+      readonly watched: boolean;
+      readonly updatedAt: number;
+    } | null;
+  }>;
+  readonly myList: ReadonlyArray<{
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  }>;
+  readonly recentlyAddedMovies: ReadonlyArray<{
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  }>;
+  readonly recentlyAddedShows: ReadonlyArray<{
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  }>;
+};
+
+type Movies_Titles_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+  readonly libraryId?: Id<"libraries">;
+  readonly kind?: "movie" | "show";
+  readonly sort?: "name" | "added" | "year";
+  readonly genre?: string;
+  readonly yearFrom?: number;
+  readonly yearTo?: number;
+  readonly studio?: string;
+  readonly minRating?: number;
+};
+
+type Movies_Titles_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"titles">;
+    readonly kind: "movie" | "show";
+    readonly name: string;
+    readonly year: number | null;
+    readonly certification: string | null;
+    readonly ageRating: number | null;
+    readonly runtimeMs: number | null;
+    readonly genres: ReadonlyArray<string>;
+    readonly artwork: {
+      readonly poster: string | null;
+      readonly backdrop: string | null;
+      readonly logo: string | null;
+    };
+    readonly available: boolean;
+    readonly addedAt: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Movies_Titles_NextEpisode_Args = { readonly episodeId: Id<"episodes"> };
+
+type Movies_Titles_NextEpisode_Result = {
+  readonly id: Id<"episodes">;
+  readonly titleId: Id<"titles">;
+  readonly seasonId: Id<"seasons">;
+  readonly seasonNumber: number;
+  readonly episodeNumber: number;
+  readonly name: string;
+  readonly overview: string | null;
+  readonly airDate: string | null;
+  readonly runtimeMs: number | null;
+  readonly still: string | null;
+  readonly rating: number | null;
+  readonly externalIds: {
+    readonly tmdb: string | null;
+    readonly imdb: string | null;
+    readonly tvdb: string | null;
+  };
+  readonly available: boolean;
+  readonly progress: {
+    readonly positionMs: number;
+    readonly durationMs: number;
+    readonly watched: boolean;
+    readonly updatedAt: number;
+  } | null;
+} | null;
+
+type Movies_Titles_Search_Args = { readonly query: string; readonly limit?: number };
+
+type Movies_Titles_Search_Result = ReadonlyArray<{
+  readonly id: Id<"titles">;
+  readonly kind: "movie" | "show";
+  readonly name: string;
+  readonly year: number | null;
+  readonly certification: string | null;
+  readonly ageRating: number | null;
+  readonly runtimeMs: number | null;
+  readonly genres: ReadonlyArray<string>;
+  readonly artwork: {
+    readonly poster: string | null;
+    readonly backdrop: string | null;
+    readonly logo: string | null;
+  };
+  readonly available: boolean;
+  readonly addedAt: number;
+}>;
+
+type Movies_Titles_Similar_Args = { readonly titleId: Id<"titles">; readonly limit?: number };
+
+type Movies_Titles_Similar_Result = ReadonlyArray<{
+  readonly id: Id<"titles">;
+  readonly kind: "movie" | "show";
+  readonly name: string;
+  readonly year: number | null;
+  readonly certification: string | null;
+  readonly ageRating: number | null;
+  readonly runtimeMs: number | null;
+  readonly genres: ReadonlyArray<string>;
+  readonly artwork: {
+    readonly poster: string | null;
+    readonly backdrop: string | null;
+    readonly logo: string | null;
+  };
+  readonly available: boolean;
+  readonly addedAt: number;
+}>;
+
+type Movies_Titles_Versions_Args = {
+  readonly titleId: Id<"titles">;
+  readonly episodeId?: Id<"episodes">;
+};
+
+type Movies_Titles_Versions_Result = ReadonlyArray<{
+  readonly id: Id<"mediaFiles">;
+  readonly versionName: string | null;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision";
+  readonly videoCodec: string | null;
+  readonly videoProfile: string | null;
+  readonly videoLevel: number | null;
+  readonly videoBitDepth: number | null;
+  readonly dolbyVision?: {
+    readonly profile: number;
+    readonly level: number;
+    readonly compatibility: number;
+  };
+  readonly dolbyVisionRpu?: boolean;
+  readonly videoColour?: { readonly transfer?: string };
+  readonly audioCodec: string | null;
+  readonly audioChannels: number | null;
+  readonly audioTracks: number;
+  readonly container: string;
+  readonly sizeBytes: number;
+  readonly durationMs: number;
+  readonly lastPlayed: boolean;
+}>;
+
+type Music_Albums_Get_Args = { readonly albumId: Id<"albums"> };
+
+type Music_Albums_Get_Result = {
+  readonly album: {
+    readonly id: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly year: number | null;
+    readonly artUrl: string | null;
+    readonly trackCount: number;
+  };
+  readonly durationMs: number;
+  readonly genre: string | null;
+  readonly format: string;
+};
+
+type Music_Albums_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Albums_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly year: number | null;
+    readonly artUrl: string | null;
+    readonly trackCount: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Albums_Tracks_Args = {
+  readonly albumId: Id<"albums">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Albums_Tracks_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+    readonly liked: boolean;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Artists_Albums_Args = {
+  readonly artistId: Id<"artists">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Artists_Albums_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly year: number | null;
+    readonly artUrl: string | null;
+    readonly trackCount: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Artists_ArtworkStatus_Args = {};
+
+type Music_Artists_ArtworkStatus_Result = {
+  readonly remote: boolean;
+  readonly hasAudioDbApiKey: boolean;
+  readonly hasFanartApiKey: boolean;
+  readonly queuedJobs: number;
+  readonly runningJobs: number;
+};
+
+type Music_Artists_BackfillArtwork_Args = {};
+
+type Music_Artists_BackfillArtwork_Result = { readonly libraries: number };
+
+type Music_Artists_ClearArtworkOverride_Args = {
+  readonly artistId: Id<"artists">;
+  readonly slot: "portrait" | "cover";
+};
+
+type Music_Artists_ClearArtworkOverride_Result = { readonly released: ReadonlyArray<string> };
+
+type Music_Artists_ConfigureArtwork_Args = {
+  readonly remote: boolean;
+  readonly audioDbApiKey?: string | null;
+  readonly fanartApiKey?: string | null;
+};
+
+type Music_Artists_ConfigureArtwork_Result = null;
+
+type Music_Artists_Get_Args = { readonly artistId: Id<"artists"> };
+
+type Music_Artists_Get_Result = {
+  readonly artist: {
+    readonly id: Id<"artists">;
+    readonly name: string;
+    readonly albumCount: number;
+    readonly trackCount?: number;
+    readonly artUrl: string | null;
+    readonly portraitUrl?: string | null;
+    readonly coverUrl?: string | null;
+    readonly portraitSource?: "manual" | "sidecar" | "remote" | null;
+    readonly coverSource?: "manual" | "sidecar" | "remote" | null;
+  };
+  readonly topTracks: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+    readonly liked: boolean;
+  }>;
+};
+
+type Music_Artists_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Artists_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"artists">;
+    readonly name: string;
+    readonly albumCount: number;
+    readonly trackCount?: number;
+    readonly artUrl: string | null;
+    readonly portraitUrl?: string | null;
+    readonly coverUrl?: string | null;
+    readonly portraitSource?: "manual" | "sidecar" | "remote" | null;
+    readonly coverSource?: "manual" | "sidecar" | "remote" | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Artists_RefreshArtwork_Args = { readonly artistId: Id<"artists"> };
+
+type Music_Artists_RefreshArtwork_Result = { readonly queued: boolean };
+
+type Music_Artists_RequestArtwork_Args = { readonly artistId: Id<"artists"> };
+
+type Music_Artists_RequestArtwork_Result = { readonly queued: boolean };
+
+type Music_Artists_SetArtworkOverride_Args = {
+  readonly artistId: Id<"artists">;
+  readonly slot: "portrait" | "cover";
+  readonly artHash: string;
+};
+
+type Music_Artists_SetArtworkOverride_Result = { readonly released: ReadonlyArray<string> };
+
+type Music_Artists_Tracks_Args = {
+  readonly artistId: Id<"artists">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Artists_Tracks_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+    readonly liked: boolean;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Credits_List_Args = {
+  readonly libraryId: Id<"libraries">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Credits_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly name: string;
+    readonly artists: ReadonlyArray<string>;
+    readonly override: "together" | "split" | null;
+    readonly uses: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Credits_Overrides_Args = {
+  readonly libraryId: Id<"libraries">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Credits_Overrides_Result = {
+  readonly page: ReadonlyArray<{ readonly name: string; readonly mode: "together" | "split" }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Credits_RemoveOverride_Args = {
+  readonly libraryId: Id<"libraries">;
+  readonly name: string;
+};
+
+type Music_Credits_RemoveOverride_Result = null;
+
+type Music_Credits_SetOverride_Args = {
+  readonly libraryId: Id<"libraries">;
+  readonly name: string;
+  readonly mode: "together" | "split";
+};
+
+type Music_Credits_SetOverride_Result = null;
+
+type Music_History_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_History_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly playedAt: number;
+    readonly track: {
+      readonly id: Id<"tracks">;
+      readonly title: string;
+      readonly artist: string;
+      readonly artistId: Id<"artists">;
+      readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+      readonly album: string;
+      readonly albumId: Id<"albums">;
+      readonly trackNumber: number | null;
+      readonly discNumber: number | null;
+      readonly durationMs: number;
+      readonly codec: string;
+      readonly lossless: boolean;
+      readonly bitrate: number | null;
+      readonly sampleRate: number | null;
+      readonly bitDepth: number | null;
+      readonly artUrl: string | null;
+      readonly liked: boolean;
+    };
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_History_Listens_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_History_Listens_Result = {
+  readonly page: ReadonlyArray<{
+    readonly trackId: Id<"tracks">;
+    readonly albumId: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly album: string;
+    readonly durationMs: number;
+    readonly playbackId: string | null;
+    readonly startedAt: number;
+    readonly endedAt: number;
+    readonly deviceId: Id<"devices"> | null;
+    readonly heardMs: number;
+    readonly end: "finished" | "skipped" | "stopped";
+    readonly autoplay: boolean;
+    readonly session: boolean;
+    readonly utcOffsetMinutes: number;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Library_Home_Args = {};
+
+type Music_Library_Home_Result = {
+  readonly recentlyAdded: ReadonlyArray<{
+    readonly id: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly year: number | null;
+    readonly artUrl: string | null;
+    readonly trackCount: number;
+  }>;
+  readonly recentlyPlayed: ReadonlyArray<{
+    readonly id: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly year: number | null;
+    readonly artUrl: string | null;
+    readonly trackCount: number;
+  }>;
+  readonly recentlyPlayedArtists: ReadonlyArray<{
+    readonly id: Id<"artists">;
+    readonly name: string;
+    readonly albumCount: number;
+    readonly trackCount?: number;
+    readonly artUrl: string | null;
+    readonly portraitUrl?: string | null;
+    readonly coverUrl?: string | null;
+    readonly portraitSource?: "manual" | "sidecar" | "remote" | null;
+    readonly coverSource?: "manual" | "sidecar" | "remote" | null;
+  }>;
+  readonly stats: {
+    readonly tracks: number;
+    readonly albums: number;
+    readonly artists: number;
+    readonly durationMs: number;
+  };
+};
+
+type Music_Library_Mix_Args = {
+  readonly kind: "artist" | "genre" | "decade";
+  readonly key: string;
+  readonly day: string;
+};
+
+type Music_Library_Mix_Result = {
+  readonly title: string;
+  readonly trackIds: ReadonlyArray<Id<"tracks">>;
+};
+
+type Music_Library_Personal_Args = {};
+
+type Music_Library_Personal_Result = {
+  readonly quickPicks: ReadonlyArray<{
+    readonly id: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly year: number | null;
+    readonly artUrl: string | null;
+    readonly trackCount: number;
+  }>;
+  readonly onRepeat: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+    readonly liked: boolean;
+  }>;
+  readonly topArtists: ReadonlyArray<{
+    readonly id: Id<"artists">;
+    readonly name: string;
+    readonly albumCount: number;
+    readonly trackCount?: number;
+    readonly artUrl: string | null;
+    readonly portraitUrl?: string | null;
+    readonly coverUrl?: string | null;
+    readonly portraitSource?: "manual" | "sidecar" | "remote" | null;
+    readonly coverSource?: "manual" | "sidecar" | "remote" | null;
+  }>;
+  readonly forgotten: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+    readonly liked: boolean;
+  }>;
+  readonly neverPlayed: ReadonlyArray<{
+    readonly id: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly year: number | null;
+    readonly artUrl: string | null;
+    readonly trackCount: number;
+  }>;
+  readonly mixes: ReadonlyArray<{
+    readonly kind: "artist" | "genre" | "decade";
+    readonly key: string;
+    readonly title: string;
+    readonly artUrl: string | null;
+  }>;
+};
+
+type Music_Library_Search_Args = { readonly query: string; readonly limit?: number };
+
+type Music_Library_Search_Result = {
+  readonly tracks: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+    readonly liked: boolean;
+  }>;
+  readonly albums: ReadonlyArray<{
+    readonly id: Id<"albums">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly year: number | null;
+    readonly artUrl: string | null;
+    readonly trackCount: number;
+  }>;
+  readonly artists: ReadonlyArray<{
+    readonly id: Id<"artists">;
+    readonly name: string;
+    readonly albumCount: number;
+    readonly trackCount?: number;
+    readonly artUrl: string | null;
+    readonly portraitUrl?: string | null;
+    readonly coverUrl?: string | null;
+    readonly portraitSource?: "manual" | "sidecar" | "remote" | null;
+    readonly coverSource?: "manual" | "sidecar" | "remote" | null;
+  }>;
+};
+
+type Music_Likes_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Likes_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+    readonly liked: boolean;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Likes_Set_Args = { readonly trackId: Id<"tracks">; readonly liked: boolean };
+
+type Music_Likes_Set_Result = null;
+
+type Music_Lyrics_Backfill_Args = {};
+
+type Music_Lyrics_Backfill_Result = { readonly libraries: number };
+
+type Music_Lyrics_Configure_Args = { readonly remote: boolean };
+
+type Music_Lyrics_Configure_Result = null;
+
+type Music_Lyrics_Get_Args = { readonly trackId: Id<"tracks"> };
+
+type Music_Lyrics_Get_Result =
+  | { readonly status: "none" }
+  | { readonly status: "instrumental" }
+  | {
+      readonly status: "pending";
+      readonly fallback: {
+        readonly kind: "main" | "translation" | "pronunciation";
+        readonly lang: string | null;
+        readonly origin:
+          | {
+              readonly type: "sidecar";
+              readonly fileName: string;
+              readonly format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile";
+            }
+          | {
+              readonly type: "embedded";
+              readonly tag:
+                | "id3:USLT"
+                | "id3:SYLT"
+                | "vorbis:LYRICS"
+                | "vorbis:UNSYNCEDLYRICS"
+                | "vorbis:SYNCEDLYRICS"
+                | "mp4:lyr"
+                | "other";
+            }
+          | { readonly type: "lrclib"; readonly recordId: number };
+        readonly body:
+          | {
+              readonly type: "synced";
+              readonly lines: ReadonlyArray<{
+                readonly text: string;
+                readonly startMs: number;
+                readonly endMs: number | null;
+                readonly words: ReadonlyArray<{
+                  readonly text: string;
+                  readonly startMs: number;
+                  readonly endMs: number | null;
+                }> | null;
+                readonly voice: string | null;
+              }>;
+            }
+          | { readonly type: "plain"; readonly text: string };
+      } | null;
+    }
+  | {
+      readonly status: "synced";
+      readonly source: "file" | "lrclib";
+      readonly main: {
+        readonly kind: "main" | "translation" | "pronunciation";
+        readonly lang: string | null;
+        readonly origin:
+          | {
+              readonly type: "sidecar";
+              readonly fileName: string;
+              readonly format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile";
+            }
+          | {
+              readonly type: "embedded";
+              readonly tag:
+                | "id3:USLT"
+                | "id3:SYLT"
+                | "vorbis:LYRICS"
+                | "vorbis:UNSYNCEDLYRICS"
+                | "vorbis:SYNCEDLYRICS"
+                | "mp4:lyr"
+                | "other";
+            }
+          | { readonly type: "lrclib"; readonly recordId: number };
+        readonly body:
+          | {
+              readonly type: "synced";
+              readonly lines: ReadonlyArray<{
+                readonly text: string;
+                readonly startMs: number;
+                readonly endMs: number | null;
+                readonly words: ReadonlyArray<{
+                  readonly text: string;
+                  readonly startMs: number;
+                  readonly endMs: number | null;
+                }> | null;
+                readonly voice: string | null;
+              }>;
+            }
+          | { readonly type: "plain"; readonly text: string };
+      };
+      readonly extras: ReadonlyArray<{
+        readonly kind: "main" | "translation" | "pronunciation";
+        readonly lang: string | null;
+        readonly origin:
+          | {
+              readonly type: "sidecar";
+              readonly fileName: string;
+              readonly format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile";
+            }
+          | {
+              readonly type: "embedded";
+              readonly tag:
+                | "id3:USLT"
+                | "id3:SYLT"
+                | "vorbis:LYRICS"
+                | "vorbis:UNSYNCEDLYRICS"
+                | "vorbis:SYNCEDLYRICS"
+                | "mp4:lyr"
+                | "other";
+            }
+          | { readonly type: "lrclib"; readonly recordId: number };
+        readonly body:
+          | {
+              readonly type: "synced";
+              readonly lines: ReadonlyArray<{
+                readonly text: string;
+                readonly startMs: number;
+                readonly endMs: number | null;
+                readonly words: ReadonlyArray<{
+                  readonly text: string;
+                  readonly startMs: number;
+                  readonly endMs: number | null;
+                }> | null;
+                readonly voice: string | null;
+              }>;
+            }
+          | { readonly type: "plain"; readonly text: string };
+      }>;
+    }
+  | {
+      readonly status: "plain";
+      readonly source: "file" | "lrclib";
+      readonly main: {
+        readonly kind: "main" | "translation" | "pronunciation";
+        readonly lang: string | null;
+        readonly origin:
+          | {
+              readonly type: "sidecar";
+              readonly fileName: string;
+              readonly format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile";
+            }
+          | {
+              readonly type: "embedded";
+              readonly tag:
+                | "id3:USLT"
+                | "id3:SYLT"
+                | "vorbis:LYRICS"
+                | "vorbis:UNSYNCEDLYRICS"
+                | "vorbis:SYNCEDLYRICS"
+                | "mp4:lyr"
+                | "other";
+            }
+          | { readonly type: "lrclib"; readonly recordId: number };
+        readonly body:
+          | {
+              readonly type: "synced";
+              readonly lines: ReadonlyArray<{
+                readonly text: string;
+                readonly startMs: number;
+                readonly endMs: number | null;
+                readonly words: ReadonlyArray<{
+                  readonly text: string;
+                  readonly startMs: number;
+                  readonly endMs: number | null;
+                }> | null;
+                readonly voice: string | null;
+              }>;
+            }
+          | { readonly type: "plain"; readonly text: string };
+      };
+      readonly extras: ReadonlyArray<{
+        readonly kind: "main" | "translation" | "pronunciation";
+        readonly lang: string | null;
+        readonly origin:
+          | {
+              readonly type: "sidecar";
+              readonly fileName: string;
+              readonly format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile";
+            }
+          | {
+              readonly type: "embedded";
+              readonly tag:
+                | "id3:USLT"
+                | "id3:SYLT"
+                | "vorbis:LYRICS"
+                | "vorbis:UNSYNCEDLYRICS"
+                | "vorbis:SYNCEDLYRICS"
+                | "mp4:lyr"
+                | "other";
+            }
+          | { readonly type: "lrclib"; readonly recordId: number };
+        readonly body:
+          | {
+              readonly type: "synced";
+              readonly lines: ReadonlyArray<{
+                readonly text: string;
+                readonly startMs: number;
+                readonly endMs: number | null;
+                readonly words: ReadonlyArray<{
+                  readonly text: string;
+                  readonly startMs: number;
+                  readonly endMs: number | null;
+                }> | null;
+                readonly voice: string | null;
+              }>;
+            }
+          | { readonly type: "plain"; readonly text: string };
+      }>;
+    };
+
+type Music_Lyrics_Status_Args = {};
+
+type Music_Lyrics_Status_Result = { readonly remote: boolean };
+
+type Music_Play_End_Args = {
+  readonly listens: ReadonlyArray<{
+    readonly trackId: Id<"tracks">;
+    readonly playbackId: string | null;
+    readonly startedAt: number;
+    readonly endedAt: number;
+    readonly heardMs: number;
+    readonly end: "finished" | "skipped" | "stopped";
+    readonly autoplay: boolean;
+    readonly session: boolean;
+    readonly utcOffsetMinutes: number;
+  }>;
+  readonly clockOffsetMs: number;
+};
+
+type Music_Play_End_Result = { readonly recorded: number };
+
+type Music_Play_Report_Args = { readonly trackId: Id<"tracks">; readonly playbackId: string };
+
+type Music_Play_Report_Result = { readonly recorded: boolean };
+
+type Music_Play_ReportOffline_Args = {
+  readonly plays: ReadonlyArray<{ readonly trackId: Id<"tracks">; readonly playedAt: number }>;
+  readonly clockOffsetMs?: number;
+  readonly sentAt?: number;
+};
+
+type Music_Play_ReportOffline_Result = { readonly recorded: number };
+
+type Music_Play_Start_Args = { readonly trackId: Id<"tracks"> };
+
+type Music_Play_Start_Result = {
+  readonly trackId: Id<"tracks">;
+  readonly playbackId: string;
+  readonly startedAt: number;
+  readonly ticket: string;
+  readonly expiresAt: number;
+};
+
+type Music_Playback_Get_Args = {
+  readonly item:
+    | { readonly type: "track"; readonly id: Id<"tracks"> }
+    | { readonly type: "album"; readonly id: Id<"albums"> };
+};
+
+type Music_Playback_Get_Result =
+  | {
+      readonly kind: "album";
+      readonly album: {
+        readonly id: Id<"albums">;
+        readonly title: string;
+        readonly artist: string;
+        readonly artistId: Id<"artists">;
+        readonly credits?: ReadonlyArray<{
+          readonly artistId: Id<"artists">;
+          readonly name: string;
+        }>;
+        readonly year: number | null;
+        readonly artUrl: string | null;
+        readonly trackCount: number;
+      };
+      readonly durationMs: number;
+      readonly genre: string | null;
+      readonly format: string;
+    }
+  | {
+      readonly kind: "track";
+      readonly album: {
+        readonly id: Id<"albums">;
+        readonly title: string;
+        readonly artist: string;
+        readonly artistId: Id<"artists">;
+        readonly credits?: ReadonlyArray<{
+          readonly artistId: Id<"artists">;
+          readonly name: string;
+        }>;
+        readonly year: number | null;
+        readonly artUrl: string | null;
+        readonly trackCount: number;
+      };
+      readonly durationMs: number;
+      readonly genre: string | null;
+      readonly format: string;
+      readonly track: {
+        readonly id: Id<"tracks">;
+        readonly title: string;
+        readonly artist: string;
+        readonly artistId: Id<"artists">;
+        readonly credits?: ReadonlyArray<{
+          readonly artistId: Id<"artists">;
+          readonly name: string;
+        }>;
+        readonly album: string;
+        readonly albumId: Id<"albums">;
+        readonly trackNumber: number | null;
+        readonly discNumber: number | null;
+        readonly durationMs: number;
+        readonly codec: string;
+        readonly lossless: boolean;
+        readonly bitrate: number | null;
+        readonly sampleRate: number | null;
+        readonly bitDepth: number | null;
+        readonly artUrl: string | null;
+      };
+    };
+
+type Music_Playback_Tracks_Args = {
+  readonly albumId: Id<"albums">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Playback_Tracks_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Playlists_AddTracks_Args = {
+  readonly playlistId: Id<"playlists">;
+  readonly trackIds: ReadonlyArray<Id<"tracks">>;
+};
+
+type Music_Playlists_AddTracks_Result = {
+  readonly itemIds: ReadonlyArray<Id<"playlistItems">>;
+  readonly rest: ReadonlyArray<Id<"tracks">>;
+};
+
+type Music_Playlists_Create_Args = {
+  readonly name: string;
+  readonly description?: string;
+  readonly trackIds?: ReadonlyArray<Id<"tracks">>;
+};
+
+type Music_Playlists_Create_Result = {
+  readonly playlistId: Id<"playlists">;
+  readonly rest: ReadonlyArray<Id<"tracks">>;
+};
+
+type Music_Playlists_Get_Args = { readonly playlistId: Id<"playlists"> };
+
+type Music_Playlists_Get_Result = {
+  readonly id: Id<"playlists">;
+  readonly name: string;
+  readonly description: string | null;
+  readonly trackCount: number;
+  readonly durationMs: number;
+  readonly artUrls: ReadonlyArray<string>;
+  readonly updatedAt: number;
+  readonly owner: { readonly id: Id<"users">; readonly name: string } | null;
+  readonly visibility: "private" | "shared";
+  readonly sharedWithPeople: boolean;
+  readonly access: "owner" | "collaborator" | "viewer";
+};
+
+type Music_Playlists_Items_Args = {
+  readonly playlistId: Id<"playlists">;
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Playlists_Items_Result = {
+  readonly page: ReadonlyArray<{
+    readonly itemId: Id<"playlistItems">;
+    readonly addedAt: number;
+    readonly track: {
+      readonly id: Id<"tracks">;
+      readonly title: string;
+      readonly artist: string;
+      readonly artistId: Id<"artists">;
+      readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+      readonly album: string;
+      readonly albumId: Id<"albums">;
+      readonly trackNumber: number | null;
+      readonly discNumber: number | null;
+      readonly durationMs: number;
+      readonly codec: string;
+      readonly lossless: boolean;
+      readonly bitrate: number | null;
+      readonly sampleRate: number | null;
+      readonly bitDepth: number | null;
+      readonly artUrl: string | null;
+      readonly liked: boolean;
+    } | null;
+    readonly durationMs: number;
+    readonly available: boolean;
+    readonly reason: "missing" | "no_access" | null;
+    readonly addedBy: { readonly id: Id<"users">; readonly name: string } | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Playlists_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Playlists_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"playlists">;
+    readonly name: string;
+    readonly description: string | null;
+    readonly trackCount: number;
+    readonly durationMs: number;
+    readonly artUrls: ReadonlyArray<string>;
+    readonly updatedAt: number;
+    readonly owner: { readonly id: Id<"users">; readonly name: string } | null;
+    readonly visibility: "private" | "shared";
+    readonly sharedWithPeople: boolean;
+    readonly access: "owner" | "collaborator" | "viewer";
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Playlists_MoveItem_Args = {
+  readonly playlistId: Id<"playlists">;
+  readonly itemId: Id<"playlistItems">;
+  readonly afterItemId?: Id<"playlistItems">;
+};
+
+type Music_Playlists_MoveItem_Result = null;
+
+type Music_Playlists_Remove_Args = { readonly playlistId: Id<"playlists"> };
+
+type Music_Playlists_Remove_Result = null;
+
+type Music_Playlists_RemoveItem_Args = {
+  readonly playlistId: Id<"playlists">;
+  readonly itemId: Id<"playlistItems">;
+};
+
+type Music_Playlists_RemoveItem_Result = null;
+
+type Music_Playlists_Share_Args = {
+  readonly playlistId: Id<"playlists">;
+  readonly userId: Id<"users">;
+  readonly role?: "viewer" | "collaborator";
+};
+
+type Music_Playlists_Share_Result = null;
+
+type Music_Playlists_Shared_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Playlists_Shared_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"playlists">;
+    readonly name: string;
+    readonly description: string | null;
+    readonly trackCount: number;
+    readonly durationMs: number;
+    readonly artUrls: ReadonlyArray<string>;
+    readonly updatedAt: number;
+    readonly owner: { readonly id: Id<"users">; readonly name: string } | null;
+    readonly visibility: "private" | "shared";
+    readonly sharedWithPeople: boolean;
+    readonly access: "owner" | "collaborator" | "viewer";
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Playlists_Sharing_Args = { readonly playlistId: Id<"playlists"> };
+
+type Music_Playlists_Sharing_Result = {
+  readonly visibility: "private" | "shared";
+  readonly people: ReadonlyArray<{
+    readonly person: { readonly id: Id<"users">; readonly name: string };
+    readonly role: "viewer" | "collaborator";
+  }>;
+};
+
+type Music_Playlists_Unshare_Args = {
+  readonly playlistId: Id<"playlists">;
+  readonly userId?: Id<"users">;
+};
+
+type Music_Playlists_Unshare_Result = null;
+
+type Music_Playlists_Update_Args = {
+  readonly playlistId: Id<"playlists">;
+  readonly name?: string;
+  readonly description?: string;
+};
+
+type Music_Playlists_Update_Result = null;
+
+type Music_Playlists_Visibility_Args = {
+  readonly playlistId: Id<"playlists">;
+  readonly visibility: "private" | "shared";
+};
+
+type Music_Playlists_Visibility_Result = null;
+
+type Music_Queue_Add_Args = {
+  readonly trackIds: ReadonlyArray<Id<"tracks">>;
+  readonly next?: boolean;
+  readonly afterItemId?: Id<"playQueueEntries">;
+};
+
+type Music_Queue_Add_Result = {
+  readonly itemIds: ReadonlyArray<Id<"playQueueEntries">>;
+  readonly rest: ReadonlyArray<Id<"tracks">>;
+};
+
+type Music_Queue_Autoplay_Args = { readonly on: boolean };
+
+type Music_Queue_Autoplay_Result = null;
+
+type Music_Queue_Clear_Args = {};
+
+type Music_Queue_Clear_Result = null;
+
+type Music_Queue_Get_Args = {};
+
+type Music_Queue_Get_Result = {
+  readonly current: Id<"playQueueEntries"> | null;
+  readonly count: number;
+  readonly shuffle: boolean;
+  readonly repeat: "off" | "all" | "one";
+  readonly autoplay: boolean;
+  readonly revision: number;
+  readonly jumpReturnsRevision?: boolean;
+};
+
+type Music_Queue_Jump_Args = {
+  readonly itemId: Id<"playQueueEntries">;
+  readonly withRevision?: boolean;
+};
+
+type Music_Queue_Jump_Result = number | null;
+
+type Music_Queue_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Queue_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly itemId: Id<"playQueueEntries">;
+    readonly autoplay: boolean;
+    readonly track: {
+      readonly id: Id<"tracks">;
+      readonly title: string;
+      readonly artist: string;
+      readonly artistId: Id<"artists">;
+      readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+      readonly album: string;
+      readonly albumId: Id<"albums">;
+      readonly trackNumber: number | null;
+      readonly discNumber: number | null;
+      readonly durationMs: number;
+      readonly codec: string;
+      readonly lossless: boolean;
+      readonly bitrate: number | null;
+      readonly sampleRate: number | null;
+      readonly bitDepth: number | null;
+      readonly artUrl: string | null;
+      readonly liked: boolean;
+    };
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+  readonly revision: number;
+};
+
+type Music_Queue_Move_Args = {
+  readonly itemId: Id<"playQueueEntries">;
+  readonly afterItemId?: Id<"playQueueEntries">;
+};
+
+type Music_Queue_Move_Result = null;
+
+type Music_Queue_Play_Args = {
+  readonly trackIds: ReadonlyArray<Id<"tracks">>;
+  readonly index?: number;
+  readonly shuffle?: boolean;
+};
+
+type Music_Queue_Play_Result = { readonly current: Id<"playQueueEntries"> };
+
+type Music_Queue_Remove_Args = { readonly itemId: Id<"playQueueEntries"> };
+
+type Music_Queue_Remove_Result = null;
+
+type Music_Queue_Repeat_Args = { readonly mode: "off" | "all" | "one" };
+
+type Music_Queue_Repeat_Result = null;
+
+type Music_Queue_Shuffle_Args = { readonly on: boolean };
+
+type Music_Queue_Shuffle_Result = null;
+
+type Music_Radio_Create_Args = {
+  readonly name: string;
+  readonly url: string;
+  readonly stationuuid?: string;
+  readonly favicon?: string;
+  readonly artwork?: string;
+  readonly shared?: boolean;
+  readonly preview?: boolean;
+};
+
+type Music_Radio_Create_Result = { readonly stationId: Id<"radioStations"> };
+
+type Music_Radio_Favorite_Args = {
+  readonly stationId: Id<"radioStations">;
+  readonly favorite: boolean;
+};
+
+type Music_Radio_Favorite_Result = null;
+
+type Music_Radio_Get_Args = { readonly stationId: Id<"radioStations"> };
+
+type Music_Radio_Get_Result = {
+  readonly id: Id<"radioStations">;
+  readonly ownerId: Id<"users">;
+  readonly name: string;
+  readonly stationuuid: string | null;
+  readonly artUrl: string | null;
+  readonly shared: boolean;
+  readonly canEdit: boolean;
+  readonly favorite: boolean;
+  readonly lastPlayedAt: number | null;
+};
+
+type Music_Radio_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Radio_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"radioStations">;
+    readonly ownerId: Id<"users">;
+    readonly name: string;
+    readonly stationuuid: string | null;
+    readonly artUrl: string | null;
+    readonly shared: boolean;
+    readonly canEdit: boolean;
+    readonly favorite: boolean;
+    readonly lastPlayedAt: number | null;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+type Music_Radio_Play_Args = { readonly stationId: Id<"radioStations"> };
+
+type Music_Radio_Play_Result = {
+  readonly stationId: Id<"radioStations">;
+  readonly ticket: string;
+  readonly expiresAt: number;
+  readonly streamPath: string;
+  readonly metadataPath: string;
+};
+
+type Music_Radio_Recent_Args = {};
+
+type Music_Radio_Recent_Result = ReadonlyArray<{
+  readonly id: Id<"radioStations">;
+  readonly ownerId: Id<"users">;
+  readonly name: string;
+  readonly stationuuid: string | null;
+  readonly artUrl: string | null;
+  readonly shared: boolean;
+  readonly canEdit: boolean;
+  readonly favorite: boolean;
+  readonly lastPlayedAt: number | null;
+}>;
+
+type Music_Radio_Remove_Args = { readonly stationId: Id<"radioStations"> };
+
+type Music_Radio_Remove_Result = null;
+
+type Music_Radio_Share_Args = {
+  readonly stationId: Id<"radioStations">;
+  readonly access: "private" | "view" | "edit";
+};
+
+type Music_Radio_Share_Result = null;
+
+type Music_Radio_Test_Args = { readonly stationId: Id<"radioStations"> };
+
+type Music_Radio_Test_Result = {
+  readonly stationId: Id<"radioStations">;
+  readonly ticket: string;
+  readonly expiresAt: number;
+  readonly testPath: string;
+};
+
+type Music_Radio_Update_Args = {
+  readonly stationId: Id<"radioStations">;
+  readonly name?: string;
+  readonly url?: string;
+  readonly stationuuid?: string | null;
+  readonly favicon?: string | null;
+  readonly artwork?: string | null;
+};
+
+type Music_Radio_Update_Result = null;
+
+type Music_Sleep_Cancel_Args = { readonly id?: Id<"musicSleepTimers"> };
+
+type Music_Sleep_Cancel_Result = null;
+
+type Music_Sleep_Finish_Args = { readonly id: Id<"musicSleepTimers">; readonly itemKey: string };
+
+type Music_Sleep_Finish_Result = boolean;
+
+type Music_Sleep_Get_Args = {};
+
+type Music_Sleep_Get_Result = {
+  readonly id: Id<"musicSleepTimers">;
+  readonly target:
+    | { readonly mode: "timed"; readonly endsAt: number }
+    | { readonly mode: "song"; readonly itemKey: string }
+    | { readonly mode: "album"; readonly albumId: Id<"albums"> };
+} | null;
+
+type Music_Sleep_Set_Args = {
+  readonly mode: "timed" | "song" | "album";
+  readonly minutes?: number;
+};
+
+type Music_Sleep_Set_Result = {
+  readonly id: Id<"musicSleepTimers">;
+  readonly target:
+    | { readonly mode: "timed"; readonly endsAt: number }
+    | { readonly mode: "song"; readonly itemKey: string }
+    | { readonly mode: "album"; readonly albumId: Id<"albums"> };
+};
+
+type Music_Tracks_Get_Args = { readonly trackId: Id<"tracks"> };
+
+type Music_Tracks_Get_Result = {
+  readonly id: Id<"tracks">;
+  readonly title: string;
+  readonly artist: string;
+  readonly artistId: Id<"artists">;
+  readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+  readonly album: string;
+  readonly albumId: Id<"albums">;
+  readonly trackNumber: number | null;
+  readonly discNumber: number | null;
+  readonly durationMs: number;
+  readonly codec: string;
+  readonly lossless: boolean;
+  readonly bitrate: number | null;
+  readonly sampleRate: number | null;
+  readonly bitDepth: number | null;
+  readonly artUrl: string | null;
+  readonly liked: boolean;
+};
+
+type Music_Tracks_List_Args = {
+  readonly paginationOpts: {
+    readonly numItems: number;
+    readonly cursor: string | null;
+    readonly endCursor?: string | null;
+    readonly id?: number;
+    readonly maximumRowsRead?: number;
+    readonly maximumBytesRead?: number;
+  };
+};
+
+type Music_Tracks_List_Result = {
+  readonly page: ReadonlyArray<{
+    readonly id: Id<"tracks">;
+    readonly title: string;
+    readonly artist: string;
+    readonly artistId: Id<"artists">;
+    readonly credits?: ReadonlyArray<{ readonly artistId: Id<"artists">; readonly name: string }>;
+    readonly album: string;
+    readonly albumId: Id<"albums">;
+    readonly trackNumber: number | null;
+    readonly discNumber: number | null;
+    readonly durationMs: number;
+    readonly codec: string;
+    readonly lossless: boolean;
+    readonly bitrate: number | null;
+    readonly sampleRate: number | null;
+    readonly bitDepth: number | null;
+    readonly artUrl: string | null;
+    readonly liked: boolean;
+  }>;
+  readonly continueCursor: string;
+  readonly isDone: boolean;
+  readonly splitCursor?: string | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+};
+
+/**
+ * Every command as an Effect method, nested by name: `core.server.info` is
+ * `platform.core.server.info()`.
+ */
+export interface EffectMethods {
+  readonly core: {
+    readonly accounts: {
+      readonly directory: {
+        /** `core.accounts.directory.list` (query, signed-in): List the other people on this server you can share with, by username: names and roles, no emails. */
+        readonly list: EffectQuery<
+          Core_Accounts_Directory_List_Args,
+          Core_Accounts_Directory_List_Result
+        >;
+      };
+      readonly invites: {
+        /** `core.accounts.invites.create` (action, admin, API keys refused): Create an invite link code for someone new, who picks their own username and password. */
+        readonly create: EffectCall<
+          Core_Accounts_Invites_Create_Args,
+          Core_Accounts_Invites_Create_Result
+        >;
+        /** `core.accounts.invites.createSignIn` (action, account, API keys refused): Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset. */
+        readonly createSignIn: EffectCall<
+          Core_Accounts_Invites_CreateSignIn_Args,
+          Core_Accounts_Invites_CreateSignIn_Result
+        >;
+        /** `core.accounts.invites.list` (query, admin): List the invites that still work, latest to expire first. */
+        readonly list: EffectQuery<
+          Core_Accounts_Invites_List_Args,
+          Core_Accounts_Invites_List_Result
+        >;
+        /** `core.accounts.invites.lookup` (query, public): Show what an invite code offers, or refuse it when it no longer works. */
+        readonly lookup: EffectQuery<
+          Core_Accounts_Invites_Lookup_Args,
+          Core_Accounts_Invites_Lookup_Result
+        >;
+        /** `core.accounts.invites.revoke` (mutation, admin): Revoke an invite so its code stops working. */
+        readonly revoke: EffectCall<
+          Core_Accounts_Invites_Revoke_Args,
+          Core_Accounts_Invites_Revoke_Result
+        >;
+      };
+      readonly me: {
+        /** `core.accounts.me.changePassword` (action, account, API keys refused): Change your password and sign out your other password and device sessions. */
+        readonly changePassword: EffectCall<
+          Core_Accounts_Me_ChangePassword_Args,
+          Core_Accounts_Me_ChangePassword_Result
+        >;
+        /** `core.accounts.me.rename` (mutation, account, API keys refused): Change your username; everything you own stays yours. */
+        readonly rename: EffectCall<Core_Accounts_Me_Rename_Args, Core_Accounts_Me_Rename_Result>;
+        /** `core.accounts.me.setDisplayName` (mutation, account, API keys refused): Set the name you go by in greetings and lists, or clear it to go by your username. */
+        readonly setDisplayName: EffectCall<
+          Core_Accounts_Me_SetDisplayName_Args,
+          Core_Accounts_Me_SetDisplayName_Result
+        >;
+      };
+      readonly resetLinks: {
+        /** `core.accounts.resetLinks.create` (action, admin, API keys refused): Create a one-time link code that lets someone set a new password within a day. */
+        readonly create: EffectCall<
+          Core_Accounts_ResetLinks_Create_Args,
+          Core_Accounts_ResetLinks_Create_Result
+        >;
+        /** `core.accounts.resetLinks.lookup` (query, public): Show whose password a reset code sets, or refuse it when it no longer works. */
+        readonly lookup: EffectQuery<
+          Core_Accounts_ResetLinks_Lookup_Args,
+          Core_Accounts_ResetLinks_Lookup_Result
+        >;
+      };
+      readonly users: {
+        /** `core.accounts.users.create` (action, admin, API keys refused): Create a user with a username and password you choose for them. */
+        readonly create: EffectCall<
+          Core_Accounts_Users_Create_Args,
+          Core_Accounts_Users_Create_Result
+        >;
+        /** `core.accounts.users.deletionStatus` (query, admin): Show the cleanup progress of a permanently deleted account. */
+        readonly deletionStatus: EffectQuery<
+          Core_Accounts_Users_DeletionStatus_Args,
+          Core_Accounts_Users_DeletionStatus_Result
+        >;
+        /** `core.accounts.users.handOverOwnership` (mutation, admin, API keys refused): Hand ownership of this server to another user and stay an admin, as the owner. */
+        readonly handOverOwnership: EffectCall<
+          Core_Accounts_Users_HandOverOwnership_Args,
+          Core_Accounts_Users_HandOverOwnership_Result
+        >;
+        /** `core.accounts.users.list` (query, admin): List every user with their role and account status, by username. */
+        readonly list: EffectQuery<Core_Accounts_Users_List_Args, Core_Accounts_Users_List_Result>;
+        /** `core.accounts.users.reactivate` (mutation, admin, API keys refused): Reactivate a suspended account so the person can sign in again with a fresh session. */
+        readonly reactivate: EffectCall<
+          Core_Accounts_Users_Reactivate_Args,
+          Core_Accounts_Users_Reactivate_Result
+        >;
+        /** `core.accounts.users.remove` (mutation, admin, API keys refused): Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches. */
+        readonly remove: EffectCall<
+          Core_Accounts_Users_Remove_Args,
+          Core_Accounts_Users_Remove_Result
+        >;
+        /** `core.accounts.users.setRole` (mutation, admin, API keys refused): Make someone else an admin or a member; the owner's role never changes this way. */
+        readonly setRole: EffectCall<
+          Core_Accounts_Users_SetRole_Args,
+          Core_Accounts_Users_SetRole_Result
+        >;
+        /** `core.accounts.users.suspend` (mutation, admin, API keys refused): Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data. */
+        readonly suspend: EffectCall<
+          Core_Accounts_Users_Suspend_Args,
+          Core_Accounts_Users_Suspend_Result
+        >;
+      };
+    };
+    readonly auth: {
+      readonly apiKeys: {
+        /** `core.auth.apiKeys.create` (action, account, API keys refused): Create an API key with some of this session's scopes and show its secret once. */
+        readonly create: EffectCall<Core_Auth_ApiKeys_Create_Args, Core_Auth_ApiKeys_Create_Result>;
+        /** `core.auth.apiKeys.endAll` (mutation, account): Stop every API key you have made so far. */
+        readonly endAll: EffectCall<Core_Auth_ApiKeys_EndAll_Args, Core_Auth_ApiKeys_EndAll_Result>;
+        /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets. */
+        readonly list: EffectQuery<Core_Auth_ApiKeys_List_Args, Core_Auth_ApiKeys_List_Result>;
+        /** `core.auth.apiKeys.revoke` (mutation, account): Revoke one of your API keys and sign out what it signed in. */
+        readonly revoke: EffectCall<Core_Auth_ApiKeys_Revoke_Args, Core_Auth_ApiKeys_Revoke_Result>;
+        /** `core.auth.apiKeys.setInternet` (mutation, account, API keys refused): Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request. */
+        readonly setInternet: EffectCall<
+          Core_Auth_ApiKeys_SetInternet_Args,
+          Core_Auth_ApiKeys_SetInternet_Result
+        >;
+      };
+      readonly deviceCodes: {
+        /** `core.auth.deviceCodes.approve` (mutation, account, API keys refused): Sign a waiting device in as you, with some of this session's scopes. */
+        readonly approve: EffectCall<
+          Core_Auth_DeviceCodes_Approve_Args,
+          Core_Auth_DeviceCodes_Approve_Result
+        >;
+        /** `core.auth.deviceCodes.deny` (mutation, account): Refuse a waiting device. */
+        readonly deny: EffectCall<
+          Core_Auth_DeviceCodes_Deny_Args,
+          Core_Auth_DeviceCodes_Deny_Result
+        >;
+        /** `core.auth.deviceCodes.lookup` (query, account): Show the device waiting on a user code. */
+        readonly lookup: EffectQuery<
+          Core_Auth_DeviceCodes_Lookup_Args,
+          Core_Auth_DeviceCodes_Lookup_Result
+        >;
+        /** `core.auth.deviceCodes.start` (action, public): Start a device sign-in and return its user code and secret device code. */
+        readonly start: EffectCall<
+          Core_Auth_DeviceCodes_Start_Args,
+          Core_Auth_DeviceCodes_Start_Result
+        >;
+      };
+      readonly oauth: {
+        /** `core.auth.oauth.approve` (action, account, API keys refused): Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL. */
+        readonly approve: EffectCall<Core_Auth_Oauth_Approve_Args, Core_Auth_Oauth_Approve_Result>;
+        /** `core.auth.oauth.deny` (mutation, account, API keys refused): Deny a pending MCP OAuth authorization request and return its callback error redirect URL. */
+        readonly deny: EffectCall<Core_Auth_Oauth_Deny_Args, Core_Auth_Oauth_Deny_Result>;
+        /** `core.auth.oauth.lookup` (query, account, API keys refused): Show an MCP OAuth authorization request waiting for approval. */
+        readonly lookup: EffectQuery<Core_Auth_Oauth_Lookup_Args, Core_Auth_Oauth_Lookup_Result>;
+      };
+      readonly sessions: {
+        /** `core.auth.sessions.current` (query, signed-in): Show who is signed in, how, with which scopes, and on which device in what order. */
+        readonly current: EffectQuery<
+          Core_Auth_Sessions_Current_Args,
+          Core_Auth_Sessions_Current_Result
+        >;
+        /** `core.auth.sessions.end` (mutation, account): Sign out one of your sessions. */
+        readonly end: EffectCall<Core_Auth_Sessions_End_Args, Core_Auth_Sessions_End_Result>;
+        /** `core.auth.sessions.endAll` (mutation, account): Sign out every password and device session you have, or every other one. */
+        readonly endAll: EffectCall<
+          Core_Auth_Sessions_EndAll_Args,
+          Core_Auth_Sessions_EndAll_Result
+        >;
+        /** `core.auth.sessions.list` (query, account): List your signed-in browsers, apps, devices, and API keys' sign-ins, newest first, with the device each is on. */
+        readonly list: EffectQuery<Core_Auth_Sessions_List_Args, Core_Auth_Sessions_List_Result>;
+        /** `core.auth.sessions.revoke` (mutation, public): End the session a refresh token belongs to, deleting it and every refresh token it has; confirmed even when it had already ended. */
+        readonly revoke: EffectCall<
+          Core_Auth_Sessions_Revoke_Args,
+          Core_Auth_Sessions_Revoke_Result
+        >;
+      };
+    };
+    readonly connect: {
+      readonly player: {
+        /** `core.connect.player.report` (mutation, signed-in): Report what this device plays, where it plays it, and the newest request it has applied. */
+        readonly report: EffectCall<
+          Core_Connect_Player_Report_Args,
+          Core_Connect_Player_Report_Result
+        >;
+        /** `core.connect.player.requested` (query, signed-in): Show the playback another device asked of this one that it has not applied yet. */
+        readonly requested: EffectQuery<
+          Core_Connect_Player_Requested_Args,
+          Core_Connect_Player_Requested_Result
+        >;
+      };
+      readonly targets: {
+        /** `core.connect.targets.control` (mutation, signed-in): Pause, play, or seek a device you can control; it follows within about a quarter second. */
+        readonly control: EffectCall<
+          Core_Connect_Targets_Control_Args,
+          Core_Connect_Targets_Control_Result
+        >;
+        /** `core.connect.targets.list` (query, signed-in): List the online devices you can control with Connect, newest report first, with what each plays and where. */
+        readonly list: EffectQuery<
+          Core_Connect_Targets_List_Args,
+          Core_Connect_Targets_List_Result
+        >;
+        /** `core.connect.targets.load` (mutation, signed-in): Play something on a device you can control, from a position, when you and the person on that device can both play it. */
+        readonly load: EffectCall<Core_Connect_Targets_Load_Args, Core_Connect_Targets_Load_Result>;
+        /** `core.connect.targets.move` (mutation, signed-in): Move what plays on one device you can control to another at the same position; the first one stops. */
+        readonly move: EffectCall<Core_Connect_Targets_Move_Args, Core_Connect_Targets_Move_Result>;
+      };
+    };
+    readonly devices: {
+      readonly approvals: {
+        /** `core.devices.approvals.approve` (mutation, account, API keys refused): Approve opening your tile on a shared device, or as an adult let a kid leave theirs. */
+        readonly approve: EffectCall<
+          Core_Devices_Approvals_Approve_Args,
+          Core_Devices_Approvals_Approve_Result
+        >;
+        /** `core.devices.approvals.deny` (mutation, account, API keys refused): Refuse a shared-device approval. */
+        readonly deny: EffectCall<
+          Core_Devices_Approvals_Deny_Args,
+          Core_Devices_Approvals_Deny_Result
+        >;
+        /** `core.devices.approvals.pending` (query, account): List the shared-device approvals you can answer now. */
+        readonly pending: EffectQuery<
+          Core_Devices_Approvals_Pending_Args,
+          Core_Devices_Approvals_Pending_Result
+        >;
+        /** `core.devices.approvals.request` (mutation, public): From a shared device, ask someone signed in elsewhere to open their locked tile, or an adult to let a kid leave. */
+        readonly request: EffectCall<
+          Core_Devices_Approvals_Request_Args,
+          Core_Devices_Approvals_Request_Result
+        >;
+      };
+      readonly deviceGrants: {
+        /** `core.devices.deviceGrants.issue` (action, account, API keys refused): Issue the grant this phone or tablet keeps for your other apps, or confirm the one it keeps, and show it; a grant it keeps for someone else is revoked, signing them out of its apps. */
+        readonly issue: EffectCall<
+          Core_Devices_DeviceGrants_Issue_Args,
+          Core_Devices_DeviceGrants_Issue_Result
+        >;
+        /** `core.devices.deviceGrants.list` (query, account): List your device grants, newest first, with whether each still signs apps in and the apps signed in with it. */
+        readonly list: EffectQuery<
+          Core_Devices_DeviceGrants_List_Args,
+          Core_Devices_DeviceGrants_List_Result
+        >;
+        /** `core.devices.deviceGrants.revoke` (mutation, account): Revoke one of your device grants and sign out every app it signed in. */
+        readonly revoke: EffectCall<
+          Core_Devices_DeviceGrants_Revoke_Args,
+          Core_Devices_DeviceGrants_Revoke_Result
+        >;
+      };
+      readonly picker: {
+        /** `core.devices.picker.show` (query, public): Show a device's picker: who is signed in on it, or on a shared device who opted in, which tiles are locked, and its approval. */
+        readonly show: EffectQuery<Core_Devices_Picker_Show_Args, Core_Devices_Picker_Show_Result>;
+      };
+      readonly registry: {
+        /** `core.devices.registry.enroll` (action, account, API keys refused): Register this app as a personal device, or find it again by its device code, and sign this session in on it. */
+        readonly enroll: EffectCall<
+          Core_Devices_Registry_Enroll_Args,
+          Core_Devices_Registry_Enroll_Result
+        >;
+        /** `core.devices.registry.list` (query, admin): List every registered device and whether it is shared, newest first. */
+        readonly list: EffectQuery<
+          Core_Devices_Registry_List_Args,
+          Core_Devices_Registry_List_Result
+        >;
+        /** `core.devices.registry.remove` (mutation, admin, API keys refused): Forget a device and sign everyone on it out. */
+        readonly remove: EffectCall<
+          Core_Devices_Registry_Remove_Args,
+          Core_Devices_Registry_Remove_Result
+        >;
+        /** `core.devices.registry.setMode` (mutation, admin, API keys refused): Make a device shared, so its picker lists everyone who opted in, or personal again; either way everyone on it is signed out. */
+        readonly setMode: EffectCall<
+          Core_Devices_Registry_SetMode_Args,
+          Core_Devices_Registry_SetMode_Result
+        >;
+      };
+      readonly tiles: {
+        /** `core.devices.tiles.setListed` (mutation, account, API keys refused): Put yourself on every shared device's picker or take yourself off; an admin decides it for a kid. */
+        readonly setListed: EffectCall<
+          Core_Devices_Tiles_SetListed_Args,
+          Core_Devices_Tiles_SetListed_Result
+        >;
+        /** `core.devices.tiles.setLock` (mutation, admin, API keys refused): Require someone's tile on shared devices to open with a proof, or stop; the lock a listed kid causes stays. */
+        readonly setLock: EffectCall<
+          Core_Devices_Tiles_SetLock_Args,
+          Core_Devices_Tiles_SetLock_Result
+        >;
+      };
+      readonly unlockCodes: {
+        /** `core.devices.unlockCodes.reset` (mutation, admin, API keys refused): Turn someone's unlock code back on for one shared device after 5 wrong tries. */
+        readonly reset: EffectCall<
+          Core_Devices_UnlockCodes_Reset_Args,
+          Core_Devices_UnlockCodes_Reset_Result
+        >;
+        /** `core.devices.unlockCodes.set` (action, account, API keys refused): Set or clear your short unlock code, which opens your tile on shared-device lock screens and never signs in. */
+        readonly set: EffectCall<
+          Core_Devices_UnlockCodes_Set_Args,
+          Core_Devices_UnlockCodes_Set_Result
+        >;
+      };
+    };
+    readonly downloads: {
+      /** `core.downloads.add` (mutation, signed-in): Keep an item on this device for offline play at its download quality, within the device's download limit. */
+      readonly add: EffectCall<Core_Downloads_Add_Args, Core_Downloads_Add_Result>;
+      /** `core.downloads.fetch` (mutation, signed-in): Get a 15-minute download ticket for the current version of an item you keep on this device. */
+      readonly fetch: EffectCall<Core_Downloads_Fetch_Args, Core_Downloads_Fetch_Result>;
+      /** `core.downloads.list` (query, signed-in): List what you keep on this device, newest first, and whether each item can still play here. */
+      readonly list: EffectQuery<Core_Downloads_List_Args, Core_Downloads_List_Result>;
+      /** `core.downloads.remove` (mutation, signed-in): Stop keeping an item on this device and free the space it takes. */
+      readonly remove: EffectCall<Core_Downloads_Remove_Args, Core_Downloads_Remove_Result>;
+      /** `core.downloads.setCap` (mutation, admin): Set how many bytes of downloads a device may keep for everyone on it, or null for the default. */
+      readonly setCap: EffectCall<Core_Downloads_SetCap_Args, Core_Downloads_SetCap_Result>;
+      /** `core.downloads.usage` (query, signed-in): Show how much of this device's download limit everyone on it uses. */
+      readonly usage: EffectQuery<Core_Downloads_Usage_Args, Core_Downloads_Usage_Result>;
+    };
+    readonly guests: {
+      /** `core.guests.allow` (mutation, admin, API keys refused): Let a member make guest links, or stop them; stopping signs them out and ends the links they made. */
+      readonly allow: EffectCall<Core_Guests_Allow_Args, Core_Guests_Allow_Result>;
+      /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far. */
+      readonly configure: EffectCall<Core_Guests_Configure_Args, Core_Guests_Configure_Result>;
+      /** `core.guests.current` (query, signed-in): Show a guest what their share link names, who shared it, and when it stops working. */
+      readonly current: EffectQuery<Core_Guests_Current_Args, Core_Guests_Current_Result>;
+      readonly links: {
+        /** `core.guests.links.activity` (query, account): List who opened a guest link and when, as its maker or an admin. */
+        readonly activity: EffectQuery<
+          Core_Guests_Links_Activity_Args,
+          Core_Guests_Links_Activity_Result
+        >;
+        /** `core.guests.links.create` (action, account, API keys refused): Make a guest link to something you can play or to the group session you host, shown only this once. */
+        readonly create: EffectCall<Core_Guests_Links_Create_Args, Core_Guests_Links_Create_Result>;
+        /** `core.guests.links.list` (query, account): List the guest links you made, or as an admin everyone's, newest first. */
+        readonly list: EffectQuery<Core_Guests_Links_List_Args, Core_Guests_Links_List_Result>;
+        /** `core.guests.links.revoke` (mutation, account): Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once. */
+        readonly revoke: EffectCall<Core_Guests_Links_Revoke_Args, Core_Guests_Links_Revoke_Result>;
+      };
+      /** `core.guests.status` (query, account): Show whether guest links are on, the install's guest address they use, and whether you may make them. */
+      readonly status: EffectQuery<Core_Guests_Status_Args, Core_Guests_Status_Result>;
+    };
+    readonly jobs: {
+      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library. */
+      readonly list: EffectQuery<Core_Jobs_List_Args, Core_Jobs_List_Result>;
+    };
+    readonly libraries: {
+      /** `core.libraries.cancelScan` (mutation, signed-in): Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays. */
+      readonly cancelScan: EffectCall<
+        Core_Libraries_CancelScan_Args,
+        Core_Libraries_CancelScan_Result
+      >;
+      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies or music from folders on the server and scan it. */
+      readonly create: EffectCall<Core_Libraries_Create_Args, Core_Libraries_Create_Result>;
+      /** `core.libraries.get` (query, signed-in): Show a library, how many items it holds, its latest scan, and to its managers its folders. */
+      readonly get: EffectQuery<Core_Libraries_Get_Args, Core_Libraries_Get_Result>;
+      /** `core.libraries.list` (query, signed-in): List the libraries shared with you, each with its latest scan. */
+      readonly list: EffectQuery<Core_Libraries_List_Args, Core_Libraries_List_Result>;
+      /** `core.libraries.remove` (mutation, signed-in, API keys refused): Delete a library you manage and everything it lists; the files on disk stay. */
+      readonly remove: EffectCall<Core_Libraries_Remove_Args, Core_Libraries_Remove_Result>;
+      /** `core.libraries.rename` (mutation, signed-in): Rename a library you manage. */
+      readonly rename: EffectCall<Core_Libraries_Rename_Args, Core_Libraries_Rename_Result>;
+      /** `core.libraries.scan` (mutation, signed-in): Scan a library for new, changed, and missing files, or join the scan already queued; full reads every file again. */
+      readonly scan: EffectCall<Core_Libraries_Scan_Args, Core_Libraries_Scan_Result>;
+      /** `core.libraries.setFolders` (mutation, admin, API keys refused): Change the folders of a library you manage; what a removed folder held leaves the library. */
+      readonly setFolders: EffectCall<
+        Core_Libraries_SetFolders_Args,
+        Core_Libraries_SetFolders_Result
+      >;
+    };
+    readonly permissions: {
+      readonly grants: {
+        /** `core.permissions.grants.list` (query, signed-in): List who something you manage is shared with, and at which level. */
+        readonly list: EffectQuery<
+          Core_Permissions_Grants_List_Args,
+          Core_Permissions_Grants_List_Result
+        >;
+        /** `core.permissions.grants.remove` (mutation, signed-in): Stop sharing something you manage with someone, or leave what was shared with you. */
+        readonly remove: EffectCall<
+          Core_Permissions_Grants_Remove_Args,
+          Core_Permissions_Grants_Remove_Result
+        >;
+        /** `core.permissions.grants.set` (mutation, signed-in, API keys refused): Share something you manage with a person, a group, or everyone, at exactly one level. */
+        readonly set: EffectCall<
+          Core_Permissions_Grants_Set_Args,
+          Core_Permissions_Grants_Set_Result
+        >;
+      };
+      readonly groups: {
+        /** `core.permissions.groups.addMember` (mutation, admin, API keys refused): Add someone to a group; what is shared with it reaches them on their next call. */
+        readonly addMember: EffectCall<
+          Core_Permissions_Groups_AddMember_Args,
+          Core_Permissions_Groups_AddMember_Result
+        >;
+        /** `core.permissions.groups.create` (mutation, admin): Create a group of people to share with at once. */
+        readonly create: EffectCall<
+          Core_Permissions_Groups_Create_Args,
+          Core_Permissions_Groups_Create_Result
+        >;
+        /** `core.permissions.groups.list` (query, admin): List the groups by name. */
+        readonly list: EffectQuery<
+          Core_Permissions_Groups_List_Args,
+          Core_Permissions_Groups_List_Result
+        >;
+        /** `core.permissions.groups.memberOf` (query, admin): List the groups someone is in, at most 16, so their page shows what reaches them. */
+        readonly memberOf: EffectQuery<
+          Core_Permissions_Groups_MemberOf_Args,
+          Core_Permissions_Groups_MemberOf_Result
+        >;
+        /** `core.permissions.groups.members` (query, admin): List the people in a group. */
+        readonly members: EffectQuery<
+          Core_Permissions_Groups_Members_Args,
+          Core_Permissions_Groups_Members_Result
+        >;
+        /** `core.permissions.groups.remove` (mutation, admin): Delete a group, so what was shared with it no longer reaches its members. */
+        readonly remove: EffectCall<
+          Core_Permissions_Groups_Remove_Args,
+          Core_Permissions_Groups_Remove_Result
+        >;
+        /** `core.permissions.groups.removeMember` (mutation, admin): Take someone out of a group; what is shared with it stops reaching them at once. */
+        readonly removeMember: EffectCall<
+          Core_Permissions_Groups_RemoveMember_Args,
+          Core_Permissions_Groups_RemoveMember_Result
+        >;
+        /** `core.permissions.groups.rename` (mutation, admin): Rename a group. */
+        readonly rename: EffectCall<
+          Core_Permissions_Groups_Rename_Args,
+          Core_Permissions_Groups_Rename_Result
+        >;
+      };
+    };
+    readonly restrictions: {
+      /** `core.restrictions.get` (query, signed-in): Show a kid's limits on what they see, yours or as an admin someone else's. */
+      readonly get: EffectQuery<Core_Restrictions_Get_Args, Core_Restrictions_Get_Result>;
+      /** `core.restrictions.set` (mutation, admin, API keys refused): Limit what a member sees by movie rating, explicit music, and library, or lift the limits. */
+      readonly set: EffectCall<Core_Restrictions_Set_Args, Core_Restrictions_Set_Result>;
+    };
+    readonly server: {
+      readonly agents: {
+        /** `core.server.agents.configure` (mutation, admin, API keys refused): Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once. */
+        readonly configure: EffectCall<
+          Core_Server_Agents_Configure_Args,
+          Core_Server_Agents_Configure_Result
+        >;
+        /** `core.server.agents.status` (query, account): Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it. */
+        readonly status: EffectQuery<
+          Core_Server_Agents_Status_Args,
+          Core_Server_Agents_Status_Result
+        >;
+      };
+      readonly backups: {
+        /** `core.server.backups.active` (query, admin): Show the backup queued or running now, if any. */
+        readonly active: EffectQuery<
+          Core_Server_Backups_Active_Args,
+          Core_Server_Backups_Active_Result
+        >;
+        /** `core.server.backups.list` (query, admin): List the server's database backups, newest first. */
+        readonly list: EffectQuery<Core_Server_Backups_List_Args, Core_Server_Backups_List_Result>;
+        /** `core.server.backups.run` (mutation, admin): Back up the server's database now, or join the backup already queued or running. */
+        readonly run: EffectCall<Core_Server_Backups_Run_Args, Core_Server_Backups_Run_Result>;
+      };
+      /** `core.server.info` (query, public): Show this server's name and version, and whether its owner has set it up. */
+      readonly info: EffectQuery<Core_Server_Info_Args, Core_Server_Info_Result>;
+      /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
+      readonly status: EffectQuery<Core_Server_Status_Args, Core_Server_Status_Result>;
+      /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
+      readonly time: EffectCall<Core_Server_Time_Args, Core_Server_Time_Result>;
+      readonly updates: {
+        /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
+        readonly configure: EffectCall<
+          Core_Server_Updates_Configure_Args,
+          Core_Server_Updates_Configure_Result
+        >;
+        /** `core.server.updates.status` (query, admin): Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed. */
+        readonly status: EffectQuery<
+          Core_Server_Updates_Status_Args,
+          Core_Server_Updates_Status_Result
+        >;
+      };
+    };
+    readonly settings: {
+      /** `core.settings.get` (query, signed-in): Show your settings: the ones that follow you to every device, and your own on this device. */
+      readonly get: EffectQuery<Core_Settings_Get_Args, Core_Settings_Get_Result>;
+      /** `core.settings.set` (mutation, signed-in): Change some of your settings; each follows you or stays on this device, as the settings table marks it. */
+      readonly set: EffectCall<Core_Settings_Set_Args, Core_Settings_Set_Result>;
+    };
+    readonly together: {
+      /** `core.together.add` (mutation, signed-in): Queue something you can play in your group session, next or at the end. */
+      readonly add: EffectCall<Core_Together_Add_Args, Core_Together_Add_Result>;
+      /** `core.together.addItems` (mutation, signed-in): Queue items at the end of the group session --session-id names, in order (500 at most), as many as one call decides and leaving out any you can't play; send the items after the first taken ones again. */
+      readonly addItems: EffectCall<Core_Together_AddItems_Args, Core_Together_AddItems_Result>;
+      /** `core.together.admit` (mutation, signed-in): Let someone waiting to join your group session in, as its host. */
+      readonly admit: EffectCall<Core_Together_Admit_Args, Core_Together_Admit_Result>;
+      /** `core.together.block` (action, signed-in): Remove someone from your group session or turn their request away, as its host; its join link no longer lets them in. */
+      readonly block: EffectCall<Core_Together_Block_Args, Core_Together_Block_Result>;
+      /** `core.together.configure` (mutation, signed-in): Set who may join your group session and whether its guests may control playback and add items. */
+      readonly configure: EffectCall<Core_Together_Configure_Args, Core_Together_Configure_Result>;
+      /** `core.together.control` (mutation, signed-in): Play, pause, seek, change the speed of, or skip to the next item in your group session. */
+      readonly control: EffectCall<Core_Together_Control_Args, Core_Together_Control_Result>;
+      /** `core.together.create` (action, signed-in, API keys refused): Start a group session on something you can play, leaving any session you are a guest in, and get its join link. */
+      readonly create: EffectCall<Core_Together_Create_Args, Core_Together_Create_Result>;
+      /** `core.together.ended` (mutation, signed-in): Tell your group session that what it plays finished on your player, as its host: once its clock agrees, it moves on to what is queued then, or pauses back at the start with nothing queued. */
+      readonly ended: EffectCall<Core_Together_Ended_Args, Core_Together_Ended_Result>;
+      /** `core.together.get` (query, signed-in): Show your group session in a domain: its clock, item, members, settings, link, and what you may do. */
+      readonly get: EffectQuery<Core_Together_Get_Args, Core_Together_Get_Result>;
+      /** `core.together.heartbeat` (mutation, signed-in): Keep yourself present in your group session in a domain and read the server clock. */
+      readonly heartbeat: EffectCall<Core_Together_Heartbeat_Args, Core_Together_Heartbeat_Result>;
+      /** `core.together.join` (mutation, signed-in): Join the group session a link opens, or wait for its host to let you in; leaves your other session in this domain. */
+      readonly join: EffectCall<Core_Together_Join_Args, Core_Together_Join_Result>;
+      /** `core.together.leave` (mutation, signed-in): Leave your group session in a domain; when you host it, it ends for everyone. */
+      readonly leave: EffectCall<Core_Together_Leave_Args, Core_Together_Leave_Result>;
+      /** `core.together.playNow` (mutation, signed-in): Play something you can play now in the group session --session-id names, from its start, playing, for everyone. */
+      readonly playNow: EffectCall<Core_Together_PlayNow_Args, Core_Together_PlayNow_Result>;
+      /** `core.together.queue` (query, signed-in): List what plays next in your group session in a domain. */
+      readonly queue: EffectQuery<Core_Together_Queue_Args, Core_Together_Queue_Result>;
+      /** `core.together.remove` (mutation, signed-in): Take an entry out of your group session's queue: any as its host, your own as a guest. */
+      readonly remove: EffectCall<Core_Together_Remove_Args, Core_Together_Remove_Result>;
+      /** `core.together.reorder` (mutation, signed-in): Move an entry of your group session's queue to just after another (--after-entry-id), or to the front when none is given: any as its host, your own as a guest who may add. */
+      readonly reorder: EffectCall<Core_Together_Reorder_Args, Core_Together_Reorder_Result>;
+    };
+  };
+  readonly movies: {
+    readonly collections: {
+      /** `movies.collections.create` (mutation, movies:edit): Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing. */
+      readonly create: EffectCall<Movies_Collections_Create_Args, Movies_Collections_Create_Result>;
+      /** `movies.collections.edit` (mutation, movies:edit): Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing. */
+      readonly edit: EffectCall<Movies_Collections_Edit_Args, Movies_Collections_Edit_Result>;
+      /** `movies.collections.get` (query, movies:read): Show a collection and the titles you may see in it. */
+      readonly get: EffectQuery<Movies_Collections_Get_Args, Movies_Collections_Get_Result>;
+      /** `movies.collections.list` (query, movies:read): List collections by name with the titles you may see in each. */
+      readonly list: EffectQuery<Movies_Collections_List_Args, Movies_Collections_List_Result>;
+      /** `movies.collections.ofTitle` (query, movies:read): Show the collection a title's page shows and the titles you may see in it, or null when it is in none you may see. */
+      readonly ofTitle: EffectQuery<
+        Movies_Collections_OfTitle_Args,
+        Movies_Collections_OfTitle_Result
+      >;
+      /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
+      readonly remove: EffectCall<Movies_Collections_Remove_Args, Movies_Collections_Remove_Result>;
+    };
+    readonly extras: {
+      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
+      readonly edit: EffectCall<Movies_Extras_Edit_Args, Movies_Extras_Edit_Result>;
+      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
+      readonly list: EffectQuery<Movies_Extras_List_Args, Movies_Extras_List_Result>;
+    };
+    readonly files: {
+      /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
+      readonly list: EffectQuery<Movies_Files_List_Args, Movies_Files_List_Result>;
+      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+      readonly subtitles: EffectQuery<Movies_Files_Subtitles_Args, Movies_Files_Subtitles_Result>;
+      /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
+      readonly summary: EffectQuery<Movies_Files_Summary_Args, Movies_Files_Summary_Result>;
+    };
+    readonly history: {
+      /** `movies.history.continueWatching` (query, movies:read): List what to resume and which episodes come next, most recent first. */
+      readonly continueWatching: EffectQuery<
+        Movies_History_ContinueWatching_Args,
+        Movies_History_ContinueWatching_Result
+      >;
+      /** `movies.history.list` (query, movies:read): List your watch history, most recently played first. */
+      readonly list: EffectQuery<Movies_History_List_Args, Movies_History_List_Result>;
+      /** `movies.history.markUnwatched` (mutation, movies:play): Mark a movie, an episode, or a whole show unwatched. */
+      readonly markUnwatched: EffectCall<
+        Movies_History_MarkUnwatched_Args,
+        Movies_History_MarkUnwatched_Result
+      >;
+      /** `movies.history.markWatched` (mutation, movies:play): Mark a movie, an episode, or a whole show watched. */
+      readonly markWatched: EffectCall<
+        Movies_History_MarkWatched_Args,
+        Movies_History_MarkWatched_Result
+      >;
+      /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
+      readonly viewings: EffectQuery<Movies_History_Viewings_Args, Movies_History_Viewings_Result>;
+    };
+    readonly imports: {
+      /** `movies.imports.cancel` (mutation, movies:edit): Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays. */
+      readonly cancel: EffectCall<Movies_Imports_Cancel_Args, Movies_Imports_Cancel_Result>;
+      /** `movies.imports.get` (query, movies:edit): Show one Jellyfin or Plex import, its job, and what it wrote. */
+      readonly get: EffectQuery<Movies_Imports_Get_Args, Movies_Imports_Get_Result>;
+      /** `movies.imports.list` (query, movies:edit): List Jellyfin and Plex imports, newest first, with their phase and what they wrote. */
+      readonly list: EffectQuery<Movies_Imports_List_Args, Movies_Imports_List_Result>;
+    };
+    readonly metadata: {
+      /** `movies.metadata.edit` (mutation, movies:edit): Set or clear your edits to a title's name, sort name, year, overview, or rating. */
+      readonly edit: EffectCall<Movies_Metadata_Edit_Args, Movies_Metadata_Edit_Result>;
+      /** `movies.metadata.match` (mutation, movies:edit): Match a title to a TMDB entry, which rescans then keep. */
+      readonly match: EffectCall<Movies_Metadata_Match_Args, Movies_Metadata_Match_Result>;
+      /** `movies.metadata.refresh` (mutation, movies:edit): Fetch a title's details again from its current match. */
+      readonly refresh: EffectCall<Movies_Metadata_Refresh_Args, Movies_Metadata_Refresh_Result>;
+    };
+    readonly myList: {
+      /** `movies.myList.add` (mutation, movies:play): Add a title to your list. */
+      readonly add: EffectCall<Movies_MyList_Add_Args, Movies_MyList_Add_Result>;
+      /** `movies.myList.list` (query, movies:read): List your list, most recently added first. */
+      readonly list: EffectQuery<Movies_MyList_List_Args, Movies_MyList_List_Result>;
+      /** `movies.myList.remove` (mutation, movies:play): Take a title off your list. */
+      readonly remove: EffectCall<Movies_MyList_Remove_Args, Movies_MyList_Remove_Result>;
+    };
+    readonly people: {
+      /** `movies.people.get` (query, movies:read): Show a person and the titles you may see them in, newest first. */
+      readonly get: EffectQuery<Movies_People_Get_Args, Movies_People_Get_Result>;
+      /** `movies.people.requestDetails` (mutation, movies:read): Fetch a person's biography and dates when they are missing, at most every six hours. */
+      readonly requestDetails: EffectCall<
+        Movies_People_RequestDetails_Args,
+        Movies_People_RequestDetails_Result
+      >;
+      /** `movies.people.search` (query, movies:read): Search the cast and crew of the titles you may see by name. */
+      readonly search: EffectQuery<Movies_People_Search_Args, Movies_People_Search_Result>;
+    };
+    readonly play: {
+      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
+      readonly report: EffectCall<Movies_Play_Report_Args, Movies_Play_Report_Result>;
+      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
+      readonly reportOffline: EffectCall<
+        Movies_Play_ReportOffline_Args,
+        Movies_Play_ReportOffline_Result
+      >;
+      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
+      readonly start: EffectCall<Movies_Play_Start_Args, Movies_Play_Start_Result>;
+    };
+    readonly playback: {
+      /** `movies.playback.episodes` (query, movies:play): Page a playable show's episodes in one season; describe an episode to get its versions. */
+      readonly episodes: EffectQuery<
+        Movies_Playback_Episodes_Args,
+        Movies_Playback_Episodes_Result
+      >;
+      /** `movies.playback.get` (query, movies:play): Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork. */
+      readonly get: EffectQuery<Movies_Playback_Get_Args, Movies_Playback_Get_Result>;
+      /** `movies.playback.seasons` (query, movies:play): Page the seasons of a show you may play. */
+      readonly seasons: EffectQuery<Movies_Playback_Seasons_Args, Movies_Playback_Seasons_Result>;
+    };
+    readonly playlists: {
+      /** `movies.playlists.add` (mutation, movies:edit): Append a movie or a whole show in episode order, optionally selecting one season or episode. */
+      readonly add: EffectCall<Movies_Playlists_Add_Args, Movies_Playlists_Add_Result>;
+      /** `movies.playlists.create` (mutation, movies:edit): Create a private video playlist. */
+      readonly create: EffectCall<Movies_Playlists_Create_Args, Movies_Playlists_Create_Result>;
+      /** `movies.playlists.following` (query, movies:read): Find playable videos after an entry, in playlist order. */
+      readonly following: EffectQuery<
+        Movies_Playlists_Following_Args,
+        Movies_Playlists_Following_Result
+      >;
+      /** `movies.playlists.items` (query, movies:read): List playlist entries in order, with inaccessible titles hidden. */
+      readonly items: EffectQuery<Movies_Playlists_Items_Args, Movies_Playlists_Items_Result>;
+      /** `movies.playlists.list` (query, movies:read): List your video playlists and those shared with you or the household. */
+      readonly list: EffectQuery<Movies_Playlists_List_Args, Movies_Playlists_List_Result>;
+      /** `movies.playlists.moveItem` (mutation, movies:edit): Move an entry after another entry or to the top when afterItemId is omitted. */
+      readonly moveItem: EffectCall<
+        Movies_Playlists_MoveItem_Args,
+        Movies_Playlists_MoveItem_Result
+      >;
+      /** `movies.playlists.remove` (mutation, movies:edit): Delete your playlist and its entries without deleting videos. */
+      readonly remove: EffectCall<Movies_Playlists_Remove_Args, Movies_Playlists_Remove_Result>;
+      /** `movies.playlists.removeItem` (mutation, movies:edit): Remove one playlist entry. */
+      readonly removeItem: EffectCall<
+        Movies_Playlists_RemoveItem_Args,
+        Movies_Playlists_RemoveItem_Result
+      >;
+      /** `movies.playlists.share` (mutation, movies:edit, API keys refused): Give a viewer or collaborator access to your playlist. */
+      readonly share: EffectCall<Movies_Playlists_Share_Args, Movies_Playlists_Share_Result>;
+      /** `movies.playlists.sharing` (query, movies:edit): Show your playlist's household and individual grants. */
+      readonly sharing: EffectQuery<Movies_Playlists_Sharing_Args, Movies_Playlists_Sharing_Result>;
+      /** `movies.playlists.unshare` (mutation, movies:edit, API keys refused): Revoke a person's playlist access or leave a playlist shared with you. */
+      readonly unshare: EffectCall<Movies_Playlists_Unshare_Args, Movies_Playlists_Unshare_Result>;
+      /** `movies.playlists.update` (mutation, movies:edit): Rename a playlist or change its description, using empty text to clear it. */
+      readonly update: EffectCall<Movies_Playlists_Update_Args, Movies_Playlists_Update_Result>;
+      /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
+      readonly visibility: EffectCall<
+        Movies_Playlists_Visibility_Args,
+        Movies_Playlists_Visibility_Result
+      >;
+    };
+    readonly segments: {
+      /** `movies.segments.canEdit` (query, movies:read): Check whether you can edit segments for a movie or show. */
+      readonly canEdit: EffectQuery<Movies_Segments_CanEdit_Args, Movies_Segments_CanEdit_Result>;
+      /** `movies.segments.edit` (mutation, movies:edit): Replace a file's manual segments and suppressed intervals at the revision from get or season. Set seed to match a manual intro across the season. */
+      readonly edit: EffectCall<Movies_Segments_Edit_Args, Movies_Segments_Edit_Result>;
+      /** `movies.segments.get` (query, movies:read): Inspect one file's segments and revision, including suppressed intervals for editors. */
+      readonly get: EffectQuery<Movies_Segments_Get_Args, Movies_Segments_Get_Result>;
+      /** `movies.segments.season` (query, movies:edit): Audit segments by episode and file in a season you may edit. */
+      readonly season: EffectQuery<Movies_Segments_Season_Args, Movies_Segments_Season_Result>;
+    };
+    readonly titles: {
+      /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
+      readonly episode: EffectQuery<Movies_Titles_Episode_Args, Movies_Titles_Episode_Result>;
+      /** `movies.titles.episodes` (query, movies:read): List a season's episodes in order with your progress and their credits; without a season, the one the show's page opens on. */
+      readonly episodes: EffectQuery<Movies_Titles_Episodes_Args, Movies_Titles_Episodes_Result>;
+      /** `movies.titles.genres` (query, movies:read): List the genres of the titles you may see, most common first. */
+      readonly genres: EffectQuery<Movies_Titles_Genres_Args, Movies_Titles_Genres_Result>;
+      /** `movies.titles.get` (query, movies:read): Show a movie or show with its seasons, versions, cast and crew, and your progress and list. */
+      readonly get: EffectQuery<Movies_Titles_Get_Args, Movies_Titles_Get_Result>;
+      /** `movies.titles.home` (query, movies:read): Show your home rows: a featured title, continue watching, your list, and the newest movies and shows. */
+      readonly home: EffectQuery<Movies_Titles_Home_Args, Movies_Titles_Home_Result>;
+      /** `movies.titles.list` (query, movies:read): List the movies and shows you may see, a library at a time, by name unless sorted otherwise. */
+      readonly list: EffectQuery<Movies_Titles_List_Args, Movies_Titles_List_Result>;
+      /** `movies.titles.nextEpisode` (query, movies:read): Show the episode after this one, specials last, or null after the last. */
+      readonly nextEpisode: EffectQuery<
+        Movies_Titles_NextEpisode_Args,
+        Movies_Titles_NextEpisode_Result
+      >;
+      /** `movies.titles.search` (query, movies:read): Search the titles you may see by name. */
+      readonly search: EffectQuery<Movies_Titles_Search_Args, Movies_Titles_Search_Result>;
+      /** `movies.titles.similar` (query, movies:read): Show titles like this one that you may see. */
+      readonly similar: EffectQuery<Movies_Titles_Similar_Args, Movies_Titles_Similar_Result>;
+      /** `movies.titles.versions` (query, movies:read): List the versions on disk of a movie or an episode, best quality first; for a show without an episode, the one its Play button starts. */
+      readonly versions: EffectQuery<Movies_Titles_Versions_Args, Movies_Titles_Versions_Result>;
+    };
+  };
+  readonly music: {
+    readonly albums: {
+      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, and format. */
+      readonly get: EffectQuery<Music_Albums_Get_Args, Music_Albums_Get_Result>;
+      /** `music.albums.list` (query, music:read): List the albums you may play, newest first. */
+      readonly list: EffectQuery<Music_Albums_List_Args, Music_Albums_List_Result>;
+      /** `music.albums.tracks` (query, music:read): List an album's songs on disk in disc and track order. */
+      readonly tracks: EffectQuery<Music_Albums_Tracks_Args, Music_Albums_Tracks_Result>;
+    };
+    readonly artists: {
+      /** `music.artists.albums` (query, music:read): List the albums crediting an artist, newest year first. */
+      readonly albums: EffectQuery<Music_Artists_Albums_Args, Music_Artists_Albums_Result>;
+      /** `music.artists.artworkStatus` (query, music:edit): Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins). */
+      readonly artworkStatus: EffectQuery<
+        Music_Artists_ArtworkStatus_Args,
+        Music_Artists_ArtworkStatus_Result
+      >;
+      /** `music.artists.backfillArtwork` (mutation, music:edit): Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins). */
+      readonly backfillArtwork: EffectCall<
+        Music_Artists_BackfillArtwork_Args,
+        Music_Artists_BackfillArtwork_Result
+      >;
+      /** `music.artists.clearArtworkOverride` (mutation, music:edit): Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over. */
+      readonly clearArtworkOverride: EffectCall<
+        Music_Artists_ClearArtworkOverride_Args,
+        Music_Artists_ClearArtworkOverride_Result
+      >;
+      /** `music.artists.configureArtwork` (mutation, music:edit): Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins). */
+      readonly configureArtwork: EffectCall<
+        Music_Artists_ConfigureArtwork_Args,
+        Music_Artists_ConfigureArtwork_Result
+      >;
+      /** `music.artists.get` (query, music:read): Show an artist and their top songs. */
+      readonly get: EffectQuery<Music_Artists_Get_Args, Music_Artists_Get_Result>;
+      /** `music.artists.list` (query, music:read): List the artists you may play, by name. */
+      readonly list: EffectQuery<Music_Artists_List_Args, Music_Artists_List_Result>;
+      /** `music.artists.refreshArtwork` (mutation, music:edit): Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork. */
+      readonly refreshArtwork: EffectCall<
+        Music_Artists_RefreshArtwork_Args,
+        Music_Artists_RefreshArtwork_Result
+      >;
+      /** `music.artists.requestArtwork` (mutation, music:read): Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing. */
+      readonly requestArtwork: EffectCall<
+        Music_Artists_RequestArtwork_Args,
+        Music_Artists_RequestArtwork_Result
+      >;
+      /** `music.artists.setArtworkOverride` (mutation, music:edit): Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage. */
+      readonly setArtworkOverride: EffectCall<
+        Music_Artists_SetArtworkOverride_Args,
+        Music_Artists_SetArtworkOverride_Result
+      >;
+      /** `music.artists.tracks` (query, music:read): List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title. */
+      readonly tracks: EffectQuery<Music_Artists_Tracks_Args, Music_Artists_Tracks_Result>;
+    };
+    readonly credits: {
+      /** `music.credits.list` (query, music:edit): List the artist credits in a music library you manage that name several artists, how each resolves, and how it was corrected. */
+      readonly list: EffectQuery<Music_Credits_List_Args, Music_Credits_List_Result>;
+      /** `music.credits.overrides` (query, music:edit): List the corrections to artist credits in a music library you manage. */
+      readonly overrides: EffectQuery<Music_Credits_Overrides_Args, Music_Credits_Overrides_Result>;
+      /** `music.credits.removeOverride` (mutation, music:edit): Remove a correction to an artist credit in a music library you manage, so the library's evidence decides it again. */
+      readonly removeOverride: EffectCall<
+        Music_Credits_RemoveOverride_Args,
+        Music_Credits_RemoveOverride_Result
+      >;
+      /** `music.credits.setOverride` (mutation, music:edit): Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it. */
+      readonly setOverride: EffectCall<
+        Music_Credits_SetOverride_Args,
+        Music_Credits_SetOverride_Result
+      >;
+    };
+    readonly history: {
+      /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
+      readonly list: EffectQuery<Music_History_List_Args, Music_History_List_Result>;
+      /** `music.history.listens` (query, music:read): List every start of a song you played and how it ended, early skips included, most recent start first. */
+      readonly listens: EffectQuery<Music_History_Listens_Args, Music_History_Listens_Result>;
+    };
+    readonly library: {
+      /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
+      readonly home: EffectQuery<Music_Library_Home_Args, Music_Library_Home_Result>;
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      readonly mix: EffectQuery<Music_Library_Mix_Args, Music_Library_Mix_Result>;
+      /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
+      readonly personal: EffectQuery<Music_Library_Personal_Args, Music_Library_Personal_Result>;
+      /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
+      readonly search: EffectQuery<Music_Library_Search_Args, Music_Library_Search_Result>;
+    };
+    readonly likes: {
+      /** `music.likes.list` (query, music:read): List the songs you like, newest first. */
+      readonly list: EffectQuery<Music_Likes_List_Args, Music_Likes_List_Result>;
+      /** `music.likes.set` (mutation, music:play): Like or unlike a song. */
+      readonly set: EffectCall<Music_Likes_Set_Args, Music_Likes_Set_Result>;
+    };
+    readonly lyrics: {
+      /** `music.lyrics.backfill` (mutation, music:edit): Look up lyrics on LRCLIB for every song in the music libraries you can read that has no synced lyrics of its own (owners and admins). */
+      readonly backfill: EffectCall<Music_Lyrics_Backfill_Args, Music_Lyrics_Backfill_Result>;
+      /** `music.lyrics.configure` (mutation, music:edit): Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no request reaches LRCLIB, and lyrics already found keep showing. */
+      readonly configure: EffectCall<Music_Lyrics_Configure_Args, Music_Lyrics_Configure_Result>;
+      /** `music.lyrics.get` (query, music:play): Get a song's lyrics, timed line by line when its lyrics are synced. */
+      readonly get: EffectQuery<Music_Lyrics_Get_Args, Music_Lyrics_Get_Result>;
+      /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
+      readonly status: EffectQuery<Music_Lyrics_Status_Args, Music_Lyrics_Status_Result>;
+    };
+    readonly play: {
+      /** `music.play.end` (mutation, music:play): Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once. */
+      readonly end: EffectCall<Music_Play_End_Args, Music_Play_End_Result>;
+      /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
+      readonly report: EffectCall<Music_Play_Report_Args, Music_Play_Report_Result>;
+      /** `music.play.reportOffline` (mutation, music:play): Record songs a device played offline in your history (500 at most); a play sent again records once. */
+      readonly reportOffline: EffectCall<
+        Music_Play_ReportOffline_Args,
+        Music_Play_ReportOffline_Result
+      >;
+      /** `music.play.start` (mutation, music:play): Start a song: get a stream ticket for it in this session. */
+      readonly start: EffectCall<Music_Play_Start_Args, Music_Play_Start_Result>;
+    };
+    readonly playback: {
+      /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
+      readonly get: EffectQuery<Music_Playback_Get_Args, Music_Playback_Get_Result>;
+      /** `music.playback.tracks` (query, music:play): Page only the songs on disk you may play in this album, in disc and track order. */
+      readonly tracks: EffectQuery<Music_Playback_Tracks_Args, Music_Playback_Tracks_Result>;
+    };
+    readonly playlists: {
+      /** `music.playlists.addTracks` (mutation, music:edit): Add songs to the end of a playlist you own or collaborate on (2,000 songs at most); send any songs left in rest again. */
+      readonly addTracks: EffectCall<
+        Music_Playlists_AddTracks_Args,
+        Music_Playlists_AddTracks_Result
+      >;
+      /** `music.playlists.create` (mutation, music:edit): Create a playlist, with songs to start it. */
+      readonly create: EffectCall<Music_Playlists_Create_Args, Music_Playlists_Create_Result>;
+      /** `music.playlists.get` (query, music:read): Show a playlist: yours, one shared with you, or one shared with everyone. */
+      readonly get: EffectQuery<Music_Playlists_Get_Args, Music_Playlists_Get_Result>;
+      /** `music.playlists.items` (query, music:read): List a playlist's songs in order, with the ones you cannot play greyed out. */
+      readonly items: EffectQuery<Music_Playlists_Items_Args, Music_Playlists_Items_Result>;
+      /** `music.playlists.list` (query, music:read): List your playlists, most recently changed first. */
+      readonly list: EffectQuery<Music_Playlists_List_Args, Music_Playlists_List_Result>;
+      /** `music.playlists.moveItem` (mutation, music:edit): Move a playlist entry to just after another (--after-item-id), or to the top when none is given. */
+      readonly moveItem: EffectCall<Music_Playlists_MoveItem_Args, Music_Playlists_MoveItem_Result>;
+      /** `music.playlists.remove` (mutation, music:edit): Delete a playlist you own. */
+      readonly remove: EffectCall<Music_Playlists_Remove_Args, Music_Playlists_Remove_Result>;
+      /** `music.playlists.removeItem` (mutation, music:edit): Remove an entry from a playlist you own or collaborate on. */
+      readonly removeItem: EffectCall<
+        Music_Playlists_RemoveItem_Args,
+        Music_Playlists_RemoveItem_Result
+      >;
+      /** `music.playlists.share` (mutation, music:edit, API keys refused): Share a playlist you own with someone as a viewer (default) or a collaborator, who adds, removes, and reorders songs. */
+      readonly share: EffectCall<Music_Playlists_Share_Args, Music_Playlists_Share_Result>;
+      /** `music.playlists.shared` (query, music:read): List playlists other people shared with you by name. */
+      readonly shared: EffectQuery<Music_Playlists_Shared_Args, Music_Playlists_Shared_Result>;
+      /** `music.playlists.sharing` (query, music:edit): Show who a playlist you own is shared with. */
+      readonly sharing: EffectQuery<Music_Playlists_Sharing_Args, Music_Playlists_Sharing_Result>;
+      /** `music.playlists.unshare` (mutation, music:edit): Stop sharing a playlist with someone, or leave one shared with you; naming no one stops sharing it at all. */
+      readonly unshare: EffectCall<Music_Playlists_Unshare_Args, Music_Playlists_Unshare_Result>;
+      /** `music.playlists.update` (mutation, music:edit): Rename a playlist you own or change its description; an empty description clears it. */
+      readonly update: EffectCall<Music_Playlists_Update_Args, Music_Playlists_Update_Result>;
+      /** `music.playlists.visibility` (mutation, music:edit, API keys refused): Make a playlist you own private, or shared: everyone on this server can open and play it. */
+      readonly visibility: EffectCall<
+        Music_Playlists_Visibility_Args,
+        Music_Playlists_Visibility_Result
+      >;
+    };
+    readonly queue: {
+      /** `music.queue.add` (mutation, music:play): Add songs to your queue: --next plays them after the current song, otherwise they go after your other queued songs (before autoplay); send any songs left in rest again with --after-item-id set to the last item id added so far. */
+      readonly add: EffectCall<Music_Queue_Add_Args, Music_Queue_Add_Result>;
+      /** `music.queue.autoplay` (mutation, music:play): Turn autoplay on or off: when the queue runs out, play the same artist, then genre, then era. */
+      readonly autoplay: EffectCall<Music_Queue_Autoplay_Args, Music_Queue_Autoplay_Result>;
+      /** `music.queue.clear` (mutation, music:play): Clear everything after the current song. */
+      readonly clear: EffectCall<Music_Queue_Clear_Args, Music_Queue_Clear_Result>;
+      /** `music.queue.get` (query, music:play): Show your queue: the entry playing, how many there are, shuffle, repeat, and autoplay. */
+      readonly get: EffectQuery<Music_Queue_Get_Args, Music_Queue_Get_Result>;
+      /** `music.queue.jump` (mutation, music:play): Make a queue entry the one playing. */
+      readonly jump: EffectCall<Music_Queue_Jump_Args, Music_Queue_Jump_Result>;
+      /** `music.queue.list` (query, music:play): List your queue's entries in play order. */
+      readonly list: EffectQuery<Music_Queue_List_Args, Music_Queue_List_Result>;
+      /** `music.queue.move` (mutation, music:play): Move a queue entry to just after another (--after-item-id), or to the top when none is given. */
+      readonly move: EffectCall<Music_Queue_Move_Args, Music_Queue_Move_Result>;
+      /** `music.queue.play` (mutation, music:play): Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --index, the first by default; --shuffle or --no-shuffle turns shuffle on or off with it. */
+      readonly play: EffectCall<Music_Queue_Play_Args, Music_Queue_Play_Result>;
+      /** `music.queue.remove` (mutation, music:play): Remove an entry from your queue. */
+      readonly remove: EffectCall<Music_Queue_Remove_Args, Music_Queue_Remove_Result>;
+      /** `music.queue.repeat` (mutation, music:play): Set repeat to off, all, or one. */
+      readonly repeat: EffectCall<Music_Queue_Repeat_Args, Music_Queue_Repeat_Result>;
+      /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
+      readonly shuffle: EffectCall<Music_Queue_Shuffle_Args, Music_Queue_Shuffle_Result>;
+    };
+    readonly radio: {
+      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
+      readonly create: EffectCall<Music_Radio_Create_Args, Music_Radio_Create_Result>;
+      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
+      readonly favorite: EffectCall<Music_Radio_Favorite_Args, Music_Radio_Favorite_Result>;
+      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
+      readonly get: EffectQuery<Music_Radio_Get_Args, Music_Radio_Get_Result>;
+      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
+      readonly list: EffectQuery<Music_Radio_List_Args, Music_Radio_List_Result>;
+      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
+      readonly play: EffectCall<Music_Radio_Play_Args, Music_Radio_Play_Result>;
+      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
+      readonly recent: EffectQuery<Music_Radio_Recent_Args, Music_Radio_Recent_Result>;
+      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
+      readonly remove: EffectCall<Music_Radio_Remove_Args, Music_Radio_Remove_Result>;
+      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
+      readonly share: EffectCall<Music_Radio_Share_Args, Music_Radio_Share_Result>;
+      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
+      readonly test: EffectCall<Music_Radio_Test_Args, Music_Radio_Test_Result>;
+      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
+      readonly update: EffectCall<Music_Radio_Update_Args, Music_Radio_Update_Result>;
+    };
+    readonly sleep: {
+      /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
+      readonly cancel: EffectCall<Music_Sleep_Cancel_Args, Music_Sleep_Cancel_Result>;
+      /** `music.sleep.finish` (mutation, music:play, API keys refused): Report a song or album boundary from the device playing your Music timer. */
+      readonly finish: EffectCall<Music_Sleep_Finish_Args, Music_Sleep_Finish_Result>;
+      /** `music.sleep.get` (query, music:play): Show your Music sleep timer, including when a timed fade starts in Unix milliseconds. */
+      readonly get: EffectQuery<Music_Sleep_Get_Args, Music_Sleep_Get_Result>;
+      /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
+      readonly set: EffectCall<Music_Sleep_Set_Args, Music_Sleep_Set_Result>;
+    };
+    readonly tracks: {
+      /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */
+      readonly get: EffectQuery<Music_Tracks_Get_Args, Music_Tracks_Get_Result>;
+      /** `music.tracks.list` (query, music:read): List the songs you may play, by title. */
+      readonly list: EffectQuery<Music_Tracks_List_Args, Music_Tracks_List_Result>;
+    };
+  };
+}
+
+/** Every command as a Promise method, nested by name as `EffectMethods` is. */
+export interface PromiseMethods {
+  readonly core: {
+    readonly accounts: {
+      readonly directory: {
+        /** `core.accounts.directory.list` (query, signed-in): List the other people on this server you can share with, by username: names and roles, no emails. */
+        readonly list: PromiseQuery<
+          Core_Accounts_Directory_List_Args,
+          Core_Accounts_Directory_List_Result
+        >;
+      };
+      readonly invites: {
+        /** `core.accounts.invites.create` (action, admin, API keys refused): Create an invite link code for someone new, who picks their own username and password. */
+        readonly create: PromiseCall<
+          Core_Accounts_Invites_Create_Args,
+          Core_Accounts_Invites_Create_Result
+        >;
+        /** `core.accounts.invites.createSignIn` (action, account, API keys refused): Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset. */
+        readonly createSignIn: PromiseCall<
+          Core_Accounts_Invites_CreateSignIn_Args,
+          Core_Accounts_Invites_CreateSignIn_Result
+        >;
+        /** `core.accounts.invites.list` (query, admin): List the invites that still work, latest to expire first. */
+        readonly list: PromiseQuery<
+          Core_Accounts_Invites_List_Args,
+          Core_Accounts_Invites_List_Result
+        >;
+        /** `core.accounts.invites.lookup` (query, public): Show what an invite code offers, or refuse it when it no longer works. */
+        readonly lookup: PromiseQuery<
+          Core_Accounts_Invites_Lookup_Args,
+          Core_Accounts_Invites_Lookup_Result
+        >;
+        /** `core.accounts.invites.revoke` (mutation, admin): Revoke an invite so its code stops working. */
+        readonly revoke: PromiseCall<
+          Core_Accounts_Invites_Revoke_Args,
+          Core_Accounts_Invites_Revoke_Result
+        >;
+      };
+      readonly me: {
+        /** `core.accounts.me.changePassword` (action, account, API keys refused): Change your password and sign out your other password and device sessions. */
+        readonly changePassword: PromiseCall<
+          Core_Accounts_Me_ChangePassword_Args,
+          Core_Accounts_Me_ChangePassword_Result
+        >;
+        /** `core.accounts.me.rename` (mutation, account, API keys refused): Change your username; everything you own stays yours. */
+        readonly rename: PromiseCall<Core_Accounts_Me_Rename_Args, Core_Accounts_Me_Rename_Result>;
+        /** `core.accounts.me.setDisplayName` (mutation, account, API keys refused): Set the name you go by in greetings and lists, or clear it to go by your username. */
+        readonly setDisplayName: PromiseCall<
+          Core_Accounts_Me_SetDisplayName_Args,
+          Core_Accounts_Me_SetDisplayName_Result
+        >;
+      };
+      readonly resetLinks: {
+        /** `core.accounts.resetLinks.create` (action, admin, API keys refused): Create a one-time link code that lets someone set a new password within a day. */
+        readonly create: PromiseCall<
+          Core_Accounts_ResetLinks_Create_Args,
+          Core_Accounts_ResetLinks_Create_Result
+        >;
+        /** `core.accounts.resetLinks.lookup` (query, public): Show whose password a reset code sets, or refuse it when it no longer works. */
+        readonly lookup: PromiseQuery<
+          Core_Accounts_ResetLinks_Lookup_Args,
+          Core_Accounts_ResetLinks_Lookup_Result
+        >;
+      };
+      readonly users: {
+        /** `core.accounts.users.create` (action, admin, API keys refused): Create a user with a username and password you choose for them. */
+        readonly create: PromiseCall<
+          Core_Accounts_Users_Create_Args,
+          Core_Accounts_Users_Create_Result
+        >;
+        /** `core.accounts.users.deletionStatus` (query, admin): Show the cleanup progress of a permanently deleted account. */
+        readonly deletionStatus: PromiseQuery<
+          Core_Accounts_Users_DeletionStatus_Args,
+          Core_Accounts_Users_DeletionStatus_Result
+        >;
+        /** `core.accounts.users.handOverOwnership` (mutation, admin, API keys refused): Hand ownership of this server to another user and stay an admin, as the owner. */
+        readonly handOverOwnership: PromiseCall<
+          Core_Accounts_Users_HandOverOwnership_Args,
+          Core_Accounts_Users_HandOverOwnership_Result
+        >;
+        /** `core.accounts.users.list` (query, admin): List every user with their role and account status, by username. */
+        readonly list: PromiseQuery<Core_Accounts_Users_List_Args, Core_Accounts_Users_List_Result>;
+        /** `core.accounts.users.reactivate` (mutation, admin, API keys refused): Reactivate a suspended account so the person can sign in again with a fresh session. */
+        readonly reactivate: PromiseCall<
+          Core_Accounts_Users_Reactivate_Args,
+          Core_Accounts_Users_Reactivate_Result
+        >;
+        /** `core.accounts.users.remove` (mutation, admin, API keys refused): Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches. */
+        readonly remove: PromiseCall<
+          Core_Accounts_Users_Remove_Args,
+          Core_Accounts_Users_Remove_Result
+        >;
+        /** `core.accounts.users.setRole` (mutation, admin, API keys refused): Make someone else an admin or a member; the owner's role never changes this way. */
+        readonly setRole: PromiseCall<
+          Core_Accounts_Users_SetRole_Args,
+          Core_Accounts_Users_SetRole_Result
+        >;
+        /** `core.accounts.users.suspend` (mutation, admin, API keys refused): Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data. */
+        readonly suspend: PromiseCall<
+          Core_Accounts_Users_Suspend_Args,
+          Core_Accounts_Users_Suspend_Result
+        >;
+      };
+    };
+    readonly auth: {
+      readonly apiKeys: {
+        /** `core.auth.apiKeys.create` (action, account, API keys refused): Create an API key with some of this session's scopes and show its secret once. */
+        readonly create: PromiseCall<
+          Core_Auth_ApiKeys_Create_Args,
+          Core_Auth_ApiKeys_Create_Result
+        >;
+        /** `core.auth.apiKeys.endAll` (mutation, account): Stop every API key you have made so far. */
+        readonly endAll: PromiseCall<
+          Core_Auth_ApiKeys_EndAll_Args,
+          Core_Auth_ApiKeys_EndAll_Result
+        >;
+        /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets. */
+        readonly list: PromiseQuery<Core_Auth_ApiKeys_List_Args, Core_Auth_ApiKeys_List_Result>;
+        /** `core.auth.apiKeys.revoke` (mutation, account): Revoke one of your API keys and sign out what it signed in. */
+        readonly revoke: PromiseCall<
+          Core_Auth_ApiKeys_Revoke_Args,
+          Core_Auth_ApiKeys_Revoke_Result
+        >;
+        /** `core.auth.apiKeys.setInternet` (mutation, account, API keys refused): Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request. */
+        readonly setInternet: PromiseCall<
+          Core_Auth_ApiKeys_SetInternet_Args,
+          Core_Auth_ApiKeys_SetInternet_Result
+        >;
+      };
+      readonly deviceCodes: {
+        /** `core.auth.deviceCodes.approve` (mutation, account, API keys refused): Sign a waiting device in as you, with some of this session's scopes. */
+        readonly approve: PromiseCall<
+          Core_Auth_DeviceCodes_Approve_Args,
+          Core_Auth_DeviceCodes_Approve_Result
+        >;
+        /** `core.auth.deviceCodes.deny` (mutation, account): Refuse a waiting device. */
+        readonly deny: PromiseCall<
+          Core_Auth_DeviceCodes_Deny_Args,
+          Core_Auth_DeviceCodes_Deny_Result
+        >;
+        /** `core.auth.deviceCodes.lookup` (query, account): Show the device waiting on a user code. */
+        readonly lookup: PromiseQuery<
+          Core_Auth_DeviceCodes_Lookup_Args,
+          Core_Auth_DeviceCodes_Lookup_Result
+        >;
+        /** `core.auth.deviceCodes.start` (action, public): Start a device sign-in and return its user code and secret device code. */
+        readonly start: PromiseCall<
+          Core_Auth_DeviceCodes_Start_Args,
+          Core_Auth_DeviceCodes_Start_Result
+        >;
+      };
+      readonly oauth: {
+        /** `core.auth.oauth.approve` (action, account, API keys refused): Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL. */
+        readonly approve: PromiseCall<Core_Auth_Oauth_Approve_Args, Core_Auth_Oauth_Approve_Result>;
+        /** `core.auth.oauth.deny` (mutation, account, API keys refused): Deny a pending MCP OAuth authorization request and return its callback error redirect URL. */
+        readonly deny: PromiseCall<Core_Auth_Oauth_Deny_Args, Core_Auth_Oauth_Deny_Result>;
+        /** `core.auth.oauth.lookup` (query, account, API keys refused): Show an MCP OAuth authorization request waiting for approval. */
+        readonly lookup: PromiseQuery<Core_Auth_Oauth_Lookup_Args, Core_Auth_Oauth_Lookup_Result>;
+      };
+      readonly sessions: {
+        /** `core.auth.sessions.current` (query, signed-in): Show who is signed in, how, with which scopes, and on which device in what order. */
+        readonly current: PromiseQuery<
+          Core_Auth_Sessions_Current_Args,
+          Core_Auth_Sessions_Current_Result
+        >;
+        /** `core.auth.sessions.end` (mutation, account): Sign out one of your sessions. */
+        readonly end: PromiseCall<Core_Auth_Sessions_End_Args, Core_Auth_Sessions_End_Result>;
+        /** `core.auth.sessions.endAll` (mutation, account): Sign out every password and device session you have, or every other one. */
+        readonly endAll: PromiseCall<
+          Core_Auth_Sessions_EndAll_Args,
+          Core_Auth_Sessions_EndAll_Result
+        >;
+        /** `core.auth.sessions.list` (query, account): List your signed-in browsers, apps, devices, and API keys' sign-ins, newest first, with the device each is on. */
+        readonly list: PromiseQuery<Core_Auth_Sessions_List_Args, Core_Auth_Sessions_List_Result>;
+        /** `core.auth.sessions.revoke` (mutation, public): End the session a refresh token belongs to, deleting it and every refresh token it has; confirmed even when it had already ended. */
+        readonly revoke: PromiseCall<
+          Core_Auth_Sessions_Revoke_Args,
+          Core_Auth_Sessions_Revoke_Result
+        >;
+      };
+    };
+    readonly connect: {
+      readonly player: {
+        /** `core.connect.player.report` (mutation, signed-in): Report what this device plays, where it plays it, and the newest request it has applied. */
+        readonly report: PromiseCall<
+          Core_Connect_Player_Report_Args,
+          Core_Connect_Player_Report_Result
+        >;
+        /** `core.connect.player.requested` (query, signed-in): Show the playback another device asked of this one that it has not applied yet. */
+        readonly requested: PromiseQuery<
+          Core_Connect_Player_Requested_Args,
+          Core_Connect_Player_Requested_Result
+        >;
+      };
+      readonly targets: {
+        /** `core.connect.targets.control` (mutation, signed-in): Pause, play, or seek a device you can control; it follows within about a quarter second. */
+        readonly control: PromiseCall<
+          Core_Connect_Targets_Control_Args,
+          Core_Connect_Targets_Control_Result
+        >;
+        /** `core.connect.targets.list` (query, signed-in): List the online devices you can control with Connect, newest report first, with what each plays and where. */
+        readonly list: PromiseQuery<
+          Core_Connect_Targets_List_Args,
+          Core_Connect_Targets_List_Result
+        >;
+        /** `core.connect.targets.load` (mutation, signed-in): Play something on a device you can control, from a position, when you and the person on that device can both play it. */
+        readonly load: PromiseCall<
+          Core_Connect_Targets_Load_Args,
+          Core_Connect_Targets_Load_Result
+        >;
+        /** `core.connect.targets.move` (mutation, signed-in): Move what plays on one device you can control to another at the same position; the first one stops. */
+        readonly move: PromiseCall<
+          Core_Connect_Targets_Move_Args,
+          Core_Connect_Targets_Move_Result
+        >;
+      };
+    };
+    readonly devices: {
+      readonly approvals: {
+        /** `core.devices.approvals.approve` (mutation, account, API keys refused): Approve opening your tile on a shared device, or as an adult let a kid leave theirs. */
+        readonly approve: PromiseCall<
+          Core_Devices_Approvals_Approve_Args,
+          Core_Devices_Approvals_Approve_Result
+        >;
+        /** `core.devices.approvals.deny` (mutation, account, API keys refused): Refuse a shared-device approval. */
+        readonly deny: PromiseCall<
+          Core_Devices_Approvals_Deny_Args,
+          Core_Devices_Approvals_Deny_Result
+        >;
+        /** `core.devices.approvals.pending` (query, account): List the shared-device approvals you can answer now. */
+        readonly pending: PromiseQuery<
+          Core_Devices_Approvals_Pending_Args,
+          Core_Devices_Approvals_Pending_Result
+        >;
+        /** `core.devices.approvals.request` (mutation, public): From a shared device, ask someone signed in elsewhere to open their locked tile, or an adult to let a kid leave. */
+        readonly request: PromiseCall<
+          Core_Devices_Approvals_Request_Args,
+          Core_Devices_Approvals_Request_Result
+        >;
+      };
+      readonly deviceGrants: {
+        /** `core.devices.deviceGrants.issue` (action, account, API keys refused): Issue the grant this phone or tablet keeps for your other apps, or confirm the one it keeps, and show it; a grant it keeps for someone else is revoked, signing them out of its apps. */
+        readonly issue: PromiseCall<
+          Core_Devices_DeviceGrants_Issue_Args,
+          Core_Devices_DeviceGrants_Issue_Result
+        >;
+        /** `core.devices.deviceGrants.list` (query, account): List your device grants, newest first, with whether each still signs apps in and the apps signed in with it. */
+        readonly list: PromiseQuery<
+          Core_Devices_DeviceGrants_List_Args,
+          Core_Devices_DeviceGrants_List_Result
+        >;
+        /** `core.devices.deviceGrants.revoke` (mutation, account): Revoke one of your device grants and sign out every app it signed in. */
+        readonly revoke: PromiseCall<
+          Core_Devices_DeviceGrants_Revoke_Args,
+          Core_Devices_DeviceGrants_Revoke_Result
+        >;
+      };
+      readonly picker: {
+        /** `core.devices.picker.show` (query, public): Show a device's picker: who is signed in on it, or on a shared device who opted in, which tiles are locked, and its approval. */
+        readonly show: PromiseQuery<Core_Devices_Picker_Show_Args, Core_Devices_Picker_Show_Result>;
+      };
+      readonly registry: {
+        /** `core.devices.registry.enroll` (action, account, API keys refused): Register this app as a personal device, or find it again by its device code, and sign this session in on it. */
+        readonly enroll: PromiseCall<
+          Core_Devices_Registry_Enroll_Args,
+          Core_Devices_Registry_Enroll_Result
+        >;
+        /** `core.devices.registry.list` (query, admin): List every registered device and whether it is shared, newest first. */
+        readonly list: PromiseQuery<
+          Core_Devices_Registry_List_Args,
+          Core_Devices_Registry_List_Result
+        >;
+        /** `core.devices.registry.remove` (mutation, admin, API keys refused): Forget a device and sign everyone on it out. */
+        readonly remove: PromiseCall<
+          Core_Devices_Registry_Remove_Args,
+          Core_Devices_Registry_Remove_Result
+        >;
+        /** `core.devices.registry.setMode` (mutation, admin, API keys refused): Make a device shared, so its picker lists everyone who opted in, or personal again; either way everyone on it is signed out. */
+        readonly setMode: PromiseCall<
+          Core_Devices_Registry_SetMode_Args,
+          Core_Devices_Registry_SetMode_Result
+        >;
+      };
+      readonly tiles: {
+        /** `core.devices.tiles.setListed` (mutation, account, API keys refused): Put yourself on every shared device's picker or take yourself off; an admin decides it for a kid. */
+        readonly setListed: PromiseCall<
+          Core_Devices_Tiles_SetListed_Args,
+          Core_Devices_Tiles_SetListed_Result
+        >;
+        /** `core.devices.tiles.setLock` (mutation, admin, API keys refused): Require someone's tile on shared devices to open with a proof, or stop; the lock a listed kid causes stays. */
+        readonly setLock: PromiseCall<
+          Core_Devices_Tiles_SetLock_Args,
+          Core_Devices_Tiles_SetLock_Result
+        >;
+      };
+      readonly unlockCodes: {
+        /** `core.devices.unlockCodes.reset` (mutation, admin, API keys refused): Turn someone's unlock code back on for one shared device after 5 wrong tries. */
+        readonly reset: PromiseCall<
+          Core_Devices_UnlockCodes_Reset_Args,
+          Core_Devices_UnlockCodes_Reset_Result
+        >;
+        /** `core.devices.unlockCodes.set` (action, account, API keys refused): Set or clear your short unlock code, which opens your tile on shared-device lock screens and never signs in. */
+        readonly set: PromiseCall<
+          Core_Devices_UnlockCodes_Set_Args,
+          Core_Devices_UnlockCodes_Set_Result
+        >;
+      };
+    };
+    readonly downloads: {
+      /** `core.downloads.add` (mutation, signed-in): Keep an item on this device for offline play at its download quality, within the device's download limit. */
+      readonly add: PromiseCall<Core_Downloads_Add_Args, Core_Downloads_Add_Result>;
+      /** `core.downloads.fetch` (mutation, signed-in): Get a 15-minute download ticket for the current version of an item you keep on this device. */
+      readonly fetch: PromiseCall<Core_Downloads_Fetch_Args, Core_Downloads_Fetch_Result>;
+      /** `core.downloads.list` (query, signed-in): List what you keep on this device, newest first, and whether each item can still play here. */
+      readonly list: PromiseQuery<Core_Downloads_List_Args, Core_Downloads_List_Result>;
+      /** `core.downloads.remove` (mutation, signed-in): Stop keeping an item on this device and free the space it takes. */
+      readonly remove: PromiseCall<Core_Downloads_Remove_Args, Core_Downloads_Remove_Result>;
+      /** `core.downloads.setCap` (mutation, admin): Set how many bytes of downloads a device may keep for everyone on it, or null for the default. */
+      readonly setCap: PromiseCall<Core_Downloads_SetCap_Args, Core_Downloads_SetCap_Result>;
+      /** `core.downloads.usage` (query, signed-in): Show how much of this device's download limit everyone on it uses. */
+      readonly usage: PromiseQuery<Core_Downloads_Usage_Args, Core_Downloads_Usage_Result>;
+    };
+    readonly guests: {
+      /** `core.guests.allow` (mutation, admin, API keys refused): Let a member make guest links, or stop them; stopping signs them out and ends the links they made. */
+      readonly allow: PromiseCall<Core_Guests_Allow_Args, Core_Guests_Allow_Result>;
+      /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far. */
+      readonly configure: PromiseCall<Core_Guests_Configure_Args, Core_Guests_Configure_Result>;
+      /** `core.guests.current` (query, signed-in): Show a guest what their share link names, who shared it, and when it stops working. */
+      readonly current: PromiseQuery<Core_Guests_Current_Args, Core_Guests_Current_Result>;
+      readonly links: {
+        /** `core.guests.links.activity` (query, account): List who opened a guest link and when, as its maker or an admin. */
+        readonly activity: PromiseQuery<
+          Core_Guests_Links_Activity_Args,
+          Core_Guests_Links_Activity_Result
+        >;
+        /** `core.guests.links.create` (action, account, API keys refused): Make a guest link to something you can play or to the group session you host, shown only this once. */
+        readonly create: PromiseCall<
+          Core_Guests_Links_Create_Args,
+          Core_Guests_Links_Create_Result
+        >;
+        /** `core.guests.links.list` (query, account): List the guest links you made, or as an admin everyone's, newest first. */
+        readonly list: PromiseQuery<Core_Guests_Links_List_Args, Core_Guests_Links_List_Result>;
+        /** `core.guests.links.revoke` (mutation, account): Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once. */
+        readonly revoke: PromiseCall<
+          Core_Guests_Links_Revoke_Args,
+          Core_Guests_Links_Revoke_Result
+        >;
+      };
+      /** `core.guests.status` (query, account): Show whether guest links are on, the install's guest address they use, and whether you may make them. */
+      readonly status: PromiseQuery<Core_Guests_Status_Args, Core_Guests_Status_Result>;
+    };
+    readonly jobs: {
+      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library. */
+      readonly list: PromiseQuery<Core_Jobs_List_Args, Core_Jobs_List_Result>;
+    };
+    readonly libraries: {
+      /** `core.libraries.cancelScan` (mutation, signed-in): Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays. */
+      readonly cancelScan: PromiseCall<
+        Core_Libraries_CancelScan_Args,
+        Core_Libraries_CancelScan_Result
+      >;
+      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies or music from folders on the server and scan it. */
+      readonly create: PromiseCall<Core_Libraries_Create_Args, Core_Libraries_Create_Result>;
+      /** `core.libraries.get` (query, signed-in): Show a library, how many items it holds, its latest scan, and to its managers its folders. */
+      readonly get: PromiseQuery<Core_Libraries_Get_Args, Core_Libraries_Get_Result>;
+      /** `core.libraries.list` (query, signed-in): List the libraries shared with you, each with its latest scan. */
+      readonly list: PromiseQuery<Core_Libraries_List_Args, Core_Libraries_List_Result>;
+      /** `core.libraries.remove` (mutation, signed-in, API keys refused): Delete a library you manage and everything it lists; the files on disk stay. */
+      readonly remove: PromiseCall<Core_Libraries_Remove_Args, Core_Libraries_Remove_Result>;
+      /** `core.libraries.rename` (mutation, signed-in): Rename a library you manage. */
+      readonly rename: PromiseCall<Core_Libraries_Rename_Args, Core_Libraries_Rename_Result>;
+      /** `core.libraries.scan` (mutation, signed-in): Scan a library for new, changed, and missing files, or join the scan already queued; full reads every file again. */
+      readonly scan: PromiseCall<Core_Libraries_Scan_Args, Core_Libraries_Scan_Result>;
+      /** `core.libraries.setFolders` (mutation, admin, API keys refused): Change the folders of a library you manage; what a removed folder held leaves the library. */
+      readonly setFolders: PromiseCall<
+        Core_Libraries_SetFolders_Args,
+        Core_Libraries_SetFolders_Result
+      >;
+    };
+    readonly permissions: {
+      readonly grants: {
+        /** `core.permissions.grants.list` (query, signed-in): List who something you manage is shared with, and at which level. */
+        readonly list: PromiseQuery<
+          Core_Permissions_Grants_List_Args,
+          Core_Permissions_Grants_List_Result
+        >;
+        /** `core.permissions.grants.remove` (mutation, signed-in): Stop sharing something you manage with someone, or leave what was shared with you. */
+        readonly remove: PromiseCall<
+          Core_Permissions_Grants_Remove_Args,
+          Core_Permissions_Grants_Remove_Result
+        >;
+        /** `core.permissions.grants.set` (mutation, signed-in, API keys refused): Share something you manage with a person, a group, or everyone, at exactly one level. */
+        readonly set: PromiseCall<
+          Core_Permissions_Grants_Set_Args,
+          Core_Permissions_Grants_Set_Result
+        >;
+      };
+      readonly groups: {
+        /** `core.permissions.groups.addMember` (mutation, admin, API keys refused): Add someone to a group; what is shared with it reaches them on their next call. */
+        readonly addMember: PromiseCall<
+          Core_Permissions_Groups_AddMember_Args,
+          Core_Permissions_Groups_AddMember_Result
+        >;
+        /** `core.permissions.groups.create` (mutation, admin): Create a group of people to share with at once. */
+        readonly create: PromiseCall<
+          Core_Permissions_Groups_Create_Args,
+          Core_Permissions_Groups_Create_Result
+        >;
+        /** `core.permissions.groups.list` (query, admin): List the groups by name. */
+        readonly list: PromiseQuery<
+          Core_Permissions_Groups_List_Args,
+          Core_Permissions_Groups_List_Result
+        >;
+        /** `core.permissions.groups.memberOf` (query, admin): List the groups someone is in, at most 16, so their page shows what reaches them. */
+        readonly memberOf: PromiseQuery<
+          Core_Permissions_Groups_MemberOf_Args,
+          Core_Permissions_Groups_MemberOf_Result
+        >;
+        /** `core.permissions.groups.members` (query, admin): List the people in a group. */
+        readonly members: PromiseQuery<
+          Core_Permissions_Groups_Members_Args,
+          Core_Permissions_Groups_Members_Result
+        >;
+        /** `core.permissions.groups.remove` (mutation, admin): Delete a group, so what was shared with it no longer reaches its members. */
+        readonly remove: PromiseCall<
+          Core_Permissions_Groups_Remove_Args,
+          Core_Permissions_Groups_Remove_Result
+        >;
+        /** `core.permissions.groups.removeMember` (mutation, admin): Take someone out of a group; what is shared with it stops reaching them at once. */
+        readonly removeMember: PromiseCall<
+          Core_Permissions_Groups_RemoveMember_Args,
+          Core_Permissions_Groups_RemoveMember_Result
+        >;
+        /** `core.permissions.groups.rename` (mutation, admin): Rename a group. */
+        readonly rename: PromiseCall<
+          Core_Permissions_Groups_Rename_Args,
+          Core_Permissions_Groups_Rename_Result
+        >;
+      };
+    };
+    readonly restrictions: {
+      /** `core.restrictions.get` (query, signed-in): Show a kid's limits on what they see, yours or as an admin someone else's. */
+      readonly get: PromiseQuery<Core_Restrictions_Get_Args, Core_Restrictions_Get_Result>;
+      /** `core.restrictions.set` (mutation, admin, API keys refused): Limit what a member sees by movie rating, explicit music, and library, or lift the limits. */
+      readonly set: PromiseCall<Core_Restrictions_Set_Args, Core_Restrictions_Set_Result>;
+    };
+    readonly server: {
+      readonly agents: {
+        /** `core.server.agents.configure` (mutation, admin, API keys refused): Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once. */
+        readonly configure: PromiseCall<
+          Core_Server_Agents_Configure_Args,
+          Core_Server_Agents_Configure_Result
+        >;
+        /** `core.server.agents.status` (query, account): Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it. */
+        readonly status: PromiseQuery<
+          Core_Server_Agents_Status_Args,
+          Core_Server_Agents_Status_Result
+        >;
+      };
+      readonly backups: {
+        /** `core.server.backups.active` (query, admin): Show the backup queued or running now, if any. */
+        readonly active: PromiseQuery<
+          Core_Server_Backups_Active_Args,
+          Core_Server_Backups_Active_Result
+        >;
+        /** `core.server.backups.list` (query, admin): List the server's database backups, newest first. */
+        readonly list: PromiseQuery<Core_Server_Backups_List_Args, Core_Server_Backups_List_Result>;
+        /** `core.server.backups.run` (mutation, admin): Back up the server's database now, or join the backup already queued or running. */
+        readonly run: PromiseCall<Core_Server_Backups_Run_Args, Core_Server_Backups_Run_Result>;
+      };
+      /** `core.server.info` (query, public): Show this server's name and version, and whether its owner has set it up. */
+      readonly info: PromiseQuery<Core_Server_Info_Args, Core_Server_Info_Result>;
+      /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
+      readonly status: PromiseQuery<Core_Server_Status_Args, Core_Server_Status_Result>;
+      /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
+      readonly time: PromiseCall<Core_Server_Time_Args, Core_Server_Time_Result>;
+      readonly updates: {
+        /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
+        readonly configure: PromiseCall<
+          Core_Server_Updates_Configure_Args,
+          Core_Server_Updates_Configure_Result
+        >;
+        /** `core.server.updates.status` (query, admin): Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed. */
+        readonly status: PromiseQuery<
+          Core_Server_Updates_Status_Args,
+          Core_Server_Updates_Status_Result
+        >;
+      };
+    };
+    readonly settings: {
+      /** `core.settings.get` (query, signed-in): Show your settings: the ones that follow you to every device, and your own on this device. */
+      readonly get: PromiseQuery<Core_Settings_Get_Args, Core_Settings_Get_Result>;
+      /** `core.settings.set` (mutation, signed-in): Change some of your settings; each follows you or stays on this device, as the settings table marks it. */
+      readonly set: PromiseCall<Core_Settings_Set_Args, Core_Settings_Set_Result>;
+    };
+    readonly together: {
+      /** `core.together.add` (mutation, signed-in): Queue something you can play in your group session, next or at the end. */
+      readonly add: PromiseCall<Core_Together_Add_Args, Core_Together_Add_Result>;
+      /** `core.together.addItems` (mutation, signed-in): Queue items at the end of the group session --session-id names, in order (500 at most), as many as one call decides and leaving out any you can't play; send the items after the first taken ones again. */
+      readonly addItems: PromiseCall<Core_Together_AddItems_Args, Core_Together_AddItems_Result>;
+      /** `core.together.admit` (mutation, signed-in): Let someone waiting to join your group session in, as its host. */
+      readonly admit: PromiseCall<Core_Together_Admit_Args, Core_Together_Admit_Result>;
+      /** `core.together.block` (action, signed-in): Remove someone from your group session or turn their request away, as its host; its join link no longer lets them in. */
+      readonly block: PromiseCall<Core_Together_Block_Args, Core_Together_Block_Result>;
+      /** `core.together.configure` (mutation, signed-in): Set who may join your group session and whether its guests may control playback and add items. */
+      readonly configure: PromiseCall<Core_Together_Configure_Args, Core_Together_Configure_Result>;
+      /** `core.together.control` (mutation, signed-in): Play, pause, seek, change the speed of, or skip to the next item in your group session. */
+      readonly control: PromiseCall<Core_Together_Control_Args, Core_Together_Control_Result>;
+      /** `core.together.create` (action, signed-in, API keys refused): Start a group session on something you can play, leaving any session you are a guest in, and get its join link. */
+      readonly create: PromiseCall<Core_Together_Create_Args, Core_Together_Create_Result>;
+      /** `core.together.ended` (mutation, signed-in): Tell your group session that what it plays finished on your player, as its host: once its clock agrees, it moves on to what is queued then, or pauses back at the start with nothing queued. */
+      readonly ended: PromiseCall<Core_Together_Ended_Args, Core_Together_Ended_Result>;
+      /** `core.together.get` (query, signed-in): Show your group session in a domain: its clock, item, members, settings, link, and what you may do. */
+      readonly get: PromiseQuery<Core_Together_Get_Args, Core_Together_Get_Result>;
+      /** `core.together.heartbeat` (mutation, signed-in): Keep yourself present in your group session in a domain and read the server clock. */
+      readonly heartbeat: PromiseCall<Core_Together_Heartbeat_Args, Core_Together_Heartbeat_Result>;
+      /** `core.together.join` (mutation, signed-in): Join the group session a link opens, or wait for its host to let you in; leaves your other session in this domain. */
+      readonly join: PromiseCall<Core_Together_Join_Args, Core_Together_Join_Result>;
+      /** `core.together.leave` (mutation, signed-in): Leave your group session in a domain; when you host it, it ends for everyone. */
+      readonly leave: PromiseCall<Core_Together_Leave_Args, Core_Together_Leave_Result>;
+      /** `core.together.playNow` (mutation, signed-in): Play something you can play now in the group session --session-id names, from its start, playing, for everyone. */
+      readonly playNow: PromiseCall<Core_Together_PlayNow_Args, Core_Together_PlayNow_Result>;
+      /** `core.together.queue` (query, signed-in): List what plays next in your group session in a domain. */
+      readonly queue: PromiseQuery<Core_Together_Queue_Args, Core_Together_Queue_Result>;
+      /** `core.together.remove` (mutation, signed-in): Take an entry out of your group session's queue: any as its host, your own as a guest. */
+      readonly remove: PromiseCall<Core_Together_Remove_Args, Core_Together_Remove_Result>;
+      /** `core.together.reorder` (mutation, signed-in): Move an entry of your group session's queue to just after another (--after-entry-id), or to the front when none is given: any as its host, your own as a guest who may add. */
+      readonly reorder: PromiseCall<Core_Together_Reorder_Args, Core_Together_Reorder_Result>;
+    };
+  };
+  readonly movies: {
+    readonly collections: {
+      /** `movies.collections.create` (mutation, movies:edit): Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing. */
+      readonly create: PromiseCall<
+        Movies_Collections_Create_Args,
+        Movies_Collections_Create_Result
+      >;
+      /** `movies.collections.edit` (mutation, movies:edit): Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing. */
+      readonly edit: PromiseCall<Movies_Collections_Edit_Args, Movies_Collections_Edit_Result>;
+      /** `movies.collections.get` (query, movies:read): Show a collection and the titles you may see in it. */
+      readonly get: PromiseQuery<Movies_Collections_Get_Args, Movies_Collections_Get_Result>;
+      /** `movies.collections.list` (query, movies:read): List collections by name with the titles you may see in each. */
+      readonly list: PromiseQuery<Movies_Collections_List_Args, Movies_Collections_List_Result>;
+      /** `movies.collections.ofTitle` (query, movies:read): Show the collection a title's page shows and the titles you may see in it, or null when it is in none you may see. */
+      readonly ofTitle: PromiseQuery<
+        Movies_Collections_OfTitle_Args,
+        Movies_Collections_OfTitle_Result
+      >;
+      /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
+      readonly remove: PromiseCall<
+        Movies_Collections_Remove_Args,
+        Movies_Collections_Remove_Result
+      >;
+    };
+    readonly extras: {
+      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
+      readonly edit: PromiseCall<Movies_Extras_Edit_Args, Movies_Extras_Edit_Result>;
+      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
+      readonly list: PromiseQuery<Movies_Extras_List_Args, Movies_Extras_List_Result>;
+    };
+    readonly files: {
+      /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
+      readonly list: PromiseQuery<Movies_Files_List_Args, Movies_Files_List_Result>;
+      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+      readonly subtitles: PromiseQuery<Movies_Files_Subtitles_Args, Movies_Files_Subtitles_Result>;
+      /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
+      readonly summary: PromiseQuery<Movies_Files_Summary_Args, Movies_Files_Summary_Result>;
+    };
+    readonly history: {
+      /** `movies.history.continueWatching` (query, movies:read): List what to resume and which episodes come next, most recent first. */
+      readonly continueWatching: PromiseQuery<
+        Movies_History_ContinueWatching_Args,
+        Movies_History_ContinueWatching_Result
+      >;
+      /** `movies.history.list` (query, movies:read): List your watch history, most recently played first. */
+      readonly list: PromiseQuery<Movies_History_List_Args, Movies_History_List_Result>;
+      /** `movies.history.markUnwatched` (mutation, movies:play): Mark a movie, an episode, or a whole show unwatched. */
+      readonly markUnwatched: PromiseCall<
+        Movies_History_MarkUnwatched_Args,
+        Movies_History_MarkUnwatched_Result
+      >;
+      /** `movies.history.markWatched` (mutation, movies:play): Mark a movie, an episode, or a whole show watched. */
+      readonly markWatched: PromiseCall<
+        Movies_History_MarkWatched_Args,
+        Movies_History_MarkWatched_Result
+      >;
+      /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
+      readonly viewings: PromiseQuery<Movies_History_Viewings_Args, Movies_History_Viewings_Result>;
+    };
+    readonly imports: {
+      /** `movies.imports.cancel` (mutation, movies:edit): Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays. */
+      readonly cancel: PromiseCall<Movies_Imports_Cancel_Args, Movies_Imports_Cancel_Result>;
+      /** `movies.imports.get` (query, movies:edit): Show one Jellyfin or Plex import, its job, and what it wrote. */
+      readonly get: PromiseQuery<Movies_Imports_Get_Args, Movies_Imports_Get_Result>;
+      /** `movies.imports.list` (query, movies:edit): List Jellyfin and Plex imports, newest first, with their phase and what they wrote. */
+      readonly list: PromiseQuery<Movies_Imports_List_Args, Movies_Imports_List_Result>;
+    };
+    readonly metadata: {
+      /** `movies.metadata.edit` (mutation, movies:edit): Set or clear your edits to a title's name, sort name, year, overview, or rating. */
+      readonly edit: PromiseCall<Movies_Metadata_Edit_Args, Movies_Metadata_Edit_Result>;
+      /** `movies.metadata.match` (mutation, movies:edit): Match a title to a TMDB entry, which rescans then keep. */
+      readonly match: PromiseCall<Movies_Metadata_Match_Args, Movies_Metadata_Match_Result>;
+      /** `movies.metadata.refresh` (mutation, movies:edit): Fetch a title's details again from its current match. */
+      readonly refresh: PromiseCall<Movies_Metadata_Refresh_Args, Movies_Metadata_Refresh_Result>;
+    };
+    readonly myList: {
+      /** `movies.myList.add` (mutation, movies:play): Add a title to your list. */
+      readonly add: PromiseCall<Movies_MyList_Add_Args, Movies_MyList_Add_Result>;
+      /** `movies.myList.list` (query, movies:read): List your list, most recently added first. */
+      readonly list: PromiseQuery<Movies_MyList_List_Args, Movies_MyList_List_Result>;
+      /** `movies.myList.remove` (mutation, movies:play): Take a title off your list. */
+      readonly remove: PromiseCall<Movies_MyList_Remove_Args, Movies_MyList_Remove_Result>;
+    };
+    readonly people: {
+      /** `movies.people.get` (query, movies:read): Show a person and the titles you may see them in, newest first. */
+      readonly get: PromiseQuery<Movies_People_Get_Args, Movies_People_Get_Result>;
+      /** `movies.people.requestDetails` (mutation, movies:read): Fetch a person's biography and dates when they are missing, at most every six hours. */
+      readonly requestDetails: PromiseCall<
+        Movies_People_RequestDetails_Args,
+        Movies_People_RequestDetails_Result
+      >;
+      /** `movies.people.search` (query, movies:read): Search the cast and crew of the titles you may see by name. */
+      readonly search: PromiseQuery<Movies_People_Search_Args, Movies_People_Search_Result>;
+    };
+    readonly play: {
+      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
+      readonly report: PromiseCall<Movies_Play_Report_Args, Movies_Play_Report_Result>;
+      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
+      readonly reportOffline: PromiseCall<
+        Movies_Play_ReportOffline_Args,
+        Movies_Play_ReportOffline_Result
+      >;
+      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
+      readonly start: PromiseCall<Movies_Play_Start_Args, Movies_Play_Start_Result>;
+    };
+    readonly playback: {
+      /** `movies.playback.episodes` (query, movies:play): Page a playable show's episodes in one season; describe an episode to get its versions. */
+      readonly episodes: PromiseQuery<
+        Movies_Playback_Episodes_Args,
+        Movies_Playback_Episodes_Result
+      >;
+      /** `movies.playback.get` (query, movies:play): Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork. */
+      readonly get: PromiseQuery<Movies_Playback_Get_Args, Movies_Playback_Get_Result>;
+      /** `movies.playback.seasons` (query, movies:play): Page the seasons of a show you may play. */
+      readonly seasons: PromiseQuery<Movies_Playback_Seasons_Args, Movies_Playback_Seasons_Result>;
+    };
+    readonly playlists: {
+      /** `movies.playlists.add` (mutation, movies:edit): Append a movie or a whole show in episode order, optionally selecting one season or episode. */
+      readonly add: PromiseCall<Movies_Playlists_Add_Args, Movies_Playlists_Add_Result>;
+      /** `movies.playlists.create` (mutation, movies:edit): Create a private video playlist. */
+      readonly create: PromiseCall<Movies_Playlists_Create_Args, Movies_Playlists_Create_Result>;
+      /** `movies.playlists.following` (query, movies:read): Find playable videos after an entry, in playlist order. */
+      readonly following: PromiseQuery<
+        Movies_Playlists_Following_Args,
+        Movies_Playlists_Following_Result
+      >;
+      /** `movies.playlists.items` (query, movies:read): List playlist entries in order, with inaccessible titles hidden. */
+      readonly items: PromiseQuery<Movies_Playlists_Items_Args, Movies_Playlists_Items_Result>;
+      /** `movies.playlists.list` (query, movies:read): List your video playlists and those shared with you or the household. */
+      readonly list: PromiseQuery<Movies_Playlists_List_Args, Movies_Playlists_List_Result>;
+      /** `movies.playlists.moveItem` (mutation, movies:edit): Move an entry after another entry or to the top when afterItemId is omitted. */
+      readonly moveItem: PromiseCall<
+        Movies_Playlists_MoveItem_Args,
+        Movies_Playlists_MoveItem_Result
+      >;
+      /** `movies.playlists.remove` (mutation, movies:edit): Delete your playlist and its entries without deleting videos. */
+      readonly remove: PromiseCall<Movies_Playlists_Remove_Args, Movies_Playlists_Remove_Result>;
+      /** `movies.playlists.removeItem` (mutation, movies:edit): Remove one playlist entry. */
+      readonly removeItem: PromiseCall<
+        Movies_Playlists_RemoveItem_Args,
+        Movies_Playlists_RemoveItem_Result
+      >;
+      /** `movies.playlists.share` (mutation, movies:edit, API keys refused): Give a viewer or collaborator access to your playlist. */
+      readonly share: PromiseCall<Movies_Playlists_Share_Args, Movies_Playlists_Share_Result>;
+      /** `movies.playlists.sharing` (query, movies:edit): Show your playlist's household and individual grants. */
+      readonly sharing: PromiseQuery<
+        Movies_Playlists_Sharing_Args,
+        Movies_Playlists_Sharing_Result
+      >;
+      /** `movies.playlists.unshare` (mutation, movies:edit, API keys refused): Revoke a person's playlist access or leave a playlist shared with you. */
+      readonly unshare: PromiseCall<Movies_Playlists_Unshare_Args, Movies_Playlists_Unshare_Result>;
+      /** `movies.playlists.update` (mutation, movies:edit): Rename a playlist or change its description, using empty text to clear it. */
+      readonly update: PromiseCall<Movies_Playlists_Update_Args, Movies_Playlists_Update_Result>;
+      /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
+      readonly visibility: PromiseCall<
+        Movies_Playlists_Visibility_Args,
+        Movies_Playlists_Visibility_Result
+      >;
+    };
+    readonly segments: {
+      /** `movies.segments.canEdit` (query, movies:read): Check whether you can edit segments for a movie or show. */
+      readonly canEdit: PromiseQuery<Movies_Segments_CanEdit_Args, Movies_Segments_CanEdit_Result>;
+      /** `movies.segments.edit` (mutation, movies:edit): Replace a file's manual segments and suppressed intervals at the revision from get or season. Set seed to match a manual intro across the season. */
+      readonly edit: PromiseCall<Movies_Segments_Edit_Args, Movies_Segments_Edit_Result>;
+      /** `movies.segments.get` (query, movies:read): Inspect one file's segments and revision, including suppressed intervals for editors. */
+      readonly get: PromiseQuery<Movies_Segments_Get_Args, Movies_Segments_Get_Result>;
+      /** `movies.segments.season` (query, movies:edit): Audit segments by episode and file in a season you may edit. */
+      readonly season: PromiseQuery<Movies_Segments_Season_Args, Movies_Segments_Season_Result>;
+    };
+    readonly titles: {
+      /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
+      readonly episode: PromiseQuery<Movies_Titles_Episode_Args, Movies_Titles_Episode_Result>;
+      /** `movies.titles.episodes` (query, movies:read): List a season's episodes in order with your progress and their credits; without a season, the one the show's page opens on. */
+      readonly episodes: PromiseQuery<Movies_Titles_Episodes_Args, Movies_Titles_Episodes_Result>;
+      /** `movies.titles.genres` (query, movies:read): List the genres of the titles you may see, most common first. */
+      readonly genres: PromiseQuery<Movies_Titles_Genres_Args, Movies_Titles_Genres_Result>;
+      /** `movies.titles.get` (query, movies:read): Show a movie or show with its seasons, versions, cast and crew, and your progress and list. */
+      readonly get: PromiseQuery<Movies_Titles_Get_Args, Movies_Titles_Get_Result>;
+      /** `movies.titles.home` (query, movies:read): Show your home rows: a featured title, continue watching, your list, and the newest movies and shows. */
+      readonly home: PromiseQuery<Movies_Titles_Home_Args, Movies_Titles_Home_Result>;
+      /** `movies.titles.list` (query, movies:read): List the movies and shows you may see, a library at a time, by name unless sorted otherwise. */
+      readonly list: PromiseQuery<Movies_Titles_List_Args, Movies_Titles_List_Result>;
+      /** `movies.titles.nextEpisode` (query, movies:read): Show the episode after this one, specials last, or null after the last. */
+      readonly nextEpisode: PromiseQuery<
+        Movies_Titles_NextEpisode_Args,
+        Movies_Titles_NextEpisode_Result
+      >;
+      /** `movies.titles.search` (query, movies:read): Search the titles you may see by name. */
+      readonly search: PromiseQuery<Movies_Titles_Search_Args, Movies_Titles_Search_Result>;
+      /** `movies.titles.similar` (query, movies:read): Show titles like this one that you may see. */
+      readonly similar: PromiseQuery<Movies_Titles_Similar_Args, Movies_Titles_Similar_Result>;
+      /** `movies.titles.versions` (query, movies:read): List the versions on disk of a movie or an episode, best quality first; for a show without an episode, the one its Play button starts. */
+      readonly versions: PromiseQuery<Movies_Titles_Versions_Args, Movies_Titles_Versions_Result>;
+    };
+  };
+  readonly music: {
+    readonly albums: {
+      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, and format. */
+      readonly get: PromiseQuery<Music_Albums_Get_Args, Music_Albums_Get_Result>;
+      /** `music.albums.list` (query, music:read): List the albums you may play, newest first. */
+      readonly list: PromiseQuery<Music_Albums_List_Args, Music_Albums_List_Result>;
+      /** `music.albums.tracks` (query, music:read): List an album's songs on disk in disc and track order. */
+      readonly tracks: PromiseQuery<Music_Albums_Tracks_Args, Music_Albums_Tracks_Result>;
+    };
+    readonly artists: {
+      /** `music.artists.albums` (query, music:read): List the albums crediting an artist, newest year first. */
+      readonly albums: PromiseQuery<Music_Artists_Albums_Args, Music_Artists_Albums_Result>;
+      /** `music.artists.artworkStatus` (query, music:edit): Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins). */
+      readonly artworkStatus: PromiseQuery<
+        Music_Artists_ArtworkStatus_Args,
+        Music_Artists_ArtworkStatus_Result
+      >;
+      /** `music.artists.backfillArtwork` (mutation, music:edit): Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins). */
+      readonly backfillArtwork: PromiseCall<
+        Music_Artists_BackfillArtwork_Args,
+        Music_Artists_BackfillArtwork_Result
+      >;
+      /** `music.artists.clearArtworkOverride` (mutation, music:edit): Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over. */
+      readonly clearArtworkOverride: PromiseCall<
+        Music_Artists_ClearArtworkOverride_Args,
+        Music_Artists_ClearArtworkOverride_Result
+      >;
+      /** `music.artists.configureArtwork` (mutation, music:edit): Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins). */
+      readonly configureArtwork: PromiseCall<
+        Music_Artists_ConfigureArtwork_Args,
+        Music_Artists_ConfigureArtwork_Result
+      >;
+      /** `music.artists.get` (query, music:read): Show an artist and their top songs. */
+      readonly get: PromiseQuery<Music_Artists_Get_Args, Music_Artists_Get_Result>;
+      /** `music.artists.list` (query, music:read): List the artists you may play, by name. */
+      readonly list: PromiseQuery<Music_Artists_List_Args, Music_Artists_List_Result>;
+      /** `music.artists.refreshArtwork` (mutation, music:edit): Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork. */
+      readonly refreshArtwork: PromiseCall<
+        Music_Artists_RefreshArtwork_Args,
+        Music_Artists_RefreshArtwork_Result
+      >;
+      /** `music.artists.requestArtwork` (mutation, music:read): Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing. */
+      readonly requestArtwork: PromiseCall<
+        Music_Artists_RequestArtwork_Args,
+        Music_Artists_RequestArtwork_Result
+      >;
+      /** `music.artists.setArtworkOverride` (mutation, music:edit): Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage. */
+      readonly setArtworkOverride: PromiseCall<
+        Music_Artists_SetArtworkOverride_Args,
+        Music_Artists_SetArtworkOverride_Result
+      >;
+      /** `music.artists.tracks` (query, music:read): List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title. */
+      readonly tracks: PromiseQuery<Music_Artists_Tracks_Args, Music_Artists_Tracks_Result>;
+    };
+    readonly credits: {
+      /** `music.credits.list` (query, music:edit): List the artist credits in a music library you manage that name several artists, how each resolves, and how it was corrected. */
+      readonly list: PromiseQuery<Music_Credits_List_Args, Music_Credits_List_Result>;
+      /** `music.credits.overrides` (query, music:edit): List the corrections to artist credits in a music library you manage. */
+      readonly overrides: PromiseQuery<
+        Music_Credits_Overrides_Args,
+        Music_Credits_Overrides_Result
+      >;
+      /** `music.credits.removeOverride` (mutation, music:edit): Remove a correction to an artist credit in a music library you manage, so the library's evidence decides it again. */
+      readonly removeOverride: PromiseCall<
+        Music_Credits_RemoveOverride_Args,
+        Music_Credits_RemoveOverride_Result
+      >;
+      /** `music.credits.setOverride` (mutation, music:edit): Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it. */
+      readonly setOverride: PromiseCall<
+        Music_Credits_SetOverride_Args,
+        Music_Credits_SetOverride_Result
+      >;
+    };
+    readonly history: {
+      /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
+      readonly list: PromiseQuery<Music_History_List_Args, Music_History_List_Result>;
+      /** `music.history.listens` (query, music:read): List every start of a song you played and how it ended, early skips included, most recent start first. */
+      readonly listens: PromiseQuery<Music_History_Listens_Args, Music_History_Listens_Result>;
+    };
+    readonly library: {
+      /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
+      readonly home: PromiseQuery<Music_Library_Home_Args, Music_Library_Home_Result>;
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      readonly mix: PromiseQuery<Music_Library_Mix_Args, Music_Library_Mix_Result>;
+      /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
+      readonly personal: PromiseQuery<Music_Library_Personal_Args, Music_Library_Personal_Result>;
+      /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
+      readonly search: PromiseQuery<Music_Library_Search_Args, Music_Library_Search_Result>;
+    };
+    readonly likes: {
+      /** `music.likes.list` (query, music:read): List the songs you like, newest first. */
+      readonly list: PromiseQuery<Music_Likes_List_Args, Music_Likes_List_Result>;
+      /** `music.likes.set` (mutation, music:play): Like or unlike a song. */
+      readonly set: PromiseCall<Music_Likes_Set_Args, Music_Likes_Set_Result>;
+    };
+    readonly lyrics: {
+      /** `music.lyrics.backfill` (mutation, music:edit): Look up lyrics on LRCLIB for every song in the music libraries you can read that has no synced lyrics of its own (owners and admins). */
+      readonly backfill: PromiseCall<Music_Lyrics_Backfill_Args, Music_Lyrics_Backfill_Result>;
+      /** `music.lyrics.configure` (mutation, music:edit): Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no request reaches LRCLIB, and lyrics already found keep showing. */
+      readonly configure: PromiseCall<Music_Lyrics_Configure_Args, Music_Lyrics_Configure_Result>;
+      /** `music.lyrics.get` (query, music:play): Get a song's lyrics, timed line by line when its lyrics are synced. */
+      readonly get: PromiseQuery<Music_Lyrics_Get_Args, Music_Lyrics_Get_Result>;
+      /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
+      readonly status: PromiseQuery<Music_Lyrics_Status_Args, Music_Lyrics_Status_Result>;
+    };
+    readonly play: {
+      /** `music.play.end` (mutation, music:play): Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once. */
+      readonly end: PromiseCall<Music_Play_End_Args, Music_Play_End_Result>;
+      /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
+      readonly report: PromiseCall<Music_Play_Report_Args, Music_Play_Report_Result>;
+      /** `music.play.reportOffline` (mutation, music:play): Record songs a device played offline in your history (500 at most); a play sent again records once. */
+      readonly reportOffline: PromiseCall<
+        Music_Play_ReportOffline_Args,
+        Music_Play_ReportOffline_Result
+      >;
+      /** `music.play.start` (mutation, music:play): Start a song: get a stream ticket for it in this session. */
+      readonly start: PromiseCall<Music_Play_Start_Args, Music_Play_Start_Result>;
+    };
+    readonly playback: {
+      /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
+      readonly get: PromiseQuery<Music_Playback_Get_Args, Music_Playback_Get_Result>;
+      /** `music.playback.tracks` (query, music:play): Page only the songs on disk you may play in this album, in disc and track order. */
+      readonly tracks: PromiseQuery<Music_Playback_Tracks_Args, Music_Playback_Tracks_Result>;
+    };
+    readonly playlists: {
+      /** `music.playlists.addTracks` (mutation, music:edit): Add songs to the end of a playlist you own or collaborate on (2,000 songs at most); send any songs left in rest again. */
+      readonly addTracks: PromiseCall<
+        Music_Playlists_AddTracks_Args,
+        Music_Playlists_AddTracks_Result
+      >;
+      /** `music.playlists.create` (mutation, music:edit): Create a playlist, with songs to start it. */
+      readonly create: PromiseCall<Music_Playlists_Create_Args, Music_Playlists_Create_Result>;
+      /** `music.playlists.get` (query, music:read): Show a playlist: yours, one shared with you, or one shared with everyone. */
+      readonly get: PromiseQuery<Music_Playlists_Get_Args, Music_Playlists_Get_Result>;
+      /** `music.playlists.items` (query, music:read): List a playlist's songs in order, with the ones you cannot play greyed out. */
+      readonly items: PromiseQuery<Music_Playlists_Items_Args, Music_Playlists_Items_Result>;
+      /** `music.playlists.list` (query, music:read): List your playlists, most recently changed first. */
+      readonly list: PromiseQuery<Music_Playlists_List_Args, Music_Playlists_List_Result>;
+      /** `music.playlists.moveItem` (mutation, music:edit): Move a playlist entry to just after another (--after-item-id), or to the top when none is given. */
+      readonly moveItem: PromiseCall<
+        Music_Playlists_MoveItem_Args,
+        Music_Playlists_MoveItem_Result
+      >;
+      /** `music.playlists.remove` (mutation, music:edit): Delete a playlist you own. */
+      readonly remove: PromiseCall<Music_Playlists_Remove_Args, Music_Playlists_Remove_Result>;
+      /** `music.playlists.removeItem` (mutation, music:edit): Remove an entry from a playlist you own or collaborate on. */
+      readonly removeItem: PromiseCall<
+        Music_Playlists_RemoveItem_Args,
+        Music_Playlists_RemoveItem_Result
+      >;
+      /** `music.playlists.share` (mutation, music:edit, API keys refused): Share a playlist you own with someone as a viewer (default) or a collaborator, who adds, removes, and reorders songs. */
+      readonly share: PromiseCall<Music_Playlists_Share_Args, Music_Playlists_Share_Result>;
+      /** `music.playlists.shared` (query, music:read): List playlists other people shared with you by name. */
+      readonly shared: PromiseQuery<Music_Playlists_Shared_Args, Music_Playlists_Shared_Result>;
+      /** `music.playlists.sharing` (query, music:edit): Show who a playlist you own is shared with. */
+      readonly sharing: PromiseQuery<Music_Playlists_Sharing_Args, Music_Playlists_Sharing_Result>;
+      /** `music.playlists.unshare` (mutation, music:edit): Stop sharing a playlist with someone, or leave one shared with you; naming no one stops sharing it at all. */
+      readonly unshare: PromiseCall<Music_Playlists_Unshare_Args, Music_Playlists_Unshare_Result>;
+      /** `music.playlists.update` (mutation, music:edit): Rename a playlist you own or change its description; an empty description clears it. */
+      readonly update: PromiseCall<Music_Playlists_Update_Args, Music_Playlists_Update_Result>;
+      /** `music.playlists.visibility` (mutation, music:edit, API keys refused): Make a playlist you own private, or shared: everyone on this server can open and play it. */
+      readonly visibility: PromiseCall<
+        Music_Playlists_Visibility_Args,
+        Music_Playlists_Visibility_Result
+      >;
+    };
+    readonly queue: {
+      /** `music.queue.add` (mutation, music:play): Add songs to your queue: --next plays them after the current song, otherwise they go after your other queued songs (before autoplay); send any songs left in rest again with --after-item-id set to the last item id added so far. */
+      readonly add: PromiseCall<Music_Queue_Add_Args, Music_Queue_Add_Result>;
+      /** `music.queue.autoplay` (mutation, music:play): Turn autoplay on or off: when the queue runs out, play the same artist, then genre, then era. */
+      readonly autoplay: PromiseCall<Music_Queue_Autoplay_Args, Music_Queue_Autoplay_Result>;
+      /** `music.queue.clear` (mutation, music:play): Clear everything after the current song. */
+      readonly clear: PromiseCall<Music_Queue_Clear_Args, Music_Queue_Clear_Result>;
+      /** `music.queue.get` (query, music:play): Show your queue: the entry playing, how many there are, shuffle, repeat, and autoplay. */
+      readonly get: PromiseQuery<Music_Queue_Get_Args, Music_Queue_Get_Result>;
+      /** `music.queue.jump` (mutation, music:play): Make a queue entry the one playing. */
+      readonly jump: PromiseCall<Music_Queue_Jump_Args, Music_Queue_Jump_Result>;
+      /** `music.queue.list` (query, music:play): List your queue's entries in play order. */
+      readonly list: PromiseQuery<Music_Queue_List_Args, Music_Queue_List_Result>;
+      /** `music.queue.move` (mutation, music:play): Move a queue entry to just after another (--after-item-id), or to the top when none is given. */
+      readonly move: PromiseCall<Music_Queue_Move_Args, Music_Queue_Move_Result>;
+      /** `music.queue.play` (mutation, music:play): Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --index, the first by default; --shuffle or --no-shuffle turns shuffle on or off with it. */
+      readonly play: PromiseCall<Music_Queue_Play_Args, Music_Queue_Play_Result>;
+      /** `music.queue.remove` (mutation, music:play): Remove an entry from your queue. */
+      readonly remove: PromiseCall<Music_Queue_Remove_Args, Music_Queue_Remove_Result>;
+      /** `music.queue.repeat` (mutation, music:play): Set repeat to off, all, or one. */
+      readonly repeat: PromiseCall<Music_Queue_Repeat_Args, Music_Queue_Repeat_Result>;
+      /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
+      readonly shuffle: PromiseCall<Music_Queue_Shuffle_Args, Music_Queue_Shuffle_Result>;
+    };
+    readonly radio: {
+      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
+      readonly create: PromiseCall<Music_Radio_Create_Args, Music_Radio_Create_Result>;
+      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
+      readonly favorite: PromiseCall<Music_Radio_Favorite_Args, Music_Radio_Favorite_Result>;
+      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
+      readonly get: PromiseQuery<Music_Radio_Get_Args, Music_Radio_Get_Result>;
+      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
+      readonly list: PromiseQuery<Music_Radio_List_Args, Music_Radio_List_Result>;
+      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
+      readonly play: PromiseCall<Music_Radio_Play_Args, Music_Radio_Play_Result>;
+      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
+      readonly recent: PromiseQuery<Music_Radio_Recent_Args, Music_Radio_Recent_Result>;
+      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
+      readonly remove: PromiseCall<Music_Radio_Remove_Args, Music_Radio_Remove_Result>;
+      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
+      readonly share: PromiseCall<Music_Radio_Share_Args, Music_Radio_Share_Result>;
+      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
+      readonly test: PromiseCall<Music_Radio_Test_Args, Music_Radio_Test_Result>;
+      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
+      readonly update: PromiseCall<Music_Radio_Update_Args, Music_Radio_Update_Result>;
+    };
+    readonly sleep: {
+      /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
+      readonly cancel: PromiseCall<Music_Sleep_Cancel_Args, Music_Sleep_Cancel_Result>;
+      /** `music.sleep.finish` (mutation, music:play, API keys refused): Report a song or album boundary from the device playing your Music timer. */
+      readonly finish: PromiseCall<Music_Sleep_Finish_Args, Music_Sleep_Finish_Result>;
+      /** `music.sleep.get` (query, music:play): Show your Music sleep timer, including when a timed fade starts in Unix milliseconds. */
+      readonly get: PromiseQuery<Music_Sleep_Get_Args, Music_Sleep_Get_Result>;
+      /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
+      readonly set: PromiseCall<Music_Sleep_Set_Args, Music_Sleep_Set_Result>;
+    };
+    readonly tracks: {
+      /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */
+      readonly get: PromiseQuery<Music_Tracks_Get_Args, Music_Tracks_Get_Result>;
+      /** `music.tracks.list` (query, music:read): List the songs you may play, by title. */
+      readonly list: PromiseQuery<Music_Tracks_List_Args, Music_Tracks_List_Result>;
+    };
+  };
+}
 
 const core_accounts_directory_list = query({
   name: "core.accounts.directory.list",
@@ -8420,1312 +15747,792 @@ const music_tracks_list = query({
  * Every command as an Effect method, nested by name: `core.server.info` is
  * `platform.core.server.info()`.
  */
-export const effectMethods = (method: EffectBuilder) => ({
+export const effectMethods = (method: EffectBuilder): EffectMethods => ({
   core: {
     accounts: {
       directory: {
-        /** `core.accounts.directory.list` (query, signed-in): List the other people on this server you can share with, by username: names and roles, no emails. */
         list: method.query(core_accounts_directory_list),
       },
       invites: {
-        /** `core.accounts.invites.create` (action, admin, API keys refused): Create an invite link code for someone new, who picks their own username and password. */
         create: method.action(core_accounts_invites_create),
-        /** `core.accounts.invites.createSignIn` (action, account, API keys refused): Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset. */
         createSignIn: method.action(core_accounts_invites_createSignIn),
-        /** `core.accounts.invites.list` (query, admin): List the invites that still work, latest to expire first. */
         list: method.query(core_accounts_invites_list),
-        /** `core.accounts.invites.lookup` (query, public): Show what an invite code offers, or refuse it when it no longer works. */
         lookup: method.query(core_accounts_invites_lookup),
-        /** `core.accounts.invites.revoke` (mutation, admin): Revoke an invite so its code stops working. */
         revoke: method.mutation(core_accounts_invites_revoke),
       },
       me: {
-        /** `core.accounts.me.changePassword` (action, account, API keys refused): Change your password and sign out your other password and device sessions. */
         changePassword: method.action(core_accounts_me_changePassword),
-        /** `core.accounts.me.rename` (mutation, account, API keys refused): Change your username; everything you own stays yours. */
         rename: method.mutation(core_accounts_me_rename),
-        /** `core.accounts.me.setDisplayName` (mutation, account, API keys refused): Set the name you go by in greetings and lists, or clear it to go by your username. */
         setDisplayName: method.mutation(core_accounts_me_setDisplayName),
       },
       resetLinks: {
-        /** `core.accounts.resetLinks.create` (action, admin, API keys refused): Create a one-time link code that lets someone set a new password within a day. */
         create: method.action(core_accounts_resetLinks_create),
-        /** `core.accounts.resetLinks.lookup` (query, public): Show whose password a reset code sets, or refuse it when it no longer works. */
         lookup: method.query(core_accounts_resetLinks_lookup),
       },
       users: {
-        /** `core.accounts.users.create` (action, admin, API keys refused): Create a user with a username and password you choose for them. */
         create: method.action(core_accounts_users_create),
-        /** `core.accounts.users.deletionStatus` (query, admin): Show the cleanup progress of a permanently deleted account. */
         deletionStatus: method.query(core_accounts_users_deletionStatus),
-        /** `core.accounts.users.handOverOwnership` (mutation, admin, API keys refused): Hand ownership of this server to another user and stay an admin, as the owner. */
         handOverOwnership: method.mutation(core_accounts_users_handOverOwnership),
-        /** `core.accounts.users.list` (query, admin): List every user with their role and account status, by username. */
         list: method.query(core_accounts_users_list),
-        /** `core.accounts.users.reactivate` (mutation, admin, API keys refused): Reactivate a suspended account so the person can sign in again with a fresh session. */
         reactivate: method.mutation(core_accounts_users_reactivate),
-        /** `core.accounts.users.remove` (mutation, admin, API keys refused): Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches. */
         remove: method.mutation(core_accounts_users_remove),
-        /** `core.accounts.users.setRole` (mutation, admin, API keys refused): Make someone else an admin or a member; the owner's role never changes this way. */
         setRole: method.mutation(core_accounts_users_setRole),
-        /** `core.accounts.users.suspend` (mutation, admin, API keys refused): Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data. */
         suspend: method.mutation(core_accounts_users_suspend),
       },
     },
     auth: {
       apiKeys: {
-        /** `core.auth.apiKeys.create` (action, account, API keys refused): Create an API key with some of this session's scopes and show its secret once. */
         create: method.action(core_auth_apiKeys_create),
-        /** `core.auth.apiKeys.endAll` (mutation, account): Stop every API key you have made so far. */
         endAll: method.mutation(core_auth_apiKeys_endAll),
-        /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets. */
         list: method.query(core_auth_apiKeys_list),
-        /** `core.auth.apiKeys.revoke` (mutation, account): Revoke one of your API keys and sign out what it signed in. */
         revoke: method.mutation(core_auth_apiKeys_revoke),
-        /** `core.auth.apiKeys.setInternet` (mutation, account, API keys refused): Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request. */
         setInternet: method.mutation(core_auth_apiKeys_setInternet),
       },
       deviceCodes: {
-        /** `core.auth.deviceCodes.approve` (mutation, account, API keys refused): Sign a waiting device in as you, with some of this session's scopes. */
         approve: method.mutation(core_auth_deviceCodes_approve),
-        /** `core.auth.deviceCodes.deny` (mutation, account): Refuse a waiting device. */
         deny: method.mutation(core_auth_deviceCodes_deny),
-        /** `core.auth.deviceCodes.lookup` (query, account): Show the device waiting on a user code. */
         lookup: method.query(core_auth_deviceCodes_lookup),
-        /** `core.auth.deviceCodes.start` (action, public): Start a device sign-in and return its user code and secret device code. */
         start: method.action(core_auth_deviceCodes_start),
       },
       oauth: {
-        /** `core.auth.oauth.approve` (action, account, API keys refused): Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL. */
         approve: method.action(core_auth_oauth_approve),
-        /** `core.auth.oauth.deny` (mutation, account, API keys refused): Deny a pending MCP OAuth authorization request and return its callback error redirect URL. */
         deny: method.mutation(core_auth_oauth_deny),
-        /** `core.auth.oauth.lookup` (query, account, API keys refused): Show an MCP OAuth authorization request waiting for approval. */
         lookup: method.query(core_auth_oauth_lookup),
       },
       sessions: {
-        /** `core.auth.sessions.current` (query, signed-in): Show who is signed in, how, with which scopes, and on which device in what order. */
         current: method.query(core_auth_sessions_current),
-        /** `core.auth.sessions.end` (mutation, account): Sign out one of your sessions. */
         end: method.mutation(core_auth_sessions_end),
-        /** `core.auth.sessions.endAll` (mutation, account): Sign out every password and device session you have, or every other one. */
         endAll: method.mutation(core_auth_sessions_endAll),
-        /** `core.auth.sessions.list` (query, account): List your signed-in browsers, apps, devices, and API keys' sign-ins, newest first, with the device each is on. */
         list: method.query(core_auth_sessions_list),
-        /** `core.auth.sessions.revoke` (mutation, public): End the session a refresh token belongs to, deleting it and every refresh token it has; confirmed even when it had already ended. */
         revoke: method.mutation(core_auth_sessions_revoke),
       },
     },
     connect: {
       player: {
-        /** `core.connect.player.report` (mutation, signed-in): Report what this device plays, where it plays it, and the newest request it has applied. */
         report: method.mutation(core_connect_player_report),
-        /** `core.connect.player.requested` (query, signed-in): Show the playback another device asked of this one that it has not applied yet. */
         requested: method.query(core_connect_player_requested),
       },
       targets: {
-        /** `core.connect.targets.control` (mutation, signed-in): Pause, play, or seek a device you can control; it follows within about a quarter second. */
         control: method.mutation(core_connect_targets_control),
-        /** `core.connect.targets.list` (query, signed-in): List the online devices you can control with Connect, newest report first, with what each plays and where. */
         list: method.query(core_connect_targets_list),
-        /** `core.connect.targets.load` (mutation, signed-in): Play something on a device you can control, from a position, when you and the person on that device can both play it. */
         load: method.mutation(core_connect_targets_load),
-        /** `core.connect.targets.move` (mutation, signed-in): Move what plays on one device you can control to another at the same position; the first one stops. */
         move: method.mutation(core_connect_targets_move),
       },
     },
     devices: {
       approvals: {
-        /** `core.devices.approvals.approve` (mutation, account, API keys refused): Approve opening your tile on a shared device, or as an adult let a kid leave theirs. */
         approve: method.mutation(core_devices_approvals_approve),
-        /** `core.devices.approvals.deny` (mutation, account, API keys refused): Refuse a shared-device approval. */
         deny: method.mutation(core_devices_approvals_deny),
-        /** `core.devices.approvals.pending` (query, account): List the shared-device approvals you can answer now. */
         pending: method.query(core_devices_approvals_pending),
-        /** `core.devices.approvals.request` (mutation, public): From a shared device, ask someone signed in elsewhere to open their locked tile, or an adult to let a kid leave. */
         request: method.mutation(core_devices_approvals_request),
       },
       deviceGrants: {
-        /** `core.devices.deviceGrants.issue` (action, account, API keys refused): Issue the grant this phone or tablet keeps for your other apps, or confirm the one it keeps, and show it; a grant it keeps for someone else is revoked, signing them out of its apps. */
         issue: method.action(core_devices_deviceGrants_issue),
-        /** `core.devices.deviceGrants.list` (query, account): List your device grants, newest first, with whether each still signs apps in and the apps signed in with it. */
         list: method.query(core_devices_deviceGrants_list),
-        /** `core.devices.deviceGrants.revoke` (mutation, account): Revoke one of your device grants and sign out every app it signed in. */
         revoke: method.mutation(core_devices_deviceGrants_revoke),
       },
       picker: {
-        /** `core.devices.picker.show` (query, public): Show a device's picker: who is signed in on it, or on a shared device who opted in, which tiles are locked, and its approval. */
         show: method.query(core_devices_picker_show),
       },
       registry: {
-        /** `core.devices.registry.enroll` (action, account, API keys refused): Register this app as a personal device, or find it again by its device code, and sign this session in on it. */
         enroll: method.action(core_devices_registry_enroll),
-        /** `core.devices.registry.list` (query, admin): List every registered device and whether it is shared, newest first. */
         list: method.query(core_devices_registry_list),
-        /** `core.devices.registry.remove` (mutation, admin, API keys refused): Forget a device and sign everyone on it out. */
         remove: method.mutation(core_devices_registry_remove),
-        /** `core.devices.registry.setMode` (mutation, admin, API keys refused): Make a device shared, so its picker lists everyone who opted in, or personal again; either way everyone on it is signed out. */
         setMode: method.mutation(core_devices_registry_setMode),
       },
       tiles: {
-        /** `core.devices.tiles.setListed` (mutation, account, API keys refused): Put yourself on every shared device's picker or take yourself off; an admin decides it for a kid. */
         setListed: method.mutation(core_devices_tiles_setListed),
-        /** `core.devices.tiles.setLock` (mutation, admin, API keys refused): Require someone's tile on shared devices to open with a proof, or stop; the lock a listed kid causes stays. */
         setLock: method.mutation(core_devices_tiles_setLock),
       },
       unlockCodes: {
-        /** `core.devices.unlockCodes.reset` (mutation, admin, API keys refused): Turn someone's unlock code back on for one shared device after 5 wrong tries. */
         reset: method.mutation(core_devices_unlockCodes_reset),
-        /** `core.devices.unlockCodes.set` (action, account, API keys refused): Set or clear your short unlock code, which opens your tile on shared-device lock screens and never signs in. */
         set: method.action(core_devices_unlockCodes_set),
       },
     },
     downloads: {
-      /** `core.downloads.add` (mutation, signed-in): Keep an item on this device for offline play at its download quality, within the device's download limit. */
       add: method.mutation(core_downloads_add),
-      /** `core.downloads.fetch` (mutation, signed-in): Get a 15-minute download ticket for the current version of an item you keep on this device. */
       fetch: method.mutation(core_downloads_fetch),
-      /** `core.downloads.list` (query, signed-in): List what you keep on this device, newest first, and whether each item can still play here. */
       list: method.query(core_downloads_list),
-      /** `core.downloads.remove` (mutation, signed-in): Stop keeping an item on this device and free the space it takes. */
       remove: method.mutation(core_downloads_remove),
-      /** `core.downloads.setCap` (mutation, admin): Set how many bytes of downloads a device may keep for everyone on it, or null for the default. */
       setCap: method.mutation(core_downloads_setCap),
-      /** `core.downloads.usage` (query, signed-in): Show how much of this device's download limit everyone on it uses. */
       usage: method.query(core_downloads_usage),
     },
     guests: {
-      /** `core.guests.allow` (mutation, admin, API keys refused): Let a member make guest links, or stop them; stopping signs them out and ends the links they made. */
       allow: method.mutation(core_guests_allow),
-      /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far. */
       configure: method.mutation(core_guests_configure),
-      /** `core.guests.current` (query, signed-in): Show a guest what their share link names, who shared it, and when it stops working. */
       current: method.query(core_guests_current),
       links: {
-        /** `core.guests.links.activity` (query, account): List who opened a guest link and when, as its maker or an admin. */
         activity: method.query(core_guests_links_activity),
-        /** `core.guests.links.create` (action, account, API keys refused): Make a guest link to something you can play or to the group session you host, shown only this once. */
         create: method.action(core_guests_links_create),
-        /** `core.guests.links.list` (query, account): List the guest links you made, or as an admin everyone's, newest first. */
         list: method.query(core_guests_links_list),
-        /** `core.guests.links.revoke` (mutation, account): Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once. */
         revoke: method.mutation(core_guests_links_revoke),
       },
-      /** `core.guests.status` (query, account): Show whether guest links are on, the install's guest address they use, and whether you may make them. */
       status: method.query(core_guests_status),
     },
     jobs: {
-      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library. */
       list: method.query(core_jobs_list),
     },
     libraries: {
-      /** `core.libraries.cancelScan` (mutation, signed-in): Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays. */
       cancelScan: method.mutation(core_libraries_cancelScan),
-      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies or music from folders on the server and scan it. */
       create: method.mutation(core_libraries_create),
-      /** `core.libraries.get` (query, signed-in): Show a library, how many items it holds, its latest scan, and to its managers its folders. */
       get: method.query(core_libraries_get),
-      /** `core.libraries.list` (query, signed-in): List the libraries shared with you, each with its latest scan. */
       list: method.query(core_libraries_list),
-      /** `core.libraries.remove` (mutation, signed-in, API keys refused): Delete a library you manage and everything it lists; the files on disk stay. */
       remove: method.mutation(core_libraries_remove),
-      /** `core.libraries.rename` (mutation, signed-in): Rename a library you manage. */
       rename: method.mutation(core_libraries_rename),
-      /** `core.libraries.scan` (mutation, signed-in): Scan a library for new, changed, and missing files, or join the scan already queued; full reads every file again. */
       scan: method.mutation(core_libraries_scan),
-      /** `core.libraries.setFolders` (mutation, admin, API keys refused): Change the folders of a library you manage; what a removed folder held leaves the library. */
       setFolders: method.mutation(core_libraries_setFolders),
     },
     permissions: {
       grants: {
-        /** `core.permissions.grants.list` (query, signed-in): List who something you manage is shared with, and at which level. */
         list: method.query(core_permissions_grants_list),
-        /** `core.permissions.grants.remove` (mutation, signed-in): Stop sharing something you manage with someone, or leave what was shared with you. */
         remove: method.mutation(core_permissions_grants_remove),
-        /** `core.permissions.grants.set` (mutation, signed-in, API keys refused): Share something you manage with a person, a group, or everyone, at exactly one level. */
         set: method.mutation(core_permissions_grants_set),
       },
       groups: {
-        /** `core.permissions.groups.addMember` (mutation, admin, API keys refused): Add someone to a group; what is shared with it reaches them on their next call. */
         addMember: method.mutation(core_permissions_groups_addMember),
-        /** `core.permissions.groups.create` (mutation, admin): Create a group of people to share with at once. */
         create: method.mutation(core_permissions_groups_create),
-        /** `core.permissions.groups.list` (query, admin): List the groups by name. */
         list: method.query(core_permissions_groups_list),
-        /** `core.permissions.groups.memberOf` (query, admin): List the groups someone is in, at most 16, so their page shows what reaches them. */
         memberOf: method.query(core_permissions_groups_memberOf),
-        /** `core.permissions.groups.members` (query, admin): List the people in a group. */
         members: method.query(core_permissions_groups_members),
-        /** `core.permissions.groups.remove` (mutation, admin): Delete a group, so what was shared with it no longer reaches its members. */
         remove: method.mutation(core_permissions_groups_remove),
-        /** `core.permissions.groups.removeMember` (mutation, admin): Take someone out of a group; what is shared with it stops reaching them at once. */
         removeMember: method.mutation(core_permissions_groups_removeMember),
-        /** `core.permissions.groups.rename` (mutation, admin): Rename a group. */
         rename: method.mutation(core_permissions_groups_rename),
       },
     },
     restrictions: {
-      /** `core.restrictions.get` (query, signed-in): Show a kid's limits on what they see, yours or as an admin someone else's. */
       get: method.query(core_restrictions_get),
-      /** `core.restrictions.set` (mutation, admin, API keys refused): Limit what a member sees by movie rating, explicit music, and library, or lift the limits. */
       set: method.mutation(core_restrictions_set),
     },
     server: {
       agents: {
-        /** `core.server.agents.configure` (mutation, admin, API keys refused): Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once. */
         configure: method.mutation(core_server_agents_configure),
-        /** `core.server.agents.status` (query, account): Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it. */
         status: method.query(core_server_agents_status),
       },
       backups: {
-        /** `core.server.backups.active` (query, admin): Show the backup queued or running now, if any. */
         active: method.query(core_server_backups_active),
-        /** `core.server.backups.list` (query, admin): List the server's database backups, newest first. */
         list: method.query(core_server_backups_list),
-        /** `core.server.backups.run` (mutation, admin): Back up the server's database now, or join the backup already queued or running. */
         run: method.mutation(core_server_backups_run),
       },
-      /** `core.server.info` (query, public): Show this server's name and version, and whether its owner has set it up. */
       info: method.query(core_server_info),
-      /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
       status: method.query(core_server_status),
-      /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
       time: method.action(core_server_time),
       updates: {
-        /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
         configure: method.mutation(core_server_updates_configure),
-        /** `core.server.updates.status` (query, admin): Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed. */
         status: method.query(core_server_updates_status),
       },
     },
     settings: {
-      /** `core.settings.get` (query, signed-in): Show your settings: the ones that follow you to every device, and your own on this device. */
       get: method.query(core_settings_get),
-      /** `core.settings.set` (mutation, signed-in): Change some of your settings; each follows you or stays on this device, as the settings table marks it. */
       set: method.mutation(core_settings_set),
     },
     together: {
-      /** `core.together.add` (mutation, signed-in): Queue something you can play in your group session, next or at the end. */
       add: method.mutation(core_together_add),
-      /** `core.together.addItems` (mutation, signed-in): Queue items at the end of the group session --session-id names, in order (500 at most), as many as one call decides and leaving out any you can't play; send the items after the first taken ones again. */
       addItems: method.mutation(core_together_addItems),
-      /** `core.together.admit` (mutation, signed-in): Let someone waiting to join your group session in, as its host. */
       admit: method.mutation(core_together_admit),
-      /** `core.together.block` (action, signed-in): Remove someone from your group session or turn their request away, as its host; its join link no longer lets them in. */
       block: method.action(core_together_block),
-      /** `core.together.configure` (mutation, signed-in): Set who may join your group session and whether its guests may control playback and add items. */
       configure: method.mutation(core_together_configure),
-      /** `core.together.control` (mutation, signed-in): Play, pause, seek, change the speed of, or skip to the next item in your group session. */
       control: method.mutation(core_together_control),
-      /** `core.together.create` (action, signed-in, API keys refused): Start a group session on something you can play, leaving any session you are a guest in, and get its join link. */
       create: method.action(core_together_create),
-      /** `core.together.ended` (mutation, signed-in): Tell your group session that what it plays finished on your player, as its host: once its clock agrees, it moves on to what is queued then, or pauses back at the start with nothing queued. */
       ended: method.mutation(core_together_ended),
-      /** `core.together.get` (query, signed-in): Show your group session in a domain: its clock, item, members, settings, link, and what you may do. */
       get: method.query(core_together_get),
-      /** `core.together.heartbeat` (mutation, signed-in): Keep yourself present in your group session in a domain and read the server clock. */
       heartbeat: method.mutation(core_together_heartbeat),
-      /** `core.together.join` (mutation, signed-in): Join the group session a link opens, or wait for its host to let you in; leaves your other session in this domain. */
       join: method.mutation(core_together_join),
-      /** `core.together.leave` (mutation, signed-in): Leave your group session in a domain; when you host it, it ends for everyone. */
       leave: method.mutation(core_together_leave),
-      /** `core.together.playNow` (mutation, signed-in): Play something you can play now in the group session --session-id names, from its start, playing, for everyone. */
       playNow: method.mutation(core_together_playNow),
-      /** `core.together.queue` (query, signed-in): List what plays next in your group session in a domain. */
       queue: method.query(core_together_queue),
-      /** `core.together.remove` (mutation, signed-in): Take an entry out of your group session's queue: any as its host, your own as a guest. */
       remove: method.mutation(core_together_remove),
-      /** `core.together.reorder` (mutation, signed-in): Move an entry of your group session's queue to just after another (--after-entry-id), or to the front when none is given: any as its host, your own as a guest who may add. */
       reorder: method.mutation(core_together_reorder),
     },
   },
   movies: {
     collections: {
-      /** `movies.collections.create` (mutation, movies:edit): Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing. */
       create: method.mutation(movies_collections_create),
-      /** `movies.collections.edit` (mutation, movies:edit): Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing. */
       edit: method.mutation(movies_collections_edit),
-      /** `movies.collections.get` (query, movies:read): Show a collection and the titles you may see in it. */
       get: method.query(movies_collections_get),
-      /** `movies.collections.list` (query, movies:read): List collections by name with the titles you may see in each. */
       list: method.query(movies_collections_list),
-      /** `movies.collections.ofTitle` (query, movies:read): Show the collection a title's page shows and the titles you may see in it, or null when it is in none you may see. */
       ofTitle: method.query(movies_collections_ofTitle),
-      /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
       remove: method.mutation(movies_collections_remove),
     },
     extras: {
-      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
       edit: method.mutation(movies_extras_edit),
-      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
       list: method.query(movies_extras_list),
     },
     files: {
-      /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: method.query(movies_files_list),
-      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
       subtitles: method.query(movies_files_subtitles),
-      /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
       summary: method.query(movies_files_summary),
     },
     history: {
-      /** `movies.history.continueWatching` (query, movies:read): List what to resume and which episodes come next, most recent first. */
       continueWatching: method.query(movies_history_continueWatching),
-      /** `movies.history.list` (query, movies:read): List your watch history, most recently played first. */
       list: method.query(movies_history_list),
-      /** `movies.history.markUnwatched` (mutation, movies:play): Mark a movie, an episode, or a whole show unwatched. */
       markUnwatched: method.mutation(movies_history_markUnwatched),
-      /** `movies.history.markWatched` (mutation, movies:play): Mark a movie, an episode, or a whole show watched. */
       markWatched: method.mutation(movies_history_markWatched),
-      /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
       viewings: method.query(movies_history_viewings),
     },
     imports: {
-      /** `movies.imports.cancel` (mutation, movies:edit): Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays. */
       cancel: method.mutation(movies_imports_cancel),
-      /** `movies.imports.get` (query, movies:edit): Show one Jellyfin or Plex import, its job, and what it wrote. */
       get: method.query(movies_imports_get),
-      /** `movies.imports.list` (query, movies:edit): List Jellyfin and Plex imports, newest first, with their phase and what they wrote. */
       list: method.query(movies_imports_list),
     },
     metadata: {
-      /** `movies.metadata.edit` (mutation, movies:edit): Set or clear your edits to a title's name, sort name, year, overview, or rating. */
       edit: method.mutation(movies_metadata_edit),
-      /** `movies.metadata.match` (mutation, movies:edit): Match a title to a TMDB entry, which rescans then keep. */
       match: method.mutation(movies_metadata_match),
-      /** `movies.metadata.refresh` (mutation, movies:edit): Fetch a title's details again from its current match. */
       refresh: method.mutation(movies_metadata_refresh),
     },
     myList: {
-      /** `movies.myList.add` (mutation, movies:play): Add a title to your list. */
       add: method.mutation(movies_myList_add),
-      /** `movies.myList.list` (query, movies:read): List your list, most recently added first. */
       list: method.query(movies_myList_list),
-      /** `movies.myList.remove` (mutation, movies:play): Take a title off your list. */
       remove: method.mutation(movies_myList_remove),
     },
     people: {
-      /** `movies.people.get` (query, movies:read): Show a person and the titles you may see them in, newest first. */
       get: method.query(movies_people_get),
-      /** `movies.people.requestDetails` (mutation, movies:read): Fetch a person's biography and dates when they are missing, at most every six hours. */
       requestDetails: method.mutation(movies_people_requestDetails),
-      /** `movies.people.search` (query, movies:read): Search the cast and crew of the titles you may see by name. */
       search: method.query(movies_people_search),
     },
     play: {
-      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
       report: method.mutation(movies_play_report),
-      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
-      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
       start: method.mutation(movies_play_start),
     },
     playback: {
-      /** `movies.playback.episodes` (query, movies:play): Page a playable show's episodes in one season; describe an episode to get its versions. */
       episodes: method.query(movies_playback_episodes),
-      /** `movies.playback.get` (query, movies:play): Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork. */
       get: method.query(movies_playback_get),
-      /** `movies.playback.seasons` (query, movies:play): Page the seasons of a show you may play. */
       seasons: method.query(movies_playback_seasons),
     },
     playlists: {
-      /** `movies.playlists.add` (mutation, movies:edit): Append a movie or a whole show in episode order, optionally selecting one season or episode. */
       add: method.mutation(movies_playlists_add),
-      /** `movies.playlists.create` (mutation, movies:edit): Create a private video playlist. */
       create: method.mutation(movies_playlists_create),
-      /** `movies.playlists.following` (query, movies:read): Find playable videos after an entry, in playlist order. */
       following: method.query(movies_playlists_following),
-      /** `movies.playlists.items` (query, movies:read): List playlist entries in order, with inaccessible titles hidden. */
       items: method.query(movies_playlists_items),
-      /** `movies.playlists.list` (query, movies:read): List your video playlists and those shared with you or the household. */
       list: method.query(movies_playlists_list),
-      /** `movies.playlists.moveItem` (mutation, movies:edit): Move an entry after another entry or to the top when afterItemId is omitted. */
       moveItem: method.mutation(movies_playlists_moveItem),
-      /** `movies.playlists.remove` (mutation, movies:edit): Delete your playlist and its entries without deleting videos. */
       remove: method.mutation(movies_playlists_remove),
-      /** `movies.playlists.removeItem` (mutation, movies:edit): Remove one playlist entry. */
       removeItem: method.mutation(movies_playlists_removeItem),
-      /** `movies.playlists.share` (mutation, movies:edit, API keys refused): Give a viewer or collaborator access to your playlist. */
       share: method.mutation(movies_playlists_share),
-      /** `movies.playlists.sharing` (query, movies:edit): Show your playlist's household and individual grants. */
       sharing: method.query(movies_playlists_sharing),
-      /** `movies.playlists.unshare` (mutation, movies:edit, API keys refused): Revoke a person's playlist access or leave a playlist shared with you. */
       unshare: method.mutation(movies_playlists_unshare),
-      /** `movies.playlists.update` (mutation, movies:edit): Rename a playlist or change its description, using empty text to clear it. */
       update: method.mutation(movies_playlists_update),
-      /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
       visibility: method.mutation(movies_playlists_visibility),
     },
     segments: {
-      /** `movies.segments.canEdit` (query, movies:read): Check whether you can edit segments for a movie or show. */
       canEdit: method.query(movies_segments_canEdit),
-      /** `movies.segments.edit` (mutation, movies:edit): Replace a file's manual segments and suppressed intervals at the revision from get or season. Set seed to match a manual intro across the season. */
       edit: method.mutation(movies_segments_edit),
-      /** `movies.segments.get` (query, movies:read): Inspect one file's segments and revision, including suppressed intervals for editors. */
       get: method.query(movies_segments_get),
-      /** `movies.segments.season` (query, movies:edit): Audit segments by episode and file in a season you may edit. */
       season: method.query(movies_segments_season),
     },
     titles: {
-      /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
       episode: method.query(movies_titles_episode),
-      /** `movies.titles.episodes` (query, movies:read): List a season's episodes in order with your progress and their credits; without a season, the one the show's page opens on. */
       episodes: method.query(movies_titles_episodes),
-      /** `movies.titles.genres` (query, movies:read): List the genres of the titles you may see, most common first. */
       genres: method.query(movies_titles_genres),
-      /** `movies.titles.get` (query, movies:read): Show a movie or show with its seasons, versions, cast and crew, and your progress and list. */
       get: method.query(movies_titles_get),
-      /** `movies.titles.home` (query, movies:read): Show your home rows: a featured title, continue watching, your list, and the newest movies and shows. */
       home: method.query(movies_titles_home),
-      /** `movies.titles.list` (query, movies:read): List the movies and shows you may see, a library at a time, by name unless sorted otherwise. */
       list: method.query(movies_titles_list),
-      /** `movies.titles.nextEpisode` (query, movies:read): Show the episode after this one, specials last, or null after the last. */
       nextEpisode: method.query(movies_titles_nextEpisode),
-      /** `movies.titles.search` (query, movies:read): Search the titles you may see by name. */
       search: method.query(movies_titles_search),
-      /** `movies.titles.similar` (query, movies:read): Show titles like this one that you may see. */
       similar: method.query(movies_titles_similar),
-      /** `movies.titles.versions` (query, movies:read): List the versions on disk of a movie or an episode, best quality first; for a show without an episode, the one its Play button starts. */
       versions: method.query(movies_titles_versions),
     },
   },
   music: {
     albums: {
-      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, and format. */
       get: method.query(music_albums_get),
-      /** `music.albums.list` (query, music:read): List the albums you may play, newest first. */
       list: method.query(music_albums_list),
-      /** `music.albums.tracks` (query, music:read): List an album's songs on disk in disc and track order. */
       tracks: method.query(music_albums_tracks),
     },
     artists: {
-      /** `music.artists.albums` (query, music:read): List the albums crediting an artist, newest year first. */
       albums: method.query(music_artists_albums),
-      /** `music.artists.artworkStatus` (query, music:edit): Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins). */
       artworkStatus: method.query(music_artists_artworkStatus),
-      /** `music.artists.backfillArtwork` (mutation, music:edit): Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins). */
       backfillArtwork: method.mutation(music_artists_backfillArtwork),
-      /** `music.artists.clearArtworkOverride` (mutation, music:edit): Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over. */
       clearArtworkOverride: method.mutation(music_artists_clearArtworkOverride),
-      /** `music.artists.configureArtwork` (mutation, music:edit): Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins). */
       configureArtwork: method.mutation(music_artists_configureArtwork),
-      /** `music.artists.get` (query, music:read): Show an artist and their top songs. */
       get: method.query(music_artists_get),
-      /** `music.artists.list` (query, music:read): List the artists you may play, by name. */
       list: method.query(music_artists_list),
-      /** `music.artists.refreshArtwork` (mutation, music:edit): Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork. */
       refreshArtwork: method.mutation(music_artists_refreshArtwork),
-      /** `music.artists.requestArtwork` (mutation, music:read): Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing. */
       requestArtwork: method.mutation(music_artists_requestArtwork),
-      /** `music.artists.setArtworkOverride` (mutation, music:edit): Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage. */
       setArtworkOverride: method.mutation(music_artists_setArtworkOverride),
-      /** `music.artists.tracks` (query, music:read): List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title. */
       tracks: method.query(music_artists_tracks),
     },
     credits: {
-      /** `music.credits.list` (query, music:edit): List the artist credits in a music library you manage that name several artists, how each resolves, and how it was corrected. */
       list: method.query(music_credits_list),
-      /** `music.credits.overrides` (query, music:edit): List the corrections to artist credits in a music library you manage. */
       overrides: method.query(music_credits_overrides),
-      /** `music.credits.removeOverride` (mutation, music:edit): Remove a correction to an artist credit in a music library you manage, so the library's evidence decides it again. */
       removeOverride: method.mutation(music_credits_removeOverride),
-      /** `music.credits.setOverride` (mutation, music:edit): Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it. */
       setOverride: method.mutation(music_credits_setOverride),
     },
     history: {
-      /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
       list: method.query(music_history_list),
-      /** `music.history.listens` (query, music:read): List every start of a song you played and how it ended, early skips included, most recent start first. */
       listens: method.query(music_history_listens),
     },
     library: {
-      /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: method.query(music_library_home),
-      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
       mix: method.query(music_library_mix),
-      /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
       personal: method.query(music_library_personal),
-      /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
       search: method.query(music_library_search),
     },
     likes: {
-      /** `music.likes.list` (query, music:read): List the songs you like, newest first. */
       list: method.query(music_likes_list),
-      /** `music.likes.set` (mutation, music:play): Like or unlike a song. */
       set: method.mutation(music_likes_set),
     },
     lyrics: {
-      /** `music.lyrics.backfill` (mutation, music:edit): Look up lyrics on LRCLIB for every song in the music libraries you can read that has no synced lyrics of its own (owners and admins). */
       backfill: method.mutation(music_lyrics_backfill),
-      /** `music.lyrics.configure` (mutation, music:edit): Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no request reaches LRCLIB, and lyrics already found keep showing. */
       configure: method.mutation(music_lyrics_configure),
-      /** `music.lyrics.get` (query, music:play): Get a song's lyrics, timed line by line when its lyrics are synced. */
       get: method.query(music_lyrics_get),
-      /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
       status: method.query(music_lyrics_status),
     },
     play: {
-      /** `music.play.end` (mutation, music:play): Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once. */
       end: method.mutation(music_play_end),
-      /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
       report: method.mutation(music_play_report),
-      /** `music.play.reportOffline` (mutation, music:play): Record songs a device played offline in your history (500 at most); a play sent again records once. */
       reportOffline: method.mutation(music_play_reportOffline),
-      /** `music.play.start` (mutation, music:play): Start a song: get a stream ticket for it in this session. */
       start: method.mutation(music_play_start),
     },
     playback: {
-      /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
       get: method.query(music_playback_get),
-      /** `music.playback.tracks` (query, music:play): Page only the songs on disk you may play in this album, in disc and track order. */
       tracks: method.query(music_playback_tracks),
     },
     playlists: {
-      /** `music.playlists.addTracks` (mutation, music:edit): Add songs to the end of a playlist you own or collaborate on (2,000 songs at most); send any songs left in rest again. */
       addTracks: method.mutation(music_playlists_addTracks),
-      /** `music.playlists.create` (mutation, music:edit): Create a playlist, with songs to start it. */
       create: method.mutation(music_playlists_create),
-      /** `music.playlists.get` (query, music:read): Show a playlist: yours, one shared with you, or one shared with everyone. */
       get: method.query(music_playlists_get),
-      /** `music.playlists.items` (query, music:read): List a playlist's songs in order, with the ones you cannot play greyed out. */
       items: method.query(music_playlists_items),
-      /** `music.playlists.list` (query, music:read): List your playlists, most recently changed first. */
       list: method.query(music_playlists_list),
-      /** `music.playlists.moveItem` (mutation, music:edit): Move a playlist entry to just after another (--after-item-id), or to the top when none is given. */
       moveItem: method.mutation(music_playlists_moveItem),
-      /** `music.playlists.remove` (mutation, music:edit): Delete a playlist you own. */
       remove: method.mutation(music_playlists_remove),
-      /** `music.playlists.removeItem` (mutation, music:edit): Remove an entry from a playlist you own or collaborate on. */
       removeItem: method.mutation(music_playlists_removeItem),
-      /** `music.playlists.share` (mutation, music:edit, API keys refused): Share a playlist you own with someone as a viewer (default) or a collaborator, who adds, removes, and reorders songs. */
       share: method.mutation(music_playlists_share),
-      /** `music.playlists.shared` (query, music:read): List playlists other people shared with you by name. */
       shared: method.query(music_playlists_shared),
-      /** `music.playlists.sharing` (query, music:edit): Show who a playlist you own is shared with. */
       sharing: method.query(music_playlists_sharing),
-      /** `music.playlists.unshare` (mutation, music:edit): Stop sharing a playlist with someone, or leave one shared with you; naming no one stops sharing it at all. */
       unshare: method.mutation(music_playlists_unshare),
-      /** `music.playlists.update` (mutation, music:edit): Rename a playlist you own or change its description; an empty description clears it. */
       update: method.mutation(music_playlists_update),
-      /** `music.playlists.visibility` (mutation, music:edit, API keys refused): Make a playlist you own private, or shared: everyone on this server can open and play it. */
       visibility: method.mutation(music_playlists_visibility),
     },
     queue: {
-      /** `music.queue.add` (mutation, music:play): Add songs to your queue: --next plays them after the current song, otherwise they go after your other queued songs (before autoplay); send any songs left in rest again with --after-item-id set to the last item id added so far. */
       add: method.mutation(music_queue_add),
-      /** `music.queue.autoplay` (mutation, music:play): Turn autoplay on or off: when the queue runs out, play the same artist, then genre, then era. */
       autoplay: method.mutation(music_queue_autoplay),
-      /** `music.queue.clear` (mutation, music:play): Clear everything after the current song. */
       clear: method.mutation(music_queue_clear),
-      /** `music.queue.get` (query, music:play): Show your queue: the entry playing, how many there are, shuffle, repeat, and autoplay. */
       get: method.query(music_queue_get),
-      /** `music.queue.jump` (mutation, music:play): Make a queue entry the one playing. */
       jump: method.mutation(music_queue_jump),
-      /** `music.queue.list` (query, music:play): List your queue's entries in play order. */
       list: method.query(music_queue_list),
-      /** `music.queue.move` (mutation, music:play): Move a queue entry to just after another (--after-item-id), or to the top when none is given. */
       move: method.mutation(music_queue_move),
-      /** `music.queue.play` (mutation, music:play): Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --index, the first by default; --shuffle or --no-shuffle turns shuffle on or off with it. */
       play: method.mutation(music_queue_play),
-      /** `music.queue.remove` (mutation, music:play): Remove an entry from your queue. */
       remove: method.mutation(music_queue_remove),
-      /** `music.queue.repeat` (mutation, music:play): Set repeat to off, all, or one. */
       repeat: method.mutation(music_queue_repeat),
-      /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: method.mutation(music_queue_shuffle),
     },
     radio: {
-      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
       create: method.mutation(music_radio_create),
-      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
       favorite: method.mutation(music_radio_favorite),
-      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
       get: method.query(music_radio_get),
-      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
       list: method.query(music_radio_list),
-      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
       play: method.mutation(music_radio_play),
-      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
       recent: method.query(music_radio_recent),
-      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
       remove: method.mutation(music_radio_remove),
-      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
       share: method.mutation(music_radio_share),
-      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
       test: method.mutation(music_radio_test),
-      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
       update: method.mutation(music_radio_update),
     },
     sleep: {
-      /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
       cancel: method.mutation(music_sleep_cancel),
-      /** `music.sleep.finish` (mutation, music:play, API keys refused): Report a song or album boundary from the device playing your Music timer. */
       finish: method.mutation(music_sleep_finish),
-      /** `music.sleep.get` (query, music:play): Show your Music sleep timer, including when a timed fade starts in Unix milliseconds. */
       get: method.query(music_sleep_get),
-      /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
       set: method.mutation(music_sleep_set),
     },
     tracks: {
-      /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */
       get: method.query(music_tracks_get),
-      /** `music.tracks.list` (query, music:read): List the songs you may play, by title. */
       list: method.query(music_tracks_list),
     },
   },
 });
 
 /** Every command as a Promise method, nested by name as `effectMethods` is. */
-export const promiseMethods = (method: PromiseBuilder) => ({
+export const promiseMethods = (method: PromiseBuilder): PromiseMethods => ({
   core: {
     accounts: {
       directory: {
-        /** `core.accounts.directory.list` (query, signed-in): List the other people on this server you can share with, by username: names and roles, no emails. */
         list: method.query(core_accounts_directory_list),
       },
       invites: {
-        /** `core.accounts.invites.create` (action, admin, API keys refused): Create an invite link code for someone new, who picks their own username and password. */
         create: method.action(core_accounts_invites_create),
-        /** `core.accounts.invites.createSignIn` (action, account, API keys refused): Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset. */
         createSignIn: method.action(core_accounts_invites_createSignIn),
-        /** `core.accounts.invites.list` (query, admin): List the invites that still work, latest to expire first. */
         list: method.query(core_accounts_invites_list),
-        /** `core.accounts.invites.lookup` (query, public): Show what an invite code offers, or refuse it when it no longer works. */
         lookup: method.query(core_accounts_invites_lookup),
-        /** `core.accounts.invites.revoke` (mutation, admin): Revoke an invite so its code stops working. */
         revoke: method.mutation(core_accounts_invites_revoke),
       },
       me: {
-        /** `core.accounts.me.changePassword` (action, account, API keys refused): Change your password and sign out your other password and device sessions. */
         changePassword: method.action(core_accounts_me_changePassword),
-        /** `core.accounts.me.rename` (mutation, account, API keys refused): Change your username; everything you own stays yours. */
         rename: method.mutation(core_accounts_me_rename),
-        /** `core.accounts.me.setDisplayName` (mutation, account, API keys refused): Set the name you go by in greetings and lists, or clear it to go by your username. */
         setDisplayName: method.mutation(core_accounts_me_setDisplayName),
       },
       resetLinks: {
-        /** `core.accounts.resetLinks.create` (action, admin, API keys refused): Create a one-time link code that lets someone set a new password within a day. */
         create: method.action(core_accounts_resetLinks_create),
-        /** `core.accounts.resetLinks.lookup` (query, public): Show whose password a reset code sets, or refuse it when it no longer works. */
         lookup: method.query(core_accounts_resetLinks_lookup),
       },
       users: {
-        /** `core.accounts.users.create` (action, admin, API keys refused): Create a user with a username and password you choose for them. */
         create: method.action(core_accounts_users_create),
-        /** `core.accounts.users.deletionStatus` (query, admin): Show the cleanup progress of a permanently deleted account. */
         deletionStatus: method.query(core_accounts_users_deletionStatus),
-        /** `core.accounts.users.handOverOwnership` (mutation, admin, API keys refused): Hand ownership of this server to another user and stay an admin, as the owner. */
         handOverOwnership: method.mutation(core_accounts_users_handOverOwnership),
-        /** `core.accounts.users.list` (query, admin): List every user with their role and account status, by username. */
         list: method.query(core_accounts_users_list),
-        /** `core.accounts.users.reactivate` (mutation, admin, API keys refused): Reactivate a suspended account so the person can sign in again with a fresh session. */
         reactivate: method.mutation(core_accounts_users_reactivate),
-        /** `core.accounts.users.remove` (mutation, admin, API keys refused): Permanently delete an account after confirming its exact username, ending access at once and purging its private data in batches. */
         remove: method.mutation(core_accounts_users_remove),
-        /** `core.accounts.users.setRole` (mutation, admin, API keys refused): Make someone else an admin or a member; the owner's role never changes this way. */
         setRole: method.mutation(core_accounts_users_setRole),
-        /** `core.accounts.users.suspend` (mutation, admin, API keys refused): Suspend an account so it cannot sign in and end its sessions, keys, grants, and links while keeping its data. */
         suspend: method.mutation(core_accounts_users_suspend),
       },
     },
     auth: {
       apiKeys: {
-        /** `core.auth.apiKeys.create` (action, account, API keys refused): Create an API key with some of this session's scopes and show its secret once. */
         create: method.action(core_auth_apiKeys_create),
-        /** `core.auth.apiKeys.endAll` (mutation, account): Stop every API key you have made so far. */
         endAll: method.mutation(core_auth_apiKeys_endAll),
-        /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets. */
         list: method.query(core_auth_apiKeys_list),
-        /** `core.auth.apiKeys.revoke` (mutation, account): Revoke one of your API keys and sign out what it signed in. */
         revoke: method.mutation(core_auth_apiKeys_revoke),
-        /** `core.auth.apiKeys.setInternet` (mutation, account, API keys refused): Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request. */
         setInternet: method.mutation(core_auth_apiKeys_setInternet),
       },
       deviceCodes: {
-        /** `core.auth.deviceCodes.approve` (mutation, account, API keys refused): Sign a waiting device in as you, with some of this session's scopes. */
         approve: method.mutation(core_auth_deviceCodes_approve),
-        /** `core.auth.deviceCodes.deny` (mutation, account): Refuse a waiting device. */
         deny: method.mutation(core_auth_deviceCodes_deny),
-        /** `core.auth.deviceCodes.lookup` (query, account): Show the device waiting on a user code. */
         lookup: method.query(core_auth_deviceCodes_lookup),
-        /** `core.auth.deviceCodes.start` (action, public): Start a device sign-in and return its user code and secret device code. */
         start: method.action(core_auth_deviceCodes_start),
       },
       oauth: {
-        /** `core.auth.oauth.approve` (action, account, API keys refused): Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL. */
         approve: method.action(core_auth_oauth_approve),
-        /** `core.auth.oauth.deny` (mutation, account, API keys refused): Deny a pending MCP OAuth authorization request and return its callback error redirect URL. */
         deny: method.mutation(core_auth_oauth_deny),
-        /** `core.auth.oauth.lookup` (query, account, API keys refused): Show an MCP OAuth authorization request waiting for approval. */
         lookup: method.query(core_auth_oauth_lookup),
       },
       sessions: {
-        /** `core.auth.sessions.current` (query, signed-in): Show who is signed in, how, with which scopes, and on which device in what order. */
         current: method.query(core_auth_sessions_current),
-        /** `core.auth.sessions.end` (mutation, account): Sign out one of your sessions. */
         end: method.mutation(core_auth_sessions_end),
-        /** `core.auth.sessions.endAll` (mutation, account): Sign out every password and device session you have, or every other one. */
         endAll: method.mutation(core_auth_sessions_endAll),
-        /** `core.auth.sessions.list` (query, account): List your signed-in browsers, apps, devices, and API keys' sign-ins, newest first, with the device each is on. */
         list: method.query(core_auth_sessions_list),
-        /** `core.auth.sessions.revoke` (mutation, public): End the session a refresh token belongs to, deleting it and every refresh token it has; confirmed even when it had already ended. */
         revoke: method.mutation(core_auth_sessions_revoke),
       },
     },
     connect: {
       player: {
-        /** `core.connect.player.report` (mutation, signed-in): Report what this device plays, where it plays it, and the newest request it has applied. */
         report: method.mutation(core_connect_player_report),
-        /** `core.connect.player.requested` (query, signed-in): Show the playback another device asked of this one that it has not applied yet. */
         requested: method.query(core_connect_player_requested),
       },
       targets: {
-        /** `core.connect.targets.control` (mutation, signed-in): Pause, play, or seek a device you can control; it follows within about a quarter second. */
         control: method.mutation(core_connect_targets_control),
-        /** `core.connect.targets.list` (query, signed-in): List the online devices you can control with Connect, newest report first, with what each plays and where. */
         list: method.query(core_connect_targets_list),
-        /** `core.connect.targets.load` (mutation, signed-in): Play something on a device you can control, from a position, when you and the person on that device can both play it. */
         load: method.mutation(core_connect_targets_load),
-        /** `core.connect.targets.move` (mutation, signed-in): Move what plays on one device you can control to another at the same position; the first one stops. */
         move: method.mutation(core_connect_targets_move),
       },
     },
     devices: {
       approvals: {
-        /** `core.devices.approvals.approve` (mutation, account, API keys refused): Approve opening your tile on a shared device, or as an adult let a kid leave theirs. */
         approve: method.mutation(core_devices_approvals_approve),
-        /** `core.devices.approvals.deny` (mutation, account, API keys refused): Refuse a shared-device approval. */
         deny: method.mutation(core_devices_approvals_deny),
-        /** `core.devices.approvals.pending` (query, account): List the shared-device approvals you can answer now. */
         pending: method.query(core_devices_approvals_pending),
-        /** `core.devices.approvals.request` (mutation, public): From a shared device, ask someone signed in elsewhere to open their locked tile, or an adult to let a kid leave. */
         request: method.mutation(core_devices_approvals_request),
       },
       deviceGrants: {
-        /** `core.devices.deviceGrants.issue` (action, account, API keys refused): Issue the grant this phone or tablet keeps for your other apps, or confirm the one it keeps, and show it; a grant it keeps for someone else is revoked, signing them out of its apps. */
         issue: method.action(core_devices_deviceGrants_issue),
-        /** `core.devices.deviceGrants.list` (query, account): List your device grants, newest first, with whether each still signs apps in and the apps signed in with it. */
         list: method.query(core_devices_deviceGrants_list),
-        /** `core.devices.deviceGrants.revoke` (mutation, account): Revoke one of your device grants and sign out every app it signed in. */
         revoke: method.mutation(core_devices_deviceGrants_revoke),
       },
       picker: {
-        /** `core.devices.picker.show` (query, public): Show a device's picker: who is signed in on it, or on a shared device who opted in, which tiles are locked, and its approval. */
         show: method.query(core_devices_picker_show),
       },
       registry: {
-        /** `core.devices.registry.enroll` (action, account, API keys refused): Register this app as a personal device, or find it again by its device code, and sign this session in on it. */
         enroll: method.action(core_devices_registry_enroll),
-        /** `core.devices.registry.list` (query, admin): List every registered device and whether it is shared, newest first. */
         list: method.query(core_devices_registry_list),
-        /** `core.devices.registry.remove` (mutation, admin, API keys refused): Forget a device and sign everyone on it out. */
         remove: method.mutation(core_devices_registry_remove),
-        /** `core.devices.registry.setMode` (mutation, admin, API keys refused): Make a device shared, so its picker lists everyone who opted in, or personal again; either way everyone on it is signed out. */
         setMode: method.mutation(core_devices_registry_setMode),
       },
       tiles: {
-        /** `core.devices.tiles.setListed` (mutation, account, API keys refused): Put yourself on every shared device's picker or take yourself off; an admin decides it for a kid. */
         setListed: method.mutation(core_devices_tiles_setListed),
-        /** `core.devices.tiles.setLock` (mutation, admin, API keys refused): Require someone's tile on shared devices to open with a proof, or stop; the lock a listed kid causes stays. */
         setLock: method.mutation(core_devices_tiles_setLock),
       },
       unlockCodes: {
-        /** `core.devices.unlockCodes.reset` (mutation, admin, API keys refused): Turn someone's unlock code back on for one shared device after 5 wrong tries. */
         reset: method.mutation(core_devices_unlockCodes_reset),
-        /** `core.devices.unlockCodes.set` (action, account, API keys refused): Set or clear your short unlock code, which opens your tile on shared-device lock screens and never signs in. */
         set: method.action(core_devices_unlockCodes_set),
       },
     },
     downloads: {
-      /** `core.downloads.add` (mutation, signed-in): Keep an item on this device for offline play at its download quality, within the device's download limit. */
       add: method.mutation(core_downloads_add),
-      /** `core.downloads.fetch` (mutation, signed-in): Get a 15-minute download ticket for the current version of an item you keep on this device. */
       fetch: method.mutation(core_downloads_fetch),
-      /** `core.downloads.list` (query, signed-in): List what you keep on this device, newest first, and whether each item can still play here. */
       list: method.query(core_downloads_list),
-      /** `core.downloads.remove` (mutation, signed-in): Stop keeping an item on this device and free the space it takes. */
       remove: method.mutation(core_downloads_remove),
-      /** `core.downloads.setCap` (mutation, admin): Set how many bytes of downloads a device may keep for everyone on it, or null for the default. */
       setCap: method.mutation(core_downloads_setCap),
-      /** `core.downloads.usage` (query, signed-in): Show how much of this device's download limit everyone on it uses. */
       usage: method.query(core_downloads_usage),
     },
     guests: {
-      /** `core.guests.allow` (mutation, admin, API keys refused): Let a member make guest links, or stop them; stopping signs them out and ends the links they made. */
       allow: method.mutation(core_guests_allow),
-      /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far. */
       configure: method.mutation(core_guests_configure),
-      /** `core.guests.current` (query, signed-in): Show a guest what their share link names, who shared it, and when it stops working. */
       current: method.query(core_guests_current),
       links: {
-        /** `core.guests.links.activity` (query, account): List who opened a guest link and when, as its maker or an admin. */
         activity: method.query(core_guests_links_activity),
-        /** `core.guests.links.create` (action, account, API keys refused): Make a guest link to something you can play or to the group session you host, shown only this once. */
         create: method.action(core_guests_links_create),
-        /** `core.guests.links.list` (query, account): List the guest links you made, or as an admin everyone's, newest first. */
         list: method.query(core_guests_links_list),
-        /** `core.guests.links.revoke` (mutation, account): Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once. */
         revoke: method.mutation(core_guests_links_revoke),
       },
-      /** `core.guests.status` (query, account): Show whether guest links are on, the install's guest address they use, and whether you may make them. */
       status: method.query(core_guests_status),
     },
     jobs: {
-      /** `core.jobs.list` (query, admin): List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library. */
       list: method.query(core_jobs_list),
     },
     libraries: {
-      /** `core.libraries.cancelScan` (mutation, signed-in): Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays. */
       cancelScan: method.mutation(core_libraries_cancelScan),
-      /** `core.libraries.create` (mutation, admin, API keys refused): Create a library of movies or music from folders on the server and scan it. */
       create: method.mutation(core_libraries_create),
-      /** `core.libraries.get` (query, signed-in): Show a library, how many items it holds, its latest scan, and to its managers its folders. */
       get: method.query(core_libraries_get),
-      /** `core.libraries.list` (query, signed-in): List the libraries shared with you, each with its latest scan. */
       list: method.query(core_libraries_list),
-      /** `core.libraries.remove` (mutation, signed-in, API keys refused): Delete a library you manage and everything it lists; the files on disk stay. */
       remove: method.mutation(core_libraries_remove),
-      /** `core.libraries.rename` (mutation, signed-in): Rename a library you manage. */
       rename: method.mutation(core_libraries_rename),
-      /** `core.libraries.scan` (mutation, signed-in): Scan a library for new, changed, and missing files, or join the scan already queued; full reads every file again. */
       scan: method.mutation(core_libraries_scan),
-      /** `core.libraries.setFolders` (mutation, admin, API keys refused): Change the folders of a library you manage; what a removed folder held leaves the library. */
       setFolders: method.mutation(core_libraries_setFolders),
     },
     permissions: {
       grants: {
-        /** `core.permissions.grants.list` (query, signed-in): List who something you manage is shared with, and at which level. */
         list: method.query(core_permissions_grants_list),
-        /** `core.permissions.grants.remove` (mutation, signed-in): Stop sharing something you manage with someone, or leave what was shared with you. */
         remove: method.mutation(core_permissions_grants_remove),
-        /** `core.permissions.grants.set` (mutation, signed-in, API keys refused): Share something you manage with a person, a group, or everyone, at exactly one level. */
         set: method.mutation(core_permissions_grants_set),
       },
       groups: {
-        /** `core.permissions.groups.addMember` (mutation, admin, API keys refused): Add someone to a group; what is shared with it reaches them on their next call. */
         addMember: method.mutation(core_permissions_groups_addMember),
-        /** `core.permissions.groups.create` (mutation, admin): Create a group of people to share with at once. */
         create: method.mutation(core_permissions_groups_create),
-        /** `core.permissions.groups.list` (query, admin): List the groups by name. */
         list: method.query(core_permissions_groups_list),
-        /** `core.permissions.groups.memberOf` (query, admin): List the groups someone is in, at most 16, so their page shows what reaches them. */
         memberOf: method.query(core_permissions_groups_memberOf),
-        /** `core.permissions.groups.members` (query, admin): List the people in a group. */
         members: method.query(core_permissions_groups_members),
-        /** `core.permissions.groups.remove` (mutation, admin): Delete a group, so what was shared with it no longer reaches its members. */
         remove: method.mutation(core_permissions_groups_remove),
-        /** `core.permissions.groups.removeMember` (mutation, admin): Take someone out of a group; what is shared with it stops reaching them at once. */
         removeMember: method.mutation(core_permissions_groups_removeMember),
-        /** `core.permissions.groups.rename` (mutation, admin): Rename a group. */
         rename: method.mutation(core_permissions_groups_rename),
       },
     },
     restrictions: {
-      /** `core.restrictions.get` (query, signed-in): Show a kid's limits on what they see, yours or as an admin someone else's. */
       get: method.query(core_restrictions_get),
-      /** `core.restrictions.set` (mutation, admin, API keys refused): Limit what a member sees by movie rating, explicit music, and library, or lift the limits. */
       set: method.mutation(core_restrictions_set),
     },
     server: {
       agents: {
-        /** `core.server.agents.configure` (mutation, admin, API keys refused): Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once. */
         configure: method.mutation(core_server_agents_configure),
-        /** `core.server.agents.status` (query, account): Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it. */
         status: method.query(core_server_agents_status),
       },
       backups: {
-        /** `core.server.backups.active` (query, admin): Show the backup queued or running now, if any. */
         active: method.query(core_server_backups_active),
-        /** `core.server.backups.list` (query, admin): List the server's database backups, newest first. */
         list: method.query(core_server_backups_list),
-        /** `core.server.backups.run` (mutation, admin): Back up the server's database now, or join the backup already queued or running. */
         run: method.mutation(core_server_backups_run),
       },
-      /** `core.server.info` (query, public): Show this server's name and version, and whether its owner has set it up. */
       info: method.query(core_server_info),
-      /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
       status: method.query(core_server_status),
-      /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
       time: method.action(core_server_time),
       updates: {
-        /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
         configure: method.mutation(core_server_updates_configure),
-        /** `core.server.updates.status` (query, admin): Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed. */
         status: method.query(core_server_updates_status),
       },
     },
     settings: {
-      /** `core.settings.get` (query, signed-in): Show your settings: the ones that follow you to every device, and your own on this device. */
       get: method.query(core_settings_get),
-      /** `core.settings.set` (mutation, signed-in): Change some of your settings; each follows you or stays on this device, as the settings table marks it. */
       set: method.mutation(core_settings_set),
     },
     together: {
-      /** `core.together.add` (mutation, signed-in): Queue something you can play in your group session, next or at the end. */
       add: method.mutation(core_together_add),
-      /** `core.together.addItems` (mutation, signed-in): Queue items at the end of the group session --session-id names, in order (500 at most), as many as one call decides and leaving out any you can't play; send the items after the first taken ones again. */
       addItems: method.mutation(core_together_addItems),
-      /** `core.together.admit` (mutation, signed-in): Let someone waiting to join your group session in, as its host. */
       admit: method.mutation(core_together_admit),
-      /** `core.together.block` (action, signed-in): Remove someone from your group session or turn their request away, as its host; its join link no longer lets them in. */
       block: method.action(core_together_block),
-      /** `core.together.configure` (mutation, signed-in): Set who may join your group session and whether its guests may control playback and add items. */
       configure: method.mutation(core_together_configure),
-      /** `core.together.control` (mutation, signed-in): Play, pause, seek, change the speed of, or skip to the next item in your group session. */
       control: method.mutation(core_together_control),
-      /** `core.together.create` (action, signed-in, API keys refused): Start a group session on something you can play, leaving any session you are a guest in, and get its join link. */
       create: method.action(core_together_create),
-      /** `core.together.ended` (mutation, signed-in): Tell your group session that what it plays finished on your player, as its host: once its clock agrees, it moves on to what is queued then, or pauses back at the start with nothing queued. */
       ended: method.mutation(core_together_ended),
-      /** `core.together.get` (query, signed-in): Show your group session in a domain: its clock, item, members, settings, link, and what you may do. */
       get: method.query(core_together_get),
-      /** `core.together.heartbeat` (mutation, signed-in): Keep yourself present in your group session in a domain and read the server clock. */
       heartbeat: method.mutation(core_together_heartbeat),
-      /** `core.together.join` (mutation, signed-in): Join the group session a link opens, or wait for its host to let you in; leaves your other session in this domain. */
       join: method.mutation(core_together_join),
-      /** `core.together.leave` (mutation, signed-in): Leave your group session in a domain; when you host it, it ends for everyone. */
       leave: method.mutation(core_together_leave),
-      /** `core.together.playNow` (mutation, signed-in): Play something you can play now in the group session --session-id names, from its start, playing, for everyone. */
       playNow: method.mutation(core_together_playNow),
-      /** `core.together.queue` (query, signed-in): List what plays next in your group session in a domain. */
       queue: method.query(core_together_queue),
-      /** `core.together.remove` (mutation, signed-in): Take an entry out of your group session's queue: any as its host, your own as a guest. */
       remove: method.mutation(core_together_remove),
-      /** `core.together.reorder` (mutation, signed-in): Move an entry of your group session's queue to just after another (--after-entry-id), or to the front when none is given: any as its host, your own as a guest who may add. */
       reorder: method.mutation(core_together_reorder),
     },
   },
   movies: {
     collections: {
-      /** `movies.collections.create` (mutation, movies:edit): Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing. */
       create: method.mutation(movies_collections_create),
-      /** `movies.collections.edit` (mutation, movies:edit): Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing. */
       edit: method.mutation(movies_collections_edit),
-      /** `movies.collections.get` (query, movies:read): Show a collection and the titles you may see in it. */
       get: method.query(movies_collections_get),
-      /** `movies.collections.list` (query, movies:read): List collections by name with the titles you may see in each. */
       list: method.query(movies_collections_list),
-      /** `movies.collections.ofTitle` (query, movies:read): Show the collection a title's page shows and the titles you may see in it, or null when it is in none you may see. */
       ofTitle: method.query(movies_collections_ofTitle),
-      /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
       remove: method.mutation(movies_collections_remove),
     },
     extras: {
-      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
       edit: method.mutation(movies_extras_edit),
-      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
       list: method.query(movies_extras_list),
     },
     files: {
-      /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: method.query(movies_files_list),
-      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
       subtitles: method.query(movies_files_subtitles),
-      /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
       summary: method.query(movies_files_summary),
     },
     history: {
-      /** `movies.history.continueWatching` (query, movies:read): List what to resume and which episodes come next, most recent first. */
       continueWatching: method.query(movies_history_continueWatching),
-      /** `movies.history.list` (query, movies:read): List your watch history, most recently played first. */
       list: method.query(movies_history_list),
-      /** `movies.history.markUnwatched` (mutation, movies:play): Mark a movie, an episode, or a whole show unwatched. */
       markUnwatched: method.mutation(movies_history_markUnwatched),
-      /** `movies.history.markWatched` (mutation, movies:play): Mark a movie, an episode, or a whole show watched. */
       markWatched: method.mutation(movies_history_markWatched),
-      /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
       viewings: method.query(movies_history_viewings),
     },
     imports: {
-      /** `movies.imports.cancel` (mutation, movies:edit): Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays. */
       cancel: method.mutation(movies_imports_cancel),
-      /** `movies.imports.get` (query, movies:edit): Show one Jellyfin or Plex import, its job, and what it wrote. */
       get: method.query(movies_imports_get),
-      /** `movies.imports.list` (query, movies:edit): List Jellyfin and Plex imports, newest first, with their phase and what they wrote. */
       list: method.query(movies_imports_list),
     },
     metadata: {
-      /** `movies.metadata.edit` (mutation, movies:edit): Set or clear your edits to a title's name, sort name, year, overview, or rating. */
       edit: method.mutation(movies_metadata_edit),
-      /** `movies.metadata.match` (mutation, movies:edit): Match a title to a TMDB entry, which rescans then keep. */
       match: method.mutation(movies_metadata_match),
-      /** `movies.metadata.refresh` (mutation, movies:edit): Fetch a title's details again from its current match. */
       refresh: method.mutation(movies_metadata_refresh),
     },
     myList: {
-      /** `movies.myList.add` (mutation, movies:play): Add a title to your list. */
       add: method.mutation(movies_myList_add),
-      /** `movies.myList.list` (query, movies:read): List your list, most recently added first. */
       list: method.query(movies_myList_list),
-      /** `movies.myList.remove` (mutation, movies:play): Take a title off your list. */
       remove: method.mutation(movies_myList_remove),
     },
     people: {
-      /** `movies.people.get` (query, movies:read): Show a person and the titles you may see them in, newest first. */
       get: method.query(movies_people_get),
-      /** `movies.people.requestDetails` (mutation, movies:read): Fetch a person's biography and dates when they are missing, at most every six hours. */
       requestDetails: method.mutation(movies_people_requestDetails),
-      /** `movies.people.search` (query, movies:read): Search the cast and crew of the titles you may see by name. */
       search: method.query(movies_people_search),
     },
     play: {
-      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
       report: method.mutation(movies_play_report),
-      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
-      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
       start: method.mutation(movies_play_start),
     },
     playback: {
-      /** `movies.playback.episodes` (query, movies:play): Page a playable show's episodes in one season; describe an episode to get its versions. */
       episodes: method.query(movies_playback_episodes),
-      /** `movies.playback.get` (query, movies:play): Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork. */
       get: method.query(movies_playback_get),
-      /** `movies.playback.seasons` (query, movies:play): Page the seasons of a show you may play. */
       seasons: method.query(movies_playback_seasons),
     },
     playlists: {
-      /** `movies.playlists.add` (mutation, movies:edit): Append a movie or a whole show in episode order, optionally selecting one season or episode. */
       add: method.mutation(movies_playlists_add),
-      /** `movies.playlists.create` (mutation, movies:edit): Create a private video playlist. */
       create: method.mutation(movies_playlists_create),
-      /** `movies.playlists.following` (query, movies:read): Find playable videos after an entry, in playlist order. */
       following: method.query(movies_playlists_following),
-      /** `movies.playlists.items` (query, movies:read): List playlist entries in order, with inaccessible titles hidden. */
       items: method.query(movies_playlists_items),
-      /** `movies.playlists.list` (query, movies:read): List your video playlists and those shared with you or the household. */
       list: method.query(movies_playlists_list),
-      /** `movies.playlists.moveItem` (mutation, movies:edit): Move an entry after another entry or to the top when afterItemId is omitted. */
       moveItem: method.mutation(movies_playlists_moveItem),
-      /** `movies.playlists.remove` (mutation, movies:edit): Delete your playlist and its entries without deleting videos. */
       remove: method.mutation(movies_playlists_remove),
-      /** `movies.playlists.removeItem` (mutation, movies:edit): Remove one playlist entry. */
       removeItem: method.mutation(movies_playlists_removeItem),
-      /** `movies.playlists.share` (mutation, movies:edit, API keys refused): Give a viewer or collaborator access to your playlist. */
       share: method.mutation(movies_playlists_share),
-      /** `movies.playlists.sharing` (query, movies:edit): Show your playlist's household and individual grants. */
       sharing: method.query(movies_playlists_sharing),
-      /** `movies.playlists.unshare` (mutation, movies:edit, API keys refused): Revoke a person's playlist access or leave a playlist shared with you. */
       unshare: method.mutation(movies_playlists_unshare),
-      /** `movies.playlists.update` (mutation, movies:edit): Rename a playlist or change its description, using empty text to clear it. */
       update: method.mutation(movies_playlists_update),
-      /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
       visibility: method.mutation(movies_playlists_visibility),
     },
     segments: {
-      /** `movies.segments.canEdit` (query, movies:read): Check whether you can edit segments for a movie or show. */
       canEdit: method.query(movies_segments_canEdit),
-      /** `movies.segments.edit` (mutation, movies:edit): Replace a file's manual segments and suppressed intervals at the revision from get or season. Set seed to match a manual intro across the season. */
       edit: method.mutation(movies_segments_edit),
-      /** `movies.segments.get` (query, movies:read): Inspect one file's segments and revision, including suppressed intervals for editors. */
       get: method.query(movies_segments_get),
-      /** `movies.segments.season` (query, movies:edit): Audit segments by episode and file in a season you may edit. */
       season: method.query(movies_segments_season),
     },
     titles: {
-      /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
       episode: method.query(movies_titles_episode),
-      /** `movies.titles.episodes` (query, movies:read): List a season's episodes in order with your progress and their credits; without a season, the one the show's page opens on. */
       episodes: method.query(movies_titles_episodes),
-      /** `movies.titles.genres` (query, movies:read): List the genres of the titles you may see, most common first. */
       genres: method.query(movies_titles_genres),
-      /** `movies.titles.get` (query, movies:read): Show a movie or show with its seasons, versions, cast and crew, and your progress and list. */
       get: method.query(movies_titles_get),
-      /** `movies.titles.home` (query, movies:read): Show your home rows: a featured title, continue watching, your list, and the newest movies and shows. */
       home: method.query(movies_titles_home),
-      /** `movies.titles.list` (query, movies:read): List the movies and shows you may see, a library at a time, by name unless sorted otherwise. */
       list: method.query(movies_titles_list),
-      /** `movies.titles.nextEpisode` (query, movies:read): Show the episode after this one, specials last, or null after the last. */
       nextEpisode: method.query(movies_titles_nextEpisode),
-      /** `movies.titles.search` (query, movies:read): Search the titles you may see by name. */
       search: method.query(movies_titles_search),
-      /** `movies.titles.similar` (query, movies:read): Show titles like this one that you may see. */
       similar: method.query(movies_titles_similar),
-      /** `movies.titles.versions` (query, movies:read): List the versions on disk of a movie or an episode, best quality first; for a show without an episode, the one its Play button starts. */
       versions: method.query(movies_titles_versions),
     },
   },
   music: {
     albums: {
-      /** `music.albums.get` (query, music:read): Show an album: its artist, year, length, genre, and format. */
       get: method.query(music_albums_get),
-      /** `music.albums.list` (query, music:read): List the albums you may play, newest first. */
       list: method.query(music_albums_list),
-      /** `music.albums.tracks` (query, music:read): List an album's songs on disk in disc and track order. */
       tracks: method.query(music_albums_tracks),
     },
     artists: {
-      /** `music.artists.albums` (query, music:read): List the albums crediting an artist, newest year first. */
       albums: method.query(music_artists_albums),
-      /** `music.artists.artworkStatus` (query, music:edit): Show remote artist artwork lookup settings, configured provider keys, and active lookup job counts (owners and admins). */
       artworkStatus: method.query(music_artists_artworkStatus),
-      /** `music.artists.backfillArtwork` (mutation, music:edit): Look up remote artwork for every artist in the music libraries you can read that needs a portrait or cover banner (owners and admins). */
       backfillArtwork: method.mutation(music_artists_backfillArtwork),
-      /** `music.artists.clearArtworkOverride` (mutation, music:edit): Clear a manual portrait or cover banner override for an artist in a music library you manage so sidecar or remote artwork takes over. */
       clearArtworkOverride: method.mutation(music_artists_clearArtworkOverride),
-      /** `music.artists.configureArtwork` (mutation, music:edit): Configure remote artist artwork lookups and optional TheAudioDB or Fanart.tv API keys (owners and admins). */
       configureArtwork: method.mutation(music_artists_configureArtwork),
-      /** `music.artists.get` (query, music:read): Show an artist and their top songs. */
       get: method.query(music_artists_get),
-      /** `music.artists.list` (query, music:read): List the artists you may play, by name. */
       list: method.query(music_artists_list),
-      /** `music.artists.refreshArtwork` (mutation, music:edit): Force a fresh remote artwork lookup for an artist in a music library you manage without overwriting manual or sidecar artwork. */
       refreshArtwork: method.mutation(music_artists_refreshArtwork),
-      /** `music.artists.requestArtwork` (mutation, music:read): Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing. */
       requestArtwork: method.mutation(music_artists_requestArtwork),
-      /** `music.artists.setArtworkOverride` (mutation, music:edit): Pin artwork already in an artist's music library, by its hash, as their manual portrait or cover banner in a library you manage. */
       setArtworkOverride: method.mutation(music_artists_setArtworkOverride),
-      /** `music.artists.tracks` (query, music:read): List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title. */
       tracks: method.query(music_artists_tracks),
     },
     credits: {
-      /** `music.credits.list` (query, music:edit): List the artist credits in a music library you manage that name several artists, how each resolves, and how it was corrected. */
       list: method.query(music_credits_list),
-      /** `music.credits.overrides` (query, music:edit): List the corrections to artist credits in a music library you manage. */
       overrides: method.query(music_credits_overrides),
-      /** `music.credits.removeOverride` (mutation, music:edit): Remove a correction to an artist credit in a music library you manage, so the library's evidence decides it again. */
       removeOverride: method.mutation(music_credits_removeOverride),
-      /** `music.credits.setOverride` (mutation, music:edit): Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it. */
       setOverride: method.mutation(music_credits_setOverride),
     },
     history: {
-      /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
       list: method.query(music_history_list),
-      /** `music.history.listens` (query, music:read): List every start of a song you played and how it ended, early skips included, most recent start first. */
       listens: method.query(music_history_listens),
     },
     library: {
-      /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: method.query(music_library_home),
-      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
       mix: method.query(music_library_mix),
-      /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
       personal: method.query(music_library_personal),
-      /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
       search: method.query(music_library_search),
     },
     likes: {
-      /** `music.likes.list` (query, music:read): List the songs you like, newest first. */
       list: method.query(music_likes_list),
-      /** `music.likes.set` (mutation, music:play): Like or unlike a song. */
       set: method.mutation(music_likes_set),
     },
     lyrics: {
-      /** `music.lyrics.backfill` (mutation, music:edit): Look up lyrics on LRCLIB for every song in the music libraries you can read that has no synced lyrics of its own (owners and admins). */
       backfill: method.mutation(music_lyrics_backfill),
-      /** `music.lyrics.configure` (mutation, music:edit): Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no request reaches LRCLIB, and lyrics already found keep showing. */
       configure: method.mutation(music_lyrics_configure),
-      /** `music.lyrics.get` (query, music:play): Get a song's lyrics, timed line by line when its lyrics are synced. */
       get: method.query(music_lyrics_get),
-      /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
       status: method.query(music_lyrics_status),
     },
     play: {
-      /** `music.play.end` (mutation, music:play): Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once. */
       end: method.mutation(music_play_end),
-      /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
       report: method.mutation(music_play_report),
-      /** `music.play.reportOffline` (mutation, music:play): Record songs a device played offline in your history (500 at most); a play sent again records once. */
       reportOffline: method.mutation(music_play_reportOffline),
-      /** `music.play.start` (mutation, music:play): Start a song: get a stream ticket for it in this session. */
       start: method.mutation(music_play_start),
     },
     playback: {
-      /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
       get: method.query(music_playback_get),
-      /** `music.playback.tracks` (query, music:play): Page only the songs on disk you may play in this album, in disc and track order. */
       tracks: method.query(music_playback_tracks),
     },
     playlists: {
-      /** `music.playlists.addTracks` (mutation, music:edit): Add songs to the end of a playlist you own or collaborate on (2,000 songs at most); send any songs left in rest again. */
       addTracks: method.mutation(music_playlists_addTracks),
-      /** `music.playlists.create` (mutation, music:edit): Create a playlist, with songs to start it. */
       create: method.mutation(music_playlists_create),
-      /** `music.playlists.get` (query, music:read): Show a playlist: yours, one shared with you, or one shared with everyone. */
       get: method.query(music_playlists_get),
-      /** `music.playlists.items` (query, music:read): List a playlist's songs in order, with the ones you cannot play greyed out. */
       items: method.query(music_playlists_items),
-      /** `music.playlists.list` (query, music:read): List your playlists, most recently changed first. */
       list: method.query(music_playlists_list),
-      /** `music.playlists.moveItem` (mutation, music:edit): Move a playlist entry to just after another (--after-item-id), or to the top when none is given. */
       moveItem: method.mutation(music_playlists_moveItem),
-      /** `music.playlists.remove` (mutation, music:edit): Delete a playlist you own. */
       remove: method.mutation(music_playlists_remove),
-      /** `music.playlists.removeItem` (mutation, music:edit): Remove an entry from a playlist you own or collaborate on. */
       removeItem: method.mutation(music_playlists_removeItem),
-      /** `music.playlists.share` (mutation, music:edit, API keys refused): Share a playlist you own with someone as a viewer (default) or a collaborator, who adds, removes, and reorders songs. */
       share: method.mutation(music_playlists_share),
-      /** `music.playlists.shared` (query, music:read): List playlists other people shared with you by name. */
       shared: method.query(music_playlists_shared),
-      /** `music.playlists.sharing` (query, music:edit): Show who a playlist you own is shared with. */
       sharing: method.query(music_playlists_sharing),
-      /** `music.playlists.unshare` (mutation, music:edit): Stop sharing a playlist with someone, or leave one shared with you; naming no one stops sharing it at all. */
       unshare: method.mutation(music_playlists_unshare),
-      /** `music.playlists.update` (mutation, music:edit): Rename a playlist you own or change its description; an empty description clears it. */
       update: method.mutation(music_playlists_update),
-      /** `music.playlists.visibility` (mutation, music:edit, API keys refused): Make a playlist you own private, or shared: everyone on this server can open and play it. */
       visibility: method.mutation(music_playlists_visibility),
     },
     queue: {
-      /** `music.queue.add` (mutation, music:play): Add songs to your queue: --next plays them after the current song, otherwise they go after your other queued songs (before autoplay); send any songs left in rest again with --after-item-id set to the last item id added so far. */
       add: method.mutation(music_queue_add),
-      /** `music.queue.autoplay` (mutation, music:play): Turn autoplay on or off: when the queue runs out, play the same artist, then genre, then era. */
       autoplay: method.mutation(music_queue_autoplay),
-      /** `music.queue.clear` (mutation, music:play): Clear everything after the current song. */
       clear: method.mutation(music_queue_clear),
-      /** `music.queue.get` (query, music:play): Show your queue: the entry playing, how many there are, shuffle, repeat, and autoplay. */
       get: method.query(music_queue_get),
-      /** `music.queue.jump` (mutation, music:play): Make a queue entry the one playing. */
       jump: method.mutation(music_queue_jump),
-      /** `music.queue.list` (query, music:play): List your queue's entries in play order. */
       list: method.query(music_queue_list),
-      /** `music.queue.move` (mutation, music:play): Move a queue entry to just after another (--after-item-id), or to the top when none is given. */
       move: method.mutation(music_queue_move),
-      /** `music.queue.play` (mutation, music:play): Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --index, the first by default; --shuffle or --no-shuffle turns shuffle on or off with it. */
       play: method.mutation(music_queue_play),
-      /** `music.queue.remove` (mutation, music:play): Remove an entry from your queue. */
       remove: method.mutation(music_queue_remove),
-      /** `music.queue.repeat` (mutation, music:play): Set repeat to off, all, or one. */
       repeat: method.mutation(music_queue_repeat),
-      /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: method.mutation(music_queue_shuffle),
     },
     radio: {
-      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
       create: method.mutation(music_radio_create),
-      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
       favorite: method.mutation(music_radio_favorite),
-      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
       get: method.query(music_radio_get),
-      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
       list: method.query(music_radio_list),
-      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
       play: method.mutation(music_radio_play),
-      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
       recent: method.query(music_radio_recent),
-      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
       remove: method.mutation(music_radio_remove),
-      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
       share: method.mutation(music_radio_share),
-      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
       test: method.mutation(music_radio_test),
-      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
       update: method.mutation(music_radio_update),
     },
     sleep: {
-      /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
       cancel: method.mutation(music_sleep_cancel),
-      /** `music.sleep.finish` (mutation, music:play, API keys refused): Report a song or album boundary from the device playing your Music timer. */
       finish: method.mutation(music_sleep_finish),
-      /** `music.sleep.get` (query, music:play): Show your Music sleep timer, including when a timed fade starts in Unix milliseconds. */
       get: method.query(music_sleep_get),
-      /** `music.sleep.set` (mutation, music:play): Fade out and pause after 1 to 1439 minutes, or at the end of the current song or album. */
       set: method.mutation(music_sleep_set),
     },
     tracks: {
-      /** `music.tracks.get` (query, music:read): Show a song you may see: its title, artist, and album. */
       get: method.query(music_tracks_get),
-      /** `music.tracks.list` (query, music:read): List the songs you may play, by title. */
       list: method.query(music_tracks_list),
     },
   },
