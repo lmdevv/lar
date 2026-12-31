@@ -31,7 +31,8 @@ state interchangeable. A refusal or unchanged result leaves the stored row alone
 - Start with one queued `probe.items` or `probe.wide` job. Allow up to three claims with distinct
   workers and minimum-length leases. Use the kind's actual strike limit.
 - Try cancellation of the current attempt, release after expiry and restore with requeue.
-  Time starts at zero and advances only on release, to one millisecond past expiry.
+  Time starts at zero and advances only on release, to one millisecond past expiry. A release at
+  the exact expiry, when the scheduled one runs, gives the same states and counts.
 - Try every issued attempt on checks, reports and finishes. Finishes include success, failure
   with and without immediate retry, and deferral without a pause.
 - Report one unit of progress, or for item jobs renew, append one item at a time up to two,
@@ -46,7 +47,7 @@ values, snapshot rollback, and attempts beyond three. Expiry alone does not rele
 ## Read a failure
 
 Read the event list from left to right. The first violation is a shortest path for that job
-mode. For example, worker 1 claims, the cron releases its lease, worker 2 claims, then
+mode. For example, worker 1 claims, its lease is released on expiry, worker 2 claims, then
 worker 1 checks. If that check succeeds, worker 1 can still write under worker 2's lease.
 
 Compare the path to the callers below. If they can submit those events, report the sequence,
@@ -57,11 +58,11 @@ that status before changing the assertion. For an intended contract change, reco
 
 ## Keep the check in sync
 
-Last confirmed against product commit `0bf9b2152441cad51719915ea298c0b250809322`.
+Last confirmed against product commit `966c555df5984406ce123e2ef3c24ec887a7d941`.
 Run this comparison, including any working tree edits.
 
 ```sh
-git diff 0bf9b2152441cad51719915ea298c0b250809322 -- packages/platform/convex/core/jobs/
+git diff 966c555df5984406ce123e2ef3c24ec887a7d941 -- packages/platform/convex/core/jobs/
 ```
 
 Review these files under `packages/platform/convex/core/jobs/`.
@@ -70,8 +71,11 @@ Review these files under `packages/platform/convex/core/jobs/`.
   The test executes these transitions directly.
 - `model.ts` defines `jobDocument` and `lease`. `kinds.ts` supplies the probe policies via `kindDef`.
 - `store.ts` supplies the assumptions about issuing leases in `claimJob` and committing changes
-  in `applyEvent`. Check `leases.ts` for `releaseExpired`, `worker.ts` for `items`, `report` and
-  `finish`, and `held.ts` for `withJobLease`. These callers are outside the search.
+  in `applyEvent`, which schedules `lapseIfExpired` for each new lease expiry. Check `leases.ts` for
+  `lapseIfExpired` and `releaseExpired`, `worker.ts` for `items`, `report` and `finish`, and `held.ts`
+  for `withJobLease`. These callers are outside the search.
+- The `lapse` event names no attempt, so `lapseIfExpired` is the guard that keeps a release scheduled
+  for an older lease off a newer one: it compares the attempt and the exact expiry before the event.
 
 If a field, event or guard changes, confirm that the starting rows, event generator, state key
 and expected results still cover the contract. In a scratch edit, remove the attempt mismatch

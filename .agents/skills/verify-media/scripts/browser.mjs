@@ -1,12 +1,16 @@
 #!/usr/bin/env node
-// A Chromium that stays open between commands, so a verification can drive the Lar web apps
+// Browsers that stay open between commands, so a verification can drive the Lar web apps
 // one step at a time. `serve` starts the host for one side of a run; every other
-// command sends one action to it and prints the result. Each page belongs to one app, picked with
-// --app when the page is created. verify-media.sh calls this; agents call it through
+// command sends one action to it and prints the result. Each page belongs to one app and one engine,
+// picked with --app and --engine when the page is created. Commands on one page run one at a time, in
+// the order they arrive; pages run side by side. verify-media.sh calls this; agents call it through
 // `verify-media.sh browser`.
 //
 //   node browser.mjs serve --state <dir> --base <movies url> --account <url> [--music <url>]
-//   node browser.mjs <command> --state <dir> [--app movies|music|account] [flags]
+//   node browser.mjs <command> --state <dir> [--engine chromium|webkit] [--app movies|music|account] [flags]
+//
+// Chromium starts with the host. WebKit (lib/browser-engine.mjs) starts with the first
+// `--engine webkit` command and runs on the Mac, or here with LAR_VERIFY_WEBKIT=local.
 //
 // The movies client has no sign-in of its own: it uses the session the account client at
 // --account keeps, so movies pages sign in, set up, invite, and join there. --music is the image's
@@ -24,12 +28,16 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import {
+  defaultPage, ENGINES, lineUp, macWebkit, macWebkitThrough, serveMacWebkit, sourceOf, webkitPlace,
+} from "./lib/browser-engine.mjs";
+
 const OWNER = { username: "lucia", password: "password123" };
 const APPS = ["movies", "music", "account"];
 
 // Every socket lives in the side's state folder and is named relative to it: a socket address
 // holds at most 107 bytes, which a long TMPDIR and run name can pass.
-const SOCKETS = { control: "browser.sock", web: "web.sock", proxy: "proxy.sock" };
+const SOCKETS = { control: "browser.sock", web: "web.sock", proxy: "proxy.sock", engine: "engine.sock", webkit: "webkit.sock" };
 const NETWORK_CHANGED = "net::ERR_NETWORK_CHANGED";
 // How long a command may take on the host. With --timeout, each of its waits stops then and the
 // host answers right after; without it, setup waits for whole first scans.
@@ -66,6 +74,7 @@ const FLAGS = {
   music: { type: "string" },
   "music-folder": { type: "string" },
   app: { type: "string" },
+  engine: { type: "string" },
   page: { type: "string" },
   "tab-of": { type: "string" },
   "cast-fake": { type: "boolean", default: false },
@@ -122,7 +131,11 @@ if (flags.app !== undefined && !APPS.includes(flags.app)) {
   console.error(`--app must be ${APPS.join(" or ")}, not "${flags.app}"`);
   process.exit(2);
 }
-flags.page ??= flags.app === "music" || flags.app === "account" ? flags.app : "main";
+if (flags.engine !== undefined && !ENGINES.includes(flags.engine)) {
+  console.error(`--engine must be ${ENGINES.join(" or ")}, not "${flags.engine}"`);
+  process.exit(2);
+}
+flags.page ??= defaultPage(flags.app, flags.engine);
 
 if (command === "serve") {
   await serve(flags);
@@ -225,13 +238,14 @@ async function serve(options) {
   if (unavailable && requested === "isolated") {
     throw new Error(`LAR_VERIFY_BROWSER_NETWORK=isolated, but ${unavailable}`);
   }
+  webkitPlace();
   process.chdir(options.state);
   // A host that was killed leaves its sockets behind, and a socket path that exists can't be bound.
   for (const socket of Object.values(SOCKETS)) rmSync(socket, { force: true });
   if (!unavailable) return isolate(options);
   // verify-media.sh shows this line at `up` and in `doctor`.
   console.error(`browser: ${unavailable}, so the browser shares the host network, where Docker network changes can fail its requests`);
-  return drive(options, "host", []);
+  return drive(options, "host", { mac: macWebkit({ port: portOf(options.base, "base"), socket: SOCKETS.webkit }) });
 }
 
 // Pathname Unix sockets cross network namespaces, so the relays use them. The one port (every web
@@ -257,9 +271,12 @@ async function isolate({ base, account, music }) {
     });
     client.on("error", () => upstream.destroy());
   });
+  // The namespace has no way to the Mac, so this process runs the ssh for it.
+  const mac = macWebkit({ port: portOf(base, "base"), socket: SOCKETS.webkit });
   const relays = await Promise.all([
     listen(toHost(portOf(base, "base")), SOCKETS.web),
     listen(proxy, SOCKETS.proxy),
+    listen(serveMacWebkit(mac), SOCKETS.engine),
   ]);
 
   // The wrapper execs down to node, so the child is the browser host itself. Its stdin is a pipe
@@ -276,9 +293,10 @@ async function isolate({ base, account, music }) {
   const stop = () => host.kill("SIGTERM");
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
-  const finish = (code) => {
+  const finish = async (code) => {
     for (const relay of relays) relay.close();
-    for (const socket of [SOCKETS.web, SOCKETS.proxy]) rmSync(socket, { force: true });
+    await mac.stop();
+    for (const socket of [SOCKETS.web, SOCKETS.proxy, SOCKETS.engine]) rmSync(socket, { force: true });
     if (code !== 0 && !existsSync(SOCKETS.control)) {
       console.error("the browser host stopped before it was ready (see above)");
     }
@@ -296,20 +314,63 @@ async function serveInside(options) {
   const toSocket = (socket) => createTcpServer(HALF_OPEN, (client) => pipe(client, connect({ ...HALF_OPEN, path: socket })));
   await listen(toSocket(SOCKETS.web), portOf(options.base, "base"), "127.0.0.1");
   const proxy = await listen(toSocket(SOCKETS.proxy), 0, "127.0.0.1");
-  // Chromium never proxies loopback, so the apps' ports still reach the relays above.
-  await drive(options, "isolated", [`--proxy-server=http://127.0.0.1:${proxy.address().port}`]);
+  // Loopback is never proxied, so the apps' ports still reach the relays above.
+  await drive(options, "isolated", { proxy: `http://127.0.0.1:${proxy.address().port}`, mac: macWebkitThrough(SOCKETS.engine) });
   process.stdin.on("end", () => process.kill(process.pid, "SIGTERM"));
   process.stdin.resume();
 }
 
-async function drive({ base, account, music }, network, launchArgs) {
-  const { chromium, devices } = await import("@playwright/test");
+async function drive({ base, account, music }, network, { proxy, mac }) {
+  const { chromium, webkit, devices } = await import("@playwright/test");
   const executablePath = process.env.CHROMIUM_PATH || undefined;
-  const browser = await chromium.launch({
+  const chromiumBrowser = await chromium.launch({
     executablePath,
-    args: ["--autoplay-policy=no-user-gesture-required", ...launchArgs],
+    args: ["--autoplay-policy=no-user-gesture-required", ...(proxy ? [`--proxy-server=${proxy}`] : [])],
   });
-  /** @type {Map<string, {app: string, context: any, page: any, viewport: any, recording: any, streams: any, networkChanged: string[]}>} */
+  const runsOnMac = webkitPlace() === "mac";
+  const lost = new Set();
+  // WebKit once a command asked for it: a promise of the browser, or undefined.
+  let webkitBrowser;
+  let webkitOpened = false;
+  let webkitRelay;
+  const openWebkit = async () => {
+    if (!runsOnMac) return webkit.launch(proxy ? { proxy: { server: proxy, bypass: "localhost,127.0.0.1" } } : {});
+    const wsPath = await mac.start();
+    // Playwright connects to an address, so the server's Unix socket gets one here.
+    webkitRelay ??= await listen(
+      createTcpServer(HALF_OPEN, (client) => pipe(client, connect({ ...HALF_OPEN, path: SOCKETS.webkit }))), 0, "127.0.0.1",
+    );
+    return webkit.connect(`ws://127.0.0.1:${webkitRelay.address().port}${wsPath}`, { timeout: 30_000 });
+  };
+  const browserFor = (engine) => {
+    if (engine === "chromium") return chromiumBrowser;
+    if (!webkitBrowser) {
+      const opening = openWebkit();
+      const forget = () => {
+        if (webkitBrowser === opening) {
+          webkitBrowser = undefined;
+          webkitOpened = false;
+        }
+      };
+      webkitBrowser = opening;
+      opening.then((opened) => {
+        if (webkitBrowser === opening) webkitOpened = true;
+        // Its pages went with it. The next command that names one says so, since a new page in its
+        // place would not be signed in.
+        opened.on("disconnected", () => {
+          forget();
+          for (const [name, entry] of pages) {
+            if (entry.engine !== "webkit") continue;
+            pages.delete(name);
+            lost.add(name);
+            if (entry.recording) void stopRecording(entry).catch(() => {});
+          }
+        });
+      }, forget);
+    }
+    return webkitBrowser;
+  };
+  /** @type {Map<string, {app: string, engine: string, context: any, page: any, viewport: any, recording: any, streams: any, networkChanged: string[]}>} */
   const pages = new Map();
   // A base with a path, movies at /movies/, prefixes the app paths that commands open.
   const bases = { movies: base, music, account };
@@ -317,7 +378,7 @@ async function drive({ base, account, music }, network, launchArgs) {
   const openAppPath = (page, path) => page.goto(path.startsWith("/") ? (prefixes.get(page) ?? "") + path : path);
   const appPathOf = (page, url) => url.pathname.slice((prefixes.get(page) ?? "").length) || "/";
 
-  const pageFor = async (options, app) => {
+  const pageFor = async (options, app, engine) => {
     const existing = pages.get(options.page);
     if (existing) return existing;
     if (!bases[app]) throw new Error(`this side has no ${app} app`);
@@ -326,6 +387,7 @@ async function drive({ base, account, music }, network, launchArgs) {
     const tabOf = options["tab-of"] ? pages.get(options["tab-of"]) : undefined;
     if (options["tab-of"] && !tabOf) throw new Error(`no page named ${options["tab-of"]} to open a tab of`);
     if (tabOf && tabOf.app !== app) throw new Error(`page ${options["tab-of"]} is a ${tabOf.app} page, not ${app}`);
+    if (options["cast-fake"] && engine === "webkit") throw new Error("--cast-fake needs Chromium: Google's Cast SDK runs in Chrome alone");
     // The scripted Chromecast needs its own context, with a Chrome user agent the client casts from.
     if (tabOf && options["cast-fake"]) throw new Error("--cast-fake makes a page of its own; drop --tab-of");
     const device = tabOf ? tabOf.device : options.device ? devices[options.device] : undefined;
@@ -336,13 +398,14 @@ async function drive({ base, account, music }, network, launchArgs) {
         ? { width: Number(options.width), height: Number(options.height) }
         : (device?.viewport ?? { width: 1440, height: 900 });
     const dark = app === "music" ? options.dark : !options.light;
+    const { defaultBrowserType: _ignoredEngine, ...deviceOptions } = device ?? {};
     let context = tabOf?.context;
     if (!context) {
-      context = await browser.newContext({
+      context = await (await browserFor(engine)).newContext({
         // The client loads the Cast SDK only for a Chrome user agent, which headless Chromium's
         // own lacks.
         ...(options["cast-fake"] ? { userAgent: devices["Desktop Chrome"].userAgent } : {}),
-        ...device,
+        ...deviceOptions,
         viewport,
         baseURL: bases[app],
         colorScheme: dark ? "dark" : "light",
@@ -372,7 +435,7 @@ async function drive({ base, account, music }, network, launchArgs) {
     // Screencast frames come at this size; the device's pixel ratio, up to 2, keeps text sharp.
     const scale = Math.min(device?.deviceScaleFactor ?? 1, 2);
     const frame = { width: viewport.width * scale, height: viewport.height * scale };
-    const entry = { app, context, page, device, size: viewport, viewport: frame, recording: null, streams, networkChanged };
+    const entry = { app, engine, context, page, device, size: viewport, viewport: frame, recording: null, streams, networkChanged };
     pages.set(options.page, entry);
     return entry;
   };
@@ -423,17 +486,16 @@ async function drive({ base, account, music }, network, launchArgs) {
       ];
       const playing = elements.filter((element) => !element.paused && !element.ended);
       const shown = playing.length > 0 ? playing : elements;
-      const video = shown.find((element) => element instanceof HTMLVideoElement);
+      const video = shown.find((element) => element instanceof HTMLVideoElement) ?? null;
       return {
         playing: playing.length > 0,
         seconds: Math.max(0, ...shown.map((element) => element.currentTime)),
         elements: elements.length,
-        // A blob: source is Media Source Extensions, which the HLS player feeds.
-        source: video ? (video.currentSrc.startsWith("blob:") ? "mse" : video.currentSrc ? "file" : "none") : "none",
+        source: video?.currentSrc ?? "",
         size: video ? `${video.videoWidth}x${video.videoHeight}` : null,
       };
     });
-    return { ...now, requests: { ...entry.streams } };
+    return { ...now, source: sourceOf(now.source), requests: { ...entry.streams } };
   };
 
   // Screencast frames go to the system ffmpeg as H.264 MP4, the format GitHub plays in every
@@ -498,7 +560,8 @@ async function drive({ base, account, music }, network, launchArgs) {
     const recording = entry.recording;
     const { path, ffmpeg, done, actions } = recording;
     entry.recording = null;
-    await entry.page.screencast.stop();
+    // A page that is gone has no screencast left to stop, and its clip still ends properly.
+    await entry.page.screencast.stop().catch(() => {});
     await actions?.[Symbol.asyncDispose]?.();
     clearInterval(recording.timer);
     pump(recording);
@@ -793,8 +856,9 @@ async function drive({ base, account, music }, network, launchArgs) {
   commands.audio = commands.video;
   commands["wait-audio"] = commands["wait-video"];
 
+  // The sidebar is on the page in a wide window, and behind its button on a phone.
   const musicSignedIn = (page) =>
-    page.getByRole("navigation", { name: "Library" }).or(page.getByRole("navigation", { name: "Main" }));
+    page.getByRole("navigation", { name: "Library" }).or(page.getByRole("button", { name: "Show sidebar" }));
 
   // The image's own music client signs in at `/`, as movies does.
   const musicCommands = {
@@ -814,10 +878,15 @@ async function drive({ base, account, music }, network, launchArgs) {
 
   const handle = async (options) => {
     if (options.command === "network") return `${network} ${chromiumPid()}`;
+    if (options.command === "yield-forward") return mac.yieldForward();
     if (options.command === "pages") {
       return [...pages.entries()]
-        .map(([name, { app, page, recording }]) => `${name}\t${app}\t${page.url()}${recording ? "\trecording" : ""}`)
+        .map(([name, { app, engine, page, recording }]) =>
+          [name, app, page.url(), ...(engine === "chromium" ? [] : [engine]), ...(recording ? ["recording"] : [])].join("\t"))
         .join("\n");
+    }
+    if (lost.delete(options.page)) {
+      throw new Error(`WebKit stopped and took page ${options.page} with it; open the page again and sign in`);
     }
     if (options.command === "close-page") {
       const entry = pages.get(options.page);
@@ -836,20 +905,26 @@ async function drive({ base, account, music }, network, launchArgs) {
     if (existing && options.app && options.app !== existing.app) {
       throw new Error(`page ${options.page} is a ${existing.app} page; name another --page for ${options.app}`);
     }
-    const app = existing?.app ?? options.app ?? pages.get(options["tab-of"])?.app ?? "movies";
+    const holder = existing ?? pages.get(options["tab-of"]);
+    if (holder && options.engine && options.engine !== holder.engine) {
+      throw new Error(`page ${existing ? options.page : options["tab-of"]} is a ${holder.engine} page; name another --page for ${options.engine}`);
+    }
+    const engine = holder?.engine ?? options.engine ?? "chromium";
+    const app = existing?.app ?? options.app ?? holder?.app ?? "movies";
     const run = appCommands[app][options.command] ?? commands[options.command];
     if (!run) throw new Error(`unknown ${app} command "${options.command}"`);
-    const entry = await pageFor(options, app);
+    if (engine === "webkit" && runsOnMac) await mac.forward();
+    const entry = await pageFor(options, app, engine);
     const outcome = await run(entry, options).then(
       (output) => ({ output }),
       (error) => ({ error }),
     );
-    const lost = entry.networkChanged.splice(0);
-    if (lost.length > 0) {
-      const urls = [...new Set(lost)];
+    const failed = entry.networkChanged.splice(0);
+    if (failed.length > 0) {
+      const urls = [...new Set(failed)];
       throw new Error(
         [
-          `${lost.length} requests failed with ${NETWORK_CHANGED}: a host network address changed, ` +
+          `${failed.length} requests failed with ${NETWORK_CHANGED}: a host network address changed, ` +
             `as a Docker container starting or stopping does. Open the page again before trusting it.`,
           ...(outcome.error ? [outcome.error.message.split("\n")[0]] : []),
           ...urls.slice(0, 5),
@@ -861,15 +936,24 @@ async function drive({ base, account, music }, network, launchArgs) {
     return outcome.output;
   };
 
+  // Commands about the host itself, which touch no page and so wait for none.
+  const HOST_COMMANDS = new Set(["network", "pages", "yield-forward"]);
+  const inLine = lineUp();
+  const take = (options, gone) => {
+    if (HOST_COMMANDS.has(options.command)) return handle(options);
+    return inLine([options.page, ...(options["tab-of"] ? [options["tab-of"]] : [])], () => handle(options), gone);
+  };
+
   // Connecting to a Unix socket needs write permission on it, so under the usual umask only this
   // user drives the signed-in pages.
   const server = createServer((request, response) => {
     let body = "";
+    const gone = new Promise((resolveGone) => response.once("close", resolveGone));
     request.on("data", (chunk) => (body += chunk));
     request.on("end", async () => {
       let result;
       try {
-        result = { ok: true, output: (await handle(JSON.parse(body || "{}"))) ?? "" };
+        result = { ok: true, output: (await take(JSON.parse(body || "{}"), gone)) ?? "" };
       } catch (error) {
         result = { ok: false, error: error.message.split("\n").slice(0, 12).join("\n") };
       }
@@ -879,12 +963,24 @@ async function drive({ base, account, music }, network, launchArgs) {
   });
   await listen(server, SOCKETS.control);
 
+  let stopping = false;
   const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    // Until a WebKit browser is actually open (no WebKit pages or recordings exist yet), abort any
+    // in-flight Mac WebKit start/forward/probe SSH immediately so shutdown never stalls on timeouts.
+    const earlyMacStop = !webkitOpened ? mac.stop?.().catch(() => {}) : undefined;
     for (const entry of pages.values()) {
       if (entry.recording) await stopRecording(entry).catch(() => {});
       await entry.context.close().catch(() => {});
     }
-    await browser.close();
+    await Promise.all([
+      chromiumBrowser.close().catch(() => {}),
+      Promise.resolve(webkitBrowser).then((opened) => opened?.close()).catch(() => {}),
+      earlyMacStop,
+    ]);
+    webkitRelay?.close();
+    if (!earlyMacStop) await mac.stop?.().catch(() => {});
     rmSync(SOCKETS.control, { force: true });
     process.exit(0);
   };

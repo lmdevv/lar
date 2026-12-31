@@ -26,6 +26,8 @@ pre-commit:
       run: node scripts/rename-to-lar.ts --check
     - name: commands
       run: pnpm --filter @lar-media/commands check
+    - name: verify-media-docs
+      run: node .agents/skills/verify-media/scripts/check-skill.mjs
     - name: pnpm-deps-hash
       glob: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "nix/package.nix", "nix/cli.nix"]
       run: scripts/check-pnpm-deps-hash.sh

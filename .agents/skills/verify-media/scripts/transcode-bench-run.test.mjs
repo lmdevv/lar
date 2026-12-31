@@ -6,13 +6,16 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import "./lib/scorer-ffmpeg.mjs";
+import { shellEnv } from "./lib/test-shell.mjs";
 import { fromTsv } from "./transcode-bench.mjs";
 
 const repo = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const runner = fileURLToPath(new URL("./transcode-bench-run.mjs", import.meta.url));
-const ffmpeg9 = dirname(spawnSync("sh", ["-c", "command -v ffmpeg"], { encoding: "utf8" }).stdout.trim());
+const ffmpeg9 = dirname(spawnSync("sh", ["-c", "command -v ffmpeg"], { encoding: "utf8", env: shellEnv() }).stdout.trim());
 
-const bench = (args) => spawnSync(process.execPath, [runner, ...args], { encoding: "utf8", cwd: repo, timeout: 300_000 });
+const bench = (args, extraEnv = {}) =>
+  spawnSync(process.execPath, [runner, ...args], { encoding: "utf8", cwd: repo, env: { ...shellEnv(), ...extraEnv }, timeout: 300_000 });
 
 let dir;
 let rows;
@@ -147,5 +150,22 @@ describe("a run from cut to table", () => {
     assert.match(bench([...base, "--jobs", "0"]).stderr, /--jobs takes a whole number of 1 or more, not "0"/);
     assert.match(bench([...base, "--repeat", "two"]).stderr, /--repeat takes a whole number/);
     assert.match(bench(["--root", repo, "--out", join(dir, "out"), "--work", join(dir, "a work,folder")]).stderr, /--work .*: use a path of letters/);
+  });
+
+  test("ignores inherited Git hook variables when inspecting the repository", () => {
+    const decoy = join(dir, "decoy");
+    mkdirSync(decoy);
+    assert.equal(spawnSync("git", ["init", "-q", decoy], { env: shellEnv() }).status, 0);
+    const isolated = bench(
+      [
+        "--root", repo, "--out", join(dir, "out"), "--work", join(dir, "work-hook"), "--cache", join(dir, "cache"), "--label", "hook",
+        "--library", join(dir, "library"), "--scene-table", join(dir, "scenes.json"), "--ffmpeg9", ffmpeg9,
+        "--builds", "9", "--paths", "cpu", "--codecs", "h264", "--sizes", "480", "--scenes", "between",
+      ],
+      { GIT_DIR: join(decoy, ".git"), GIT_INDEX_FILE: join(decoy, ".git", "index") },
+    );
+    assert.equal(isolated.status, 0, isolated.stderr);
+    const hookResults = JSON.parse(readFileSync(join(dir, "out", "hook", "results.json"), "utf8"));
+    assert.match(hookResults.environment.tool.revision, /^[0-9a-f]{40}$/);
   });
 });

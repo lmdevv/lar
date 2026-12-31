@@ -89,6 +89,8 @@ jobs:
       - run: scripts/check-history.sh apps packages scripts nix deploy .agents tools docs README.md AGENTS.md
       - run: scripts/check-path-case.sh
       - run: node scripts/rename-to-lar.ts --check
+      # On every change, since a renamed CLI command breaks the skill's recipes without touching them.
+      - run: node .agents/skills/verify-media/scripts/check-skill.mjs
       - if: contains(fromJSON(steps.scope.outputs.workspaces), 'apps/cli')
         run: pnpm --filter @lmdevv/lar build:sea
       - if: contains(fromJSON(steps.scope.outputs.workspaces), 'apps/cli')
@@ -239,8 +241,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: ./.github/actions/ffmpeg
-      # The transcode benchmark's tests plan with the media service's own code.
-      - run: pnpm install --frozen-lockfile --filter=. --filter=@lar-media/server... --ignore-scripts
+      # The transcode benchmark's tests plan with the media service's own code, and the check of the
+      # skill's docs reads the command list.
+      - run: pnpm install --frozen-lockfile --filter=. --filter=@lar-media/server... --filter=@lar-media/commands... --ignore-scripts
       - run: pnpm exec playwright install chromium
       # The isolated browser host runs in an unprivileged user and network namespace.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

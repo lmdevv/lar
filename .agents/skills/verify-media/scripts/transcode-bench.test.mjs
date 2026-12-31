@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import "./lib/scorer-ffmpeg.mjs";
 import {
   BUILDS,
   casesOf,

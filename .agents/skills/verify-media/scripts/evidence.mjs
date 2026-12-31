@@ -8,8 +8,8 @@
 //   evidence.mjs publish --pr <number> [--dry-run]
 //   evidence.mjs publish --dry-run              (the block alone, with no PR to read)
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { extname, join, relative, resolve } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 const { values: flags, positionals } = parseArgs({
@@ -49,12 +49,25 @@ const kind = (file) => {
   return fail(`${file} is neither an image (png, jpg, gif) nor a video (mp4, mov, webm)`);
 };
 
-// Paths are stored relative to the repo root, as `gh --attach` and the PR body reference them.
+// Paths are stored relative to the repo root, as `gh --attach` and the PR body reference them. A
+// link inside the root that leads out of it counts as outside. The reference is Markdown, whose
+// links end at a space or a parenthesis, and `gh` splits its flag's value at a comma or a hash.
 const fromRoot = (file) => {
   const path = resolve(process.cwd(), file);
   if (!existsSync(path)) fail(`${file} does not exist`);
-  return relative(root, path);
+  const inside = relative(realpathSync(root), realpathSync(path));
+  if (inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
+    fail(`${file} is outside the repository; copy it under captures/ first`);
+  }
+  if (/[\s()<>,#]/u.test(inside)) fail(`${file} can't be attached: rename it without spaces, commas, parentheses, <, >, or #`);
+  return inside;
 };
+
+// A label is one field of the manifest, one cell of a Markdown table, and an image's alt text.
+// Angle brackets would let a label inject HTML comments such as the section markers.
+const labelOf = (text) =>
+  text.replace(/[\s\p{Cc}]+/gu, " ").replaceAll("|", "/").replaceAll("<", "(").replaceAll(">", ")").trim();
+const altOf = (text) => text.replaceAll("[", "(").replaceAll("]", ")");
 
 const rows = () =>
   existsSync(manifest)
@@ -63,12 +76,13 @@ const rows = () =>
         .filter(Boolean)
         .map((line) => {
           const [label, before, after] = line.split("\t");
-          return { label, before: before || null, after: after || null };
+          return { label: labelOf(label), before: before || null, after: after || null };
         })
     : [];
 
 const add = () => {
-  if (!flags.label) fail("add needs --label");
+  const label = labelOf(flags.label ?? "");
+  if (!label) fail("add needs --label");
   if (!flags.before && !flags.after) fail("add needs --before, --after, or both");
   const before = flags.before ? fromRoot(flags.before) : "";
   const after = flags.after ? fromRoot(flags.after) : "";
@@ -76,8 +90,8 @@ const add = () => {
     fail("a pair's before and after must both be images or both be videos");
   }
   mkdirSync(flags.evidence, { recursive: true });
-  appendFileSync(manifest, `${flags.label.replaceAll("\t", " ")}\t${before}\t${after}\n`);
-  console.log(`added "${flags.label}" (${rows().length} in ${relative(root, manifest)})`);
+  appendFileSync(manifest, `${label}\t${before}\t${after}\n`);
+  console.log(`added "${label}" (${rows().length} in ${relative(root, manifest)})`);
 };
 
 const list = () => {
@@ -110,7 +124,7 @@ const checkImage = (file) => {
 const block = (items) => {
   const images = items.filter((item) => item.kind === "image");
   const videos = items.filter((item) => item.kind === "video");
-  const ref = (file, alt) => (file ? `![${alt}](./${file})` : "none");
+  const ref = (file, alt) => (file ? `![${altOf(alt)}](./${file})` : "none");
   const lines = [START, "## Screenshots and video", ""];
   if (images.length > 0) {
     lines.push("| | Before | After |", "| --- | --- | --- |");
@@ -139,6 +153,19 @@ const gh = (args, input) => execFileSync("gh", args, { cwd: root, encoding: "utf
 // every publish, so bodies are read and written without trailing whitespace.
 const readBody = () => gh(["pr", "view", flags.pr, "--json", "body", "--jq", ".body"]).trimEnd();
 
+/** Our section of a description, from its start marker to its end marker, or null without both. */
+const sectionOf = (body) => {
+  const start = body.indexOf(START);
+  const end = body.indexOf(END, start);
+  return start >= 0 && end >= 0 ? body.slice(start, end + END.length) : null;
+};
+
+/** What of the section GitHub does not serve: an attached file's own path, or any image that isn't an upload. */
+const notUploaded = (section, files) => {
+  const images = [...section.matchAll(/!\[[^\]]*\]\(([^)]*)\)/gu)].map((match) => match[1]).filter((target) => !target.startsWith("https://"));
+  return [...new Set([...files.filter((file) => section.includes(file)), ...images.map((target) => target.replace(/^\.\//u, ""))])];
+};
+
 const publish = () => {
   if (!flags.pr && !flags["dry-run"]) fail("publish needs --pr");
   const items = rows().map((row, index) => {
@@ -156,12 +183,12 @@ const publish = () => {
 
   const current = flags.pr ? readBody() : "";
   const ours = block(items);
-  const start = current.indexOf(START);
-  const end = current.indexOf(END);
-  const body =
-    start >= 0 && end > start
-      ? `${current.slice(0, start)}${ours}${current.slice(end + END.length)}`
-      : `${current}\n\n${ours}`;
+  const old = sectionOf(current);
+  if (old === null && (current.includes(START) || current.includes(END))) {
+    fail(`PR ${flags.pr}'s description has one of the lines ${START} and ${END} without the other; remove it, then publish again`);
+  }
+  // A function, since a dollar sign in a replacement string has a meaning of its own.
+  const body = old === null ? `${current}\n\n${ours}` : current.replace(old, () => ours);
   const bodyFile = join(flags.evidence, "pr", "body.md");
   mkdirSync(join(flags.evidence, "pr"), { recursive: true });
   writeFileSync(bodyFile, `${body.trimEnd()}\n`);
@@ -175,20 +202,21 @@ const publish = () => {
 
   // Read the body back: every local reference must now be an uploaded asset, and a video must be
   // a bare URL on its own line, which is the form GitHub plays inline.
-  let published = readBody();
+  const publishedSection = (body) =>
+    sectionOf(body) ?? fail(`PR ${flags.pr}'s description has no ${START} … ${END} section after the edit; look at it before publishing again`);
+  const published = readBody();
+  let section = publishedSection(published);
   const videoImages = /!\[[^\]]*\]\((https:\/\/github\.com\/user-attachments\/assets\/[^)\s]+)\)/g;
-  const section = published.slice(published.indexOf(START), published.indexOf(END));
   const fixed = section.replace(videoImages, (match, url, offset) => {
     const line = section.slice(section.lastIndexOf("\n", offset) + 1, offset);
     return line.trim() === "" ? url : match;
   });
   if (fixed !== section) {
-    published = published.replace(section, fixed);
-    gh(["pr", "edit", flags.pr, "--body-file", "-"], `${published}\n`);
-    published = readBody();
+    gh(["pr", "edit", flags.pr, "--body-file", "-"], `${published.replace(section, () => fixed)}\n`);
+    section = publishedSection(readBody());
   }
-  const left = published.match(/\.\/captures\/\S+/g) ?? [];
-  if (left.length > 0) fail(`these references were not uploaded: ${left.join(", ")}`);
+  const left = notUploaded(section, files);
+  if (left.length > 0) fail(`these files were not uploaded: ${left.join(", ")}`);
   console.log(gh(["pr", "view", flags.pr, "--json", "url", "--jq", ".url"]).trim());
 };
 

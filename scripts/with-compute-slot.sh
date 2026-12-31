@@ -175,6 +175,8 @@ done
 # Run the command with FD 9 closed in the child so background descendants cannot pin the slot
 # after the command exits, while this wrapper holds FD 9 until the managed command exits. Forward
 # termination signals to the child and wait for it to stop before releasing the lock.
+# LAR_COMPUTE_SLOT_HELD tells a command that takes slots of its own (verify-media.sh) that its
+# caller holds one, so it does not wait for the slot it runs in.
 child_pid=""
 pending_sig=""
 trap_fired=0
@@ -193,7 +195,7 @@ trap 'forward_signal TERM' TERM
 trap 'forward_signal INT' INT
 trap 'forward_signal HUP' HUP
 
-"$@" 9>&- &
+LAR_COMPUTE_SLOT_HELD="$acquired_slot" "$@" 9>&- &
 child_pid=$!
 
 if [[ -n "$pending_sig" ]]; then

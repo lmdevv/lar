@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { standInEnv, startBash } from "./lib/test-shell.mjs";
 import {
   CHECKS,
   cells,
@@ -944,8 +945,8 @@ describe("the grid", () => {
 });
 
 describe("verify-media.sh hardware", () => {
-  const env = { ...process.env, TMPDIR: join(scratch, "helper-tmp"), LAR_VERIFY_RUN: `hw-${process.pid}` };
   const bin = join(scratch, "hw-bin");
+  const env = { ...standInEnv(bin), TMPDIR: join(scratch, "helper-tmp"), LAR_VERIFY_RUN: `hw-${process.pid}` };
   const calls = join(bin, "calls");
   let server;
   let port;
@@ -968,16 +969,10 @@ describe("verify-media.sh hardware", () => {
   const onSide = (body) =>
     new Promise((resolve) => {
       rmSync(calls, { force: true });
-      const child = spawn(
-        "bash",
-        [
-          "-c",
-          `source "$1"; take_side --side after; rm -rf "$state"; mkdir -p "$state/deploy"; cp -R "$2/deploy/compose" "$state/deploy/"; printf 'LAR_PORT=1\\n' > "$state/compose.env"; write_state port ${port}; ${body}`,
-          "hw-test",
-          helper,
-          repo,
-        ],
-        { env: { ...env, PATH: `${bin}:${process.env.PATH}`, FAKE_DOCKER_CALLS: calls } },
+      const child = startBash(
+        `source "$1"; take_side --side after; rm -rf "$state"; mkdir -p "$state/deploy"; cp -R "$2/deploy/compose" "$state/deploy/"; printf 'LAR_PORT=1\\n' > "$state/compose.env"; write_state port ${port}; ${body}`,
+        [helper, repo],
+        { env: { ...env, FAKE_DOCKER_CALLS: calls } },
       );
       let stdout = "";
       let stderr = "";
@@ -997,7 +992,7 @@ describe("verify-media.sh hardware", () => {
   });
 
   test("switches a running side, waits for it, and says what the service reports", async () => {
-    const result = await onSide('cmd_hardware --side after none; echo "state $(read_state hardware)"');
+    const result = await onSide('cmd_hardware --side after none; echo "state $(side_state get hardware)"');
     assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
     assert.match(result.calls, /compose .* up -d --no-build --quiet-pull$/m, result.stderr);
     assert.match(result.stdout, /^after: HARDWARE_ACCELERATION=none; the media service reports none$/m);
