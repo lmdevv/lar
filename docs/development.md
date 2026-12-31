@@ -152,7 +152,7 @@ prints the selected packages. CI on `main` runs everything.
 - The media job runs the media service's tests once, in four shards, under the module's system
   call filter (`scripts/check-sandbox.sh`). The few tests that make a namespace, which the filter
   refuses, run outside it in the first shard.
-- Stack jobs as matrices: the backend one runs the platform's files in four shards and the other
+- Stack jobs as matrices: the backend one runs the platform's files in six shards and the other
   packages beside them, the movies one runs each Playwright group, and the music one runs its
   spec files in two shards.
 - Vitest's `--shard` splits files by the time each took in CI, from `scripts/test-seconds.json`,
