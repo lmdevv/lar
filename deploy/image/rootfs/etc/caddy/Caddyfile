@@ -286,4 +286,19 @@
 	handle {
 		import household-door
 	}
+
+	# While the media service restarts, Caddy's own 502 would end an iPhone's upload for good: iOS goes
+	# on by itself with one whose connection closed, and hands any answer to the app, which may not run
+	# (ADR 0032). Only a client that speaks the draft of resumable uploads names its version.
+	handle_errors 5xx {
+		@resumes {
+			path /api/photos/uploads/*
+			header Upload-Draft-Interop-Version *
+		}
+		abort @resumes
+		# Any other failure is answered as Caddy does by itself, and logged with its reason in
+		# `first_error`: Caddy logs none that a route here ends. Errors below 500, which anyone can
+		# cause at the guest address, come by no route here and are not logged.
+		error "{err.message}" {err.status_code}
+	}
 }

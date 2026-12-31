@@ -2,8 +2,9 @@
  * Limits and headers every response carries. Request bodies are capped before anything reads
  * them: Effect reads a body whole and has no limit by default, and the playback routes take JSON
  * from callers that have not proven anything yet. Node enforces declared lengths. Two bodies may
- * be larger: an artwork upload, and a chunk of a photo upload at the household's address, which its
- * route reads as it arrives. Household MCP clients can also stream a POST with the same byte limit.
+ * be larger: an artwork upload, and a chunk of a photo upload at the household's address. That one may
+ * have any size, since its route reads it as it arrives, and only once it fits the caller's upload.
+ * Household MCP clients can also stream a POST with the same byte limit.
  * Responses carry a content security policy and the usual hardening headers; the policy matters for
  * the web app this service serves, whose auth tokens live in `localStorage`, and for library-sourced
  * bytes such as SVG artwork.
@@ -14,7 +15,7 @@ import {
   OAUTH_REVOKE_PATH,
   OAUTH_TOKEN_PATH,
 } from "@lar-media/contracts/mcp-oauth";
-import { PHOTO_UPLOADS_PATH, UPLOAD_CHUNK_BYTES } from "@lar-media/contracts/photo-uploads";
+import { PHOTO_UPLOADS_PATH } from "@lar-media/contracts/photo-uploads";
 import { Brand, Effect, Layer, Option, Result, Schema } from "effect";
 import {
   HttpIncomingMessage,
@@ -75,7 +76,7 @@ const bodyMax = (
   return method === "PATCH" &&
     url.startsWith(`${PHOTO_UPLOADS_PATH}/`) &&
     doorOf(headers["host"], addresses).kind === "household"
-    ? UPLOAD_CHUNK_BYTES
+    ? Number.MAX_SAFE_INTEGER
     : MAX_REQUEST_BODY_BYTES;
 };
 

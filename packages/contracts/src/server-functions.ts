@@ -1049,7 +1049,11 @@ export const serverFunctions = {
         /** The original the vault has of the hash the client gave. */
         match: Schema.NullOr(OriginalFile),
       }),
-      UploadDone,
+      Schema.Struct({
+        ...UploadDone.fields,
+        /** The file's size. */
+        bytes: Bytes,
+      }),
     ]),
   }),
   photosUploadCommit: serverMutation({

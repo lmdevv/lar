@@ -225,21 +225,47 @@ both (`liveId`, Apple's `ContentIdentifier`). The still is the photo, and the cl
 
 ### Filling a vault
 
-A client sends a file to the server's own routes in chunks (`@lar-media/contracts/photo-uploads`
-says how; the SDK's `PhotoUploads.upload` does it, for the web client and `lar photos upload`). The
-server holds the bytes and says how many there are. The core says whose an upload is, what the vault
+A client sends a file to the server's own routes, in one request or in chunks
+(`@lar-media/contracts/photo-uploads` says how; the SDK's `PhotoUploads.upload` sends chunks, for the
+web client and `lar photos upload`). The server holds the bytes and says how many there are. The core says whose an upload is, what the vault
 has, and what becomes of it (`photos/uploads.ts`).
 
 - **Start, chunks, end.** `POST /api/photos/uploads` with the file's name, size, date, and SHA-256
-  answers that the vault has it, or an upload and the offset to go on from. Each `PATCH` adds at most
-  8 MiB at its `Upload-Offset`. The last one finishes the upload and answers its photo. A chunk
+  answers that the vault has it, or an upload and the offset to go on from. Each `PATCH` adds bytes at
+  its `Upload-Offset`, any part of what is left or all of it. The last one finishes the upload and answers its photo. A chunk
   without bytes answers how far the upload is, and finishes one that has them all, so a client needs
   no other call after a dropped connection. The answer is kept for seven days, so asking again gives
   the same one.
 - **An offset is a promise.** Bytes wait in `incoming/<upload>.part`, and the server answers their
   number only once they are flushed to the disk. A chunk that starts anywhere else is refused with the
   right offset, so a chunk sent twice counts once. What came of a chunk that was cut off is kept.
-- **One request at a time** writes or finishes an upload; another gets 423 and asks again. Decisions
+- **A long request is written in pieces of 8 MiB.** After each, the server flushes the file, sees
+  that it has all the bytes that came, and looks at the disk's room for the next. So a server that dies
+  loses at most a piece, memory holds no more of a request than what is being written, and a photos folder
+  that was swapped for another in the middle ends the request.
+- **The phone resumes by itself.** iOS sends a file while the app is closed, as one request, and knows
+  how to go on with a cut one only through the IETF's resumable uploads
+  (`draft-ietf-httpbis-resumable-upload`). So the same address speaks interop versions 3 to 6 of the
+  draft: `104` with the address to resume at, once the bytes are let in and before the first is read;
+  `HEAD` for the offset; and a `PATCH` for the rest. iOS 27 speaks version 6. A client of another version
+  gets no `104`, and asks as every other client does. For a file the server has a part of, the client puts
+  the first byte it sends into the address (`?from=`), since the draft counts a request's bytes from its own start.
+  Three answers follow from what iOS does with them:
+  - `HEAD` says `Upload-Complete: ?0` also when all bytes are there. iOS takes the answer to `HEAD` as
+    the upload's when it says `?1`, and that has no photo in it. With `?0` it sends an empty `PATCH`,
+    which answers the photo.
+  - Any status but the draft's own ends the upload for iOS, a 503 too. So where the client can only go
+    on, as when its body stands still or the server stops, the server closes the connection instead. Lar's Caddy does the same
+    for such a request while the media service restarts, where it would answer 502.
+  - `HEAD` never answers 423. It waits for the request before it to end, or to begin the finish, which is
+    when the server has all bytes. When neither comes within 20 seconds, as when the core does not
+    answer, the server closes the connection, and iOS asks again by itself.
+- **One request at a time** writes or finishes an upload; another gets 423 and asks again. A `HEAD` of the
+  same person ends the one that still sends, since a client asks for the offset only when it lost that
+  connection, which the server may not see for minutes. It answers what that one left, flushed. A request
+  that was asked about before its bytes were let in brings none, and hears no `104`. Once all
+  bytes are there nothing ends the finish: `HEAD` answers the file's size, and an empty chunk of the
+  draft waits for the photo. Decisions
   about room and about which photo a hash has are made one at a time in the whole server, which is the
   only one (ADR 0014). Someone else who names the upload gets 404 whatever is going on with it, and
   cannot hold its person up.
@@ -261,14 +287,33 @@ has, and what becomes of it (`photos/uploads.ts`).
   disk or cut short, the new bytes take its place under the same photo.
 - **Room is decided in one place.** What every unfinished upload is still to bring, and 2 GiB, must
   fit on the disk, or the upload does not start. A part that no unfinished upload has takes room and
-  promises nothing. A chunk is refused too when the disk has filled up since; those that arrive
-  together may go into the 2 GiB by a few chunks at most. The answer is 507. The 2 GiB are what photo
+  promises nothing. A chunk is let in only when all of it fits beside the rest of those that
+  are on their way. The disk may still fill up with other files, so each piece of a long one looks
+  again, beside the pieces of the others, and the request ends when there is no room. Uploads never go into
+  the 2 GiB, however many run at once. The answer is 507. The 2 GiB are what photo
   jobs leave free as well, since the core's database shares the disk by default.
   A vault has at most 100 unfinished uploads. A person's limit (below) is looked at in the same place
   and transaction, before the disk.
 - **An unfinished upload waits one day** from its last use, its room promised to it meanwhile. Then
   `photos.sweep` finishes it if all its bytes are there, and otherwise deletes them. One it can do
   neither with stays, and holds none of the others up.
+  A request that lasts tells the core that its upload is in use, once an hour, as it begins a piece.
+- **A refusal comes before the body.** Everything that can be said without the bytes is: the session,
+  the upload, the offset, the size, and the room. The answer goes out at once, also to a client that waits
+  for `104` and sends nothing until then. A client that is still sending when the connection closes may
+  lose the answer with it, so the server lets what still arrives go by: a chunk of up to 8 MiB for as
+  long as it moves, five minutes at most, and a longer one for five seconds. Behind Caddy it is Caddy that closes the
+  connection, half a second after the answer. Chromium and Node read the answer before that on a line of
+  6 Mbit/s. One that lost it asks with an empty chunk, which hears the same refusal, or the offset.
+- **A request may last as long as it moves.** Node limits how long any request may take to arrive, so
+  the server runs without that and gives each request with a body the same five minutes itself, which this
+  route alone lifts, once it has let the bytes in. From then on 30 seconds without a byte end it. What a slow
+  client holds until then is one connection, its own upload, and the room its file was promised, which it
+  holds without a request as well.
+- **A request ends with its session,** as a download does: signing out, a suspension, a deleted account, a
+  password reset. The server watches the session while bytes arrive, keeps what came, and answers 401. The
+  access token is checked when a request starts. iOS resumes with the token it began with, so one that
+  expired meanwhile ends the upload there, and the app begins the rest anew.
 - **A client may give an upload up.** `DELETE /api/photos/uploads/<id>` frees its room and deletes its
   bytes at once, for the same person and scope as a chunk; bytes that a server which died had already
   put among the originals go with the next sweep. One that is done answers its photo, which stays.

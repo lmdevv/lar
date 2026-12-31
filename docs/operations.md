@@ -609,6 +609,35 @@ tailnet and set the bind address (`LAR_BIND` on Compose, `listenAddress` on NixO
 host's Tailscale address, or keep localhost and use `tailscale serve`. Do not expose the port to
 the internet. It speaks plain HTTP, and every browser and CLI that uses Lar must reach it.
 
+### Photo uploads through your own reverse proxy
+
+Lar's own Caddy, in the image and on NixOS, needs no setting for them. One you put in front must let
+through:
+
+- **A request as large as the file.** The web client and `lar photos upload` send at most 8 MiB in one,
+  and an iPhone sends a whole video. A proxy that can't take that much, such as Cloudflare's at 100 MB
+  on its free plan, fails the iPhone's larger files.
+- **A body as it arrives,** not once it is whole, for as long as it moves. Lar ends one that stands
+  still for 30 seconds.
+- **The interim answer `104`,** which tells an iPhone where to go on after a lost connection. Without it
+  the app has to start such a request again, from the bytes the server has.
+
+Caddy does all of this as it is. For Traefik, set `transport.respondingTimeouts.readTimeout` of the
+entry point to `0`, or it cuts every request off after 60 seconds. nginx needs, in the `location` that
+passes to Lar:
+
+```nginx
+client_max_body_size 0;
+proxy_http_version 1.1;
+proxy_request_buffering off;
+```
+
+With nginx's own buffering, an iPhone's upload does not get through. Without it, nginx still holds the
+`104` back until the body is through.
+
+While Lar restarts, a proxy in front answers with an error of its own, such as 502. That ends the
+request for iOS, and the rest of the file waits until the app runs again.
+
 ## Hardware acceleration
 
 The media service runs each video stage (decode, deinterlace, scale, tone map, encode) on Intel

@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { BackupId } from "@lar-media/contracts/ids";
 import {
   type ClientCapabilities,
@@ -6,6 +8,13 @@ import {
   NegotiateRequest,
   NegotiateResponse,
 } from "@lar-media/contracts/media-playback";
+import {
+  PHOTO_UPLOADS_PATH,
+  PhotoFile,
+  UploadStart,
+  photoUploadPath,
+} from "@lar-media/contracts/photo-uploads";
+import { Bytes, EpochMillis } from "@lar-media/contracts/units";
 import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import { createMediaServer } from "@lar-media/sdk/promise";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -13,6 +22,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Context, Effect, Exit, Layer, Option, Predicate, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { beginRequest, draftHeaders } from "../photos/testing/upload-client.ts";
 import { runCommand, waitForBody } from "../testing/stack-processes.ts";
 
 const enabled = process.env["LAR_PACKAGED_STACK"] === "1";
@@ -77,6 +87,10 @@ const decodeHealth = Schema.decodeUnknownOption(Schema.fromJsonString(HealthResp
 const encodeNegotiate = Schema.encodeSync(Schema.toCodecJson(NegotiateRequest));
 
 const decodeNegotiated = Schema.decodeUnknownSync(Schema.toCodecJson(NegotiateResponse));
+
+const encodeFile = Schema.encodeSync(Schema.toCodecJson(PhotoFile));
+
+const decodeUploadStart = Schema.decodeUnknownSync(Schema.toCodecJson(UploadStart));
 
 const decodeStreamNotFound = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.TaggedStruct("StreamNotFound", {})),
@@ -637,6 +651,86 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
 
     expect(playlist.status).toBe(200);
     expect(await playlist.text()).toContain("#EXTM3U");
+  });
+
+  it("takes a photo's file in one request that is cut and resumed, through the proxy", async () => {
+    const MIB = 1024 * 1024;
+    const bytes = randomBytes(24 * MIB);
+
+    const authorization = `Bearer ${Option.match(await run(owner.session.accessToken), {
+      onNone: () => "none",
+      onSome: Redacted.value,
+    })}`;
+
+    const started = await fetch(`${mediaUrl}${PHOTO_UPLOADS_PATH}`, {
+      method: "POST",
+      headers: { authorization, "content-type": "application/json" },
+      body: JSON.stringify(
+        encodeFile(
+          PhotoFile.make({
+            name: "packaged.mp4",
+            bytes: Bytes.make(bytes.length),
+            modifiedAt: EpochMillis.make(Date.now()),
+          }),
+        ),
+      ),
+    });
+
+    const start = decodeUploadStart(await started.json());
+
+    if (start.kind !== "send") throw new Error("The vault has random bytes already");
+
+    const path = photoUploadPath(start.uploadId);
+    const url = `${mediaUrl}${path}`;
+
+    const cut = beginRequest("PATCH", url, { authorization, ...draftHeaders(bytes.length) });
+
+    cut.to.write(bytes.subarray(0, 12 * MIB));
+    await eventually(
+      "the proxy to pass the 104 on",
+      async () => Option.fromNullishOr(cut.told[0]),
+      10_000,
+    );
+    expect(cut.told).toMatchObject([{ status: 104, headers: { location: path } }]);
+
+    // Asked while the first request still sends, as after a connection only one side knows is gone.
+    const asking = beginRequest("HEAD", url, {
+      authorization,
+      "upload-draft-interop-version": "6",
+    });
+
+    asking.to.end();
+
+    const asked = await asking.answer;
+    const offset = Number(asked?.headers["upload-offset"]);
+
+    expect(asked).toMatchObject({ status: 204, headers: { "upload-complete": "?0" } });
+    expect(offset).toBeGreaterThan(0);
+    expect(offset).toBeLessThanOrEqual(12 * MIB);
+    cut.to.destroy();
+
+    // The client reads a refusal while it still has most of a body to send.
+    const long = beginRequest("PATCH", url, {
+      authorization,
+      ...draftHeaders(bytes.length, { offset: offset + 1 }),
+    });
+
+    long.to.write(bytes.subarray(0, MIB));
+    expect(await long.answer).toMatchObject({ status: 409, body: { code: "conflict", offset } });
+    expect(long.told).toEqual([]);
+    long.to.destroy();
+
+    const rest = beginRequest("PATCH", url, {
+      authorization,
+      ...draftHeaders(bytes.length - offset, { offset }),
+    });
+
+    rest.to.end(bytes.subarray(offset));
+    expect(await rest.answer).toMatchObject({
+      status: 200,
+      headers: { "upload-complete": "?1" },
+      body: { kind: "done", had: false },
+    });
   });
 
   it("answers a typed error for a stream lost in a restart, then plays again", async () => {

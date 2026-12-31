@@ -1,5 +1,6 @@
 /** Files and folders the photo tests lay out, and what they find in them. */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmod,
   mkdir,
@@ -11,12 +12,14 @@ import {
   rename,
   rm,
   stat,
+  statfs,
   symlink,
   truncate,
   utimes,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
 export const makeFolder = async (...parts: ReadonlyArray<string>): Promise<void> => {
@@ -118,3 +121,26 @@ export const writeBytes = async (path: string, bytes: Uint8Array): Promise<void>
 };
 
 export const readBytes = (path: string): Promise<Uint8Array> => readFile(path);
+
+/** The SHA-256 of a file of any size, in lower-case hex. */
+export const hashOf = async (path: string): Promise<string> => {
+  const hash = createHash("sha256");
+
+  await pipeline((await open(path)).createReadStream(), hash);
+
+  return hash.digest("hex");
+};
+
+/** How many bytes the disk of `folder` has free. */
+export const freeIn = async (folder: string): Promise<number> => {
+  const { bavail, bsize } = await statfs(folder);
+
+  return bavail * bsize;
+};
+
+/** How many bytes of memory a process has, as Linux tells. */
+export const memoryOf = async (pid: number): Promise<number> => {
+  const status = await readFile(`/proc/${String(pid)}/status`, "utf8");
+
+  return Number(/^VmRSS:\s+(\d+) kB$/mu.exec(status)?.[1]) * 1024;
+};

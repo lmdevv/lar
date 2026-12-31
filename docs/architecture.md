@@ -76,7 +76,7 @@ group sessions and downloads.
   with. The two files of a Live Photo are one photo. A photo in the trash is deleted for good after
   30 days, or when its owner empties the trash.
   The server scans photo libraries and makes each photo's previews and each video's web copy,
-  and takes uploads into vaults in chunks over its own routes. Originals and pictures are in
+  and takes uploads into vaults over its own routes, each file in chunks or in one request that resumes. Originals and pictures are in
   `PHOTOS_DIR`, which the nightly backup does not hold and which needs a backup of its own. The
   server serves both after asking the core about each request. Its clients are
   `apps/web/photos`, which uploads and manages photos as the CLI does, and `apps/mobile/photos`,

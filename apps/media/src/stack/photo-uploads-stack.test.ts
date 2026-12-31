@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { request } from "node:http";
 import { join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 import { HealthResponse, MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
 import { photoImagePath, photoRenditions } from "@lar-media/contracts/photo-seal";
@@ -27,6 +29,7 @@ import {
   tag,
 } from "../photos/testing/photo-fixtures.ts";
 import { canMountDisks } from "../photos/testing/small-disk.ts";
+import { beginRequest, draftHeaders } from "../photos/testing/upload-client.ts";
 import { freePort, makeWorkDir, removeDir, ticketKeysText } from "../testing/core-host.ts";
 import {
   core,
@@ -64,7 +67,8 @@ let serviceKey: Redacted.Redacted;
 interface Server {
   readonly baseUrl: string;
   readonly photosDir: string;
-  readonly kill: () => Promise<void>;
+  /** Ends it at once, or as `signal` says. */
+  readonly kill: (signal?: NodeJS.Signals) => Promise<void>;
   readonly start: () => Promise<void>;
   readonly logs: () => string;
   readonly pid: () => number;
@@ -99,10 +103,10 @@ const newServer = async (name: string, disk?: OwnDisk): Promise<Server> => {
   const server: Server = {
     baseUrl,
     photosDir,
-    kill: async () => {
+    kill: async (signal = "SIGKILL") => {
       if (media === null) return;
 
-      await media.stop("SIGKILL");
+      await media.stop(signal);
       logged.push(media.logs());
       media = null;
     },
@@ -278,6 +282,51 @@ const slowChunk = async (
   };
 };
 
+/** Begins to send all of a file from `offset` on, as an iPhone does. */
+const beginRest = async (
+  server: Server,
+  who: Caller,
+  uploadId: string,
+  length: number,
+  offset?: number,
+) => {
+  const headers = draftHeaders(length, offset === undefined ? {} : { offset });
+
+  return beginRequest("PATCH", `${server.baseUrl}${photoUploadPath(uploadId)}`, {
+    authorization: `Bearer ${await bearerOf(who)}`,
+    ...headers,
+  });
+};
+
+/** How many bytes the server has, asked as an iPhone does after it lost its connection. */
+const offsetOf = async (server: Server, who: Caller, uploadId: string): Promise<number> => {
+  const asking = beginRequest("HEAD", `${server.baseUrl}${photoUploadPath(uploadId)}`, {
+    authorization: `Bearer ${await bearerOf(who)}`,
+    "upload-draft-interop-version": "6",
+  });
+
+  asking.to.end();
+
+  const answer = await asking.answer;
+
+  expect(answer?.status).toBe(204);
+
+  return Number(answer?.headers["upload-offset"]);
+};
+
+/** Waits until an upload has more than `size` bytes on the disk. */
+const pastSize = (path: string, size: number) =>
+  eventually(
+    "bytes to arrive",
+    async () => {
+      const found = await Disk.sizeAndTime(path).catch(() => ({ size: 0 }));
+
+      return found.size > size ? Option.some(found.size) : Option.none();
+    },
+    60_000,
+    5,
+  );
+
 /** How far an upload is, asked with an empty chunk; its receipt when it is done. */
 const progressOf = async (server: Server, who: Person, uploadId: string) =>
   Schema.decodeUnknownSync(UploadProgress)((await chunk(server, who, uploadId, 0, NOTHING)).body);
@@ -302,11 +351,11 @@ const noise = (length: number): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
-const vaultOf = async (who: Person) => {
-  const { userId } = await run(who.platform.core.auth.sessions.current());
+const userIdOf = async (who: Person) =>
+  (await run(who.platform.core.auth.sessions.current())).userId;
 
-  return runHost("photos/probe:vault", { ownerId: userId }, Schema.String);
-};
+const vaultOf = async (who: Person) =>
+  runHost("photos/probe:vault", { ownerId: await userIdOf(who) }, Schema.String);
 
 const shelf = async (who: Person, name: "timeline" | "trash" = "timeline") =>
   (
@@ -524,6 +573,131 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
       const path = originalPath({ vaultId, uploadId, name: `${SECRET}.jpg` });
 
       expect(hashOf(await Disk.readBytes(join(server.photosDir, path)))).toBe(hashOf(bytes));
+    });
+
+    it("takes a large file in one request, through a kill and a stop, in little memory", async () => {
+      const who = await person();
+      const [block, blocks] = [noise(8 * MIB), 100];
+      const size = blocks * block.length;
+
+      /** The file's bytes in the block at `index`, each its own. */
+      const blockAt = (index: number) => {
+        const own = new Uint8Array(block);
+
+        new DataView(own.buffer).setUint32(0, index);
+
+        return own;
+      };
+
+      function* from(offset: number, until = size) {
+        for (let at = offset; at < until; at += block.length - (at % block.length)) {
+          const start = at % block.length;
+
+          yield blockAt(Math.floor(at / block.length)).subarray(start, start + until - at);
+        }
+      }
+
+      const hash = createHash("sha256");
+
+      for (const part of from(0)) hash.update(part);
+
+      const sha256 = hash.digest("hex");
+
+      const file = PhotoFile.make({
+        name: `${SECRET}.mp4`,
+        bytes: Bytes.make(size),
+        sha256,
+        modifiedAt: NOW,
+      });
+
+      const { uploadId } = await begin(server, who, file);
+      const part = join(server.photosDir, partPath(uploadId));
+      const memory: Array<number> = [];
+
+      /** Begins to send the rest of the file, and once a fifth of the file came, ends the server. */
+      const stoppedAt = async (offset: number | undefined, end: NodeJS.Signals) => {
+        const sending = await beginRest(server, who, uploadId, size - (offset ?? 0), offset);
+        const before = await Disk.memoryOf(server.pid());
+        const until = (offset ?? 0) + size / 5;
+
+        await pipeline(Readable.from(from(offset ?? 0, until)), sending.to, { end: false });
+        await pastSize(part, until - 1);
+        memory.push((await Disk.memoryOf(server.pid())) - before);
+        await server.kill(end);
+        expect(await sending.answer).toBeNull();
+        await server.start();
+
+        return offsetOf(server, who, uploadId);
+      };
+
+      const killed = await stoppedAt(undefined, "SIGKILL");
+
+      expect(killed).toBe(size / 5);
+
+      const stopped = await stoppedAt(killed, "SIGTERM");
+
+      expect(stopped).toBe((2 * size) / 5);
+
+      const last = await beginRest(server, who, uploadId, size - stopped, stopped);
+
+      await pipeline(Readable.from(from(stopped)), last.to);
+      expect(await last.answer).toMatchObject({
+        status: 200,
+        headers: { "upload-offset": String(size), "upload-complete": "?1" },
+        body: { kind: "done", had: false },
+      });
+
+      const path = originalPath({ vaultId: await vaultOf(who), uploadId, name: file.name });
+
+      expect(await Disk.hashOf(join(server.photosDir, path))).toBe(sha256);
+      // Each time 160 MiB came, and less than half of them was in memory.
+      expect(Math.max(...memory)).toBeLessThan(80 * MIB);
+    });
+
+    it("ends a request that lasts with its session, whichever way that ends", async () => {
+      const bytes = noise(2 * MIB);
+
+      const { users } = admin.platform.core.accounts;
+
+      const endedBy = async (who: Person, end: (who: Person) => Promise<null>) => {
+        const { uploadId } = await begin(server, who, fileOf(bytes));
+        const sending = await beginRest(server, who, uploadId, bytes.length);
+
+        sending.to.write(bytes.subarray(0, MIB));
+        await pastSize(join(server.photosDir, partPath(uploadId)), MIB - 1);
+        await end(who);
+        expect(await sending.answer).toMatchObject({
+          status: 401,
+          headers: { "upload-offset": String(MIB) },
+          body: { code: "unauthenticated" },
+        });
+
+        return uploadId;
+      };
+
+      const [signsOut, everywhere, suspended] = await Promise.all([person(), person(), person()]);
+
+      const uploadIds = await Promise.all([
+        endedBy(signsOut, async (who) => {
+          const { sessionId } = await run(who.platform.core.auth.sessions.current());
+
+          return run(who.platform.core.auth.sessions.end({ sessionId }));
+        }),
+        endedBy(everywhere, (who) =>
+          run(who.platform.core.auth.sessions.endAll({ keepCurrent: false })),
+        ),
+        endedBy(suspended, async (who) => run(users.suspend({ userId: await userIdOf(who) }))),
+      ]);
+
+      await settle(uploadIds);
+      // One sweep has the core forget them, and a later one deletes the files nobody has.
+      await eventually("what came of them to be deleted", async () => {
+        await settle([]);
+
+        return (await Disk.namesIn(server.photosDir, "incoming")).length === 0
+          ? Option.some(true)
+          : Option.none();
+      });
     });
 
     it("finishes once however often it is killed while finishing", async () => {
@@ -1103,9 +1277,10 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
         await Promise.all([
           atGuestAddress("POST", PHOTO_UPLOADS_PATH),
           atGuestAddress("PATCH", photoUploadPath(uploadId)),
+          atGuestAddress("HEAD", photoUploadPath(uploadId)),
           atGuestAddress("DELETE", photoUploadPath(uploadId)),
         ]),
-      ).toEqual([404, 404, 404]);
+      ).toEqual([404, 404, 404, 404]);
       expect(await progressOf(server, who, uploadId)).toEqual({ kind: "more", offset: 0 });
     });
 
@@ -1144,8 +1319,8 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
         return found.completedAt !== null ? Option.some(true) : Option.none();
       });
 
-      // The last bytes come once nobody has the upload: they are put in place, and go with the rest.
-      expect((await rest.finish()).status).toBe(404);
+      // The request ended with the account's sessions, and what came of it goes with the rest.
+      expect((await rest.finish()).status).toBe(401);
       await settle([]);
       await eventually("its bytes to be deleted", async () =>
         (await mine()).length === 0 ? Option.some(true) : Option.none(),
@@ -1244,6 +1419,54 @@ describe.skipIf(core === undefined || !(await photoToolsAvailable()))(
         expect((await cancel(small, who, next.uploadId)).status).toBe(200);
         await Disk.writeBytes(join(inside, partPath("leftover1")), noise(4 * MIB));
         expect((await startOf(small, who, fileOf(noise(5 * MIB)))).status).toBe(507);
+        await small.kill();
+      },
+    );
+
+    it.skipIf(!mountable)(
+      "leaves its room free when the disk fills up while two large files are on their way",
+      async () => {
+        const small = await newServer("filling", { kibibytes: FREE_MIN_KIB + 80 * 1024 });
+        const who = await person();
+        const files = [noise(32 * MIB), noise(32 * MIB)];
+        const inside = join(`/proc/${String(small.pid())}/root`, small.photosDir);
+
+        const sendings = await Promise.all(
+          files.map(async (bytes) => {
+            const { uploadId } = await begin(small, who, fileOf(bytes));
+            const sending = await beginRest(small, who, uploadId, bytes.length);
+
+            sending.to.write(bytes.subarray(0, 4 * MIB));
+            await pastSize(join(inside, partPath(uploadId)), 4 * MIB - 1);
+
+            return { uploadId, bytes, sending };
+          }),
+        );
+
+        // Both were let in to their ends, with 56 MiB to come. Then the disk has room for 32.
+        await Disk.writeBytes(join(inside, "other"), noise(40 * MIB));
+
+        for (const { bytes, sending } of sendings) sending.to.end(bytes.subarray(4 * MIB));
+
+        const answers = await Promise.all(sendings.map(({ sending }) => sending.answer));
+
+        expect(answers.some((answer) => answer?.status === 507)).toBe(true);
+        expect(await Disk.freeIn(inside)).toBeGreaterThanOrEqual(FREE_MIN_KIB * 1024);
+
+        await Disk.remove(join(inside, "other"));
+        // What came is kept, and both files go on from there.
+        await Promise.all(
+          sendings.map(async ({ uploadId, bytes }) => {
+            const has = await offsetOf(small, who, uploadId);
+
+            expect(has).toBeGreaterThanOrEqual(4 * MIB);
+
+            const rest = await beginRest(small, who, uploadId, bytes.length - has, has);
+
+            rest.to.end(bytes.subarray(has));
+            expect(await rest.answer).toMatchObject({ status: 200, body: { kind: "done" } });
+          }),
+        );
         await small.kill();
       },
     );
