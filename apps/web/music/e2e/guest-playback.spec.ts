@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { Schema } from "effect";
 
-import { refuseQueryOnce } from "../../movies/e2e/session/identity";
 import { audioSeconds, watchMedia } from "./audio";
 import { FIRST_SONG, SECOND_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
@@ -279,6 +279,85 @@ test("the server ends buffered audio at link expiry despite a fast browser clock
   });
   await expect.poll(() => audioSeconds(page)).toBe(0);
 });
+
+const SyncModification = Schema.StructWithRest(
+  Schema.Struct({
+    type: Schema.String,
+    queryId: Schema.optionalKey(Schema.Int),
+    udfPath: Schema.optionalKey(Schema.String),
+  }),
+  [Schema.Record(Schema.String, Schema.Json)],
+);
+
+const parseSyncMessage = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.StructWithRest(
+      Schema.Struct({
+        type: Schema.String,
+        modifications: Schema.optionalKey(Schema.Array(SyncModification)),
+      }),
+      [Schema.Record(Schema.String, Schema.Json)],
+    ),
+  ),
+);
+
+/** Refuses one real subscription to the query at `udfPath`, then lets its retry reach the core. */
+const refuseQueryOnce = async (
+  page: Page,
+  udfPath: string,
+  code: "unauthenticated" | "internal",
+): Promise<() => number> => {
+  const failureMessage = code === "unauthenticated" ? "Session renewing" : "Query unavailable";
+  let refusals = 0;
+  await page.routeWebSocket("**/sync", (socket) => {
+    const upstream = socket.connectToServer();
+    const identities = new Set<number>();
+    socket.onMessage((message) => {
+      const data = parseSyncMessage(String(message));
+
+      if (data.modifications !== undefined) {
+        for (const modification of data.modifications) {
+          if (modification["udfPath"] === udfPath && modification.queryId !== undefined)
+            identities.add(modification["queryId"]);
+        }
+      }
+
+      upstream.send(message);
+    });
+    upstream.onMessage((message) => {
+      const data = parseSyncMessage(String(message));
+
+      if (refusals > 0 || data.modifications === undefined) {
+        socket.send(message);
+
+        return;
+      }
+
+      const modifications = data.modifications.map((modification) => {
+        if (
+          modification["type"] !== "QueryUpdated" ||
+          modification.queryId === undefined ||
+          !identities.has(modification["queryId"])
+        )
+          return modification;
+        refusals += 1;
+
+        return {
+          type: "QueryFailed",
+          queryId: modification["queryId"],
+          errorMessage: failureMessage,
+          errorData: { code, message: failureMessage },
+          logLines: [],
+          journal: null,
+        };
+      });
+
+      socket.send(JSON.stringify({ ...data, modifications }));
+    });
+  });
+
+  return () => refusals;
+};
 
 for (const query of ["music/playback:get", "music/playback:tracks"]) {
   for (const code of ["internal", "unauthenticated"] as const) {

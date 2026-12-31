@@ -236,7 +236,8 @@ function TrackMenuKeys({
 
   useHotkeys(
     bindings.flatMap(({ hotkey, callback }) => (callback === null ? [] : [{ hotkey, callback }])),
-    { target: popup },
+    // Listen on the popup directly so Base UI's menu onKeyDown does not swallow shortcut keys.
+    { target: popup, capture: true },
   );
 
   return null;

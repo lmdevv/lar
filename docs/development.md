@@ -134,6 +134,12 @@ fetch saves nothing unless the host lets the page stay fresh for a while.
   or the module's sandbox, run `scripts/check-sandbox.sh`. It runs the media tests under the
   module's system call filter in a `systemd-run --user` unit that kills on any denied call.
 
+## Typechecking
+
+Run typechecks through Turborepo (`pnpm exec turbo run typecheck --filter=<pkg>`, `pnpm typecheck`,
+or `scripts/changed-packages.sh`) rather than `pnpm --filter <pkg> typecheck` or raw `tsc`, so runs
+warm the shared cache for `lefthook` and other worktrees.
+
 ## CI
 
 The pre-commit hook runs typecheck and lint on packages affected by staged changes and their

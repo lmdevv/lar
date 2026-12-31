@@ -12,14 +12,22 @@
       "cache": false,
       "persistent": true
     },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "typecheck": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^transit"],
+      "outputs": ["**/*.tsbuildinfo", ".astro/**"]
+    },
+    "//#typecheck:scripts": {
+      "dependsOn": ["^transit"],
+      "inputs": ["scripts/**", "!scripts/**/*.tsbuildinfo"],
+      "outputs": ["scripts/.tsbuildinfo"]
     },
     "test:e2e": {
       "cache": false
     }
   },
   "globalEnv": ["CI", "NODE_ENV"],
-  "globalPassThroughEnv": ["GOMAXPROCS"],
-  "globalDependencies": [".env*", "apps/*/.env*", "apps/*/*/.env*", "packages/*/.env*"]
+  "globalPassThroughEnv": ["GOMAXPROCS"]
 }

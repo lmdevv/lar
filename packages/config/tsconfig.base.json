@@ -19,6 +19,8 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "${configDir}/.tsbuildinfo",
     "plugins": [
       {
         "name": "@effect/language-service",

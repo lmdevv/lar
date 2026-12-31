@@ -246,7 +246,8 @@ function Menu({
         options: { enabled: query.trim() === deferred },
       })),
     ],
-    { target: input },
+    // Listen on the input directly so Base UI's DialogPopup onKeyDown does not swallow arrow keys.
+    { target: input, capture: true },
   );
 
   const onShortcutsOpenChange = (open: boolean) => {
