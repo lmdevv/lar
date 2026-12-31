@@ -19,6 +19,8 @@ own.
   `Recently played`. A mix tile plays the mix; a song row plays its shelf from that song.
 - `browse-albums` lists the albums, and `browse-songs` every song with a count and total time.
 - `browse-artist` lists the artists and opens one with `Latest in library` and `Top songs`.
+- `artist-mix` plays a mix of an artist and similar songs, on the web, from the round button beside
+  the artist page's `More actions` or `Play mix` in an artist's menu or the command menu.
 - `like-song` likes and unlikes a song from its row.
 - `browse-actions` opens actions for the selected song, album, artist, or playlist in place.
 - `liked-page` lists the liked songs, newest first, at `/liked`.
@@ -93,6 +95,11 @@ Preconditions:
   the heading `Artists` and four links, `Andy G. Cohen`, `Dadive`, `Doc & Lena Selyanina`, and
   `raymundo mendoza`. Then `$S browser --app music click --role link --name "Andy G. Cohen" --in main --nth 0`
   opens the artist with the headings `Latest in library` and `Top songs`.
+- **Artist mix.** On that page, click `Play Andy G. Cohen mix` in `--in main`. The button is busy
+  while the songs load, then the first song is one of the artist's, and `music queue list` matches
+  `music library mix --kind artist --key <artistId> --day <YYYY-MM-DD>`, shuffle off. `Play mix` in the
+  page's `More actions` menu, after a right-click on an artist, and on an artist in the command menu
+  (`Alt+Enter`) plays the same songs and shows `Loading <artist> mix…` until they come.
 - **Liked songs.** Run `$S browser --app music click --role link --name "Liked songs" --in navigation=Library`.
   The heading `Liked songs` stands under `3 songs · 21 min`, with the table `Liked songs`, and
   `$S cli -- music likes list` lists `Hoist`, `Doppelgänger`, and `Wanderer`.

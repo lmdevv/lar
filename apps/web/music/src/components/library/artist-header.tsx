@@ -1,19 +1,24 @@
 import { resolveArtistHero } from "@lar-media/contracts/artist-artwork";
 import { sizedArtworkUrl } from "@lar-media/contracts/artwork";
+import { mixId } from "@lar-media/player/home-shelves";
 import { useLoadableArtist } from "@lar-media/sdk/react";
-import { PlayIcon } from "lucide-react";
+import { BlendIcon, PlayIcon } from "lucide-react";
 import { useState } from "react";
 
 import { ArtistArtworkDialog } from "@/components/library/artist-artwork-dialog";
 import { CollectionMenu } from "@/components/playlists/collection-menu";
+import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";
 import { bandTint } from "@/lib/art";
 import { artSrc, smallestArtSrc } from "@/lib/art-src";
 import { HOTKEYS } from "@/lib/hotkeys";
+import { artistMix } from "@/lib/mix";
 import type { ArtistCard, Track } from "@/lib/models";
 import { useSampledColor } from "@/lib/use-art-colors";
 import { useSidebarInline } from "@/lib/use-media";
+import { useMixPlayer } from "@/lib/use-mix-player";
 import { useOpenedOnce } from "@/lib/use-opened-once";
 import { cn } from "@/lib/utils";
 
@@ -58,6 +63,15 @@ export function ArtistHeader({
   const overArt = wide && pictured;
   const band = wide && hero.kind === "portrait";
   const sampled = useSampledColor(band ? smallestArtSrc(hero.url) : null);
+  const { reading, playMix } = useMixPlayer();
+  const mix = artistMix(artist);
+  const mixLoading = reading === mixId(mix);
+
+  const controlTone = overArt
+    ? "border-dark-text/40 text-dark-text hover:bg-dark-text/15 data-popup-open:bg-dark-text/15 focus-visible:ring-dark-text/60"
+    : pictured
+      ? "bg-bg"
+      : "";
 
   const photo = (className: string) =>
     pictured ? (
@@ -105,7 +119,7 @@ export function ArtistHeader({
 
         <div
           className={cn(
-            "relative flex min-w-0 items-center gap-3.5 md:gap-4",
+            "relative flex min-w-0 flex-wrap items-center gap-3.5 md:gap-4 @md:flex-nowrap",
             band ? "@2xl:grow @2xl:pb-5" : "px-6 md:px-10 lg:px-12",
             overArt && !band && "pt-24 pb-6",
           )}
@@ -125,21 +139,36 @@ export function ArtistHeader({
               <PlayIcon className="size-5 translate-x-px" fill="currentColor" strokeWidth={0} />
             </button>
           </Tooltip>
-          {/* Two lines at most, each as tall as the font's ascent and descent, so a long name stays
-              inside the header and the clamp never cuts a descender. */}
+          {/* A narrow header gives the name a row above the controls, which leave too little room
+              beside them. Two lines at most, each as tall as the font's ascent and descent, so a long
+              name stays inside the header and the clamp never cuts a descender. */}
           <h1
             className={cn(
-              "line-clamp-2 min-w-0 grow font-sans text-xl leading-9 font-heavy tracking-display wrap-break-word @4xl:text-display @4xl:leading-19.5",
+              "order-first line-clamp-2 min-w-0 basis-full font-sans text-xl leading-9 font-heavy tracking-display wrap-break-word @md:order-none @md:grow @md:basis-0 @4xl:text-display @4xl:leading-19.5",
               band ? "@3xl:text-2xl @3xl:leading-12.25" : "@lg:text-2xl @lg:leading-12.25",
               overArt ? "text-dark-text" : "text-text",
             )}
           >
             {artist.name}
           </h1>
+          <Tooltip label="Play mix">
+            <Button
+              variant="icon-outline"
+              size="icon-lg"
+              aria-label={`Play ${mix.title}`}
+              pending={mixLoading}
+              disabled={topTracks.length === 0 || (reading !== null && !mixLoading)}
+              onClick={() => playMix(mix)}
+              className={controlTone}
+            >
+              {mixLoading ? <Spinner /> : <BlendIcon aria-hidden />}
+            </Button>
+          </Tooltip>
           <CollectionMenu
             tracks={topTracks}
             label={artist.name}
             link={{ kind: "artist", id: artist.id }}
+            mix={mix}
             extra={
               canManageArtwork ? (
                 <DropdownMenuItem onClick={() => setManaging(true)}>
@@ -147,13 +176,7 @@ export function ArtistHeader({
                 </DropdownMenuItem>
               ) : undefined
             }
-            className={
-              overArt
-                ? "border-dark-text/40 text-dark-text hover:bg-dark-text/15 data-popup-open:bg-dark-text/15 focus-visible:ring-dark-text/60"
-                : pictured
-                  ? "bg-bg"
-                  : ""
-            }
+            className={controlTone}
           />
         </div>
       </header>
