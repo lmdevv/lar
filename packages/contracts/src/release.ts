@@ -2,7 +2,7 @@ import { Order, Schema } from "effect";
 
 /**
  * A Lar release: a semantic version without build metadata, such as `0.9.0` or `0.10.0-rc.1`.
- * Every workspace package and both iOS apps carry it, and `scripts/check-version.sh` keeps them
+ * Every workspace package and every iOS app carry it, and `scripts/check-version.sh` keeps them
  * equal and refuses any version this does not read.
  */
 export const Release = Schema.String.check(

@@ -4,7 +4,7 @@ const MAX_NAME_LENGTH = 64;
 export const mobileDeviceName = (
   name: string | null,
   fallback: string,
-  app: "Movies" | "Music",
+  app: "Movies" | "Music" | "Photos",
 ): string => {
   const suffix = ` (${app})`;
   const named = name?.normalize("NFKC").trim() ?? "";

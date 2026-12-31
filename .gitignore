@@ -61,3 +61,6 @@ playwright-report
 /captures/
 
 .vitest/
+
+# agent-device writes it into the folder it runs in.
+snapshot-fallback.png

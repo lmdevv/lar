@@ -1,6 +1,6 @@
 ---
 name: verify-media
-description: Run disposable Lar stacks built from this checkout and from main, each Lar's all-in-one image (the real Compose install: the account client, the core's Convex backend with movies and music in it, the media service, the scanner, ffmpeg, and real video and audio, on one port) on one demo library, then drive the movies, music, and photos web apps in one Chromium, the `lar` CLI as each seeded person, and the movies and music iOS apps on a Mac simulator to prove a change works the way a user sees it. Captures before/after screenshots and H.264 videos and publishes them to the PR description. Use to verify a web, CLI, backend, media, music, or iOS change end to end, to reproduce a user-facing bug, or to put visual evidence on a PR.
+description: Run disposable Lar stacks built from this checkout and from main, each Lar's all-in-one image (the real Compose install: the account client, the core's Convex backend with movies and music in it, the media service, the scanner, ffmpeg, and real video and audio, on one port) on one demo library, then drive the movies, music, and photos web apps in one Chromium, the `lar` CLI as each seeded person, and the movies, music, and photos iOS apps on a Mac simulator to prove a change works the way a user sees it. Captures before/after screenshots and H.264 videos and publishes them to the PR description. Use to verify a web, CLI, backend, media, music, or iOS change end to end, to reproduce a user-facing bug, or to put visual evidence on a PR.
 ---
 
 # Verify Lar
@@ -29,8 +29,8 @@ and after. On both sides everyone is a core user who signs in once at `/`; `/mov
 `/music`, and `/photos` use that session, and the iOS apps sign in to the core with a username.
 
 You drive a side through three surfaces: a Chromium that stays open between commands and opens
-pages in either app, the built `lar` CLI signed in as each seeded person, and the movies or
-music iOS app on a simulator on the Mac `darwin`. Run every command from the repo root. `S` is
+pages in either app, the built `lar` CLI signed in as each seeded person, and the movies, music, or
+photos iOS app on a simulator on the Mac `darwin`. Run every command from the repo root. `S` is
 shorthand for the helper:
 
 ```sh
@@ -410,15 +410,16 @@ that is new in the checkout fails there.
 ### iOS simulator
 
 The movies iOS app (`apps/mobile/movies`), or with `--app music` the music iOS app
-(`apps/mobile/music`), runs on a simulator on `darwin` (set `MAC_HOST` for another Mac). Both sign
-in to the core through the media server's sign-in boundary. The music app needs an image
+(`apps/mobile/music`) or with `--app photos` the photos iOS app (`apps/mobile/photos`), runs on a
+simulator on `darwin` (set `MAC_HOST` for another Mac). All sign in to the core through the media
+server's sign-in boundary. The music app needs an image
 with the music client (`music_core`). The app's JavaScript comes from a Metro on this machine. For the before side, Metro serves a main checkout that `ios up`
 makes with `git worktree` under the side's state. The simulator reaches the side as
 `localhost:<port>` through ssh forwards for Lar's one port and Metro, so every address
 matches the side's public URLs.
 
 ```sh
-$S ios up [--side S] [--app movies|music] [--device "iPhone 17 Pro"] [--udid ID] [--light] [--source DIR] [--no-sign-in] [--js dev|production]
+$S ios up [--side S] [--app movies|music|photos] [--device "iPhone 17 Pro"] [--udid ID] [--light] [--source DIR] [--no-sign-in] [--js dev|production]
 ```
 
 `--js production` has Metro serve production JavaScript (`expo start --no-dev --minify`): no
@@ -430,7 +431,7 @@ slower.
 tools opened, instead of making one; `ios down` then leaves that simulator alone. `--no-sign-in`
 stops once the dev client is installed and Metro runs, and prints the dev client's link to open,
 for a lane whose driver opens the app and signs in itself, such as agent-device through T3's device
-tools (`open dev.lmdevv.lar.music --url <link>`). Both apps share one dev client cache per native
+tools (`open dev.lmdevv.lar.music --url <link>`). The apps share one dev client cache, one build per app and its native
 inputs; the music app's include its local native modules (`modules/`).
 
 `--source DIR` has Metro serve another checkout's JavaScript, such as a PR's worktree, against
@@ -453,11 +454,11 @@ less than 3 GB free, or 10 GB when it must build the dev client. It does these s
    the gestures that open its menu), so screenshots show only the app.
 6. It opens the app on Metro, connects to the side's server, and signs in as Lucía with her
    username and password (the music app: Connect to your server, the address, then Username,
-   Password, and Sign in). Switching person is signing out, then
+   Password, and Sign in; the photos app the same, from Connect). Switching person is signing out, then
    `ios sign-in --as <person>`. A new simulator's first sign-in brings up iOS's `Save Password?`
    sheet over the app; `ios up` and `ios sign-in` answer `Not Now`.
 
-It prints `ready: ios <side> on simulator <udid>` when the app shows Home. Then:
+It prints `ready: ios <side> on simulator <udid>` when the app shows its first tab. Then:
 
 | Command                                          | Does                                                    |
 | ------------------------------------------------ | ------------------------------------------------------- |
@@ -474,7 +475,7 @@ It prints `ready: ios <side> on simulator <udid>` when the app shows Home. Then:
 | `ios doctor`                                     | Checks the forwards, Metro, the simulator, and that the Mac reaches the web app and Convex |
 | `ios offline on\|off`                            | Cuts the app off from its server, or brings it back, and leaves the app and Metro running: for a download that plays offline. `off` also restarts a forward that died |
 | `ios orientation portrait\|landscape`            | Turns the simulator and checks the app's window turned  |
-| `ios open <path>`                                | Opens an app path with the running app's scheme (`movies://` or `music://`), such as `/title/<id>` or `/jam/<link>`, and accepts iOS's `Open in` prompt |
+| `ios open <path>`                                | Opens an app path with the running app's scheme (`movies://`, `music://`, or `larphotos://`), such as `/title/<id>`, `/jam/<link>`, or `/albums`, and accepts iOS's `Open in` prompt |
 | `ios matrix --out DIR [--orientations portrait,landscape] [--screens a,b]` | Movies app only. Screenshots each screen a layout change reaches, in each orientation, as `<device>-<orientation>-<screen>.png` |
 | `ios timings [--runs N] [--out DIR] [--record]`  | Times N cold launches, each opening the records `timing_opens` names twice, then prints each metric's median, spread, and hitched samples from the `App.*` records the server received, and both machines' load; `--record` also records the screen to check the marks against (see [App timings](#app-timings)) |
 | `ios force-error fatal\|rejection\|synthetic\|bundle\|forged` | Throws from a timer in the running app, leaves a promise rejection unhandled, rejects with a made-up name and stack, rejects from inside the bundle's module loader, or rejects with six look-alikes of an SDK error, through Metro's inspector, to check what the app reports |
@@ -489,8 +490,8 @@ tap misses the tab bar. Every `ios` command takes `--side S`.
 
 ### App timings
 
-Both iOS apps report each cold launch, each open of a movies title or a music album, artist, or
-playlist, and each unexpected error to `POST /api/app-events`, which writes `App.launched`,
+The movies and music iOS apps report each cold launch and each open of a movies title or a music
+album, artist, or playlist, and all three iOS apps report each unexpected error to `POST /api/app-events`, which writes `App.launched`,
 `App.screenOpened`, and `Client.error` to the retained log (`@lar-media/mobile-core/app-events`).
 `ios timings` reads those records back with `$S cli -- logs --grep App. --json`, so the numbers are
 the ones the server received, and writes a pass folder, `captures/verify/<run>/<side>/app-timings/`
@@ -763,7 +764,7 @@ drive it, and add to the map when a change adds a feature.
 - The Mac's disk is nearly full. A dev client build takes about 7 GB there (3 for the synced
   checkout, 4 for the build, deleted once the app is copied out). `down --purge` frees the
   checkout and this checkout's dev client, which other runs with the same native inputs share.
-- On an iPad the tab bar sits at the top as a toolbar of radio buttons (`Home = 1 | RadioButton`),
+- On an iPad the tab bar sits at the top as a toolbar of radio buttons (`Home = 1 | RadioButton`, or `Photos` in the photos app),
   so look for those, not `Tab Bar`. Pick a size with `ios up --device`, such as `"iPad mini (A17
   Pro)"` or `"iPad Pro 13-inch (M5)"`, and run `ios matrix` once per device: one side holds one
   simulator, so `ios down` and `ios up --device` again for the next size. The shared dev client

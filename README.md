@@ -446,12 +446,17 @@ setting or the key's switch off stops it on its next request, while the key keep
 Turning the setting off switches every key off: turned on again, each key works from the internet
 only once its owner switches it on again. [docs/security.md](docs/security.md) has the limits.
 
-## iOS app
+## iOS apps
 
 `apps/mobile/movies` is the movies iPhone app: Expo, Expo Router, and Uniwind over the platform SDK
 and `@lar-media/mobile-core`. People type the server's address; the app reads where the core lives
 from the server and signs in through it. Building and running it is in
 [apps/mobile/movies/README.md](apps/mobile/movies/README.md).
+
+`apps/mobile/photos` is Lar Photos for iPhone and iPad, built the same way. A phone signed in to one
+Lar app opens the others signed in. It has the person's Photos and Albums tabs, which count what
+they have, and their account. [apps/mobile/photos/README.md](apps/mobile/photos/README.md) has the
+rest.
 
 ## Telemetry
 

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import vm from "node:vm";
 
-import { MOVIES_ROUTES, MUSIC_ROUTES } from "@lar-media/contracts/app-routes";
+import { MOVIES_ROUTES, MUSIC_ROUTES, PHOTOS_ROUTES } from "@lar-media/contracts/app-routes";
 import {
   AppEvent,
   IosAppName,
@@ -18,6 +18,7 @@ import {
   MoviesRoute,
   MusicRoute,
   OpenCache,
+  PhotosRoute,
   TimedScreen,
 } from "@lar-media/contracts/diagnostics";
 import { RateLimited, commandError } from "@lar-media/contracts/errors";
@@ -1270,6 +1271,7 @@ describe("what goes out", () => {
     ...FrameSource.literals,
     ...MoviesRoute.literals,
     ...MusicRoute.literals,
+    ...PhotosRoute.literals,
   ]);
 
   const isRelease = Schema.is(AppRelease);
@@ -1296,6 +1298,7 @@ describe("what goes out", () => {
       "native",
       ...MOVIES_ROUTES,
       ...MUSIC_ROUTES,
+      ...PHOTOS_ROUTES,
       ...ErrorClass.literals,
     ),
   );

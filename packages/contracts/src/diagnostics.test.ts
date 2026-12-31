@@ -2,7 +2,9 @@ import { Redacted, Result, Schema } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { MOVIES_ROUTES, MUSIC_ROUTES, PHOTOS_ROUTES } from "./app-routes";
 import {
+  APP_ROUTE,
   ClientDiagnosticsRequest,
   DeviceEventsRequest,
   MAX_DEVICE_EVENTS,
@@ -350,5 +352,17 @@ describe("music diagnostics", () => {
 
     expect(Result.isSuccess(decode({ ...timeline, app: "music" }))).toBe(true);
     expect(Result.isFailure(decode({ ...timeline, app: "account" }))).toBe(true);
+  });
+});
+
+describe("APP_ROUTE", () => {
+  const routes = { movies: MOVIES_ROUTES, music: MUSIC_ROUTES, photos: PHOTOS_ROUTES } as const;
+
+  it.each(["movies", "music", "photos"] as const)("takes the %s app's own routes alone", (app) => {
+    const own: ReadonlySet<string> = new Set([...routes[app], "unknown"]);
+    const every = [...Object.values(routes).flat(), "unknown"];
+    const taken = every.filter(Schema.is(APP_ROUTE[app]));
+
+    expect(new Set(taken)).toEqual(own);
   });
 });

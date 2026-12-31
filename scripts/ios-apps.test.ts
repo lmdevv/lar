@@ -22,32 +22,34 @@ const scoped = (args: ReadonlyArray<string>, input = ""): string =>
 
 const scope = (...paths: ReadonlyArray<string>): string => scoped(["-"], paths.join("\n"));
 
-const both = ["movies", "music"];
+const all = ["movies", "music", "photos"];
 
 // Each case: a diff touching only this path, the apps CI bundles, and the apps it builds natively.
 const cases: ReadonlyArray<readonly [string, Scope]> = [
   ["apps/web/movies/src/main.tsx", { bundle: [], build: [] }],
-  ["packages/mobile-core/src/sign-in.ts", { bundle: both, build: [] }],
+  ["packages/mobile-core/src/sign-in.ts", { bundle: all, build: [] }],
   ["apps/mobile/movies/src/app/_layout.tsx", { bundle: ["movies"], build: [] }],
   ["packages/ui/src/styles/music.css", { bundle: ["music"], build: [] }],
-  ["packages/config/tsconfig.base.json", { bundle: both, build: [] }],
+  ["packages/config/tsconfig.base.json", { bundle: all, build: [] }],
   ["apps/mobile/music/README.md", { bundle: ["music"], build: [] }],
-  ["tsconfig.json", { bundle: both, build: [] }],
-  ["tools/oxlint/media/rules/music-writer.ts", { bundle: both, build: [] }],
-  ["scripts/ios-apps.test.ts", { bundle: both, build: [] }],
+  ["apps/mobile/photos/src/app/_layout.tsx", { bundle: ["photos"], build: [] }],
+  ["tsconfig.json", { bundle: all, build: [] }],
+  ["tools/oxlint/media/rules/music-writer.ts", { bundle: all, build: [] }],
+  ["scripts/ios-apps.test.ts", { bundle: all, build: [] }],
   ["packages/player/ios/Player.podspec", { bundle: ["music"], build: ["music"] }],
-  ["packages/mobile-core/plugin/src/index.ts", { bundle: both, build: both }],
-  ["packages/mobile-core/src/native/Clock.swift", { bundle: both, build: both }],
+  ["packages/mobile-core/plugin/src/index.ts", { bundle: all, build: all }],
+  ["packages/mobile-core/src/native/Clock.swift", { bundle: all, build: all }],
   ["packages/player/react-native.config.ts", { bundle: ["music"], build: ["music"] }],
-  ["packages/mobile-core/app.plugin.ts", { bundle: both, build: both }],
+  ["packages/mobile-core/app.plugin.ts", { bundle: all, build: all }],
   ["apps/mobile/movies/metro.config.js", { bundle: ["movies"], build: ["movies"] }],
   ["apps/mobile/movies/package.json", { bundle: ["movies"], build: ["movies"] }],
-  ["pnpm-lock.yaml", { bundle: both, build: both }],
-  ["scripts/ios-apps.sh", { bundle: both, build: both }],
-  [".github/workflows/ci.yml", { bundle: both, build: both }],
+  ["pnpm-lock.yaml", { bundle: all, build: all }],
+  ["scripts/ios-apps.sh", { bundle: all, build: all }],
+  [".github/workflows/ci.yml", { bundle: all, build: all }],
   ["apps/mobile/music/app.json", { bundle: ["music"], build: ["music"] }],
-  ["pnpm-workspace.yaml", { bundle: both, build: both }],
-  ["packages/mobile-core/src/native/expo-module.config.json", { bundle: both, build: both }],
+  ["apps/mobile/photos/app.json", { bundle: ["photos"], build: ["photos"] }],
+  ["pnpm-workspace.yaml", { bundle: all, build: all }],
+  ["packages/mobile-core/src/native/expo-module.config.json", { bundle: all, build: all }],
   [
     "apps/mobile/music/modules/vault-files/expo-module.config.json",
     { bundle: ["music"], build: ["music"] },
@@ -57,9 +59,9 @@ const cases: ReadonlyArray<readonly [string, Scope]> = [
     "apps/mobile/movies/assets/fonts/InterTight-Bold.ttf",
     { bundle: ["movies"], build: ["movies"] },
   ],
-  ["patches/react-native@0.88.0.patch", { bundle: both, build: both }],
-  [".github/actions/ffmpeg/action.yml", { bundle: both, build: both }],
-  ["scripts/changed-packages.sh", { bundle: both, build: both }],
+  ["patches/react-native@0.88.0.patch", { bundle: all, build: all }],
+  [".github/actions/ffmpeg/action.yml", { bundle: all, build: all }],
+  ["scripts/changed-packages.sh", { bundle: all, build: all }],
 ];
 
 /** What the script exits with and prints in a repository whose one app holds `files` and `folders`. */
@@ -107,7 +109,7 @@ describe("ios-apps.sh", { timeout: 30_000 }, () => {
         "packages/mobile-core/src/sign-in.ts",
         "apps/mobile/music/modules/vault-files/ios/VaultFilesModule.swift",
       ),
-    ).toBe(lines({ bundle: both, build: ["music"] }));
+    ).toBe(lines({ bundle: all, build: ["music"] }));
   });
 
   it("fails for a config plugin that is not on its list, however it is named", () => {
@@ -196,7 +198,7 @@ describe("ios-apps.sh", { timeout: 30_000 }, () => {
     expect(scope()).toBe(lines({ bundle: [], build: [] }));
   });
 
-  it("bundles and builds both apps for --all", () => {
-    expect(scoped(["--all"])).toBe(lines({ bundle: both, build: both }));
+  it("bundles and builds every app for --all", () => {
+    expect(scoped(["--all"])).toBe(lines({ bundle: all, build: all }));
   });
 });

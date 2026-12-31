@@ -21,6 +21,7 @@
     "apps/web/photos/src/routeTree.gen.ts",
     "apps/mobile/movies/src/uniwind-types.d.ts",
     "apps/mobile/music/src/uniwind-types.d.ts",
+    "apps/mobile/photos/src/uniwind-types.d.ts",
     "pnpm-lock.yaml"
   ]
 }

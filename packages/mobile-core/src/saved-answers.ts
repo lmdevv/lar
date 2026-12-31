@@ -63,7 +63,7 @@ const takenBySomeoneElse = ({ own, shared, server }: Here): boolean => {
 /**
  * What an app saves for its next launch on the server at `convexUrl` (`SaveAnswers`): the answers
  * of `queries`, in one file of its caches folder, which `cacheFile` opens by name. iOS keeps the
- * caches folder out of backups and may empty it, which reads as nothing saved. Neither app sets a
+ * caches folder out of backups and may empty it, which reads as nothing saved. No app sets a
  * data-protection entitlement, so the file takes iOS's default class: readable once the phone has
  * been unlocked since it started, as when iOS wakes the app on a locked phone.
  *

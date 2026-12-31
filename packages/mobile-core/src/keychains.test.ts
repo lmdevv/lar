@@ -301,8 +301,8 @@ describe("groupsFor", () => {
     expect(groupsFor(null, "dev.lmdevv.lar.movies")).toEqual({ own: null, shared: null });
   });
 
-  it("gives both iOS apps one shared group, which each app's entitlement lists after its own", () => {
-    const groups = ["movies", "music"].map((app) => {
+  it("gives the iOS apps one shared group, which each app's entitlement lists after its own", () => {
+    const groups = ["movies", "music", "photos"].map((app) => {
       const { ios } = Schema.decodeSync(AppConfig)(appConfigText(app)).expo;
       const resolved = groupsFor(ios.appleTeamId, ios.bundleIdentifier);
 
@@ -319,6 +319,7 @@ describe("groupsFor", () => {
     expect(groups).toEqual([
       { own: OWN, shared: SHARED },
       { own: "J9DZZ82K23.dev.lmdevv.lar.music", shared: SHARED },
+      { own: "J9DZZ82K23.dev.lmdevv.lar.photos", shared: SHARED },
     ]);
   });
 });

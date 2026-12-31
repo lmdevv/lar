@@ -832,11 +832,11 @@ during a stream, first on the GPU without it and then in software.
   reports). The rest answer `429` with `Retry-After`, and every 30 s
   `ClientErrors.suppressed` counts them by account (`userId` null for requests refused before
   the account was known). `lar logs --grep Client.error` lists the reports.
-- The iOS apps report each cold launch, each open of a movies title or a music album, artist, or
-  playlist, and each unexpected error (a crashed screen, an uncaught error, an unhandled rejection)
-  to `POST /api/app-events` with the signed-in account's token, in batches logged as `App.launched`,
-  `App.screenOpened`, and `Client.error` with the app, its release, and `bundle` (`embedded` for a
-  release build, `dev-server` for JavaScript from Metro). A batch holds only numbers and members of
+- The iOS apps report each unexpected error (a crashed screen, an uncaught error, an unhandled
+  rejection), and the movies and music apps each cold launch and each open of a movies title or a
+  music album, artist, or playlist, to `POST /api/app-events` with the signed-in account's token, in
+  batches logged as `App.launched`, `App.screenOpened`, and `Client.error` with the app, its release,
+  and `bundle` (`embedded` for a release build, `dev-server` for JavaScript from Metro). A batch holds only numbers and members of
   sets fixed in the code, and the service refuses any other value or field, so no text the app
   read reaches the log: an error names its class from a fixed list (JavaScript's own types, the
   SDK's tagged errors, or `Other`), the route pattern from the app's route list, and each stack

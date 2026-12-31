@@ -18,7 +18,7 @@
  */
 import { Schema } from "effect";
 
-import { MOVIES_ROUTES, MUSIC_ROUTES } from "./app-routes";
+import { MOVIES_ROUTES, MUSIC_ROUTES, PHOTOS_ROUTES } from "./app-routes";
 import { PlaybackSessionId, UserId } from "./ids";
 import { PlaybackTokenInvalid, StreamId } from "./media-playback";
 import { PlaybackMode } from "./models/playback";
@@ -432,8 +432,8 @@ export const ClientErrorKind = Schema.Literals([
 export type ClientErrorKind = typeof ClientErrorKind.Type;
 
 /**
- * Which Lar app sent a report: movies and music, on the web and on iOS, and the account and photos
- * apps, on the web only. Error reports and app events name it the same way, as `app` on each log line.
+ * Which Lar app sent a report: movies, music, and photos, on the web and on iOS, and the account
+ * app, on the web only. Error reports and app events name it the same way, as `app` on each log line.
  */
 export const AppName = Schema.Literals(["movies", "music", "account", "photos"]);
 
@@ -441,7 +441,7 @@ export const AppName = Schema.Literals(["movies", "music", "account", "photos"])
 export type AppName = typeof AppName.Type;
 
 /** The Lar apps that run on iOS and send app events. */
-export const IosAppName = AppName.pick(["movies", "music"]);
+export const IosAppName = AppName.pick(["movies", "music", "photos"]);
 
 /** The Lar apps that run on iOS. */
 export type IosAppName = typeof IosAppName.Type;
@@ -563,16 +563,20 @@ export const MoviesRoute = Schema.Literals([...MOVIES_ROUTES, "unknown"]);
 /** A route pattern of the music app, or `unknown`. */
 export const MusicRoute = Schema.Literals([...MUSIC_ROUTES, "unknown"]);
 
-/** A route pattern of either app, or `unknown`. */
-export const AppRoute = Schema.Union([MoviesRoute, MusicRoute]);
+/** A route pattern of the photos app, or `unknown`. */
+export const PhotosRoute = Schema.Literals([...PHOTOS_ROUTES, "unknown"]);
 
-/** A route pattern of either app, or `unknown`. */
+/** A route pattern of any of the apps, or `unknown`. */
+export const AppRoute = Schema.Union([MoviesRoute, MusicRoute, PhotosRoute]);
+
+/** A route pattern of any of the apps, or `unknown`. */
 export type AppRoute = typeof AppRoute.Type;
 
 /** Each app's own route patterns, with `unknown`. */
 export const APP_ROUTE: Readonly<Record<IosAppName, Schema.Schema<AppRoute>>> = {
   movies: MoviesRoute,
   music: MusicRoute,
+  photos: PhotosRoute,
 };
 
 /**

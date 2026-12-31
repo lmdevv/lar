@@ -1,0 +1,90 @@
+{
+  "expo": {
+    "name": "photos",
+    "slug": "photos",
+    "scheme": "larphotos",
+    "version": "0.23.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "dev.lmdevv.lar.photos",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleDisplayName": "Lar Photos",
+        "CFBundleName": "Lar Photos",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "NSLocalNetworkUsageDescription": "Connect to your Lar server on your local network.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
+      },
+      "appleTeamId": "J9DZZ82K23",
+      "entitlements": {
+        "keychain-access-groups": [
+          "$(AppIdentifierPrefix)dev.lmdevv.lar.photos",
+          "$(AppIdentifierPrefix)dev.lmdevv.lar"
+        ]
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Lar Photos scans QR codes to connect to a server, sign in, and approve devices.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/InterTight-Regular.ttf",
+            "./assets/fonts/InterTight-Medium.ttf",
+            "./assets/fonts/InterTight-SemiBold.ttf",
+            "./assets/fonts/InterTight-Bold.ttf",
+            "./assets/fonts/InterTight-ExtraBold.ttf",
+            "./assets/fonts/GeistMono-Regular.ttf",
+            "./assets/fonts/GeistMono-Medium.ttf"
+          ]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash.png",
+          "imageWidth": 200,
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/images/splash.png",
+            "backgroundColor": "#0c0d10"
+          }
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "17.0"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "reactCompiler": true
+    },
+    "icon": "./assets/images/icon.png",
+    "updates": {
+      "enabled": false
+    }
+  }
+}

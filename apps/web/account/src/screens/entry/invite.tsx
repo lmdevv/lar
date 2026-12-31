@@ -50,14 +50,15 @@ const signsOut = (invite: Invite, here: SignedInHere): string | undefined => {
 const APP_OF = {
   "/movies": "movies",
   "/music": "music",
+  "/photos": "photos",
 } as const satisfies Record<(typeof PRODUCTS)[number]["href"], keyof InviteAppLinks>;
 
-/** Opens the invite in the Movies or Music app instead, on an iPhone or iPad. */
+/** Opens the invite in one of the Lar apps instead, on an iPhone or iPad. */
 function OpenInApps({ apps }: { readonly apps: InviteAppLinks }) {
   return (
     <nav aria-label="Open in an app" className="flex flex-col gap-3 border-t border-hairline pt-6">
       <p className="text-label/label text-text-muted">Or open in</p>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         {PRODUCTS.map((product) => (
           <a
             key={product.href}

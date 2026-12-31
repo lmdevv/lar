@@ -29,6 +29,10 @@
       "entry": ["src/app/**/*.tsx"],
       "project": ["src/**/*.{ts,tsx,css}"]
     },
+    "apps/mobile/photos": {
+      "entry": ["src/app/**/*.tsx"],
+      "project": ["src/**/*.{ts,tsx,css}"]
+    },
     "packages/platform": {
       "entry": ["commands/refs.ts"],
       "typescript": {

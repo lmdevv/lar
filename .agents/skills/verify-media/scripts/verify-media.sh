@@ -969,13 +969,21 @@ before_source() {
   echo "$src"
 }
 
-# Which iOS app the `ios` commands build and open: `movies` (apps/mobile/movies, the default) or
-# `music` (apps/mobile/music), as `ios up --app` picked it. Each is the Expo project, workspace,
-# scheme, and app `<app>`, with the bundle identifier `dev.lmdevv.lar.<app>`.
+# Which iOS app the `ios` commands build and open: `movies` (apps/mobile/movies, the default),
+# `music` (apps/mobile/music), or `photos` (apps/mobile/photos), as `ios up --app` picked it. Each
+# is the Expo project, workspace, Xcode scheme, and app `<app>`, with the bundle identifier
+# `dev.lmdevv.lar.<app>`.
 ios_app() {
   local app
   app="$(read_state ios_app)"
   echo "${app:-movies}"
+}
+
+# The scheme of the links the app opens. `photos` belongs to iOS's own Photos.
+ios_scheme() {
+  local app
+  app="$(ios_app)"
+  if [[ "$app" == photos ]]; then echo larphotos; else echo "$app"; fi
 }
 
 # The dev client, built on the Mac from this checkout: the checkout syncs to ~/media-ios/verify-<run>
@@ -983,7 +991,7 @@ ios_app() {
 # ~/media-ios/dd-verify-<run>. The app then moves to ~/media-ios/dev-client-<hash>, named for the
 # native inputs, and the derived data goes, so every run and worktree with the same inputs installs
 # one build. The inputs include the native modules workspace packages carry (an `ios/` folder or an
-# `expo-module.config.json`, such as @lar-media/mobile-core's), which autolinking adds to both apps.
+# `expo-module.config.json`, such as @lar-media/mobile-core's), which autolinking adds to every app.
 # JavaScript always comes from Metro.
 native_inputs='cat app.json package.json ../../../pnpm-lock.yaml; if [ -d modules ]; then find assets modules -type f | sort; find modules -type f -print0 | sort -z | xargs -0 cat; else find assets -type f | sort; fi; find ../../../packages -path \*/node_modules -prune -o -type f \( -path \*/ios/\* -o -name expo-module.config.json \) -print | LC_ALL=C sort | while read -r f; do echo $f; cat $f; done'
 
@@ -996,7 +1004,7 @@ ios_build() {
   name="$(ios_app)"
   local app="$remote/apps/mobile/$name"
   ssh "$mac" "mkdir -p $remote"
-  # Both apps' prebuilt native projects stay: a build of one app must not delete the other's.
+  # Every app's prebuilt native project stays: a build of one app must not delete another's.
   rsync -az --delete --exclude node_modules --exclude "/apps/mobile/*/ios" --exclude .git --exclude dist \
     --exclude .expo --exclude .turbo --exclude /captures --exclude .repos "$root/" "$mac:$remote/"
   # No .git on the Mac, so the root prepare script (lefthook) can't run there.
@@ -1073,9 +1081,10 @@ cmd_ios_up() {
       *) die "ios up: unknown flag $1" ;;
     esac
   done
-  [[ "$name" == movies || "$name" == music ]] || die "ios up --app must be movies or music, not $name"
+  [[ "$name" == movies || "$name" == music || "$name" == photos ]] \
+    || die "ios up --app must be movies, music, or photos, not $name"
   [[ "$js" == dev || "$js" == production ]] || die "ios up --js must be dev or production, not $js"
-  [[ "$name" == movies || "$(read_state music_core)" == 1 ]] \
+  [[ "$name" != music || "$(read_state music_core)" == 1 ]] \
     || die "the music iOS app signs in to the core's music, which the $side side's image does not serve; run it against an image with the music client (music_core)"
   [[ -n "$(read_state people)" ]] || die "start the $side side first: \`up --side $side\` (with setup)"
   [[ -z "$(read_state ios_udid)" ]] || die "the $side side already has a simulator; run \`ios down --side $side\`"
@@ -1160,7 +1169,7 @@ cmd_ios_up() {
     return 0
   fi
   ios_open_on_metro
-  ios_wait_opened 'Connect to Server|Connect to your server|Sign In|Sign in' 240 || true
+  ios_wait_opened 'Connect to Server|Connect to your server|Scan QR code|Sign In|Sign in' 240 || true
 
   say "connecting to $(url) and signing in"
   ios_sign_in
@@ -1226,7 +1235,7 @@ ios_dismiss_save_password() {
 ios_sign_in() {
   local who="${1:-$owner}" tree
   tree="$(ios_tree)"
-  [[ "$(ios_app)" == music ]] && { ios_sign_in_music "$who"; return; }
+  [[ "$(ios_app)" == movies ]] || { ios_sign_in_sentence_case "$who"; return; }
   if ! grep -q 'Sign In with a Code' <<<"$tree"; then
     ios_tap_label "Connect to Server"
     ios_wait "Server address" 30
@@ -1254,20 +1263,22 @@ ios_sign_in() {
   die "the app did not reach Home after signing in; run \`ios describe --side $side\`"
 }
 
-# On a phone whose other Lar app signed in, the music app opens signed in without asking.
-ios_sign_in_music() {
-  local who="$1" tree
+# The music and photos apps, whose sign-in screens read alike. On a phone whose other Lar app
+# signed in, either opens signed in without asking. An iPad's first tab is Home or Photos.
+ios_sign_in_sentence_case() {
+  local who="$1" tree connect="Connect to your server" address="Server address"
+  [[ "$(ios_app)" == photos ]] && connect="Connect" address="Server address or invite link"
   tree="$(ios_tree)"
-  if grep -q 'Connect to your server' <<<"$tree"; then
-    ios_tap_label "Connect to your server"
-    ios_wait "Server address" 30
-    ios_tap_label "Server address"
+  if grep -qE "^ *$connect( =|$| \|)" <<<"$tree"; then
+    ios_tap_label "$connect"
+    ios_wait "$address" 30
+    ios_tap_label "$address"
     ios_type "$(url)"
     ios_tap_label "Connect"
   fi
   for _ in $(seq 1 60); do
     tree="$(ios_tree 2>/dev/null || true)"
-    grep -qE 'Tab Bar|^ *Home = 1 \| RadioButton' <<<"$tree" && return 0
+    grep -qE 'Tab Bar|^ *(Home|Photos) = 1 \| RadioButton' <<<"$tree" && return 0
     grep -q '^ *Username' <<<"$tree" && break
     sleep 1
   done
@@ -1278,14 +1289,14 @@ ios_sign_in_music() {
   ios_tap_label "Sign in"
   for _ in $(seq 1 60); do
     tree="$(ios_tree 2>/dev/null || true)"
-    if grep -qE 'Tab Bar|^ *Home = 1 \| RadioButton' <<<"$tree"; then
+    if grep -qE 'Tab Bar|^ *(Home|Photos) = 1 \| RadioButton' <<<"$tree"; then
       sleep 3
       ios_dismiss_save_password || true
       return 0
     fi
     sleep 1
   done
-  die "the music app did not reach Home after signing in; run \`ios describe --side $side\`"
+  die "the $(ios_app) app did not reach its tabs after signing in; run \`ios describe --side $side\`"
 }
 
 cmd_ios() {
@@ -1395,7 +1406,7 @@ ios_turned() {
 
 # iOS often asks "Open in Lar Movies?" first; agent-device reads the system's alert and accepts it.
 ios_open() {
-  on_mac "xcrun simctl openurl $(udid) $(printf %q "$(ios_app)://$1")"
+  on_mac "xcrun simctl openurl $(udid) $(printf %q "$(ios_scheme)://$1")"
   local _
   for _ in 1 2 3 4; do
     ios_agent_once alert wait 3000 >/dev/null 2>&1 || return 0
@@ -1525,6 +1536,7 @@ ios_timings() {
   done
   local app id since mac_since launch round opens open point label first_pressed=""
   app="$(ios_app)"
+  [[ "$app" != photos ]] || die "the photos app reports no launch or open timings"
   id="$(udid)"
   mapfile -t opens < <(timing_opens "$app")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -1705,7 +1717,7 @@ cmd_down() {
   if [[ -n "$only" ]]; then side_down "$only"; else side_down after; side_down before; fi
   if ((purge)); then
     on_mac "rm -rf ~/$mac_dir/verify-$run ~/$mac_dir/dd-verify-$run ~/$mac_dir/dev-client-$(native_hash "$root" movies) \
-      ~/$mac_dir/dev-client-$(native_hash "$root" music)" || true
+      ~/$mac_dir/dev-client-$(native_hash "$root" music) ~/$mac_dir/dev-client-$(native_hash "$root" photos)" || true
     say "removed the iOS build cache on $mac"
   fi
   [[ -z "$only" ]] && rmdir "$state_root" 2>/dev/null || true

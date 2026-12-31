@@ -7,8 +7,8 @@
 #
 # It prints two lines, each a JSON list of app directory names under apps/mobile:
 #
-#   bundle=["movies","music"]  the apps scripts/changed-packages.sh reports for the diff
-#   build=["music"]            those apps, counting only the paths that can change the native app
+#   bundle=["movies","photos"]  the apps scripts/changed-packages.sh reports for the diff
+#   build=["photos"]            those apps, counting only the paths that can change the native app
 #
 # A Debug simulator build skips the JavaScript bundle, so a path that only Metro reads cannot change
 # what Xcode compiles or what `expo prebuild` generates. That is TypeScript, JavaScript, and CSS in
