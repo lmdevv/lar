@@ -72,3 +72,7 @@ Route loaders build on the SDK's kept queries:
   rebases and squashes.
 - Structure every PR description using `.github/pull_request_template.md`, and re-check the title
   and description against the final diff before merging.
+- Ask every PR reviewer to answer: "Would you risk your life on these decisions? Score the PR
+  from 0 to 10 and rate the merge risk (low, medium, or high)." Reviewers include this score and
+  risk in their report, and PR authors carry reported scores into the PR description without
+  inventing any.
