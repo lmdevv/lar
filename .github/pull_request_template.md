@@ -1,6 +1,30 @@
 <!--
 Keep this concise and focused on one underlying problem.
+
+Top merge risk and PR score box:
+Base both fields on the final diff, the review scores and verdicts, the evidence below, and your conviction as the author.
+Ask yourself: "Would you risk your life on these decisions? Score the PR from 0 to 10 and rate the merge risk (low, medium, or high)."
+
+Match the alert level to the merge risk:
+- Low ([!TIP]). Isolated change, easy to revert, verified end to end, and no open concerns.
+- Medium ([!WARNING]). Shared code, multi-surface behavior, non-trivial state, or minor unverified paths.
+- High ([!CAUTION]). Migrations, auth or security boundaries, data-loss risk, hard-to-revert changes, large unreviewed diffs, or major unverified paths.
+
+Score calibration (0 to 10):
+- 9 to 10. You would risk your life on every decision. Thoroughly verified on real paths, well contained, and every reviewer approved the final commit.
+- 7 to 8. Solid and ready to merge, with minor residual risk, small unverified edges, or deferred follow-ups.
+- 4 to 6. Real doubts remain, such as unreviewed changes, tricky state or migrations, thin test coverage, or open findings.
+- 0 to 3. Do not merge yet. Known bugs, failing checks, or high blast radius without proof.
+
+Put the overall score first, then list the author score and each reviewer's score when given, for example:
+`8/10 (author 8, Opus 8, Gemini 9)` or `6/10 (author 6, not reviewed)`. Never invent a reviewer score.
+Keep the rationale below to one or two sentences naming what supports the score and the main remaining risk.
 -->
+
+> [!WARNING]
+> **Merge risk** Medium · **PR score** ?/10 <!-- e.g. 8/10 (author 8, Opus 8, Gemini 9) -->
+>
+> <!-- One or two sentences naming what supports the score (reviews, verification) and the main remaining risk. -->
 
 ## Goals
 
@@ -40,7 +64,8 @@ Delete this section only when the PR touches no client, contract, or user-trigge
 <!-- Fill this in from the reviewers' own reports. Never invent a verdict, score, or round.
 
 Verdict box: use [!TIP] only when every reviewer approved the final commit. Otherwise use [!WARNING] and say what is missing.
-Cells: ✅ approved, ⛔ N must-fix (findings the reviewer would hold the merge for), or ➖ not run (say why in the box, such as quota).
+Ask each reviewer: "Would you risk your life on these decisions? Score the PR from 0 to 10 and rate the merge risk (low, medium, or high)."
+Cells: ✅ approved, ⛔ N must-fix (findings the reviewer would hold the merge for), or ➖ not run (say why in the box, such as quota). Append the reviewer's score and merge risk when given, such as `✅ 9/10 (low)` or `⛔ 2 must-fix · 5/10 (medium)`.
 App code and Tests: the PR's added lines as that round saw them, without docs and generated files. Count each round's commit with
 `git diff --numstat <base>...<commit>`. Amended commits are still in `git reflog` and the PR's force-push history, and the thread's
 history names what each round reviewed. Write "?" for a count you cannot recover.
