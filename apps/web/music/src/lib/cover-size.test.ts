@@ -9,10 +9,10 @@ describe("webCoverSize", () => {
     for (const size of COVER_SIZES) expect(webCoverSize(size)).toBe(size);
   });
 
-  it("asks for a copy the browser shrinks sharply, never one 2 to 2.8 times the box", () => {
+  it("asks for a copy the browser shrinks sharply, never one 2 to 2.8 times the box", async () => {
     // A grid card and an album header at density 1, and a 40-pixel row.
     expect([166, 232, 40].map(webCoverSize)).toEqual([480, 336, 120]);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.double({ min: 1, max: 2000, noNaN: true }), (pixels) => {
         const size = webCoverSize(pixels);
 

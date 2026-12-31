@@ -15,8 +15,8 @@ describe("shortcutYields", () => {
     expect(shortcutYields(" ", "control", false)).toBe(false);
   });
 
-  it("runs every shortcut while the page itself has focus", () => {
-    fc.assert(
+  it("runs every shortcut while the page itself has focus", async () => {
+    await fc.assert(
       fc.property(fc.constantFrom(...SHORTCUT_KEYS, "Enter"), (key) => {
         expect(shortcutYields(key, "none", false)).toBe(false);
       }),
@@ -29,8 +29,8 @@ describe("shortcutYields", () => {
     }
   });
 
-  it("leaves every key to a text field", () => {
-    fc.assert(
+  it("leaves every key to a text field", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 1 }), (key) => {
         expect(shortcutYields(key, "text", false)).toBe(true);
       }),
@@ -58,8 +58,8 @@ describe("shortcutYields", () => {
     expect(shortcutYields(" ", "slider", false)).toBe(false);
   });
 
-  it("yields every key while a menu or dialog is open, whatever has focus", () => {
-    fc.assert(
+  it("yields every key while a menu or dialog is open, whatever has focus", async () => {
+    await fc.assert(
       fc.property(kind, fc.constantFrom(...SHORTCUT_KEYS), (focused, key) => {
         expect(shortcutYields(key, focused, true)).toBe(true);
       }),

@@ -474,7 +474,11 @@ export const useRadioLibrary = (stations?: ReadonlyArray<Pick<SavedStation, "id"
 
           if (current()?.radio?.stationId !== station.id) return;
 
-          if (!value) return edit(station.id, args.name, artwork);
+          if (!value) {
+            edit(station.id, args.name, artwork);
+
+            return;
+          }
 
           tune(
             {

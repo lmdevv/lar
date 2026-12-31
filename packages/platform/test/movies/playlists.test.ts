@@ -47,7 +47,7 @@ describe.skipIf(stack === undefined)("video playlists", { timeout: 180_000 }, ()
     ]);
     const first = rows[2]?.video?.episodeId;
 
-    if (!first) throw new Error("Missing episode");
+    if (first == null) throw new Error("Missing episode");
     await client.mutation(playlists.add, { ...target, titleId, episodeId: first });
 
     const page = await client.query(playlists.items, {

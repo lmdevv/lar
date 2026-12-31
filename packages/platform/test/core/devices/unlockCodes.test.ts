@@ -59,8 +59,8 @@ describe("unlock codes", () => {
     expect(isUnlockCode("73914482")).toBe(false);
   });
 
-  it("are hashed exactly as typed, since only ASCII digits are codes", () => {
-    fc.assert(
+  it("are hashed exactly as typed, since only ASCII digits are codes", async () => {
+    await fc.assert(
       fc.property(
         typedDigits(1, PASSWORD_MIN),
         (typed) => !isUnlockCode(typed) || typed.normalize("NFKC") === typed,
@@ -75,18 +75,20 @@ describe("unlock codes", () => {
       typedPassword: "accepted",
     });
 
-    fc.assert(fc.property(typedDigits(1, PASSWORD_MIN - 1), (typed) => !isNewPassword(typed)));
+    await fc.assert(
+      fc.property(typedDigits(1, PASSWORD_MIN - 1), (typed) => !isNewPassword(typed)),
+    );
   });
 });
 
 describe("password length", () => {
-  it("counts the characters Scrypt hashes, so 8 to 256 digit look-alikes are a password", () => {
-    fc.assert(
+  it("counts the characters Scrypt hashes, so 8 to 256 digit look-alikes are a password", async () => {
+    await fc.assert(
       fc.property(typedDigits(PASSWORD_MIN, PASSWORD_MAX), (typed) => {
         expect(asPassword(typed)).toEqual({ newPassword: "accepted", typedPassword: "accepted" });
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(typedDigits(PASSWORD_MAX + 1, PASSWORD_MAX * 2), (typed) => {
         expect(asPassword(typed)).toEqual({
           newPassword: "invalid_args",

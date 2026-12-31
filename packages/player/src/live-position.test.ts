@@ -24,8 +24,8 @@ describe("livePosition", () => {
     );
   });
 
-  it("never leaves [0, duration] and never moves backwards in time", () => {
-    fc.assert(
+  it("never leaves [0, duration] and never moves backwards in time", async () => {
+    await fc.assert(
       fc.property(
         millis,
         millis,

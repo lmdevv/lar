@@ -264,10 +264,7 @@ export const isFont = (
       fs.open(file, { flag: "r" }).pipe(Effect.flatMap((opened) => opened.readAlloc(4))),
     );
 
-    return Option.match(head, {
-      onNone: () => false,
-      onSome: (start) => FONT_SIGNATURES.has(Buffer.from(start).toString("hex")),
-    });
+    return Option.exists(head, (start) => FONT_SIGNATURES.has(Buffer.from(start).toString("hex")));
   }).pipe(Effect.orElseSucceed(() => false));
 
 const NAMESPACE = "burned-subtitles";

@@ -88,8 +88,8 @@ const shiftInPieces = (
 };
 
 describe("shiftTimeline", () => {
-  it("moves every fragment so the first starts at the target, however the bytes arrive", () => {
-    fc.assert(
+  it("moves every fragment so the first starts at the target, however the bytes arrive", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom<0 | 1>(0, 1),
         fc.array(fc.integer({ min: 1, max: 100_000 }), { minLength: 1, maxLength: 6 }),

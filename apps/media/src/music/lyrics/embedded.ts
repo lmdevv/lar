@@ -206,9 +206,10 @@ const commonFound = (tag: ILyricsTag): ReadonlyArray<Found> =>
  * repeats of the same lyrics in several fields are kept once. A tag that holds no readable
  * lyrics, or is larger than a lyric file may be, is skipped.
  */
-export const embeddedLyrics = (
-  metadata: Pick<IAudioMetadata, "common" | "native">,
-): ReadonlyArray<LocalLyricSet> => {
+export const embeddedLyrics = (metadata: {
+  readonly common: Pick<IAudioMetadata["common"], "lyrics">;
+  readonly native: IAudioMetadata["native"];
+}): ReadonlyArray<LocalLyricSet> => {
   const native = Object.entries(metadata.native).flatMap(([format, tags]) =>
     tags.flatMap((tag) => nativeFound(format, tag)),
   );

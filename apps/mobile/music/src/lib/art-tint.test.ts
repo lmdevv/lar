@@ -100,10 +100,10 @@ const relativeLuminance = ({ r, g, b }: Rgb): number =>
 const whiteContrast = (color: Rgb): number => 1.05 / (relativeLuminance(color) + 0.05);
 
 describe("bandTint", () => {
-  it("keeps white text at 4.5:1 or more over any color", () => {
+  it("keeps white text at 4.5:1 or more over any color", async () => {
     const channel = fc.oneof(fc.constantFrom(0, 255), fc.integer({ min: 0, max: 255 }));
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.record({ r: channel, g: channel, b: channel }), (art) => {
         const band = parseHex(bandTint(art));
 

@@ -1,6 +1,7 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import type { MigrationCredentials } from "@lar-media/contracts/models/migration";
 import { Effect, FileSystem, Layer, Option, Redacted, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient } from "effect/http";
 
 import { openSource } from "../src/migration/sources.ts";
@@ -86,7 +87,9 @@ const record = Effect.gen(function* () {
 });
 
 const main = Effect.gen(function* () {
-  const platform = yield* Layer.build(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer));
+  const platform = yield* Layer.build(
+    Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto, FetchHttpClient.layer),
+  );
 
   yield* record.pipe(Effect.provideContext(platform));
 });

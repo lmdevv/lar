@@ -143,19 +143,19 @@ export const readTrackTags = Effect.fn("TagReader.read")(function* (path: string
   }
 
   const artists = separateValues(common.artists);
-  const albumArtists = separateValues(common.albumartists);
+  const albumArtists = separateValues(common.albumArtists);
 
   const tags: TrackTags = {
     title: text(common.title),
     artist: shownArtist(text(common.artist), artists),
     artists,
-    albumArtist: shownArtist(text(common.albumartist), albumArtists),
+    albumArtist: shownArtist(text(common.albumArtist), albumArtists),
     albumArtists,
     album: text(common.album),
-    trackNumber: positive(common.track.no),
-    discNumber: positive(common.disk.no),
+    trackNumber: positive(common.trackNumber),
+    discNumber: positive(common.discNumber),
     year: positive(common.year),
-    genre: text(common.genre?.[0]),
+    genre: text(common.genres?.[0]),
     durationMs: Math.round((positive(format.duration) ?? 0) * 1000),
     codec: normalizeCodec(format.codec, path),
     lossless: format.lossless ?? false,

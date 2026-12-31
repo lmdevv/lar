@@ -20,7 +20,6 @@ import {
   Cause,
   Clock,
   Context,
-  Crypto,
   Data,
   Deferred,
   Duration,
@@ -40,6 +39,7 @@ import {
   Semaphore,
   Stream,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 
 import type { MediaFileId, PlaybackSessionId, UserId } from "@lar-media/contracts/ids";
 import { StreamId } from "@lar-media/contracts/media-playback";
@@ -662,7 +662,7 @@ const make = Effect.gen(function* () {
   const config = yield* MediaConfig.Service;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
   const tools = yield* MediaTools.Service;
   const burned = yield* BurnedText.Service;
   const keyframes = yield* KeyframeIndex.Service;
@@ -697,10 +697,9 @@ const make = Effect.gen(function* () {
     yield* fs.remove(path.join(config.transcodeDir, name), { recursive: true }).pipe(Effect.ignore);
   }
 
-  const newStreamId = crypto.randomBytes(16).pipe(
-    Effect.map((bytes) => StreamId.make(Buffer.from(bytes).toString("base64url"))),
-    Effect.orDie,
-  );
+  const newStreamId = random
+    .randomBytes(16)
+    .pipe(Effect.map((bytes) => StreamId.make(Buffer.from(bytes).toString("base64url"))));
 
   const idleMillis = Duration.toMillis(config.streamIdleTimeout);
   const replanWait = Duration.times(yield* TranscodeCapabilities.NegotiationBudget, 2);
@@ -2814,7 +2813,6 @@ export const layer: Layer.Layer<
   | MediaConfig.Service
   | FileSystem.FileSystem
   | Path.Path
-  | Crypto.Crypto
   | MediaTools.Service
   | BurnedText.Service
   | KeyframeIndex.Service
@@ -2823,4 +2821,4 @@ export const layer: Layer.Layer<
   | TranscodeSpace.Service
   | StreamOwners.Service
   | SessionReports.Service
-> = Layer.effect(Service, make);
+> = Layer.effect(Service, make).pipe(Layer.provide(SecureRandom.layerWebCrypto));

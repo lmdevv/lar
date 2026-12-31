@@ -181,6 +181,11 @@
 
 # Everything, for the household's address and any other host but the guest address's.
 (household-door) {
+	# The backend publishes its own signing key on its API port. Nothing outside the install reads it.
+	handle /convex/.well-known/* {
+		respond 404
+	}
+
 	handle_path /convex/* {
 		reverse_proxy {$LAR_CORE_CONVEX:127.0.0.1:3210}
 	}

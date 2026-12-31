@@ -262,8 +262,8 @@ describe("checked on Auto", () => {
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
   });
 
-  it("never recovers playback whose stand-stills of up to 3 s each come at least 5 s apart", () => {
-    fc.assert(
+  it("never recovers playback whose stand-stills of up to 3 s each come at least 5 s apart", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(fc.integer({ min: 1, max: 3 }), fc.integer({ min: 5, max: 20 })), {
           minLength: 1,

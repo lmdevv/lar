@@ -29,8 +29,8 @@ describe("retryAfterMs", () => {
     }
   });
 
-  it("always waits a bounded time", () => {
-    fc.assert(
+  it("always waits a bounded time", async () => {
+    await fc.assert(
       fc.property(fc.string(), (header) => {
         const wait = retryAfterMs(busy(header)) ?? Number.NaN;
 

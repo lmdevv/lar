@@ -80,7 +80,9 @@ export const spendPass = async (
   provider: SignInProvider,
 ): Promise<void> => {
   if (pass.provider !== provider || Date.now() >= pass.expiresAt) {
-    return fail("forbidden", REFUSED);
+    fail("forbidden", REFUSED);
+
+    return;
   }
 
   const seen = await ctx.db
@@ -88,7 +90,11 @@ export const spendPass = async (
     .withIndex("by_nonce", (q) => q.eq("nonce", pass.nonce))
     .unique();
 
-  if (seen !== null) return fail("forbidden", REFUSED);
+  if (seen !== null) {
+    fail("forbidden", REFUSED);
+
+    return;
+  }
 
   await ctx.db.insert("signInPasses", {
     nonce: pass.nonce,

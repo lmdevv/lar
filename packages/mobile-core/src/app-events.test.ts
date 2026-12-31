@@ -1423,7 +1423,7 @@ describe("what goes out", () => {
 
   it("never sends a string outside its fixed set, whatever the app reads or throws", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.constantFrom(...IosAppName.literals),
         fc.array(action, { minLength: 1, maxLength: 12 }),
         async (app, actions) => {

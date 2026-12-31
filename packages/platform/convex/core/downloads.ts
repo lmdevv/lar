@@ -409,9 +409,11 @@ export const { add, list, fetch, remove, usage, setCap } = register({
   fetch: async (ctx, { item }, caller) => {
     const device = await requireDevice(ctx.db, caller);
 
+    const reach = await reachOf(ctx.db, caller);
+
     const [row, judged] = await Promise.all([
       rowOf(ctx.db, device._id, caller.userId, item),
-      judge(ctx.db, caller, device, item, libraryReads(ctx.db, await reachOf(ctx.db, caller))),
+      judge(ctx.db, caller, device, item, libraryReads(ctx.db, reach)),
     ]);
 
     if (row === null) return fail("not_found", NOT_KEPT);

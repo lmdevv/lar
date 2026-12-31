@@ -130,6 +130,12 @@ const applyBounds = (initial: IndexRange, bounds: ReadonlyArray<Bound>): IndexRa
 // The nested query receives Convex values already checked by the typed list and the runtime codec.
 const indexValue: Validator<Value> = v.any();
 
+/**
+ * The fewest rows a pinned page may read. Convex names no split cursor for a page it stopped
+ * sooner, and a query may make only one paginated read, so there is no second read to find one.
+ */
+const SPLITTABLE_ROWS = 3;
+
 /** The indexed read of a pinned page, inside the caller's nested transaction budget. */
 export const readPinnedPage = internalQueryGeneric({
   args: {
@@ -153,6 +159,7 @@ export type PageContext = Pick<QueryCtx, "db" | "runQuery">;
 /**
  * Reads one page with a caller-specific row cap. Explicitly pinned pages use a nested
  * transaction because Convex applies its transaction limits even when it ignores page limits.
+ * A pinned page may hold up to `SPLITTABLE_ROWS` rows under a smaller cap.
  */
 export const paginateAtMost = async <
   Table extends TableNames,
@@ -197,27 +204,8 @@ export const paginateAtMost = async <
   const found = await ctx.runQuery(
     read,
     { ...query, options: page },
-    {
-      transactionLimits: { documentsRead: maxRows },
-    },
+    { transactionLimits: { documentsRead: Math.max(maxRows, SPLITTABLE_ROWS) } },
   );
 
-  if (found.pageStatus === "SplitRequired") {
-    if (found.splitCursor !== undefined && found.splitCursor !== null)
-      return { ...found, page: [] };
-
-    // A read stopped after one or two rows has no midpoint. Its first row is inside the pinned
-    // interval, so an open read of just that row supplies the interior split when needed.
-    const first = await ctx.runQuery(
-      read,
-      { ...query, options: { cursor: page.cursor, numItems: 1 } },
-      {
-        transactionLimits: { documentsRead: 1 },
-      },
-    );
-
-    return { ...found, page: [], splitCursor: first.continueCursor };
-  }
-
-  return found;
+  return found.pageStatus === "SplitRequired" ? { ...found, page: [] } : found;
 };

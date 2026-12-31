@@ -7,8 +7,8 @@ import { mobileDataStep } from "./mobile-data";
 const preference = fc.constantFrom(...MOBILE_DATA_OPTIONS.map((option) => option.value));
 
 describe("mobile data", () => {
-  it("plays off mobile data, and when the network can't be told, whatever the setting", () => {
-    fc.assert(
+  it("plays off mobile data, and when the network can't be told, whatever the setting", async () => {
+    await fc.assert(
       fc.property(
         preference,
         fc.constantFrom("other" as const, "unknown" as const),

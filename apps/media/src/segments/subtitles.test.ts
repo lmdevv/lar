@@ -201,8 +201,8 @@ describe("subtitle evidence", () => {
     assert.deepEqual(subtitleCandidates([translation.slice(2)], duration, false, []), []);
   });
 
-  it("keeps manual credits untouched and lands before a scene after a minute of silence", () => {
-    fc.assert(
+  it("keeps manual credits untouched and lands before a scene after a minute of silence", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 560_000, max: 599_000 }), (startMs) => {
         const dialogue = [spoken(startMs)];
         const manual = { ...credits, source: "manual" } as const;

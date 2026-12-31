@@ -22,8 +22,8 @@ describe("ICY audio", () => {
     metadata("ignored").subarray(0, 3),
   ]);
 
-  it("strips metadata and padding at arbitrary boundaries including inside a title", () => {
-    fc.assert(
+  it("strips metadata and padding at arbitrary boundaries including inside a title", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.integer({ min: 1, max: icy.length })), (widths) => {
         const decode = decoder(4);
         let offset = 0;

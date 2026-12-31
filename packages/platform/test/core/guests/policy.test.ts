@@ -436,7 +436,7 @@ describe("what a guest may play", () => {
     expect(share(principal, "play", resource)).toBe(outcome);
   });
 
-  it("never plays what its maker could not, whatever the maker's level and restrictions", () => {
+  it("never plays what its maker could not, whatever the maker's level and restrictions", async () => {
     const restrictions: fc.Arbitrary<Restrictions | null> = fc.option(
       fc.record({
         maxMovieAge: fc.option(fc.integer({ min: 0, max: 21 }), { nil: null }),
@@ -447,7 +447,7 @@ describe("what a guest may play", () => {
       { nil: null },
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         restrictions,
         fc.option(fc.constantFrom(...levels), { nil: null }),

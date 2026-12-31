@@ -332,10 +332,10 @@ describe("aacSampleRate", () => {
     expect(aacSampleRate(37_800)).toBe(48_000);
   });
 
-  it("always lands on a rate AAC LC supports", () => {
+  it("always lands on a rate AAC LC supports", async () => {
     const supported = [48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8000];
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 1000, max: 768_000 }), (rate) => {
         expect(supported).toContain(aacSampleRate(rate));
       }),
@@ -356,12 +356,12 @@ describe("countFrameSamples", () => {
     expect(countFrameSamples(listing)).toBe(6001);
   });
 
-  it("counts a listing that arrives in pieces cut anywhere like the whole listing", () => {
+  it("counts a listing that arrives in pieces cut anywhere like the whole listing", async () => {
     const line = fc
       .tuple(fc.nat(1_000_000), fc.integer({ min: 1, max: 8192 }))
       .map(([pts, samples]) => `0, ${pts}, ${pts}, ${samples}, ${samples * 8}, 0x0badf00d`);
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.oneof(line, fc.constant("#tb 0: 1/48000")), { maxLength: 40 }),
         fc.array(fc.nat(), { maxLength: 10 }),
@@ -386,8 +386,8 @@ describe("countFrameSamples", () => {
 });
 
 describe("measureTiming", () => {
-  it("recovers the priming from the timeline, the real length, and the appended tail", () => {
-    fc.assert(
+  it("recovers the priming from the timeline, the real length, and the appended tail", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 16_384 }),
         fc.integer({ min: 1, max: 500_000_000 }),
@@ -402,8 +402,8 @@ describe("measureTiming", () => {
     );
   });
 
-  it("cuts decoded end padding at a shorter declared length, keeping the priming", () => {
-    fc.assert(
+  it("cuts decoded end padding at a shorter declared length, keeping the priming", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 10_000_000 }),
         fc.integer({ min: 1, max: 1023 }),

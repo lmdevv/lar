@@ -297,7 +297,7 @@ describe("a music session's players, whatever happens in whatever order", () => 
     { timeout: 240_000 },
     async () => {
       await fc.assert(
-        fc.asyncProperty(fc.array(step, { minLength: 1, maxLength: 14 }), (script) =>
+        fc.property(fc.array(step, { minLength: 1, maxLength: 14 }), (script) =>
           playScript(script),
         ),
         { numRuns: 20 },
@@ -315,7 +315,7 @@ describe("a music session's players, whatever happens in whatever order", () => 
         .map((script): ReadonlyArray<Step> => WAIT_TO_THE_END.concat(script));
 
       await fc.assert(
-        fc.asyncProperty(aroundTheEnd, (script) => playScript(script)),
+        fc.property(aroundTheEnd, (script) => playScript(script)),
         { numRuns: 30 },
       );
     },
@@ -331,7 +331,7 @@ describe("a music session's players, whatever happens in whatever order", () => 
         .map((script): ReadonlyArray<Step> => WAIT_PAST_THE_END.concat(script));
 
       await fc.assert(
-        fc.asyncProperty(ahead, (script) => playScript(script, "late")),
+        fc.property(ahead, (script) => playScript(script, "late")),
         { numRuns: 30 },
       );
     },
@@ -536,10 +536,8 @@ describe("a music session's end, decided by the core, whatever happens around it
     { timeout: 240_000 },
     async () => {
       await fc.assert(
-        fc.asyncProperty(
-          fc.array(atTheEnd, { minLength: 1, maxLength: 12 }),
-          setup,
-          (script, host) => playAtTheEnd(script, host),
+        fc.property(fc.array(atTheEnd, { minLength: 1, maxLength: 12 }), setup, (script, host) =>
+          playAtTheEnd(script, host),
         ),
         { numRuns: 40 },
       );
@@ -571,7 +569,7 @@ describe("a music session's end, decided by the core, whatever happens around it
         }));
 
       await fc.assert(
-        fc.asyncProperty(window, ({ script, host }) => playAtTheEnd(script, host)),
+        fc.property(window, ({ script, host }) => playAtTheEnd(script, host)),
         { numRuns: 30 },
       );
     },

@@ -8,9 +8,9 @@ runs:
     # The installer's download fails now and then, so a failed install runs once more.
     - id: nix
       continue-on-error: true
-      uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
     - if: steps.nix.outcome == 'failure'
-      uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
     - shell: bash
       run: |
         ffmpeg="$(nix build --option flake-registry '' --no-link --print-out-paths --inputs-from "$GITHUB_WORKSPACE" nixpkgs#ffmpeg-full.bin)"

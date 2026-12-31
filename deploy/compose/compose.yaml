@@ -83,7 +83,7 @@ services:
   # No health check: the collector image holds only its binary, with nothing to probe it from.
   otel-collector:
     profiles: [telemetry]
-    image: otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     restart: unless-stopped
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:

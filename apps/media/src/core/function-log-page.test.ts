@@ -83,7 +83,7 @@ const entries = Object.values(fixtures);
 describe("readPage", () => {
   it("keeps the fields the follower reads from each entry, whatever chunks the body comes in", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.subarray(entries, { minLength: 0 }),
         fc.jsonValue({ maxDepth: 4 }),
         fc.constantFrom(0, 2),
@@ -130,7 +130,7 @@ describe("readPage", () => {
     );
 
     await fc.assert(
-      fc.asyncProperty(fc.string({ unit, maxLength: 20_000 }), cuts, async (text, at) => {
+      fc.property(fc.string({ unit, maxLength: 20_000 }), cuts, async (text, at) => {
         const body = JSON.stringify({
           entries: [{ kind: "Completion", identifier: text, error: text }],
           newCursor: 1,

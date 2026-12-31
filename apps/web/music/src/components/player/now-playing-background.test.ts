@@ -6,8 +6,8 @@ import { placeholderColors } from "../../lib/art";
 import { nowPlayingBackground } from "./now-playing-background";
 
 describe("nowPlayingBackground", () => {
-  it("adds no colors or sizes of its own beyond the cover tints and the background token", () => {
-    fc.assert(
+  it("adds no colors or sizes of its own beyond the cover tints and the background token", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 1 }), (seed) => {
         const colors = placeholderColors(seed);
         const { backgroundImage } = nowPlayingBackground(colors);

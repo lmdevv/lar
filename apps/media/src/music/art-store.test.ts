@@ -43,7 +43,7 @@ describe("imageContentType", () => {
 });
 
 describe("isArtHash", () => {
-  it("accepts exactly 64 lowercase hex digits, which rules out paths", () => {
+  it("accepts exactly 64 lowercase hex digits, which rules out paths", async () => {
     expect(isArtHash(sha256(png))).toBe(true);
     expect(isArtHash(sha256(png).toUpperCase())).toBe(false);
     expect(isArtHash(`${sha256(png)}0`)).toBe(false);

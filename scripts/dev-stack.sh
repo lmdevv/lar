@@ -317,7 +317,7 @@ ACCOUNT_DEV_URL=http://localhost:${account_port}
 ENV
 
 cd "${root}/packages/platform"
-convex_cli deploy --yes >/dev/null
+convex_cli deploy --yes --skip-large-indexes-check >/dev/null
 CI=1 CONVEX_VERSION_API_ORIGIN=http://127.0.0.1:9 node scripts/configure.ts
 
 # The media service's service principal and key on the core. The key is shown once, so it is kept

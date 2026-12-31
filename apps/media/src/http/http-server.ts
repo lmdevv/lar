@@ -1,9 +1,10 @@
-import { createServer, type Server, ServerResponse } from "node:http";
+import { createServer, type Server } from "node:http";
 
-import { NodeHttpServer, NodeHttpServerRequest } from "@effect/platform-node";
+import { NodeHttpServer } from "@effect/platform-node";
 import { MusicStreamTimingHeader } from "@lar-media/contracts/music-playback";
 import { Duration, Effect, Layer, Option } from "effect";
-import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
+import { SecureRandom } from "effect/crypto";
+import { HttpMiddleware, HttpRouter } from "effect/http";
 
 import * as MediaConfig from "../media-config.ts";
 import * as TrickplayRoutes from "../trickplay/trickplay-routes.ts";
@@ -102,57 +103,19 @@ export const createNodeServer = (): Server =>
   createServer({ keepAliveTimeout: Duration.toMillis(IDLE_CONNECTION_TIMEOUT) });
 
 /**
- * Ends the response to a `HEAD` whose client has gone, so the server finds it sent. Effect 4.0.3's
- * Node server answers a `HEAD` by waiting until its response finishes or closes, and once the client
- * has left neither happens: the request's fiber, interrupted by that leaving, then waits for ever
- * where it cannot be interrupted, and the server never finishes stopping (`effect@4.0.7` returns
- * at once for a destroyed response). This runs inside the router, before the server writes.
- */
-const headsOfLeftClients = HttpRouter.middleware(
-  (httpEffect) =>
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-
-      if (request.method !== "HEAD") return yield* httpEffect;
-
-      // Undefined, whatever its type says, for a request Node's server did not make.
-      const response: unknown = NodeHttpServerRequest.toServerResponse(request);
-
-      if (!(response instanceof ServerResponse)) return yield* httpEffect;
-
-      const endIfLeft = () => {
-        if (!response.writableEnded) response.end();
-      };
-
-      // Now if the client already left, else when it leaves: by then the server's own listener has
-      // interrupted the request, and this one ends the response before the server writes and waits.
-      return yield* httpEffect.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (response.destroyed) endIfLeft();
-            else response.once("close", endIfLeft);
-          }),
-        ),
-      );
-    }),
-  { global: true },
-);
-
-/**
  * `routes` served over the `HttpServer` in context, the way the service serves every request:
- * Effect's INFO request logger off and the DEBUG `accessLog` in its place, and a `HEAD` whose
- * client left never holding up a shutdown. `first` is built before `routes`, so a global
- * middleware it adds runs ahead of every one `routes` adds, which the router runs in the order
- * they were added; `routes` build in no fixed order among themselves.
+ * Effect's INFO request logger off and the DEBUG `accessLog` in its place. `first` is built before
+ * `routes`, so a global middleware it adds runs ahead of every one `routes` adds, which the router
+ * runs in the order they were added; `routes` build in no fixed order among themselves.
  */
 export const serve = <E, R, E2 = never, R2 = never>(
   routes: Layer.Layer<never, E, R>,
   first: Layer.Layer<never, E2, R2> = Layer.empty,
 ) =>
-  HttpRouter.serve(Layer.mergeAll(routes, headsOfLeftClients).pipe(Layer.provide(first)), {
+  HttpRouter.serve(routes.pipe(Layer.provide(first)), {
     disableLogger: true,
     middleware: accessLog,
-  }).pipe(Layer.provide(tokenSafeTracing));
+  }).pipe(Layer.provide(Layer.mergeAll(tokenSafeTracing, SecureRandom.layerWebCrypto)));
 
 /**
  * Serves the common routes plus `commandRoutes` (route groups of registry `media` commands, which

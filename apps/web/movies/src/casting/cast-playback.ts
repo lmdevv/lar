@@ -636,7 +636,9 @@ export class CastPlayback {
 
     if (renewed !== null && Result.isFailure(renewed) && !newStart) {
       if (needsNewStart(renewed.failure)) {
-        return this.#renegotiate(positionMs, true, shouldRevert, effectiveTicket, revert);
+        await this.#renegotiate(positionMs, true, shouldRevert, effectiveTicket, revert);
+
+        return;
       }
     }
 

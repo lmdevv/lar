@@ -13,11 +13,7 @@ import type { ReadBudget, Reads } from "./reads";
 const WATCHED_FRACTION = 0.9;
 
 /** Final credits or protected scenes take precedence over the fallback percentage. */
-export const reachedEnd = (
-  positionMs: number,
-  durationMs: number,
-  watchedAtMs?: number,
-): boolean =>
+export const reachedEnd = (positionMs: number, durationMs: number, watchedAtMs?: number): boolean =>
   watchedAtMs === undefined
     ? durationMs > 0 && positionMs >= durationMs * WATCHED_FRACTION
     : positionMs >= watchedAtMs;

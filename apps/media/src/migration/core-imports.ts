@@ -20,7 +20,6 @@ import { EpochMillis } from "@lar-media/contracts/units";
 import {
   Clock,
   Context,
-  Crypto,
   Duration,
   Effect,
   Exit,
@@ -31,6 +30,7 @@ import {
   Ref,
   Scope,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 
 import * as CoreSession from "../core/core-session.ts";
 import * as LibraryScanner from "../library/library-scanner.ts";
@@ -295,7 +295,7 @@ const make = (sealKey: Redacted.Redacted) =>
     const core = yield* CoreSession.Service;
     const scanner = yield* LibraryScanner.Service;
     const fs = yield* FileSystem.FileSystem;
-    const crypto = yield* Crypto.Crypto;
+    const random = yield* SecureRandom.SecureRandom;
     const serviceScope = yield* Effect.scope;
     const connections = yield* Ref.make<ReadonlyMap<string, Connection>>(new Map());
     const reads = coreReads(core);
@@ -319,10 +319,9 @@ const make = (sealKey: Redacted.Redacted) =>
         Effect.map(({ live }) => live),
       );
 
-    const newConnectionId = crypto.randomBytes(18).pipe(
-      Effect.map((bytes) => Buffer.from(bytes).toString("base64url")),
-      Effect.orDie,
-    );
+    const newConnectionId = random
+      .randomBytes(18)
+      .pipe(Effect.map((bytes) => Buffer.from(bytes).toString("base64url")));
 
     const requireImporter = (requester: UserId) =>
       core.call(serverFunctions.importAllowed, { userId: requester }).pipe(
@@ -598,9 +597,5 @@ export const layer = (
 ): Layer.Layer<
   Service,
   never,
-  | MediaConfig.Service
-  | CoreSession.Service
-  | LibraryScanner.Service
-  | FileSystem.FileSystem
-  | Crypto.Crypto
-> => Layer.effect(Service, make(sealKey));
+  MediaConfig.Service | CoreSession.Service | LibraryScanner.Service | FileSystem.FileSystem
+> => Layer.effect(Service, make(sealKey)).pipe(Layer.provide(SecureRandom.layerWebCrypto));

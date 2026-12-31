@@ -64,11 +64,11 @@ describe("watchHref", () => {
     }
   });
 
-  it("reads back through URLSearchParams whatever the IDs contain", () => {
+  it("reads back through URLSearchParams whatever the IDs contain", async () => {
     // Dot segments are not IDs; URL parsing would resolve them away.
     const id = fc.string({ minLength: 1 }).filter((value) => value !== "." && value !== "..");
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         id,
         fc.option(id, { nil: undefined }),

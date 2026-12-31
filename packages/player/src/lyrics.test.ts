@@ -132,8 +132,8 @@ describe("lyricsMoment", () => {
     expect(lyricsMoment(gapLines, 10_000)).toStrictEqual({ started: 1, sung: true });
   });
 
-  it("matches the last started line, sung until its end, for any sorted lines and position", () => {
-    fc.assert(
+  it("matches the last started line, sung until its end, for any sorted lines and position", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

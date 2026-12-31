@@ -135,8 +135,8 @@ describe("localDay", () => {
     expect(localDay(next)).toBe("2026-07-15");
   });
 
-  it("reads back as the local date it came from", () => {
-    fc.assert(
+  it("reads back as the local date it came from", async () => {
+    await fc.assert(
       fc.property(
         fc.date({ min: new Date(1970, 0, 1), max: new Date(9999, 11, 31), noInvalidDate: true }),
         (date) => {

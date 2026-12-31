@@ -108,8 +108,8 @@ describe("commandMenuReducer", () => {
     ).toBe(0);
   });
 
-  it("keeps the highlight inside the list for any sequence of moves", () => {
-    fc.assert(
+  it("keeps the highlight inside the list for any sequence of moves", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({ by: fc.integer({ min: -3, max: 3 }), count: fc.integer({ min: 0, max: 9 }) }),

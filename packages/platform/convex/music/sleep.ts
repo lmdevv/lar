@@ -54,7 +54,7 @@ const currentSong = async (store: MusicStore, userId: Id<"users">, jam: Jam) => 
     table.withIndex("by_user", (q) => q.eq("userId", userId)),
   );
 
-  const entry = queue?.current ? await store.get("playQueueEntries", queue.current) : null;
+  const entry = queue?.current != null ? await store.get("playQueueEntries", queue.current) : null;
 
   return entry === null ? null : { itemKey: entry._id, trackId: entry.trackId };
 };

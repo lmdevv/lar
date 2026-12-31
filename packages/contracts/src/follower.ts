@@ -308,10 +308,7 @@ export const run = Effect.fn("Follower.run")(function* <E>(
   const recentlySought = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
 
-    return Option.match(yield* Ref.get(lastSeekAt), {
-      onNone: () => false,
-      onSome: (at) => now - at < tunables.seekCooldownMs,
-    });
+    return Option.exists(yield* Ref.get(lastSeekAt), (at) => now - at < tunables.seekCooldownMs);
   });
 
   /**
@@ -683,10 +680,10 @@ export const run = Effect.fn("Follower.run")(function* <E>(
     const now = yield* serverNow;
     const { clock } = yield* SubscriptionRef.get(state);
 
-    return Option.match(now, {
-      onNone: () => false,
-      onSome: (at) => Math.abs(player.positionMs() - positionAt(clock, at)) > tunables.viewerSeekMs,
-    });
+    return Option.exists(
+      now,
+      (at) => Math.abs(player.positionMs() - positionAt(clock, at)) > tunables.viewerSeekMs,
+    );
   });
 
   /** Carries out what `eventAction` decided about an event. */

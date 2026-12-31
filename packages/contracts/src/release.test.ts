@@ -51,8 +51,8 @@ const ascending = [
 ].map((version) => Release.make(version));
 
 describe("Release", () => {
-  it("reads major.minor.patch", () => {
-    fc.assert(
+  it("reads major.minor.patch", async () => {
+    await fc.assert(
       fc.property(parts, (numbers) => {
         expect(Option.isSome(parse(text(numbers)))).toBe(true);
       }),
@@ -111,8 +111,8 @@ describe("ReleaseOrder", () => {
     }
   });
 
-  it("agrees with comparing the numbers in order", () => {
-    fc.assert(
+  it("agrees with comparing the numbers in order", async () => {
+    await fc.assert(
       fc.property(parts, parts, (left, right) => {
         const byParts = Order.Tuple([Order.Number, Order.Number, Order.Number])(left, right);
 
@@ -121,8 +121,8 @@ describe("ReleaseOrder", () => {
     );
   });
 
-  it("is a total order", () => {
-    fc.assert(
+  it("is a total order", async () => {
+    await fc.assert(
       fc.property(release, release, release, (a, b, c) => {
         expect(ReleaseOrder(a, b)).toBe(-ReleaseOrder(b, a) || 0);
         expect(ReleaseOrder(a, b) === 0).toBe(a === b);
@@ -134,8 +134,8 @@ describe("ReleaseOrder", () => {
     );
   });
 
-  it("puts every pre-release before its release", () => {
-    fc.assert(
+  it("puts every pre-release before its release", async () => {
+    await fc.assert(
       fc.property(release, (prerelease) => {
         const dash = prerelease.indexOf("-");
 

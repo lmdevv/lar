@@ -76,8 +76,8 @@ With the stack up:
 
 Repeat runs: `playwright test --repeat-each=20`, and for Vitest, fresh processes that stop at the
 first failure: `(for run in $(seq 20); do pnpm test <paths> || exit; done)`. Don't use Vitest's
-`--repeats`: `@effect/vitest` 4.0.3 counts each repeat as a finished test and closes a
-`layer(...)` early, which fails with missing files or `ECONNREFUSED`, not a product bug.
+`--repeats`: every repeat runs against the same `layer(...)`, so it meets the files and counts the
+runs before it left, which fails tests without a product bug.
 
 When several worktrees run heavy suites on one host, wrap them with
 `scripts/with-compute-slot.sh -- <command>` to bound host concurrency via a shared `flock` pool

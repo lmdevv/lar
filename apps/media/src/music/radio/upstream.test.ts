@@ -205,7 +205,12 @@ describe("radio upstream", () => {
 
         const addresses = yield* Effect.callback((resume) => {
           target.lookup("station.test", { all: true }, (error, values) => {
-            if (error !== null) return resume(Effect.die(error));
+            if (error !== null) {
+              resume(Effect.die(error));
+
+              return;
+            }
+
             resume(Effect.succeed(values));
           });
         });

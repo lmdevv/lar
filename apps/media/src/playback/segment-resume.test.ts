@@ -512,14 +512,15 @@ describe.skipIf(!hasFfmpeg)("a segment a run starts at", () => {
       120_000,
     );
 
-    // A planned start over the slot its picture goes to: the run from the start keys the next
-    // frame, the first whose slot is at or after the forced start, so the earlier run serves the
-    // start's picture last, and a run started at the segment keeps it first. That picture comes
-    // twice, at its own time; none is lost. A rule that opens both runs on one frame would mend it;
-    // this test then fails, and its repeated picture becomes the next.
+    // Pictures almost half a frame off the grid: a run repeats one where Matroska's milliseconds
+    // carry it past the middle of its slot, and every later picture comes a slot later. The run
+    // from the start has done so by the segment and a run started at it has not, so the next
+    // picture opens the segment in the slot the earlier run's last one has. A rule that repeats
+    // the same picture in both runs would mend it; this test then fails, and the next picture
+    // comes a frame later.
     it.effect(
-      `shows the earlier run's last picture again over its slot: ${TIE_ZONE.file} at 4 s`,
-      () => resumes(TIE_ZONE, h264, 0, 4, { pictures: 0, frames: 0 }),
+      `opens on the next picture over the earlier run's last slot: ${TIE_ZONE.file} at 4 s`,
+      () => resumes(TIE_ZONE, h264, 0, 4, { pictures: 1, frames: 0 }),
       120_000,
     );
 

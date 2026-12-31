@@ -75,8 +75,8 @@ describe("trickplayTile", () => {
     expect(trickplayTile(film, Number.NaN)).toMatchObject({ sheet: 0, positionMs: 0 });
   });
 
-  it("always lands on an existing tile at or before the position", () => {
-    fc.assert(
+  it("always lands on an existing tile at or before the position", async () => {
+    await fc.assert(
       fc.property(manifests, fc.integer({ min: 0, max: 8 * 3_600_000 }), (manifest, position) => {
         const tile = trickplayTile(manifest, position);
 
@@ -105,8 +105,8 @@ describe("trickplayLayout", () => {
 });
 
 describe("trickplayVersion", () => {
-  it("changes with the file's size or modification time and is a valid version", () => {
-    fc.assert(
+  it("changes with the file's size or modification time and is a valid version", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }),
         fc.integer({ min: 0, max: 8_640_000_000_000 }),

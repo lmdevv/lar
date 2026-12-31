@@ -15,23 +15,23 @@
     "test:stack": "node ../../scripts/test-stack.ts apps/media/src/stack --no-file-parallelism --"
   },
   "dependencies": {
-    "@effect/platform-node": "4.0.3",
+    "@effect/platform-node": "4.2.3",
     "@xmldom/xmldom": "0.9.12",
     "effect": "catalog:",
-    "music-metadata": "12.8.5",
+    "music-metadata": "13.11.0",
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@effect/vitest": "4.0.3",
+    "@effect/vitest": "4.2.3",
     "@lar-media/config": "workspace:*",
     "@lar-media/contracts": "workspace:*",
     "@lar-media/sdk": "workspace:*",
     "@lar-media/tools": "workspace:*",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "catalog:",
-    "esbuild": "0.27.0",
-    "fast-check": "4.10.2",
+    "esbuild": "0.28.2",
+    "fast-check": "5.0.1",
     "typescript": "catalog:",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   }
 }

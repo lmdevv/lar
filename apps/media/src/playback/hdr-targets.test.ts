@@ -415,7 +415,7 @@ describe("the HDR target", () => {
     ).toMatchObject({ range: "sdr", toneMaps: true });
   });
 
-  it("plans a client that shows no HDR, and every SDR source, as without the target", () => {
+  it("plans a client that shows no HDR, and every SDR source, as without the target", async () => {
     const codecs = fc.subarray([
       { codec: "h264" },
       { codec: "h264", maxLevel: 41 },
@@ -427,7 +427,7 @@ describe("the HDR target", () => {
       { codec: "av1", maxBitDepth: 10, dynamicRanges: ["hdr10"] },
     ] as const);
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         codecs,
         fc.constantFrom("hdr10", "hlg", undefined),

@@ -101,7 +101,7 @@ const baseConfig = defineConfig({
   ],
   webServer: [
     {
-      command: `pnpm exec vite --port ${port} --strictPort`,
+      command: `pnpm exec vite --port ${port} --strictPort --bypass-lock`,
       url: `http://localhost:${port}`,
       reuseExistingServer: true,
       env: {
@@ -114,7 +114,7 @@ const baseConfig = defineConfig({
       ? []
       : [
           {
-            command: `pnpm exec vite --host ${lanAddress} --port ${lanPort} --strictPort`,
+            command: `pnpm exec vite --host ${lanAddress} --port ${lanPort} --strictPort --bypass-lock`,
             url: `http://${lanAddress}:${lanPort}`,
             reuseExistingServer: true,
             env: {

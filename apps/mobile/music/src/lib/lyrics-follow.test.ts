@@ -130,7 +130,7 @@ describe("followLines", () => {
     ]);
   });
 
-  it("never scrolls or follows again after a drag until asked to", () => {
+  it("never scrolls or follows again after a drag until asked to", async () => {
     const quiet = fc.oneof(
       fc.record({ type: fc.constant("started"), top: fc.option(fc.nat(5000)) }),
       fc.record({ type: fc.constant("laidOut"), top: fc.option(fc.nat(5000)) }),
@@ -139,7 +139,7 @@ describe("followLines", () => {
       fc.constant({ type: "dragged" } as const),
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.nat(5000), fc.array(quiet), (top, events) => {
         const after = run(placedAt(top), [{ type: "dragged" }, ...events]);
 
@@ -201,8 +201,8 @@ describe("anchorTop", () => {
     expect(shownFrom(layout, top)[2]).toBe(B12.lead);
   });
 
-  it("never cuts a line at the top edge, whatever the lines' lengths and the lyrics' height", () => {
-    fc.assert(
+  it("never cuts a line at the top edge, whatever the lines' lengths and the lyrics' height", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.integer({ min: 1, max: 4 }), { minLength: 1, maxLength: 30 }),
         fc.integer({ min: 200, max: 600 }),

@@ -278,8 +278,8 @@ const copyRuns: fc.Arbitrary<CopyRun> = fc
   });
 
 describe("grouping a copy's fragments into planned segments", () => {
-  it("partitions every run's fragments into its planned segments and never calls one ready early", () => {
-    fc.assert(
+  it("partitions every run's fragments into its planned segments and never calls one ready early", async () => {
+    await fc.assert(
       fc.property(copyRuns, ({ plan: planned, startSegment, fragments: written }) => {
         const from = planned.starts[startSegment] ?? planned.end;
         const lead = written.findIndex((fragment) => fragment.keyframe === from);

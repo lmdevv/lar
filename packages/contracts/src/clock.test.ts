@@ -26,16 +26,16 @@ const anchored = (status: SessionClock["status"], playbackRate: number): Session
 const instants = fc.integer({ min: 0, max: 4_000_000_000_000 });
 
 describe("positionAt", () => {
-  it("holds a paused clock at its anchor", () => {
-    fc.assert(
+  it("holds a paused clock at its anchor", async () => {
+    await fc.assert(
       fc.property(instants, (now) => {
         expect(positionAt(anchored("paused", 1), at(now))).toBe(60_000);
       }),
     );
   });
 
-  it("advances a playing clock from its anchor at its rate", () => {
-    fc.assert(
+  it("advances a playing clock from its anchor at its rate", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 86_400_000 }),
         fc.double({ min: 0.5, max: 2, noNaN: true }),
@@ -88,8 +88,8 @@ describe("countdownLeftMs", () => {
     expect(countdownLeftMs(playingFrom(credits - 1), at(1_000_000), durationMs)).toBeNull();
   });
 
-  it("counts down on the session's clock from the credits on", () => {
-    fc.assert(
+  it("counts down on the session's clock from the credits on", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: NEXT_EPISODE_COUNTDOWN_MS }), (into) => {
         expect(countdownLeftMs(playingFrom(credits), at(1_000_000 + into), durationMs)).toBe(
           NEXT_EPISODE_COUNTDOWN_MS - into,
@@ -115,8 +115,8 @@ describe("countdownLeftMs", () => {
 });
 
 describe("estimateClockOffset", () => {
-  it("recovers the true offset from a symmetric round trip", () => {
-    fc.assert(
+  it("recovers the true offset from a symmetric round trip", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: -3_600_000, max: 3_600_000 }),
         fc.integer({ min: 0, max: 2_000 }),

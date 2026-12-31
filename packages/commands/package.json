@@ -19,6 +19,6 @@
     "@lar-media/config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   }
 }

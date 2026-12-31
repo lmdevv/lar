@@ -10,7 +10,7 @@
           "@effect/platform-node",
           "@effect/vitest",
           "effect/ai",
-          "effect/Crypto",
+          "effect/crypto",
           "effect/FileSystem",
           "effect/Path",
           "effect/PlatformError",

@@ -47,7 +47,8 @@ describe.skipIf(stack === undefined)("movie segment playback", { timeout: 180_00
 
     const [one, two, three] = landed.value.files;
 
-    if (!one?.episodeId || !two?.episodeId || !three?.episodeId) throw new Error("Missing episode");
+    if (one?.episodeId == null || two?.episodeId == null || three?.episodeId == null)
+      throw new Error("Missing episode");
 
     const { titleId } = one;
     const first = { titleId, episodeId: one.episodeId };
@@ -129,7 +130,7 @@ describe.skipIf(stack === undefined)("movie segment playback", { timeout: 180_00
 
     const [one] = landed.value.files;
 
-    if (!one?.episodeId) throw new Error("Missing episode");
+    if (one?.episodeId == null) throw new Error("Missing episode");
 
     const probe = { ...item.file.probe, durationMs, chapters: [early, scene] };
     const file = { path, sizeBytes: 1, mtimeMs: 1, probe, probeRevision: 4 };

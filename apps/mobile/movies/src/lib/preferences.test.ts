@@ -60,15 +60,15 @@ const somePreferences: fc.Arbitrary<Partial<PlaybackPreferences> & SkipSettings>
 );
 
 describe("preferences", () => {
-  it("reads back what it stored", () => {
-    fc.assert(
+  it("reads back what it stored", async () => {
+    await fc.assert(
       fc.property(preferences, (stored) => {
         expect(parsePreferences(serializePreferences(stored))).toEqual(stored);
       }),
     );
   });
 
-  it("reads nothing, or anything unreadable, as the defaults", () => {
+  it("reads nothing, or anything unreadable, as the defaults", async () => {
     expect(parsePreferences(null)).toEqual(DEFAULT_PREFERENCES);
     expect(parsePreferences("not json")).toEqual(DEFAULT_PREFERENCES);
     expect(parsePreferences("[1,2]")).toEqual(DEFAULT_PREFERENCES);
@@ -195,8 +195,8 @@ describe("synced preferences", () => {
     expect(settingsChangeOf({ quality: "480p" }, false)).toBeNull();
   });
 
-  it("reads back what it stored, and drops what it cannot read", () => {
-    fc.assert(
+  it("reads back what it stored, and drops what it cannot read", async () => {
+    await fc.assert(
       fc.property(somePreferences, (stored) => {
         const synced = pickSynced(stored);
 

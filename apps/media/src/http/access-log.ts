@@ -7,7 +7,8 @@
  * still logs at ERROR with its cause: that is a bug in the service, not traffic.
  */
 import { REQUEST_ID_HEADER } from "@lar-media/contracts/request-id";
-import { Cause, Clock, Crypto, Effect, Exit } from "effect";
+import { Cause, Clock, Effect, Exit } from "effect";
+import { SecureRandom } from "effect/crypto";
 import {
   HttpEffect,
   HttpServerError,
@@ -84,15 +85,12 @@ export const accessLog = <E, R>(
 ): Effect.Effect<
   HttpServerResponse.HttpServerResponse,
   E,
-  HttpServerRequest.HttpServerRequest | Crypto.Crypto | R
+  HttpServerRequest.HttpServerRequest | SecureRandom.SecureRandom | R
 > =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const crypto = yield* Crypto.Crypto;
-
-    // Effect's UUID generator reads bytes synchronously and never fails; its error type is the
-    // interface's, shared with sources that can.
-    const requestId = yield* crypto.randomUUIDv4().pipe(Effect.orDie);
+    const random = yield* SecureRandom.SecureRandom;
+    const requestId = yield* random.uuidV4();
 
     // The server sends the response, a failure's too, before this middleware sees the exit, so the
     // header goes on in a pre-response hook rather than on the returned response.

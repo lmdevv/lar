@@ -18,12 +18,7 @@ const NAMESAKES = 10;
 export const CREDIT_LIMIT = 100;
 
 const normalizeName = (name: string): string =>
-  name
-    .normalize("NFKD")
-    .replaceAll(/[̀-ͯ]/gu, "")
-    .toLowerCase()
-    .replaceAll(/\s+/gu, " ")
-    .trim();
+  name.normalize("NFKD").replaceAll(/[̀-ͯ]/gu, "").toLowerCase().replaceAll(/\s+/gu, " ").trim();
 
 /** The key a name gives a person, from the name a scan sent, bounded as keys are. */
 const nameKeyOf = (name: string): string => boundedKey(`name:${normalizeName(name)}`);

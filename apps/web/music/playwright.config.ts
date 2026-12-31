@@ -50,14 +50,14 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `pnpm exec vite --port ${accountUrl.port} --strictPort`,
+      command: `pnpm exec vite --port ${accountUrl.port} --strictPort --bypass-lock`,
       cwd: fileURLToPath(new URL("../account", import.meta.url)),
       url: accountUrl.origin,
       reuseExistingServer: true,
       env,
     },
     {
-      command: `pnpm exec vite --port ${port} --strictPort`,
+      command: `pnpm exec vite --port ${port} --strictPort --bypass-lock`,
       url: `http://localhost:${port}/music/`,
       reuseExistingServer: true,
       env: { ...env, ACCOUNT_DEV_URL: accountUrl.origin },

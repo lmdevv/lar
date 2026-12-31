@@ -233,7 +233,7 @@ const baseConfig = defineConfig({
     ...(needsMusicServer
       ? [
           {
-            command: `pnpm exec vite --port ${port + 5} --strictPort`,
+            command: `pnpm exec vite --port ${port + 5} --strictPort --bypass-lock`,
             cwd: fileURLToPath(new URL("../music", import.meta.url)),
             url: `http://localhost:${port + 5}/music/`,
             reuseExistingServer: true,
@@ -246,7 +246,7 @@ const baseConfig = defineConfig({
         ]
       : []),
     {
-      command: `pnpm exec vite --port ${accountUrl.port} --strictPort`,
+      command: `pnpm exec vite --port ${accountUrl.port} --strictPort --bypass-lock`,
       cwd: fileURLToPath(new URL("../account", import.meta.url)),
       url: accountUrl.origin,
       reuseExistingServer: true,
@@ -257,7 +257,7 @@ const baseConfig = defineConfig({
       },
     },
     {
-      command: `pnpm exec vite --port ${port} --strictPort`,
+      command: `pnpm exec vite --port ${port} --strictPort --bypass-lock`,
       url: `http://localhost:${port}/movies/`,
       reuseExistingServer: true,
       env: moviesEnv,

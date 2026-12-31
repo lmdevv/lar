@@ -14,19 +14,17 @@ const { stages } = Astro.props;
 ---
 
 <ol class="path not-content">
-  {
-    stages.map(({ title, text }, index) => (
-      <li style={`--stage: ${index}`}>
-        <span class="cubes">
-          {stages.map((_, cube) => (
-            <Cube lit={cube === index} />
-          ))}
-        </span>
-        <h2>{title}</h2>
-        <p>{text}</p>
-      </li>
-    ))
-  }
+  {stages.map(({ title, text }, index) => (
+    <li style={`--stage: ${index}`}>
+      <span class="cubes">
+        {stages.map((_, cube) => (
+          <Cube lit={cube === index} />
+        ))}
+      </span>
+      <h2>{title}</h2>
+      <p>{text}</p>
+    </li>
+  ))}
 </ol>
 
 <style>

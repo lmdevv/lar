@@ -422,7 +422,7 @@ describe.skipIf(stack === undefined)("music group sessions", { timeout: 120_000 
 
     // Each script has its own host and session, so scripts run beside each other.
     await fc.assert(
-      fc.asyncProperty(fc.array(script, { minLength: 4, maxLength: 4 }), async (scripts) => {
+      fc.property(fc.array(script, { minLength: 4, maxLength: 4 }), async (scripts) => {
         await Promise.all(scripts.map(runScript));
       }),
       { numRuns: 3 },

@@ -160,7 +160,11 @@ export const freshKind = async (stack: CoreStack, kind: ProbeRunKind): Promise<v
     Schema.Struct({ more: Schema.Boolean }),
   );
 
-  if (more) return freshKind(stack, kind);
+  if (more) {
+    await freshKind(stack, kind);
+
+    return;
+  }
 
   const { cap } = kindDef(kind);
 

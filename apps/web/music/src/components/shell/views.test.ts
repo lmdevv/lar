@@ -14,10 +14,10 @@ const reached = fc
   .map((views) => views.reduce<NowPlayingState>(shown, CLOSED));
 
 describe("nowPlayingToggled", () => {
-  it("opens Now Playing on the cover and closes it from any view", () => {
+  it("opens Now Playing on the cover and closes it from any view", async () => {
     expect(nowPlayingToggled(CLOSED).view).toBe("player");
 
-    fc.assert(
+    await fc.assert(
       fc.property(reached, (state) => {
         const toggled = nowPlayingToggled(state);
 
@@ -28,8 +28,8 @@ describe("nowPlayingToggled", () => {
 });
 
 describe("lyricsToggled", () => {
-  it("opens the lyrics, then returns to the view they were opened from", () => {
-    fc.assert(
+  it("opens the lyrics, then returns to the view they were opened from", async () => {
+    await fc.assert(
       fc.property(reached, (state) => {
         fc.pre(state.view !== "lyrics");
 
@@ -76,8 +76,8 @@ describe("queueChange", () => {
     });
   });
 
-  it("only ever opens the queue when it does not toggle", () => {
-    fc.assert(
+  it("only ever opens the queue when it does not toggle", async () => {
+    await fc.assert(
       fc.property(view, fc.boolean(), (current, panelOpen) => {
         const change = queueChange({ view: current, panelOpen }, false);
 

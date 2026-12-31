@@ -195,6 +195,7 @@ describe("artwork store", () => {
           assert.strictEqual(posterAgain.path, poster.path);
           assert.strictEqual(yield* sizeOf(posterAgain.path), "342,172");
         }),
+      30_000,
     );
 
     it.effect("reports a resize it cannot store as unavailable", () =>

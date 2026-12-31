@@ -18,8 +18,8 @@ describe("position parsing", () => {
     }
   });
 
-  it("round-trips whole h:mm:ss times", () => {
-    fc.assert(
+  it("round-trips whole h:mm:ss times", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 99 }),
         fc.integer({ min: 0, max: 59 }),
@@ -33,10 +33,10 @@ describe("position parsing", () => {
     );
   });
 
-  it("never throws, and rejects numbers too large to be a position", () => {
+  it("never throws, and rejects numbers too large to be a position", async () => {
     expect(parsePosition("9".repeat(310)), "a 310-digit position").toStrictEqual(Option.none());
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.stringMatching(/^\d{1,400}(:\d{1,400}){0,2}$/u), (text) => {
         expect(
           Option.exists(parsePosition(text), (ms) => !Number.isFinite(ms)),

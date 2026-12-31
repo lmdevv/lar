@@ -63,10 +63,10 @@ describe("steppedVolume", () => {
     expect(steppedVolume(0.02, -1)).toBe(0);
   });
 
-  it("stays within 0 to 1 on the slider's hundredths, and a step up undoes a step down", () => {
+  it("stays within 0 to 1 on the slider's hundredths, and a step up undoes a step down", async () => {
     const volume = fc.integer({ min: 0, max: 100 }).map((hundredths) => hundredths / 100);
 
-    fc.assert(
+    await fc.assert(
       fc.property(volume, fc.constantFrom(1 as const, -1 as const), (start, direction) => {
         const next = steppedVolume(start, direction);
 

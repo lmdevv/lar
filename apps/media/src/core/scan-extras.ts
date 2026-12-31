@@ -45,7 +45,7 @@ export const resolveExtras = (
     const exact = base === stem ? undefined : stems.get(folder + "/" + base.toLowerCase());
     const titleId = exact === undefined ? owners.get(folder) : exact;
 
-    if (!titleId) {
+    if (titleId == null) {
       if (parents.has(path)) detached.push(path);
     } else if (file !== null || titleId !== parents.get(path)) {
       items.push({

@@ -20,10 +20,17 @@ const pinnedLookup =
 
     const first = matching[0];
 
-    if (hostname !== host || first === undefined)
-      return done(new Error("No permitted address"), "");
+    if (hostname !== host || first === undefined) {
+      done(new Error("No permitted address"), "");
 
-    if (options.all === true) return done(null, [...matching]);
+      return;
+    }
+
+    if (options.all === true) {
+      done(null, [...matching]);
+
+      return;
+    }
 
     done(null, first.address, first.family);
   };

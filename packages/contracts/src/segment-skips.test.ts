@@ -96,8 +96,8 @@ describe("segment controls", () => {
     expect(skips.allowsAutomatic(recap, settings, { ...context, recent: true })).toBe(true);
   });
 
-  it("snoozes a segment after rewinding into or across it without disabling other skips", () => {
-    fc.assert(
+  it("snoozes a segment after rewinding into or across it without disabling other skips", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: intro.endMs - 1 }), (to) => {
         const skips = new SegmentSkips();
         const later = { ...intro, kind: "recap", startMs: 80_000, endMs: 100_000 } as const;

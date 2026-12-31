@@ -18,8 +18,8 @@ describe("search params", () => {
     expect(stringifySearch({ q: undefined, add: "1" })).toBe("?add=1");
   });
 
-  it("round-trips any string values", () => {
-    fc.assert(
+  it("round-trips any string values", async () => {
+    await fc.assert(
       fc.property(
         fc.dictionary(fc.stringMatching(/^[a-z][a-z0-9]{0,8}$/), fc.string()),
         (search) => {

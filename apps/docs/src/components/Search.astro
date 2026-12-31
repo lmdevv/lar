@@ -15,13 +15,22 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
 ---
 
 <lar-search data-index={index}>
-  <button type="button" class="trigger" aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts="Control+K">
+  <button
+    type="button"
+    class="trigger"
+    aria-label="Search"
+    aria-haspopup="dialog"
+    aria-keyshortcuts="Control+K"
+  >
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="11" cy="11" r="8"></circle>
       <path d="m21 21-4.34-4.34"></path>
     </svg>
     <span class="word">Search</span>
-    <kbd class="keys" aria-hidden="true"><kbd data-mod>Ctrl</kbd><kbd>K</kbd></kbd>
+    <kbd class="keys" aria-hidden="true">
+      <kbd data-mod>Ctrl</kbd>
+      <kbd>K</kbd>
+    </kbd>
   </button>
 
   <dialog aria-label="Search">
@@ -41,34 +50,65 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
     </div>
     <div id="lar-search-list" role="listbox" aria-label="Pages and results">
       <div class="group" role="group" aria-labelledby="lar-search-pages" data-group="pages">
-        <div class="label" id="lar-search-pages">Pages</div>
-        {
-          pages.map(({ label, href, group }) => (
-            <a class="row" role="option" aria-selected="false" tabindex="-1" href={href} data-label={label}>
-              <svg class="cube" viewBox="0 0 100 100" aria-hidden="true">
-                <polygon points="6.7,25 50,0 93.3,25 50,50" class="top" />
-                <polygon points="6.7,25 50,50 50,100 6.7,75" class="left" />
-                <polygon points="50,50 93.3,25 93.3,75 50,100" class="right" />
-              </svg>
-              <span class="text">
-                <span class="line">
-                  <span class="title">{label}</span>
-                  {group === undefined ? null : <span class="detail">{group}</span>}
-                </span>
+        <div class="label" id="lar-search-pages">
+          Pages
+        </div>
+        {pages.map(({ label, href, group }) => (
+          <a
+            class="row"
+            role="option"
+            aria-selected="false"
+            tabindex="-1"
+            href={href}
+            data-label={label}
+          >
+            <svg class="cube" viewBox="0 0 100 100" aria-hidden="true">
+              <polygon points="6.7,25 50,0 93.3,25 50,50" class="top" />
+              <polygon points="6.7,25 50,50 50,100 6.7,75" class="left" />
+              <polygon points="50,50 93.3,25 93.3,75 50,100" class="right" />
+            </svg>
+            <span class="text">
+              <span class="line">
+                <span class="title">{label}</span>
+                {group === undefined ? null : <span class="detail">{group}</span>}
               </span>
-            </a>
-          ))
-        }
+            </span>
+          </a>
+        ))}
       </div>
-      <div class="group" role="group" aria-labelledby="lar-search-results" data-group="results" hidden>
-        <div class="label" id="lar-search-results">Results</div>
+      <div
+        class="group"
+        role="group"
+        aria-labelledby="lar-search-results"
+        data-group="results"
+        hidden
+      >
+        <div class="label" id="lar-search-results">
+          Results
+        </div>
       </div>
       <p class="empty" data-empty hidden></p>
     </div>
     <div class="hints" aria-hidden="true">
-      <span><kbd class="keys"><kbd>↵</kbd></kbd>Open</span>
-      <span><kbd class="keys"><kbd>↑</kbd><kbd>↓</kbd></kbd>Navigate</span>
-      <span><kbd class="keys"><kbd>esc</kbd></kbd>Close</span>
+      <span>
+        <kbd class="keys">
+          <kbd>↵</kbd>
+        </kbd>
+        Open
+      </span>
+      <span>
+        <kbd class="keys">
+          <kbd>↑</kbd>
+          <kbd>↓</kbd>
+        </kbd>
+        Navigate
+      </span>
+      <span>
+        <kbd class="keys">
+          <kbd>esc</kbd>
+        </kbd>
+        Close
+      </span>
     </div>
   </dialog>
 
@@ -80,7 +120,10 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
         <polygon points="50,50 93.3,25 93.3,75 50,100" class="right"></polygon>
       </svg>
       <span class="text">
-        <span class="line"><span class="title"></span><span class="detail"></span></span>
+        <span class="line">
+          <span class="title"></span>
+          <span class="detail"></span>
+        </span>
         <span class="excerpt"></span>
       </span>
     </a>
@@ -229,10 +272,16 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
 
       window.addEventListener("keydown", (event) => {
         const plain = !event.altKey && !event.shiftKey;
-        const menuKey = (event.metaKey || event.ctrlKey) && plain && event.key.toLowerCase() === "k";
+
+        const menuKey =
+          (event.metaKey || event.ctrlKey) && plain && event.key.toLowerCase() === "k";
 
         const slash =
-          event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isTextField(event.target);
+          event.key === "/" &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !isTextField(event.target);
 
         if (!menuKey && !slash) return;
 
@@ -262,7 +311,8 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
       window.clearTimeout(this.#timer);
 
       for (const row of this.#pages.querySelectorAll("[role=option]")) {
-        if (row instanceof HTMLElement) row.hidden = !labelMatches(row.dataset["label"] ?? "", query);
+        if (row instanceof HTMLElement)
+          row.hidden = !labelMatches(row.dataset["label"] ?? "", query);
       }
 
       if (query === "") {
@@ -305,7 +355,8 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
       for (const row of this.#results.querySelectorAll("[role=option]")) row.remove();
 
       for (const row of rows) {
-        if (row.detail !== undefined || !shown.has(row.href)) this.#results.append(this.#rowOf(row));
+        if (row.detail !== undefined || !shown.has(row.href))
+          this.#results.append(this.#rowOf(row));
       }
 
       this.#arrange(query);

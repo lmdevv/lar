@@ -75,8 +75,8 @@ const input = (
 });
 
 describe("follow", () => {
-  it("leaves an in-sync player at the session's rate alone", () => {
-    fc.assert(
+  it("leaves an in-sync player at the session's rate alone", async () => {
+    await fc.assert(
       fc.property(playing, fc.integer({ min: -100, max: 100 }), (clock, offset) => {
         expect(follow(input(clock, near(clock, offset, false)))).toStrictEqual({
           commands: [],
@@ -87,8 +87,8 @@ describe("follow", () => {
     );
   });
 
-  it("seeks only beyond the seek threshold and never during the cooldown", () => {
-    fc.assert(
+  it("seeks only beyond the seek threshold and never during the cooldown", async () => {
+    await fc.assert(
       fc.property(playing, players, fc.boolean(), (clock, player, recentlySought) => {
         const decision = follow(input(clock, player, { recentlySought }));
         const distance = Math.abs(player.positionMs - positionAt(clock, NOW));
@@ -101,8 +101,8 @@ describe("follow", () => {
     );
   });
 
-  it("seeks a player that cannot change its rate past its own threshold, and never nudges it", () => {
-    fc.assert(
+  it("seeks a player that cannot change its rate past its own threshold, and never nudges it", async () => {
+    await fc.assert(
       fc.property(
         playing,
         fc.integer({ min: -5_000, max: 5_000 }),
@@ -119,8 +119,8 @@ describe("follow", () => {
     );
   });
 
-  it("waits out a stall in a playing session", () => {
-    fc.assert(
+  it("waits out a stall in a playing session", async () => {
+    await fc.assert(
       fc.property(playing, players, fc.boolean(), (clock, player, settling) => {
         expect(follow(input(clock, { ...player, buffering: true }, { settling }))).toStrictEqual({
           commands: [],
@@ -131,8 +131,8 @@ describe("follow", () => {
     );
   });
 
-  it("nudges toward the shared position between the thresholds", () => {
-    fc.assert(
+  it("nudges toward the shared position between the thresholds", async () => {
+    await fc.assert(
       fc.property(
         playing,
         fc.integer({ min: 200, max: 1_400 }),
@@ -154,8 +154,8 @@ describe("follow", () => {
     );
   });
 
-  it("settles near the shared position after drifting out of sync or onto a new clock", () => {
-    fc.assert(
+  it("settles near the shared position after drifting out of sync or onto a new clock", async () => {
+    await fc.assert(
       fc.property(
         playing,
         fc.integer({ min: FOLLOWER_TUNABLES.settleMs + 1, max: FOLLOWER_TUNABLES.seekMs - 1 }),
@@ -191,8 +191,8 @@ describe("follow", () => {
     );
   });
 
-  it("turns a running nudge around when a new clock puts the target behind it", () => {
-    fc.assert(
+  it("turns a running nudge around when a new clock puts the target behind it", async () => {
+    await fc.assert(
       fc.property(
         playing,
         fc.integer({ min: FOLLOWER_TUNABLES.settleMs + 1, max: FOLLOWER_TUNABLES.inSyncMs }),
@@ -214,8 +214,8 @@ describe("follow", () => {
     );
   });
 
-  it("holds a paused session's player paused at the anchor", () => {
-    fc.assert(
+  it("holds a paused session's player paused at the anchor", async () => {
+    await fc.assert(
       fc.property(paused, players, (clock, player) => {
         const { commands } = follow(input(clock, player, { recentlySought: true }));
 
@@ -230,8 +230,8 @@ describe("follow", () => {
     );
   });
 
-  it("waits at the end of its media once the session's clock runs past it", () => {
-    fc.assert(
+  it("waits at the end of its media once the session's clock runs past it", async () => {
+    await fc.assert(
       fc.property(
         playing,
         fc.integer({ min: 0, max: 60_000 }),
@@ -329,7 +329,7 @@ describe("hear", () => {
     expect(expectedLanded(expectedInPlace(pending, true))).toStrictEqual(expecting(true, []));
   });
 
-  it("never takes an event that arrived while a command was pending as a change", () => {
+  it("never takes an event that arrived while a command was pending as a change", async () => {
     const step = fc.oneof(
       fc
         .constantFrom(
@@ -346,7 +346,7 @@ describe("hear", () => {
       fc.constant({ kind: "landed" as const }),
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.boolean(), fc.array(step, { maxLength: 40 }), (startPaused, steps) => {
         let expected = expectedAtLoad(startPaused);
 
@@ -445,7 +445,7 @@ describe("eventAction", () => {
     expect(eventAction(facts(overrides))).toBe(action);
   });
 
-  it("never moves the session or detaches for an event a later command overtook", () => {
+  it("never moves the session or detaches for an event a later command overtook", async () => {
     const anyFacts = fc.record({
       event: fc.constantFrom<FollowerPlayerEvent>(
         "playing",
@@ -465,7 +465,7 @@ describe("eventAction", () => {
       offClock: fc.boolean(),
     });
 
-    fc.assert(
+    await fc.assert(
       fc.property(anyFacts, (stale) => {
         expect(["follow", "nothing"]).toContain(eventAction(stale));
       }),
@@ -489,21 +489,21 @@ describe("holdStands", () => {
     expect(holdStands(6, sessionAt("playing", 6))).toBe(false);
   });
 
-  it("keeps a hold at a clock that has yet to show its own move, which it waits for", () => {
+  it("keeps a hold at a clock that has yet to show its own move, which it waits for", async () => {
     expect(holdStands(6, sessionAt("paused", 5))).toBe(true);
     expect(holdStands(6, sessionAt("playing", 4))).toBe(true);
 
-    fc.assert(
+    await fc.assert(
       fc.property(anyClock, fc.integer({ min: 1, max: 1_000 }), (clock, ahead) => {
         expect(holdStands(clock.revision + ahead, clock)).toBe(true);
       }),
     );
   });
 
-  it("ends a hold at any clock newer than its own move", () => {
+  it("ends a hold at any clock newer than its own move", async () => {
     expect(holdStands(6, sessionAt("paused", 7))).toBe(false);
 
-    fc.assert(
+    await fc.assert(
       fc.property(anyClock, fc.integer({ min: 1, max: 1_000 }), (clock, behind) => {
         expect(holdStands(clock.revision, { ...clock, revision: clock.revision + behind })).toBe(
           false,

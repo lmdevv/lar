@@ -1633,7 +1633,11 @@ export class PlaybackController {
   release(): void {
     if (this.#session !== null) return;
 
-    if (this.#snapshot.radio !== null) return this.#pauseRadio(this.#snapshot.radio);
+    if (this.#snapshot.radio !== null) {
+      this.#pauseRadio(this.#snapshot.radio);
+
+      return;
+    }
 
     this.#releaseSong("stopped");
   }
@@ -1681,7 +1685,11 @@ export class PlaybackController {
 
   /** Pause the current load at its deadline even if Connect can no longer reach this device. */
   pauseForSleep(): void {
-    if (this.#snapshot.radio !== null) return this.#pauseRadio(this.#snapshot.radio);
+    if (this.#snapshot.radio !== null) {
+      this.#pauseRadio(this.#snapshot.radio);
+
+      return;
+    }
 
     const here = this.reportedHere();
 

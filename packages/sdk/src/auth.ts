@@ -164,10 +164,7 @@ const isSameSession = (a: StoredSession, b: StoredSession): boolean => {
 };
 
 const isExpiring = (token: string, now: number): boolean =>
-  Option.match(tokenExpiry(token), {
-    onNone: () => false,
-    onSome: (expiresAt) => expiresAt - EXPIRY_MARGIN_MS <= now,
-  });
+  Option.exists(tokenExpiry(token), (expiresAt) => expiresAt - EXPIRY_MARGIN_MS <= now);
 
 const toSession = (tokens: typeof Tokens.Type): StoredSession => ({
   token: Redacted.make(tokens.token),

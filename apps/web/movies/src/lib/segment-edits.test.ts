@@ -84,8 +84,8 @@ describe("file segment edits", () => {
     });
   });
 
-  it("preserves millisecond precision for typed boundaries", () => {
-    fc.assert(
+  it("preserves millisecond precision for typed boundaries", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: empty.durationMs - 2001 }), (startMs) => {
         const endMs = startMs + 2001;
 

@@ -230,29 +230,29 @@ export function useKeyboardFocusReturn<T extends HTMLElement, F = true>(
   const [openedByKeyboard, setOpenedByKeyboard] = useState(false);
   const [popup, setPopup] = useState<T | null>(null);
 
+  const recordOpen = useCallback((element: T): void => {
+    if (element.hasAttribute(OPEN_ATTRIBUTE)) setOpenedByKeyboard(lastModality === "keyboard");
+  }, []);
+
   const ref = useCallback(
     (element: T | null) => {
+      // Recorded as the popup mounts, so a key press that closes it at once finds `finalFocus` set.
+      if (element !== null) recordOpen(element);
       setPopup(element);
       assignRef(forwarded, element);
     },
-    [forwarded],
+    [forwarded, recordOpen],
   );
 
   useEffect(() => {
     if (popup === null) return undefined;
 
-    const recordOpen = (): void => {
-      if (popup.hasAttribute(OPEN_ATTRIBUTE)) setOpenedByKeyboard(lastModality === "keyboard");
-    };
-
-    recordOpen();
-
-    const observer = new MutationObserver(recordOpen);
+    const observer = new MutationObserver(() => recordOpen(popup));
 
     observer.observe(popup, { attributeFilter: [OPEN_ATTRIBUTE] });
 
     return () => observer.disconnect();
-  }, [popup]);
+  }, [popup, recordOpen]);
 
   return { ref, finalFocus: openedByKeyboard ? (afterKeyboard ?? true) : false };
 }

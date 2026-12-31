@@ -6,8 +6,8 @@ import { believedPosition, placed, playedOnFromJumpMs, reported } from "./playhe
 const REPORT_MS = 250;
 
 describe("reported", () => {
-  it("believes a player that plays on at its rate", () => {
-    fc.assert(
+  it("believes a player that plays on at its rate", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 10_000_000 }),
         fc.constantFrom(0.5, 1, 1.5, 2),
@@ -30,8 +30,8 @@ describe("reported", () => {
     );
   });
 
-  it("never believes a player stuck somewhere it could not have played to", () => {
-    fc.assert(
+  it("never believes a player stuck somewhere it could not have played to", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 60_000, max: 10_000_000 }),
         fc.integer({ min: 0, max: 10_000_000 }),
@@ -82,8 +82,8 @@ describe("reported", () => {
 });
 
 describe("playedOnFromJumpMs", () => {
-  it("counts how much media the player played on from its jump", () => {
-    fc.assert(
+  it("counts how much media the player played on from its jump", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 10_000_000 }),
         fc.constantFrom(0.5, 1, 2),
@@ -112,8 +112,8 @@ describe("playedOnFromJumpMs", () => {
     );
   });
 
-  it("counts the media played at each rate at the rate it played at", () => {
-    fc.assert(
+  it("counts the media played at each rate at the rate it played at", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(0.5, 0.75, 1, 1.25, 1.5, 2),
         fc.constantFrom(0.5, 0.75, 1, 1.25, 1.5, 2),
@@ -153,8 +153,8 @@ describe("playedOnFromJumpMs", () => {
     expect(playedOnFromJumpMs(playhead, 2_760_000, 3_000, 1)).toBe(0);
   });
 
-  it("counts no more media than the player could have played since its jump", () => {
-    fc.assert(
+  it("counts no more media than the player could have played since its jump", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 2_000 }),
         fc.integer({ min: 0, max: 2_000 }),

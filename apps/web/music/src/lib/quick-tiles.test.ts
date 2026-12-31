@@ -45,10 +45,10 @@ describe("quickTiles", () => {
     ]);
   });
 
-  it("is the first tiles of the three lists in turn, each once", () => {
+  it("is the first tiles of the three lists in turn, each once", async () => {
     const ids = fc.uniqueArray(fc.constantFrom(..."abcdefghij".split("")), { maxLength: 10 });
 
-    fc.assert(
+    await fc.assert(
       fc.property(ids, ids, ids, (rotation, playlists, added) => {
         const tiles = quickTiles(
           rotation.map((id) => albumOf(`album-${id}`)),

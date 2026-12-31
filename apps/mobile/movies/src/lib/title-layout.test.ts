@@ -37,8 +37,8 @@ describe("title layout", () => {
     expect(episodeLayout("wide")).toEqual({ kind: "grid", columns: 3 });
   });
 
-  it("splits items into full rows in order, with the rest on the last row", () => {
-    assert(
+  it("splits items into full rows in order, with the rest on the last row", async () => {
+    await assert(
       property(array(integer()), integer({ min: 1, max: 6 }), (items, columns) => {
         const rows = rowsOf(items, columns);
 

@@ -44,6 +44,8 @@ describe("sign-in passes", () => {
       door: "household",
     });
 
+    const strangers = await keysOf(`k3:${key(3)}`);
+
     const refusals = await Promise.all([
       verifier.verify(pass, "setup", params, NOW),
       verifier.verify(
@@ -56,7 +58,7 @@ describe("sign-in passes", () => {
       verifier.verify(pass, "password", params, NOW - 60_000),
       verifier.verify(`${pass.slice(0, -2)}AA`, "password", params, NOW),
       verifier.verify("p2.k1.1.nonce", "password", params, NOW),
-      (await keysOf(`k3:${key(3)}`)).verify(pass, "password", params, NOW),
+      strangers.verify(pass, "password", params, NOW),
     ]);
 
     expect(refusals.map((refusal) => (refusal.ok ? "ok" : refusal.error.reason))).toEqual([

@@ -324,8 +324,8 @@ describe("defaultVersion", () => {
 });
 
 describe("resumeOf", () => {
-  it("resumes only started, unfinished items, never past the end", () => {
-    fc.assert(
+  it("resumes only started, unfinished items, never past the end", async () => {
+    await fc.assert(
       fc.property(
         fc.nat({ max: 10_000 }),
         fc.nat({ max: 10_000 }),
@@ -429,8 +429,8 @@ describe("optimisticValue", () => {
     expect(optimisticValue(pending, true)).toEqual({ value: true, spent: true });
   });
 
-  it("never revives a spent change: once dropped, the server's value shows", () => {
-    fc.assert(
+  it("never revives a spent change: once dropped, the server's value shows", async () => {
+    await fc.assert(
       fc.property(fc.boolean(), fc.array(fc.boolean()), (from, serverValues) => {
         let pending: { from: boolean; to: boolean } | null = { from, to: !from };
 

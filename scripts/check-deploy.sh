@@ -65,6 +65,12 @@ for name in "${image_settings[@]}"; do
   grep -qF "{\$${name}}" deploy/image/rootfs/etc/caddy/Caddyfile || fail "$name is not read by the Caddyfile"
 done
 
+# An install deploys with nobody to answer Convex's questions, and one it asks stops the upgrade.
+for file in deploy/image/rootfs/app/bin/init nix/module.nix; do
+  grep -qE '^ *(lar-core-)?convex deploy --yes --skip-large-indexes-check ' "$file" ||
+    fail "$file does not deploy the core with --yes --skip-large-indexes-check"
+done
+
 # Caddy reuses an idle connection to the media service for less time than the service keeps one,
 # or it can send a request on a connection the service is closing. Every proxy to the service
 # imports the one transport that says how long.

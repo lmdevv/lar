@@ -26,8 +26,8 @@ describe("download files", () => {
     expect(subtitleFile("x1a2b/../c")).toBe("subtitle-x1a2b_.._c.vtt");
   });
 
-  it("names a removal's folder so the download's ID and the stamp come back from it whole", () => {
-    fc.assert(
+  it("names a removal's folder so the download's ID and the stamp come back from it whole", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 1 }), fc.nat(), (id, stamp) => {
         const folder = removalFolder(id, stamp);
 
@@ -37,8 +37,8 @@ describe("download files", () => {
     );
   });
 
-  it("never takes a download's folder or the index for a removal", () => {
-    fc.assert(
+  it("never takes a download's folder or the index for a removal", async () => {
+    await fc.assert(
       fc.property(fc.string(), (id) => {
         expect(removalNamed(itemFolder(id))).toBeNull();
       }),

@@ -27,7 +27,7 @@ iOS (movies and music), CLI and MCP, media server, Convex backend, deploy, and d
   Nextcloud, and Audiobookshelf may be read for ideas; never copy, port, or translate their code.
 - **TypeScript:** load the `coding-standards` skill first. This file wins where they conflict.
 - **Effect 4:** read `LLMS.md` in `.repos/effect-smol` before writing Effect code. If missing:
-  `git clone --depth 1 --branch effect@4.0.3 https://github.com/Effect-TS/effect .repos/effect-smol`
+  `git clone --depth 1 --branch effect@4.2.3 https://github.com/Effect-TS/effect .repos/effect-smol`
   (match the version pinned in `pnpm-workspace.yaml`). Never import from or edit it.
 - **Convex functions are plain TypeScript** with `v` validators. Effect lives in the media
   service, contracts, SDK, and CLI.

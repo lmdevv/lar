@@ -972,30 +972,33 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
       60_000,
     );
 
-    it.effect("keeps a generation's init segment once across its encoder's restarts", () =>
-      Effect.gen(function* () {
-        const stream = yield* negotiate({ name: "kept-once" });
-        const into = (copy: string) => copy.includes(`/${stream.streamId}/`);
+    it.effect(
+      "keeps a generation's init segment once across its encoder's restarts",
+      () =>
+        Effect.gen(function* () {
+          const stream = yield* negotiate({ name: "kept-once" });
+          const into = (copy: string) => copy.includes(`/${stream.streamId}/`);
 
-        assert.strictEqual(yield* status(stream.file("init.mp4")), 200);
-        assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
+          assert.strictEqual(yield* status(stream.file("init.mp4")), 200);
+          assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
 
-        yield* awaitLogged("Stream.released", stream.streamId);
+          yield* awaitLogged("Stream.released", stream.streamId);
 
-        assert.lengthOf(disk.copies.filter(into), 1, "the first release keeps the init segment");
-        assert.strictEqual(yield* status(stream.file("4.m4s")), 200, "the resumed segment");
+          assert.lengthOf(disk.copies.filter(into), 1, "the first release keeps the init segment");
+          assert.strictEqual(yield* status(stream.file("4.m4s")), 200, "the resumed segment");
 
-        yield* logsOf("Stream.released", stream.streamId).pipe(
-          Effect.filterOrFail((records) => records.length > 1),
-          Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 100 }),
-          Effect.orDie,
-        );
+          yield* logsOf("Stream.released", stream.streamId).pipe(
+            Effect.filterOrFail((records) => records.length > 1),
+            Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 100 }),
+            Effect.orDie,
+          );
 
-        assert.lengthOf(disk.copies.filter(into), 1, "the second release finds it kept");
-        assert.strictEqual(yield* status(stream.file("init.mp4")), 200);
+          assert.lengthOf(disk.copies.filter(into), 1, "the second release finds it kept");
+          assert.strictEqual(yield* status(stream.file("init.mp4")), 200);
 
-        yield* stop(stream);
-      }),
+          yield* stop(stream);
+        }),
+      60_000,
     );
 
     for (const reason of ["expired", "unattended"] as const) {

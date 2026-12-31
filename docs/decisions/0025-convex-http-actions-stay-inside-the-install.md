@@ -1,7 +1,8 @@
 # 0025. Keep Convex's HTTP actions inside the install, off the public address
 
 - Status: Accepted, 2026-11-08. Amended 2026-11-10 with one backend in the image (ADR 0027), and
-  2026-11-11 with the sign-in boundary's relay (ADR 0007).
+  2026-11-11 with the sign-in boundary's relay (ADR 0007), and 2026-12-31 with the API port's own
+  key file.
 - Decisions: D21, D30, D45
 
 ## Context
@@ -28,6 +29,9 @@ Old movies' Compose file and NixOS module already set the site origin to
   NixOS module keeps each backend's origin inside its container.
 - **The public address has no path for HTTP actions.** Caddy routes `/convex` to the core's API
   port only, and `/movies/convex` to old movies' API port only.
+- **Caddy answers 404 for `/convex/.well-known/*`.** The backend also serves a key file on its API
+  port, for tokens it signs itself. That key is not the one that signs sessions, and no client
+  reads it.
 - **A feature that needs a public HTTP action adds its own path** under `/convex`, with an ADR, at
   that time.
 

@@ -13,8 +13,8 @@ describe("normalizeFolder", () => {
     expect(normalizeFolder("")).toBe("");
   });
 
-  it("is idempotent: a normalized folder normalizes to itself", () => {
-    fc.assert(
+  it("is idempotent: a normalized folder normalizes to itself", async () => {
+    await fc.assert(
       fc.property(fc.string(), (path) => {
         const once = normalizeFolder(path);
 

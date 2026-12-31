@@ -7,28 +7,24 @@ allowBuilds:
   esbuild: true
   lefthook: true
 catalog:
-  effect: 4.0.3
-  typescript: 7.0.2
-  "@types/node": ^26.4.1
-  lucide-react: ^1.41.0
+  effect: 4.2.3
+  typescript: 7.1.2
+  "@types/node": ^26.6.12
+  lucide-react: ^1.97.0
   next-themes: ^0.4.6
-  react: ^19.2.8
-  react-dom: ^19.2.8
+  react: 19.3.0
+  react-dom: 19.3.0
   sonner: ^2.0.8
-  convex: ^1.46.0
-  oxfmt: 0.72.0
-  "@types/react": ^19.2.18
-  "@types/react-dom": ^19.2.7
+  convex: ^1.52.0
+  oxfmt: 0.85.0
+  "@types/react": ^19.3.4
+  "@types/react-dom": ^19.3.0
   "@tanstack/hotkeys": 1.1.0
   "@tanstack/react-hotkeys": 1.1.0
-  tailwindcss: ^4.3.3
-minimumReleaseAgeExclude:
-  - "@effect/vitest@4.0.3"
-  - effect@4.0.3
-  - "@expo/schema-utils@58.0.2"
-  - expo-build-properties@58.0.11
-  - expo-dev-client@58.0.14
-  - expo-dev-launcher@58.0.14
-  - lucide-react-native@1.59.0
+  tailwindcss: ^4.3.5
+overrides:
+  # An auto-installed peer of react-native, which accepts only its own version.
+  "@react-native/metro-config": 0.88.2
 patchedDependencies:
-  "@tanstack/router-core@1.171.35": patches/@tanstack__router-core@1.171.35.patch
+  "@tanstack/router-core@1.173.1": patches/@tanstack__router-core@1.173.1.patch
+  "expo-dev-launcher@58.1.1": patches/expo-dev-launcher@58.1.1.patch

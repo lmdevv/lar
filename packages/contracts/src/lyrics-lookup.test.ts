@@ -76,8 +76,8 @@ describe("lookupKeyOf", () => {
     expect(key("A|B", "C")).not.toBe(key("A", "B|C"));
   });
 
-  it("ignores case and surrounding space", () => {
-    fc.assert(
+  it("ignores case and surrounding space", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z][a-z ]{0,20}$/u), (title) => {
         expect(key("Artist", ` ${title.toUpperCase()}  `)).toBe(key("artist", title));
       }),

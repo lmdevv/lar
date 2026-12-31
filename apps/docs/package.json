@@ -11,15 +11,15 @@
     "test": "vitest run --root ../.. apps/docs/src"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.2",
-    "@fontsource-variable/instrument-sans": "5.3.0",
-    "@fontsource-variable/jetbrains-mono": "5.3.0",
-    "astro": "^7.4.14",
+    "@astrojs/starlight": "^0.43.4",
+    "@fontsource-variable/instrument-sans": "6.0.0",
+    "@fontsource-variable/jetbrains-mono": "6.0.1",
+    "astro": "^7.5.5",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   }
 }

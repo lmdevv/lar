@@ -72,8 +72,8 @@ describe("per-address rate limits", () => {
     expect(admit("signIn", bucket, 60_000).admitted).toBe(false);
   });
 
-  it("admits at most a burst plus what refilled in any window", () => {
-    fc.assert(
+  it("admits at most a burst plus what refilled in any window", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...doors),
         fc.array(fc.integer({ min: 0, max: 120_000 }), { minLength: 1, maxLength: 300 }),
@@ -120,13 +120,13 @@ describe("canonical client addresses", () => {
     expect(canonicalAddress(written)).toBe(canonical);
   });
 
-  it("gives every written form of one address the same form", () => {
-    fc.assert(
+  it("gives every written form of one address the same form", async () => {
+    await fc.assert(
       fc.property(fc.ipV4(), (address) => {
         expect(canonicalAddress(`::ffff:${address}`)).toBe(canonicalAddress(address));
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.ipV6(), (address) => {
         const canonical = canonicalAddress(address);
 
@@ -150,10 +150,10 @@ describe("the client a budget counts", () => {
     expect(budgetAddress(written)).toBe(counted);
   });
 
-  it("counts every address of one IPv6 /64 as one client, and other /64s apart", () => {
+  it("counts every address of one IPv6 /64 as one client, and other /64s apart", async () => {
     const hextet = fc.integer({ min: 0, max: 0xffff }).map((value) => value.toString(16));
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(hextet, { minLength: 8, maxLength: 8 }),
         fc.array(hextet, { minLength: 4, maxLength: 4 }),

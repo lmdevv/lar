@@ -20,8 +20,8 @@ describe("heardToCountMs", () => {
     expect(heardToCountMs(Number.NaN)).toBe(30_000);
   });
 
-  it("never asks for more than half a song, nor more than 30 seconds", () => {
-    fc.assert(
+  it("never asks for more than half a song, nor more than 30 seconds", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 24 * 3_600_000 }), (durationMs) => {
         const asked = heardToCountMs(durationMs);
 
@@ -50,8 +50,8 @@ describe("heardBetween", () => {
     expect(heardBetween(10_000, 150_000, 10_250)).toBe(750);
   });
 
-  it("never counts more than the song moved on, nor much more than the clock moved", () => {
-    fc.assert(
+  it("never counts more than the song moved on, nor much more than the clock moved", async () => {
+    await fc.assert(
       fc.property(millis, millis, millis, (fromMs, toMs, clockMs) => {
         const heard = heardBetween(fromMs, toMs, clockMs);
 

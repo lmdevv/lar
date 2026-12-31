@@ -175,11 +175,10 @@ describe.skipIf(stack === undefined)("service keys", { timeout: 120_000 }, () =>
       scopes: ["account"],
     });
 
+    const signedIn = await signIn(stack, "apiKey", { key });
+
     expect(
-      await Promise.all([
-        refusal(whoami(stack, owner)),
-        refusal(whoami(stack, await signIn(stack, "apiKey", { key }))),
-      ]),
+      await Promise.all([refusal(whoami(stack, owner)), refusal(whoami(stack, signedIn))]),
     ).toEqual(["forbidden", "forbidden"]);
   });
 

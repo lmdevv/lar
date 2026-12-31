@@ -671,11 +671,17 @@ export class PlaybackController {
       return;
     }
 
-    if (negotiated === null) return this.#stop(STOPPED);
+    if (negotiated === null) {
+      this.#stop(STOPPED);
+
+      return;
+    }
 
     if (Result.isFailure(negotiated)) {
       if (isUnhonoured(negotiated.failure) && this.#dropChoices()) {
-        return this.#negotiate(play, positionMs, { ...options, autoplay });
+        await this.#negotiate(play, positionMs, { ...options, autoplay });
+
+        return;
       }
 
       const switching = this.#switching;
@@ -684,15 +690,19 @@ export class PlaybackController {
         this.#switching = null;
         this.#fileId = switching.from;
 
-        return this.#restart(switching.positionMs, switching.play);
+        await this.#restart(switching.positionMs, switching.play);
+
+        return;
       }
 
-      return this.#follow(
+      await this.#follow(
         afterPlaybackFailure(negotiated.failure),
         positionMs,
         negotiated.failure.message,
         { resume: autoplay, replacing },
       );
+
+      return;
     }
 
     const playback: Playback.Playback = { started: play.started, stream: negotiated.success };
@@ -955,19 +965,23 @@ export class PlaybackController {
         if (signal.aborted || this.#disposed || playback !== this.#playback) return;
 
         if (moved === null) {
-          return this.#follow(
+          await this.#follow(
             PlaybackStep.Renegotiate({ afterMs: 0 }),
             positionMs,
             "The seek could not reach the media service",
           );
+
+          return;
         }
 
         if (Result.isFailure(moved)) {
-          return this.#follow(
+          await this.#follow(
             afterPlaybackFailure(moved.failure),
             positionMs,
             moved.failure.message,
           );
+
+          return;
         }
 
         await this.#moveTo(playback, moved.success, positionMs);
@@ -1611,13 +1625,19 @@ export class PlaybackController {
     if (seeks !== this.player.seekCount()) {
       if (answered !== null) Playback.stopNow(answered);
 
-      return this.#renegotiate(playback, this.positionMs(), audioStreamIndex, {
+      await this.#renegotiate(playback, this.positionMs(), audioStreamIndex, {
         ...options,
         replacing: "other",
       });
+
+      return;
     }
 
-    if (negotiated === null) return this.#stop(STOPPED);
+    if (negotiated === null) {
+      this.#stop(STOPPED);
+
+      return;
+    }
 
     if (Result.isFailure(negotiated) && isUnhonoured(negotiated.failure)) {
       if (options.revert !== undefined) {
@@ -1629,10 +1649,12 @@ export class PlaybackController {
       }
 
       if (this.#dropChoices()) {
-        return this.#renegotiate(playback, positionMs, audioStreamIndex, {
+        await this.#renegotiate(playback, positionMs, audioStreamIndex, {
           play: options.play ?? wasPlaying,
           replacing,
         });
+
+        return;
       }
     }
 
@@ -1642,12 +1664,14 @@ export class PlaybackController {
     };
 
     if (Result.isFailure(negotiated)) {
-      return this.#follow(
+      await this.#follow(
         afterPlaybackFailure(negotiated.failure),
         positionMs,
         negotiated.failure.message,
         { resume, replacing },
       );
+
+      return;
     }
 
     if (replacing === "stalled") {
@@ -1753,7 +1777,11 @@ export class PlaybackController {
 
     if (id !== null && burnIn === null && id !== this.#delay?.trackId) this.#delay = null;
 
-    if (burnIn === this.#burnIn) return this.#update({ subtitleId: id });
+    if (burnIn === this.#burnIn) {
+      this.#update({ subtitleId: id });
+
+      return;
+    }
 
     this.#changeChoices(
       () => {

@@ -46,8 +46,8 @@ describe("chooseStreamProfile", () => {
     expect(chooseStreamProfile("lossless", "Windows Media Audio 9", everything)).toBe("aac-320");
   });
 
-  it("high and data-saver ignore the codec and the browser", () => {
-    fc.assert(
+  it("high and data-saver ignore the codec and the browser", async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.boolean(), (codec, playable) => {
         const canPlay = playable ? everything : nothing;
 
@@ -97,8 +97,8 @@ describe("chooseGaplessProfile", () => {
     expect(chooseGaplessProfile("high", true, support)).toBe("fmp4-aac");
   });
 
-  it("falls back to AAC when the browser has no FLAC in MP4", () => {
-    fc.assert(
+  it("falls back to AAC when the browser has no FLAC in MP4", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...streamQualities),
         fc.boolean(),
@@ -112,8 +112,8 @@ describe("chooseGaplessProfile", () => {
     );
   });
 
-  it("keeps one codec for a whole lossless queue when the browser cannot change codecs", () => {
-    fc.assert(
+  it("keeps one codec for a whole lossless queue when the browser cannot change codecs", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.boolean(), { minLength: 1 }), supportArbitrary, (queue, support) => {
         const profiles = new Set(
           queue.map((lossless) => chooseGaplessProfile("lossless", lossless, support)),

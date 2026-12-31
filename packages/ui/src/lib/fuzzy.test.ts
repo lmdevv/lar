@@ -20,12 +20,12 @@ const isSubsequence = (needle: string, haystack: string): boolean => {
 const word = fc.stringMatching(/^[a-z]{1,8}$/);
 
 describe("fuzzyScore", () => {
-  it("matches everything with an empty query", () => {
-    fc.assert(fc.property(fc.string(), (text) => fuzzyScore("", text) === 0));
+  it("matches everything with an empty query", async () => {
+    await fc.assert(fc.property(fc.string(), (text) => fuzzyScore("", text) === 0));
   });
 
-  it("matches exactly when every term is an in-order subsequence of the text", () => {
-    fc.assert(
+  it("matches exactly when every term is an in-order subsequence of the text", async () => {
+    await fc.assert(
       fc.property(word, fc.array(word, { maxLength: 4 }), (query, words) => {
         const text = words.join(" ");
 
@@ -34,8 +34,8 @@ describe("fuzzyScore", () => {
     );
   });
 
-  it("finds every substring of the text", () => {
-    fc.assert(
+  it("finds every substring of the text", async () => {
+    await fc.assert(
       fc.property(
         fc.array(word, { minLength: 1, maxLength: 4 }),
         fc.nat(),
@@ -100,8 +100,8 @@ describe("fuzzyFilter", () => {
     expect(result).toEqual(["Seven Samurai"]);
   });
 
-  it("keeps the original order for equal scores", () => {
-    fc.assert(
+  it("keeps the original order for equal scores", async () => {
+    await fc.assert(
       fc.property(fc.array(word, { maxLength: 10 }), (titles) => {
         const same = titles.map((title) => ({ title: "same", detail: title }));
         const result = fuzzyFilter(same, "same", (item) => [item.title, item.detail]);
