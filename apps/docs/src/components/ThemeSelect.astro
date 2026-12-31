@@ -31,26 +31,9 @@
   </button>
 </lar-theme-toggle>
 
-{/* Inline, so the right icon shows from the first paint. */}
-<script is:inline>
-  (() => {
-    let stored = null;
-
-    try {
-      stored = localStorage.getItem("starlight-theme");
-    } catch {
-      stored = null;
-    }
-
-    document.documentElement.dataset.themeChoice =
-      stored === "light" || stored === "dark" ? stored : "auto";
-  })();
-</script>
-
 <script>
   import { THEME_STORAGE_KEY, nextThemeChoice, parseThemeChoice } from "../theme";
   import type { ThemeChoice } from "../theme";
-  import { isPointerClick } from "../pointer";
 
   const LABELS = { auto: "Theme: system", light: "Theme: light", dark: "Theme: dark" } as const;
 
@@ -96,7 +79,8 @@
       button?.addEventListener("click", (event) => {
         choose(nextThemeChoice(parseThemeChoice(document.documentElement.dataset["themeChoice"] ?? null)));
 
-        if (isPointerClick(event)) button.blur();
+        // A click made with the keyboard carries no click count, and keeps its focus.
+        if (event.detail > 0) button.blur();
       });
     }
   }
