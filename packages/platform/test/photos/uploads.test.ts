@@ -121,7 +121,7 @@ describe.skipIf(stack === undefined)("uploads", { timeout: 120_000 }, () => {
 
     expect(done).toMatchObject({ kind: "done", had: false, restored: false });
     expect(await commit(stack, who, uploadId, sha256)).toEqual(done);
-    expect(await open(stack, who, uploadId)).toEqual(done);
+    expect(await open(stack, who, uploadId)).toEqual({ ...done, bytes: 1000 });
     expect(await originalOf(stack, who, sha256)).toBe(uploadId);
 
     const vaultId = await makeVault(stack, who.userId);

@@ -3,14 +3,24 @@
  * routes, as a session with `photos:edit`:
  *
  * 1. `POST PHOTO_UPLOADS_PATH` with a `PhotoFile` answers an `UploadStart`.
- * 2. `PATCH photoUploadPath(uploadId)` with `Upload-Offset`, `Content-Length`, and at most
- *    `chunkBytes` of the file from there answers an `UploadProgress`, in file order until it is
- *    `done`.
+ * 2. `PATCH photoUploadPath(uploadId)` with `Upload-Offset`, `Content-Length`, and the file's bytes from
+ *    there answers an `UploadProgress`, in file order until it is `done`. A chunk may have any part of
+ *    what is left of the file, also all of it. What came of one that was cut off is kept.
  * 3. A chunk without bytes answers how far the upload is, whatever its `Upload-Offset`, and finishes
  *    it when all bytes are there: what to send after a dropped connection.
- *
  * 4. `DELETE photoUploadPath(uploadId)` gives an unfinished upload up and frees its room, and answers
  *    an `UploadCancel`. A second one gets the 404 of an upload that is unknown.
+ *
+ * A client that speaks the IETF's resumable uploads (`draft-ietf-httpbis-resumable-upload`, interop
+ * versions 3 to 6), as iOS does by itself for an upload task, sends all that is left of the file in one
+ * `PATCH` with `Upload-Complete: ?1` and no `Upload-Offset`. It hears `104` with the address to resume
+ * at, asks there with `HEAD` after a dropped connection, and goes on with a `PATCH`. For a file the
+ * server has the first bytes of, that is `photoUploadPath(uploadId, from)`, and the headers' offsets
+ * count from `from`. Those in a body are always of the whole file. `HEAD` ends an earlier request of
+ * the same upload that still sends, and says `Upload-Complete: ?0` also when all bytes are there: the
+ * empty `PATCH` that follows answers the photo. Where an earlier request does not end, the connection
+ * closes without an answer, and the client asks again. A `PATCH` of the draft with an `Upload-Offset`
+ * that does not say whether it ends the file does.
  *
  * An unfinished upload waits a day after its last use, and the receipt of one that is done a week.
  *
@@ -20,10 +30,14 @@
  *   start: the file does not fit in the limit on the person's photos, or too many uploads are
  *   unfinished.
  * - 423: another request is writing or finishing this upload. Ask again after `Retry-After`.
+ * - 400: the chunk goes past the end of the file, or says that it ends the file and does not.
  * - 422: all bytes arrived and are not the file `sha256` names. The upload starts over from 0.
  * - 507: the server cannot keep the file. As `rate_limited` its disk has no room, which it may have
  *   for a smaller one. As `internal` its photos folder is not the one it knows, as when a disk is not
- *   mounted, or is on two disks, and no file can be kept.
+ *   mounted, or is on two disks, and no file can be kept. A chunk that runs may get one too, when the
+ *   disk fills up, and what came until then is kept.
+ * - 401: the session ended, also while a chunk runs.
+ * - 408: a chunk stood still for too long.
  * - 404: the upload is unknown or expired. Start it again.
  */
 import { Schema, Struct } from "effect";
@@ -35,14 +49,20 @@ import { Bytes, EpochMillis } from "./units";
 /** Where an upload starts. */
 export const PHOTO_UPLOADS_PATH = "/api/photos/uploads";
 
-/** Where an upload's bytes go. */
-export const photoUploadPath = (uploadId: string): string =>
-  `${PHOTO_UPLOADS_PATH}/${encodeURIComponent(uploadId)}`;
+/** The query parameter for the byte of the file that a resumable upload of its rest starts at. */
+export const UPLOAD_FROM_PARAM = "from";
+
+/** Where an upload's bytes go; with `from`, where those of the file's rest from that byte do. */
+export const photoUploadPath = (uploadId: string, from = 0): string =>
+  `${PHOTO_UPLOADS_PATH}/${encodeURIComponent(uploadId)}${from === 0 ? "" : `?${UPLOAD_FROM_PARAM}=${String(from)}`}`;
 
 /** How many bytes of the file the server holds, or a chunk starts after. */
 export const UPLOAD_OFFSET_HEADER = "upload-offset";
 
-/** The most bytes one chunk has. */
+/**
+ * How many bytes a client that sends a file in several chunks puts in each: few enough for a reverse
+ * proxy's usual limit on a body, and to send again after a dropped connection.
+ */
 export const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
 
 /** The longest name a file may have, in UTF-16 code units, as a photo keeps it. */
@@ -83,6 +103,7 @@ export const UploadStart = Schema.Union([
     kind: Schema.Literal("send"),
     uploadId: Schema.String,
     offset: Bytes,
+    /** How many bytes to put in each chunk; a client may send more. */
     chunkBytes: Bytes,
   }),
 ]);

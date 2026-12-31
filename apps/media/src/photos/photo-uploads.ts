@@ -4,13 +4,15 @@
  * this says what is on the disk, and in which order both change, so that a server killed at any
  * point goes on from what it finds:
  *
- * - Each number of bytes it answers is safely on the disk.
+ * - Each number of bytes it answers is safely on the disk. A request may bring any part of a file, also
+ *   all of it, and is written in pieces: before each, the last one is flushed and the disk looked at.
  * - The original is in its place before the core has the photo. An original without a photo belongs
  *   to an upload that is still open, whose next chunk, or whose expiry, finishes it.
  * - The core has a photo only of bytes that are on the photos disk, whose mark is looked at again
  *   right before: a disk that goes away in the middle of a request leaves a folder that is not it.
  * - One request at a time writes or finishes an upload. This server is the only one (ADR 0014), so
- *   the locks are its own.
+ *   the locks are its own. Only a request of the same person that asks how far the upload is ends one
+ *   that writes: its own client sends that when it lost the connection of the other.
  */
 import { InvalidArgs } from "@lar-media/contracts/errors";
 import type { UserId } from "@lar-media/contracts/ids";
@@ -28,7 +30,18 @@ import {
 import { type Lease, serverFunctions } from "@lar-media/contracts/server-functions";
 import { Bytes, EpochMillis } from "@lar-media/contracts/units";
 import type { Platform } from "@lar-media/sdk/effect";
-import { Clock, Context, Duration, Effect, Fiber, Layer, Schema, Semaphore, Stream } from "effect";
+import {
+  Clock,
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect";
 
 import * as CoreSession from "../core/core-session.ts";
 import { leased } from "../core/scan-calls.ts";
@@ -46,12 +59,22 @@ class UploadBusy extends Schema.TaggedError<UploadBusy, { readonly brand: unique
 }
 
 /** A chunk does not start where the server's bytes end. */
-class UploadMoved extends Schema.TaggedError<UploadMoved, { readonly brand: unique symbol }>()(
-  "UploadMoved",
+export class UploadMoved extends Schema.TaggedError<
+  UploadMoved,
+  { readonly brand: unique symbol }
+>()("UploadMoved", { offset: Bytes }) {
+  override get message(): string {
+    return `The server has ${String(this.offset)} bytes of this file; go on from there`;
+  }
+}
+
+/** The upload's client asked how far it is while this request sent bytes, which ends it. */
+class UploadTaken extends Schema.TaggedError<UploadTaken, { readonly brand: unique symbol }>()(
+  "UploadTaken",
   { offset: Bytes },
 ) {
   override get message(): string {
-    return `The server has ${String(this.offset)} bytes of this file; go on from there`;
+    return `Another request took this upload over at ${String(this.offset)} bytes; go on from there`;
   }
 }
 
@@ -81,30 +104,47 @@ export type UploadError =
   | PhotoStore.UploadsApart
   | UploadBusy
   | UploadMoved
+  | UploadTaken
   | UploadDiffers
   | UploadsFull
   | InvalidArgs
   | PhotoStore.StoreError
   | Platform.PlatformError;
 
+/** What a request brings of a file. */
+interface Chunk<E> {
+  /** Where its bytes start in the file. */
+  readonly offset: number;
+  readonly length: number;
+  readonly bytes: Stream.Stream<Uint8Array, E>;
+  /** Whether it says that its last byte is the file's last, which is refused when it is not. */
+  readonly endsFile?: boolean;
+  /** Whether one without bytes waits for the end of an upload that is being finished. */
+  readonly waits?: boolean;
+  /** Runs once the bytes are let in, before the first is read. Every other refusal comes before it. */
+  readonly accepted?: Effect.Effect<void, E>;
+  /** Hears each number of the file's bytes that is safely on the disk, as far as this finds out. */
+  readonly reached?: (bytes: number) => void;
+}
+
 /** Uploads for callers whose session holds `photos:edit`. */
 export interface Interface {
   /** Takes a file into the caller's vault, or finds it there. */
   readonly start: (userId: UserId, file: PhotoFile) => Effect.Effect<UploadStart, UploadError>;
   /**
-   * Adds the `length` bytes of `bytes` at `offset` to the caller's upload, and finishes it when they
-   * are its last. No bytes answer how far it is, whatever `offset` says, and finish it when all are
-   * there.
+   * Adds a chunk's bytes to the caller's upload, and finishes it when they are its last. One without
+   * bytes answers how far it is, whatever its `offset` says, and finishes it when all are there.
    */
   readonly add: <E>(
     userId: UserId,
     uploadId: string,
-    chunk: {
-      readonly offset: number;
-      readonly length: number;
-      readonly bytes: Stream.Stream<Uint8Array, E>;
-    },
+    chunk: Chunk<E>,
   ) => Effect.Effect<UploadProgress, UploadError | E>;
+  /**
+   * How many bytes of the caller's upload are there, for a client that lost the connection it sent
+   * them on. A request of theirs that still sends ends first, with what came of it.
+   */
+  readonly reached: (userId: UserId, uploadId: string) => Effect.Effect<Bytes, UploadError>;
   /**
    * Gives the caller's unfinished upload up: its room is free, and its bytes are gone. One that is
    * done stays so, and answers what it came to.
@@ -131,6 +171,31 @@ const OPEN_FOR = Duration.minutes(1);
 /** How often one finish looks at another original of the vault, each time that it changed meanwhile. */
 const CHECKS_MAX = 5;
 
+/**
+ * How much of a request is written between two looks at the disk, each after a flush. This is what a
+ * server that dies may lose of a request, and what one may write that the disk has no room for.
+ */
+const PIECE_BYTES = UPLOAD_CHUNK_BYTES;
+
+/** How often a request that lasts tells the core that its upload is in use. */
+const USED_EVERY = Duration.hours(1);
+
+/** How long asking how far an upload is waits for the request that holds it to end, or finish it. */
+const REACHED_WITHIN = Duration.seconds(20);
+
+/** One request's hold on an upload. */
+interface Hold {
+  /** Completes to have a request that sends bytes end. */
+  readonly taken: Deferred.Deferred<void>;
+  /** Completes with the file's size once nothing ends the request any more, or null when it ended. */
+  readonly passed: Deferred.Deferred<Bytes | null>;
+  /** The file's size and what its upload comes to, once all bytes are there. */
+  finishing: {
+    readonly bytes: Bytes;
+    readonly end: Deferred.Deferred<UploadDone, UploadError>;
+  } | null;
+}
+
 /** An upload to finish, and when the core said that it is there. */
 interface Opened {
   readonly upload: UploadFile;
@@ -139,30 +204,87 @@ interface Opened {
   readonly at: number;
 }
 
+/** What a client hears of an upload that is done. */
+const doneOf = ({ kind, photoId, had, restored }: UploadDone): UploadDone => ({
+  kind,
+  photoId,
+  had,
+  restored,
+});
+
+const keyOf = (userId: UserId, uploadId: string): string => `${userId} ${uploadId}`;
+
 const make = Effect.gen(function* () {
   const { call } = yield* CoreSession.Service;
   const store = yield* PhotoStore.Service;
   const mount = yield* PhotoMount.Service;
   const scope = yield* Effect.scope;
 
-  const inUse = new Set<string>();
+  const holds = new Map<string, Hold>();
+
+  const take = (key: string) =>
+    Effect.suspend(() => {
+      if (holds.has(key)) return Effect.fail(new UploadBusy());
+
+      const hold: Hold = {
+        taken: Deferred.makeUnsafe(),
+        passed: Deferred.makeUnsafe(),
+        finishing: null,
+      };
+
+      holds.set(key, hold);
+
+      return Effect.succeed(hold);
+    });
+
+  const release = (key: string, hold: Hold) =>
+    Effect.suspend(() => {
+      holds.delete(key);
+
+      return Deferred.succeed(hold.passed, null);
+    });
 
   /**
    * Runs `work` as the one request that writes, finishes, or gives up the person's upload. Someone
    * else who asks for it holds nothing up, and hears from the core that there is no such upload.
    */
-  const alone = (userId: UserId, uploadId: string) => {
-    const held = `${userId} ${uploadId}`;
+  const alone = <A, E>(
+    userId: UserId,
+    uploadId: string,
+    work: (hold: Hold) => Effect.Effect<A, E>,
+  ): Effect.Effect<A, E | UploadBusy> => {
+    const key = keyOf(userId, uploadId);
 
-    return <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E | UploadBusy, R> =>
-      Effect.acquireUseRelease(
-        Effect.suspend(() =>
-          inUse.has(held) ? Effect.fail(new UploadBusy()) : Effect.sync(() => inUse.add(held)),
-        ),
-        () => work,
-        () => Effect.sync(() => inUse.delete(held)),
-      );
+    return Effect.acquireUseRelease(take(key), work, (hold) => release(key, hold));
   };
+
+  /**
+   * As `alone`, for work that goes on without its client once it finishes the upload: hashing a long
+   * video takes a while, so a client that leaves meanwhile finds it done. The work holds the upload
+   * itself, so one whose client leaves before it begins never does.
+   */
+  const aloneToTheEnd = <A, E>(
+    userId: UserId,
+    uploadId: string,
+    work: (hold: Hold) => Effect.Effect<A, E>,
+  ): Effect.Effect<A, E | UploadBusy> =>
+    Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        let holding: Hold | null = null;
+
+        const working = yield* restore(
+          alone(userId, uploadId, (hold) => {
+            holding = hold;
+
+            return work(hold);
+          }),
+        ).pipe(Effect.forkIn(scope));
+
+        return yield* restore(Fiber.join(working)).pipe(
+          Effect.onInterrupt(() => (holding?.finishing ? Effect.void : Fiber.interrupt(working))),
+        );
+      }),
+    );
 
   /**
    * Held from a start's look at the disk to the core's answer to it, and while an upload is finished.
@@ -171,42 +293,109 @@ const make = Effect.gen(function* () {
    */
   const roomCount = yield* Semaphore.make(1);
 
-  /** Bytes still to be written of the chunks that are let in. */
+  /** Bytes still to be written of the chunks that are let in, to their ends. */
   let arriving = 0;
 
+  /** Those of them in the pieces that are let in. */
+  let letIn = 0;
+
+  /** Every byte written since the server started. */
+  let written = 0;
+
   /**
-   * Adds a chunk of `length` bytes to an upload when the disk has room for it beside those let in
-   * before. What they write between the look at the disk and the decision counts as free, so a few
-   * chunks at most may go into the bytes that are left free.
+   * Looks at what the disk has beyond what is left free, and answers what is left of that when it is
+   * asked. What was written since the look began may still count as free in it.
+   */
+  const room = Effect.gen(function* () {
+    const before = written;
+    const spare = yield* store.spare;
+
+    return () => spare - (written - before);
+  });
+
+  /**
+   * Adds a chunk to an upload that has `had` bytes, when the disk has room for all of it beside those
+   * let in before. The disk may fill up while a long one is on its way, with files that are not
+   * uploads, so each further piece needs room beside the other pieces too. The bytes that are left
+   * free stay so, however many chunks there are.
    */
   const append = Effect.fnUntraced(function* <E>(
-    uploadId: string,
-    length: number,
-    bytes: Stream.Stream<Uint8Array, E>,
+    userId: UserId,
+    { uploadId, had, usedAt }: { uploadId: string; had: number; usedAt: number },
+    { length, bytes, accepted = Effect.void, reached }: Chunk<E>,
   ) {
-    const spare = yield* store.spare;
-    let left = length;
+    const roomNow = yield* room;
+    let rest = length;
+    let piece = 0;
+    let lastUsedAt = usedAt;
 
-    const written = (count: number) =>
-      Effect.sync(() => {
-        arriving -= count;
-        left -= count;
+    /** Tells the core of a request that lasts, which would find its upload expired when it is cut. */
+    const used = Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+
+      if (now - lastUsedAt < Duration.toMillis(USED_EVERY)) return;
+
+      lastUsedAt = now;
+      // What it answers, or that it does not, changes nothing for the bytes. The end asks again.
+      yield* Effect.ignore(call(serverFunctions.photosUploadOpen, { userId, uploadId }));
+    });
+
+    const letInMore = (left: () => number, size: number) =>
+      Effect.suspend(() => {
+        if (size - piece > left() - letIn) return new UploadsFull();
+
+        letIn += size - piece;
+        piece = size;
+
+        return Effect.void;
       });
+
+    const nextPiece = Effect.fnUntraced(function* (least: number) {
+      const has = had + length - rest;
+
+      // Another folder in the place of this one, as when its disk went away, has other bytes.
+      if ((yield* store.received(uploadId)) !== has) {
+        return yield* new PhotoMount.WrongPhotosFolder();
+      }
+
+      reached?.(has);
+      yield* used;
+
+      return yield* letInMore(yield* room, Math.min(Math.max(PIECE_BYTES, least), rest));
+    });
 
     return yield* Effect.acquireUseRelease(
       Effect.suspend(() => {
-        if (length > spare - arriving) return new UploadsFull();
+        if (length > roomNow() - arriving) return new UploadsFull();
 
         arriving += length;
 
         return Effect.void;
       }),
       () =>
-        store.append(
-          uploadId,
-          Stream.tap(bytes, (part) => written(part.length)),
+        letInMore(roomNow, Math.min(PIECE_BYTES, length)).pipe(
+          Effect.andThen(accepted),
+          Effect.andThen(
+            store.append(
+              uploadId,
+              Stream.tap(bytes, (part) =>
+                part.length > piece ? nextPiece(part.length) : Effect.void,
+              ),
+              (count) => {
+                arriving -= count;
+                letIn -= count;
+                piece -= count;
+                rest -= count;
+                written += count;
+              },
+            ),
+          ),
         ),
-      () => Effect.suspend(() => written(left)),
+      () =>
+        Effect.sync(() => {
+          arriving -= rest;
+          letIn -= piece;
+        }),
     );
   });
 
@@ -297,7 +486,7 @@ const make = Effect.gen(function* () {
       if (since < 0 || since > Duration.toMillis(OPEN_FOR)) {
         const now = yield* call(serverFunctions.photosUploadOpen, { userId, uploadId });
 
-        if (now.kind === "done") return now;
+        if (now.kind === "done") return doneOf(now);
       }
 
       yield* store.place(upload);
@@ -352,71 +541,169 @@ const make = Effect.gen(function* () {
     return yield* roomCount.withPermit(decide(expected, CHECKS_MAX));
   });
 
-  const add = Effect.fn("PhotoUploads.add")(function* <E>(
+  /** Finishes the upload that `hold` holds, for whoever waits for its end as well. */
+  const finishHeld = Effect.fnUntraced(function* (hold: Hold, userId: UserId, opened: Opened) {
+    const end = Deferred.makeUnsafe<UploadDone, UploadError>();
+
+    hold.finishing = { bytes: opened.upload.bytes, end };
+    yield* Deferred.succeed(hold.passed, opened.upload.bytes);
+
+    return yield* finish(userId, opened).pipe(Effect.onExit((exit) => Deferred.done(end, exit)));
+  });
+
+  /**
+   * Writes a chunk that starts where the upload's `had` bytes end, and answers how many are there. One
+   * whose client asked how far the upload is before the chunk was let in is not begun.
+   */
+  const write = Effect.fnUntraced(function* <E>(
+    hold: Hold,
+    userId: UserId,
+    { upload, at }: Opened,
+    had: Bytes,
+    chunk: Chunk<E>,
+  ) {
+    const { uploadId } = upload;
+
+    const { accepted: begin = Effect.void } = chunk;
+
+    const accepted = Effect.gen(function* () {
+      if (yield* Deferred.isDone(hold.taken)) return yield* new UploadTaken({ offset: had });
+
+      return yield* begin;
+    });
+
+    const bytes = Stream.interruptWhen(chunk.bytes, Deferred.await(hold.taken));
+
+    const untilTaken: Chunk<E | UploadTaken> = { ...chunk, accepted, bytes };
+
+    yield* append(userId, { uploadId, had, usedAt: at }, untilTaken).pipe(
+      Effect.tapError(() =>
+        store.received(uploadId).pipe(
+          Effect.map((has) => chunk.reached?.(has)),
+          Effect.ignore,
+        ),
+      ),
+    );
+
+    const has = Bytes.make(yield* store.received(uploadId));
+
+    chunk.reached?.(has);
+
+    if (has === had + chunk.length) return has;
+
+    return yield* (yield* Deferred.isDone(hold.taken))
+      ? new UploadTaken({ offset: has })
+      : new UploadMoved({ offset: has });
+  });
+
+  const addTo = Effect.fnUntraced(function* <E>(
     userId: UserId,
     uploadId: string,
-    {
-      offset,
-      length,
-      bytes,
-    }: Parameters<Interface["add"]>[2] & {
-      readonly bytes: Stream.Stream<Uint8Array, E>;
-    },
-  ) {
+    chunk: Chunk<E>,
+  ): Effect.fn.Return<UploadProgress, UploadError | E> {
+    const { offset, length, endsFile = false, waits = false, reached } = chunk;
+
     yield* mount.check;
 
-    const written = yield* alone(
-      userId,
-      uploadId,
-    )(
-      Effect.gen(function* (): Effect.fn.Return<
-        UploadDone | (Opened & { readonly kind: "open"; readonly had: Bytes }),
-        UploadError | E
-      > {
+    const finishing = holds.get(keyOf(userId, uploadId))?.finishing ?? null;
+
+    if (waits && length === 0 && finishing !== null) {
+      reached?.(finishing.bytes);
+
+      return yield* Deferred.await(finishing.end);
+    }
+
+    return yield* aloneToTheEnd(userId, uploadId, (hold) =>
+      Effect.gen(function* (): Effect.fn.Return<UploadProgress, UploadError | E> {
         const at = yield* Clock.currentTimeMillis;
         const found = yield* call(serverFunctions.photosUploadOpen, { userId, uploadId });
 
-        if (found.kind === "done") return found;
+        if (found.kind === "done") {
+          reached?.(found.bytes);
 
-        const had = yield* bytesOf(found.upload);
+          return doneOf(found);
+        }
 
-        if (length === 0) return { ...found, at, had };
+        const { upload, match } = found;
+        const had = yield* bytesOf(upload);
+        const end = length === 0 ? had : had + length;
 
-        if (offset !== had) return yield* new UploadMoved({ offset: had });
+        reached?.(had);
 
-        if (had + length > found.upload.bytes) {
+        if (length > 0 && offset !== had) return yield* new UploadMoved({ offset: had });
+
+        if (end > upload.bytes) {
           return yield* new InvalidArgs({
-            message: `This file has ${String(found.upload.bytes)} bytes, and the chunk goes past them`,
+            message: `This file has ${String(upload.bytes)} bytes, and the chunk goes past them`,
           });
         }
 
-        yield* append(found.upload.uploadId, length, bytes);
+        if (endsFile && end < upload.bytes) {
+          return yield* new InvalidArgs({
+            message: `This file has ${String(upload.bytes)} bytes, and the chunk ends it before them`,
+          });
+        }
 
-        return { ...found, at, had: Bytes.make(had + length) };
+        const opened: Opened = { upload, match, at };
+        const has = length === 0 ? had : yield* write(hold, userId, opened, had, chunk);
+
+        if (has < upload.bytes) return { kind: "more", offset: has };
+
+        return yield* finishHeld(hold, userId, opened);
       }),
     );
+  });
 
-    if (written.kind === "done") return written;
-
-    const { had } = written;
-
-    if (had < written.upload.bytes) return { kind: "more" as const, offset: had };
-
-    // Hashing a long video takes a while, so a client that leaves meanwhile finds it done.
-    return yield* finish(userId, written).pipe(
-      alone(userId, uploadId),
-      Effect.forkIn(scope),
-      Effect.flatMap(Fiber.join),
+  const add: Interface["add"] = (userId, uploadId, chunk) =>
+    addTo(userId, uploadId, chunk).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          // Its bytes are gone, and the file starts over.
+          if (error instanceof UploadDiffers) chunk.reached?.(0);
+        }),
+      ),
+      Effect.withSpan("PhotoUploads.add"),
     );
+
+  const reached = Effect.fn("PhotoUploads.reached")(function* (userId: UserId, uploadId: string) {
+    yield* mount.check;
+
+    const key = keyOf(userId, uploadId);
+
+    const ask = Effect.gen(function* () {
+      for (;;) {
+        const other = holds.get(key);
+
+        if (other === undefined) {
+          return yield* alone(userId, uploadId, () =>
+            Effect.gen(function* () {
+              const found = yield* call(serverFunctions.photosUploadOpen, { userId, uploadId });
+
+              return found.kind === "done" ? found.bytes : yield* bytesOf(found.upload);
+            }),
+          );
+        }
+
+        if (other.finishing !== null) return other.finishing.bytes;
+
+        yield* Deferred.succeed(other.taken, undefined);
+
+        const all = yield* Deferred.await(other.passed);
+
+        if (all !== null) return all;
+      }
+    });
+
+    return yield* Effect.timeoutOrElse(ask, {
+      duration: REACHED_WITHIN,
+      orElse: () => Effect.fail(new UploadBusy()),
+    });
   });
 
   const cancel = Effect.fn("PhotoUploads.cancel")(function* (userId: UserId, uploadId: string) {
     yield* mount.check;
 
-    return yield* alone(
-      userId,
-      uploadId,
-    )(
+    return yield* alone(userId, uploadId, () =>
       call(serverFunctions.photosUploadCancel, { userId, uploadId }).pipe(
         // Whatever it came to, its photo's bytes are among the originals.
         Effect.tap(() => store.dropPart(uploadId)),
@@ -428,11 +715,13 @@ const make = Effect.gen(function* () {
   const settleOne = Effect.fnUntraced(function* (lease: Lease, userId: UserId, opened: Opened) {
     const { upload } = opened;
 
-    const finished = yield* bytesOf(upload).pipe(
-      Effect.flatMap((had) =>
-        had === upload.bytes ? Effect.as(finish(userId, opened), true) : Effect.succeed(false),
+    const finished = yield* alone(userId, upload.uploadId, (hold) =>
+      Effect.flatMap(bytesOf(upload), (had) =>
+        had === upload.bytes
+          ? Effect.as(finishHeld(hold, userId, opened), true)
+          : Effect.succeed(false),
       ),
-      alone(userId, upload.uploadId),
+    ).pipe(
       Effect.catchTag("UploadDiffers", () => Effect.succeed(false)),
       // An upload looks empty in a folder that is not the server's.
       Effect.tap((done) => (done ? Effect.void : mount.check)),
@@ -473,7 +762,7 @@ const make = Effect.gen(function* () {
     }
   });
 
-  return Service.of({ start, add, cancel, settleExpired });
+  return Service.of({ start, add, reached, cancel, settleExpired });
 });
 
 /** Uploads into the vaults of `PHOTOS_DIR`. */

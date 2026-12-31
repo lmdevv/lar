@@ -172,11 +172,13 @@ export interface Interface {
   readonly received: (uploadId: string) => Effect.Effect<number, StoreError>;
   /**
    * Adds `bytes` to the end of an upload, and ends once they are safely on the disk, however many
-   * came before `bytes` failed or this was interrupted.
+   * came before `bytes` failed or this was interrupted. `wrote` hears how many each time that some
+   * are written, before the next are asked for.
    */
   readonly append: <E, R>(
     uploadId: string,
     bytes: Stream.Stream<Uint8Array, E, R>,
+    wrote: (count: number) => void,
   ) => Effect.Effect<void, StoreError | E, R>;
   /** The SHA-256 of an upload's bytes, in lower-case hex. */
   readonly hashOfPart: (uploadId: string) => Effect.Effect<string, StoreError>;
@@ -467,6 +469,7 @@ const make = Effect.gen(function* () {
   const append = Effect.fn("PhotoStore.append")(function* <E, R>(
     uploadId: string,
     bytes: Stream.Stream<Uint8Array, E, R>,
+    wrote: (count: number) => void,
   ) {
     yield* madeFolder(INCOMING_DIR);
 
@@ -482,7 +485,13 @@ const make = Effect.gen(function* () {
         // next request read the size.
         yield* bytes.pipe(
           Stream.runForEach((part) =>
-            Effect.uninterruptible(file.writeAll(part)).pipe(Effect.mapError(storeFailed)),
+            file
+              .writeAll(part)
+              .pipe(
+                Effect.andThen(Effect.sync(() => wrote(part.length))),
+                Effect.uninterruptible,
+                Effect.mapError(storeFailed),
+              ),
           ),
           Effect.onExit(() => file.sync.pipe(Effect.mapError(storeFailed))),
         );

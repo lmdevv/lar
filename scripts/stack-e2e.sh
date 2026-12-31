@@ -439,9 +439,18 @@ curl -s -o /dev/null "${LAR_BASE_URL}${photo_file}" || true
 curl -s -o /dev/null --request-target "${LAR_BASE_URL}${photo_file}" "$LAR_BASE_URL" || true
 curl -s -o /dev/null "${LAR_BASE_URL}/movies${photo_file}" || true
 curl -s -o /dev/null -X PATCH -d e2ebytes "$LAR_BASE_URL/api/photos/uploads/e2eupload" || true
+# An iPhone resumes by itself only after a connection that closed without an answer.
+resuming="$(curl -s -o /dev/null -w "%{http_code}" -I -H "Upload-Draft-Interop-Version: 6" \
+  "$LAR_BASE_URL/api/photos/uploads/e2eupload" || true)"
+# Anyone may send this one, so it may not fill the log with what it carries.
+refused="$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "X-E2e: e2eheader" \
+  "${LAR_GUEST_URL}/guest" || true)"
 sleep 1
 check "a media service killed with SIGKILL leaves no ffmpeg running a second later" \
   '[[ -z "$(running_ffmpeg)" ]]'
+check "Caddy closes a resuming upload it cannot pass on without an answer" '[[ "$resuming" == 000 ]]'
+check "Caddy refuses a wrong method at the guest address without logging it" \
+  '[[ "$refused" == 405 ]] && ! compose logs --no-color lar 2>&1 | found -F e2eheader'
 check "Caddy logs a photo's file without saying which" \
   '[[ "$(compose logs --no-color lar 2>&1 | grep -cF "/photos/image/REDACTED")" == 2 ]] &&
     ! compose logs --no-color lar 2>&1 | found -F -e e2ephoto -e e2eseal -e e2epass'

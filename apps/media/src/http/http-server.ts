@@ -14,6 +14,7 @@ import * as ArtworkRoutes from "./artwork-routes.ts";
 import * as Hardening from "./hardening.ts";
 import * as MediaRoutes from "./media-routes.ts";
 import * as RateLimit from "./rate-limit.ts";
+import { limitRequestTime } from "./request-time.ts";
 import { TICKETED_PATHS, ticketedPathOf } from "./ticketed-paths.ts";
 import * as WebApp from "./web-app.ts";
 
@@ -89,18 +90,29 @@ const SHUTDOWN_GRACE = Duration.seconds(3);
  * reuses an idle connection until its own limit, and a request it sends on one the server is
  * closing fails: Caddy answers a POST that way with 502, since it resends only a request without a
  * body. So the server outlasts the proxy: the image's Caddy reuses a connection to the service for
- * its `keepalive`, which `scripts/check-deploy.sh` holds below this. Node's headers and request
- * timeouts run from a request's first byte to its end, so the wait between requests counts toward
- * neither.
+ * its `keepalive`, which `scripts/check-deploy.sh` holds below this. The limits on a request's
+ * headers and body run from its first byte, so the wait between requests counts toward neither.
  */
 const IDLE_CONNECTION_TIMEOUT = Duration.seconds(120);
 
 /**
+ * How long a request's headers may take to arrive. This is Node's default, named here because Node
+ * takes none for a server without a limit on the whole request.
+ */
+const HEADERS_TIMEOUT = Duration.minutes(1);
+
+/**
  * Node's HTTP server as the service runs it, which keeps an idle connection for
- * `IDLE_CONNECTION_TIMEOUT`.
+ * `IDLE_CONNECTION_TIMEOUT` and limits how long a request's body takes with `limitRequestTime`.
  */
 export const createNodeServer = (): Server =>
-  createServer({ keepAliveTimeout: Duration.toMillis(IDLE_CONNECTION_TIMEOUT) });
+  limitRequestTime(
+    createServer({
+      keepAliveTimeout: Duration.toMillis(IDLE_CONNECTION_TIMEOUT),
+      headersTimeout: Duration.toMillis(HEADERS_TIMEOUT),
+      requestTimeout: 0,
+    }),
+  );
 
 /**
  * Ends the response to a `HEAD` whose client has gone, so the server finds it sent. Effect 4.0.3's

@@ -127,7 +127,8 @@ skip on your machine and fail in CI, which sets `CI`.
 A person puts files into their vault through `POST /api/photos/uploads` and `PATCH` (or `DELETE`, to
 give one up) of `/api/photos/uploads/:uploadId` (`src/photos/photo-upload-routes.ts`, ADR 0032), with a session
 that holds `photos:edit` at the household's address. `packages/contracts/src/photo-uploads.ts` has the
-protocol, and `PhotoUploads.upload` in `@lar-media/sdk/effect` is its client.
+protocol, and `PhotoUploads.upload` in `@lar-media/sdk/effect` is its client. `src/photos/resumable-draft.ts` has the
+headers of the IETF's resumable uploads, which iOS speaks by itself.
 
 QSV needs an ffmpeg built with libvpl; the Nix dev shell uses `ffmpeg-full` for that. ffmpeg and
 ffprobe see `LIBVA_DRIVER_NAME`, `LIBVA_DRIVERS_PATH`, and `ONEVPL_SEARCH_PATH` when they are set.
@@ -137,7 +138,9 @@ the README's configuration table (`scripts/check-deploy.sh` keeps them in step).
 Every response carries a content security policy (scripts from this origin only, and none for a
 photo's file), `nosniff`,
 `Referrer-Policy: no-referrer` (media URLs carry tokens), and `frame-ancestors 'none'`. Request
-bodies must declare a `Content-Length` of at most 128 KiB, or 8 MiB for a chunk of a photo upload. ffmpeg, ffprobe, and the photo
+bodies must declare a `Content-Length` of at most 128 KiB, except that a photo upload may have any size,
+which its route reads as it arrives. A body has five minutes to arrive, and one of a photo upload as long
+as it moves. ffmpeg, ffprobe, and the photo
 tools run with a minimal environment, so a crafted file that exploits them finds no credentials.
 
 `/artwork`, `/api/health`, and `/api/client-config` are rate limited per client. The client is the

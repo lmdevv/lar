@@ -634,6 +634,7 @@ const make = Effect.fn("CoreTickets.make")(function* (options: Options) {
       };
     }),
     opens: (seal, { sessionId }, file) => Effect.promise(() => seals.opens(seal, sessionId, file)),
+    ended: (principal) => Stream.runDrain(endOf(principal)),
   });
 
   return { tokens, reports, ring, readSession, radio, photos } satisfies Built;

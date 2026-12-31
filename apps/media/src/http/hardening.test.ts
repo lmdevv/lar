@@ -194,8 +194,8 @@ describe("hardening", () => {
         const upload = "/api/photos/uploads/u1";
         const larger = Hardening.MAX_REQUEST_BODY_BYTES + 1;
 
-        assert.strictEqual(yield* statusOf("PATCH", upload, UPLOAD_CHUNK_BYTES), 200);
-        assert.strictEqual(yield* statusOf("PATCH", upload, UPLOAD_CHUNK_BYTES + 1), 413);
+        assert.strictEqual(yield* statusOf("PATCH", upload, larger), 200);
+        assert.strictEqual(yield* statusOf("PATCH", upload, UPLOAD_CHUNK_BYTES * 2), 200);
         assert.strictEqual(yield* statusOf("PATCH", upload, larger, "guest.test"), 413);
         assert.strictEqual(yield* statusOf("POST", upload, larger), 413);
         assert.strictEqual(yield* statusOf("PATCH", "/echo", larger), 413);

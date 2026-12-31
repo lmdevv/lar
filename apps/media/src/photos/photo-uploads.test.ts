@@ -3,32 +3,37 @@ import { join } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { NotFound } from "@lar-media/contracts/errors";
-import { PhotoId, UserId } from "@lar-media/contracts/ids";
 import {
   PhotoFile,
-  type OriginalFile,
+  UPLOAD_CHUNK_BYTES,
   type UploadFile,
   type UploadProgress,
 } from "@lar-media/contracts/photo-uploads";
 import { DISK_MARK, originalPath, partPath } from "@lar-media/contracts/photos";
-import { Lease, serverFunctions } from "@lar-media/contracts/server-functions";
+import { Lease } from "@lar-media/contracts/server-functions";
 import { Bytes, EpochMillis } from "@lar-media/contracts/units";
 import { TransportError } from "@lar-media/sdk/effect";
-import { Clock, Context, Deferred, Effect, Fiber, FileSystem, Layer, Schema, Stream } from "effect";
+import {
+  Clock,
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Schema,
+  Stream,
+} from "effect";
 import { TestClock } from "effect/testing";
 import { vi } from "vitest";
 
-import { makeFakeCore, reply } from "../testing/fake-core.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as PhotoMount from "./photo-mount.ts";
-import * as PhotoStore from "./photo-store.ts";
 import * as PhotoUploads from "./photo-uploads.ts";
 import * as Disk from "./testing/disk.ts";
-
-const OWNER = UserId.make("owner1");
-
-const STRANGER = UserId.make("stranger1");
+import { coreOver, DONE, newState, OWNER, storeOver, STRANGER } from "./testing/upload-core.ts";
+import type { UploadState } from "./testing/upload-core.ts";
 
 const LEASE: Lease = Schema.decodeSync(Lease)({ jobId: "job1", attempt: 1 });
 
@@ -36,144 +41,10 @@ const bytesOf = (text: string) => new TextEncoder().encode(text);
 
 const hashOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-const DONE = {
-  kind: "done" as const,
-  photoId: PhotoId.make("photo1"),
-  had: false,
-  restored: false,
-};
-
-type CommitArgs = typeof serverFunctions.photosUploadCommit.args.Type;
-
-/** What the stand-in core knows of uploads, and what it was asked. */
-interface State {
-  diskId: string | null;
-  /** The owner's unfinished uploads. */
-  uploads: ReadonlyArray<UploadFile>;
-  /** The original the owner's vault has of any hash. */
-  match: OriginalFile | null;
-  /** What runs before the core answers. */
-  before: Partial<
-    Record<"start" | "open" | "commit" | "mark", Effect.Effect<void, TransportError>>
-  >;
-  /** The expired uploads, a page each. */
-  due: ReadonlyArray<ReadonlyArray<UploadFile>>;
-  readonly done: Set<string>;
-  readonly commits: Array<CommitArgs["checked"]>;
-  readonly dropped: Array<string>;
-  /** A look at the disk's bytes to spare instead of a real one, or null. */
-  look: Effect.Effect<number> | null;
-  opened: number;
-}
-
-const newState = (known: Partial<State> = {}): State => ({
-  diskId: null,
-  uploads: [],
-  match: null,
-  before: {},
-  due: [],
-  done: new Set(),
-  commits: [],
-  dropped: [],
-  look: null,
-  opened: 0,
-  ...known,
-});
-
-const unknown = new NotFound({ message: "No such upload" });
-
-const coreOver = (state: State) => {
-  const uploadOf = (userId: UserId, uploadId: string) =>
-    Effect.suspend(() => {
-      const upload = state.uploads.find((each) => each.uploadId === uploadId);
-
-      return userId === OWNER && upload !== undefined ? Effect.succeed(upload) : unknown;
-    });
-
-  const before = (what: keyof State["before"]) =>
-    Effect.suspend(() => state.before[what] ?? Effect.void);
-
-  return makeFakeCore([
-    reply(serverFunctions.photosDisk, () => Effect.map(before("mark"), () => state.diskId)),
-    reply(serverFunctions.photosDiskKeep, ({ diskId }) =>
-      Effect.sync(() => (state.diskId ??= diskId)),
-    ),
-    reply(serverFunctions.photosUploadStart, () =>
-      Effect.as(before("start"), {
-        kind: "have" as const,
-        photoId: DONE.photoId,
-        restored: false,
-      }),
-    ),
-    reply(serverFunctions.photosUploadOpen, ({ userId, uploadId }) =>
-      Effect.map(Effect.andThen(before("open"), uploadOf(userId, uploadId)), (upload) => {
-        state.opened += 1;
-
-        return state.done.has(uploadId)
-          ? DONE
-          : { kind: "open" as const, upload, match: state.match };
-      }),
-    ),
-    reply(serverFunctions.photosUploadCommit, ({ userId, uploadId, checked }) =>
-      Effect.gen(function* () {
-        yield* uploadOf(userId, uploadId);
-        yield* before("commit");
-        state.commits.push(checked);
-
-        if ((checked?.uploadId ?? null) !== (state.match?.uploadId ?? null)) {
-          return { kind: "check" as const, match: state.match };
-        }
-
-        state.done.add(uploadId);
-
-        return { ...DONE, had: checked?.whole === true };
-      }),
-    ),
-    reply(serverFunctions.photosUploadCancel, ({ userId, uploadId }) =>
-      Effect.map(uploadOf(userId, uploadId), () => {
-        state.uploads = state.uploads.filter((each) => each.uploadId !== uploadId);
-
-        return { kind: "cancelled" as const };
-      }),
-    ),
-    reply(serverFunctions.photosUploadsDue, ({ cursor }) =>
-      Effect.sync(() => {
-        const at = Number(cursor ?? "0");
-
-        return {
-          outcome: "held" as const,
-          value: {
-            uploads: (state.due[at] ?? []).map((upload) => ({ userId: OWNER, upload })),
-            continueCursor: String(at + 1),
-            isDone: at + 1 >= state.due.length,
-          },
-        };
-      }),
-    ),
-    reply(serverFunctions.photosUploadDrop, ({ uploadId }) =>
-      Effect.sync(() => {
-        state.dropped.push(uploadId);
-
-        return { outcome: "held" as const, value: null };
-      }),
-    ),
-  ]);
-};
-
 const made = <A>(work: () => Promise<A>): Effect.Effect<A> => Effect.promise(work);
 
-/** The photos folder, on a disk with as many bytes to spare as `state` says. */
-const storeOver = (state: State) =>
-  Layer.effect(
-    PhotoStore.Service,
-    Effect.map(PhotoStore.Service, (store) => ({
-      ...store,
-      spare: Effect.suspend(() => state.look ?? store.spare),
-    })),
-  );
-
 /** The uploads of a server with a photos folder of its own, over the stand-in core `state`. */
-const serverOver = Effect.fnUntraced(function* (state: State) {
+const serverOver = Effect.fnUntraced(function* (state: UploadState) {
   const fs = yield* FileSystem.FileSystem;
   const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "photo-uploads-" }));
   const photos = join(root, "photos");
@@ -182,7 +53,7 @@ const serverOver = Effect.fnUntraced(function* (state: State) {
   const services = yield* Layer.build(
     PhotoUploads.layer.pipe(
       Layer.provide(PhotoMount.layer),
-      Layer.provide(storeOver(state).pipe(Layer.provide(PhotoStore.layer))),
+      Layer.provide(storeOver(state)),
       Layer.provide(core.layer),
       Layer.provide(testConfigLayer({ PHOTOS_DIR: photos })),
     ),
@@ -221,6 +92,33 @@ const textOf = (path: string) =>
   made(async () => new TextDecoder().decode(await Disk.readBytes(path)));
 
 const TEXT = "a photo of the beach";
+
+/** One turn of the event loop, in which everything that waits for no one goes on. */
+const turn = made(
+  () =>
+    new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    }),
+);
+
+const turns = (count: number) => Effect.forEach(Array.from({ length: count }), () => turn);
+
+/**
+ * Begins `asked` of the server, and goes on once it is past its look at the photos folder. The folder
+ * is marked anew for that, which the core hears last; all that follows waits for nothing but the core
+ * and other requests.
+ */
+const begun = Effect.fnUntraced(function* <A, E>(state: UploadState, asked: Effect.Effect<A, E>) {
+  state.diskId = null;
+
+  const asking = yield* Effect.forkChild(asked);
+
+  const isMarked = () => state.diskId !== null;
+
+  while (!isMarked()) yield* Effect.yieldNow;
+
+  return asking;
+});
 
 /** The whole file in a chunk that takes `seconds`, below 0 for a clock that is set back. */
 const slow = (seconds: number, meanwhile: () => void = () => undefined) => ({
@@ -377,6 +275,110 @@ describe("PhotoUploads", () => {
         yield* Fiber.interrupt(asking);
         expect(own).toEqual(own.map(() => ({ kind: "more", offset: 5 })));
         expect(yield* textOf(partOf(fileOf("u1", TEXT)))).toBe(TEXT.slice(0, 5));
+      }),
+    );
+
+    it.effect("lets go of an upload whose client leaves, however early", () =>
+      Effect.gen(function* () {
+        const state = newState({ uploads: [fileOf("u1", TEXT)] });
+        const { uploads } = yield* serverOver(state);
+        const ask = uploads.add(OWNER, "u1", NOTHING);
+
+        yield* Effect.forEach(
+          Array.from({ length: 40 }, (_, index) => index),
+          Effect.fnUntraced(function* (steps) {
+            // Work that is left running waits here for the core, and holds the upload.
+            state.before = { open: Effect.never };
+
+            const asking = yield* begun(state, ask);
+
+            yield* Effect.forEach(Array.from({ length: steps }), () => Effect.yieldNow);
+            yield* Fiber.interrupt(asking);
+            yield* turns(2);
+            state.before = {};
+            expect(yield* ask, String(steps)).toEqual({ kind: "more", offset: 0 });
+          }),
+        );
+      }),
+    );
+
+    it.effect("takes no byte of a request whose client asked how far it is before", () =>
+      Effect.gen(function* () {
+        const [held, go] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+
+        const state = newState({
+          uploads: [fileOf("u1", TEXT)],
+          before: {
+            open: Deferred.succeed(held, undefined).pipe(Effect.andThen(Deferred.await(go))),
+          },
+        });
+
+        const { uploads } = yield* serverOver(state);
+        const seen: Array<string> = [];
+
+        const sending = yield* Effect.forkChild(
+          Effect.flip(
+            uploads.add(OWNER, "u1", {
+              ...chunk(TEXT),
+              bytes: Stream.fromEffect(
+                Effect.sync(() => {
+                  seen.push("read");
+
+                  return bytesOf(TEXT);
+                }),
+              ),
+              accepted: Effect.sync(() => {
+                seen.push("accepted");
+              }),
+            }),
+          ),
+        );
+
+        yield* Deferred.await(held);
+
+        const asking = yield* begun(state, uploads.reached(OWNER, "u1"));
+
+        yield* turns(20);
+        yield* Deferred.succeed(go, undefined);
+
+        expect(yield* Fiber.join(sending)).toMatchObject({ name: "UploadTaken", offset: 0 });
+        expect(yield* Fiber.join(asking)).toBe(0);
+        expect(seen).toEqual([]);
+      }),
+    );
+
+    it.effect("says how far an upload is as soon as it is being finished", () =>
+      Effect.gen(function* () {
+        const upload = fileOf("u1", TEXT);
+        const [held, go] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+        const finished = yield* Deferred.make<void>();
+
+        const state = newState({
+          uploads: [upload],
+          before: {
+            open: Deferred.succeed(held, undefined).pipe(Effect.andThen(Deferred.await(go))),
+            commit: Deferred.await(finished),
+          },
+        });
+
+        const { uploads, partOf } = yield* serverOver(state);
+
+        yield* made(() => Disk.writeText(partOf(upload), TEXT));
+
+        const finishing = yield* Effect.forkChild(uploads.add(OWNER, "u1", NOTHING));
+
+        yield* Deferred.await(held);
+
+        // It asks before the finish begins, and hears of it while the core still has to answer.
+        const asking = yield* begun(state, uploads.reached(OWNER, "u1"));
+
+        yield* turns(20);
+        yield* Deferred.succeed(go, undefined);
+
+        expect(yield* Fiber.join(asking)).toBe(TEXT.length);
+
+        yield* Deferred.succeed(finished, undefined);
+        expect(yield* Fiber.join(finishing)).toEqual(DONE);
       }),
     );
 
@@ -574,6 +576,47 @@ describe("PhotoUploads", () => {
       }),
     );
 
+    it.effect("counts what was written while it looked at the disk", () =>
+      Effect.gen(function* () {
+        const state = newState({ uploads: [fileOf("u1", TEXT), fileOf("u2", TEXT)] });
+        const { uploads } = yield* serverOver(state);
+        const [held, go] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+        const [looking, seen] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+
+        state.look = Effect.succeed(20);
+
+        const first = yield* Effect.forkChild(
+          uploads.add(OWNER, "u1", {
+            ...chunk(TEXT.slice(0, 10)),
+            bytes: Stream.fromEffect(
+              Deferred.succeed(held, undefined).pipe(
+                Effect.andThen(Deferred.await(go)),
+                Effect.as(bytesOf(TEXT.slice(0, 10))),
+              ),
+            ),
+          }),
+        );
+
+        yield* Deferred.await(held);
+
+        // It finds what was free before the first one's bytes were there, and says so after.
+        state.look = Deferred.succeed(looking, undefined).pipe(
+          Effect.andThen(Deferred.await(seen)),
+          Effect.as(20),
+        );
+
+        const second = yield* Effect.forkChild(
+          refusalOf(uploads.add(OWNER, "u2", chunk(TEXT.slice(0, 15)))),
+        );
+
+        yield* Deferred.await(looking);
+        yield* Deferred.succeed(go, undefined);
+        expect(yield* Fiber.join(first)).toEqual({ kind: "more", offset: 10 });
+        yield* Deferred.succeed(seen, undefined);
+        expect(yield* Fiber.join(second)).toBe("UploadsFull");
+      }),
+    );
+
     it.effect("lets in each chunk that fits beside those let in, after one look at the disk", () =>
       Effect.gen(function* () {
         const texts = [TEXT.repeat(2), TEXT, TEXT];
@@ -601,6 +644,193 @@ describe("PhotoUploads", () => {
         expect(answers.toSorted()).toEqual(["UploadsFull", "UploadsFull", "done"]);
         expect(answers[0]).toBe("UploadsFull");
         expect(looks).toBe(3);
+      }),
+    );
+
+    it.effect(
+      "lets a long chunk in only when all of it fits beside what the others still bring",
+      () =>
+        Effect.gen(function* () {
+          const size = 2 * UPLOAD_CHUNK_BYTES;
+          const text = "x".repeat(size);
+          const state = newState({ uploads: ["u1", "u2"].map((name) => fileOf(name, text)) });
+          const { uploads } = yield* serverOver(state);
+          const letIn = yield* Deferred.make<void>();
+          const started: Array<string> = [];
+
+          const add = (name: string) =>
+            uploads.add(OWNER, name, {
+              offset: 0,
+              length: size,
+              bytes: Stream.never,
+              accepted: Effect.suspend(() => {
+                started.push(name);
+
+                return Deferred.succeed(letIn, undefined);
+              }),
+            });
+
+          state.look = Effect.succeed(2 * size - 1);
+
+          const first = yield* Effect.forkChild(add("u1"));
+
+          yield* Deferred.await(letIn);
+          expect(yield* refusalOf(add("u2"))).toBe("UploadsFull");
+          expect(started).toEqual(["u1"]);
+          yield* Fiber.interrupt(first);
+        }),
+    );
+
+    it.effect(
+      "looks at the disk before each piece of a long chunk, and leaves room for the others",
+      () =>
+        Effect.gen(function* () {
+          const size = 3 * UPLOAD_CHUNK_BYTES;
+          const text = "x".repeat(size);
+          const state = newState({ uploads: ["u1", "u2"].map((name) => fileOf(name, text)) });
+          const { uploads, partOf } = yield* serverOver(state);
+          const part = new Uint8Array(UPLOAD_CHUNK_BYTES).fill(120);
+          const parts = ["u1", "u2"].map((name) => partOf(fileOf(name, text)));
+          const disk = { spare: 2 * size };
+
+          const sizes = made(() =>
+            Promise.all(
+              parts.map(
+                async (path) => (await Disk.sizeAndTime(path).catch(() => ({ size: 0 }))).size,
+              ),
+            ),
+          );
+
+          const bothLook = yield* Deferred.make<void>();
+          let looks = 0;
+
+          // Both look before their first piece. Before the second, neither is told until both ask, so
+          // both see the same room.
+          state.look = Effect.suspend(() => {
+            looks += 1;
+
+            if (looks === 4) return Deferred.succeed(bothLook, undefined);
+
+            return looks === 3 ? Deferred.await(bothLook) : Effect.void;
+          }).pipe(
+            Effect.andThen(sizes),
+            Effect.map(([one = 0, other = 0]) => disk.spare - one - other),
+          );
+
+          const both = yield* Deferred.make<void>();
+          let started = 0;
+
+          const accepted = Effect.suspend(() => {
+            started += 1;
+
+            if (started < 2) return Effect.void;
+
+            // Files that are no uploads take most of the disk while both are on their way: there is
+            // room for three of their six pieces, and a bit.
+            disk.spare = 3 * UPLOAD_CHUNK_BYTES + 1024 * 1024;
+
+            return Deferred.succeed(both, undefined);
+          }).pipe(Effect.andThen(Deferred.await(both)));
+
+          const ends = yield* Effect.forEach(
+            ["u1", "u2"],
+            (name) => {
+              const bytes = Stream.range(1, 3).pipe(
+                Stream.map(() => part),
+                Stream.tap(() => Effect.yieldNow),
+              );
+
+              return refusalOf(
+                uploads.add(OWNER, name, { offset: 0, length: size, bytes, accepted }),
+              );
+            },
+            { concurrency: "unbounded" },
+          );
+
+          expect(ends).toEqual(["UploadsFull", "UploadsFull"]);
+
+          const kept = yield* sizes;
+
+          // One had room for a second piece, and none was left for a third.
+          expect(kept.toSorted((left, right) => left - right)).toEqual([
+            UPLOAD_CHUNK_BYTES,
+            2 * UPLOAD_CHUNK_BYTES,
+          ]);
+          expect(disk.spare - (kept[0] ?? 0) - (kept[1] ?? 0)).toBeGreaterThanOrEqual(0);
+        }),
+    );
+
+    it.effect("writes no further into another folder that came in the place of its own", () =>
+      Effect.gen(function* () {
+        const text = "x".repeat(2 * UPLOAD_CHUNK_BYTES);
+        const state = newState({ uploads: [fileOf("u1", text)] });
+        const { uploads, photos, partOf } = yield* serverOver(state);
+        const half = bytesOf(text.slice(UPLOAD_CHUNK_BYTES));
+
+        const swapped = Stream.fromEffect(
+          made(async () => {
+            await Disk.moveTo(photos, `${photos} disk`);
+            await Disk.makeFolder(photos);
+
+            return half;
+          }),
+        );
+
+        const bytes = Stream.concat(Stream.succeed(half), swapped);
+
+        expect(yield* refusalOf(uploads.add(OWNER, "u1", { ...chunk(text), bytes }))).toBe(
+          "WrongPhotosFolder",
+        );
+        expect(yield* made(() => Disk.namesIn(partOf(fileOf("u1", text)), ".."))).toEqual([]);
+      }),
+    );
+
+    it.effect("tells the core once an hour of a request that lasts", () =>
+      Effect.gen(function* () {
+        const text = "x".repeat(4 * UPLOAD_CHUNK_BYTES);
+
+        const state = newState({
+          uploads: [fileOf("u1", text)],
+          before: {
+            open: Effect.sync(() => {
+              told.push(minutes);
+
+              // The core cannot be reached the second time, which stops no bytes.
+              return told.length;
+            }).pipe(
+              Effect.flatMap((calls) =>
+                calls === 2
+                  ? new TransportError({
+                      operation: "photosUploadOpen",
+                      message: "Unreachable",
+                      cause: null,
+                    })
+                  : Effect.void,
+              ),
+            ),
+          },
+        });
+
+        const { uploads } = yield* serverOver(state);
+        const part = new Uint8Array(UPLOAD_CHUNK_BYTES).fill(120);
+        const told: Array<number> = [];
+        const waits = [61, 59, 2];
+        let minutes = 0;
+
+        // The disk is looked at before each piece, after the core was told.
+        state.look = Effect.suspend(() => {
+          const wait = waits.shift() ?? 0;
+
+          minutes += wait;
+
+          return Effect.as(TestClock.adjust(Duration.minutes(wait)), 2 * text.length);
+        });
+
+        const bytes = Stream.fromIterable([part, part, part, part]);
+
+        expect(yield* uploads.add(OWNER, "u1", { ...chunk(text), bytes })).toEqual(DONE);
+        // At its start, then once an hour, and again before the original is placed.
+        expect(told).toEqual([0, 61, 122, 122]);
       }),
     );
 

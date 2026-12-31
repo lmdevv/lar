@@ -356,19 +356,19 @@ export const start = serverMutation({
 });
 
 /**
- * The person's upload, to go on with, or its receipt when it is done. Using it renews it. `match` is
+ * The person's upload, to go on with, or its receipt and size when it is done. Using it renews it. `match` is
  * the original the vault has of the hash the client gave, for the end of the upload.
  */
 export const open = serverMutation({
   args: { userId: v.id("users"), uploadId: v.string() },
   returns: v.union(
     v.object({ kind: v.literal("open"), upload: uploadFile, match: nullable(match) }),
-    receipt,
+    receipt.extend({ bytes: v.number() }),
   ),
   handler: async (ctx, { userId, uploadId }) => {
     const upload = await uploadOf(ctx.db, userId, uploadId);
 
-    if (upload.state.kind === "done") return upload.state;
+    if (upload.state.kind === "done") return { ...upload.state, bytes: upload.bytes };
 
     await renewed(ctx.db, upload);
 

@@ -9,7 +9,10 @@ interface Grant {
   readonly sessionEnded: Effect.Effect<void>;
 }
 
-/** Checks what a photo's address carries, before the core is asked about the photo (ADR 0032). */
+/**
+ * Checks what a photo's address carries, before the core is asked about the photo, and says when a
+ * session that sends or gets one ends (ADR 0032).
+ */
 export interface Interface {
   /** Admits the pass of a live session of a person of the household, never a guest's. */
   readonly admit: (pass: Redacted.Redacted) => Effect.Effect<Grant, TicketRefused["reason"]>;
@@ -19,7 +22,9 @@ export interface Interface {
     principal: SessionPrincipal,
     file: PhotoFile,
   ) => Effect.Effect<boolean>;
+  /** Completes once a session ends, for a request it made that lasts. */
+  readonly ended: (principal: SessionPrincipal) => Effect.Effect<void>;
 }
 
-/** The media server's check of photo passes and seals. */
+/** The media server's check of photo passes, seals, and sessions. */
 export class Service extends Context.Service<Service, Interface>()("@lar-media/server/PhotoGate") {}
