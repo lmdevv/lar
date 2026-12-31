@@ -481,6 +481,26 @@ layer(serverLayer, { timeout: 30_000 })("app events", (it) => {
     }),
   );
 
+  it.effect("take an error report from the photos app only with a route of its own", () =>
+    Effect.gen(function* () {
+      const id = unique();
+
+      const send = (route: string) =>
+        post("/api/app-events", Option.some(`member-${id}`), {
+          ...batch([errorEvent({ route })]),
+          app: "photos",
+        });
+
+      assert.strictEqual((yield* send("/without-photos")).status, 204);
+      assert.strictEqual((yield* send("/(app)/(tabs)/(home)")).status, 400);
+
+      const [record, ...others] = yield* grep(`user_${id}`);
+
+      assert.deepStrictEqual(others, []);
+      assert.deepInclude(record?.annotations, { app: "photos", route: "/without-photos" });
+    }),
+  );
+
   it.effect("refuse a body past the cap, or of no declared length, before reading it", () =>
     Effect.gen(function* () {
       const token = `member-${unique()}`;

@@ -2,16 +2,19 @@
 export interface InviteAppLinks {
   readonly movies: string;
   readonly music: string;
+  readonly photos: string;
 }
 
 /**
  * The links that open the invite `code` on `server` in each Lar iOS app, in the shapes the apps'
- * link parsers read: `movies://invite?server=…&code=…` and `music://invite/<code>?server=…`. Opening
- * one hands it to the app, so the code reaches no request line.
+ * link parsers read: `movies://invite?server=…&code=…`, `music://invite/<code>?server=…`, and
+ * `larphotos://invite/<code>?server=…`. Opening one hands it to the app, so the code reaches no
+ * request line.
  */
 export const inviteAppLinks = (server: string, code: string): InviteAppLinks => ({
   movies: `movies://invite?server=${encodeURIComponent(server)}&code=${encodeURIComponent(code)}`,
   music: `music://invite/${encodeURIComponent(code)}?server=${encodeURIComponent(server)}`,
+  photos: `larphotos://invite/${encodeURIComponent(code)}?server=${encodeURIComponent(server)}`,
 });
 
 /**

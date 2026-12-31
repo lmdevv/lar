@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "uniwind";
+
+/* React Native loads one font file per weight, so each weight is a family. */
+@theme {
+  --color-accent: #2563eb;
+  --color-on-accent: #ffffff;
+  /* Drawn over the camera, in either theme. */
+  --color-over-camera: #ffffff;
+
+  --font-sans: "InterTight-Regular";
+  --font-sans-medium: "InterTight-Medium";
+  --font-sans-semibold: "InterTight-SemiBold";
+  --font-sans-heavy: "InterTight-ExtraBold";
+  --font-mono: "GeistMono-Regular";
+  --font-mono-medium: "GeistMono-Medium";
+
+  --text-label: 14px;
+  --text-body: 17px;
+  --text-heading: 22px;
+  --text-title: 34px;
+
+  --leading-label: 19px;
+  --leading-body: 23px;
+  --leading-heading: 28px;
+  --leading-title: 40px;
+
+  --tracking-display: -0.03em;
+  --tracking-tight: -0.01em;
+
+  --radius-control: 12px;
+  --radius-pill: 999px;
+
+  --container-readable: 560px;
+}
+
+/* Inlined into `opacity-muted` and `opacity-disabled`: React Native looks up no variable for
+   opacity. */
+@theme inline {
+  --opacity-muted: 60%;
+  --opacity-disabled: 40%;
+}
+
+/* `accent-text` is the accent as letters, glyphs, and the lit tab, light enough on the dark ground. */
+@layer theme {
+  :root {
+    @variant dark {
+      --color-bg: #0c0d10;
+      --color-surface: #17181d;
+      --color-hairline: #2c2e35;
+      --color-text: #ffffff;
+      --color-text-muted: #a3a3a3;
+      --color-accent-text: #60a5fa;
+      --color-danger: #ff6b6b;
+    }
+
+    @variant light {
+      --color-bg: #ffffff;
+      --color-surface: #f2f2f7;
+      --color-hairline: #e5e5ea;
+      --color-text: #111111;
+      --color-text-muted: #636366;
+      --color-accent-text: #2563eb;
+      --color-danger: #d70f1a;
+    }
+  }
+}

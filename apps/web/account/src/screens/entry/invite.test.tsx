@@ -103,7 +103,7 @@ describe("InviteView", () => {
     expect(text(page(OPEN))).not.toContain("out of this browser");
   });
 
-  it("offers the Movies and Music apps on an iPhone or iPad, for either kind of invite", () => {
+  it("offers the Movies, Music, and Photos apps on an iPhone or iPad, for either kind of invite", () => {
     const apps = inviteAppLinks("https://lar.home", "mi_abc.xyz");
 
     for (const state of [OPEN, SIGN_IN]) {
@@ -111,8 +111,10 @@ describe("InviteView", () => {
 
       expect(html).toContain(`href="${apps.movies.replaceAll("&", "&amp;")}"`);
       expect(html).toContain(`href="${apps.music}"`);
+      expect(html).toContain(`href="${apps.photos}"`);
       expect(html).toContain('aria-label="Open in Movies"');
       expect(html).toContain('aria-label="Open in Music"');
+      expect(html).toContain('aria-label="Open in Photos"');
     }
 
     expect(page(SIGN_IN)).not.toContain("Open in Movies");

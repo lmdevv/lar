@@ -16,6 +16,7 @@ describe("inviteAppLinks", () => {
     expect(inviteAppLinks("http://192.168.1.20:8080", "mi_abc123.Zx-9_q")).toEqual({
       movies: "movies://invite?server=http%3A%2F%2F192.168.1.20%3A8080&code=mi_abc123.Zx-9_q",
       music: "music://invite/mi_abc123.Zx-9_q?server=http%3A%2F%2F192.168.1.20%3A8080",
+      photos: "larphotos://invite/mi_abc123.Zx-9_q?server=http%3A%2F%2F192.168.1.20%3A8080",
     });
   });
 });

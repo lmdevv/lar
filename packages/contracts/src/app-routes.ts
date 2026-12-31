@@ -213,3 +213,27 @@ export const MUSIC_ROUTES = [
   "/scan-qr-code",
   "/unreachable",
 ] as const;
+
+/** The photos app's route patterns. */
+export const PHOTOS_ROUTES = [
+  "/(app)/(tabs)/(photos)",
+  "/(app)/(tabs)/albums",
+  "/(app)/add-device",
+  "/(app)/approve-device",
+  "/(app)/approve-device/[userCode]",
+  "/(app)/devices",
+  "/(app)/your-account",
+  "/(entry)/change-server",
+  "/(entry)/connect",
+  "/(entry)/invite/[code]",
+  "/(entry)/reset/[token]",
+  "/(entry)/server-setup",
+  "/(entry)/sign-in",
+  "/(entry)/sign-in-code",
+  "/(entry)/welcome",
+  "/+not-found",
+  "/_sitemap",
+  "/scan-qr-code",
+  "/unreachable",
+  "/without-photos",
+] as const;

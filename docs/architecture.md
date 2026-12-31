@@ -1,8 +1,8 @@
 # Lar architecture
 
 Lar is one self-hosted product. One server, one Convex database, and one account system serve
-a branded client each for movies, music, and photos. Photos has a web client alone, and the CLI
-uploads to it (ADR 0032). This page describes Lar as built and the rules that hold it together. The
+a branded client each for movies, music, and photos. Photos are put in from the web client and the
+CLI (ADR 0032). This page describes Lar as built and the rules that hold it together. The
 decisions behind it are in [`docs/decisions/`](decisions/), one record per area, each citing the
 decision numbers settled with the owner.
 
@@ -27,7 +27,7 @@ product spans six surfaces over one backend:
 | Surface         | Owners and entry points                                                                                                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web clients     | `apps/web/account` (`/` and invite, device, reset, guest flows), `apps/web/movies` (`/movies`), `apps/web/music` (`/music`), `apps/web/photos` (`/photos`), across desktop and mobile browsers |
-| iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`                                                                                                                       |
+| iOS clients     | `apps/mobile/movies`, `apps/mobile/music`, and `apps/mobile/photos` over `packages/mobile-core`                                                                                                |
 | CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                                                      |
 | Backend         | `packages/platform/convex` (`core`, `movies`, `music`, `photos` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg)                            |
 | Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/photos-core` (photo rules), `packages/config`                     |
@@ -78,8 +78,10 @@ group sessions and downloads.
   The server scans photo libraries and makes each photo's previews and each video's web copy,
   and takes uploads into vaults in chunks over its own routes. Originals and pictures are in
   `PHOTOS_DIR`, which the nightly backup does not hold and which needs a backup of its own. The
-  server serves both after asking the core about each request. Its client is `apps/web/photos`,
-  which uploads and manages photos as the CLI does; agents only manage them (ADR 0032).
+  server serves both after asking the core about each request. Its clients are
+  `apps/web/photos`, which uploads and manages photos as the CLI does, and `apps/mobile/photos`,
+  which signs a person in and counts their photos and albums. Agents only manage photos
+  (ADR 0032).
 
 Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
 sessions for their own domain only (ADR 0017).

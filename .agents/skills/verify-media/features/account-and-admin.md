@@ -99,7 +99,7 @@ Preconditions:
   the link with `$S browser text --page sam-acct --label "Sign-in link" --exact`, open it on a new
   page, `$S browser open --page sam-phone --app account --device "iPhone 15" <path after the
   origin>`: it reads `Sign in as sam.` with `works once · expires <time>`, and on an iPhone the
-  links `Open in Movies` and `Open in Music`. Clicking `--role button --name "Sign in as sam"`
+  links `Open in Movies`, `Open in Music`, and `Open in Photos`. Clicking `--role button --name "Sign in as sam"`
   lands on `Hi, sam.`, and Sam's `/devices` lists the phone.
 - **Sign-in link for someone.** As Lucía open `/admin`, click `--role button --name "Manage sam"`,
   then `--role button --name "Make a sign-in link"`: the same `Sign-in link` and QR code show, and

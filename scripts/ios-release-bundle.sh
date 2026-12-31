@@ -14,17 +14,23 @@
 # tag (`git checkout v0.9.0`, `pnpm install --frozen-lockfile`): the same commit and lockfile give
 # the same bytes in any folder, which is what lets a map built later match the app.
 #
-#   scripts/ios-release-bundle.sh <movies|music> <out-dir>
+#   scripts/ios-release-bundle.sh <app> <out-dir>
+#
+# <app> is an app's folder under apps/mobile.
 set -euo pipefail
 
 app="${1:-}"
 out="${2:-}"
-[[ ("$app" == movies || "$app" == music) && -n "$out" ]] \
-  || { echo "usage: scripts/ios-release-bundle.sh <movies|music> <out-dir>" >&2; exit 2; }
+root="$(cd "$(dirname "$0")/.." && pwd)"
+[[ "$app" =~ ^[a-z-]+$ && -f "$root/apps/mobile/$app/app.json" && -n "$out" ]] || {
+  apps="$(cd "$root/apps/mobile" && printf '%s\n' */app.json | sed 's|/app.json$||' | paste -sd '|' -)"
+  echo "usage: scripts/ios-release-bundle.sh <$apps> <out-dir>" >&2
+  exit 2
+}
 
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
-cd "$(dirname "$0")/../apps/mobile/$app"
+cd "$root/apps/mobile/$app"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

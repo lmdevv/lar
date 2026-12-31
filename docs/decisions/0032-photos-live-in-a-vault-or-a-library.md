@@ -16,7 +16,8 @@ needed it. This one does.
 The work lands in parts. Built: the tables, the vault, the timeline, the commands on photos, the
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
 into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
-the web client, a limit on how much room a person's photos may take, and Live Photos.
+the web client, a limit on how much room a person's photos may take, Live Photos, and the iPhone and
+iPad app up to signing in, with no photos shown yet (ADR 0020, "The photos iOS app as built").
 
 ## Decision
 

@@ -5,9 +5,10 @@
   holds (D48, D59), 2026-11-10 with the movies client on the web as built (D52, D57, D62),
   2026-11-11 with the movies iOS app as built (D12, D48, D51, D56, D59, D62, D64),
   2026-11-14 with the music client on the web as built (D36, D38, D52, D57, D62, D63),
-  2026-11-14 with the music iOS app as built (D36, D40, D48, D59, D62, D64), and 2026-12-04 with
-  onboarding by QR code on the web (D52) and in the movies and music iOS apps. `legacy/music`,
-  whose files it cites, was deleted 2026-11-15; read them at `bd7462a7`.
+  2026-11-14 with the music iOS app as built (D36, D40, D48, D59, D62, D64), 2026-12-04 with
+  onboarding by QR code on the web (D52) and in the movies and music iOS apps, and 2026-12-31 with
+  the photos iOS app as built (D48, D59). `legacy/music`, whose files it cites, was deleted
+  2026-11-15; read them at `bd7462a7`.
 - Decisions: D12, D36, D38, D39, D40, D48, D51, D52, D56, D57, D59, D62, D63, D64
 
 ## Context
@@ -219,9 +220,9 @@ An invite is `/invite#mi_<id>.<secret>`, and a reset link is `/reset#mr_<id>.<se
   every run, a check reads `test-results`, which is what CI uploads, traces included. It fails the
   run and deletes any file that holds a core secret, a JWT, a Convex Auth refresh token, or one of
   the passwords the tests make.
-- On an iPhone or iPad, the invite page also links to the invite in the Movies and Music apps:
-  `movies://invite?server=<server>&code=<code>` and `music://invite/<code>?server=<server>`, the
-  shapes the apps' link parsers read. Opening one hands the code to the app, so it reaches no
+- On an iPhone or iPad, the invite page also links to the invite in the Movies, Music, and Photos
+  apps: `movies://invite?server=<server>&code=<code>`, `music://invite/<code>?server=<server>`, and
+  `larphotos://invite/<code>?server=<server>`, the shapes the apps' link parsers read. Opening one hands the code to the app, so it reaches no
   request line either.
 
 ### Onboarding by QR code (amended 2026-12-04)
@@ -728,3 +729,40 @@ LRCLIB switch (`music.lyrics.configure`).
 - An album or playlist download follows its songs while the app runs, where old music's server
   kept each download's songs and the phone asked it.
 - The phone's own queue lives in memory only, where old music kept it across launches.
+
+## The photos iOS app as built (amended 2026-12-31)
+
+`apps/mobile/photos` is Lar Photos for iPhone and iPad, the package `@lar-media/mobile-photos`, over
+`@lar-media/mobile-core` and the platform SDK. Its bundle identifier is `dev.lmdevv.lar.photos`,
+and it lists its own keychain group, then the shared one. Its links open with `larphotos://`,
+since iOS's own Photos has `photos`.
+
+### Signing in (D48, D59)
+
+- Connecting, the keychains, the D59 mark, the grant exchange, and enrolling are mobile-core's, as
+  in the movies and music apps, so a phone signed in to either opens Lar Photos signed in. The
+  grant's session holds the person's role's scopes, `photos:read` among them.
+- A link that launches the app comes before the server the app would join by itself: the join waits
+  until the link's server answered, and goes on only if the link opens none.
+- Invites, reset links, QR codes, and approving a device work as in the music app.
+- A server with nobody on it is set up in the browser: the app opens the server's address there,
+  follows the server, and shows Sign in once it has an owner.
+
+### A session without photos (ADR 0032)
+
+The app opens for a session whose scopes include `photos:read`, as the web client does. Only a
+sign-in with a code can lack it here, when whoever approved the code gave it less. The app then
+shows one screen in place of its tabs, which offers to sign in with the person's own password: that
+gives a session its role's scopes. Guests and a shared device's tiles hold no photos scope either,
+but neither can sign in to the app: it opens no share link and shows no tiles.
+
+### Screens
+
+Two tabs, Photos and Albums, and the person's button in each opens their account: name, server,
+devices, appearance, and sign out. There is no search tab. The tabs hold no pictures: they say there
+are none, or how many there are.
+
+### Left out
+
+- Admin screens, API keys, and changing the password are on the web.
+- The app reports errors and crashes to the server, but no launch or open timings.

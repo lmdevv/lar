@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest";
 import { mobileDeviceName } from "./device-name";
 
 describe("iOS device registry names", () => {
-  it("distinguishes both apps on the same phone", () => {
+  it("distinguishes the apps on the same phone", () => {
     expect(mobileDeviceName("  Aiko’s iPhone  ", "iPhone", "Music")).toBe("Aiko’s iPhone (Music)");
     expect(mobileDeviceName("  Aiko’s iPhone  ", "iPhone", "Movies")).toBe(
       "Aiko’s iPhone (Movies)",
+    );
+    expect(mobileDeviceName("  Aiko’s iPhone  ", "iPhone", "Photos")).toBe(
+      "Aiko’s iPhone (Photos)",
     );
   });
 

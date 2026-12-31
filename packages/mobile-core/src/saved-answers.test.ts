@@ -142,7 +142,7 @@ describe("savedAnswers", () => {
     expect(savedAnswers(options(cacheFile, "http://cinema.home/convex", here))).toBeDefined();
   });
 
-  it.each(["movies", "music"])(
+  it.each(["movies", "music", "photos"])(
     "relies on the %s app's default file protection, with no data-protection entitlement",
     (app) => {
       expect(appConfigText(app)).not.toContain("com.apple.developer.default-data-protection");

@@ -749,6 +749,11 @@ esac
     );
     assert.equal(opened.status, 0, opened.stderr);
     assert.match(opened.stdout, /^xcrun simctl openurl SIM music:\/\/\/jam\/abc$/m);
+    const photos = withSideOffline(
+      'write_state ios_app photos; udid() { echo SIM; }; on_mac() { echo "$1"; }; ios_agent_once() { return 1; }; ios_open /albums',
+    );
+    assert.equal(photos.status, 0, photos.stderr);
+    assert.match(photos.stdout, /^xcrun simctl openurl SIM larphotos:\/\/\/albums$/m);
     const matrix = withSideOffline('write_state ios_app music; ios_matrix --out "$state/matrix"');
     assert.equal(matrix.status, 1);
     assert.match(matrix.stderr, /ios matrix lists the movies app's screens, and the after side runs the music app/);
@@ -811,7 +816,16 @@ esac
   test("refuses an iOS app it does not know", () => {
     const result = withSideOffline("args=(up --app tv); mac=nowhere.invalid cmd_ios_up");
     assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stderr, /ios up --app must be movies or music, not tv/);
+    assert.match(result.stderr, /ios up --app must be movies, music, or photos, not tv/);
+  });
+
+  test("runs the photos iOS app on an image without the music client", () => {
+    const result = withSideOffline(
+      "write_state people lucia; write_state music_core 0; args=(up --app photos); on_mac() { return 1; }; mac=nowhere.invalid cmd_ios_up",
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.doesNotMatch(result.stderr, /music/);
+    assert.match(result.stderr, /AXe is missing on nowhere\.invalid/);
   });
 
   test("refuses a JavaScript mode it does not know", () => {
