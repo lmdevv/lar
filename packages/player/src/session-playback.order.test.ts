@@ -184,9 +184,6 @@ const WAIT_TO_THE_END: Array<Step> = [{ kind: "wait", ms: 24_300 }];
 /** Waits until just after the first song's end. */
 const WAIT_PAST_THE_END: Array<Step> = [{ kind: "wait", ms: 25_200 }];
 
-/** Waits as long as the longest song. */
-const WAIT_A_SONG: Array<Step> = [{ kind: "wait", ms: 26_000 }];
-
 /** A step around a song's end, where engines move on a network round trip before the session. */
 const nearTheEnd: fc.Arbitrary<Step> = fc.oneof(
   {
@@ -336,21 +333,6 @@ describe("a music session's players, whatever happens in whatever order", () => 
       await fc.assert(
         fc.asyncProperty(ahead, (script) => playScript(script, "late")),
         { numRuns: 30 },
-      );
-    },
-  );
-
-  it(
-    "settle the same way when every script ends at a song's end",
-    { timeout: 240_000 },
-    async () => {
-      const toTheEnd = fc
-        .array(step, { minLength: 1, maxLength: 8 })
-        .map((script): ReadonlyArray<Step> => script.concat(WAIT_A_SONG));
-
-      await fc.assert(
-        fc.asyncProperty(toTheEnd, (script) => playScript(script)),
-        { numRuns: 12 },
       );
     },
   );

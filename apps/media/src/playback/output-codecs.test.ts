@@ -227,6 +227,14 @@ const addFile = Effect.fn("OutputCodecs.addFile")(function* (
 
 const addSource = addFile(SOURCE_FILE, PICTURE, SOURCE_SECONDS, 12);
 
+/** Two seconds of MPEG-2, enough for a download's codec, profile, and sample entry. */
+const addShortSource = addFile(
+  "Mpeg Short (2018)/Mpeg Short (2018).mkv",
+  "testsrc2=s=320x180:r=24:duration=2[out0]",
+  2,
+  12,
+);
+
 const addFastSource = addFile(FAST_FILE, "testsrc2=s=640x360:r=60:duration=6[out0]", 6, 30);
 
 const addSlowSource = addFile(SLOW_FILE, "testsrc2=s=320x180:r=6:duration=40[out0]", 40, 12);
@@ -526,45 +534,73 @@ const probeSegment = Effect.fn("OutputCodecs.probeSegment")(function* (
   );
 }, Effect.scoped);
 
-const AudioPackets = Schema.fromJsonString(
+const ProbedParts = Schema.fromJsonString(
   Schema.Struct({
+    streams: Schema.Array(
+      Schema.Struct({
+        codec_type: Schema.String,
+        codec_name: Schema.String,
+        profile: Schema.optional(Schema.String),
+        codec_tag_string: Schema.String,
+      }),
+    ),
     packets: Schema.Array(
-      Schema.Struct({ pts_time: Schema.FiniteFromString, duration_time: Schema.FiniteFromString }),
+      Schema.Union([
+        Schema.Struct({
+          codec_type: Schema.Literal("video"),
+          pts_time: Schema.FiniteFromString,
+          dts_time: Schema.FiniteFromString,
+          flags: Schema.String,
+        }),
+        Schema.Struct({
+          codec_type: Schema.Literal("audio"),
+          pts_time: Schema.FiniteFromString,
+          duration_time: Schema.FiniteFromString,
+        }),
+      ]),
     ),
   }),
 );
 
 /**
- * When the audio of `parts`, written one after another, starts and ends: its earliest packet, and
- * the end of its latest. None without audio.
+ * What one ffprobe run reads from `parts` written one after another: the video stream, its packets
+ * in the order listed, and when the audio starts and ends: its earliest packet, and the end of its
+ * latest. No `audio` without audio packets.
  */
-const audioSpan = Effect.fn("OutputCodecs.audioSpan")(function* (parts: ReadonlyArray<Uint8Array>) {
+const probeParts = Effect.fn("OutputCodecs.probeParts")(function* (
+  parts: ReadonlyArray<Uint8Array>,
+) {
   const fs = yield* FileSystem.FileSystem;
   const tools = yield* MediaTools.Service;
   const file = yield* fs.makeTempFileScoped({ suffix: ".mp4" });
 
   yield* fs.writeFile(file, Buffer.concat(parts));
 
-  const { packets } = yield* Schema.decodeEffect(AudioPackets)(
+  const { streams, packets } = yield* Schema.decodeEffect(ProbedParts)(
     yield* tools.ffprobe([
       "-v",
       "error",
-      "-select_streams",
-      "a:0",
       "-show_entries",
-      "packet=pts_time,duration_time",
+      "stream=codec_type,codec_name,profile,codec_tag_string:packet=codec_type,pts_time,dts_time,duration_time,flags",
       "-of",
       "json",
       file,
     ]),
   );
 
-  return packets.length === 0
-    ? undefined
-    : {
-        start: Math.min(...packets.map((packet) => packet.pts_time)),
-        end: Math.max(...packets.map((packet) => packet.pts_time + packet.duration_time)),
-      };
+  const sound = packets.flatMap((packet) => (packet.codec_type === "audio" ? [packet] : []));
+
+  return {
+    stream: streams.find((stream) => stream.codec_type === "video"),
+    packets: packets.flatMap((packet) => (packet.codec_type === "video" ? [packet] : [])),
+    audio:
+      sound.length === 0
+        ? undefined
+        : {
+            start: Math.min(...sound.map((packet) => packet.pts_time)),
+            end: Math.max(...sound.map((packet) => packet.pts_time + packet.duration_time)),
+          },
+  };
 }, Effect.scoped);
 
 /**
@@ -603,9 +639,12 @@ const checkSegments = Effect.fn("OutputCodecs.checkSegments")(function* (
     const at = `${expected.name}, the segment at ${segment.start.toFixed(3)} s`;
 
     assert.strictEqual(served.status, 200, `${at}: ${new TextDecoder().decode(served.body)}`);
-    const probed = yield* probeSegment([initBytes.body, served.body]).pipe(Effect.orDie);
-    const [stream] = probed.streams;
-    const [first] = probed.packets;
+
+    const { stream, packets, audio } = yield* probeParts([initBytes.body, served.body]).pipe(
+      Effect.orDie,
+    );
+
+    const [first] = packets;
 
     assert.deepStrictEqual(
       [stream?.codec_name, stream?.profile, stream?.codec_tag_string],
@@ -627,14 +666,13 @@ const checkSegments = Effect.fn("OutputCodecs.checkSegments")(function* (
       `${at}: where it starts, ${first.pts_time.toFixed(6)}, against ${opensAt.map((time) => time.toFixed(6)).join(" or ")}`,
     );
     assert.approximately(
-      Math.min(...probed.packets.map((packet) => packet.pts_time)),
+      Math.min(...packets.map((packet) => packet.pts_time)),
       first.pts_time,
       frame / 2,
       `${at}: no picture is presented before its keyframe, as an open GOP's leading pictures are`,
     );
 
-    const audio = yield* audioSpan([initBytes.body, served.body]).pipe(Effect.orDie);
-    const decoded = probed.packets.map((packet) => packet.dts_time);
+    const decoded = packets.map((packet) => packet.dts_time);
 
     assert.isDefined(audio, `${at}: it carries sound`);
     assert.isAtMost(
@@ -738,7 +776,7 @@ const plays = Effect.fn("OutputCodecs.plays")(function* (
 });
 
 /**
- * Downloads the source at the standard quality for `expected.client` from a server on `path` and
+ * Downloads a short source at the standard quality for `expected.client` from a server on `path` and
  * checks the MP4 the service wrote: encoded on the CPU whatever the path, in the codec the answer
  * names, and that codec's profile and sample entry.
  */
@@ -747,7 +785,7 @@ const downloads = Effect.fn("OutputCodecs.downloads")(function* (
   path: "cpu" | "qsv" | "vaapi",
 ) {
   const server = yield* MediaTestServer.Service;
-  const fileId: MediaFileId = yield* addSource;
+  const fileId: MediaFileId = yield* addShortSource;
 
   const token = signTestToken({
     fid: fileId,

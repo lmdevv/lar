@@ -121,9 +121,12 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
     runScoped(
       Effect.gen(function* () {
         const scratch = yield* temporaryDirectory("sine");
-        const source = yield* sineSegment(scratch, "long", "mp3", 0, 48_000 * 60);
+        const source = yield* sineSegment(scratch, "held", "mp3", 0, 48_000 * 20);
         const dataDir = yield* temporaryDirectory("data");
-        const transcoder = yield* transcoderWith(dataDir);
+        const tools = yield* temporaryDirectory("ffmpeg");
+        const ffmpeg = yield* Effect.promise(() => ffmpegHeldOpen(tools));
+        yield* Effect.addFinalizer(() => Effect.promise(ffmpeg.release));
+        const transcoder = yield* transcoderWith(dataDir, ffmpeg.path);
         const cacheDir = join(dataDir, "cache", "music", "fmp4-aac");
 
         const input = {
@@ -148,6 +151,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
             expect(
               Option.isNone(yield* Effect.option(Files.statPath(join(cacheDir, "long-1.m4a")))),
             ).toBe(true);
+            yield* Effect.promise(ffmpeg.release);
 
             const [one, two] = yield* Effect.all([collect(first.bytes), collect(second.bytes)], {
               concurrency: 2,
@@ -315,9 +319,12 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
     runScoped(
       Effect.gen(function* () {
         const scratch = yield* temporaryDirectory("sine");
-        const source = yield* sineSegment(scratch, "long", "mp3", 0, 48_000 * 240);
+        const source = yield* sineSegment(scratch, "held", "mp3", 0, 48_000 * 10);
         const dataDir = yield* temporaryDirectory("data");
-        const transcoder = yield* transcoderWith(dataDir);
+        const tools = yield* temporaryDirectory("ffmpeg");
+        const ffmpeg = yield* Effect.promise(() => ffmpegHeldOpen(tools));
+        yield* Effect.addFinalizer(() => Effect.promise(ffmpeg.release));
+        const transcoder = yield* transcoderWith(dataDir, ffmpeg.path);
         const cacheDir = join(dataDir, "cache", "music", "fmp4-aac");
 
         const input = {
@@ -353,8 +360,11 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
         // Nothing half written sits where the cache pruner prunes by size.
         expect(yield* listNames(cacheDir)).toEqual([]);
 
-        yield* Effect.sleep("1500 millis");
+        // The held ffmpeg cannot end by itself, so the live file goes only once the run is stopped.
+        expect(yield* eventually(liveFiles, (names) => names.length === 0)).toEqual([]);
         expect(yield* listNames(cacheDir)).toEqual([]);
+
+        yield* Effect.promise(ffmpeg.release);
 
         const finished = yield* transcoder.transcode(input);
 

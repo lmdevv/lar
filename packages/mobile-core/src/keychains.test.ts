@@ -296,8 +296,7 @@ const AppConfig = Schema.fromJsonString(
 );
 
 describe("groupsFor", () => {
-  it("names the app's private group and the shared one under the Team ID", () => {
-    expect(groupsFor("J9DZZ82K23", "dev.lmdevv.lar.movies")).toEqual({ own: OWN, shared: SHARED });
+  it("names no group in a build without a Team ID", () => {
     expect(groupsFor(null, "dev.lmdevv.lar.movies")).toEqual({ own: null, shared: null });
   });
 

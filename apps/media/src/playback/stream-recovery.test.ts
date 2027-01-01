@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { assert, describe, layer } from "@effect/vitest";
+import { afterAll, assert, describe, layer } from "@effect/vitest";
 import { Clock, Duration, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
@@ -12,15 +12,18 @@ import {
 } from "@lar-media/contracts/media-playback";
 
 import * as LibraryScanner from "../library/library-scanner.ts";
-import { capabilityOf } from "./capability-inventory.ts";
+import { capabilityOf, sourceScope } from "./capability-inventory.ts";
+import { PROBE_CLIPS } from "./probe-clips.ts";
 import * as TranscodeCapabilities from "./transcode-capabilities.ts";
-import { capabilityKey, ImplId } from "./video-ops.ts";
+import { capabilityKey, ImplId, sdrTarget } from "./video-ops.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
 import * as MediaTools from "../media/media-tools.ts";
+import { copyBytes } from "../testing/byte-copies.ts";
 import { invocationsOf, type RunRule, writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
+import { makeSharedFilms } from "../testing/shared-films.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
@@ -131,7 +134,7 @@ const failsOnceSeeking = await writeFakeFfmpeg({
 
 /**
  * The first stream run that tone-maps on Quick Sync fails; from then on every probe takes eight
- * seconds, longer than a diagnosis's whole budget.
+ * seconds, longer than the diagnosis budget its test sets.
  */
 const outlastsDiagnosis = await writeFakeFfmpeg({
   rules: [
@@ -168,13 +171,14 @@ const hevcEncoderFailsOnce = await writeFakeFfmpeg({
   logInvocations: true,
 });
 
-/** Keep H.264 untested until a viewer needs it. */
-const skipH264Warmup = (real: MediaTools.Interface): MediaTools.Interface => ({
+/**
+ * No probe runs in the background, so each capability stays untested until a stream needs it; the
+ * probes' clips are still made.
+ */
+const withoutWarmup = (real: MediaTools.Interface): MediaTools.Interface => ({
   ...real,
   ffmpegInBackground: (args, options) =>
-    args.includes("-progress") && args.includes("h264_qsv")
-      ? Effect.interrupt
-      : real.ffmpegInBackground(args, options),
+    args.includes("-progress") ? Effect.interrupt : real.ffmpegInBackground(args, options),
 });
 
 /** What ffmpeg prints when libx265 refuses Main 10, as an x265 that encodes 8 bits only does. */
@@ -387,34 +391,16 @@ const PICTURES = {
   ],
 } as const;
 
-/**
- * Twelve seconds at 640x360, HDR10 HEVC or interlaced MPEG-2, with an AAC track (1), an AC-3
- * track (2), and a DVD subtitle (3), in a library of its own.
- */
-const addFilm = Effect.fn(function* (
-  library: string,
-  picture: keyof typeof PICTURES = "hdr",
-  subtitle: "picture" | "text" = "picture",
-) {
-  const workspace = yield* FixtureWorkspace.Service;
-  const tools = yield* MediaTools.Service;
-  const scanner = yield* LibraryScanner.Service;
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const libraryId = LibraryId.make(library);
-  const root = path.join(workspace.root, library);
-  const output = path.join(root, FILM);
+/** The shared films: HDR10 with a DVD subtitle, interlaced with one, and HDR10 with a text one. */
+type Film = "hdr" | "interlaced" | "hdr-text";
 
-  const text = path.join(root, "lines.srt");
+const sharedFilms = await makeSharedFilms();
 
-  yield* fs.makeDirectory(path.dirname(output), { recursive: true });
-  yield* fs.writeFileString(text, "1\n00:00:01,000 --> 00:00:11,000\nA line\n");
-  yield* tools.ffmpeg([
-    "-hide_banner",
-    "-nostdin",
-    "-v",
-    "error",
-    "-y",
+afterAll(sharedFilms.remove);
+
+/** Twelve seconds at 640x360, with an AAC track (1), an AC-3 track (2), and a DVD subtitle (3). */
+const encodeFilm = (picture: keyof typeof PICTURES): Promise<string> =>
+  sharedFilms.encode(`${picture}.mkv`, [
     ...PICTURES[picture].slice(0, 4),
     "-f",
     "lavfi",
@@ -425,7 +411,7 @@ const addFilm = Effect.fn(function* (
     "-i",
     "sine=frequency=660:sample_rate=48000:duration=12",
     "-i",
-    subtitle === "text" ? text : VOBSUB,
+    VOBSUB,
     "-map",
     "0:v",
     "-map",
@@ -441,8 +427,53 @@ const addFilm = Effect.fn(function* (
     "ac3",
     "-c:s",
     "copy",
-    output,
   ]);
+
+/** The film at `film` with a text subtitle in place of its DVD one. */
+const withTextSubtitle = async (film: string): Promise<string> => {
+  const cue = "1\n00:00:01,000 --> 00:00:11,000\nA line\n";
+
+  return sharedFilms.encode("hdr-text.mkv", [
+    "-i",
+    film,
+    "-i",
+    await sharedFilms.write("lines.srt", cue),
+    "-map",
+    "0:v",
+    "-map",
+    "0:a",
+    "-map",
+    "1:s",
+    "-c",
+    "copy",
+  ]);
+};
+
+const encodeFilms = async (): Promise<Readonly<Record<Film, string>>> => {
+  const hdr = await encodeFilm("hdr");
+
+  return {
+    hdr,
+    interlaced: await encodeFilm("interlaced"),
+    "hdr-text": await withTextSubtitle(hdr),
+  };
+};
+
+const FILMS = hasFfmpeg ? await encodeFilms() : undefined;
+
+/** Copies `film` into a library of its own and scans it. */
+const addFilm = Effect.fn(function* (library: string, film: Film = "hdr") {
+  const workspace = yield* FixtureWorkspace.Service;
+  const scanner = yield* LibraryScanner.Service;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const libraryId = LibraryId.make(library);
+  const root = path.join(workspace.root, library);
+  const output = path.join(root, FILM);
+
+  assert.isDefined(FILMS);
+  yield* fs.makeDirectory(path.dirname(output), { recursive: true });
+  yield* copyBytes(FILMS[film], output);
   yield* scanner.scan({ libraryId, root, mode: "incremental" });
 
   return MemoryLibrary.fileIdOf(libraryId, FILM);
@@ -591,14 +622,18 @@ const kept = (args: ReadonlyArray<string>) => ({
   subtitle: valuesAfter(args, "-filter_complex").some((graph) => graph.includes("[0:3]")),
 });
 
-const recovering = (ffmpeg: string) =>
-  MediaTestServer.layer({ FFMPEG_PATH: ffmpeg, HARDWARE_ACCELERATION: "qsv" });
+/** A server on Quick Sync, whose fixture movies are scanned only for a test that plays one. */
+const recovering = (ffmpeg: string, libraries: ReadonlyArray<"movies"> = []) =>
+  MediaTestServer.layer(
+    { FFMPEG_PATH: ffmpeg, HARDWARE_ACCELERATION: "qsv" },
+    { mediaTools: withoutWarmup, libraries },
+  );
 
 const options = { excludeTestServices: true, timeout: "180 seconds" } as const;
 
 describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   layer(
-    recovering(once),
+    recovering(once, ["movies"]),
     options,
   )((it) => {
     it.effect(
@@ -765,7 +800,10 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    MediaTestServer.layer({ FFMPEG_PATH: damagedLate, STREAM_IDLE_SECONDS: "1" }),
+    MediaTestServer.layer(
+      { FFMPEG_PATH: damagedLate, STREAM_IDLE_SECONDS: "1" },
+      { libraries: ["movies"] },
+    ),
     options,
   )((it) => {
     it.effect(
@@ -805,7 +843,7 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    MediaTestServer.layer({ FFMPEG_PATH: failsOnceSeeking }),
+    MediaTestServer.layer({ FFMPEG_PATH: failsOnceSeeking }, { libraries: ["movies"] }),
     options,
   )((it) => {
     it.effect(
@@ -863,12 +901,12 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: outlastsDiagnosis, HARDWARE_ACCELERATION: "qsv" },
-      { diagnosisBudget: TranscodeCapabilities.DiagnosisBudget.defaultValue() },
+      { mediaTools: withoutWarmup, libraries: [], diagnosisBudget: Duration.seconds(1) },
     ),
     options,
   )((it) => {
     it.effect(
-      "keeps this stream off the stages a diagnosis could not decide in the service's budget, and sets nothing aside for others",
+      "keeps this stream off the stages a diagnosis could not decide in its budget, and sets nothing aside for others",
       () =>
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
@@ -923,7 +961,7 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    recovering(slowDiagnosis),
+    recovering(slowDiagnosis, ["movies"]),
     options,
   )((it) => {
     it.effect(
@@ -969,7 +1007,7 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.isBelow(stopMillis, 2000, "the stop does not wait for the diagnosis");
           assert.strictEqual(answered.status, 404, answered.body);
 
-          // Give a replacement every chance to start, then look.
+          // Outlast the four-second diagnosis, so a replacement it led to would show.
           yield* Effect.sleep("5 seconds");
 
           assert.lengthOf(yield* runsOf(slowDiagnosis, streamId), 2, "no replacement run");
@@ -990,11 +1028,10 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    MediaTestServer.layer({
-      FFMPEG_PATH: plain,
-      HARDWARE_ACCELERATION: "qsv",
-      MAX_CONCURRENT_TRANSCODES: "1",
-    }),
+    MediaTestServer.layer(
+      { FFMPEG_PATH: plain, HARDWARE_ACCELERATION: "qsv", MAX_CONCURRENT_TRANSCODES: "1" },
+      { mediaTools: withoutWarmup, libraries: ["movies"] },
+    ),
     options,
   )((it) => {
     it.effect(
@@ -1038,7 +1075,7 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    MediaTestServer.layer({ FFMPEG_PATH: stalling }),
+    MediaTestServer.layer({ FFMPEG_PATH: stalling }, { libraries: ["movies"] }),
     options,
   )((it) => {
     it.effect(
@@ -1057,6 +1094,12 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           const waiting = yield* fetchStatus(segmentOf(stream.url, 1)).pipe(Effect.forkChild);
 
           yield* Effect.sleep("300 millis");
+          // A run killed before the stand-in logs it is never counted below.
+          yield* runsOf(stalling, stream.streamId ?? "").pipe(
+            Effect.filterOrFail((runs) => runs.length >= 1),
+            Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 100 }),
+            Effect.orDie,
+          );
 
           const moved = yield* HttpClient.execute(
             HttpClientRequest.post(`${server.baseUrl}/api/playback/seek`).pipe(
@@ -1104,7 +1147,7 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: onceMore, HARDWARE_ACCELERATION: "qsv" },
-      { mediaTools: replacementNeverStarts },
+      { mediaTools: (real) => replacementNeverStarts(withoutWarmup(real)), libraries: [] },
     ),
     options,
   )((it) => {
@@ -1322,14 +1365,17 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    MediaTestServer.layer({ FFMPEG_PATH: textBurnFails, HARDWARE_ACCELERATION: "none" }),
+    MediaTestServer.layer(
+      { FFMPEG_PATH: textBurnFails, HARDWARE_ACCELERATION: "none" },
+      { libraries: [] },
+    ),
     options,
   )((it) => {
     it.effect(
       "ends the stream when libass fails, rather than play on without the subtitle the viewer chose",
       () =>
         Effect.gen(function* () {
-          const fileId = yield* addFilm("text-burn-lost", "hdr", "text");
+          const fileId = yield* addFilm("text-burn-lost", "hdr-text");
 
           const film = yield* negotiated({
             token: signTestToken({ fid: fileId, sid: "film" }),
@@ -1419,7 +1465,12 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: placeboFailsLater, HARDWARE_ACCELERATION: "qsv" },
-      { probeTimeout: Duration.seconds(30), negotiationBudget: Duration.seconds(180) },
+      {
+        mediaTools: withoutWarmup,
+        libraries: [],
+        probeTimeout: Duration.seconds(30),
+        negotiationBudget: Duration.seconds(180),
+      },
     ),
     { ...options, timeout: "600 seconds" },
   )((it) => {
@@ -1430,16 +1481,24 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           const capabilities = yield* TranscodeCapabilities.Service;
           const fileId = yield* addFilm("placebo-lost-later");
 
-          // Wait for Quick Sync's alternate tone map so this test isolates recovery mid-play.
-          yield* capabilities.inventory.pipe(
-            Effect.filterOrFail(
-              (known) =>
-                capabilityOf(known, capabilityKey(ImplId("tonemap.qsv"), "pq")).status ===
-                "verified",
-            ),
-            Effect.retry({ schedule: Schedule.spaced("200 millis") }),
-            Effect.orDie,
-          );
+          // Prove Quick Sync's alternate tone map first, so this test isolates recovery mid-play.
+          const known = yield* capabilities.resolve({
+            scope: sourceScope(fileId, 1, 1, 0),
+            path: "/nonexistent",
+            stream: 0,
+            source: PROBE_CLIPS["hevc-pq"].source,
+            intent: {
+              targets: [sdrTarget("h264")],
+              frameRate: undefined,
+              bounds: { width: 320, height: 180 },
+              cpuEncodeBounds: { width: 1920, height: 1080 },
+              maxBitrate: undefined,
+              burn: undefined,
+            },
+            excluded: new Set([ImplId("tonemap.qsv.placebo")]),
+          });
+
+          assert.isTrue(known.verified.has(capabilityKey(ImplId("tonemap.qsv"), "pq")));
 
           const film = yield* negotiated({
             token: signTestToken({ fid: fileId, sid: "film" }),
@@ -1487,7 +1546,7 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: hevcEncoderFailsOnce, HARDWARE_ACCELERATION: "qsv" },
-      { mediaTools: skipH264Warmup, probeTimeout: Duration.seconds(30) },
+      { mediaTools: withoutWarmup, libraries: [], probeTimeout: Duration.seconds(30) },
     ),
     options,
   )((it) => {
@@ -1538,7 +1597,10 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    MediaTestServer.layer({ FFMPEG_PATH: x265Main10Refused, HARDWARE_ACCELERATION: "none" }),
+    MediaTestServer.layer(
+      { FFMPEG_PATH: x265Main10Refused, HARDWARE_ACCELERATION: "none" },
+      { libraries: [] },
+    ),
     options,
   )((it) => {
     it.effect(

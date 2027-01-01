@@ -202,31 +202,38 @@ describe.skipIf(!hasFfmpeg)("KeyframeIndex", () => {
     /**
      * A video-only trim of an open-GOP film, named `name` in `folder`: a finished walk of its
      * first group says it hides its leading pictures. Its keyframe is coded losslessly, so the
-     * walk reads past the bytes the index read.
+     * walk reads past the bytes the index read. Both trims are cut from one encode of the film.
      */
     const videoOnlyTrim = Effect.fn(function* (folder: string, name: string) {
+      const { root } = yield* FixtureWorkspace.Service;
       const tools = yield* MediaTools.Service;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const source = path.join(folder, "source.mp4");
+      const film = path.join(root, "open-gop-film");
+      const source = path.join(film, "source.mp4");
       const trim = path.join(folder, name);
       const quiet = ["-hide_banner", "-nostdin", "-v", "error"];
 
       yield* fs.makeDirectory(folder, { recursive: true });
-      yield* tools.ffmpeg([
-        ...quiet,
-        "-f",
-        "lavfi",
-        "-i",
-        "testsrc2=size=1280x720:rate=24:duration=4",
-        "-c:v",
-        "libx265",
-        "-preset",
-        "ultrafast",
-        "-x265-params",
-        "log-level=error:keyint=48:min-keyint=48:scenecut=0:open-gop=1:lossless=1",
-        source,
-      ]);
+
+      if (!(yield* fs.exists(source))) {
+        yield* fs.makeDirectory(film, { recursive: true });
+        yield* tools.ffmpeg([
+          ...quiet,
+          "-f",
+          "lavfi",
+          "-i",
+          "testsrc2=size=1280x720:rate=24:duration=4",
+          "-c:v",
+          "libx265",
+          "-preset",
+          "ultrafast",
+          "-x265-params",
+          "log-level=error:keyint=48:min-keyint=48:scenecut=0:open-gop=1:lossless=1",
+          source,
+        ]);
+      }
+
       yield* tools.ffmpeg([...quiet, "-ss", "2.52", "-i", source, "-c", "copy", trim]);
 
       return trim;

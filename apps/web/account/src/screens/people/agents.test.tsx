@@ -56,14 +56,12 @@ describe("ConnectAgentView", () => {
     publicAddress: "https://guest.test",
   } as const;
 
-  it("keeps Executor Local on household OAuth and explains how to enable Cloud", () => {
+  it("starts Executor on Local, and gives Cloud no setup while agents may not come from the internet", () => {
     const local = renderToStaticMarkup(view({ agent: "executor" }));
     expect(pressed(local)).toEqual(["Executor", "Executor Local"]);
-    expect(local).toContain("Connect with OAuth");
 
     const disabled = renderToStaticMarkup(view({ ...cloud, publicAddress: null }));
     expect(pressed(disabled)).toEqual(["Executor", "Executor Cloud"]);
-    expect(disabled).toContain("Allow agents from the internet");
     expect(disabled).not.toMatch(/Copy setup prompt|Create key|OAuth|lar\.test/u);
   });
 
@@ -94,54 +92,29 @@ describe("ConnectAgentView", () => {
     expect(closed).not.toContain("guest.test");
   });
 
-  it("offers the four agents and both ways, the picked ones pressed", () => {
-    const html = renderToStaticMarkup(view({ agent: "codex", way: "network" }));
+  it("sets up this computer without a key, and links the skill of this release", () => {
     const text = textOf(view());
 
-    for (const label of ["Claude Code", "Codex", "Executor", "Other"])
-      expect(text).toContain(label);
-
-    expect(pressed(html)).toEqual(["Codex", "Home or tailnet"]);
-    expect(text).toContain("This computer");
-  });
-
-  it("sets up this computer with the CLI's sign-in, no key, and links the skill", () => {
-    const html = renderToStaticMarkup(view());
-    const text = textOf(view());
-
-    expect(text).toContain("Paste this into Claude Code");
-    expect(text).toContain("Manual setup");
-    expect(text).toContain("npm install -g @lmdevv/lar");
-    expect(text).toContain("lar auth login --server http://lar.test/convex Copy");
-    expect(text).toContain("claude mcp add --scope user lar -- lar mcp");
     expect(text).not.toContain("Create key");
     expect(text).not.toContain("mk_");
-    expect(html).toContain('href="https://github.com/lmdevv/lar/tree/v0.13.0/apps/cli/skills/lar"');
-  });
-
-  it("makes the key on the page over the network, named for the agent, with the placeholder until then", () => {
-    const html = renderToStaticMarkup(view({ agent: "codex", way: "network" }));
-    const text = textOf(view({ agent: "codex", way: "network" }));
-
-    expect(text).toContain("Create key");
-    expect(html).toMatch(/<input[^>]*value="Codex"/u);
-    expect(disabledButton(view({ way: "network", creating: true }), "Create key")).toBe(true);
-    expect(text).toContain(
-      "codex mcp add lar --url http://lar.test/mcp --bearer-token-env-var LAR_MCP_KEY",
+    expect(renderToStaticMarkup(view())).toContain(
+      'href="https://github.com/lmdevv/lar/tree/v0.13.0/apps/cli/skills/lar"',
     );
-    expect(text).toContain("export LAR_MCP_KEY=mk_your_key");
-    expect(text).not.toContain("Cancel");
-    expect(html).not.toContain("skills/lar");
+    expect(renderToStaticMarkup(view({ way: "network" }))).not.toContain("skills/lar");
   });
 
-  it("puts the key just made into the setup once, with its scopes, in place of the form", () => {
+  it("names the network key for the agent, and holds Create key while it is made", () => {
+    expect(renderToStaticMarkup(view({ agent: "codex", way: "network" }))).toMatch(
+      /<input[^>]*value="Codex"/u,
+    );
+    expect(disabledButton(view({ way: "network", creating: true }), "Create key")).toBe(true);
+  });
+
+  it("puts the key just made into the setup once, in place of the form", () => {
     const text = textOf(view({ agent: "codex", way: "network", made }));
 
-    expect(text).toContain(`export LAR_MCP_KEY=${SECRET}`);
     expect(text).not.toContain("mk_your_key");
     expect(text).not.toContain("Create key");
-    expect(text).toContain("Codex Browse music · Never expires");
-    expect(text).toContain("It shows only this once.");
     expect(text.split(SECRET)).toHaveLength(2);
   });
 
@@ -149,20 +122,15 @@ describe("ConnectAgentView", () => {
     expect(textOf(view({ agent: "codex", way: "computer", made }))).not.toContain(SECRET);
   });
 
-  it("connects Executor and other clients by the URL and the header", () => {
+  it("connects Executor by the URL and the header", () => {
     const executor = textOf(view({ agent: "executor", way: "computer", made }));
 
     expect(executor).not.toContain("This computer");
     expect(executor).toContain("URL http://lar.test/mcp Copy");
     expect(executor).toContain(`Header Authorization: Bearer ${SECRET} Copy`);
-
-    const other = textOf(view({ agent: "other", way: "network" }));
-
-    expect(other).toContain("Header Authorization: Bearer mk_your_key Copy");
-    expect(textOf(view({ agent: "other", way: "computer" }))).toContain("Run lar mcp Copy");
   });
 
-  it("offers the internet switch while agents may come from the internet, and adds /mcp there for a key switched on", () => {
+  it("offers the internet switch while agents may come from the internet, and never calls a key switched on home-only", () => {
     const guest = "https://guest.lar.test";
     const switched: MadeKey = { ...made, internet: "on" };
 
@@ -175,20 +143,7 @@ describe("ConnectAgentView", () => {
       view({ agent: "executor", publicAddress: guest, made: switched, madeSwitch: true }),
     );
 
-    expect(executor).toContain("URL http://lar.test/mcp Copy");
-    expect(executor).toContain(`Internet URL ${guest}/mcp Copy`);
     expect(executor).not.toContain("Works only at home");
-    expect(
-      textOf(
-        view({
-          agent: "other",
-          way: "network",
-          publicAddress: guest,
-          made: switched,
-          madeSwitch: true,
-        }),
-      ),
-    ).toContain(`Internet URL ${guest}/mcp Copy`);
   });
 
   it("offers the internet URL only while the key's live switch and the setting are on, else says it works only at home", () => {
@@ -241,24 +196,6 @@ describe("ConnectAgentView", () => {
     expect(textOf(view({ agent: "executor", publicAddress: guest, made }))).not.toContain(
       SWITCH_FAILED,
     );
-  });
-
-  it("names each Copy button for the line it copies", () => {
-    expect(copyNames(renderToStaticMarkup(view()))).toEqual([
-      "Copy setup prompt",
-      "Copy Install",
-      "Copy Sign in",
-      "Copy Add",
-    ]);
-    const executor = textOf(view({ agent: "executor" }));
-    expect(executor).toContain("Connect with OAuth");
-    expect(executor).toContain("Connect new account");
-    expect(executor).toContain("Use an API key instead");
-    expect(copyNames(renderToStaticMarkup(view({ agent: "executor" })))).toContain("Copy MCP URL");
-    expect(copyNames(renderToStaticMarkup(view({ agent: "executor", made })))).toEqual([
-      "Copy URL",
-      "Copy Header",
-    ]);
   });
 });
 

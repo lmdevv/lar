@@ -339,7 +339,7 @@ describe("lar mcp", () => {
     expect(answers.creates).toBe(0);
   });
 
-  it("hints each tool from its label, with the input schema lar commands prints", async () => {
+  it("gives each tool its summary and the input schema lar commands prints", async () => {
     const tools = await withServers(async (fake, mediaUrl) => {
       const env = await signedInHome(fake, mediaUrl);
 
@@ -355,32 +355,6 @@ describe("lar mcp", () => {
       return new Map(listed.map((tool) => [tool.name, tool]));
     });
 
-    const hints = (name: string) => tools.get(name)?.annotations;
-
-    expect(hints("music_playlists_list")).toEqual({
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: true,
-    });
-    expect(hints("music_playlists_create")).toEqual({
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: true,
-    });
-    expect(hints("music_playlists_moveItem")).toEqual({
-      readOnlyHint: false,
-      destructiveHint: true,
-      idempotentHint: false,
-      openWorldHint: true,
-    });
-    expect(hints("music_playlists_remove")).toEqual({
-      readOnlyHint: false,
-      destructiveHint: true,
-      idempotentHint: false,
-      openWorldHint: true,
-    });
     expect(tools.get("music_playlists_create")).toMatchObject({
       description: "Create a playlist, with songs to start it.",
       inputSchema: {

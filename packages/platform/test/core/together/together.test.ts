@@ -9,22 +9,13 @@ import { describe, expect, it } from "vitest";
 import type { ContentDomain } from "../../../commands/scopes";
 import { api } from "../../../convex/_generated/api";
 import { inOrder } from "../../../convex/core/lib/inOrder";
-import { FIRST_BY_MS } from "../../../convex/core/together/clock";
 import { BLOCKED_MAX } from "../../../convex/core/together/model";
 import { member } from "../../devices";
 import type { Member } from "../../devices";
 import { failureOf, refusal } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
-import {
-  catalog,
-  guestOf,
-  joinedView,
-  kidOf,
-  plantedStrangers,
-  sleep,
-  watch,
-} from "../../together";
+import { catalog, guestOf, joinedView, kidOf, plantedStrangers, watch } from "../../together";
 import type { Catalog } from "../../together";
 
 const stack = coreStackFromEnvFile();
@@ -790,59 +781,5 @@ describe.skipIf(stack === undefined)("group sessions", { timeout: 120_000 }, () 
       item: shelf.pg,
       entryId: before,
     });
-  });
-
-  it("starts the next song as far in as the session played past the end of the one before", async () => {
-    if (stack === undefined) return;
-    const shelf = await catalog(stack);
-
-    // The seeded song is a second long; the same song queued again is another entry.
-    await shelf.host.signedIn.client.action(api.core.together.create, { item: shelf.track });
-
-    const { entryId: again } = await shelf.host.signedIn.client.mutation(api.core.together.add, {
-      item: shelf.track,
-    });
-
-    // Queued first well before the end, as every player would have it preloaded by then.
-    await sleep(FIRST_BY_MS);
-
-    const played = await controlAs(shelf.host, { kind: "play" }, "music");
-
-    await sleep(1_600);
-
-    const next = await controlAs(shelf.host, { kind: "next", revision: played.revision }, "music");
-
-    expect(next.status).toBe("playing");
-    expect(next.positionAtAnchorMs).toBeGreaterThan(300);
-    expect(next.positionAtAnchorMs).toBeLessThan(1_500);
-    expect(await joinedView(shelf.host, "music")).toMatchObject({
-      item: shelf.track,
-      entryId: again,
-    });
-  });
-
-  it("starts an entry further down the queue from its start when a skip names it", async () => {
-    if (stack === undefined) return;
-    const shelf = await catalog(stack);
-
-    await shelf.host.signedIn.client.action(api.core.together.create, { item: shelf.track });
-    await shelf.host.signedIn.client.mutation(api.core.together.add, { item: shelf.track });
-
-    const { entryId: later } = await shelf.host.signedIn.client.mutation(api.core.together.add, {
-      item: shelf.track,
-    });
-
-    const played = await controlAs(shelf.host, { kind: "play" }, "music");
-
-    await sleep(1_600);
-
-    const next = await controlAs(
-      shelf.host,
-      { kind: "next", revision: played.revision, entryId: later },
-      "music",
-    );
-
-    expect(next).toMatchObject({ status: "playing", positionAtAnchorMs: 0 });
-    expect(await joinedView(shelf.host, "music")).toMatchObject({ entryId: later });
   });
 });

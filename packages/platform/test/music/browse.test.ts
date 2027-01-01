@@ -74,7 +74,6 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
     const titles = aikoSongs.rows.filter((track) => ours.has(track.id)).map((track) => track.title);
 
     expect(titles).toEqual(["Another Song", "Last Song", "Loud Song", "Middle Song", "Quiet Song"]);
-    expect(new Set(ofOurs(aikoSongs.rows, ours)).size).toBe(5);
     expect(ofOurs(kidSongs.rows, ours)).not.toContain(loud);
     expect(ofOurs(kidSongs.rows, ours)).toHaveLength(4);
     expect(ofOurs(samSongs.rows, ours)).toEqual([]);

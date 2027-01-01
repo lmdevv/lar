@@ -197,7 +197,7 @@ trip of the last 10. The positions they showed at the same instant differed by 4
 5 ms at most once settled. The same harness on movies' rooms measured 4 ms at p95. In an earlier
 run, the clients counted every heartbeat as a sample. Heartbeats that write wait for their commit
 on the way back, which biased the estimate, and the p95 rose to 5 ms against the rooms' 3 ms. The
-stack suite runs the test for 30 seconds.
+stack suite runs the test for 16 seconds, with a move every 5 seconds and a burst every 10.
 
 The queue was measured at its worst case in `test/core/together/perf.test.ts`. Its 240 items come
 from 240 libraries, and the viewer is in 16 groups with a grant through each. Before the fix, the

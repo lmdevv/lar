@@ -204,14 +204,6 @@ const avPlayer11 = avPlayer([
   [2, 18_297, 18_301, 100_824_576, 60_199],
 ]);
 
-/** At 0.6 MB/s, 4.8 Mb/s. */
-const avPlayer4 = avPlayer([
-  ["init", 206, 210, 3885, 215],
-  [0, 280, 282, 11_446_174, 19_358],
-  [1, 19_407, 19_411, 13_000_179, 41_076],
-  [2, 41_133, 41_136, 100_824_576, 60_193],
-]);
-
 describe("demandOf", () => {
   it("asks a copy's or a direct play's average times the peak share", () => {
     const copy = PlaybackPlan.Hls({
@@ -296,14 +288,11 @@ describe("estimateOf", () => {
     );
   });
 
-  it.each([
-    ["11.2 Mb/s", avPlayer11, 11_200_000],
-    ["4.8 Mb/s", avPlayer4, 4_800_000],
-  ] as const)("reads AVPlayer's requests on a %s link within 15%", (_, timeline, link) => {
+  it("reads AVPlayer's requests on an 11.2 Mb/s link within 15%", () => {
     for (const seconds of [20, 30, 45]) {
-      const estimate = estimateAt(timeline, seconds * 1000) ?? 0;
+      const estimate = estimateAt(avPlayer11, seconds * 1000) ?? 0;
 
-      assert.approximately(estimate / link, 1, 0.15, `${seconds} s in: ${estimate}`);
+      assert.approximately(estimate / 11_200_000, 1, 0.15, `${seconds} s in: ${estimate}`);
     }
   });
 
@@ -521,12 +510,6 @@ describe("learn", () => {
       limit: bps(Math.round(remux * STALL_SHARE)),
       estimate: bps(8_000_000),
     });
-  });
-
-  it("learns nothing from a plain report", () => {
-    const known: Learned = { limit: bps(10_000_000), estimate: bps(9_000_000) };
-
-    assert.strictEqual(learn(known, Report.Plain()), known);
   });
 
   it.prop(

@@ -36,14 +36,11 @@ describe("commandError", () => {
   });
 
   it("carries the request ID of the media service answer it came from", () => {
-    const error = commandError(decodeFailure({ code: "forbidden", message }), {
-      requestId: "0b6f3c1e-5d2a-4e8f-9a7b-3c4d5e6f7a81",
-    });
+    const requestId = "0b6f3c1e-5d2a-4e8f-9a7b-3c4d5e6f7a81";
 
-    expect(error).toStrictEqual(
-      new Forbidden({ message, requestId: "0b6f3c1e-5d2a-4e8f-9a7b-3c4d5e6f7a81" }),
-    );
-    expect(error).toHaveProperty("requestId", "0b6f3c1e-5d2a-4e8f-9a7b-3c4d5e6f7a81");
+    expect(
+      commandError(decodeFailure({ code: "forbidden", message }), { requestId }),
+    ).toStrictEqual(new Forbidden({ message, requestId }));
   });
 
   it("rejects unknown codes at the wire boundary", () => {

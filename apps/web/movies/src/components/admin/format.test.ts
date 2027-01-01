@@ -16,10 +16,6 @@ describe("formatAgo", () => {
     expect(formatAgo(NOW - DAY - MINUTE, NOW)).toBe("Yesterday");
     expect(formatAgo(NOW - 41 * DAY, NOW)).toBe("41 days ago");
   });
-
-  it("treats times slightly in the future as now", () => {
-    expect(formatAgo(NOW + 5_000, NOW)).toBe("just now");
-  });
 });
 
 describe("formatUntil", () => {

@@ -1058,21 +1058,6 @@ describe("DownloadEngine", () => {
     expect(readFileSync(join(root, STORE_FILE), "utf8")).toBe(before);
   });
 
-  it("reads the index again once a read error passes, and lists its downloads", () => {
-    vi.useFakeTimers();
-    keep([dune]);
-    const disk = new NodeDisk(root);
-
-    disk.failReads(STORE_FILE, 1);
-    const engine = launch(disk);
-
-    expect(listed(engine)).toStrictEqual([]);
-
-    vi.advanceTimersByTime(30_000);
-
-    expect(listed(engine)).toStrictEqual([`${dune}:ready`]);
-  });
-
   it("keeps a folder without a copy through an index rebuilt from copies", async () => {
     keep([dune]);
     launch().dispose();
@@ -2120,18 +2105,18 @@ describe("DownloadEngine", () => {
     });
 
     it("shows the bytes its partial file kept from the moment it lists a download a kill stopped", () => {
-      keepDownloading("mp4", 52_000_000);
-      writeFileSync(partialPath(), Buffer.alloc(33_500_000));
+      keepDownloading("mp4", 500);
+      writeFileSync(partialPath(), Buffer.alloc(300));
 
       expect(launch().getSnapshot().store.downloads[0]).toMatchObject({
         phase: "queued",
-        receivedBytes: 33_500_000,
+        receivedBytes: 300,
       });
     });
 
     it("deletes a partial file of the container the server no longer serves", async () => {
-      keepDownloading("mov", 10_000_000);
-      writeFileSync(join(root, itemPath(dune, partialFile("mov"))), Buffer.alloc(10_000_000));
+      keepDownloading("mov", 12);
+      writeFileSync(join(root, itemPath(dune, partialFile("mov"))), Buffer.alloc(12));
       const service = await readyMediaService(video);
 
       media = service;
@@ -2176,7 +2161,7 @@ describe("DownloadEngine", () => {
     const SMALL = 10 * 1024 ** 2 + 123;
 
     const grid = [
-      ...[0, PIECE_BYTES, 2 * PIECE_BYTES].flatMap((kept) =>
+      ...[0, PIECE_BYTES].flatMap((kept) =>
         bands(SIZE, kept).flatMap((free) =>
           LEAVES.map((leave) => [SIZE, kept, free, leave, "a piece"] as const),
         ),

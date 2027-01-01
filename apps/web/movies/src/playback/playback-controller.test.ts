@@ -192,14 +192,14 @@ const hls = (base: string, name: string, height: number, startSeconds = 0) =>
   });
 
 /**
- * One answer of the media service to a negotiation, and how long it takes: a stream, a refusal for
- * want of a free transcode slot, or an unsupported playback refusal.
+ * One answer of the media service to a negotiation, and the gate it waits for: a stream, a refusal
+ * for want of a free transcode slot, or an unsupported playback refusal.
  */
 type Answer = (
   | { readonly stream: NegotiateResponse }
   | { readonly refused: TranscodeCapacityReached }
   | { readonly unsupported: UnsupportedPlayback }
-) & { readonly delayMs?: number; readonly gate?: Promise<void> };
+) & { readonly gate?: Promise<void> };
 
 const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
 
@@ -260,10 +260,6 @@ const mediaService = async (
         if (answer === undefined) return reply(response, 500, '{"message":"no more streams"}');
 
         if ("stream" in answer) streams.set(answer.stream.streamId ?? "", answer.stream);
-
-        if (answer.delayMs !== undefined) {
-          await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
-        }
 
         if (answer.gate !== undefined) await answer.gate;
 
@@ -411,9 +407,11 @@ describe("PlaybackController when a stream stands still", () => {
   it("on Auto, reports the stream it replaces after a stall as stalled, and the first and a seek's as not", async () => {
     fakeWatchdogClock();
 
+    const answered = Promise.withResolvers<void>();
+
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "stale-1", 1080), delayMs: 300 },
+      { stream: hls(base, "stale-1", 1080), gate: answered.promise },
       { stream: hls(base, "1080-1", 1080, 600) },
     ]);
 
@@ -429,6 +427,7 @@ describe("PlaybackController when a stream stands still", () => {
     vi.advanceTimersByTime(1_000);
     await settles(() => service.negotiations.length === 2);
     controller.player.seek(600_000);
+    answered.resolve();
     await settles(() => urls.length === 2);
 
     expect(urls[1]).toBe(playlistOf(service.base, "1080-1"));
@@ -449,9 +448,11 @@ describe("PlaybackController when a stream stands still", () => {
   it("on Auto, waits the longer limit after a stall that brought back the same stream", async () => {
     fakeWatchdogClock();
 
+    const answered = Promise.withResolvers<void>();
+
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "4k-2", 2160), delayMs: 200 },
+      { stream: hls(base, "4k-2", 2160), gate: answered.promise },
       { stream: hls(base, "4k-3", 2160) },
     ]);
 
@@ -462,6 +463,7 @@ describe("PlaybackController when a stream stands still", () => {
     await settles(() => service.negotiations.length === 2);
     // The service ends the stream it replaces, so its pending request fails meanwhile.
     failures[0]?.({ kind: "http", status: 404 });
+    answered.resolve();
     await settles(() => urls.length === 2);
     // Off Auto's limit for a second recovery: 15 s, twice.
     vi.advanceTimersByTime(29_000);
@@ -483,9 +485,11 @@ describe("PlaybackController when a stream stands still", () => {
   it("on Auto, starts no recovery while the stalled stream's renegotiation is in flight", async () => {
     fakeWatchdogClock();
 
+    const answered = Promise.withResolvers<void>();
+
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "720-1", 720), delayMs: 300 },
+      { stream: hls(base, "720-1", 720), gate: answered.promise },
       { stream: hls(base, "480-1", 480) },
     ]);
 
@@ -496,6 +500,7 @@ describe("PlaybackController when a stream stands still", () => {
     await settles(() => service.negotiations.length === 2);
     // The renegotiation takes longer than the Auto limit; the old stream stands still meanwhile.
     vi.advanceTimersByTime(20_000);
+    answered.resolve();
     await settles(() => urls.length === 2);
     await shortly();
 
@@ -507,9 +512,11 @@ describe("PlaybackController when a stream stands still", () => {
   it("on Auto, keeps a pause made while the stalled stream's renegotiation is in flight, and plays on when asked", async () => {
     fakeWatchdogClock();
 
+    const answered = Promise.withResolvers<void>();
+
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "720-1", 720), delayMs: 300 },
+      { stream: hls(base, "720-1", 720), gate: answered.promise },
     ]);
 
     const { controller, element, urls } = playing(service.base, "auto");
@@ -518,6 +525,7 @@ describe("PlaybackController when a stream stands still", () => {
     vi.advanceTimersByTime(8_000);
     await settles(() => service.negotiations.length === 2);
     controller.output.pause();
+    answered.resolve();
     await settles(() => urls.length === 2);
     await shortly();
 
@@ -609,9 +617,11 @@ describe("PlaybackController when a stream stands still", () => {
 
 describe("PlaybackController when a quality change is refused", () => {
   it("follows a failure the playing stream had meanwhile, as with no change in flight", async () => {
+    const answered = Promise.withResolvers<void>();
+
     const service = await mediaService((base) => [
       { stream: hls(base, "1080-1", 1080) },
-      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 300 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), gate: answered.promise },
       { stream: hls(base, "1080-2", 1080) },
     ]);
 
@@ -622,6 +632,7 @@ describe("PlaybackController when a quality change is refused", () => {
     await settles(() => service.negotiations.length === 2);
     // The stream fails for its own reasons: a service that refuses the change keeps it.
     failures[0]?.({ kind: "http", status: 404 });
+    answered.resolve();
     await settles(() => urls.length === 2);
 
     expect(urls[1]).toBe(playlistOf(service.base, "1080-2"));
@@ -637,10 +648,12 @@ describe("PlaybackController when a quality change is refused", () => {
   it("forgets a failure of a playlist a seek has since replaced", async () => {
     const refusal = new TranscodeCapacityReached({ limit: 2 });
 
+    const answered = Promise.withResolvers<void>();
+
     const service = await mediaService(
       (base) => [
         { stream: hls(base, "1080-1", 1080) },
-        { refused: refusal, delayMs: 300 },
+        { refused: refusal, gate: answered.promise },
         { refused: refusal },
       ],
       "a new generation",
@@ -655,6 +668,7 @@ describe("PlaybackController when a quality change is refused", () => {
     failures[0]?.({ kind: "http", status: 403 });
     controller.player.seek(90_000);
     await settles(() => controller.getSnapshot().stream?.generation === 2);
+    answered.resolve();
     await settles(() => service.negotiations.length === 3);
     await shortly();
 
@@ -1804,6 +1818,8 @@ describe("PlaybackController manual subtitle burn-in", () => {
   });
 
   it("keeps explicit quality and reverts audio when an overlapping audio switch hits capacity", async () => {
+    const answered = Promise.withResolvers<void>();
+
     const service = await mediaService((base) => [
       { stream: mixedSubtitleStream(base, "init", { audioStreamIndex: 1 }) },
       {
@@ -1811,7 +1827,7 @@ describe("PlaybackController manual subtitle burn-in", () => {
           audioStreamIndex: 1,
           burnedInSubtitle: "e5",
         }),
-        delayMs: 120,
+        gate: answered.promise,
       },
       { refused: new TranscodeCapacityReached({ limit: 2 }) },
     ]);
@@ -1823,6 +1839,9 @@ describe("PlaybackController manual subtitle burn-in", () => {
     expect(controller.setSubtitleBurnIn(true)).toBe(true);
     controller.selectAudio(2);
     await settles(() => service.negotiations.length === 3);
+    // The audio switch is refused while the burn-in is still in flight.
+    await settles(() => controller.getSnapshot().audioStreamIndex === 1);
+    answered.resolve();
     await shortly();
 
     expect(controller.getSnapshot()).toMatchObject({
@@ -1836,9 +1855,14 @@ describe("PlaybackController manual subtitle burn-in", () => {
   });
 
   it("does not surface an unburn error when rapidly toggling burn-in on then off and the off request is refused", async () => {
+    const answered = Promise.withResolvers<void>();
+
     const service = await mediaService((base) => [
       { stream: mixedSubtitleStream(base, "init") },
-      { stream: mixedSubtitleStream(base, "burned", { burnedInSubtitle: "e5" }), delayMs: 250 },
+      {
+        stream: mixedSubtitleStream(base, "burned", { burnedInSubtitle: "e5" }),
+        gate: answered.promise,
+      },
       { refused: new TranscodeCapacityReached({ limit: 2 }) },
     ]);
 
@@ -1851,6 +1875,7 @@ describe("PlaybackController manual subtitle burn-in", () => {
     expect(controller.setSubtitleBurnIn(false)).toBe(true);
     await settles(() => service.negotiations.length === 3);
     await shortly();
+    answered.resolve();
 
     expect(controller.getSnapshot()).toMatchObject({
       subtitleId: "e5",

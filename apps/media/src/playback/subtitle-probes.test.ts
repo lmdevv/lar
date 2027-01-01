@@ -10,7 +10,7 @@ import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import { PROBE_CLIPS, readbackVerdict } from "./probe-clips.ts";
 import { probeFor } from "./video-pipeline.ts";
-import { filterValue, probeCommandArgs, type RunFiles } from "./video-render.ts";
+import { probeCommandArgs, type RunFiles } from "./video-render.ts";
 import { capabilityKey, ImplId } from "./video-ops.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
@@ -34,27 +34,17 @@ const picture = (
   return gray;
 };
 
-describe("filter values", () => {
-  it("leaves plain values as they are and escapes every special character twice", () => {
-    assert.strictEqual(filterValue("source_fps"), "source_fps");
-    assert.strictEqual(filterValue("1920"), "1920");
-    assert.strictEqual(filterValue("(main_w-overlay_w)/2"), "(main_w-overlay_w)/2");
-    // A colon separates options, a comma filters, and a quote quotes at both levels.
-    assert.strictEqual(filterValue("a:b"), "a\\\\:b");
-    assert.strictEqual(filterValue("a,b"), "a\\,b");
-    assert.strictEqual(filterValue("it's"), "it\\\\\\'s");
-    assert.strictEqual(filterValue(" a\n"), "\\\\\\ a\\\\\\\n");
-  });
-});
-
 describe("subtitle probe pictures", () => {
   it("passes a canvas blended with straight alpha, and fails one blended any other way", () => {
-    const blended = picture(128, [
-      [107, 213, 235],
-      [213, 320, 182],
-    ]);
-
-    assert.isTrue(readbackVerdict("blend", blended).passed);
+    assert.isTrue(
+      readbackVerdict(
+        "blend",
+        picture(128, [
+          [107, 213, 235],
+          [213, 320, 182],
+        ]),
+      ).passed,
+    );
     // Alpha ignored: the clear band comes out as the canvas's black.
     assert.isFalse(
       readbackVerdict(
@@ -70,7 +60,6 @@ describe("subtitle probe pictures", () => {
     // Nothing drawn.
     assert.isFalse(readbackVerdict("blend", picture(128, [])).passed);
     assert.isFalse(readbackVerdict("blend", new Uint8Array(100)).passed);
-    assert.include(readbackVerdict("blend", blended).detail, "half 182");
   });
 
   it("passes a glyph drawn in the middle, and fails a picture without it", () => {

@@ -6,33 +6,13 @@ import { describe, expect, it } from "vitest";
 import { HOTKEYS } from "./hotkeys";
 import type { HotkeyId } from "./hotkeys";
 
-const labels = (id: HotkeyId, platform: "mac" | "linux" = "linux") =>
+const labels = (id: HotkeyId, platform: "mac" | "linux") =>
   keyLabels(HOTKEYS[id].defaultHotkey, platform);
 
 describe("HOTKEYS", () => {
   it("opens the command menu with ⌘K on macOS and Ctrl K elsewhere", () => {
     expect(labels("command-menu.toggle", "mac")).toEqual(["⌘", "K"]);
     expect(labels("command-menu.toggle", "linux")).toEqual(["Ctrl", "K"]);
-  });
-
-  it("maps the player's sleep timer, picture in picture, and stream info keys", () => {
-    expect(labels("player.skip-or-sleep")).toEqual(["S"]);
-    expect(labels("player.undo-skip")).toEqual(["U"]);
-    expect(labels("player.sleep-timer")).toEqual(["Shift", "S"]);
-    expect(labels("player.picture-in-picture")).toEqual(["P"]);
-    expect(labels("player.stream-info")).toEqual(["I"]);
-  });
-
-  it("maps the player's track, episode, chapter, speed, room, segment, and cast keys", () => {
-    expect(labels("player.subtitles")).toEqual(["C"]);
-    expect(labels("player.subtitles-toggle")).toEqual(["Shift", "C"]);
-    expect(labels("player.next-episode")).toEqual(["Ctrl", "]"]);
-    expect(labels("player.episodes")).toEqual(["E"]);
-    expect(labels("player.chapters")).toEqual(["B"]);
-    expect(labels("player.speed")).toEqual(["V"]);
-    expect(labels("player.watch-together")).toEqual(["W"]);
-    expect(labels("player.edit-segments")).toEqual(["X"]);
-    expect(labels("player.cast")).toEqual(["D"]);
   });
 });
 

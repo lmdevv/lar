@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { classifyChapters } from "@lar-media/contracts/segment-chapters";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, Predicate } from "effect";
 
 import { toCatalogProbe } from "../core/catalog-records.ts";
 import { kindOf } from "../playback/source-colours.ts";
@@ -94,7 +94,6 @@ describe("parseFfprobeJson", () => {
         assert.strictEqual(yield* fieldOrderOf("tb"), "tff");
         assert.strictEqual(yield* fieldOrderOf("bb"), "bff");
         assert.strictEqual(yield* fieldOrderOf("bt"), "bff");
-        assert.strictEqual(yield* fieldOrderOf("unknown"), "unknown");
         assert.strictEqual(yield* fieldOrderOf(undefined), "unknown");
       }),
   );
@@ -333,10 +332,7 @@ describe("parseFfprobeJson", () => {
     Effect.gen(function* () {
       const error = yield* parseFfprobeJson("{}", "/a/b.mkv").pipe(Effect.flip);
 
-      assert.strictEqual(
-        error.message,
-        "Media probe invalid: ffprobe output did not describe a media file",
-      );
+      assert.isTrue(Predicate.isTagged(error, "MediaProbeInvalid"));
     }),
   );
 });

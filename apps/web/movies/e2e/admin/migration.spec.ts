@@ -79,7 +79,6 @@ test("Couldn't connect shows why under the address or the key", async ({ page })
     .click();
   await expect(page.getByRole("heading", { name: "Import from Jellyfin or Plex" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Jellyfin" })).toBeChecked();
-  await expect(page.getByText("Emby")).toHaveCount(0);
 
   await page.getByLabel("Server URL").fill("http://127.0.0.1:1");
   await page.getByLabel("API key").fill("anything");

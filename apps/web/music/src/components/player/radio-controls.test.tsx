@@ -3,12 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { averageOpaqueColor } from "@/lib/use-art-colors";
-import {
-  RadioStatusBadge,
-  RadioTransportControl,
-  radioStatusDisplay,
-  type RadioBroadcast,
-} from "./radio-controls";
+import { RadioStatusBadge, RadioTransportControl, type RadioBroadcast } from "./radio-controls";
 
 const makeTransport = (
   overrides: Partial<Pick<RadioBroadcast, "status" | "error" | "toggle">> = {},
@@ -17,36 +12,6 @@ const makeTransport = (
   status: "playing",
   toggle: () => Promise.resolve(),
   ...overrides,
-});
-
-describe("radioStatusDisplay", () => {
-  it("maps every radio transport status to readable copy and tone", () => {
-    expect(radioStatusDisplay("playing")).toEqual({
-      label: "Live",
-      detail: "Live broadcast",
-      tone: "live",
-    });
-    expect(radioStatusDisplay("paused")).toEqual({
-      label: "Paused",
-      detail: "Live stream paused",
-      tone: "paused",
-    });
-    expect(radioStatusDisplay("loading")).toEqual({
-      label: "Connecting…",
-      detail: "Connecting to stream…",
-      tone: "connecting",
-    });
-    expect(radioStatusDisplay("buffering")).toEqual({
-      label: "Connecting…",
-      detail: "Connecting to stream…",
-      tone: "connecting",
-    });
-    expect(radioStatusDisplay("error")).toEqual({
-      label: "Offline",
-      detail: "Stream unavailable",
-      tone: "error",
-    });
-  });
 });
 
 describe("averageOpaqueColor", () => {

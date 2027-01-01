@@ -138,6 +138,56 @@ export const insertByHand = <Table extends TableNames>(
     documents: [...documents],
   });
 
+const decodeTablePage = Schema.decodeUnknownSync(
+  Schema.Struct({
+    page: Schema.Array(Schema.Unknown),
+    isDone: Schema.Boolean,
+    continueCursor: Schema.String,
+  }),
+);
+
+/**
+ * The newest rows of `table`, newest first, read over HTTP with the query `convex data` runs, so a
+ * poll starts no process.
+ */
+export const newestRowsOf = async (
+  stack: CoreStack,
+  table: TableNames | "_scheduled_functions",
+  limit = 200,
+  cursor: string | null = null,
+  seen: ReadonlyArray<unknown> = [],
+): Promise<ReadonlyArray<unknown>> => {
+  const path = "_system/cli/tableData";
+
+  const response = await fetch(`${stack.url}/api/query`, {
+    method: "POST",
+    headers: new Headers({
+      "Content-Type": "application/json",
+      Authorization: `Convex ${stack.adminKey}`,
+    }),
+    body: JSON.stringify({
+      path,
+      args: { table, order: "desc", paginationOpts: { cursor, numItems: limit - seen.length } },
+      format: "json",
+    }),
+  });
+
+  const body = await response.text();
+
+  if (!response.ok) throw new FunctionRefused(path, response.status, body);
+
+  const decoded = decodeResponse(JSON.parse(body));
+
+  if (decoded.status === "error") throw new Error(`${path} failed: ${decoded.errorMessage}`);
+
+  const page = decodeTablePage(decoded.value);
+  const rows = [...seen, ...page.page];
+
+  return page.isDone || rows.length >= limit
+    ? rows
+    : newestRowsOf(stack, table, limit, page.continueCursor, rows);
+};
+
 /** Runs a function with the deployment's admin key and decodes its result, as `callFunction`. */
 export const runFunction = <
   Callable extends AdminCallable,
@@ -227,7 +277,7 @@ export interface CallUsage {
 export interface LogFollower {
   /**
    * Reads the entries logged since the last read. When none are new it waits for the next one,
-   * which the lease-release cron logs every 10 seconds.
+   * which on an idle stack can be the next cron run, minutes later.
    *
    * @throws Error when the backend's buffer dropped entries since the last read.
    */

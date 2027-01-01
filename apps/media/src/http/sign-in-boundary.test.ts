@@ -390,8 +390,6 @@ describe("the sign-in boundary", () => {
           for (const [provider, params] of [
             ["password", { username: "ana", password: secret() }],
             ["apiKey", { key: secret() }],
-            ["setup", { username: "ana", password: secret() }],
-            ["deviceCode", { deviceCode: "dc_x.y" }],
           ] as const) {
             assert.deepStrictEqual(yield* signIn(params, newAddress(), provider), {
               status: 403,

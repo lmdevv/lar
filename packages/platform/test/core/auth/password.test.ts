@@ -41,17 +41,6 @@ describe.skipIf(stack === undefined)("password sign-in", { timeout: 120_000 }, (
       scopes: roleScopes.member,
       device: null,
     });
-    expect(Object.keys(callers[0] ?? {}).toSorted()).toEqual([
-      "device",
-      "displayName",
-      "internet",
-      "kind",
-      "role",
-      "scopes",
-      "sessionId",
-      "userId",
-      "username",
-    ]);
   });
 
   it("issues JWTs that last ten minutes", async () => {

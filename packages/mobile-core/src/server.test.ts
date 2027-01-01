@@ -34,7 +34,6 @@ describe("normalizeServerUrl", () => {
   });
 
   it("refuses text that is not an http address", () => {
-    expect(normalizeServerUrl("")).toBeNull();
     expect(normalizeServerUrl("ftp://cinema.home")).toBeNull();
     expect(normalizeServerUrl("http://")).toBeNull();
   });

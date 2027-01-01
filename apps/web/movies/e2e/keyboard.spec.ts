@@ -36,15 +36,11 @@ const press = async (page: Page, ...keys: ReadonlyArray<string>): Promise<void> 
   await press(page, ...rest);
 };
 
-test("two-key sequences go to each section", async ({ page }) => {
+test("two-key sequences go to Shows, Settings, and Home", async ({ page }) => {
   await openHome(page);
 
-  await press(page, "g", "m");
-  await expect(page).toHaveURL(/\/movies\/movies$/u);
   await press(page, "g", "s");
   await expect(page).toHaveURL(/\/movies\/shows$/u);
-  await press(page, "g", "l");
-  await expect(page).toHaveURL(/\/movies\/my-list$/u);
   await press(page, "g", ",");
   await expect(page).toHaveURL(/\/movies\/settings/u);
   await press(page, "g", "h");

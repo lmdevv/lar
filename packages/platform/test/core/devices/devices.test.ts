@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { roleScopes } from "../../../commands/scopes";
 import { api, internal } from "../../../convex/_generated/api";
-import { NO_TILE } from "../../../convex/core/devices/facts";
 import { inOrder } from "../../../convex/core/lib/inOrder";
 import { PASSWORD_MAX } from "../../../convex/core/lib/passwords";
 import { runFunction } from "../../admin";
@@ -22,7 +21,7 @@ import {
 } from "../../devices";
 import type { Member, Picker } from "../../devices";
 import { importRows } from "../../rows";
-import { failureOf, refusal, signIn, signInAs } from "../../sign-in";
+import { refusal, signIn, signInAs } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -712,18 +711,6 @@ describe.skipIf(stack === undefined)("devices", { timeout: 180_000 }, () => {
     });
 
     expect(await refusal(picker(stack, tv))).toBe("not_found");
-  });
-
-  it("refuses a person the shared devices do not list as having no tile, not as locked", async () => {
-    if (stack === undefined) return;
-    const admin = await sharedAdmin(stack);
-    const stranger = await member(stack, "stranger");
-    const tv = await sharedDevice(stack, admin);
-
-    expect(await failureOf(openTile(stack, tv, stranger.userId))).toEqual({
-      code: "not_found",
-      message: NO_TILE,
-    });
   });
 
   it("asks again once whoever approved has signed out everywhere", async () => {

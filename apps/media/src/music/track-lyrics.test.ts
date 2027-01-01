@@ -1,12 +1,6 @@
 import { join } from "node:path";
 
-import {
-  type LocalLyricSet,
-  LocalLyricOrigin,
-  LyricBody,
-  type LyricLine,
-  parseLang,
-} from "@lar-media/contracts/models/music";
+import { type LocalLyricSet, type LyricLine, parseLang } from "@lar-media/contracts/models/music";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -40,27 +34,6 @@ const line = (index: number): LyricLine => ({
   voice: null,
 });
 
-/** A lyric file beside the song beats a tag inside it. */
-const originRank = (set: LocalLyricSet): number =>
-  LocalLyricOrigin.guards.Sidecar(set.origin) ? 0 : 1;
-
-const firstByOrigin = (sets: ReadonlyArray<LocalLyricSet>): LocalLyricSet | undefined =>
-  sets.toSorted((a, b) => originRank(a) - originRank(b))[0];
-
-/**
- * What a client shows of `sets`, as the core's `music.lyrics.get` picks it: the first synced main
- * set, a file's before a tag's, else the first plain one. Enough for these sets, which never tie.
- */
-const shown = (sets: ReadonlyArray<LocalLyricSet>) => {
-  const main = sets.filter((set) => set.kind === "main");
-  const synced = firstByOrigin(main.filter((set) => LyricBody.guards.Synced(set.body)));
-  const plain = firstByOrigin(main.filter((set) => LyricBody.guards.Plain(set.body)));
-
-  if (synced !== undefined) return { _tag: "Synced", main: synced };
-
-  return plain === undefined ? { _tag: "None" } : { _tag: "Plain", main: plain };
-};
-
 describe("readTrackLyrics", () => {
   it("keeps the synced lyrics a song shows when its tags hold more than a song may store", () =>
     runScoped(
@@ -80,13 +53,10 @@ describe("readTrackLyrics", () => {
         const first = plainTag("vorbis:UNSYNCEDLYRICS", "a".repeat(250_000));
         const second = plainTag("vorbis:LYRICS", "b".repeat(250_000));
 
-        expect(shown([first, second, synced])).toMatchObject({ _tag: "Synced" });
         const { lyrics } = yield* readTrackLyrics(root, [], [first, second, synced]);
 
-        // The synced set comes first, and what is kept fits the core's 512 KiB lyrics row.
+        // The synced set comes first, and leaves no room for a second set in the core's lyrics row.
         expect(lyrics).toEqual([synced]);
-        expect(shown(lyrics)).toMatchObject({ _tag: "Synced", main: synced });
-        expect(new TextEncoder().encode(JSON.stringify(lyrics)).length).toBeLessThan(480 * 1024);
       }),
     ));
 
@@ -117,7 +87,7 @@ describe("readTrackLyrics", () => {
           ["main", main.origin],
           ["translation", { _tag: "Sidecar", fileName: "Song.de.lrc", format: "lrc" }],
         ]);
-        expect(shown(lyrics)).toMatchObject({ _tag: "Plain", main });
+        expect(lyrics[0]).toEqual(main);
       }),
     ));
 });

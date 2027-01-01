@@ -15,7 +15,7 @@ import type { Member } from "../../devices";
 import { seedLibrary, share, song } from "../../probe";
 import { failureOf, refusal } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
-import { catalog, guestOf, joinedView, kidOf, sleep } from "../../together";
+import { catalog, guestOf, joinedView, kidOf, sleep, watch } from "../../together";
 
 const stack = coreStackFromEnvFile();
 
@@ -171,7 +171,14 @@ describe.skipIf(stack === undefined)("a music session's end", { timeout: 120_000
     // Racing it, a song is added before that end.
     const added = await addAs(shelf.host, shelf.track);
 
-    await sleep(1_500);
+    // The core moves on by a scheduled call, which runs at the end or some time after it.
+    const seen = watch(stack, shelf.host, MUSIC);
+
+    try {
+      await seen.until((now) => now?.state === "joined" && now.clock.revision > played.revision);
+    } finally {
+      await seen.close();
+    }
 
     const view = await joinedView(shelf.host, MUSIC);
 

@@ -23,9 +23,7 @@ const siteLayer = Layer.unwrap(
       "<!doctype html><title>Lar Movies</title>",
     );
     yield* fs.writeFileString(path.join(dist, "assets", "app-3f9a.js"), "console.log(1)");
-    yield* fs.writeFileString(path.join(dist, "favicon.svg"), "<svg/>");
     yield* fs.writeFileString(path.join(dist, "favicon.ico"), "ico");
-    yield* fs.writeFileString(path.join(dist, "icon-192.png"), "png");
     yield* fs.writeFileString(path.join(dist, "manifest.webmanifest"), "{}");
     yield* fs.writeFileString(path.join(root, "secret.txt"), "secret");
     yield* fs.symlink(path.join(root, "secret.txt"), path.join(dist, "leak.txt"));
@@ -82,23 +80,14 @@ describe("web app", () => {
           [asset.status, asset.cacheControl],
           [200, "public, max-age=31536000, immutable"],
         );
-        assert.strictEqual(
-          (yield* fetchPage("/favicon.svg", "*/*")).cacheControl,
-          "public, max-age=3600",
-        );
       }),
     );
 
-    it.effect("serves the icons and the manifest with their content types", () =>
+    it.effect("serves the icon and the manifest with their content types", () =>
       Effect.gen(function* () {
         const served = [];
 
-        for (const pathname of [
-          "/favicon.ico",
-          "/favicon.svg",
-          "/icon-192.png",
-          "/manifest.webmanifest",
-        ]) {
+        for (const pathname of ["/favicon.ico", "/manifest.webmanifest"]) {
           const page = yield* fetchPage(pathname, "*/*");
 
           served.push([pathname, page.status, page.contentType, page.cacheControl]);
@@ -106,8 +95,6 @@ describe("web app", () => {
 
         assert.deepStrictEqual(served, [
           ["/favicon.ico", 200, "image/x-icon", "public, max-age=3600"],
-          ["/favicon.svg", 200, "image/svg+xml", "public, max-age=3600"],
-          ["/icon-192.png", 200, "image/png", "public, max-age=3600"],
           ["/manifest.webmanifest", 200, "application/manifest+json", "public, max-age=3600"],
         ]);
       }),

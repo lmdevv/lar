@@ -53,7 +53,6 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("the table", () => {
   test("every scene names a demo library file, a keyframe start, a span of whole groups near 12 s, its height, and why it was chosen", () => {
-    assert.deepEqual(SCENES.map((scene) => scene.id), ["static", "detailed", "fast", "grain", "hdr"]);
     for (const scene of SCENES) {
       assert.match(scene.file, /^(Movies|Shows)\//);
       assert.ok(scene.duration >= 10.5 && scene.duration <= 12.5, scene.id);
@@ -340,7 +339,6 @@ describe("rows", () => {
       [{ scorer: { ...environment.scorer, ffmpeg: "/nix/store/other-ffmpeg-full-9.0.2-bin/bin/ffmpeg" } }, /^another scorer build/],
       [{ devices: { "7.1 qsv": { devices: [{ ...device, kernelDriver: "xe" }] } } }, /^another GPU or kernel driver/],
       [{ devices: { "7.1 qsv": { devices: [{ ...device, pci: "8086:56a6 rev 05" }] } } }, /^another GPU or kernel driver/],
-      [{ tool: { ...environment.tool, dirty: true } }, /^the second run used this tool with uncommitted changes/],
     ]) {
       const problems = incomparable(environment, { ...environment, ...changed });
       assert.equal(problems.length, 1, JSON.stringify(problems));

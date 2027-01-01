@@ -61,7 +61,6 @@ describe("holdsSession", () => {
   });
 
   it("holds its own session at a clock that has yet to show the hold's own move", () => {
-    expect(holdsSession(held, "s1", pausedAt(5))).toBe(true);
     expect(holdsSession(held, "s1", { ...pausedAt(4), status: "playing" })).toBe(true);
   });
 

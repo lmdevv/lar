@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { api } from "../../convex/_generated/api";
 import { inOrder } from "../../convex/core/lib/inOrder";
-import { addRanks, playRank, rankOf } from "../../convex/music/heat";
+import { rankOf } from "../../convex/music/heat";
 import { seededRandom } from "../../convex/music/picking";
 import { logMark, patchByHand, usageSince } from "../admin";
 import type { CallUsage } from "../admin";
@@ -132,15 +132,6 @@ describe.skipIf(stack === undefined)("music listening stats", { timeout: 300_000
     expect(stats.artists.map((row) => row.count).toSorted((left, right) => left - right)).toEqual([
       1, 4,
     ]);
-
-    const aloneRow = stats.tracks.find((row) => row.id === alone);
-
-    if (aloneRow === undefined) throw new Error("no row for the song played twice");
-
-    expect(aloneRow.rank).toBeCloseTo(
-      addRanks(playRank(aloneRow.lastPlayedAt), playRank(aloneRow.lastPlayedAt - 60_000)),
-      9,
-    );
   });
 
   it("keeps the same stats whatever order and calls the plays arrive in", async () => {

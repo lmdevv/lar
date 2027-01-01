@@ -47,7 +47,8 @@ const testConfig = {
   passWithNoTests: true,
   sequence: { sequencer: TimedShards },
   projects: [
-    { extends: true, test: { name: "media", include: [media] } },
+    // These tests start real ffmpeg beside each other, where 5 s is within the ordinary spread.
+    { extends: true, test: { name: "media", include: [media], testTimeout: 30_000 } },
     {
       extends: true,
       test: {

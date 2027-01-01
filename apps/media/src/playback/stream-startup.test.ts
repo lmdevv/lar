@@ -1,5 +1,5 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Duration, Effect, FileSystem, Layer, Path, PlatformError, Schedule, Schema } from "effect";
+import { Deferred, Duration, Effect, FileSystem, Layer, Path, PlatformError, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { type ClientCapabilities, NegotiateResponse } from "@lar-media/contracts/media-playback";
@@ -22,8 +22,6 @@ import { hlsCommand } from "./transcode-command.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
-const stallsAfterFirstFragment = await writeFakeFfmpeg({ hlsStallsAfterFragments: 1 });
-
 const qsvFailsAfterFirstFragment = await writeFakeFfmpeg({
   qsvFailsAfterFirstFragmentBefore: 1_000_000,
 });
@@ -40,6 +38,24 @@ const lateQuickSyncPicture = (real: MediaTools.Interface): MediaTools.Interface 
 });
 
 const failsAfterFirstFragment = await writeFakeFfmpeg({ hlsFailsAfterFirstFragment: true });
+
+const hlsRunEnded = Deferred.makeUnsafe<void>();
+
+/** Completes `hlsRunEnded` once the server sees an HLS run end, however it ends. */
+const notingHlsEnd = (real: MediaTools.Interface): MediaTools.Interface => ({
+  ...real,
+  startFfmpeg: (args) =>
+    real.startFfmpeg(args).pipe(
+      Effect.map((tool) =>
+        args.includes("hls")
+          ? {
+              ...tool,
+              exit: tool.exit.pipe(Effect.ensuring(Deferred.succeed(hlsRunEnded, undefined))),
+            }
+          : tool,
+      ),
+    ),
+});
 
 const stallsAfterTwoFragments = await writeFakeFfmpeg({ hlsStallsAfterFragments: 2 });
 
@@ -97,47 +113,6 @@ const remuxScreen: ClientCapabilities = {
 const decodeNegotiation = Schema.decodeUnknownEffect(Schema.toCodecJson(NegotiateResponse));
 
 describe.skipIf(!hasFfmpeg)("stream startup", () => {
-  layer(MediaTestServer.layer({ FFMPEG_PATH: stallsAfterFirstFragment }), {
-    excludeTestServices: true,
-    timeout: "60 seconds",
-  })((it) => {
-    it.effect(
-      "serves the init and first segments once the first fragment is written, before the encoder writes the next",
-      () =>
-        Effect.gen(function* () {
-          const server = yield* MediaTestServer.Service;
-          const { library } = yield* FixtureWorkspace.Service;
-          const token = signTestToken({ fid: server.fileId("movies", library.directMovie) });
-
-          const negotiated = yield* HttpClient.execute(
-            HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-              HttpClientRequest.bodyJsonUnsafe({ token, capabilities: smallScreen }),
-            ),
-          ).pipe(
-            Effect.flatMap((response) => response.json),
-            Effect.flatMap(decodeNegotiation),
-            Effect.orDie,
-          );
-
-          assert.strictEqual(negotiated.mode, "transcode-software");
-          const url = new URL(negotiated.url);
-
-          const file = (name: string) =>
-            `${server.baseUrl}${url.pathname.replace(/index\.m3u8$/u, name)}${url.search}`;
-
-          const [init, first] = yield* Effect.all(
-            [HttpClient.get(file("init.mp4")), HttpClient.get(file("0.m4s"))],
-            { concurrency: "unbounded" },
-          ).pipe(Effect.timeout("10 seconds"), Effect.orDie);
-
-          assert.strictEqual(init.status, 200, "init segment");
-          assert.strictEqual(first.status, 200, "first segment");
-          assert.isAbove((yield* first.arrayBuffer.pipe(Effect.orDie)).byteLength, 0);
-        }),
-      60_000,
-    );
-  });
-
   for (const picture of ["on time", "after the next segment boundary"] as const) {
     const probeTimeout = Duration.seconds(30);
 
@@ -193,7 +168,7 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
     { excludeTestServices: true, timeout: "60 seconds" },
   )((it) => {
     it.effect(
-      "answers a waiting segment request when its fragment is written, not on the next poll",
+      "answers waiting init and segment requests when the first fragment is written, not on the next poll or fragment",
       () =>
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
@@ -210,13 +185,20 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
             Effect.orDie,
           );
 
+          assert.strictEqual(negotiated.mode, "transcode-software");
           const url = new URL(negotiated.url);
 
-          const first = yield* HttpClient.get(
-            `${server.baseUrl}${url.pathname.replace(/index\.m3u8$/u, "0.m4s")}${url.search}`,
+          const file = (name: string) =>
+            `${server.baseUrl}${url.pathname.replace(/index\.m3u8$/u, name)}${url.search}`;
+
+          const [init, first] = yield* Effect.all(
+            [HttpClient.get(file("init.mp4")), HttpClient.get(file("0.m4s"))],
+            { concurrency: "unbounded" },
           ).pipe(Effect.timeout("20 seconds"), Effect.orDie);
 
+          assert.strictEqual(init.status, 200, "init segment");
           assert.strictEqual(first.status, 200, "first segment");
+          assert.isAbove((yield* first.arrayBuffer.pipe(Effect.orDie)).byteLength, 0);
         }),
       60_000,
     );
@@ -340,18 +322,16 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
     );
   });
 
-  layer(MediaTestServer.layer({ FFMPEG_PATH: failsAfterFirstFragment }), {
-    excludeTestServices: true,
-    timeout: "60 seconds",
-  })((it) => {
+  layer(
+    MediaTestServer.layer({ FFMPEG_PATH: failsAfterFirstFragment }, { mediaTools: notingHlsEnd }),
+    { excludeTestServices: true, timeout: "60 seconds" },
+  )((it) => {
     it.effect(
       "serves a whole segment from a software run that failed right after writing it",
       () =>
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
           const { library } = yield* FixtureWorkspace.Service;
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
           const token = signTestToken({ fid: server.fileId("movies", library.directMovie) });
 
           const negotiated = yield* HttpClient.execute(
@@ -364,15 +344,7 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
             Effect.orDie,
           );
 
-          const first = path.join(server.transcodeDir, negotiated.streamId ?? "", "1", "f0.m4s");
-
-          yield* fs.exists(first).pipe(
-            Effect.filterOrFail((exists) => exists),
-            Effect.retry(Schedule.spaced("50 millis")),
-            Effect.timeout("20 seconds"),
-            Effect.orDie,
-          );
-          yield* Effect.sleep("1 second");
+          yield* Deferred.await(hlsRunEnded).pipe(Effect.timeout("20 seconds"), Effect.orDie);
 
           const url = new URL(negotiated.url);
 

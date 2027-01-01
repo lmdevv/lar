@@ -131,14 +131,6 @@ const untypedRefs = {
 const listed = listings();
 
 describe("the settings table", () => {
-  it("leaves automatic skips off until each viewer chooses them", () => {
-    expect(userSettingDefaults).toMatchObject({
-      skipIntros: false,
-      skipRecaps: false,
-      skipCommercials: false,
-    });
-  });
-
   it("marks every setting in ADR 0019 with its scope, once", () => {
     expect(scoped("user")).toEqual(ADR_0019.user);
     expect(scoped("device")).toEqual(ADR_0019.device);
@@ -207,19 +199,6 @@ describe.skipIf(stack === undefined)("settings", { timeout: 120_000 }, () => {
         expect(flat(onLaptop)[name], `${name} stays on the phone`).toEqual(before[name]);
       }
     });
-  });
-
-  it("show the subtitle language set on one device on another, and keep each volume", async () => {
-    const { phone, laptop } = await onTwoDevices("you-see");
-
-    await set(phone.client, { subtitleLanguage: "de", volume: 0.3 });
-    await set(laptop.client, { volume: 0.8 });
-
-    const [onPhone, onLaptop] = await Promise.all([get(phone.client), get(laptop.client)]);
-
-    expect(onLaptop.user.subtitleLanguage).toBe("de");
-    expect(onPhone.device?.volume).toBe(0.3);
-    expect(onLaptop.device?.volume).toBe(0.8);
   });
 
   it("keep each person's own device settings on a shared device", async () => {

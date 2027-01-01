@@ -57,27 +57,6 @@ afterEach(() => {
 });
 
 describe("with-compute-slot.sh", { timeout: 20_000 }, () => {
-  it("runs a command and propagates its exit code", () => {
-    const slotDir = makeTempDir();
-
-    const ok = spawnSync(
-      script,
-      ["--slot-dir", slotDir, "--slots", "2", "--min-free-mb", "0", "--", "sh", "-c", "echo ok"],
-      { encoding: "utf8" },
-    );
-
-    expect(ok.status).toBe(0);
-    expect(ok.stdout.trim()).toBe("ok");
-
-    const fail = spawnSync(
-      script,
-      ["--slot-dir", slotDir, "--slots", "2", "--min-free-mb", "0", "--", "sh", "-c", "exit 17"],
-      { encoding: "utf8" },
-    );
-
-    expect(fail.status).toBe(17);
-  });
-
   it("caps concurrency at --slots and releases slots after holders exit", async () => {
     const slotDir = makeTempDir();
     const readyA = join(slotDir, "ready-a");

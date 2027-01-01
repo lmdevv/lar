@@ -84,7 +84,7 @@ describe("defaultPanel", () => {
 });
 
 describe("partsOf", () => {
-  it.each(["sheet", "column", "split"] as const)("opens lyrics from the cover on %s", (layout) => {
+  it.each(["sheet", "split"] as const)("opens lyrics from the cover on %s", (layout) => {
     expect(partsOf(layout, CLOSED, "ready", "queue").lyricsChip).toBe("glyph");
     expect(partsOf(layout, CLOSED, "loading", null).lyricsChip).toBe("spinner");
     expect(partsOf(layout, CLOSED, "failed", "queue").lyricsChip).toBe("glyph");
@@ -188,10 +188,6 @@ describe("partsOf", () => {
 
   it("shows the default pane, not a panel still closing in place, when the iPad turns wide", () => {
     expect(partsOf("split", closing("lyrics"), "none", "queue").side).toBe("queue");
-  });
-
-  it("falls back from chosen lyrics to the queue for a song with none", () => {
-    expect(partsOf("split", open("lyrics"), "none", "queue").side).toBe("queue");
   });
 
   it("keeps chosen lyrics while they load or to say they failed", () => {

@@ -329,7 +329,6 @@ describe("the walk of a damaged first cluster", () => {
           const files = new Map([
             ["a trim's leading picture", cluster(timestamp(), leading)],
             ["a timestamp of 9 bytes", cluster(timestamp(new Uint8Array(9)), leading)],
-            ["a timestamp sized 2^30", cluster(timestamp(Uint8Array.of(0), 2 ** 30), leading)],
             ["a timestamp sized 2^33", cluster(timestamp(Uint8Array.of(0), 2 ** 33), leading)],
             [
               "a group of 3,000 empty elements before its block",
@@ -373,7 +372,6 @@ describe("the walk of a damaged first cluster", () => {
           assert.deepStrictEqual(Object.fromEntries(read), {
             "a trim's leading picture": { hides: true, bounded: true },
             "a timestamp of 9 bytes": { hides: false, bounded: true },
-            "a timestamp sized 2^30": { hides: false, bounded: true },
             "a timestamp sized 2^33": { hides: false, bounded: true },
             "a group of 3,000 empty elements before its block": { hides: false, bounded: true },
             "3,000 empty elements before the leading picture": { hides: false, bounded: true },

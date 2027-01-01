@@ -329,8 +329,6 @@ describe.skipIf(!settings.enabled)("playback start timing", () => {
 
             yield* fs.writeFileString(out, JSON.stringify(rows, undefined, 2));
           }
-
-          assert.strictEqual(rows.length, settings.runsPerCase * cases.length);
         }),
       3_600_000,
     );

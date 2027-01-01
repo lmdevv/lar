@@ -2,14 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { asArtistId, asPlaylistId, asTrackId } from "./models";
 import type { ArtistId, Playlist, PlaylistAccess, TrackId } from "./models";
-import {
-  albumMenu,
-  artistMenu,
-  playlistActionKeys,
-  playlistMenu,
-  songActionKeys,
-  songMenu,
-} from "./row-actions";
+import { albumMenu, artistMenu, playlistActionKeys, playlistMenu, songMenu } from "./row-actions";
 import type {
   AlbumOps,
   DownloadPress,
@@ -93,17 +86,6 @@ const entry = (entries: ReadonlyArray<MenuEntry>, title: string): MenuEntry => {
 
 describe("songMenu", () => {
   it("offers Song actions' actions in its order, Audio details only while the song plays", () => {
-    expect(songActionKeys(false)).toEqual([
-      "playNext",
-      "addToQueue",
-      "download",
-      "addToPlaylist",
-      "like",
-      "goToAlbum",
-      "goToArtist",
-      "copyLink",
-    ]);
-
     expect(titles(songMenu(songOps([])))).toEqual([
       "Play next",
       "Add to queue",

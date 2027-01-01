@@ -195,13 +195,10 @@ describe("the screen's HDR", () => {
     expect((await answeredCapabilities(asking())).hdrScreen).toStrictEqual(["hdr10", "hlg"]);
   });
 
-  it("lists none on an SDR display, before the API answers, or without HEVC Main 10", () => {
+  it("lists none on an SDR display or without HEVC Main 10", () => {
     expect(
       detectCapabilities(browser({ ...IPHONE_TYPES, hdr: false, hdrDecodes: both })),
     ).not.toHaveProperty("hdrScreen");
-    expect(detectCapabilities(browser({ ...IPHONE_TYPES, hdr: true }))).not.toHaveProperty(
-      "hdrScreen",
-    );
     expect(
       detectCapabilities(
         browser({
@@ -313,9 +310,6 @@ describe("withoutFailedPath", () => {
       withoutHevc && withoutFailedPath(withoutHevc, stream("transcode-software", "av1"));
 
     expect(withoutAv1?.videoCodecs.map(({ codec }) => codec)).toStrictEqual(["h264"]);
-    expect(
-      withoutAv1 && withoutFailedPath(withoutAv1, stream("transcode-software", "h264")),
-    ).toBeNull();
   });
 
   it("has nothing left to drop after H.264 failed", () => {

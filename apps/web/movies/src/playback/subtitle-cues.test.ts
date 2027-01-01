@@ -6,7 +6,6 @@ import {
   activeRenderedCues,
   bindSubtitleTrackModes,
   cueNodesFromFragment,
-  cueNodesFromText,
   cueRegion,
   pictureInsets,
   resolveSubtitleLift,
@@ -85,23 +84,12 @@ describe("cueNodesFromFragment", () => {
   });
 });
 
-describe("cueNodesFromText", () => {
-  it("returns an empty list for empty text and a single text node otherwise", () => {
-    expect(cueNodesFromText("")).toStrictEqual([]);
-    expect(cueNodesFromText("Line one\nLine two")).toStrictEqual([
-      { kind: "text", text: "Line one\nLine two" },
-    ]);
-  });
-});
-
 describe("cueRegion", () => {
-  it("defaults to bottom for auto, missing, and bottom-anchored cues", () => {
-    expect(cueRegion({})).toBe("bottom");
+  it("places auto and bottom-anchored cues at the bottom", () => {
     expect(cueRegion({ line: "auto", snapToLines: true })).toBe("bottom");
     expect(cueRegion({ line: -1, snapToLines: true })).toBe("bottom");
     expect(cueRegion({ line: 3, snapToLines: true })).toBe("bottom");
     expect(cueRegion({ line: 80, snapToLines: false })).toBe("bottom");
-    expect(cueRegion({ line: Number.NaN, snapToLines: false })).toBe("bottom");
   });
 
   it("pins cues near the top of the frame to top", () => {

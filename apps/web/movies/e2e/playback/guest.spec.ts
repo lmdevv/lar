@@ -335,11 +335,7 @@ test("a show lists episodes, but episode and file links cannot reach siblings", 
   );
 });
 
-for (const path of [
-  "/invite#mi_invalid.secret",
-  "/reset#mr_invalid.secret",
-  "/device?code=ABCD-EFGH",
-]) {
+for (const path of ["/invite#mi_invalid.secret", "/device?code=ABCD-EFGH"]) {
   test(`a guest keeps the ${path.split("#")[0]} entrance`, async ({ page }) => {
     const link = await linkFor({ domain: "movies", ref: { type: "title", id: titleId(MOVIE) } });
     await openGuest(page, link.url);

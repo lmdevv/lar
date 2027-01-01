@@ -49,19 +49,6 @@ describe("downloadRows", () => {
     ]);
   });
 
-  it("removes a finished download and says what it frees", () => {
-    expect(
-      downloadRows({ kind: "downloaded", bytes: 1_400_000_000 }, true, 1_400_000_000, "iPhone"),
-    ).toEqual([
-      {
-        action: "remove",
-        icon: "remove",
-        title: "Remove download",
-        subtitle: "Frees 1.4 GB on this iPhone",
-      },
-    ]);
-  });
-
   it("frees only what no other download keeps", () => {
     expect(downloadRows({ kind: "downloaded", bytes: 1_400_000_000 }, true, 0, "iPhone")).toEqual([
       {

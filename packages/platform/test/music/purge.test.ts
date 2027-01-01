@@ -174,8 +174,8 @@ describe.skipIf(stack === undefined)("music purge", { timeout: 240_000 }, () => 
 
     await upsertAll(stack, lease, [
       ...tracksOf(kept, "Stays", "Stays", 3),
-      ...Array.from({ length: 6 }, (_, n) =>
-        tracksOf(dropped, "Goes", `Goes ${n}`, 10, true),
+      ...Array.from({ length: 3 }, (_, n) =>
+        tracksOf(dropped, "Goes", `Goes ${n}`, 7, true),
       ).flat(),
     ]);
     await finishScan(stack, lease);

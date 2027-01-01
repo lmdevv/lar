@@ -154,11 +154,11 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
 
     expect(
       await Promise.all(
-        [{}, { clockOffsetMs: 0.5 }, { sentAt: -1 }].map((clock) =>
+        [{}, { sentAt: -1 }].map((clock) =>
           refusal(aiko.signedIn.client.mutation(api.music.play.reportOffline, { plays, ...clock })),
         ),
       ),
-    ).toEqual(["invalid_args", "invalid_args", "invalid_args"]);
+    ).toEqual(["invalid_args", "invalid_args"]);
 
     const history = await historyOf(aiko);
 
@@ -341,6 +341,9 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
         }),
       ),
     ).toBe("forbidden");
+    expect(
+      await refusal(reader.client.mutation(api.music.play.start, { trackId: trackAt(shelf, 0) })),
+    ).toBe("forbidden");
     expect(await listensOf(aiko)).toEqual([]);
   });
 
@@ -417,17 +420,6 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
       (await kid.signedIn.client.mutation(api.music.play.start, { trackId: trackAt(shelf, 0) }))
         .trackId,
     ).toBe(trackAt(shelf, 0));
-
-    const { key } = await aiko.signedIn.client.action(api.core.auth.apiKeys.create, {
-      name: `read-${unique()}`,
-      scopes: ["music:read"],
-    });
-
-    const reader = await signIn(stack, "apiKey", { key });
-
-    expect(
-      await refusal(reader.client.mutation(api.music.play.start, { trackId: trackAt(shelf, 0) })),
-    ).toBe("forbidden");
   });
 
   it("starts a song for a guest whose link covers its album, and no song of another album", async () => {

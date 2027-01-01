@@ -70,6 +70,8 @@ interface Options {
   readonly diagnosisBudget?: Duration.Duration;
   /** How long one capability probe or device check runs; the service's own when absent. */
   readonly probeTimeout?: Duration.Duration;
+  /** The fixture libraries scanned at start; both when absent. */
+  readonly libraries?: ReadonlyArray<"movies" | "shows">;
 }
 
 /**
@@ -171,10 +173,11 @@ export const layer = (overrides: Readonly<Record<string, string>> = {}, options:
         Effect.gen(function* () {
           const scanner = yield* LibraryScanner.Service;
 
-          for (const [libraryId, root] of [
-            [MOVIES, workspace.library.moviesRoot],
-            [SHOWS, workspace.library.showsRoot],
+          for (const [name, libraryId, root] of [
+            ["movies", MOVIES, workspace.library.moviesRoot],
+            ["shows", SHOWS, workspace.library.showsRoot],
           ] as const) {
+            if (options.libraries?.includes(name) === false) continue;
             yield* scanner.scan({ libraryId, root, mode: "incremental" }).pipe(Effect.orDie);
           }
 

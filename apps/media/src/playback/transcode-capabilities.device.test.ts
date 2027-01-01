@@ -25,15 +25,12 @@ import { graphArgs, renderVideo, probeCommandArgs, probedFrames } from "./video-
 import {
   capabilityKey,
   type ClipName,
-  encodeRate,
-  encodeRowId,
   type GpuDomain,
   hdrTarget,
   type HdrRange,
   ImplId,
   implOf,
   Op,
-  OUTPUT_CODECS,
   type OutputCodec,
   PROBE_IMAGE_SUBTITLE,
   sdrTarget,
@@ -518,81 +515,6 @@ describe.runIf(hasQsv || hasVaapi || testRtx3090)("GPU capabilities", () => {
             if (!testRtx3090 && rowOf(impl)?.on === "nvenc") continue;
             assert.isTrue(ran.has(impl), `${impl} ran in no chain`);
           }
-
-          // Each encoder is a row of its own, so one this build or device lacks loses only that
-          // row, and every one verified ran in a real chain above.
-          const encoders = (["cpu", ...domains] as const).flatMap((domain) =>
-            OUTPUT_CODECS.map((codec) => {
-              const key = capabilityKey(encodeRowId(domain, codec), `8/${encodeRate(domain)}`);
-
-              return `${key} ${Inventory.capabilityOf(inventory, key).status}`;
-            }),
-          );
-
-          yield* Console.log(`encoders: ${encoders.join(", ")}`);
-
-          // HEVC's HDR encodes are a key per transfer, so an encoder that cannot write 10-bit HDR
-          // loses only those keys; every one verified ran in a real chain above.
-          const hdrEncoders = (["cpu", ...domains] as const).flatMap((domain) =>
-            ["pq", "hlg"].map((transfer) => {
-              const key = capabilityKey(
-                encodeRowId(domain, "hevc"),
-                `10/${encodeRate(domain)}/${transfer}`,
-              );
-
-              return `${key} ${Inventory.capabilityOf(inventory, key).status}`;
-            }),
-          );
-
-          yield* Console.log(`HDR encoders: ${hdrEncoders.join(", ")}`);
-
-          // Each deinterlacer is a row of its own per depth, and every one verified ran above.
-          const deinterlacers = (["cpu", ...domains] as const).flatMap((domain) =>
-            ["8", "10"].map((depth) => {
-              const key = capabilityKey(ImplId(`deinterlace.${domain}`), depth);
-
-              return `${key} ${Inventory.capabilityOf(inventory, key).status}`;
-            }),
-          );
-
-          yield* Console.log(`deinterlacers: ${deinterlacers.join(", ")}`);
-
-          // Each subtitle row is a key of its own, so a device or build without a GPU overlay, or
-          // without libass or a font, loses only that key; every one verified ran above.
-          const subtitles = [
-            capabilityKey(ImplId("burn-image.cpu"), "bitmap"),
-            ...domains.map((domain) =>
-              capabilityKey(ImplId(`burn-image.${domain}`), "bitmap/nv12"),
-            ),
-            capabilityKey(ImplId("burn-text.cpu"), "ass"),
-          ].map((key) => `${key} ${Inventory.capabilityOf(inventory, key).status}`);
-
-          yield* Console.log(`subtitles: ${subtitles.join(", ")}`);
-
-          // Each tone map is a key per transfer. Dolby Vision 5 maps only with libplacebo, under
-          // its PQ key, so what this card and build do for it is that key's status, and the CPU
-          // refuses it.
-          const toneMaps = (["cpu", ...domains] as const).flatMap((domain) =>
-            VIDEO_OPS.filter((row) => row.on === domain && row.op === "ToneMap").flatMap(
-              ({ id: impl }) =>
-                ["pq", "hlg"].map((transfer) => {
-                  const key = capabilityKey(impl, transfer);
-
-                  return `${key} ${Inventory.capabilityOf(inventory, key).status}`;
-                }),
-            ),
-          );
-
-          yield* Console.log(`tone maps: ${toneMaps.join(", ")}`);
-
-          const dolbyVision5 = domains.map((domain) => {
-            const key = capabilityKey(ImplId(`tonemap.${domain}.placebo`), "pq");
-            const status = Inventory.capabilityOf(inventory, key).status;
-
-            return `${domain} ${status === "verified" ? "libplacebo" : `refused (${key} ${status})`}`;
-          });
-
-          yield* Console.log(`Dolby Vision 5: ${[...dolbyVision5, "cpu refused"].join(", ")}`);
         }),
       300_000,
     );

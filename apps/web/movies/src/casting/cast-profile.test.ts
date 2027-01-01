@@ -90,27 +90,24 @@ describe("castLoadPlan", () => {
     expect(castTrackIds(plan.tracks, "e4")).toStrictEqual([]);
   });
 
-  it.each(["ass", "ssa", "webvtt"])(
-    "omits a server-rendered %s track even with a VTT URL",
-    (codec) => {
-      const plan = castLoadPlan(
-        {
-          mode: "remux",
-          url: "http://nas.lan:8080/media/hls/abc/0/index.m3u8?ticket=t1.k1.ticket",
-          durationSeconds: 90,
-          subtitles: subtitles(codec),
-          burnedInSubtitle: codec === "webvtt" ? "e5" : undefined,
-        },
-        episode,
-        "e5",
-        0,
-        CREDENTIAL,
-      );
+  it.each(["ass", "webvtt"])("omits a server-rendered %s track even with a VTT URL", (codec) => {
+    const plan = castLoadPlan(
+      {
+        mode: "remux",
+        url: "http://nas.lan:8080/media/hls/abc/0/index.m3u8?ticket=t1.k1.ticket",
+        durationSeconds: 90,
+        subtitles: subtitles(codec),
+        burnedInSubtitle: codec === "webvtt" ? "e5" : undefined,
+      },
+      episode,
+      "e5",
+      0,
+      CREDENTIAL,
+    );
 
-      expect(plan.tracks.map((track) => track.subtitleId)).toEqual(["x0"]);
-      expect(plan.activeTrackIds).toEqual([]);
-    },
-  );
+    expect(plan.tracks.map((track) => track.subtitleId)).toEqual(["x0"]);
+    expect(plan.activeTrackIds).toEqual([]);
+  });
 
   it("sends a direct file as MP4 and never starts before zero", () => {
     const plan = castLoadPlan(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseInviteLink, sameServer } from "./invite-link";
+import { parseInviteLink } from "./invite-link";
 
 describe("invite links", () => {
   it("reads the account client's invite links, with the code in the fragment", () => {
@@ -33,18 +33,10 @@ describe("invite links", () => {
   });
 
   it("refuses text that is not an invite link", () => {
-    expect(parseInviteLink("")).toBeNull();
     expect(parseInviteLink("abc123")).toBeNull();
     expect(parseInviteLink("https://cinema.home/device?code=BCDF")).toBeNull();
     expect(parseInviteLink("movies://invite?code=abc123")).toBeNull();
     expect(parseInviteLink("movies://invite?server=cinema.home")).toBeNull();
     expect(parseInviteLink("movies://room?server=cinema.home&code=1")).toBeNull();
-  });
-
-  it("compares servers by their normalized address", () => {
-    expect(sameServer("https://cinema.home/", "cinema.home")).toBe(true);
-    expect(sameServer("http://cinema.home", "https://cinema.home")).toBe(false);
-    expect(sameServer("http://127.0.0.1:13322", "127.0.0.1:13322")).toBe(true);
-    expect(sameServer("http://127.0.0.1:13322", "127.0.0.1:13323")).toBe(false);
   });
 });

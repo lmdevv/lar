@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   ALL_SUBTITLE_LANGUAGES_CODE,
-  DEFAULT_SUBTITLE_PILL_LANGUAGES,
   MAX_RECENT_SUBTITLE_LANGUAGES,
   SUBTITLE_LANGUAGES,
   friendlySubtitleError,
@@ -225,8 +224,6 @@ describe("recordRecentSubtitleLanguage", () => {
 
 describe("personalizedSubtitleLanguagePills", () => {
   it("falls back to defaults and ends with All languages when query is blank", () => {
-    expect(DEFAULT_SUBTITLE_PILL_LANGUAGES).toStrictEqual(["en", "es", "fr", "pt", "ja"]);
-
     const pills = personalizedSubtitleLanguagePills({ recent: [], query: "" });
 
     expect(pills.map((pill) => pill.code)).toStrictEqual(["en", "es", "fr", "pt", "ja", ""]);

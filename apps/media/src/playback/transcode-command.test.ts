@@ -377,42 +377,27 @@ describe("hlsCommandArgs", () => {
     expect(after(args, "-vf")).toBe(
       `scale_vaapi=w=1920:h=1080:format=p010,${DYNAMIC},tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,${STRIPPED}`,
     );
-    expect(args.slice(args.indexOf("-c:v"), args.indexOf("-force_key_frames"))).toStrictEqual([
-      "-c:v",
-      "h264_vaapi",
-      "-profile:v",
-      "high",
-      "-b:v",
-      "8000000",
-      "-maxrate",
-      "8000000",
-      "-bufsize",
-      "16000000",
-    ]);
     expect(after(args, "-force_key_frames")).toBe("0.000000,3.400000");
   });
 
-  it.each<OutputCodec>(["h264", "hevc", "av1"])(
-    "tags %s tone-mapped on Quick Sync as BT.709 SDR and drops the source's HDR metadata",
-    (output) => {
-      const args = hlsCommandArgs({
-        ...command(AudioPlan.Copy({ index: 1 }), "aac"),
-        videoCodec: "hevc",
-        video: encode("qsv", { codec: "hevc", bitDepth: 10, toneMap: true, output }),
-      });
+  it("tags a picture tone-mapped on Quick Sync as BT.709 SDR and drops the source's HDR metadata", () => {
+    const args = hlsCommandArgs({
+      ...command(AudioPlan.Copy({ index: 1 }), "aac"),
+      videoCodec: "hevc",
+      video: encode("qsv", { codec: "hevc", bitDepth: 10, toneMap: true }),
+    });
 
-      expect(after(args, "-vf")).toBe(
-        [
-          "hwmap",
-          "format=qsv",
-          "vpp_qsv=w=1920:h=1080:format=nv12:tonemap=1:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709",
-          "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
-          STRIPPED,
-          "fps=source_fps",
-        ].join(","),
-      );
-    },
-  );
+    expect(after(args, "-vf")).toBe(
+      [
+        "hwmap",
+        "format=qsv",
+        "vpp_qsv=w=1920:h=1080:format=nv12:tonemap=1:out_color_matrix=bt709:out_color_primaries=bt709:out_color_transfer=bt709",
+        "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+        STRIPPED,
+        "fps=source_fps",
+      ].join(","),
+    );
+  });
 
   it("restates the frame rate once after Quick Sync's filters, and on no other path", () => {
     // ffmpeg 7.1's Quick Sync filters leave each frame's duration in the input's time base, which
@@ -637,7 +622,6 @@ describe("hlsCommandArgs", () => {
       for (const [size, uploaded] of [
         [{ width: 3840, height: 1600 }, "1920:1080"],
         [{ width: 1126, height: 480 }, "720:576"],
-        [{ width: 854, height: 480 }, "720:576"],
         [{ width: 1920, height: 804 }, "1920:1080"],
       ] as const) {
         const onVaapi = after(

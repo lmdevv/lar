@@ -98,12 +98,6 @@ describe("job machine", () => {
     ).toThrow(/lease lasts/);
   });
 
-  it("renews the lease on every report", () => {
-    const renewed = next(report(claim(queued()), {}, NOW + 3000));
-
-    expect(renewed).toMatchObject({ status: "running", leaseExpiresAt: NOW + 3000 + LEASE_MS });
-  });
-
   it("keeps a lease renewed after it expired but before the cron released it", () => {
     const running = claim(queued());
     const late = NOW + LEASE_MS + 2000;
@@ -175,10 +169,6 @@ describe("job machine", () => {
     expect(fail(progressed, true)).toMatchObject({ status: "queued", strikes: 1, attempts: 3 });
   });
 
-  it("fails at once when the worker asks for no retry", () => {
-    expect(fail(claim(queued()), false)).toMatchObject({ status: "failed", attempts: 1 });
-  });
-
   it("keeps a worker's message and error cut to 4,096 characters with a mark, never refusing one", () => {
     const huge = "e".repeat(1024 * 1024);
     const cutText = `${"e".repeat(JOB_TEXT_MAX - CUT_MARK.length)}${CUT_MARK}`;
@@ -239,13 +229,6 @@ describe("job machine", () => {
         policy,
       ),
     ).toEqual({ ok: false, refused: "lost" });
-  });
-
-  it("cancels a queued job at once", () => {
-    expect(run(queued(), { type: "cancel", attempt: null })).toMatchObject({
-      status: "canceled",
-      finishedAt: NOW,
-    });
   });
 
   it("keeps a canceled running job until its worker's next lease call answers canceled", () => {

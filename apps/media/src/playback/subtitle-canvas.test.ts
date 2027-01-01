@@ -234,7 +234,7 @@ describe.skipIf(!hasFfmpeg)("an image subtitle's canvas on the CPU chain", () =>
             const late = yield* film(
               root,
               `${item.sup}-${String(item.size.height)}.mkv`,
-              `color=c=gray:s=${String(item.size.width)}x${String(item.size.height)}:r=24:d=5`,
+              `color=c=gray:s=${String(item.size.width)}x${String(item.size.height)}:r=24:d=4`,
               ["-itsoffset", "2.5", "-i", join(FIXTURES, item.sup)],
               ["-c:v", "libx264", "-preset", "ultrafast", ...FILLED, "-c:s", "copy"],
             );

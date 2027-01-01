@@ -309,8 +309,10 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
 
       expect(Predicate.isTagged(refused, "NotFound")).toBe(true);
 
-      // Tickets hold whole seconds, so this one has expired 3 s later.
-      await new Promise((resolve) => setTimeout(resolve, 3100));
+      // Waits for the ticket's own expiry.
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.max(0, short.expiresAt - Date.now()) + 100),
+      );
 
       const answers = await Promise.all(
         ["", "", "", "", "&p=aac-128"].map(async (query) => {
@@ -342,7 +344,12 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       const started = await run(listener.platform.music.play.start({ trackId: long.id }));
 
       used.push(started.ticket);
-      const response = await fetch(streamUrl(long.id, started.ticket));
+
+      // The server ends a cut response without closing a kept connection, which its client would
+      // hear only when the idle limit passes (120 s); this one closes with its response.
+      const response = await fetch(streamUrl(long.id, started.ticket), {
+        headers: { connection: "close" },
+      });
 
       expect(response.status).toBe(200);
 

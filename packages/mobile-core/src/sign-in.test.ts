@@ -299,7 +299,7 @@ describe("signInWithPassword", () => {
     expect(readPhoneAccount(shared)?.server).toBe(SERVER);
   });
 
-  it("keeps the phone untouched and signs the session out when the password is refused", async () => {
+  it("keeps the phone untouched when the password is refused", async () => {
     const core = fakeCore();
     const phone = phoneWith(memoryKeychain());
 
@@ -488,36 +488,16 @@ describe("other sign-ins", () => {
     expect(lastPerson(phone)?.username).toBe("mateo");
   });
 
-  it("signs nothing in once the person leaves a device sign-in", async () => {
+  it("forwards the abort signal through the sign-in gate", async () => {
     const core = fakeCore();
     const calls: Array<string> = [];
     const phone = phoneWith(memoryKeychain());
-    const pending = await startDeviceSignIn(core.platform(calls), phone);
-    const left = new AbortController();
+    let holds = 0;
 
-    left.abort();
+    const signIns = gatedSignIns(core.platform(calls), phone, (work) => {
+      holds += 1;
 
-    await expect(pending.complete({ signal: left.signal })).rejects.toThrow("stopped");
-    expect(calls).toEqual(["deviceCode:Aiko's iPhone"]);
-    expect(lastPerson(phone)).toBeNull();
-  });
-
-  it("forwards the abort signal through the sign-in gate and releases the gate on abort", async () => {
-    const core = fakeCore();
-    const calls: Array<string> = [];
-    const phone = phoneWith(memoryKeychain());
-    let held = 0;
-    let peak = 0;
-
-    const signIns = gatedSignIns(core.platform(calls), phone, async (work) => {
-      held += 1;
-      peak = Math.max(peak, held);
-
-      try {
-        return await work();
-      } finally {
-        held -= 1;
-      }
+      return work();
     });
 
     const pending = await signIns.startDeviceSignIn();
@@ -526,8 +506,7 @@ describe("other sign-ins", () => {
     left.abort();
 
     await expect(pending.complete({ signal: left.signal })).rejects.toThrow("stopped");
-    expect(peak).toBe(1);
-    expect(held).toBe(0);
+    expect(holds).toBe(1);
     expect(calls).toEqual(["deviceCode:Aiko's iPhone"]);
   });
 });

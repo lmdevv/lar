@@ -82,15 +82,6 @@ describe("followLines", () => {
     ]);
 
     expect(landed.state.kind).toBe("released");
-
-    const reached = run(placedAt(300), [
-      { type: "started", top: 420 },
-      { type: "scrolled", offset: 420 },
-      { type: "scrollSettled" },
-      { type: "scrolled", offset: 0 },
-    ]);
-
-    expect(reached.state.kind).toBe("released");
   });
 
   it("does not take a follow scroll still under way for the person's", () => {

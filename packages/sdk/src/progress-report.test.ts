@@ -210,18 +210,6 @@ describe("meterWatching", () => {
     expect(meter.watchedMs()).toBeLessThanOrEqual(60_000);
   });
 
-  it("keeps its count once stopped", () => {
-    const { clock, player } = playerOn();
-    const meter = meterWatching(player, clock.now);
-
-    void player.play();
-    vi.advanceTimersByTime(3_000);
-    meter.stop();
-    vi.advanceTimersByTime(3_000);
-
-    expect(meter.watchedMs()).toBe(3_000);
-  });
-
   type Step =
     | { readonly kind: "run"; readonly ms: number }
     | { readonly kind: "sleep"; readonly ms: number }

@@ -55,7 +55,7 @@ const NARROWING_MOVES = 19;
 
 const pad = (n: number): string => String(n).padStart(4, "0");
 
-/** A person in sixteen groups who sees many libraries directly and through each group. */
+/** A person in sixteen groups who sees 120 libraries directly and through each group. */
 interface WideReach {
   readonly viewer: Member;
   /** Every song: the n-th from library n mod 120, so any 120 in a row span every library. */
@@ -68,21 +68,26 @@ interface WideReach {
 
 const wideReaches = new Map<string, Promise<WideReach>>();
 
-const makeWideReach = async (core: CoreStack): Promise<WideReach> => {
+/** A reach of its own over `songsPerLibrary` songs a library, whose titles start `! <label>`. */
+const makeReach = async (
+  core: CoreStack,
+  label: string,
+  songsPerLibrary: number,
+): Promise<WideReach> => {
   const admin = await sharedAdmin(core);
 
   const [manager, viewer] = await Promise.all([
-    member(core, "wide-manager"),
-    member(core, "wide-viewer"),
+    member(core, `${label}-manager`),
+    member(core, `${label}-viewer`),
   ]);
 
   // `! ` sorts before letters, digits, and `!a`, so these songs come first in every title order.
-  const prefix = `! wide ${unique()}`;
+  const prefix = `! ${label} ${unique()}`;
 
   const wanted = Array.from({ length: WIDE_LIBRARIES }, (_, library): MusicLibrary => ({
     name: `${prefix} ${pad(library)}`,
     kind: "music",
-    items: Array.from({ length: WIDE_SONGS }, (_song, n) =>
+    items: Array.from({ length: songsPerLibrary }, (_song, n) =>
       onAlbum(`${prefix} ${pad(library)}`, `${prefix} ${pad(library)} ${pad(n)}`),
     ),
   }));
@@ -97,7 +102,6 @@ const makeWideReach = async (core: CoreStack): Promise<WideReach> => {
 
   await shareThroughEveryGroup(
     admin,
-    manager,
     viewer,
     libraries.map((library) => library.libraryId),
   );
@@ -109,7 +113,7 @@ const makeWideReach = async (core: CoreStack): Promise<WideReach> => {
 
   return {
     viewer,
-    songs: Array.from({ length: WIDE_LIBRARIES * WIDE_SONGS }, (_, n) =>
+    songs: Array.from({ length: WIDE_LIBRARIES * songsPerLibrary }, (_, n) =>
       songOf(n % WIDE_LIBRARIES, Math.floor(n / WIDE_LIBRARIES)),
     ),
     songOf,
@@ -119,7 +123,7 @@ const makeWideReach = async (core: CoreStack): Promise<WideReach> => {
 
 /** One wide reach per stack, which the tests below share. */
 const wideReach = (core: CoreStack): Promise<WideReach> => {
-  const made = wideReaches.get(core.url) ?? makeWideReach(core);
+  const made = wideReaches.get(core.url) ?? makeReach(core, "wide", WIDE_SONGS);
 
   wideReaches.set(core.url, made);
 
@@ -294,7 +298,7 @@ describe.skipIf(stack === undefined)("music command limits", { timeout: 300_000 
       Array.from({ length: 60 }, (_, n) => onAlbum(`Groups ${n % 6}`, `Grouped ${n}`)),
     );
 
-    await shareThroughEveryGroup(admin, shelf.manager, viewer, [shelf.library.libraryId]);
+    await shareThroughEveryGroup(admin, viewer, [shelf.library.libraryId]);
 
     const mark = await logMark(stack);
 
@@ -528,14 +532,14 @@ describe.skipIf(stack === undefined)("music command limits", { timeout: 300_000 
     expect(rest.length).toBeGreaterThan(0);
     expect((await client.query(api.music.playlists.get, { playlistId })).trackCount).toBe(2000);
 
-    const entries = await listed(viewer, playlistId);
-
     const tracks = await allPages((cursor) =>
       client.query(api.music.playlists.items, {
         playlistId,
         paginationOpts: { numItems: 200, cursor },
       }),
     );
+
+    const entries = tracks.rows.map((entry) => entry.itemId);
 
     expect(tracks.rows.map((entry) => entry.track?.id)).toEqual(input);
 
@@ -564,7 +568,7 @@ describe.skipIf(stack === undefined)("music command limits", { timeout: 300_000 
 
   it("pages songs exactly once in order for a person who sees more libraries than a page merges", async () => {
     if (stack === undefined) return;
-    const { viewer, songs, prefix } = await wideReach(stack);
+    const { viewer, songs, prefix } = await makeReach(stack, "few", 3);
     const mark = await logMark(stack);
 
     // These songs sort first, so the household-wide index reaches them within the first pages

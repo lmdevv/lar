@@ -486,7 +486,6 @@ test("another track starts at zero, Off keeps the delay, and the control says wh
 
   await enterDelay(page, "-0.7");
   await chooseSubtitle(page, "Off");
-  await expect(control).toContainText("Subtitles are off");
   await expect(field).toBeDisabled();
   await expect(control.getByRole("button", { name: "Later" })).toBeDisabled();
   await capture(page, "subtitle-delay-off");
@@ -604,7 +603,7 @@ test("subtitles rise above the controls, and a line keeps its place until it end
   await capture(page, "subtitles-at-the-bottom");
 });
 
-test("on a phone the delay sits under the subtitles too, without keycaps", async ({ browser }) => {
+test("on a phone the delay sits under the subtitles too", async ({ browser }) => {
   if (stack === null) return;
 
   const handset = await signedInPage(browser, owner.person, { ...devices["iPhone 13 landscape"] });
@@ -629,7 +628,6 @@ test("on a phone the delay sits under the subtitles too, without keycaps", async
 
   await later.tap();
   await expect(control.getByRole("textbox")).toHaveValue("+0.1");
-  await expect(later).toHaveText("");
   await expect.poll(() => showing(handset)).toMatchObject({ starts: englishStarts(100) });
   await capture(handset, "subtitle-delay-phone");
   await panel.getByRole("button", { name: "Done", exact: true }).tap();

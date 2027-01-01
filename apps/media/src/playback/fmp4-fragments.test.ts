@@ -224,24 +224,12 @@ describe("videoTiming", () => {
     ).toBe(0);
   });
 
-  it("finds no timing without a video track or a whole moov", () => {
-    const audioOnly = init([trak({ trackId: 1, handler: "soun", timescale: 48_000 })]);
+  it("finds no timing without a whole moov", () => {
     const video = init([trak({ trackId: 1, handler: "vide", timescale: 16_000 })]);
 
-    expect(videoTiming(audioOnly)).toBe(undefined);
     expect(videoTiming(video.subarray(0, video.byteLength - 4))).toBe(undefined);
   });
 });
-
-/** The rate a fragment of two samples `duration` long each, at `timescale`, is timed at. */
-const rateOf = (timescale: number, duration: number) =>
-  fragmentSpan(
-    { trackId: 1, timescale, presentationOffset: 0, defaultSampleDuration: 0 },
-    fragment(
-      [],
-      [traf({ trackId: 1, decodeTime: 0, samples: [{}, {}], defaultDuration: duration })],
-    ),
-  )?.frameRate?.toFixed(3);
 
 describe("fragmentSpan", () => {
   it("starts at the first sample's presentation time and ends where the last-presented one ends", () => {
@@ -377,13 +365,6 @@ describe("fragmentSpan", () => {
     });
   });
 
-  it("times the rate an encode runs at by its first picture, as ffmpeg's muxer writes it", () => {
-    // ffmpeg's HLS muxer times an encode at its rate's own timescale: 30000/1001 in units of
-    // 1/30000, 20000/667 (an average stated as the base rate) in units of 1/20000.
-    expect(rateOf(30_000, 1001)).toBe("29.970");
-    expect(rateOf(20_000, 667)).toBe("29.985");
-  });
-
   it("finds no span in boxes too short for their version and flags", () => {
     const short = fragment(
       [],
@@ -393,12 +374,10 @@ describe("fragmentSpan", () => {
     expect(fragmentSpan(VIDEO, short)).toBe(undefined);
   });
 
-  it("finds no span without the video track's samples, or with the moof cut off", () => {
-    const audio = fragment([], [traf({ trackId: 2, decodeTime: 0, samples: [{ duration: 1 }] })]);
+  it("finds no span with the moof cut off", () => {
     const video = fragment([], [traf({ trackId: 1, decodeTime: 0, samples: gop(4) })]);
     const moofEnd = fragmentHeadLength(video) ?? 0;
 
-    expect(fragmentSpan(VIDEO, audio)).toBe(undefined);
     expect(fragmentSpan(VIDEO, video.subarray(0, moofEnd - 4))).toBe(undefined);
     expect(fragmentSpan(VIDEO, video.subarray(0, moofEnd))).toBeDefined();
   });

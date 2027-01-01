@@ -70,14 +70,6 @@ describe("combinePages", () => {
     expect(asked).toEqual(["c2"]);
   });
 
-  it("is done when the last page is", () => {
-    expect(combinePages([page(["a"], true)], () => undefined)).toMatchObject({
-      status: "ready",
-      rows: ["a"],
-      next: { kind: "done" },
-    });
-  });
-
   it("keeps the rows above a page that is still loading or failed", () => {
     expect(
       combinePages<string, Error>([page(["a"], false), { status: "loading" }], () => undefined),

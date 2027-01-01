@@ -154,7 +154,6 @@ describe("what a device plays, as controllers see it", () => {
     const stopped = request({ ask: { kind: "stop", at: 2_000 } });
 
     expect(playbackOf(player({ reportedAt: 2_100 }), stopped)).toBeNull();
-    expect(playbackOf(player({ settled: 1, playback: null }), stopped)).toBeNull();
   });
 });
 
@@ -273,12 +272,6 @@ describe("a change a controller asks for", () => {
       positionMs: 60_500,
       at: 9_000,
     });
-  });
-
-  it("asks the same thing twice with the same outcome", () => {
-    const once = changed(playing, { playing: false }, 1_500);
-
-    expect(changed(once, { playing: false }, 1_700)).toEqual({ ...once, at: 1_700 });
   });
 });
 

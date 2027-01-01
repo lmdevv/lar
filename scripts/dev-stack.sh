@@ -199,6 +199,19 @@ exec 9>&-
 # back to back, so a development stack lifts it; the image and the NixOS module keep the default.
 write_limit=$((256 * 1024 * 1024))
 
+# Pulls an image this host lacks, trying three times: a registry that drops one connection should
+# not fail a whole run.
+pull_image() {
+  local attempt
+  docker image inspect "$1" >/dev/null 2>&1 && return 0
+  for attempt in 1 2 3; do
+    docker pull --quiet "$1" >/dev/null && return 0
+    echo "could not pull $1 (attempt ${attempt} of 3)" >&2
+    ((attempt == 3)) || sleep $((attempt * 5))
+  done
+  return 1
+}
+
 start_backend() {
   local box="$1" api_port="$2" http_port="$3"
   # A backend published on other ports is recreated; its data volume stays.
@@ -209,6 +222,7 @@ start_backend() {
   if ! docker inspect "$box" >/dev/null 2>&1; then
     local mem_args=()
     [[ -z "$convex_memory" || "$convex_memory" == 0 ]] || mem_args=(--memory "$convex_memory")
+    pull_image "$image"
     # The backend fetches its own OIDC discovery document from CONVEX_SITE_ORIGIN to verify auth
     # tokens, so it listens inside the container on the same ports the host uses. MALLOC_ARENA_MAX
     # and ISOLATE_IDLE_TIMEOUT_SECONDS match the production image's idle-memory settings (ADR 0027).
@@ -359,7 +373,10 @@ HOST=127.0.0.1
 PORT=${boundary_port}
 ENV
 )
-node_image="$(sed -n 's/^ARG NODE_IMAGE=//p' "${root}/deploy/image/Dockerfile")"
+# Amazon's public mirror of Docker's official images has the same digest. Docker Hub limits pulls by
+# address, and CI runners share theirs.
+node_image="public.ecr.aws/docker/library/$(sed -n 's/^ARG NODE_IMAGE=//p' "${root}/deploy/image/Dockerfile")"
+pull_image "$node_image"
 boundary_mem_args=()
 [[ -z "$boundary_memory" || "$boundary_memory" == 0 ]] || boundary_mem_args=(--memory "$boundary_memory")
 docker rm -f "$boundary_container" >/dev/null 2>&1 || true

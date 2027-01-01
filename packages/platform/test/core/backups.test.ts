@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { runFunction } from "../admin";
+import { patchByHand, runFunction } from "../admin";
 import { member } from "../devices";
 import type { Member } from "../devices";
 import { runServer, runServerAs } from "../service";
@@ -64,14 +64,13 @@ const finish = (core: CoreStack, lease: Lease) =>
 const claimBackup = async (
   core: CoreStack,
   jobId: Id<"jobs">,
-  leaseMs = 60_000,
   deadline = Date.now() + 120_000,
 ): Promise<Lease> => {
   const claim = await retrying(() =>
     runServer(
       core,
       api.core.jobs.worker.claim,
-      { kinds: ["server.backup"], workerId: `backups-${unique()}`, leaseMs },
+      { kinds: ["server.backup"], workerId: `backups-${unique()}`, leaseMs: 60_000 },
       Claim,
     ),
   );
@@ -83,7 +82,7 @@ const claimBackup = async (
   if (claim.outcome === "claimed") await finish(core, claim.lease);
   else await sleep(250);
 
-  return claimBackup(core, jobId, leaseMs, deadline);
+  return claimBackup(core, jobId, deadline);
 };
 
 const record = (core: CoreStack, lease: Lease, fileName: string, sizeBytes = 10) =>
@@ -169,15 +168,18 @@ describe.skipIf(stack === undefined)("server backups", { timeout: 180_000 }, () 
     const cancelAt = (attempt: number) =>
       runFunction(stack, internal.core.jobs.admin.cancel, { jobId, attempt }, Answer);
 
-    const first = await claimBackup(stack, jobId, 5000);
+    const first = await claimBackup(stack, jobId);
 
-    await sleep(5500);
-    await runFunction(
+    await patchByHand(stack, "jobs", [jobId], { leaseExpiresAt: Date.now() - 1_000 });
+
+    const { released } = await runFunction(
       stack,
       internal.core.jobs.leases.releaseExpired,
       {},
       Schema.Struct({ released: Schema.Finite, more: Schema.Boolean }),
     );
+
+    expect(released).toBeGreaterThanOrEqual(1);
 
     const second = await claimBackup(stack, jobId);
 

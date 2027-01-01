@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { KeyHint, KeyHintProvider } from "./key-hint";
+import { KeyHint } from "./key-hint";
 
 describe("KeyHint", () => {
   it("sets aria-keyshortcuts on its trigger for single and alternative hotkeys", () => {
@@ -50,20 +50,5 @@ describe("KeyHint", () => {
     expect(html).toContain('aria-keyshortcuts="S"');
     expect(html).toContain(">Sleep timer</button>");
     expect(html).not.toContain('disabled=""');
-  });
-});
-
-describe("KeyHintProvider", () => {
-  it("renders its children", () => {
-    const html = renderToStaticMarkup(
-      <KeyHintProvider>
-        <KeyHint hotkey="M" label="Mute">
-          <button type="button">Mute</button>
-        </KeyHint>
-      </KeyHintProvider>,
-    );
-
-    expect(html).toContain('aria-keyshortcuts="M"');
-    expect(html).toContain(">Mute</button>");
   });
 });

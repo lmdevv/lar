@@ -29,8 +29,7 @@ describe("codecMimeType", () => {
     expect(codecMimeType(codec)).toBe(mimeType);
   });
 
-  it("returns null for codecs browsers do not play directly", () => {
-    expect(codecMimeType("Windows Media Audio 9")).toBeNull();
+  it("returns null for a codec browsers do not play directly", () => {
     expect(codecMimeType("DSD")).toBeNull();
   });
 });

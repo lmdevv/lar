@@ -209,16 +209,16 @@ describe("the importer's flow on the core", () => {
   it("says what a finished run wrote", () => {
     assert.strictEqual(
       doneMessage({
-        librariesAdded: 0,
+        librariesAdded: 1,
         watched: 2,
-        inProgress: 1,
-        favorites: 1,
-        collections: 1,
-        overrides: 1,
-        keptLocal: 0,
-        unmatched: 3,
+        inProgress: 3,
+        favorites: 4,
+        collections: 5,
+        overrides: 6,
+        keptLocal: 7,
+        unmatched: 8,
       }),
-      "2 watched, 1 in progress, 1 favorites, 1 collections, 1 overrides, 0 kept newer progress, 3 unmatched",
+      "2 watched, 3 in progress, 4 favorites, 5 collections, 6 overrides, 7 kept newer progress, 8 unmatched",
     );
   });
 });

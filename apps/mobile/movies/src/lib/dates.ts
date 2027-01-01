@@ -34,7 +34,7 @@ export const daysAgo = (at: number, now: number): number =>
   Math.round((startOfDay(now) - startOfDay(at)) / DAY_MS);
 
 /** A date such as `Oct 2`, with the year when it is not this year: `Oct 2, 2025`. */
-export const shortDate = (at: number, now: number): string => {
+const shortDate = (at: number, now: number): string => {
   const date = new Date(at);
   const day = `${MONTHS[date.getMonth()] ?? ""} ${date.getDate()}`;
 

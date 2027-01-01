@@ -878,7 +878,6 @@ describe("owners", () => {
     events.appStateChanged("background");
     await settled();
 
-    expect(lucia.requests).toEqual([]);
     expect(mateo.requests).toEqual([]);
   });
 

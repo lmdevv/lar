@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { makeFunctionReference } from "convex/server";
 import { Schema } from "effect";
@@ -7,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { followLog, logMark, runFunction } from "../../admin";
+import { followLog, logMark, patchByHand, runFunction } from "../../admin";
 import type { CallUsage, LogMark } from "../../admin";
 import { member } from "../../devices";
 import type { Member } from "../../devices";
@@ -45,12 +44,9 @@ const finishWith = (core: CoreStack, lease: Lease) =>
 const cancel = (who: Member, jobId: Id<"jobs">, attempt: number) =>
   who.signedIn.client.mutation(api.core.libraries.cancelScan, { jobId, attempt });
 
-/** The shortest lease a worker may take, so a test can let one lapse. */
-const SHORT_LEASE_MS = 5000;
-
-/** Lets every lease taken `SHORT_LEASE_MS` ago lapse, as the release cron would. */
-const lapseShortLeases = async (core: CoreStack) => {
-  await sleep(SHORT_LEASE_MS + 500);
+/** Lets the lease on `jobId` lapse: moves its expiry into the past, then releases it as the cron does. */
+const lapseLease = async (core: CoreStack, jobId: Id<"jobs">) => {
+  await patchByHand(core, "jobs", [jobId], { leaseExpiresAt: Date.now() - 1_000 });
   await runFunction(
     core,
     internal.core.jobs.leases.releaseExpired,
@@ -330,20 +326,20 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     });
   });
 
-  // This and the next each wait out a lease of their own, side by side.
+  // This and the next each lapse a lease of their own, side by side.
   it.concurrent("cancel a scan only at the attempt the editor saw, after its lease lapsed and it was claimed again", async () => {
     if (stack === undefined) return;
 
     const admin = await member(stack, "reclaim-admin", "admin");
     const { libraryId, scanJobId } = await moviesLibrary(admin, "Reclaimed");
 
-    await claimJob(stack, "movies.scan", scanJobId, SHORT_LEASE_MS);
+    await claimJob(stack, "movies.scan", scanJobId);
 
     const seen = await scanOf(admin, libraryId);
 
     expect(seen).toMatchObject({ jobId: scanJobId, status: "running", attempt: 1 });
 
-    await lapseShortLeases(stack);
+    await lapseLease(stack, scanJobId);
 
     const second = await claimJob(stack, "movies.scan", scanJobId);
 
@@ -376,10 +372,10 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
         attempt,
       });
 
-    await claimJob(stack, "movies.import.jellyfin", started.jobId, SHORT_LEASE_MS);
+    await claimJob(stack, "movies.import.jellyfin", started.jobId);
     expect((await run()).job).toMatchObject({ status: "running", attempt: 1 });
 
-    await lapseShortLeases(stack);
+    await lapseLease(stack, started.jobId);
 
     const second = await claimJob(stack, "movies.import.jellyfin", started.jobId);
 

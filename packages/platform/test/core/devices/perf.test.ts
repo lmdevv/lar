@@ -23,6 +23,24 @@ const median = (values: ReadonlyArray<number>): number =>
 
 const listed = listings();
 
+/** How many people, or unlock codes, are made at once; each hashes a password or a code. */
+const AT_ONCE = 5;
+
+/** Runs `make` `count` times, `AT_ONCE` at a time, and answers what each made in order. */
+const inBatches = async <T>(
+  count: number,
+  make: (index: number) => Promise<T>,
+): Promise<ReadonlyArray<T>> =>
+  (
+    await inOrder(
+      Array.from({ length: Math.ceil(count / AT_ONCE) }, (_, n) => n * AT_ONCE),
+      (start) =>
+        Promise.all(
+          Array.from({ length: Math.min(AT_ONCE, count - start) }, (_, n) => make(start + n)),
+        ),
+    )
+  ).flat();
+
 describe.skipIf(stack === undefined)("a shared device's picker", { timeout: 600_000 }, () => {
   afterAll(async () => {
     await listed.clear();
@@ -32,20 +50,16 @@ describe.skipIf(stack === undefined)("a shared device's picker", { timeout: 600_
     if (stack === undefined) return;
     const admin = await member(stack, "admin", "admin");
 
-    const adults = await inOrder(
-      Array.from({ length: LISTED - KIDS }, (_, n) => n),
-      async (n) => listed.adult(await member(stack, `perf-adult-${n}`)),
-    );
+    const people = await inBatches(LISTED - KIDS, (n) => member(stack, `perf-adult-${n}`));
+    const children = await inBatches(KIDS, (n) => member(stack, `perf-kid-${n}`));
 
-    const kids = await inOrder(
-      Array.from({ length: KIDS }, (_, n) => n),
-      async (n) => listed.kid(admin, await member(stack, `perf-kid-${n}`)),
-    );
+    // Listing someone counts everyone listed, so listings made at once would conflict.
+    const adults = await inOrder(people, (who) => listed.adult(who));
+    const kids = await inOrder(children, (who) => listed.kid(admin, who));
+    const coded = adults.slice(0, CODES);
 
-    await inOrder(
-      adults.slice(0, CODES).map((adult, n) => ({ adult, code: `${4000 + n}` })),
-      async ({ adult, code }) =>
-        adult.signedIn.client.action(api.core.devices.unlockCodes.set, { code }),
+    await inBatches(coded.length, async (n) =>
+      coded[n]?.signedIn.client.action(api.core.devices.unlockCodes.set, { code: `${4000 + n}` }),
     );
 
     const tv = await sharedDevice(stack, admin);

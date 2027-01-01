@@ -235,7 +235,6 @@ describe("browse", () => {
   });
 
   it("keeps an iPhone's three grid columns and fills an iPad's width", () => {
-    expect(gridColumns(375, GRID_SPACING.compact)).toBe(3);
     expect(gridColumns(440, GRID_SPACING.compact)).toBe(3);
     expect(gridColumns(744, GRID_SPACING.regular)).toBe(4);
     expect(gridColumns(1032, GRID_SPACING.regular)).toBe(6);

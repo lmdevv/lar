@@ -40,7 +40,7 @@ describe.skipIf(stack === undefined)("the movies purge", { timeout: 180_000 }, (
     const show = scannedTitle("show", "tmdb:7", "Split show");
 
     const items = [
-      ...Array.from({ length: 600 }, (_, n) => movieFile(join(kept, `kept-${n}.mkv`))),
+      ...Array.from({ length: 510 }, (_, n) => movieFile(join(kept, `kept-${n}.mkv`))),
       episodeFile(join(kept, "show", "e1.mkv"), show, 1, 1),
       episodeFile(join(dropped, "show", "e2.mkv"), show, 1, 2),
       ...Array.from({ length: 30 }, (_, n) => movieFile(join(dropped, `dropped-${n}.mkv`))),
@@ -48,7 +48,7 @@ describe.skipIf(stack === undefined)("the movies purge", { timeout: 180_000 }, (
 
     await upsertAll(stack, lease, items);
 
-    const before = { titles: 631, episodes: 2, files: 632 };
+    const before = { titles: 541, episodes: 2, files: 542 };
 
     expect(await totalsOf(stack, libraryId)).toEqual(before);
     expect(await rowsOf(stack, libraryId)).toEqual(before);
@@ -59,7 +59,7 @@ describe.skipIf(stack === undefined)("the movies purge", { timeout: 180_000 }, (
       folders: [kept],
     });
 
-    const after = { titles: 601, episodes: 2, files: 601 };
+    const after = { titles: 511, episodes: 2, files: 511 };
 
     expect(
       await eventually(

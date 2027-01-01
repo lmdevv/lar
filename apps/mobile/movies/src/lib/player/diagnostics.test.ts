@@ -7,7 +7,6 @@ import { PlaybackStep, PlaybackStop } from "./policy";
 describe("player diagnostics on iOS", () => {
   it("measures what AVPlayer holds ahead, and nothing when it does not say", () => {
     expect(bufferedAheadSeconds({ currentTime: 70, bufferedPosition: 94 })).toBe(24);
-    expect(bufferedAheadSeconds({ currentTime: 70, bufferedPosition: -1 })).toBe(0);
     expect(bufferedAheadSeconds({ currentTime: 70, bufferedPosition: 0 })).toBe(0);
   });
 

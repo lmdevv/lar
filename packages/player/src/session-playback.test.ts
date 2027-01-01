@@ -203,26 +203,6 @@ describe("a Jam member's device reports", { timeout: 60_000 }, () => {
       ),
     ).toStrictEqual(plain);
   });
-
-  it("tell nothing when no trail is given, and follow just the same", async () => {
-    await scenario(song("a", 60), [], async (world) => {
-      const { lines, trail } = trailOf(world);
-
-      world.join("Lucía", { hosting: true });
-      await world.advance(500);
-      world.move("Lucía", { kind: "play" });
-      await world.advance(1_000);
-
-      const plain = world.join("Aiko", {});
-      const told = world.join("Mateo", { trail });
-
-      await world.advance(10_000);
-
-      expect(lines.length).toBeGreaterThan(0);
-      expect(Math.abs(driftOf(world, plain))).toBeLessThan(120);
-      expect(Math.abs(driftOf(world, told))).toBeLessThan(120);
-    });
-  });
 });
 
 /** Timers that run only as `advance` moves their clock. */

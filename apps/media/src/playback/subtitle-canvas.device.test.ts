@@ -191,44 +191,41 @@ describe.runIf(domains.length > 0)("image subtitles burned in on this machine's 
     );
 
     it.effect(
-      "draws a PGS canvas over 2.39:1 pictures, whose drawn widths are odd, where the CPU chain does",
+      "draws a PGS canvas over a 2.39:1 picture, whose drawn width is odd, where the CPU chain does",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const root = yield* fs.makeTempDirectoryScoped({ prefix: "media-pgs-scope-" });
 
-          // At the pictures' heights the 16:9 canvas is 1429 and 2859 samples wide.
-          for (const size of [
-            { width: 1920, height: 804 },
-            { width: 3840, height: 1608 },
-          ]) {
-            const name = `${String(size.width)}x${String(size.height)}`;
+          // At the picture's height the 16:9 canvas is 2859 samples wide.
+          const size = { width: 3840, height: 1608 };
 
-            const scope = yield* film(
-              root,
-              `${name}.mkv`,
-              `color=c=gray:s=${name}:r=24:d=4`,
-              ["-itsoffset", "1", "-i", join(FIXTURES, "pgs-1080.sup")],
-              ["-c:s", "copy"],
-            );
+          const name = `${String(size.width)}x${String(size.height)}`;
 
-            const cpu = yield* burnedFrame(
+          const scope = yield* film(
+            root,
+            `${name}.mkv`,
+            `color=c=gray:s=${name}:r=24:d=4`,
+            ["-itsoffset", "1", "-i", join(FIXTURES, "pgs-1080.sup")],
+            ["-c:s", "copy"],
+          );
+
+          const cpu = yield* burnedFrame(
+            scope,
+            burnPlan(size, "hdmv_pgs_subtitle", 1, "cpu"),
+            join(root, `${name}-cpu`),
+            2,
+          );
+
+          for (const domain of domains) {
+            const gray = yield* burnedFrame(
               scope,
-              burnPlan(size, "hdmv_pgs_subtitle", 1, "cpu"),
-              join(root, `${name}-cpu`),
+              burnPlan(size, "hdmv_pgs_subtitle", 1, domain),
+              join(root, `${name}-${domain}`),
               2,
             );
 
-            for (const domain of domains) {
-              const gray = yield* burnedFrame(
-                scope,
-                burnPlan(size, "hdmv_pgs_subtitle", 1, domain),
-                join(root, `${name}-${domain}`),
-                2,
-              );
-
-              near(brightBox(gray, size.width), brightBox(cpu, size.width), `${name} on ${domain}`);
-            }
+            near(brightBox(gray, size.width), brightBox(cpu, size.width), `${name} on ${domain}`);
           }
         }).pipe(Effect.scoped),
       300_000,

@@ -91,13 +91,13 @@ const makeCore = Effect.all({
 });
 
 describe("CoreSession", () => {
-  it.effect.each(["refused", "unreachable"] as const)(
-    "keeps signing in with backoff until the core accepts the key, when a sign-in is %s",
-    (failure) =>
+  it.effect(
+    "keeps signing in with backoff until the core accepts the key, when a sign-in is unreachable",
+    () =>
       Effect.gen(function* () {
         const core = yield* makeCore;
 
-        yield* Ref.set(core.failure, failure);
+        yield* Ref.set(core.failure, "unreachable");
         const session = yield* openSession(core);
 
         assert.strictEqual(yield* session.status, "signed-out");

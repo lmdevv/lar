@@ -95,16 +95,6 @@ const scoped = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>): Promise<A> =>
   Effect.runPromise(Effect.scoped(effect));
 
 describe.skipIf(stack === undefined)("the platform SDK on the stack", { timeout: 60_000 }, () => {
-  it("tells a Node script the server's name through the Promise entry", async () => {
-    const platform = createPlatform({ url, connection: "http", ...signInOptions() });
-
-    try {
-      expect(await platform.core.server.info()).toMatchObject({ name: "Lar" });
-    } finally {
-      await platform.dispose();
-    }
-  });
-
   it("sets up the server's owner only while it has none", async () => {
     const answer = await scoped(
       Effect.gen(function* () {

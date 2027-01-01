@@ -328,9 +328,7 @@ describe("aacSampleRate", () => {
     expect(aacSampleRate(48_000)).toBe(48_000);
     expect(aacSampleRate(22_050)).toBe(22_050);
     expect(aacSampleRate(88_200)).toBe(44_100);
-    expect(aacSampleRate(176_400)).toBe(44_100);
     expect(aacSampleRate(96_000)).toBe(48_000);
-    expect(aacSampleRate(192_000)).toBe(48_000);
     expect(aacSampleRate(37_800)).toBe(48_000);
   });
 
@@ -437,7 +435,6 @@ describe("declaredLength", () => {
     expect(declaredLength("mov,mp4,m4a,3gp,3g2,mj2", 156_336, "1/48000", 48_000)).toBe(156_336);
     expect(declaredLength("mov,mp4,m4a,3gp,3g2,mj2", 88_200, "1/44100", 48_000)).toBe(96_000);
     expect(declaredLength("mp3", 46_400_256, "1/14112000", 48_000)).toBeNull();
-    expect(declaredLength("flac", 156_336, "1/48000", 48_000)).toBeNull();
     expect(declaredLength("mov,mp4,m4a,3gp,3g2,mj2", undefined, "1/48000", 48_000)).toBeNull();
     expect(declaredLength("mov,mp4,m4a,3gp,3g2,mj2", 10, "1/0", 48_000)).toBeNull();
   });

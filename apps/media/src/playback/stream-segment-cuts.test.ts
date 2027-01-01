@@ -1,4 +1,4 @@
-import { assert, describe, layer } from "@effect/vitest";
+import { afterAll, assert, describe, layer } from "@effect/vitest";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
@@ -8,10 +8,12 @@ import { type ClientCapabilities, NegotiateResponse } from "@lar-media/contracts
 import * as LibraryScanner from "../library/library-scanner.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
 import * as MediaTools from "../media/media-tools.ts";
+import { copyBytes } from "../testing/byte-copies.ts";
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
+import { makeSharedFilms } from "../testing/shared-films.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
@@ -93,30 +95,24 @@ const probeSegment = Effect.fn("SegmentCuts.probeSegment")(function* (
   return yield* probePackets(file);
 }, Effect.scoped);
 
-const addOpenGop = Effect.gen(function* () {
-  const workspace = yield* FixtureWorkspace.Service;
-  const tools = yield* MediaTools.Service;
-  const scanner = yield* LibraryScanner.Service;
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const root = path.join(workspace.root, "open-gop");
-  const file = path.join(root, OPEN_GOP_FILE);
+const sharedFilms = await makeSharedFilms();
 
-  yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-  yield* tools.ffmpeg([
-    "-hide_banner",
-    "-nostdin",
-    "-v",
-    "error",
-    "-y",
+afterAll(sharedFilms.remove);
+
+/**
+ * Fifteen seconds of open-GOP HEVC with AAC: CRA keyframes about every five seconds, longer than a
+ * segment's target, each after the first followed by leading pictures.
+ */
+const encodeOpenGop = () =>
+  sharedFilms.encode("open-gop.mkv", [
     "-f",
     "lavfi",
     "-i",
-    "testsrc2=size=320x180:rate=24000/1001:duration=30",
+    "testsrc2=size=320x180:rate=24000/1001:duration=15",
     "-f",
     "lavfi",
     "-i",
-    "sine=frequency=440:sample_rate=48000:duration=30",
+    "sine=frequency=440:sample_rate=48000:duration=15",
     "-map",
     "0:v",
     "-map",
@@ -128,11 +124,23 @@ const addOpenGop = Effect.gen(function* () {
     "-pix_fmt",
     "yuv420p",
     "-x265-params",
-    "log-level=error:keyint=240:min-keyint=240:scenecut=0:open-gop=1:bframes=3",
+    "log-level=error:keyint=120:min-keyint=120:scenecut=0:open-gop=1:bframes=3",
     "-c:a",
     "aac",
-    file,
   ]);
+
+const openGop = hasFfmpeg ? await encodeOpenGop() : "";
+
+const addOpenGop = Effect.gen(function* () {
+  const workspace = yield* FixtureWorkspace.Service;
+  const scanner = yield* LibraryScanner.Service;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = path.join(workspace.root, "open-gop");
+  const file = path.join(root, OPEN_GOP_FILE);
+
+  yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+  yield* copyBytes(openGop, file);
   yield* scanner.scan({ libraryId: OPEN_GOP, root, mode: "incremental" });
 
   const packets = yield* probePackets(file);

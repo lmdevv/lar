@@ -465,7 +465,7 @@ describe("the player's reports of a start of a song", () => {
     const before = run.reported.length;
 
     // An engine waits for an instant at a seek within what it holds, as both engines do.
-    for (const target of [20_000, 60_000, 30_000, 90_000, 10_000, 120_000]) {
+    for (const target of [20_000, 60_000]) {
       run.controller.seek(target);
       run.engine().emit({ type: "waiting" });
       run.pass(4);

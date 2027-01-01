@@ -18,8 +18,12 @@ const setup = () => {
     primeOutput: () => {
       calls.push("prime");
     },
-    playTracks: async (ids: ReadonlyArray<string>, _index?: number, shuffle?: boolean) => {
-      calls.push(`play:${ids.join(",")}${shuffle === undefined ? "" : `:shuffle=${shuffle}`}`);
+    // A shuffled play starts from a random song, so its index stays out of the record.
+    playTracks: async (ids: ReadonlyArray<string>, index?: number, shuffle?: boolean) => {
+      const at = index === undefined || shuffle === true ? "" : `:index=${index}`;
+      const order = shuffle === undefined ? "" : `:shuffle=${shuffle}`;
+
+      calls.push(`play:${ids.join(",")}${at}${order}`);
     },
   };
 
@@ -41,8 +45,8 @@ const setup = () => {
 };
 
 /**
- * Each way a tap starts songs, and what runs synchronously inside it: the load's request, if any,
- * then the priming, and none of the core calls that follow the await.
+ * A tap that holds its songs and one that loads them, and what runs synchronously inside each: the
+ * load's request, if any, then the priming, and none of the core calls that follow the await.
  */
 const taps: ReadonlyArray<{
   readonly name: string;
@@ -57,27 +61,9 @@ const taps: ReadonlyArray<{
     inTap: ["prime"],
   },
   {
-    name: "Shuffle",
-    loads: false,
-    options: { shuffle: true },
-    inTap: ["prime"],
-  },
-  {
-    name: "Play",
-    loads: false,
-    options: { shuffle: false },
-    inTap: ["prime"],
-  },
-  {
     name: "an album or artist card",
     loads: true,
     options: { shuffle: false },
-    inTap: ["load", "prime"],
-  },
-  {
-    name: "Shuffle all, Shuffle liked songs",
-    loads: true,
-    options: { shuffle: true },
     inTap: ["load", "prime"],
   },
 ];
@@ -98,7 +84,7 @@ describe("startPlay", () => {
     expect(calls.filter((call) => call === "prime")).toHaveLength(1);
   });
 
-  it("plays shuffled or in order in the one play command, and plays nothing for an empty list", async () => {
+  it("plays shuffled, in order, or from a song in the one play command, and plays nothing for an empty list", async () => {
     const { calls, player } = setup();
 
     await startPlay(player, songs, { shuffle: true });
@@ -112,7 +98,7 @@ describe("startPlay", () => {
       "prime",
       "play:a,b,c:shuffle=false",
       "prime",
-      "play:a,b,c",
+      "play:a,b,c:index=1",
       "prime",
     ]);
   });

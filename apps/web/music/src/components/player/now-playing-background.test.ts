@@ -6,16 +6,6 @@ import { placeholderColors } from "../../lib/art";
 import { nowPlayingBackground } from "./now-playing-background";
 
 describe("nowPlayingBackground", () => {
-  it("washes a cover's colors radially into the dark background", () => {
-    expect(nowPlayingBackground(["rgb(200 120 40)", "rgb(40 20 10)"])).toEqual({
-      backgroundImage:
-        "radial-gradient(ellipse 110% 90% at 22% 35% in oklab, " +
-        "oklch(from rgb(200 120 40) min(l, 0.46) c h) 0%, " +
-        "oklch(from rgb(40 20 10) min(l, 0.27) c h) 55%, " +
-        "var(--color-dark-bg) 100%)",
-    });
-  });
-
   it("adds no colors or sizes of its own beyond the cover tints and the background token", () => {
     fc.assert(
       fc.property(fc.string({ minLength: 1 }), (seed) => {

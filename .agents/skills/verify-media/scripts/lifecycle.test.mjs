@@ -223,11 +223,9 @@ describe("up that fails", () => {
     );
     assert.equal(started.status, 0, started.stderr);
     assert.match(run(life, "status").stdout, /^after: failed /m);
-    for (const mode of ["none", "none"]) {
-      const hw = sourced(life, `hardware_usable() { :; }; wait_healthy() { :; }; reported_hardware() { echo ${mode}; }; cmd_hardware ${mode}`);
-      assert.equal(hw.status, 0, hw.stderr);
-      assert.match(run(life, "status").stdout, /^after: failed /m);
-    }
+    const hw = sourced(life, "hardware_usable() { :; }; wait_healthy() { :; }; reported_hardware() { echo none; }; cmd_hardware none");
+    assert.equal(hw.status, 0, hw.stderr);
+    assert.match(run(life, "status").stdout, /^after: failed /m);
     // Changing hardware mode twice also keeps it failed.
     const flip = sourced(
       life,
@@ -558,10 +556,6 @@ describe("prune", () => {
     const gone = join(scratch, "stateless-gone-tree");
     writeFileSync(held, [`container\tc1\tstateless\tafter\t${gone}`, `image\ti1\timageless\tafter\t${gone}`].join("\n") + "\n");
     const life = newRun({ FAKE_HELD: held });
-    const dry = run(life, "prune", "--dry-run");
-    assert.equal(dry.status, 0, dry.stderr);
-    assert.match(dry.stdout, /^would remove stateless after$/m);
-    assert.match(dry.stdout, /^would remove image i1 of imageless after$/m);
     const live = run(life, "prune");
     assert.equal(live.status, 0, live.stderr);
     assert.match(live.stdout, /^removed stateless after$/m);

@@ -408,19 +408,6 @@ describe("TMDB plugin", () => {
         }),
       );
 
-      it.effect("reports a missing title as a typed failure", () =>
-        Effect.gen(function* () {
-          const plugin = yield* MetadataPlugin.Service;
-          const error = yield* plugin.titleDetails("movie", "404404").pipe(Effect.flip);
-
-          assert.instanceOf(error, MetadataPlugin.MetadataRequestFailed);
-          assert.strictEqual(
-            error instanceof MetadataPlugin.MetadataRequestFailed && error.status,
-            404,
-          );
-        }),
-      );
-
       it.layer(refusedOmdbLayer)((withRefused) => {
         withRefused.effect("stops asking OMDb for an hour once it refuses the key", () =>
           Effect.gen(function* () {

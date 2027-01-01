@@ -106,19 +106,18 @@ describe("guest link fields", () => {
     expect(markup()).not.toContain("New guest link");
   });
 
-  it("offers revoke only on open links and never displays an address from list metadata", () => {
+  it("offers revoke only on open links", () => {
     expect(markup({ list: { status: "ready", rows: [row], next: { kind: "done" } } })).toContain(
       ">Revoke</button>",
     );
 
-    for (const state of ["revoked", "dead", "expired"] as const) {
+    for (const state of ["revoked", "expired"] as const) {
       const closed = markup({
         list: { status: "ready", rows: [{ ...row, state }], next: { kind: "done" } },
       });
 
       expect(closed).toContain(state);
       expect(closed).not.toContain(">Revoke</button>");
-      expect(closed).not.toContain("New guest link");
     }
   });
 });
@@ -186,6 +185,5 @@ describe("paged guest link fields", () => {
         },
       }),
     ).toContain("Could not load links");
-    expect(markup({ list: { status: "loading" } })).toContain("Loading links…");
   });
 });

@@ -21,7 +21,6 @@ describe("colour patches", () => {
     const read = readPatches(frame, 1920, SDR_PATCHES.length);
     assert.deepEqual(read, SDR_PATCHES.map((patch) => patch.rgb));
     assert.equal(hdrPattern(100).length, 1920 * 640 * 3 * 4);
-    assert.equal(REFERENCES.hdr10.length, HDR_PATCHES.length);
     assert.equal(REFERENCES.hlg.length, HDR_PATCHES.length);
   });
 

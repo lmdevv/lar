@@ -117,7 +117,7 @@ export const cueNodesFromFragment = (fragment: {
 }): ReadonlyArray<CueInlineNode> => collectInlineNodes(fragment.childNodes);
 
 /** Wraps plain cue text as a single inline text node when no HTML fragment is available. */
-export const cueNodesFromText = (text: string): ReadonlyArray<CueInlineNode> =>
+const cueNodesFromText = (text: string): ReadonlyArray<CueInlineNode> =>
   text === "" ? [] : [{ kind: "text", text }];
 
 /**

@@ -84,6 +84,6 @@ describe("searchRows", () => {
 describe("foundNothing", () => {
   it("is true only when every kind is empty", () => {
     expect(foundNothing({ tracks: [], albums: [], artists: [] })).toBe(true);
-    expect(foundNothing(massive)).toBe(false);
+    expect(foundNothing({ tracks: [], albums: [], artists: massive.artists })).toBe(false);
   });
 });

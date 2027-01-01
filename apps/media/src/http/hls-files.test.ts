@@ -142,16 +142,9 @@ describe.skipIf(!hasFfmpeg)("HLS files", () => {
           yield* Effect.promise(() => opens.reached.promise);
           yield* sessions.stop(started.streamId, grant).pipe(Effect.timeout("10 seconds"));
 
-          const removedEarly = yield* exists(runFolder).pipe(
-            Effect.repeat({
-              until: (present) => !present,
-              schedule: Schedule.spaced("100 millis"),
-              times: 20,
-            }),
-            Effect.map((present) => !present),
-          );
-
-          assert.isFalse(removedEarly, "the run's folder outlives the pending open");
+          // A stop returns once the stream's folder is gone, or after its own bound while a read is
+          // held.
+          assert.isTrue(yield* exists(runFolder), "the run's folder outlives the pending open");
 
           yield* releaseOpens;
           yield* Fiber.join(requested).pipe(

@@ -251,7 +251,10 @@ const ticketFor = (userId: string, playbackId: string) =>
     return issued.value.ticket;
   });
 
-/** Fetches the song as a player does, to its end, then lets a second pass before its events. */
+/**
+ * Fetches the song as a player does, to its end, then waits longer than the oldest `ageMs` a test
+ * reports after it, so its events are dated after the stream's own line.
+ */
 const playStream = (ticket: string, headers: Readonly<Record<string, string>> = {}) =>
   Effect.gen(function* () {
     const { baseUrl } = yield* Stack;
@@ -262,7 +265,7 @@ const playStream = (ticket: string, headers: Readonly<Record<string, string>> = 
       await response.arrayBuffer();
 
       return response.status;
-    }).pipe(Effect.tap(() => Effect.sleep("1 second")));
+    }).pipe(Effect.tap(() => Effect.sleep("150 millis")));
   });
 
 /**
@@ -399,11 +402,11 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
           platform: "web",
           events: [
             {
-              ageMs: 900,
+              ageMs: 90,
               observation: { _tag: "Attached", mode: "direct", engine: "mse" },
             },
             {
-              ageMs: 800,
+              ageMs: 80,
               observation: {
                 _tag: "StartupEnded",
                 positionSeconds: 0,
@@ -411,9 +414,9 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
                 endedBy: "playing",
               },
             },
-            { ageMs: 600, observation: { _tag: "BufferingStarted", positionSeconds: 1 } },
+            { ageMs: 60, observation: { _tag: "BufferingStarted", positionSeconds: 1 } },
             {
-              ageMs: 400,
+              ageMs: 40,
               observation: {
                 _tag: "BufferingEnded",
                 positionSeconds: 1,
@@ -422,7 +425,7 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
               },
             },
             {
-              ageMs: 300,
+              ageMs: 30,
               observation: {
                 _tag: "PlayerError",
                 source: "mse",
@@ -433,7 +436,7 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
               },
             },
             {
-              ageMs: 200,
+              ageMs: 20,
               observation: { _tag: "TicketRenewal", trigger: "refused", renewed: true },
             },
           ],
@@ -624,7 +627,7 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
           app: "music",
           events: [
             {
-              ageMs: 500,
+              ageMs: 50,
               playbackId: first,
               event: {
                 _tag: "ConnectRequest",
@@ -636,13 +639,13 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
               },
             },
             {
-              ageMs: 400,
+              ageMs: 40,
               playbackId: renewed,
               startId: first,
               event: { _tag: "JamFollow", jamId: "jamone", state: "blocked" },
             },
             // A decision made with no song loaded joins no timeline.
-            { ageMs: 300, event: { _tag: "ConnectLead", leading: true } },
+            { ageMs: 30, event: { _tag: "ConnectLead", leading: true } },
           ],
         }),
         204,
@@ -655,7 +658,7 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
           app: "music",
           events: [
             {
-              ageMs: 200,
+              ageMs: 20,
               playbackId: first,
               event: {
                 _tag: "ConnectRequest",

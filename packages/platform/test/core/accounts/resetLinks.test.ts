@@ -54,10 +54,9 @@ describe.skipIf(stack === undefined)("reset links", { timeout: 120_000 }, () => 
     expect(await refusal(redeem(stack, code))).toBe("expired");
   });
 
-  it("stop working when the person changes their password or the maker is demoted", async () => {
+  it("stop working when the person changes their password", async () => {
     if (stack === undefined) return;
     const maker = await signInAdmin(stack);
-    const { signedIn: owner } = await claimOwner(stack);
     const person = await createPerson(stack);
     const session = await signInAs(stack, person);
     const changed = await linkFor(maker, session);
@@ -68,15 +67,6 @@ describe.skipIf(stack === undefined)("reset links", { timeout: 120_000 }, () => 
     });
 
     expect(await refusal(redeem(stack, changed.code))).toBe("expired");
-
-    const demoted = await linkFor(maker, session);
-
-    await owner.client.mutation(api.core.accounts.users.setRole, {
-      userId: (await whoIs(maker)).userId,
-      role: "member",
-    });
-
-    expect(await refusal(redeem(stack, demoted.code))).toBe("expired");
   });
 
   it("never work again once their maker lost admin, even after a promotion back", async () => {

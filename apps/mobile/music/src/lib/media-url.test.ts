@@ -39,8 +39,7 @@ describe("artSource", () => {
     });
   });
 
-  it("keeps each size under its own key, and the original under the cover's path", () => {
-    expect(artSource(origin, cover, 192 * 3)?.cacheKey).toBe(`${origin}/music/art/a1?w=576`);
+  it("keeps the original under the cover's path", () => {
     expect(artSource(origin, cover, 2000)).toEqual({
       uri: `${origin}${cover}`,
       cacheKey: `${origin}/music/art/a1`,

@@ -106,17 +106,26 @@ test("a popover reopened by a click while it closes returns focus to nothing", a
   await trigger.focus();
   await page.keyboard.press("Enter");
   await expect(popover).toBeVisible();
-  await popover.evaluate((element) => element.setAttribute("data-first-open", ""));
+  // Base UI clears the inline transition once the opening starts.
+  await expect(popover).not.toHaveAttribute("data-starting-style");
+  await popover.evaluate((element) => {
+    element.setAttribute("data-first-open", "");
+    element.style.transitionDuration = "60s";
+  });
 
   const box = await trigger.boundingBox();
 
   if (box === null) throw new Error("The trigger has no box.");
 
-  // The click lands during the closing animation, so the popover keeps its popup element.
+  // The slowed closing animation is still running at the click, so the popover keeps its popup
+  // element.
   await page.keyboard.press("Escape");
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(popover).toHaveAttribute("data-open", "");
   await expect(popover).toHaveAttribute("data-first-open", "");
+  await popover.evaluate((element) => {
+    element.style.transitionDuration = "";
+  });
 
   await page.keyboard.press("Escape");
   await expect(popover).toBeHidden();

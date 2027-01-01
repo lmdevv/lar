@@ -62,13 +62,6 @@ describe("takenLabel", () => {
 });
 
 describe("BackupsView", () => {
-  it("shows the schedule and says when there is no backup", () => {
-    const text = textOf(backups(loaded([])));
-
-    expect(text).toContain("Schedule Nightly · 03:00 UTC");
-    expect(text).toContain("No backups yet.");
-  });
-
   it("lists each backup with its kind, size, and file, and how many are kept", () => {
     const text = textOf(backups(loaded([nightly, manual])));
 

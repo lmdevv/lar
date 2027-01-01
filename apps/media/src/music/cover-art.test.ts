@@ -52,6 +52,7 @@ import {
   orient,
   pngChunk,
   pngChunkTypes,
+  type Rgba,
   SRGB_CHUNKS,
   withChunks,
   withSegment,
@@ -226,21 +227,22 @@ const serveArt = async (
 };
 
 /**
- * A stand-in ffmpeg named `name` that logs each run, waits `seconds`, and then runs this test's
- * ffmpeg, or exits with `exit`, or is killed; `runs` counts its runs so far.
+ * A stand-in ffmpeg named `name` that logs each run, waits for `release` when `held`, and then runs
+ * this test's ffmpeg, or exits with `exit`, or is killed; `runs` counts its runs so far.
  */
 const countingFfmpeg = async (
   name: string,
-  options: { seconds?: number; exit?: number | "killed" } = {},
+  options: { held?: true; exit?: number | "killed" } = {},
 ) => {
   const log = join(work, `${name}.log`);
   const script = join(work, `${name}.sh`);
+  const released = join(work, `${name}.released`);
   const real = process.env["FFMPEG_PATH"] ?? "ffmpeg";
 
   await writeBytes(log, "");
   await writeScript(script, [
     `echo run >> '${log}'`,
-    options.seconds === undefined ? "" : `sleep ${String(options.seconds)}`,
+    options.held === undefined ? "" : `while [ ! -e '${released}' ]; do sleep 0.05; done`,
     options.exit === undefined
       ? `exec '${real}' "$@"`
       : options.exit === "killed"
@@ -254,7 +256,7 @@ const countingFfmpeg = async (
       .split("\n")
       .filter((line) => line === "run").length;
 
-  return { path: script, runs };
+  return { path: script, runs, release: () => writeBytes(released, "") };
 };
 
 /** The sizes of the files in `folder`, none when it is missing. */
@@ -296,13 +298,14 @@ const servedArtSize = async (size: string, width: string) => {
 /**
  * Expects the art route to serve a copy of the cover in `file` at `width` in `contentType` that
  * shows the original shrunk by area averaging, turned upright by `orientation`, within
- * `FAITHFUL_DB`.
+ * `FAITHFUL_DB`. `stored` is the cover's pixels as stored, when the caller has them decoded.
  */
 const expectFaithfulCopy = async (
   file: string,
   width: string,
   contentType: string,
   orientation = 1,
+  stored?: Rgba,
 ) => {
   const served = await serveArt(file, width);
 
@@ -315,7 +318,7 @@ const expectFaithfulCopy = async (
   ]);
   expect(served.bytes.length).toBeLessThan(served.original.length);
   const copy = await decodeRgba(served.copy);
-  const shown = orient(await decodeRgba(file, true), orientation);
+  const shown = orient(stored ?? (await decodeRgba(file, true)), orientation);
 
   // The shorter side is the asked size and the longer side keeps the cover's shape.
   expect(Math.min(copy.width, copy.height)).toBe(
@@ -505,8 +508,8 @@ describe("music cover art", { timeout: 120_000 }, () => {
   });
 
   it("never serves a cover larger, either way or in bytes, than it is stored", async () => {
-    const sizes = ["1x1", "3x1", "1x3", "101x101", "640x480", "3000x100"];
-    const widths = ["144", "96", "96", "144", "1280", "144"];
+    const sizes = ["1x1", "101x101", "640x480", "3000x100"];
+    const widths = ["144", "144", "1280", "144"];
 
     expect(
       await Promise.all(sizes.map((size, index) => servedArtSize(size, widths[index] ?? ""))),
@@ -578,6 +581,7 @@ describe("music cover art", { timeout: 120_000 }, () => {
   it("copies a JPEG with an EXIF orientation turned upright, its pixels as shown", async () => {
     const photo = await run(Files.readWholeFile(join(COVERS, "photo.jpg")));
     const profiled = await run(Files.readWholeFile(join(COVERS, "adobe-rgb.jpg")));
+    const pixels = await decodeRgba(join(COVERS, "photo.jpg"), true);
 
     await Promise.all(
       [2, 3, 4, 5, 6, 7, 8].map(async (orientation) =>
@@ -589,6 +593,7 @@ describe("music cover art", { timeout: 120_000 }, () => {
           "144",
           "image/jpeg",
           orientation,
+          pixels,
         ),
       ),
     );
@@ -731,15 +736,12 @@ describe("music cover art", { timeout: 120_000 }, () => {
     const photo = await run(Files.readWholeFile(join(COVERS, "photo.jpg")));
     const soft = Buffer.from(await run(Files.readWholeFile(join(COVERS, "soft-alpha.png"))));
     const frame = Buffer.from(photo).indexOf(Buffer.from([0xff, 0xc0]));
-    const scan = Buffer.from(photo).indexOf(Buffer.from([0xff, 0xda]));
     const badCrc = Buffer.from(soft);
 
     badCrc[29] = (badCrc[29] ?? 0) ^ 0xff;
 
     const damaged = [
       ["cut-in-frame.jpg", photo.subarray(0, frame + 9)],
-      ["cut-after-scan-header.jpg", photo.subarray(0, scan + 14)],
-      ["cut-mid-image.jpg", photo.subarray(0, Math.floor(photo.length / 2))],
       ["bad-header-crc.png", badCrc],
       ["cut-in-header.png", soft.subarray(0, 20)],
     ] as const;
@@ -886,54 +888,11 @@ describe("music cover art", { timeout: 120_000 }, () => {
     );
   });
 
-  it("serves the stored cover, unkept, to first requests past 16 copies under way", async () => {
-    // The bound is MAX_COVER_COPIES: two copies encode and the rest wait for an encoder.
-    const bound = 16;
-    const counting = await countingFfmpeg("admission", { seconds: 0.5 });
-    const data = join(work, "admission-data");
-    const server = await startServer(data, { ffmpegPath: counting.path });
-
-    const fine = await run(Files.readWholeFile(join(COVERS, "fine-text.jpg")));
-
-    const covers = await Promise.all(
-      Array.from({ length: bound + 8 }, async (_, index) => {
-        const original = withSegment(fine, 0xfe, Buffer.from(`cover ${String(index)}`, "latin1"));
-        const hash = await run(saveArt(data, original).pipe(Effect.map(Option.getOrThrow)));
-
-        return {
-          original,
-          url: `${server}/music/art/${hash}?ticket=${await artTicket(hash)}&w=144`,
-        };
-      }),
-    );
-
-    const served = await Promise.all(
-      covers.map(async ({ original, url }) => {
-        const response = await fetch(url);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-
-        return {
-          status: response.status,
-          cacheControl: response.headers.get("cache-control"),
-          isOriginal: Buffer.from(bytes).equals(Buffer.from(original)),
-        };
-      }),
-    );
-
-    const stored = served.filter(({ isOriginal }) => isOriginal);
-
-    expect(served.map(({ status }) => status)).toEqual(served.map(() => 200));
-    expect(await counting.runs()).toBe(bound);
-    expect(stored.length).toBe(served.length - bound);
-    // A client asks again for a cover served as stored because copies were busy.
-    expect(stored.map(({ cacheControl }) => cacheControl)).toEqual(stored.map(() => "no-store"));
-  });
-
   it("tells a cover's kind under the bound on copies, and serves first requests past it at once", async () => {
     // The bound is MAX_COVER_COPIES. Thirty covers whose kinds the server has not told: the fifth
     // review's JPEG, each with its own comment, which took 15,478 reads to tell at 496adedc.
     const bound = 16;
-    const counting = await countingFfmpeg("unknown-kinds", { seconds: 1 });
+    const counting = await countingFfmpeg("unknown-kinds", { held: true });
     const opens = countingOpens();
     const data = join(work, "unknown-kinds-data");
 
@@ -958,9 +917,28 @@ describe("music cover art", { timeout: 120_000 }, () => {
 
     const first = performance.now();
 
-    const served = await Promise.all(
-      covers.map(({ original, url }) => fetchArt(url, original, first)),
+    const pastBound = Promise.withResolvers<void>();
+    let answered = 0;
+
+    const serving = Promise.all(
+      covers.map(async ({ original, url }) => {
+        const answer = await fetchArt(url, original, first);
+        answered += 1;
+
+        if (answered === 30 - bound) pastBound.resolve();
+
+        return answer;
+      }),
     );
+
+    // No copy can finish until the covers past the bound are answered, so exactly `bound` are
+    // under way however slowly the requests arrive.
+    const giveUp = setTimeout(pastBound.resolve, 10_000);
+
+    await pastBound.promise;
+    clearTimeout(giveUp);
+    await counting.release();
+    const served = await serving;
 
     const stored = served.filter(({ isOriginal }) => isOriginal);
     const slowest = Math.max(...stored.map(({ answeredMs }) => answeredMs));

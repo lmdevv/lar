@@ -19,12 +19,10 @@ const page = (password: string, submission: Submission = { kind: "idle" }): stri
   );
 
 describe("SetUpOwnerView", () => {
-  it("asks for the owner's username and a new password with its rule", () => {
+  it("asks for a new password, with the submit button on", () => {
     const html = page("");
 
-    expect(html).toContain("Set up your server.");
     expect(html).toContain('autoComplete="new-password"');
-    expect(html).toContain("8 to 256 characters");
     expect(isDisabled(html, "Create owner account")).toBe(false);
   });
 

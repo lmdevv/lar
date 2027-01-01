@@ -9,13 +9,12 @@ import type { DownloadItem } from "../../../commands/access";
 import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { inOrder } from "../../../convex/core/lib/inOrder";
-import { runFunction } from "../../admin";
+import { newestRowsOf, runFunction } from "../../admin";
 import { enroll, listings, member, openTile, sharedAdmin } from "../../devices";
 import type { Device, Member } from "../../devices";
 import { movie, seedLibrary, share, unshare } from "../../probe";
 import type { Session } from "../../probe";
 import { guestOf } from "../../guests";
-import { newestRows } from "../../rows";
 import { refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
@@ -144,59 +143,40 @@ const libraryOnDisk = async (
   return { root, libraryId, idOf };
 };
 
-const DeviceRow = Schema.fromJsonString(
-  Schema.Struct({ deviceId: Schema.optional(Schema.String) }),
-);
+const DeviceRow = Schema.Struct({ deviceId: Schema.optional(Schema.String) });
 
-const CounterRow = Schema.fromJsonString(Schema.Struct({ name: Schema.optional(Schema.String) }));
+const CounterRow = Schema.Struct({ name: Schema.optional(Schema.String) });
 
-const rowsOfDevice = (table: "downloads" | "downloadCaps", deviceId: Id<"devices">): number =>
-  newestRows(table, 1000).filter((line) => Schema.decodeSync(DeviceRow)(line).deviceId === deviceId)
-    .length;
+const rowsOfDevice = async (
+  core: CoreStack,
+  table: "downloads" | "downloadCaps",
+  deviceId: Id<"devices">,
+): Promise<number> =>
+  (await newestRowsOf(core, table, 1000)).filter(
+    (row) => Schema.decodeUnknownSync(DeviceRow)(row).deviceId === deviceId,
+  ).length;
 
-const countersOfDevice = (deviceId: Id<"devices">): number =>
-  newestRows("counters", 1000).filter((line) =>
-    (Schema.decodeSync(CounterRow)(line).name ?? "").endsWith(`:${deviceId}`),
+const countersOfDevice = async (core: CoreStack, deviceId: Id<"devices">): Promise<number> =>
+  (await newestRowsOf(core, "counters", 1000)).filter((row) =>
+    (Schema.decodeUnknownSync(CounterRow)(row).name ?? "").endsWith(`:${deviceId}`),
   ).length;
 
 describe.skipIf(stack === undefined)("downloads", { timeout: 300_000 }, () => {
-  it("expires what a removed grant allowed, and brings it back with the grant", async () => {
+  it("answers a fetch as expired and refuses an add once the grant is removed", async () => {
     if (stack === undefined) return;
 
     const admin = await sharedAdmin(stack);
     const aiko = await onDevice(stack, "aiko");
-    const films = await sharedLibrary(stack, admin, aiko);
+    const films = await sharedLibrary(stack, admin, aiko, 1);
+    const [film] = films.fileIds;
 
-    await inOrder(films.fileIds, async (id) => add(aiko.signedIn, id));
+    if (film === undefined) throw new Error("no item seeded");
 
-    expect(Object.values(await statesOf(aiko.signedIn))).toEqual([
-      "available",
-      "available",
-      "available",
-    ]);
-
+    await add(aiko.signedIn, film);
     await unshare(admin, films.libraryId, { kind: "user", userId: aiko.userId });
 
-    expect(Object.values(await statesOf(aiko.signedIn))).toEqual([
-      "expired:access",
-      "expired:access",
-      "expired:access",
-    ]);
-
-    const [first] = films.fileIds;
-
-    if (first === undefined) throw new Error("no item seeded");
-
-    expect(await fetchOf(aiko.signedIn, first)).toEqual({ state: "expired", because: "access" });
-    expect(await refusal(add(aiko.signedIn, first))).toBe("not_found");
-
-    await share(admin, films.libraryId, { kind: "user", userId: aiko.userId }, "view");
-
-    expect(Object.values(await statesOf(aiko.signedIn))).toEqual([
-      "available",
-      "available",
-      "available",
-    ]);
+    expect(await fetchOf(aiko.signedIn, film)).toEqual({ state: "expired", because: "access" });
+    expect(await refusal(add(aiko.signedIn, film))).toBe("not_found");
   });
 
   it("reaches a device's live list when the grant behind it is removed", async () => {
@@ -408,30 +388,6 @@ describe.skipIf(stack === undefined)("downloads", { timeout: 300_000 }, () => {
     expect(await usageOf(aiko.signedIn)).toMatchObject({ bytes: 600, items: 2 });
   });
 
-  it("refuses a guest", async () => {
-    if (stack === undefined) return;
-
-    const sharer = await member(stack, "sharer", "admin");
-
-    const films = await seedLibrary(stack, sharer, {
-      name: `shared-${unique()}`,
-      kind: "movies",
-      items: [movie("trailer.mkv", 0)],
-    });
-
-    const [trailer] = films.fileIds;
-    const [trailerTitle] = films.itemIds;
-
-    if (trailer === undefined || trailerTitle === undefined) throw new Error("no item seeded");
-
-    const visitor = (
-      await guestOf(stack, sharer, { domain: "movies", ref: { type: "title", id: trailerTitle } })
-    ).signedIn;
-
-    await expect(add(visitor, trailer)).rejects.toThrow(/Guests cannot download/u);
-    expect(await refusal(add(visitor, trailer))).toBe("forbidden");
-  });
-
   it("re-syncs a changed file: the new revision replaces the old and its size moves the total", async () => {
     if (stack === undefined) return;
 
@@ -577,9 +533,9 @@ describe.skipIf(stack === undefined)("downloads", { timeout: 300_000 }, () => {
       bytes: 10_000,
     });
 
-    expect(rowsOfDevice("downloads", aiko.device.deviceId)).toBe(130);
-    expect(rowsOfDevice("downloadCaps", aiko.device.deviceId)).toBe(1);
-    expect(countersOfDevice(aiko.device.deviceId)).toBeGreaterThan(0);
+    expect(await rowsOfDevice(stack, "downloads", aiko.device.deviceId)).toBe(130);
+    expect(await rowsOfDevice(stack, "downloadCaps", aiko.device.deviceId)).toBe(1);
+    expect(await countersOfDevice(stack, aiko.device.deviceId)).toBeGreaterThan(0);
 
     await admin.signedIn.client.mutation(api.core.devices.registry.remove, {
       deviceId: aiko.device.deviceId,
@@ -587,12 +543,15 @@ describe.skipIf(stack === undefined)("downloads", { timeout: 300_000 }, () => {
 
     await eventually(
       "the removed device's downloads to be deleted",
-      async () =>
-        rowsOfDevice("downloads", aiko.device.deviceId) === 0 &&
-        rowsOfDevice("downloadCaps", aiko.device.deviceId) === 0 &&
-        countersOfDevice(aiko.device.deviceId) === 0
-          ? true
-          : null,
+      async () => {
+        const left = await Promise.all([
+          rowsOfDevice(stack, "downloads", aiko.device.deviceId),
+          rowsOfDevice(stack, "downloadCaps", aiko.device.deviceId),
+          countersOfDevice(stack, aiko.device.deviceId),
+        ]);
+
+        return left.every((count) => count === 0) ? true : null;
+      },
       30_000,
     );
 

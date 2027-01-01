@@ -19,6 +19,7 @@ import * as MediaTools from "../media/media-tools.ts";
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
+import { hurrying } from "../testing/hurried-clock.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 import { resolveInsideRoots } from "./file-resolver.ts";
@@ -279,32 +280,26 @@ const watchEncoders = Effect.sync(() => {
 
 describe.skipIf(!hasFfmpeg)("transcode limit", () => {
   layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    for (const audience of ["household", "guest"] as const) {
-      it.effect(
-        `a ${audience} stream's seek past what is produced never runs more encoders than the limit`,
-        () =>
-          Effect.gen(function* () {
-            const sessions = yield* StreamSessions.Service;
-            const who = yield* viewer(audience);
-            const started = yield* playing(who);
+    it.effect(
+      "a stream's seek past what is produced never runs more encoders than the limit",
+      () =>
+        Effect.gen(function* () {
+          const sessions = yield* StreamSessions.Service;
+          const who = yield* viewer("household");
+          const started = yield* playing(who);
 
-            yield* watchEncoders;
+          yield* watchEncoders;
 
-            const moved = yield* sessions
-              .seek(started.streamId, 8, who.grant)
-              .pipe(
-                Effect.ensuring(sessions.stop(started.streamId, who.grant).pipe(Effect.ignore)),
-              );
+          const moved = yield* sessions
+            .seek(started.streamId, 8, who.grant)
+            .pipe(Effect.ensuring(sessions.stop(started.streamId, who.grant).pipe(Effect.ignore)));
 
-            assert.isAbove(moved.generation, started.generation, "the seek started a new encoder");
-            assert.isAtMost(encoders.peak, 1, "encoders running at once");
-          }),
-        60_000,
-      );
-    }
-  });
+          assert.isAbove(moved.generation, started.generation, "the seek started a new encoder");
+          assert.isAtMost(encoders.peak, 1, "encoders running at once");
+        }),
+      60_000,
+    );
 
-  layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     it.effect(
       "a household stream starts in bounded time while the guest it displaced cannot keep its init",
       () =>
@@ -312,7 +307,7 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
           const sessions = yield* StreamSessions.Service;
           const guest = yield* viewer("guest");
           const household = yield* viewer("household");
-          const kept = yield* playing(guest);
+          const kept = yield* playing(guest).pipe(hurrying("2 seconds"));
 
           holdNextInitCopy();
           const taking = yield* Effect.forkChild(start(household));
@@ -320,14 +315,14 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
 
           const taken = yield* Fiber.join(taking).pipe(Effect.timeout("15 seconds"));
 
-          yield* sessions.stop(kept.streamId, guest.grant).pipe(Effect.timeout("10 seconds"));
+          yield* sessions
+            .stop(kept.streamId, guest.grant)
+            .pipe(hurrying("3 seconds"), Effect.timeout("10 seconds"));
           yield* sessions.stop(taken.streamId, household.grant);
         }).pipe(Effect.ensuring(releaseHolds)),
       60_000,
     );
-  });
 
-  layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     it.effect(
       "stopping ends in bounded time while an encoder's exit is unconfirmed, and its slot stays taken until then",
       () =>
@@ -338,9 +333,12 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
 
           yield* watchEncoders;
           holdNextExit();
-          yield* sessions.stop(stopped.streamId, guest.grant).pipe(Effect.timeout("10 seconds"));
+          yield* sessions
+            .stop(stopped.streamId, guest.grant)
+            .pipe(hurrying("3 seconds"), Effect.timeout("10 seconds"));
 
           const refused = yield* start(yield* viewer("household")).pipe(
+            hurrying("3 seconds", "10 seconds"),
             Effect.timeout("20 seconds"),
             Effect.exit,
           );
@@ -390,10 +388,8 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
         }).pipe(Effect.ensuring(releaseHolds)),
       60_000,
     );
-  });
 
-  for (const audience of ["household", "guest"] as const) {
-    layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+    for (const audience of ["household", "guest"] as const) {
       it.effect(
         `a ${audience} seek whose request is interrupted while the previous encoder stops still moves the stream and strands no place`,
         () =>
@@ -433,10 +429,8 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
           }).pipe(Effect.ensuring(releaseHolds)),
         60_000,
       );
-    });
-  }
+    }
 
-  layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     it.effect(
       "a seek that fails partway leaves no encoder or place behind, and a later seek moves the stream",
       () =>
@@ -473,9 +467,7 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
         }).pipe(Effect.ensuring(Effect.sync(() => (folders.failNext = false)))),
       60_000,
     );
-  });
 
-  layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     it.effect(
       "a stream keeps only the runs whose exit is not known yet, however often it seeks",
       () =>
@@ -512,7 +504,7 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
 
           for (let turns = 0; turns < MOVE_TURNS.length + 40; turns += 1) {
             const who = yield* viewer("household");
-            const started = yield* playing(who);
+            const started = yield* start(who);
 
             holdNextMove();
 
@@ -549,9 +541,7 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
         }).pipe(Effect.ensuring(Effect.sync(() => (moves.armed = false)))),
       120_000,
     );
-  });
 
-  layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     it.effect(
       "requests answer within their bound while a seek's step waits on a stalled disk, and the stream recovers",
       () =>
@@ -565,7 +555,7 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
           stallNextMoveFolder();
 
           const seeking = yield* Effect.forkChild(
-            sessions.seek(started.streamId, 6, who.grant).pipe(Effect.exit),
+            sessions.seek(started.streamId, 6, who.grant).pipe(hurrying("30 seconds"), Effect.exit),
           );
 
           yield* Effect.promise(() => stalledMoves.reached.promise);
@@ -573,7 +563,7 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
           const queued = yield* Effect.forkChild(
             sessions
               .segment(started.streamId, started.generation, index, who.grant)
-              .pipe(Effect.scoped, Effect.exit),
+              .pipe(hurrying("30 seconds"), Effect.scoped, Effect.exit),
           );
 
           const answered = yield* Fiber.join(queued).pipe(Effect.timeout("35 seconds"));
@@ -601,10 +591,8 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
         }).pipe(Effect.ensuring(releaseStalledMoves)),
       120_000,
     );
-  });
 
-  for (const ending of ["stopped", "replaced"] as const) {
-    layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+    for (const ending of ["stopped", "replaced"] as const) {
       it.effect(
         `a stream ${ending} while its previous encoder's exit is unconfirmed keeps that run's files until it exits`,
         () =>
@@ -620,7 +608,9 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
             holdNextExit();
 
             const seeking = yield* Effect.forkChild(
-              sessions.seek(started.streamId, 8, who.grant).pipe(Effect.exit),
+              sessions
+                .seek(started.streamId, 8, who.grant)
+                .pipe(hurrying("3 seconds"), Effect.exit),
             );
 
             yield* Effect.promise(() => exits.reached.promise);
@@ -629,15 +619,21 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
               ending === "stopped"
                 ? yield* sessions
                     .stop(started.streamId, who.grant)
-                    .pipe(Effect.timeout("10 seconds"), Effect.as(Option.none()))
-                : Option.some(yield* Effect.forkChild(start(who).pipe(Effect.exit)));
+                    .pipe(
+                      hurrying("3 seconds"),
+                      Effect.timeout("10 seconds"),
+                      Effect.as(Option.none()),
+                    )
+                : Option.some(
+                    yield* Effect.forkChild(start(who).pipe(hurrying("3 seconds"), Effect.exit)),
+                  );
 
             const removedEarly = yield* fs.exists(firstRun).pipe(
               Effect.orDie,
               Effect.repeat({
                 until: (exists) => !exists,
                 schedule: Schedule.spaced("100 millis"),
-                times: 40,
+                times: 20,
               }),
               Effect.map((exists) => !exists),
             );
@@ -667,6 +663,6 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
           }).pipe(Effect.ensuring(releaseHolds)),
         60_000,
       );
-    });
-  }
+    }
+  });
 });

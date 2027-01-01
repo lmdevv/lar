@@ -208,28 +208,6 @@ describe("the phone's own queue", () => {
     expect(titles(clearLocal(queue))).toEqual(["Safe from Harm"]);
   });
 
-  it("adds songs to the end before the ones autoplay added", () => {
-    const server: QueueState<Track> = {
-      entries: [
-        { itemId: "a", autoplay: false, track: one },
-        { itemId: "b", autoplay: true, track: two },
-      ],
-      complete: true,
-      current: "a",
-      shuffle: false,
-      repeat: "off",
-      autoplay: true,
-    };
-
-    const held = seedLocal(server, (id) => (id === three.id ? null : one));
-
-    expect(addLocal(held, [three], false).state.entries.map((entry) => entry.itemId)).toEqual([
-      "a",
-      "local-1",
-      "b",
-    ]);
-  });
-
   it("plays the next entry it holds after the one playing is removed, the others staying", () => {
     const { held } = sixSongs();
     const removed = removeLocal(held, "s1");

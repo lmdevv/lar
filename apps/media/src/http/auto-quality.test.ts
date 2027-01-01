@@ -129,8 +129,10 @@ const fetchInOrder = Effect.fn(function* (playlistUrl: string, names: ReadonlyAr
 }, Effect.orDie);
 
 /**
- * Waits until the encoder of `streamId` wrote fragment `index` of its first run. The film has a
- * keyframe every two seconds, so each fragment of a copy is one segment.
+ * Waits until the encoder of `streamId` wrote fragment `index` of its first run. A copy of the
+ * film, which has a keyframe every two seconds, starts with segments of one keyframe each, and an
+ * encode has a keyframe at each segment's start, so each of a stream's first fragments is one
+ * segment.
  */
 const fragmentWritten = Effect.fn(function* (streamId: string | undefined, index: number) {
   const server = yield* MediaTestServer.Service;
@@ -251,10 +253,10 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
           assert.isAbove(lowered.connection?.estimate ?? 0, limit);
           assert.strictEqual(lowered.video.height, 360);
 
-          // A software encode of 360 lines is far ahead by the time the later segments are asked
-          // for, so the latest request waits on nothing.
+          // The encode has finished the later segments before they are asked for, so the latest
+          // request waits on nothing.
           yield* fetchInOrder(lowered.url, ["init.mp4", "0.m4s"]);
-          yield* Effect.sleep(Duration.seconds(1));
+          yield* fragmentWritten(lowered.streamId, 3);
           yield* fetchInOrder(lowered.url, ["1.m4s", "2.m4s"]);
           const lowest = yield* negotiated(fileId, "auto", { stalled: true });
 
@@ -292,7 +294,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
           assert.strictEqual(capped.video.height, 240);
 
           yield* fetchInOrder(capped.url, ["init.mp4", "0.m4s"]);
-          yield* Effect.sleep(Duration.seconds(1));
+          yield* fragmentWritten(capped.streamId, 3);
           yield* fetchInOrder(capped.url, ["1.m4s", "2.m4s"]);
 
           const stalled = yield* negotiated(

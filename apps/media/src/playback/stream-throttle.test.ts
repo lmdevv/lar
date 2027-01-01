@@ -22,6 +22,9 @@ const LONG_FILE = "Long Fixture (2020)/Long Fixture (2020).mkv";
 
 const LONG_SECONDS = 600;
 
+/** How long the encoded part is that the long clip repeats, a whole number of its GOPs. */
+const LOOP_SECONDS = 10;
+
 const smallScreen: ClientCapabilities = {
   containers: [],
   videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
@@ -42,6 +45,8 @@ const addLongClip = Effect.gen(function* () {
   const path = yield* Path.Path;
   const root = path.join(workspace.root, "long");
   const output = path.join(root, LONG_FILE);
+  // Outside the library's root, so it is not scanned.
+  const loop = path.join(workspace.root, "long-loop.mkv");
 
   yield* fs.makeDirectory(path.dirname(output), { recursive: true });
 
@@ -54,7 +59,7 @@ const addLongClip = Effect.gen(function* () {
     "-f",
     "lavfi",
     "-i",
-    `testsrc2=size=320x180:rate=24:duration=${String(LONG_SECONDS)}`,
+    `testsrc2=size=320x180:rate=24:duration=${String(LOOP_SECONDS)}`,
     "-c:v",
     "libx264",
     "-preset",
@@ -63,6 +68,21 @@ const addLongClip = Effect.gen(function* () {
     "yuv420p",
     "-g",
     "48",
+    loop,
+  ]);
+
+  yield* tools.ffmpeg([
+    "-hide_banner",
+    "-nostdin",
+    "-v",
+    "error",
+    "-y",
+    "-stream_loop",
+    String(LONG_SECONDS / LOOP_SECONDS - 1),
+    "-i",
+    loop,
+    "-c",
+    "copy",
     output,
   ]);
 
@@ -166,6 +186,14 @@ const awaitThrottled = (streamId: string) =>
     return before > 0 && after === before ? after : yield* Effect.fail("still writing");
   }).pipe(Effect.retry({ times: 15 }), Effect.orDie);
 
+/** The run's fragments once it has written more than `past` of them. */
+const awaitWritten = (streamId: string, past: number) =>
+  writtenFragments(streamId).pipe(
+    Effect.filterOrFail((count) => count > past),
+    Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 100 }),
+    Effect.orDie,
+  );
+
 const segmentFrom = (playlist: string, seconds: number): number => {
   const durations = playlist
     .split("\n")
@@ -208,11 +236,8 @@ describe.skipIf(!hasFfmpeg)("stream throttling", () => {
           assert.strictEqual(negotiated.mode, "transcode-software");
           const streamId = negotiated.streamId ?? "";
 
-          yield* Effect.sleep(Duration.seconds(4));
-          const paused = yield* writtenFragments(streamId);
-          yield* Effect.sleep(Duration.seconds(2));
+          const paused = yield* awaitThrottled(streamId);
 
-          assert.strictEqual(yield* writtenFragments(streamId), paused);
           assert.isBelow(paused, LONG_SECONDS / 4);
 
           const playlist = new URL(negotiated.url.replace(/^https?:\/\/[^/]+/u, server.baseUrl));
@@ -223,8 +248,7 @@ describe.skipIf(!hasFfmpeg)("stream throttling", () => {
           ).pipe(Effect.orDie);
 
           assert.strictEqual(segment.status, 200);
-          yield* Effect.sleep(Duration.seconds(3));
-          assert.isAbove(yield* writtenFragments(streamId), paused);
+          assert.isAbove(yield* awaitWritten(streamId, paused), paused);
         }),
       60_000,
     );
@@ -253,18 +277,14 @@ describe.skipIf(!hasFfmpeg)("stream throttling", () => {
 
           assert.strictEqual(stream.mode, "transcode-software");
 
-          yield* Effect.sleep(Duration.seconds(4));
-          const paused = yield* writtenFragments(stream.streamId);
-          yield* Effect.sleep(Duration.seconds(2));
+          const paused = yield* awaitThrottled(stream.streamId);
 
-          assert.strictEqual(yield* writtenFragments(stream.streamId), paused);
           assert.deepStrictEqual(yield* logsOf("Stream.released", stream.streamId), []);
 
           const segment = yield* fetched(stream.file(`${String(paused - 2)}.m4s`));
 
           assert.strictEqual(segment.status, 200);
-          yield* Effect.sleep(Duration.seconds(3));
-          assert.isAbove(yield* writtenFragments(stream.streamId), paused);
+          assert.isAbove(yield* awaitWritten(stream.streamId, paused), paused);
 
           yield* Fiber.interrupt(feed);
           yield* scripted.end(sid);

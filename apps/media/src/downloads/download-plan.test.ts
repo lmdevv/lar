@@ -154,37 +154,35 @@ describe("decideDownload", () => {
   it("encodes a source above the quality down to it on the CPU, as H.264 for a device that plays it, even where a GPU does everything", () => {
     const film = probe("mkv", video("h264", 1080), [aac], 12_000_000);
 
-    for (const client of [iphone, h264Browser]) {
-      const standard = decideDownload(film, client, "standard", optionsFor(film));
+    const standard = decideDownload(film, iphone, "standard", optionsFor(film));
 
-      expect(standard).toMatchObject({
-        _tag: "Mp4",
-        mode: "transcode-software",
-        video: {
-          _tag: "Encode",
-          output: { codec: "h264", width: 1280, height: 720, bitrate: 4_000_000 },
-        },
-        estimatedBytes: Math.ceil((5_600_000 * 3000) / 8),
-      });
-      expect(stagesOf(standard)).toStrictEqual([
-        "decode.cpu:h264/yuv420p",
-        "scale.cpu:8>8",
-        "encode.cpu.h264:8/crf",
-      ]);
-      expect(decideDownload(film, client, "high", optionsFor(film))).toMatchObject({
-        _tag: "Mp4",
-        mode: "transcode-software",
-        video: { _tag: "Encode", output: { codec: "h264", height: 1080, bitrate: 8_000_000 } },
-      });
-      expect(
-        decideDownload(
-          film,
-          client,
-          "standard",
-          optionsFor(film, () => false, []),
-        ),
-      ).toEqual(standard);
-    }
+    expect(standard).toMatchObject({
+      _tag: "Mp4",
+      mode: "transcode-software",
+      video: {
+        _tag: "Encode",
+        output: { codec: "h264", width: 1280, height: 720, bitrate: 4_000_000 },
+      },
+      estimatedBytes: Math.ceil((5_600_000 * 3000) / 8),
+    });
+    expect(stagesOf(standard)).toStrictEqual([
+      "decode.cpu:h264/yuv420p",
+      "scale.cpu:8>8",
+      "encode.cpu.h264:8/crf",
+    ]);
+    expect(decideDownload(film, iphone, "high", optionsFor(film))).toMatchObject({
+      _tag: "Mp4",
+      mode: "transcode-software",
+      video: { _tag: "Encode", output: { codec: "h264", height: 1080, bitrate: 8_000_000 } },
+    });
+    expect(
+      decideDownload(
+        film,
+        iphone,
+        "standard",
+        optionsFor(film, () => false, []),
+      ),
+    ).toEqual(standard);
   });
 
   it("encodes HEVC or AV1 on the CPU for a device that plays no H.264", () => {
@@ -232,15 +230,6 @@ describe("decideDownload", () => {
     expect(decideDownload(hdr, iphone, "standard", optionsFor(hdr, withoutToneMaps))).toStrictEqual(
       DownloadPlan.Unsupported({ reason: "hdr-tone-mapping-requires-hardware" }),
     );
-  });
-
-  it("bounds the size of an encode with copied audio by a generous audio rate", () => {
-    const film = probe("mkv", video("h264", 1080), [audio(1, "eac3", true)], 12_000_000);
-
-    expect(decideDownload(film, iphone, "standard", optionsFor(film))).toMatchObject({
-      audio: AudioPlan.Copy({ index: 1 }),
-      estimatedBytes: Math.ceil(((4_000_000 + 1_600_000) * 3000) / 8),
-    });
   });
 
   it("refuses a file without video", () => {

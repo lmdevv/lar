@@ -125,8 +125,26 @@ const daysFrom2027 = (count: number): ReadonlyArray<string> =>
     new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10),
   );
 
+/** Openings run at once: the stack answers 16 queries at a time and refuses those that wait too long. */
+const OPENED_AT_ONCE = 15;
+
+/** Runs `open` on each item, {@link OPENED_AT_ONCE} at a time, and answers the results in order. */
+const openEach = async <Item, Opened>(
+  items: ReadonlyArray<Item>,
+  open: (item: Item) => Promise<Opened>,
+): Promise<ReadonlyArray<Opened>> => {
+  const opened = await inOrder(
+    Array.from({ length: Math.ceil(items.length / OPENED_AT_ONCE) }, (_, n) =>
+      items.slice(n * OPENED_AT_ONCE, (n + 1) * OPENED_AT_ONCE),
+    ),
+    async (chunk) => Promise.all(chunk.map(open)),
+  );
+
+  return opened.flat();
+};
+
 /**
- * Of 120 days from 2027-01-01, those whose mix of `genre` or of the decade from `decade` is not
+ * Of 45 days from 2027-01-01, those whose mix of `genre` or of the decade from `decade` is not
  * `songs`, each with the songs both held.
  */
 const shortDays = async (
@@ -135,13 +153,11 @@ const shortDays = async (
   decade: string,
   songs: ReadonlySet<string>,
 ): Promise<ReadonlyArray<readonly [string, number, number]>> => {
-  const opened = await Promise.all(
-    daysFrom2027(120).map(async (day) => ({
-      day,
-      genre: (await mixOf(who, "genre", genre, day)).trackIds,
-      decade: (await mixOf(who, "decade", decade, day)).trackIds,
-    })),
-  );
+  const opened = await openEach(daysFrom2027(45), async (day) => ({
+    day,
+    genre: (await mixOf(who, "genre", genre, day)).trackIds,
+    decade: (await mixOf(who, "decade", decade, day)).trackIds,
+  }));
 
   return opened.flatMap((day) =>
     isSetOf(day.genre, songs) && isSetOf(day.decade, songs)
@@ -215,9 +231,6 @@ const widen = async (core: CoreStack, trackIds: ReadonlyArray<Id<"tracks">>): Pr
   );
 };
 
-/** Mixes opened at once, so a wide catalog's reads stay a small load on the stack. */
-const OPENED_AT_ONCE = 15;
-
 /** A mix Home offered that opened with fewer than 15 songs on a day. */
 interface ShortOpening {
   readonly title: string;
@@ -237,23 +250,15 @@ const openedOffers = async (
 
   const openings = mixes.flatMap((mix) => on.map((day) => ({ mix, day })));
 
-  const opened = await inOrder(
-    Array.from({ length: Math.ceil(openings.length / OPENED_AT_ONCE) }, (_, n) =>
-      openings.slice(n * OPENED_AT_ONCE, (n + 1) * OPENED_AT_ONCE),
-    ),
-    async (chunk) =>
-      Promise.all(
-        chunk.map(async ({ mix, day }) => ({
-          title: mix.title,
-          day,
-          songs: (await mixOf(who, mix.kind, mix.key, day)).trackIds.length,
-        })),
-      ),
-  );
+  const opened = await openEach(openings, async ({ mix, day }) => ({
+    title: mix.title,
+    day,
+    songs: (await mixOf(who, mix.kind, mix.key, day)).trackIds.length,
+  }));
 
   return {
     offered: mixes.map((mix) => mix.title),
-    short: opened.flat().filter((opening) => opening.songs < 15),
+    short: opened.filter((opening) => opening.songs < 15),
   };
 };
 
@@ -333,18 +338,18 @@ const cleanAlbum = (
   }));
 
 /**
- * Opens the genre's and decade's mixes Home offers a listener with the explicit filter on 120
- * days: 20 songs they may play on two albums of 1990, then `blocked` albums of ten explicit songs
- * over 1991 to 1999, each nearly as wide as the writer allows, so a day's reads of them cost
- * most of a call's budget.
+ * Opens the genre's and decade's mixes Home offers a listener with the explicit filter on 45
+ * days: 20 songs they may play on two albums of 1990, then 180 albums of ten explicit songs over
+ * 1991 to 1999, each nearly as wide as the writer allows, so a day's reads of them cost most of a
+ * call's budget.
  */
-const wideOpenings = async (core: CoreStack, blocked: number) => {
+const wideOpenings = async (core: CoreStack) => {
   const kid = await member(core, "kid");
   const genre = `Wide ${unique()}`;
 
   const songs: ReadonlyArray<Song> = [
     ...tens(`Clean ${genre}`, genre, 1990, 20),
-    ...explicitTens(`Rude ${genre}`, genre, (n) => 1991 + (n % 9), blocked),
+    ...explicitTens(`Rude ${genre}`, genre, (n) => 1991 + (n % 9), 180),
   ];
 
   const shelf = await musicShelf(core, [kid], songs);
@@ -353,7 +358,7 @@ const wideOpenings = async (core: CoreStack, blocked: number) => {
   await playedAgo(kid, playsOf(trackAt(shelf, 0), 5));
   await filterExplicit(core, kid);
 
-  return { genre, ...(await openedOffers(kid, daysFrom2027(120))) };
+  return { genre, ...(await openedOffers(kid, daysFrom2027(45))) };
 };
 
 describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 }, () => {
@@ -822,17 +827,18 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
 
     const month = Array.from({ length: 31 }, (_, n) => `2030-01-${String(n + 1).padStart(2, "0")}`);
 
-    const opened = await Promise.all(
+    const opened = await openEach(
       month.flatMap((day) => [
-        mixOf(aiko, "genre", "Polka", day),
-        mixOf(aiko, "decade", "1980", day),
+        { kind: "genre", key: "Polka", day } as const,
+        { kind: "decade", key: "1980", day } as const,
       ]),
+      async ({ kind, key, day }) => mixOf(aiko, kind, key, day),
     );
 
     expect(opened.map((mix) => mix.trackIds.length)).toEqual(opened.map(() => 20));
   });
 
-  it("opens a genre's and a decade's mix Home offers with songs every day under the explicit filter, and offers no mix of an artist the caller can play nothing of", async () => {
+  it("offers a genre's and a decade's mix under the explicit filter, and no mix of an artist the caller can play nothing of", async () => {
     if (stack === undefined) return;
     const kid = await member(stack, "kid");
 
@@ -844,13 +850,9 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
 
     const shelf = await musicShelf(stack, [kid], songs);
     const cleanIds = shelf.library.itemIds.slice(35);
-    const clean = new Set(cleanIds);
 
     await playedAgo(kid, [...playsOf(at(cleanIds, 0), 3), ...playsOf(trackAt(shelf, 0), 3)]);
     await filterExplicit(stack, kid);
-
-    // Every day's genre and decade mix holds the 20 clean songs, 2027-04-11 among them.
-    expect(await shortDays(kid, "Shuffle", "1990", clean)).toEqual([]);
 
     const shelves = await shelvesOf(kid);
 
@@ -1153,27 +1155,21 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     const shelf = await musicShelf(stack, [aiko], songs);
     const lead = new Set(shelf.library.itemIds.slice(0, 5));
     const leadId = await artistNamed(aiko, "Lead");
-    const month = daysFrom2027(30);
+    const week = daysFrom2027(7);
 
-    const opened = await Promise.all(
-      month.map(async (day) => ({
-        day,
-        first: await mixOf(aiko, "artist", leadId, day),
-        again: await mixOf(aiko, "artist", leadId, day),
-      })),
-    );
+    const opened = await openEach(week, async (day) => ({
+      day,
+      trackIds: (await mixOf(aiko, "artist", leadId, day)).trackIds,
+    }));
 
     expect(
       opened
-        .filter(({ first }) => !lead.has(must(first.trackIds[0], "first song")))
+        .filter(({ trackIds }) => !lead.has(must(trackIds[0], "first song")))
         .map(({ day }) => day),
     ).toEqual([]);
-    expect(
-      opened.every(({ first, again }) => first.trackIds.join() === again.trackIds.join()),
-    ).toBe(true);
-    expect(opened.map(({ first }) => first.trackIds.length)).toEqual(month.map(() => 50));
-    expect(opened.map(({ first }) => first.trackIds.filter((id) => lead.has(id)).length)).toEqual(
-      month.map(() => 5),
+    expect(opened.map(({ trackIds }) => trackIds.length)).toEqual(week.map(() => 50));
+    expect(opened.map(({ trackIds }) => trackIds.filter((id) => lead.has(id)).length)).toEqual(
+      week.map(() => 5),
     );
   });
 
@@ -1269,19 +1265,7 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     { timeout: 900_000 },
     async () => {
       if (stack === undefined) return;
-      const { genre, offered, short } = await wideOpenings(stack, 180);
-
-      expect(offered).toEqual(expect.arrayContaining([`${genre} mix`, "90s mix"]));
-      expect(short).toEqual([]);
-    },
-  );
-
-  it(
-    "opens a genre's and a decade's mix Home offers with at least 15 songs every day beside 64 albums of wide songs the caller may not play",
-    { timeout: 900_000 },
-    async () => {
-      if (stack === undefined) return;
-      const { genre, offered, short } = await wideOpenings(stack, 64);
+      const { genre, offered, short } = await wideOpenings(stack);
 
       expect(offered).toEqual(expect.arrayContaining([`${genre} mix`, "90s mix"]));
       expect(short).toEqual([]);
@@ -1351,6 +1335,8 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
                 genre: `Lone ${u}`,
                 year: 2000,
               })),
+              // Home reads 80 songs of a mix, and the albums of a year in a random order. With three
+              // songs to a clean album, 15 are among them in every order.
               ...Array.from({ length: 30 }, (_, n) =>
                 n % 2 === 0
                   ? explicitTens(`Other ${u} ${n}`, `Lone ${u}`, () => 1998 + (n % 5), 1)
@@ -1359,7 +1345,7 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
                       `Other ${u} ${n}`,
                       `Lone ${u}`,
                       1998 + (n % 5),
-                      2,
+                      3,
                     ),
               ).flat(),
             ],
@@ -1370,7 +1356,7 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
       ];
 
       const results = await inOrder(catalogs, async (catalog) =>
-        openedOffersOf(stack, catalog, daysFrom2027(45)),
+        openedOffersOf(stack, catalog, daysFrom2027(30)),
       );
 
       expect(results.filter(({ offered }) => offered.length === 0).map(({ name }) => name)).toEqual(

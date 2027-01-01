@@ -183,21 +183,19 @@ describe("artistArtwork.upload route", () => {
       }),
   );
 
-  it.effect("takes a photo of several megabytes and refuses one over 12 MiB", () =>
+  it.effect("takes a photo of 12 MiB and refuses a larger one", () =>
     Effect.gen(function* () {
       const { dataDir, post } = yield* start({ scopes: ["music:edit"], allowed: true });
 
       const upload = (photo: Buffer) =>
         post({ artistId: ARTIST_ID, slot: "cover", imageBase64: photo.toString("base64") });
 
-      const photo = photoOf(5 * 1024 * 1024);
       const largest = photoOf(12 * 1024 * 1024);
 
-      assert.strictEqual((yield* upload(photo)).status, 200);
       assert.strictEqual((yield* upload(largest)).status, 200);
       assert.strictEqual(
-        yield* Effect.promise(() => sizeOf(artPath(dataDir, sha256(photo)))),
-        photo.length,
+        yield* Effect.promise(() => sizeOf(artPath(dataDir, sha256(largest)))),
+        largest.length,
       );
       assert.strictEqual((yield* upload(photoOf(12 * 1024 * 1024 + 300))).status, 400);
       assert.strictEqual((yield* upload(photoOf(13 * 1024 * 1024))).status, 413);

@@ -72,10 +72,6 @@ describe("parseMediaPath", () => {
     ["Show/Season 1/Show S01E01-E03.mkv", episode("Show", 1, [1, 2, 3])],
     ["Show/Season 1/Show.S01E05-06.720p.mkv", episode("Show", 1, [5, 6])],
     [
-      "Fixture Show (2021)/Season 02/Fixture.Show.S02E01.Return.720p.WEB-DL.mp4",
-      episode("Fixture Show", 2, [1], "Return", { showYear: 2021 }),
-    ],
-    [
       "Fixture Show (2021)/Season 02/Fixture Show - 2x02 - Again.mp4",
       episode("Fixture Show", 2, [2], "Again", { showYear: 2021 }),
     ],

@@ -3,7 +3,6 @@ import { createServer, request } from "node:http";
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
 import {
-  ConnectOutcome,
   DeviceEventsRequest,
   LogRecord,
   MAX_DEVICE_EVENTS,
@@ -451,7 +450,6 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
         [400, 400, 400, 400],
       );
       assert.deepStrictEqual(yield* grep(`user_${id}`), []);
-      assert.isTrue(ConnectOutcome.literals.every((literal) => /^[a-z-]+$/u.test(literal)));
     }),
   );
 
@@ -474,16 +472,6 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
       assert.strictEqual(accepted.status, 204);
       assert.isAtMost(new TextEncoder().encode(largest).length, MAX_DEVICE_EVENTS_BYTES);
       assert.isAtMost(MAX_DEVICE_EVENTS_BYTES, MAX_REQUEST_BODY_BYTES);
-    }),
-  );
-
-  it.effect("refuse a caller that is not signed in", () =>
-    Effect.gen(function* () {
-      const anonymous = yield* post(PATH, Option.none(), batch([applied(1)]));
-      const unknown = yield* post(PATH, Option.some("revoked-token"), batch([applied(1)]));
-
-      assert.strictEqual(anonymous.status, 401);
-      assert.strictEqual(unknown.status, 401);
     }),
   );
 

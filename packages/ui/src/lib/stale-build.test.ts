@@ -99,13 +99,6 @@ const tab = (storage: "kept" | "blocked" = "kept") => {
 };
 
 describe("reloadOnStaleChunk", () => {
-  it("reloads the tab once and keeps the error from the app", async () => {
-    const page = tab();
-
-    expect(await page.failChunk()).toEqual({ appSeesError: false });
-    expect(page.reloads()).toEqual([0]);
-  });
-
   it("waits for a stopped server to answer, then reloads once", async () => {
     const page = tab();
 

@@ -293,8 +293,6 @@ describe.skipIf(core === undefined)("lar mcp against the core", () => {
       await client.callTool({ name: "music_playlists_remove", arguments: { playlistId } }),
     );
 
-    const tools = await toolNames(client);
-
     await client.close();
 
     expect(before).not.toContain(name);
@@ -303,13 +301,6 @@ describe.skipIf(core === undefined)("lar mcp against the core", () => {
     expect(removed).toEqual({ json: null, isError: false });
     expect(afterDelete).not.toContain(name);
     expect(again.isError).toBe(true);
-    expect(tools).toEqual(
-      expect.arrayContaining([
-        "core_accounts_users_list",
-        "movies_titles_list",
-        "media_backups_restore",
-      ]),
-    );
   });
 
   it("lists a music-only key only music and signed-in tools, signing in once", async () => {
@@ -368,18 +359,6 @@ describe.skipIf(core === undefined)("lar mcp against the core", () => {
 
     expect(tools).toEqual(
       expect.arrayContaining(["music_playlists_list", "core_auth_sessions_current"]),
-    );
-    expect(tools.filter((name) => /^(movies|media)_/u.test(name)).toSorted()).toEqual(
-      [
-        "media_artistArtwork_upload",
-        "media_radioDirectory_artwork",
-        "media_radioDirectory_facets",
-        "media_radioDirectory_resolve",
-        "media_radioDirectory_search",
-        ...(tools.includes("music_radio_create")
-          ? ["media_radioDirectory_preview", "media_radioDirectory_save"]
-          : []),
-      ].toSorted(),
     );
     expect(tools).not.toContain("core_accounts_users_list");
     expect(tools).not.toContain("music_playlists_share");

@@ -50,10 +50,6 @@ describe("LibrariesView", () => {
     expect(textOf(list(loaded([films])))).toContain("Films Movies · Manages");
   });
 
-  it("says when no library is shared with this admin", () => {
-    expect(textOf(list(loaded([])))).toContain("No library is shared with you.");
-  });
-
   it("adds a library only with a name and a folder", () => {
     expect(disabledButton(list(loaded([])), "Add library")).toBe(true);
     expect(disabledButton(list(loaded([]), { ...empty, name: "Films" }), "Add library")).toBe(true);

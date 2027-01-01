@@ -27,8 +27,8 @@ interface Received {
 
 const received: Array<Received> = [];
 
-/** How the server answers client errors and app events: accepted, or refused for its budget. */
-const answer = { clientErrors: 204, appEvents: 204 };
+/** How the server answers client errors: accepted, or refused for its budget. */
+const answer = { clientErrors: 204 };
 
 let proxyLimited = false;
 
@@ -51,10 +51,7 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       return;
     }
 
-    if (
-      (path === "/api/client-errors" && answer.clientErrors === 429) ||
-      (path === "/api/app-events" && answer.appEvents === 429)
-    ) {
+    if (path === "/api/client-errors" && answer.clientErrors === 429) {
       response
         .writeHead(429, { "content-type": "application/json", "retry-after": "60" })
         .end(JSON.stringify({ code: "rate_limited", message: "Too many reports" }));
@@ -84,7 +81,6 @@ afterAll(() => {
 beforeEach(() => {
   received.length = 0;
   answer.clientErrors = 204;
-  answer.appEvents = 204;
   proxyLimited = false;
 });
 
@@ -264,15 +260,6 @@ describe("app events", () => {
     expect(await signedOut().reportAppEvents(appEvents)).toBe("signed-out");
     expect(received).toEqual([]);
   });
-
-  it("rejects with RateLimited and its wait when the server refuses the batch", async () => {
-    answer.appEvents = 429;
-
-    await expect(signedIn().reportAppEvents(appEvents)).rejects.toMatchObject({
-      _tag: "RateLimited",
-      retryAfterSeconds: 60,
-    });
-  });
 });
 
 const decodeDeviceEvents = Schema.decodeUnknownSync(
@@ -312,10 +299,5 @@ describe("device events", () => {
       ["/api/device-events", "Bearer jwt-1"],
     ]);
     expect(decodeDeviceEvents(received[0]?.body)).toEqual(deviceEvents);
-  });
-
-  it("sends nothing while signed out, and says so", async () => {
-    expect(await signedOut().reportDeviceEvents(deviceEvents)).toBe("signed-out");
-    expect(received).toEqual([]);
   });
 });

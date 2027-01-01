@@ -13,6 +13,7 @@ import {
   signInClient,
 } from "./people";
 import type { Person } from "./people";
+import type { StackEnv } from "./stack-env";
 
 const stack = await reachableStack();
 
@@ -346,15 +347,16 @@ test("Sam's list holds only his own devices, and Mateo cannot control Aiko's", a
   }
 });
 
-test("a custom sleep timer follows a move, fades once, and stays paused until resume", async ({
-  browser,
-  baseURL,
-}) => {
-  if (stack === null) return;
-  const person = await createPerson(stack, "sleep-move", "member");
+/** A custom sleep timer follows a move, fades once, and stays paused until resume. */
+const sleepFollowsAMove = async (
+  core: StackEnv,
+  browser: Browser,
+  baseURL: string | undefined,
+): Promise<void> => {
+  const person = await createPerson(core, "sleep-move", "member");
   const source = await openBrowser(browser, baseURL, person);
   const target = await openBrowser(browser, baseURL, person);
-  const platform = await signInClient(stack, person);
+  const platform = await signInClient(core, person);
 
   try {
     await playFirstSong(source.page);
@@ -399,16 +401,17 @@ test("a custom sleep timer follows a move, fades once, and stays paused until re
     await source.context.close();
     await target.context.close();
   }
-});
+};
 
-test("a sleep deadline pauses the browser while Connect is offline and stays paused on reconnect", async ({
-  browser,
-  baseURL,
-}) => {
-  if (stack === null) return;
-  const person = await createPerson(stack, "sleep-offline", "member");
+/** A sleep deadline pauses the browser while Connect is offline; it stays paused on reconnect. */
+const sleepPausesOffline = async (
+  core: StackEnv,
+  browser: Browser,
+  baseURL: string | undefined,
+): Promise<void> => {
+  const person = await createPerson(core, "sleep-offline", "member");
   const { page, context } = await openBrowser(browser, baseURL, person);
-  const platform = await signInClient(stack, person);
+  const platform = await signInClient(core, person);
   let offline = false;
   let socket: WebSocketRoute | undefined;
 
@@ -455,4 +458,16 @@ test("a sleep deadline pauses the browser while Connect is offline and stays pau
     await platform.dispose();
     await context.close();
   }
+};
+
+// A sleep timer is at least a minute long, so the two people wait out the same minute.
+test("a sleep timer follows a move and fades once, and pauses a browser that is offline", async ({
+  browser,
+  baseURL,
+}) => {
+  if (stack === null) return;
+  await Promise.all([
+    test.step("follows a move", () => sleepFollowsAMove(stack, browser, baseURL)),
+    test.step("pauses offline", () => sleepPausesOffline(stack, browser, baseURL)),
+  ]);
 });

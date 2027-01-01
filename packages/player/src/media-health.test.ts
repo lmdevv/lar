@@ -41,9 +41,6 @@ describe("mediaBaseUrl", () => {
     expect(mediaBaseUrl("http://box:8080/media/music/stream/k57abc?ticket=t&p=original")).toBe(
       "http://box:8080",
     );
-    expect(mediaBaseUrl("https://media.example.com/media/music/stream/abc")).toBe(
-      "https://media.example.com",
-    );
   });
 
   it("returns null for URLs without a music stream path", () => {

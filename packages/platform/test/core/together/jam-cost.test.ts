@@ -17,7 +17,7 @@ import { followLog, logMark } from "../../admin";
 import { member } from "../../devices";
 import { seedLibraries, share, song } from "../../probe";
 import { coreStackFromEnvFile } from "../../stack-env";
-import { sleep, waitFor } from "../../together";
+import { waitFor } from "../../together";
 
 const stack = coreStackFromEnvFile();
 
@@ -150,6 +150,19 @@ describe.skipIf(stack === undefined)("a 500-song Jam's member", { timeout: 600_0
     const settled = (): boolean =>
       [...loaded.values()].every(Boolean) && pages.at(-1)?.isDone === true;
 
+    /** Reads `log` up to a heartbeat sent now, so every query run the client already saw is in it. */
+    const settleLog = async (log: ReturnType<typeof followLog>): Promise<void> => {
+      await host.signedIn.client.mutation(api.core.together.heartbeat, { domain: MUSIC });
+
+      const read = async (): Promise<void> => {
+        await log.catchUp();
+
+        if (!log.usage(api.core.together.heartbeat).some((call) => call.committed)) await read();
+      };
+
+      await read();
+    };
+
     const loadMark = await logMark(stack);
     const loadLog = followLog(stack, loadMark);
 
@@ -163,8 +176,7 @@ describe.skipIf(stack === undefined)("a 500-song Jam's member", { timeout: 600_0
     pageAt(0, null);
 
     expect(await waitFor(settled, 120_000)).toBe(true);
-    await sleep(2_000);
-    await loadLog.catchUp();
+    await settleLog(loadLog);
 
     const queued = pages.flatMap((page) => page?.page ?? []);
 
@@ -186,8 +198,8 @@ describe.skipIf(stack === undefined)("a 500-song Jam's member", { timeout: 600_0
     const paused = (): boolean => latest?.state === "joined" && latest.clock.status === "paused";
 
     expect(await waitFor(paused, 30_000)).toBe(true);
-    await sleep(3_000);
-    await pauseLog.catchUp();
+    // One commit's reruns reach a client together, so a queue page the pause re-ran has run by now.
+    await settleLog(pauseLog);
 
     const pause = {
       get: readsOf(pauseLog, api.core.together.get),

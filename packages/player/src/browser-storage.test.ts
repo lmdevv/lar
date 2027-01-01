@@ -1,8 +1,9 @@
+import { Predicate } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { answeringTabs, browserListens, lockedTabs } from "./browser-storage";
 import type { ListenLocks, OpenTabs } from "./browser-storage";
-import type { EndedListen } from "./playback-controller";
+import type { EndedListen, ListenStore } from "./playback-controller";
 
 /** `localStorage` as one origin's tabs share it. */
 class MemoryStorage {
@@ -84,6 +85,11 @@ const settle = (): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, 0);
   });
+
+/** Holds only the roll call's timer; the channel still delivers its messages for real. */
+const holdRollCallTimer = (): void => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+};
 
 const listenTo = (trackId: string): EndedListen => ({
   trackId,
@@ -295,60 +301,91 @@ describe("browserListens without Web Locks, as on plain http", () => {
 
     channels.push(channel);
 
-    return { tabs: answeringTabs(channel), close: () => channel.close() };
+    const tabs = answeringTabs(channel);
+
+    /** Settles once `count` open tabs answered this tab's roll call, after `tabs` heard each. */
+    const answers = (count: number): Promise<void> =>
+      new Promise((resolve) => {
+        let left = count;
+
+        const onMessage = ({ data }: MessageEvent<unknown>): void => {
+          if (!Predicate.hasProperty(data, "kind") || data.kind !== "open") return;
+          left -= 1;
+
+          if (left > 0) return;
+          channel.removeEventListener("message", onMessage);
+          resolve();
+        };
+
+        channel.addEventListener("message", onMessage);
+      });
+
+    return { tabs, answers, close: () => channel.close() };
   };
 
   afterEach(() => {
+    vi.useRealTimers();
+
     for (const channel of channels.splice(0)) channel.close();
   });
 
   it("gives a later tab what a closed tab kept, and never what a live tab keeps", async () => {
+    holdRollCallTimer();
     const storage = new MemoryStorage();
+
+    /** What `store` in `tab` takes once the `live` other tabs answered and its roll call is over. */
+    const takeLeft = async (
+      tab: ReturnType<typeof openTab>,
+      store: ListenStore,
+      live: number,
+    ): Promise<ReadonlyArray<EndedListen>> => {
+      const answered = tab.answers(live);
+      const taken = store.takeLeft();
+
+      await answered;
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      return taken;
+    };
+
     const first = openTab();
     const firstStore = browserListens(storage, first.tabs, "ana");
 
     expect(await firstStore.takeLeft()).toStrictEqual([]);
     firstStore.keep([listenTo("a")]);
 
-    const secondStore = browserListens(storage, openTab().tabs, "ana");
+    const second = openTab();
+    const secondStore = browserListens(storage, second.tabs, "ana");
 
-    expect(await secondStore.takeLeft()).toStrictEqual([]);
+    expect(await takeLeft(second, secondStore, 1)).toStrictEqual([]);
     secondStore.keep([listenTo("b")]);
 
     first.close();
 
-    expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([
-      listenTo("a"),
-    ]);
-    expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([]);
+    const third = openTab();
+    const thirdStore = browserListens(storage, third.tabs, "ana");
+
+    expect(await takeLeft(third, thirdStore, 1)).toStrictEqual([listenTo("a")]);
+
+    const fourth = openTab();
+    const fourthStore = browserListens(storage, fourth.tabs, "ana");
+
+    expect(await takeLeft(fourth, fourthStore, 2)).toStrictEqual([]);
   });
 
-  it("closes the BroadcastChannel and detaches its message listener on close()", async () => {
+  it("closes the BroadcastChannel and holds no slot after close()", async () => {
     const channel = new BroadcastChannel("music.listens.v1.close-test");
 
     channels.push(channel);
 
-    const addSpy = vi.spyOn(channel, "addEventListener");
-    const removeSpy = vi.spyOn(channel, "removeEventListener");
-    const closeSpy = vi.spyOn(channel, "close");
-
     const tabs = answeringTabs(channel);
 
-    const messageAdds = addSpy.mock.calls.filter(([type]) => type === "message");
-
-    expect(messageAdds).toHaveLength(1);
     expect(await tabs.hold("slot-1")).toBe(true);
 
     tabs.close();
-    tabs.close();
 
-    expect(closeSpy).toHaveBeenCalledTimes(1);
-
-    const messageRemovals = removeSpy.mock.calls.filter(([type]) => type === "message");
     const post: (message: { readonly kind: "asking" }) => void = channel.postMessage.bind(channel);
 
-    expect(messageRemovals).toHaveLength(1);
-    expect(messageRemovals[0]?.[1]).toBe(messageAdds[0]?.[1]);
     expect(() => post({ kind: "asking" })).toThrow();
     expect(await tabs.hold("slot-2")).toBe(false);
   });
@@ -380,23 +417,22 @@ describe("browserListens without Web Locks, as on plain http", () => {
     expect(closed).toBe(true);
   });
 
-  it("aborts in-flight roll call on close() so a remounted store claims saved listens", async () => {
+  it("aborts an in-flight roll call on close() and leaves saved listens in storage", async () => {
+    holdRollCallTimer();
     const storage = new MemoryStorage();
+    const left = JSON.stringify([listenTo("pending")]);
 
-    storage.setItem("music.listens.v1:ana:prior", JSON.stringify([listenTo("pending")]));
+    storage.setItem("music.listens.v1:ana:prior", left);
 
     const disposed = browserListens(storage, openTab().tabs, "ana");
     const disposedTake = disposed.takeLeft();
 
-    await settle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
     disposed.close?.();
 
-    // Closing aborts the roll call immediately rather than waiting 1s or claiming storage.
+    // The clock stands still, so the take settles only when close() ends the roll call.
     expect(await disposedTake).toStrictEqual([]);
-
-    const replacement = browserListens(storage, openTab().tabs, "ana");
-
-    expect(await replacement.takeLeft()).toStrictEqual([listenTo("pending")]);
-    replacement.close?.();
+    expect(storage.getItem("music.listens.v1:ana:prior")).toBe(left);
   });
 });

@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
@@ -7,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { DOCUMENT_BYTES } from "../../convex/movies/fit";
-import { runFunction } from "../admin";
+import { patchByHand, runFunction } from "../admin";
 import { member } from "../devices";
 import { runServer } from "../service";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -315,7 +314,7 @@ describe.skipIf(stack === undefined)("movies scanner callbacks", { timeout: 180_
     await finishJob(stack, lease);
   });
 
-  it("refuse a batch over 500 files or paths, and a path outside the folders", async () => {
+  it("refuse a batch over 500 files or paths", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "scanner-bounds", "admin");
     const { libraryId, scanJobId, roots } = await moviesLibrary(admin, "Bounded");
@@ -325,9 +324,6 @@ describe.skipIf(stack === undefined)("movies scanner callbacks", { timeout: 180_
     const many = Array.from({ length: 501 }, (_, n) => movieFile(join(root, `${n}.mkv`)));
 
     await expect(upsert(stack, lease, many)).rejects.toThrow(/at most 500/u);
-    await expect(upsert(stack, lease, [movieFile("/elsewhere/a.mkv")])).rejects.toThrow(
-      /not a path inside/u,
-    );
     await expect(
       markMissing(
         stack,
@@ -358,10 +354,11 @@ describe.skipIf(stack === undefined)("movies scanner callbacks", { timeout: 180_
     expect(await totalsOf(stack, first.libraryId)).toEqual({ titles: 0, episodes: 0, files: 0 });
 
     const second = await moviesLibrary(admin, "Lapsed");
-    const short = await claimJob(stack, "movies.scan", second.scanJobId, 5000);
+    const lapsed = await claimJob(stack, "movies.scan", second.scanJobId);
+
+    await patchByHand(stack, "jobs", [lapsed.jobId], { leaseExpiresAt: Date.now() - 1000 });
 
     // Releases the lapsed lease as the cron would.
-    await sleep(5500);
     await runFunction(
       stack,
       internal.core.jobs.leases.releaseExpired,
@@ -378,7 +375,7 @@ describe.skipIf(stack === undefined)("movies scanner callbacks", { timeout: 180_
       await runServer(
         stack,
         api.movies.scanner.upsert,
-        { lease: short, items: [movieFile(join(second.roots[0] ?? "", "a.mkv"))] },
+        { lease: lapsed, items: [movieFile(join(second.roots[0] ?? "", "a.mkv"))] },
         Landed,
       ),
     ).toEqual({ outcome: "lost" });

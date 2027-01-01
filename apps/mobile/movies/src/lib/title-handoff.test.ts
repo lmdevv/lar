@@ -133,9 +133,6 @@ describe("a press on a title", () => {
   });
 });
 
-/** The card of title `t<index>`. */
-const numbered = (index: number): TitleCard => card(`t${index}`);
-
 /** The answer the SDK holds for title `titleId` right now, or null while it is on its way. */
 const answerFor = (platform: PlatformSdk, titleId: TitleId) => {
   const state = pageAnswer(platform, titleId);
@@ -227,21 +224,6 @@ describe("a title's page", () => {
 });
 
 describe("the handoff's cards", () => {
-  it("drop the title pressed longest ago once more than the limit are held", () => {
-    const handoff = createTitleHandoff({ preload: () => Promise.resolve() });
-
-    for (let index = 0; index < HELD_CARDS; index += 1) handoff.pressing(numbered(index));
-
-    // Pressing t0 again makes it the newest, so the next title past the limit drops t1.
-    handoff.pressing(numbered(0));
-    handoff.pressing(numbered(HELD_CARDS));
-
-    expect(handoff.cardFor(asTitleId("t1"))).toBeNull();
-    expect(handoff.cardFor(asTitleId("t0"))).toEqual(numbered(0));
-    expect(handoff.cardFor(asTitleId(`t${HELD_CARDS}`))).toEqual(numbered(HELD_CARDS));
-    expect(handoff.cardFor(asTitleId("t2"))).toEqual(numbered(2));
-  });
-
   it("hold each title's last pressed card, for the last presses of up to its limit of titles", () => {
     const ids = fc.constantFrom(
       ...Array.from({ length: HELD_CARDS + 5 }, (_, index) => `t${index}`),

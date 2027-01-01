@@ -36,7 +36,13 @@ const watchMedia = async (page: Page): Promise<void> => {
   });
 };
 
-/** Where the page's playing audio stands, in seconds, and when, on the machine's clock. */
+/** How long each of the fixture album's two songs lasts. */
+const SONG_SECONDS = 6;
+
+/**
+ * How long the page's audio has played, in seconds, and when, on the machine's clock; 0 while
+ * nothing plays. Gapless songs share one media timeline, so the value runs on from one to the next.
+ */
 const audioAt = (page: Page): Promise<{ readonly seconds: number; readonly at: number }> =>
   page.evaluate(() => ({
     seconds: Math.max(
@@ -46,11 +52,39 @@ const audioAt = (page: Page): Promise<{ readonly seconds: number; readonly at: n
     at: Date.now(),
   }));
 
-/** How far apart two pages play, in seconds, as of the same moment. */
-const apart = async (one: Page, other: Page): Promise<number> => {
-  const [a, b] = await Promise.all([audioAt(one), audioAt(other)]);
+/** The fixture song the page's player bar names, or null while it names neither. */
+const barSong = async (page: Page): Promise<string | null> => {
+  const player = page.getByRole("region", { name: "Player" });
 
-  return Math.abs(a.seconds - (b.seconds + (a.at - b.at) / 1000));
+  const named = await Promise.all(
+    [FIRST_SONG, SECOND_SONG].map(async (title) =>
+      (await player.getByRole("button", { name: title, exact: true }).count()) > 0 ? title : null,
+    ),
+  );
+
+  return named.find((title) => title !== null) ?? null;
+};
+
+/**
+ * How far apart two pages play within the song both name, in seconds, as of the same moment.
+ * Infinity while they name different songs or either plays nothing. Whole songs are left out, since
+ * a page that joined later has fewer songs on its timeline.
+ */
+const apart = async (one: Page, other: Page): Promise<number> => {
+  const [a, b, song, otherSong] = await Promise.all([
+    audioAt(one),
+    audioAt(other),
+    barSong(one),
+    barSong(other),
+  ]);
+
+  if (song === null || song !== otherSong) return Number.POSITIVE_INFINITY;
+
+  if (a.seconds === 0 || b.seconds === 0) return Number.POSITIVE_INFINITY;
+
+  const into = (b.seconds % SONG_SECONDS) + (a.at - b.at) / 1000;
+
+  return Math.abs((a.seconds % SONG_SECONDS) - into);
 };
 
 /**

@@ -41,16 +41,6 @@ describe("lyricsToggled", () => {
     );
   });
 
-  it("closes Now Playing again when the lyrics key opened it", () => {
-    expect(lyricsToggled(lyricsToggled(CLOSED))).toEqual(CLOSED);
-  });
-
-  it("returns to the cover when the lyrics were opened from it with their button", () => {
-    const cover = shown(CLOSED, "player");
-
-    expect(lyricsToggled(shown(cover, "lyrics")).view).toBe("player");
-  });
-
   it("keeps the view the lyrics came from while they stay open", () => {
     const fromQueue = shown(shown(CLOSED, "queue"), "lyrics");
 

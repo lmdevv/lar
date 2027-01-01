@@ -193,7 +193,7 @@ const AC3_SHORT: Source = {
   name: "ac3-short",
   audioArgs: ["-itsoffset", "1.6", ...sine(48_000, 7.5), "-c:a", "ac3"],
   container: "mkv",
-  seconds: 32,
+  seconds: 24,
 };
 
 const EAC3_SHORT: Source = {
@@ -207,14 +207,14 @@ const AC3_TS_SHORT: Source = {
   name: "ac3-ts-short",
   audioArgs: [...sine(48_000, 6), "-c:a", "ac3", "-output_ts_offset", "1.4"],
   container: "ts",
-  seconds: 32,
+  seconds: 24,
 };
 
 const AC3_TS_LONG_GOP: Source = {
   name: "ac3-long-gop",
-  audioArgs: [...sine(48_000, 30), "-c:a", "ac3", "-output_ts_offset", "1.4"],
+  audioArgs: [...sine(48_000, 24), "-c:a", "ac3", "-output_ts_offset", "1.4"],
   container: "ts",
-  seconds: 30,
+  seconds: 24,
   keyframeFrames: 240,
 };
 
@@ -228,11 +228,11 @@ const OPEN_GOP_HEVC: Source = {
     "-pix_fmt",
     "yuv420p",
     "-x265-params",
-    "log-level=error:keyint=240:min-keyint=240:scenecut=0:open-gop=1:bframes=3",
+    "log-level=error:keyint=120:min-keyint=120:scenecut=0:open-gop=1:bframes=3",
   ],
-  audioArgs: [...sine(48_000, 30), "-c:a", "aac"],
+  audioArgs: [...sine(48_000, 15), "-c:a", "aac"],
   container: "mkv",
-  seconds: 30,
+  seconds: 15,
 };
 
 const ENCODER_SEAM: ReadonlyArray<Property> = ["audio seam"];

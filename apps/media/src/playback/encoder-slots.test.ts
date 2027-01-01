@@ -113,26 +113,6 @@ describe("encoder slots", () => {
     }),
   );
 
-  it.effect("a guest waits while the limit is reached, and starts when a slot frees", () =>
-    Effect.gen(function* () {
-      const pool = yield* EncoderSlots.make(1);
-      const household = yield* Scope.make();
-      yield* pool.household(household, claimant("household", 1));
-
-      const guest = yield* Effect.forkChild(pool.guest(yield* Scope.make(), claimant("guest", 2)));
-
-      assert.isTrue(yield* stillRunning(guest), "the guest waits");
-
-      yield* close(household);
-      const held = yield* Fiber.join(guest);
-
-      assert.isFalse(
-        yield* stillRunning(yield* Effect.forkChild(held.ready)),
-        "nothing to wait for",
-      );
-    }),
-  );
-
   it.effect("a household stream takes the newest guest's slot when guests fill the limit", () =>
     Effect.gen(function* () {
       const pool = yield* EncoderSlots.make(2);

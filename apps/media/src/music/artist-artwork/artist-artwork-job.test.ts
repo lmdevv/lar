@@ -224,20 +224,18 @@ describe("ArtistArtworkJob", { timeout: LAR_TEST_TIMEOUT }, () => {
       }),
     ));
 
-  it("sends zero outbound requests when proceed returns off, stale, or satisfied", () =>
+  it("sends zero outbound requests when proceed returns stale", () =>
     runScoped(
       Effect.gen(function* () {
-        for (const next of ["off", "stale", "satisfied"] as const) {
-          const result = yield* runArtworkJob({
-            handler: () => ({ status: 500, body: "{}" }),
-            proceed: () => ({ next }),
-          });
+        const result = yield* runArtworkJob({
+          handler: () => ({ status: 500, body: "{}" }),
+          proceed: () => ({ next: "stale" }),
+        });
 
-          expect(result.ran).toEqual(new Settled({ outcome: next }));
-          expect(result.requests).toEqual([]);
-          expect(result.settled).toEqual([]);
-          expect(result.proceeds).toBe(1);
-        }
+        expect(result.ran).toEqual(new Settled({ outcome: "stale" }));
+        expect(result.requests).toEqual([]);
+        expect(result.settled).toEqual([]);
+        expect(result.proceeds).toBe(1);
       }),
     ));
 

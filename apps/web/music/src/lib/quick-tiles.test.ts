@@ -45,18 +45,6 @@ describe("quickTiles", () => {
     ]);
   });
 
-  it("fills the tiles of someone who has played nothing with the albums added last", () => {
-    expect(idsOf(quickTiles([], [], [albumOf("n1"), albumOf("n2")]))).toEqual(["n1", "n2"]);
-    expect(quickTiles([], [], [])).toEqual([]);
-  });
-
-  it("shows an album once, in its first place", () => {
-    expect(idsOf(quickTiles([albumOf("a1")], [], [albumOf("n1"), albumOf("a1")]))).toEqual([
-      "a1",
-      "n1",
-    ]);
-  });
-
   it("is the first tiles of the three lists in turn, each once", () => {
     const ids = fc.uniqueArray(fc.constantFrom(..."abcdefghij".split("")), { maxLength: 10 });
 

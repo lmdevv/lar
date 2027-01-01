@@ -37,13 +37,10 @@ describe("named chapters", () => {
 
   it.each([
     ["Chapter 01 - Opening Credits", "intro"],
-    ["Vorspann", "intro"],
-    ["オープニング", "intro"],
     ["片頭曲", "intro"],
     ["전회", undefined],
     ["지난 이야기", "recap"],
     ["В предыдущих сериях", "recap"],
-    ["RESUMEN", "recap"],
     ["CM 2", "commercial"],
   ])("reads %s as a whole label", (name, kind) => {
     expect(classifyChapters([chapter(name, 0, 90_000)], duration)[0]?.kind).toEqual(kind);

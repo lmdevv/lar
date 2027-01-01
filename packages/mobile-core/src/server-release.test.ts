@@ -104,10 +104,6 @@ describe("the line for an answer the app can't read", () => {
     expect(describeFailure(unreadable)).toBe(GENERIC);
   });
 
-  it("stays generic when the app follows no server", () => {
-    expect(describeFailure(unreadable)).toBe(GENERIC);
-  });
-
   it("leaves every other failure's line alone", async () => {
     await follow("0.10.0", iPhone("0.9.0"));
 

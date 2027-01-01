@@ -1,16 +1,17 @@
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
 import { PAGE_ROWS_MAX } from "../../../convex/core/lib/paginate";
 import { logMark, usageSince } from "../../admin";
 import { enroll, member } from "../../devices";
 import type { Member } from "../../devices";
 import { allPages, counted } from "../../pages";
 import type { PageLoader } from "../../pages";
-import { createPerson, failureOf, refusal, signIn, signInAs } from "../../sign-in";
+import { importRows, newestRows } from "../../rows";
+import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -85,6 +86,10 @@ const inBatches = async <T>(
 
 /** Key sign-ins enough that the list runs past what one page of sessions reads. */
 const KEY_SIGN_INS_PAST_A_PAGE = 340;
+
+const decodeKeyRow = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Struct({ _id: Schema.String, name: Schema.String })),
+);
 
 const makeKey = (who: Member, name: string) =>
   who.signedIn.client.action(api.core.auth.apiKeys.create, { name, scopes: ["movies:read"] });
@@ -254,8 +259,21 @@ describe.skipIf(stack === undefined)("a person's own sessions", { timeout: 300_0
       }),
     );
 
-    await inBatches(KEY_SIGN_INS_PAST_A_PAGE, 20, async (index) =>
-      signIn(stack, "apiKey", { key: keys[index % keys.length]?.key ?? "" }),
+    const { userId } = await current(laptop);
+
+    // The rows key sign-ins leave, under the 100 the core keeps for one key.
+    importRows(
+      "authSessions",
+      keys.flatMap((key) =>
+        Array.from({ length: KEY_SIGN_INS_PAST_A_PAGE / keys.length }, () => ({
+          kind: "apiKey" as const,
+          userId,
+          keyId: key.keyId,
+          scopes: ["movies:read" as const],
+          generation: 0,
+          expirationTime: Date.now() + 24 * 60 * 60 * 1000,
+        })),
+      ),
     );
 
     const browsers = await inBatches(3, 1, async () => signInAs(stack, person));
@@ -335,10 +353,10 @@ describe.skipIf(stack === undefined)("a person's own API keys", { timeout: 300_0
     const aiko = await member(stack, "empty");
 
     expect(
-      await failureOf(
+      await refusal(
         aiko.signedIn.client.action(api.core.auth.apiKeys.create, { name: "nothing", scopes: [] }),
       ),
-    ).toEqual({ code: "invalid_args", message: "Choose at least one scope" });
+    ).toBe("invalid_args");
     expect(await keysOf(aiko.signedIn)).toEqual([]);
   });
 
@@ -373,12 +391,24 @@ describe.skipIf(stack === undefined)("a person's own API keys", { timeout: 300_0
     if (stack === undefined) return;
     const busy = await member(stack, "keys");
 
-    const made = await inBatches(PAGE_ROWS_MAX + 10, 50, async (index) =>
-      busy.signedIn.client.action(api.core.auth.apiKeys.create, {
-        name: `key ${index}`,
-        scopes: ["movies:read"],
-      }),
+    const prefix = `bulk-${unique()}-`;
+
+    importRows(
+      "apiKeys",
+      Array.from({ length: PAGE_ROWS_MAX + 10 }, (_, index) => ({
+        userId: busy.userId,
+        name: `${prefix}${index}`,
+        secretHash: "planted",
+        scopes: ["movies:read" as const],
+        generation: 0,
+      })),
     );
+
+    const ids = newestRows("apiKeys", PAGE_ROWS_MAX + 110)
+      .map((line) => decodeKeyRow(line))
+      .flatMap((row) => (row.name.startsWith(prefix) ? [row._id] : []));
+
+    expect(ids).toHaveLength(PAGE_ROWS_MAX + 10);
 
     const loader = counted(keyPages(busy.signedIn));
     const mark = await logMark(stack);
@@ -388,8 +418,6 @@ describe.skipIf(stack === undefined)("a person's own API keys", { timeout: 300_0
     const reads = (await usageSince(stack, mark, api.core.auth.apiKeys.list, loader.calls())).map(
       (call) => call.reads,
     );
-
-    const ids: ReadonlyArray<Id<"apiKeys">> = made.map((key) => key.keyId);
 
     expect(pages.length).toBeGreaterThan(1);
     expect(new Set(listed).size).toBe(listed.length);

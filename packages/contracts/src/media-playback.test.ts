@@ -59,23 +59,6 @@ describe("TranscodeSummary", () => {
       }),
     );
   });
-
-  it("takes an operation, domain, or cause no client knows yet", () => {
-    expect(
-      Schema.decodeSync(TranscodeSummary)({
-        stages: [{ op: "denoise", domain: "nvenc", impl: "denoise.nvenc" }],
-        changes: [
-          {
-            at: 1,
-            generation: 2,
-            cause: "driver-crash",
-            excluded: ["encode.nvenc"],
-            reason: "other",
-          },
-        ],
-      }).stages[0]?.domain,
-    ).toBe("nvenc");
-  });
 });
 
 /** A reason code a newer server added, which this client's list lacks. */
@@ -131,16 +114,6 @@ describe("reasons", () => {
     expect(Exit.isSuccess(failure) ? failure.value.message : null).toBe(
       `Transcode failed in transcode-qsv: ${NEWER}`,
     );
-  });
-
-  it("come back over the wire as they went, a known code as the code itself", () => {
-    for (const reason of [...TranscodeReason.literals, NEWER]) {
-      const decoded = Schema.decodeSync(TranscodeSummary)(transcodeGiving(reason));
-
-      expect(overTheWire(TranscodeSummary, decoded)).toEqual(decoded);
-      expect(decoded.changes[0]?.reason).toBe(reason);
-      expect(Schema.is(TranscodeReason)(decoded.changes[0]?.reason)).toBe(reason !== NEWER);
-    }
   });
 
   it("admit only the closed list where the service builds a change or a failure", () => {

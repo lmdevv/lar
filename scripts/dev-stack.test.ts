@@ -27,6 +27,7 @@ cd "$FAKE_DOCKER"
 case "$1 $2" in
   "run -d") touch "containers/$4" "volumes/$4-data"; exit 1 ;;
   "rm -f") shift 2; cd containers && rm -f "$@" ;;
+  "image inspect") ;;
   "volume rm") [[ ! -e volume-busy ]] && rm -f "volumes/$4" ;;
   *) exit 1 ;;
 esac

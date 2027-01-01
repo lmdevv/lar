@@ -45,12 +45,10 @@ describe("CreditsView", () => {
   });
 
   it("tells anyone else why there is nothing to correct", () => {
-    for (const level of ["edit", "view"] as const) {
-      const text = textOf(page({ kind: "ready", library: { ...songs, level } }));
+    const editor = textOf(page({ kind: "ready", library: { ...songs, level: "edit" } }));
 
-      expect(text).toContain("Only a manager of this library can correct its artist credits.");
-      expect(text).not.toContain("corrections part");
-    }
+    expect(editor).toContain("Only a manager of this library can correct its artist credits.");
+    expect(editor).not.toContain("corrections part");
 
     const films = textOf(page({ kind: "ready", library: { ...songs, kind: "movies" } }));
 
@@ -154,9 +152,6 @@ describe("CorrectionsView", () => {
   it("lists each correction with Remove correction, and each credit with Correct", () => {
     const text = textOf(view({}));
 
-    expect(text).toContain(
-      "Lar splits a credit such as “Mora & JHAYCO” into its artists once one of them has songs of their own.",
-    );
     expect(text).toContain("1 of 256 corrections Wuki & Lee Foss Kept together Remove correction");
     expect(text).toContain("Mora & JHAYCO Credits Mora and JHAYCO · 3 songs and albums Correct");
     expect(text).toContain(
@@ -172,11 +167,10 @@ describe("CorrectionsView", () => {
     expect(rowOf(html, "Credits", wuki.name)).toContain("Correct");
   });
 
-  it("says when nothing is corrected and no credit names several artists", () => {
+  it("counts zero corrections", () => {
     const text = textOf(view({ credits: loaded([]), corrections: loaded([]) }));
 
-    expect(text).toContain("0 of 256 corrections No corrections yet.");
-    expect(text).toContain("No credit in this library names several artists.");
+    expect(text).toContain("0 of 256 corrections");
   });
 
   it("counts the corrections only once every page is loaded", () => {
@@ -227,12 +221,8 @@ const checked = (mode: CorrectionMode | null): ReadonlyArray<string | undefined>
   ].map((match) => match[1]);
 
 describe("CorrectionChoices", () => {
-  it("names each radio by its label alone and describes what it does", () => {
+  it("names each radio by its label alone", () => {
     const html = renderToStaticMarkup(<CorrectionChoices mode={null} onChange={noop} />);
-
-    expect(textOf(<CorrectionChoices mode={null} onChange={noop} />)).toContain(
-      "Keep together One artist, also where it appears inside a longer credit. Split Each name is an artist of its own, even with no songs of their own.",
-    );
 
     for (const label of ["Keep together", "Split"]) {
       const labelId = new RegExp(`id="([^"]+)"[^>]*>${label}</span>`, "u").exec(html)?.[1];

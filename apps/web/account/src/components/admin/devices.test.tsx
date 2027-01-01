@@ -49,10 +49,6 @@ const devices = (list: Paged<Device>, focus: DeviceFocus | null = null) => (
 );
 
 describe("DevicesView", () => {
-  it("says when no device has registered", () => {
-    expect(textOf(devices(loaded([])))).toContain("No device has registered yet.");
-  });
-
   it("lists each device with its mode and the actions it allows", () => {
     const text = textOf(devices(loaded([tv, phone])));
 

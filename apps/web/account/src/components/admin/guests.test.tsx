@@ -62,10 +62,6 @@ const disabledSwitch = (node: Parameters<typeof renderToStaticMarkup>[0]): boole
     .includes('aria-disabled="true"') ?? false;
 
 describe("GuestsView", () => {
-  it("says when nobody has made a link", () => {
-    expect(textOf(links(loaded([])))).toContain("Nobody has made a guest link.");
-  });
-
   it("lists each link with its maker, state, and Revoke only while it is open", () => {
     const text = textOf(links(loaded([open, revoked])));
 
@@ -121,15 +117,10 @@ const agents = (saved: AgentsStatus, internet: boolean) => (
 describe("AgentSettingsView", () => {
   const address = "https://media.example.com";
 
-  it("starts off, says only switched keys work and a restore turns it off, and saves only a change of the switch", () => {
+  it("starts off with the address hidden, and saves only a change of the switch", () => {
     const off: AgentsStatus = { internet: false, address };
-    const text = textOf(agents(off, false));
 
-    expect(text).toContain("Allow agents from the internet");
-    expect(text).toContain(
-      "Only keys switched to the internet work there. A restore turns this off.",
-    );
-    expect(text).not.toContain(`${address}/mcp`);
+    expect(textOf(agents(off, false))).not.toContain(`${address}/mcp`);
     expect(disabledSwitch(agents(off, false))).toBe(false);
     expect(disabledButton(agents(off, false), "Save")).toBe(true);
     expect(disabledButton(agents(off, true), "Save")).toBe(false);

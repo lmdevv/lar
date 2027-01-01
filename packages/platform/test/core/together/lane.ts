@@ -22,8 +22,9 @@ const BURST = 5;
 const BURST_SPACING_MS = 50;
 
 /**
- * How often a member takes a burst of samples. A burst's heartbeats after the first write nothing,
- * so their round trips hold no commit and the shortest of them is a clean sample.
+ * How often a member takes a burst of samples unless its device says otherwise. A burst's
+ * heartbeats after the first write nothing, so their round trips hold no commit and the shortest
+ * of them is a clean sample.
  */
 const BURST_EVERY_MS = 30_000;
 
@@ -35,6 +36,8 @@ export interface LaneDevice {
   readonly driftPpm: number;
   /** The most extra delay on the way back of each heartbeat; each takes a random share of it. */
   readonly returnDelayMs: number;
+  /** How often it takes a burst of samples; `BURST_EVERY_MS` when left out. */
+  readonly burstEveryMs?: number;
 }
 
 /** A member following a group session without a player. */
@@ -55,7 +58,7 @@ export const trueNow = (): number => performance.timeOrigin + performance.now();
 /**
  * Starts `who` following their session in `domain` through its own WebSocket client, with movies'
  * rooms' sampling: it stays present with a heartbeat every `HEARTBEAT_MS`, samples the server's
- * clock with a burst of `BURST` heartbeats every `BURST_EVERY_MS`, estimates the offset from the
+ * clock with a burst of `BURST` heartbeats every `burstEveryMs`, estimates the offset from the
  * shortest round trip of the last `SAMPLES_KEPT` samples, and applies only newer revisions of the clock it is subscribed to.
  */
 export const laneMember = async (
@@ -126,7 +129,7 @@ export const laneMember = async (
     await client.mutation(api.core.together.heartbeat, { domain });
   });
 
-  const bursting = every(BURST_EVERY_MS, burst);
+  const bursting = every(device.burstEveryMs ?? BURST_EVERY_MS, burst);
 
   return {
     shownAt: (at) =>

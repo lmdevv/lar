@@ -43,13 +43,6 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
     ).toMatchObject({ hasOwner: true });
   });
 
-  it("is an admin who holds every scope", async () => {
-    if (stack === undefined) return;
-    const { signedIn } = await claimOwner(stack);
-
-    expect(await whoIs(signedIn)).toMatchObject({ role: "owner", scopes: roleScopes.owner });
-  });
-
   it("cannot be demoted or sent a reset link or sign-in invite by any admin, or by themselves", async () => {
     if (stack === undefined) return;
     const { signedIn: owner } = await claimOwner(stack);

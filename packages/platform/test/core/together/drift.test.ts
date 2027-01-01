@@ -8,15 +8,21 @@ import type { LaneMember } from "./lane";
 
 const stack = coreStackFromEnvFile();
 
-/** How long the members follow the session: 30 s in the stack suite, 300 for the verify lane. */
-const SECONDS = Number(process.env["LAR_DRIFT_SECONDS"] ?? "30");
+/** How long the members follow the session: 16 s in the stack suite, 300 for the verify lane. */
+const SECONDS = Number(process.env["LAR_DRIFT_SECONDS"] ?? "16");
+
+const SHORT = SECONDS < 60;
 
 const SAMPLE_MS = 100;
 
 /** A sample this soon after a move counts as a transient, while the move reaches both members. */
 const SETTLE_MS = 1_000;
 
-const STEP_MS = 10_000;
+/** A short run moves more often, so it still seeks, pauses, and plays. */
+const STEP_MS = SHORT ? 5_000 : 10_000;
+
+/** A short run samples the clock again sooner than movies' rooms do, so it still does so once. */
+const BURST_EVERY_MS = SHORT ? 10_000 : 30_000;
 
 const percentile = (values: ReadonlyArray<number>, share: number): number => {
   const sorted = values.toSorted((left, right) => left - right);
@@ -50,12 +56,14 @@ describe.skipIf(stack === undefined)("the shared clock", { timeout: (SECONDS + 6
       skewMs: 0,
       driftPpm: 0,
       returnDelayMs: 0,
+      burstEveryMs: BURST_EVERY_MS,
     });
 
     const follower = await laneMember(stack, guest, "movies", {
       skewMs: 3_721,
       driftPpm: 50,
       returnDelayMs: 40,
+      burstEveryMs: BURST_EVERY_MS,
     });
 
     const gaps: Array<number> = [];

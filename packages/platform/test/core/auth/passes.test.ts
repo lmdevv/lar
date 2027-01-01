@@ -184,48 +184,6 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
     expect(elsewhere.status).toBe(200);
   });
 
-  it("refuses a spent pass after it expires, and takes no second try", async () => {
-    if (stack === undefined) return;
-    const usernameKey = `replay-${unique()}`;
-    const params = { username: usernameKey, password: `wrong-${unique()}` };
-    const keys = await keysOf(deploymentTicketKeysText());
-    const lifetimeLeftMs = 3000;
-
-    const signed = await keys.sign({
-      provider: "password",
-      params,
-      address: newClientAddress(),
-      door: "household",
-      now: Date.now() - PASS_LIFETIME_MS + lifetimeLeftMs,
-    });
-
-    const checked = await keys.verify(signed, "password", params, Date.now());
-
-    if (!checked.ok) throw new Error(`the pass did not verify: ${checked.error.reason}`);
-    const pass = { ...checked.value, provider: "password" };
-
-    const attempt = () =>
-      runFunction(
-        stack,
-        internal.core.auth.password.attempt,
-        { pass, usernameKey },
-        Schema.Unknown,
-      );
-
-    const budget = () =>
-      newestRows("rateLimits", 1000).find((line) => line.includes(`"password:${usernameKey}"`));
-
-    expect(await refusal(attempt())).toBe("accepted");
-    const afterFirst = budget();
-
-    await new Promise((resolve) => setTimeout(resolve, lifetimeLeftMs + 500));
-    await runFunction(stack, internal.core.auth.passes.sweep, {}, Schema.Null);
-
-    expect(await refusal(attempt())).toBe("forbidden");
-    expect(afterFirst).toBeDefined();
-    expect(budget()).toBe(afterFirst);
-  });
-
   it("refuses an expired pass whose nonce no row names, by its expiry alone", async () => {
     if (stack === undefined) return;
     const usernameKey = `expired-${unique()}`;

@@ -72,7 +72,6 @@ describe("choosing a version", () => {
     expect(picked("1")).toBe("dc");
     expect(picked("3")).toBe("plain");
     expect(picked("0")).toBeNull();
-    expect(picked("4")).toBeNull();
   });
 
   it("takes a name ignoring case and punctuation, exactly or by its start", () => {

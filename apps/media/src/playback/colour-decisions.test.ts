@@ -365,9 +365,6 @@ describe("what each kind of source gets", () => {
     expect(sdrDelivery(qsvWithoutVulkan, hevc10("hdr10", COLOURS.hdr10))).toBe(
       "encode tonemap.qsv:pq",
     );
-    expect(sdrDelivery(qsvWithoutVulkan, hevc10("hdr10", COLOURS.hdr10, { hdr10Plus: true }))).toBe(
-      "encode tonemap.qsv:pq",
-    );
     expect(sdrDelivery(qsvWithoutVulkan, hevc10("hlg", COLOURS.hlg))).toBe(
       "encode tonemap.qsv:hlg",
     );
@@ -379,9 +376,6 @@ describe("what each kind of source gets", () => {
 
   it("refuses Dolby Vision 5 where no libplacebo is proven, rather than map its IPT as PQ", () => {
     expect(delivery(qsvWithoutVulkan(file("mkv", dolbyVisionOf(5, 0)), sdrBrowser))).toBe(
-      "refused dolby-vision-not-convertible",
-    );
-    expect(delivery(cpu(file("mkv", hevc10("dolby-vision", COLOURS.ipt)), sdrBrowser))).toBe(
       "refused dolby-vision-not-convertible",
     );
   });

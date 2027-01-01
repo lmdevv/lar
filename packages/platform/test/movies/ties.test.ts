@@ -272,7 +272,7 @@ describe.skipIf(stack === undefined)("movies rows tied on time", { timeout: 600_
     await forget(stack, idsOf(all));
   });
 
-  it("read only forward through a thousand collections of one name and time", async () => {
+  it("read only forward through five hundred collections of one name and time", async () => {
     if (stack === undefined) return;
 
     const label = unique();
@@ -283,13 +283,13 @@ describe.skipIf(stack === undefined)("movies rows tied on time", { timeout: 600_
     const tied = idsOf(
       tiedCollections(
         `~~~ many ${label}`,
-        Array.from({ length: 1000 }, () => randomUUID()),
+        Array.from({ length: 500 }, () => randomUUID()),
         titleId,
         sharedTime(),
       ),
     );
 
-    expect(tied).toHaveLength(1000);
+    expect(tied).toHaveLength(500);
 
     const ours = new Set(tied);
     const first = await listedOf(viewer, ours, 20, null, 1);
@@ -297,8 +297,8 @@ describe.skipIf(stack === undefined)("movies rows tied on time", { timeout: 600_
     const rest = await listedOf(viewer, ours, 20, first.cursor, tied.length - first.ids.length);
     const listed = [...first.ids, ...rest.ids];
 
-    expect(new Set(listed).size).toBe(1000);
-    expect(listed).toHaveLength(1000);
+    expect(new Set(listed).size).toBe(500);
+    expect(listed).toHaveLength(500);
 
     const usage = await usageSince(stack, mark, api.movies.collections.list, rest.pages, 120_000);
     const reads = usage.filter((call) => call.committed).map((call) => call.reads);

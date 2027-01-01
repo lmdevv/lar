@@ -33,7 +33,7 @@ export const RATINGS = {
 };
 
 // PG is a minimum viewer age of 7 on the core; unrated titles stay hidden from the kid.
-export const KID_LIMITS = { maxMovieAge: 7, hideUnrated: true, hideExplicitMusic: true, libraries: null };
+const KID_LIMITS = { maxMovieAge: 7, hideUnrated: true, hideExplicitMusic: true, libraries: null };
 
 export const ALL_MOVIES = [
   "Big Buck Bunny",

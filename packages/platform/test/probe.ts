@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import type { FunctionArgs } from "convex/server";
 import { Schema } from "effect";
 
@@ -388,15 +390,14 @@ export const importGrants = (
     ),
   );
 
-const LIBRARIES_SHARED_AT_ONCE = 24;
-
 /**
- * Puts `viewer` in as many groups as a person may be in, then gives them `view` on each library,
- * as `manager`, both directly and through every group: the most grants one check of theirs reads.
+ * Puts `viewer` in as many groups as a person may be in, then gives them `view` on each library both
+ * directly and through every group: the most grants one check of theirs reads. The grants are
+ * imported, so `viewer` must hold none of their own on these libraries yet. It then lets a second
+ * pass, since a large import spends the 4 MiB the backend writes in one.
  */
 export const shareThroughEveryGroup = async (
   admin: Session,
-  manager: Session,
   viewer: Session,
   libraryIds: ReadonlyArray<Id<"libraries">>,
 ): Promise<void> => {
@@ -416,21 +417,6 @@ export const shareThroughEveryGroup = async (
     },
   );
 
-  const grantees: ReadonlyArray<GrantPrincipal> = [
-    { kind: "user", userId: viewer.userId },
-    ...groups.map((groupId): GrantPrincipal => ({ kind: "group", groupId })),
-  ];
-
-  const batches = Array.from(
-    { length: Math.ceil(libraryIds.length / LIBRARIES_SHARED_AT_ONCE) },
-    (_, n) => libraryIds.slice(n * LIBRARIES_SHARED_AT_ONCE, (n + 1) * LIBRARIES_SHARED_AT_ONCE),
-  );
-
-  await inOrder(batches, async (batch) =>
-    Promise.all(
-      batch.map(async (libraryId) =>
-        inOrder(grantees, async (grantee) => share(manager, libraryId, grantee, "view")),
-      ),
-    ),
-  );
+  importGrants("view", [viewer.userId, ...groups], libraryIds);
+  await sleep(1500);
 };

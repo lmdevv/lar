@@ -302,7 +302,6 @@ describe("personSave", () => {
     expect(save).toStrictEqual({ role: null, give: [], takeAway: [], overtaken: [] });
   });
 
-  // Documents the rule; it held before the round-2 fix too.
   it("leaves alone a library that now holds a grant to manage, or is not loaded", () => {
     const save = personSave(null, "member", [
       { libraryId: movies, name: "Movies", edit: { from: "none", to: "view" }, live: "manages" },

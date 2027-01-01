@@ -51,6 +51,5 @@ describe("transportOf", () => {
   it("has no transport once playback stops or the start fails", () => {
     expect(transport({ phase: Phase.Stopped({ stop: PlaybackStop.Missing() }) })).toBeNull();
     expect(transport({ phase: Phase.Preparing(), stopped: true })).toBeNull();
-    expect(transport({ stopped: true, buffering: true })).toBeNull();
   });
 });

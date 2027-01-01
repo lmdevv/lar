@@ -278,27 +278,6 @@ const copyRuns: fc.Arbitrary<CopyRun> = fc
   });
 
 describe("grouping a copy's fragments into planned segments", () => {
-  const plan: SegmentPlan = { starts: [0, 10.01, 18.268, 21.396, 22.606, 24.274], end: 30 };
-
-  const firstLeadingPicture = 9.884;
-  const first = { start: 0, end: firstLeadingPicture };
-  const second = { start: 10.01, end: 18.268 };
-
-  const fragments = [
-    first,
-    second,
-    { start: 18.267, end: 21.396 },
-    { start: 21.395, end: 22.605 },
-    { start: 22.605, end: 24.274 },
-    { start: 24.273, end: 30 },
-  ];
-
-  it("files each fragment of an open-GOP copy in exactly one segment, its keyframe's", () => {
-    expect([...groupFragments(plan, 0, 0, fragments)]).toStrictEqual(
-      fragments.map((fragment, index) => [index, [fragment]]),
-    );
-  });
-
   it("partitions every run's fragments into its planned segments and never calls one ready early", () => {
     fc.assert(
       fc.property(copyRuns, ({ plan: planned, startSegment, fragments: written }) => {

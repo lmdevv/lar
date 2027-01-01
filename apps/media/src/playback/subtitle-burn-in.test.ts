@@ -1,10 +1,10 @@
 import { join } from "node:path";
 
 import { assert, describe, layer } from "@effect/vitest";
-import { Duration, Effect, FileSystem, Path, Schema } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Path, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { LibraryId } from "@lar-media/contracts/ids";
+import { LibraryId, type MediaFileId } from "@lar-media/contracts/ids";
 import {
   type ClientCapabilities,
   NegotiateResponse,
@@ -261,120 +261,9 @@ const firstPacketTime = Effect.fn(function* (file: string, stream: "v" | "a") {
   return Number.parseFloat(output);
 });
 
-describe.skipIf(!hasFfmpeg)("image subtitles", () => {
-  layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    it.effect(
-      "lists a DVD subtitle, burns it in on request through a replaced stream and a seek, and goes back without it",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("burned-then-replaced").pipe(Effect.orDie);
-          const token = signTestToken({ fid: fileId, sid: "burn-in-replaced" });
-
-          const plain = yield* negotiate(token);
-          const track = plain.subtitles.find((subtitle) => subtitle.kind === "bitmap");
-
-          assert.strictEqual(plain.mode, "remux");
-          assert.deepInclude(track, { id: TRACK, codec: "dvd_subtitle", source: "embedded" });
-          assert.isUndefined(track?.url);
-          assert.isUndefined(plain.burnedInSubtitle);
-
-          const burned = yield* negotiate(token, TRACK);
-
-          assert.strictEqual(burned.mode, "transcode-software");
-          assert.strictEqual(burned.burnedInSubtitle, TRACK);
-          assert.deepStrictEqual([burned.video.width, burned.video.height], [640, 360]);
-          assert.isAbove(brightSamples(yield* bottomOfSegment(burned.url, 2)), 200);
-
-          const late = yield* negotiate(token, TRACK, 7);
-          const moved = yield* seek(token, late.streamId, 5);
-
-          assert.strictEqual(moved.generation, 2);
-          assert.isAbove(brightSamples(yield* bottomOfSegment(moved.playlistUrl, 2)), 200);
-
-          const back = yield* negotiate(token);
-
-          assert.strictEqual(back.mode, "remux");
-          assert.isUndefined(back.burnedInSubtitle);
-
-          yield* stop(token, back.streamId);
-        }),
-      60_000,
-    );
-
-    for (const audioCodec of ["aac", "ac3"] as const) {
-      it.effect(
-        `burns a caption that started before a distant seek, on the source timeline, with ${audioCodec} audio`,
-        () =>
-          Effect.gen(function* () {
-            const captionOffset = 38;
-            const seekInsideCaption = 44;
-            const afterCaptions = 52;
-
-            const fileId = yield* addFilm(`burned-long-${audioCodec}`, {
-              seconds: afterCaptions + 2,
-              captionsFrom: captionOffset,
-              audioCodec,
-            }).pipe(Effect.orDie);
-
-            const token = signTestToken({ fid: fileId, sid: `burn-in-long-${audioCodec}` });
-
-            const start = yield* negotiate(token, TRACK_AFTER_AUDIO);
-            const moved = yield* seek(token, start.streamId, seekInsideCaption);
-
-            assert.strictEqual(moved.generation, 2);
-
-            const seekSegment = yield* segmentHolding(moved.playlistUrl, seekInsideCaption);
-            const segment = yield* joinedSegment(moved.playlistUrl, seekSegment);
-
-            assert.closeTo(yield* firstPacketTime(segment, "v"), seekInsideCaption, 0.001);
-            assert.closeTo(yield* firstPacketTime(segment, "a"), seekInsideCaption, 0.05);
-            assert.isAbove(
-              brightSamples(yield* bottomOfSegment(moved.playlistUrl, seekSegment)),
-              200,
-            );
-
-            const clearSegment = yield* segmentHolding(moved.playlistUrl, afterCaptions);
-
-            assert.strictEqual(
-              brightSamples(yield* bottomOfSegment(moved.playlistUrl, clearSegment)),
-              0,
-            );
-
-            yield* stop(token, start.streamId);
-          }).pipe(Effect.scoped),
-        90_000,
-      );
-    }
-
-    it.effect("refuses to burn in a track the file does not have", () =>
-      Effect.gen(function* () {
-        const server = yield* MediaTestServer.Service;
-        const { library } = yield* FixtureWorkspace.Service;
-        const token = signTestToken({ fid: server.fileId("movies", library.remuxMovie) });
-
-        const response = yield* HttpClient.execute(
-          HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-            HttpClientRequest.bodyJsonUnsafe({
-              token,
-              capabilities: chromium,
-              burnInSubtitle: "e99",
-            }),
-          ),
-        ).pipe(Effect.orDie);
-
-        assert.strictEqual(response.status, 422);
-        assert.deepStrictEqual(yield* response.json.pipe(Effect.orDie), {
-          _tag: "UnsupportedPlayback",
-          reason: "subtitle-not-burnable",
-        });
-      }).pipe(Effect.timeout(Duration.seconds(20))),
-    );
-  });
-});
-
 /**
  * A styled script: "LAR" in the attached block font, 40 lines tall, yellow, its top left at
- * (40, 250) of the 640x360 picture, from 1 s to 50 s, so it draws one solid 72x40 rectangle.
+ * (40, 250) of the 640x360 picture, from 1 s to 34 s, so it draws one solid 72x40 rectangle.
  */
 const STYLED_SCRIPT = [
   "[Script Info]",
@@ -388,7 +277,7 @@ const STYLED_SCRIPT = [
   "",
   "[Events]",
   "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-  "Dialogue: 0,0:00:01.00,0:00:50.00,Blocks,,0,0,0,,{\\pos(40,250)}LAR",
+  "Dialogue: 0,0:00:01.00,0:00:34.00,Blocks,,0,0,0,,{\\pos(40,250)}LAR",
   "",
 ].join("\n");
 
@@ -398,7 +287,7 @@ const TEXT_FILM = "Styled Subtitles (2020)/Styled Subtitles (2020).mkv";
 const HOSTILE_TITLE = "it's [a], title: with; \\ and = %d $HOME\nnext";
 
 /**
- * A 54 s film whose subtitle track (e1) is the styled script with the block font attached, its
+ * A 36 s film whose subtitle track (e1) is the styled script with the block font attached, its
  * title holding every character special to ffmpeg's filter syntax.
  */
 const addTextFilm = Effect.fn(function* (library: string) {
@@ -423,7 +312,7 @@ const addTextFilm = Effect.fn(function* (library: string) {
     "-f",
     "lavfi",
     "-i",
-    "color=c=0x305070:s=640x360:r=25:d=54",
+    "color=c=0x305070:s=640x360:r=25:d=36",
     "-i",
     script,
     "-map",
@@ -509,7 +398,7 @@ const blockText = (rgb: Uint8Array) => {
 const LATE_FILM = "Late Clock (2020)/Late Clock (2020).mkv";
 
 /**
- * A 40 s film whose clock starts at 10 s, with the styled script (e1) and a plain SRT sidecar each
+ * A 28 s film whose clock starts at 10 s, with the styled script (e1) and a plain SRT sidecar each
  * showing one cue from 21 s to 22 s into the film: 31 s to 32 s on its clock.
  */
 const addLateFilm = Effect.fn(function* (library: string) {
@@ -527,7 +416,7 @@ const addLateFilm = Effect.fn(function* (library: string) {
   yield* fs.makeDirectory(path.dirname(output), { recursive: true });
   yield* fs.writeFileString(
     script,
-    STYLED_SCRIPT.replace("0:00:01.00,0:00:50.00", "0:00:21.00,0:00:22.00"),
+    STYLED_SCRIPT.replace("0:00:01.00,0:00:34.00", "0:00:21.00,0:00:22.00"),
   );
   yield* fs.writeFileString(sidecar, "1\n00:00:21,000 --> 00:00:22,000\nPlain sidecar line\n");
   yield* tools.ffmpeg([
@@ -539,7 +428,7 @@ const addLateFilm = Effect.fn(function* (library: string) {
     "-f",
     "lavfi",
     "-i",
-    "color=c=0x305070:s=640x360:r=25:d=40",
+    "color=c=0x305070:s=640x360:r=25:d=28",
     "-i",
     script,
     "-map",
@@ -568,6 +457,17 @@ const addLateFilm = Effect.fn(function* (library: string) {
 
   return { fileId: MemoryLibrary.fileIdOf(libraryId, LATE_FILM), sidecar, output };
 });
+
+/** The late film, made once for every test here: its file id, its sidecar, and its path. */
+class LateFilm extends Context.Service<
+  LateFilm,
+  { readonly fileId: MediaFileId; readonly sidecar: string; readonly output: string }
+>()("@lar-media/server/test/LateFilm") {}
+
+const subject = Layer.effect(
+  LateFilm,
+  addLateFilm("late").pipe(Effect.map(LateFilm.of), Effect.orDie),
+).pipe(Layer.provideMerge(MediaTestServer.layer()));
 
 /** The frame a playlist's stream shows at `time` seconds into the film, as 640x360 RGB. */
 const rgbAt = Effect.fn(function* (playlistUrl: string, time: number) {
@@ -625,136 +525,247 @@ const whiteAtBottom = (rgb: Uint8Array): number => {
   return white;
 };
 
-describe.skipIf(!hasFfmpeg)("text subtitles", () => {
-  layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    it.effect("keeps native WebVTT on the source clock through a seek and a subtitle delay", () =>
-      Effect.gen(function* () {
-        const server = yield* MediaTestServer.Service;
-        const { fileId, sidecar } = yield* addLateFilm("native-late").pipe(Effect.orDie);
-        const token = signTestToken({ fid: fileId, sid: "native-late" });
-        const stream = yield* negotiate(token);
-        const moved = yield* seek(token, stream.streamId, 20);
-        const master = new URL(moved.playlistUrl);
+describe.skipIf(!hasFfmpeg)("burned-in and native subtitles", () => {
+  layer(subject, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+    describe("image subtitles", () => {
+      it.effect(
+        "lists a DVD subtitle, burns it in on request through a replaced stream and a seek, and goes back without it",
+        () =>
+          Effect.gen(function* () {
+            const fileId = yield* addFilm("burned-then-replaced").pipe(Effect.orDie);
+            const token = signTestToken({ fid: fileId, sid: "burn-in-replaced" });
 
-        master.searchParams.set("subtitle", sidecarTrackId(sidecar));
-        master.searchParams.set("subtitleDelayMs", "-500");
+            const plain = yield* negotiate(token);
+            const track = plain.subtitles.find((subtitle) => subtitle.kind === "bitmap");
 
-        const text = (url: URL) =>
-          HttpClient.get(`${server.baseUrl}${url.pathname}${url.search}`).pipe(
-            Effect.flatMap((response) => response.text),
-            Effect.orDie,
-          );
+            assert.strictEqual(plain.mode, "remux");
+            assert.deepInclude(track, { id: TRACK, codec: "dvd_subtitle", source: "embedded" });
+            assert.isUndefined(track?.url);
+            assert.isUndefined(plain.burnedInSubtitle);
 
-        const index = yield* text(master);
-        const rendition = index.match(/#EXT-X-MEDIA:.*TYPE=SUBTITLES.*URI="([^"]+)"/u)?.[1];
+            const burned = yield* negotiate(token, TRACK);
 
-        assert.isDefined(rendition);
-        const playlist = new URL(rendition, master);
-        const list = yield* text(playlist);
-        const segment = list.split("\n").find((line) => line !== "" && !line.startsWith("#"));
+            assert.strictEqual(burned.mode, "transcode-software");
+            assert.strictEqual(burned.burnedInSubtitle, TRACK);
+            assert.deepStrictEqual([burned.video.width, burned.video.height], [640, 360]);
+            assert.isAbove(brightSamples(yield* bottomOfSegment(burned.url, 2)), 200);
 
-        assert.isDefined(segment);
-        const vtt = yield* text(new URL(segment, playlist));
+            const late = yield* negotiate(token, TRACK, 7);
+            const moved = yield* seek(token, late.streamId, 5);
 
-        // The 21 s cue maps to 30.5 s in a file starting at 10 s with subtitles half a second early.
-        assert.include(vtt, "MPEGTS:855000");
-        assert.include(vtt, "00:21.000 -->");
-        assert.include(vtt, "Plain sidecar line");
-        yield* stop(token, stream.streamId);
-      }),
-    );
+            assert.strictEqual(moved.generation, 2);
+            assert.isAbove(brightSamples(yield* bottomOfSegment(moved.playlistUrl, 2)), 200);
 
-    it.effect(
-      "burns a styled ASS track in, in its own font, place, and colour, and from inside a long cue",
-      () =>
+            const back = yield* negotiate(token);
+
+            assert.strictEqual(back.mode, "remux");
+            assert.isUndefined(back.burnedInSubtitle);
+
+            yield* stop(token, back.streamId);
+          }),
+        60_000,
+      );
+
+      for (const audioCodec of ["aac", "ac3"] as const) {
+        it.effect(
+          `burns a caption that started before a distant seek, on the source timeline, with ${audioCodec} audio`,
+          () =>
+            Effect.gen(function* () {
+              const captionOffset = 38;
+              const seekInsideCaption = 44;
+              const afterCaptions = 52;
+
+              const fileId = yield* addFilm(`burned-long-${audioCodec}`, {
+                seconds: afterCaptions + 2,
+                captionsFrom: captionOffset,
+                audioCodec,
+              }).pipe(Effect.orDie);
+
+              const token = signTestToken({ fid: fileId, sid: `burn-in-long-${audioCodec}` });
+
+              const start = yield* negotiate(token, TRACK_AFTER_AUDIO);
+              const moved = yield* seek(token, start.streamId, seekInsideCaption);
+
+              assert.strictEqual(moved.generation, 2);
+
+              const seekSegment = yield* segmentHolding(moved.playlistUrl, seekInsideCaption);
+              const segment = yield* joinedSegment(moved.playlistUrl, seekSegment);
+
+              assert.closeTo(yield* firstPacketTime(segment, "v"), seekInsideCaption, 0.001);
+              assert.closeTo(yield* firstPacketTime(segment, "a"), seekInsideCaption, 0.05);
+              assert.isAbove(
+                brightSamples(yield* bottomOfSegment(moved.playlistUrl, seekSegment)),
+                200,
+              );
+
+              const clearSegment = yield* segmentHolding(moved.playlistUrl, afterCaptions);
+
+              assert.strictEqual(
+                brightSamples(yield* bottomOfSegment(moved.playlistUrl, clearSegment)),
+                0,
+              );
+
+              yield* stop(token, start.streamId);
+            }).pipe(Effect.scoped),
+          90_000,
+        );
+      }
+
+      it.effect("refuses to burn in a track the file does not have", () =>
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
-          const fs = yield* FileSystem.FileSystem;
-          const fileId = yield* addTextFilm("styled").pipe(Effect.orDie);
-          const token = signTestToken({ fid: fileId, sid: "burn-text-styled" });
+          const { library } = yield* FixtureWorkspace.Service;
+          const token = signTestToken({ fid: server.fileId("movies", library.remuxMovie) });
 
-          const plain = yield* negotiate(token);
+          const response = yield* HttpClient.execute(
+            HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                token,
+                capabilities: chromium,
+                burnInSubtitle: "e99",
+              }),
+            ),
+          ).pipe(Effect.orDie);
 
-          assert.strictEqual(plain.mode, "remux");
-          assert.deepInclude(
-            plain.subtitles.find((track) => track.id === "e1"),
-            { codec: "ass", kind: "text", title: HOSTILE_TITLE },
-          );
-
-          const burned = yield* negotiate(token, "e1");
-
-          assert.strictEqual(burned.mode, "transcode-software");
-          assert.strictEqual(burned.burnedInSubtitle, "e1");
-          assert.deepInclude(burned.transcode?.stages ?? [], {
-            op: "burn-text",
-            domain: "cpu",
-            impl: "burn-text.cpu",
+          assert.strictEqual(response.status, 422);
+          assert.deepStrictEqual(yield* response.json.pipe(Effect.orDie), {
+            _tag: "UnsupportedPlayback",
+            reason: "subtitle-not-burnable",
           });
+        }).pipe(Effect.timeout(Duration.seconds(20))),
+      );
+    });
 
-          // A solid block, so the attached font drew it: a fallback font's letters fill far less.
-          const start = blockText(yield* rgbOfSegment(burned.url, 1));
-
-          assert.isAtLeast(start.filled, 0.97);
-          assert.strictEqual(start.stray, 0);
-
-          const moved = yield* seek(token, burned.streamId, 30);
-          const segment = yield* segmentHolding(moved.playlistUrl, 30);
-          const inside = blockText(yield* rgbOfSegment(moved.playlistUrl, segment));
-
-          assert.isAtLeast(inside.filled, 0.97);
-          assert.strictEqual(inside.stray, 0);
-
-          // The stream's own folder held the script and the font, and goes with the stream.
-          assert.isTrue(
-            yield* fs.exists(join(server.transcodeDir, burned.streamId ?? "", "subtitle")),
-          );
-          yield* stop(token, burned.streamId);
-          assert.isFalse(yield* fs.exists(join(server.transcodeDir, burned.streamId ?? "")));
-        }).pipe(Effect.scoped),
-      90_000,
-    );
-
-    it.effect(
-      "shows a cue from its first frame to its last after a seek, on a file whose clock starts late",
-      () =>
+    describe("text subtitles", () => {
+      it.effect("keeps native WebVTT on the source clock through a seek and a subtitle delay", () =>
         Effect.gen(function* () {
-          const { fileId, sidecar, output } = yield* addLateFilm("text-late").pipe(Effect.orDie);
-          const token = signTestToken({ fid: fileId, sid: "burn-text-late" });
+          const server = yield* MediaTestServer.Service;
+          const { fileId, sidecar } = yield* LateFilm;
+          const token = signTestToken({ fid: fileId, sid: "native-late" });
+          const stream = yield* negotiate(token);
+          const moved = yield* seek(token, stream.streamId, 20);
+          const master = new URL(moved.playlistUrl);
 
-          assert.closeTo(yield* firstPacketTime(output, "v"), 10, 0.1);
+          master.searchParams.set("subtitle", sidecarTrackId(sidecar));
+          master.searchParams.set("subtitleDelayMs", "-500");
 
-          // The cue is 21 s to 22 s into the film; each frame is 0.04 s.
-          const shown = [20.96, 21, 21.96, 22] as const;
+          const text = (url: URL) =>
+            HttpClient.get(`${server.baseUrl}${url.pathname}${url.search}`).pipe(
+              Effect.flatMap((response) => response.text),
+              Effect.orDie,
+            );
 
-          const styled = yield* negotiate(token, "e1");
-          const moved = yield* seek(token, styled.streamId, 20);
-          const blocks = [];
+          const index = yield* text(master);
+          const rendition = index.match(/#EXT-X-MEDIA:.*TYPE=SUBTITLES.*URI="([^"]+)"/u)?.[1];
 
-          for (const time of shown) {
-            blocks.push(blockText(yield* rgbAt(moved.playlistUrl, time)).filled);
-          }
+          assert.isDefined(rendition);
+          const playlist = new URL(rendition, master);
+          const list = yield* text(playlist);
+          const segment = list.split("\n").find((line) => line !== "" && !line.startsWith("#"));
 
-          assert.isBelow(blocks[0] ?? 1, 0.05, "before the cue");
-          assert.isAtLeast(blocks[1] ?? 0, 0.97, "its first frame");
-          assert.isAtLeast(blocks[2] ?? 0, 0.97, "its last frame");
-          assert.isBelow(blocks[3] ?? 1, 0.05, "after it");
-          yield* stop(token, styled.streamId);
+          assert.isDefined(segment);
+          const vtt = yield* text(new URL(segment, playlist));
 
-          const plain = yield* negotiate(token, sidecarTrackId(sidecar));
-          const replaced = yield* seek(token, plain.streamId, 20);
-          const lines = [];
+          // The 21 s cue maps to 30.5 s in a file starting at 10 s with subtitles half a second early.
+          assert.include(vtt, "MPEGTS:855000");
+          assert.include(vtt, "00:21.000 -->");
+          assert.include(vtt, "Plain sidecar line");
+          yield* stop(token, stream.streamId);
+        }),
+      );
 
-          for (const time of shown) {
-            lines.push(whiteAtBottom(yield* rgbAt(replaced.playlistUrl, time)));
-          }
+      it.effect(
+        "burns a styled ASS track in, in its own font, place, and colour, and from inside a long cue",
+        () =>
+          Effect.gen(function* () {
+            const server = yield* MediaTestServer.Service;
+            const fs = yield* FileSystem.FileSystem;
+            const fileId = yield* addTextFilm("styled").pipe(Effect.orDie);
+            const token = signTestToken({ fid: fileId, sid: "burn-text-styled" });
 
-          assert.isBelow(lines[0] ?? 1000, 20, "before the cue");
-          assert.isAbove(lines[1] ?? 0, 300, "its first frame");
-          assert.isAbove(lines[2] ?? 0, 300, "its last frame");
-          assert.isBelow(lines[3] ?? 1000, 20, "after it");
-          yield* stop(token, plain.streamId);
-        }).pipe(Effect.scoped),
-      90_000,
-    );
+            const plain = yield* negotiate(token);
+
+            assert.strictEqual(plain.mode, "remux");
+            assert.deepInclude(
+              plain.subtitles.find((track) => track.id === "e1"),
+              { codec: "ass", kind: "text", title: HOSTILE_TITLE },
+            );
+
+            const burned = yield* negotiate(token, "e1");
+
+            assert.strictEqual(burned.mode, "transcode-software");
+            assert.strictEqual(burned.burnedInSubtitle, "e1");
+            assert.deepInclude(burned.transcode?.stages ?? [], {
+              op: "burn-text",
+              domain: "cpu",
+              impl: "burn-text.cpu",
+            });
+
+            // A solid block, so the attached font drew it: a fallback font's letters fill far less.
+            const start = blockText(yield* rgbOfSegment(burned.url, 1));
+
+            assert.isAtLeast(start.filled, 0.97);
+            assert.strictEqual(start.stray, 0);
+
+            const moved = yield* seek(token, burned.streamId, 30);
+            const segment = yield* segmentHolding(moved.playlistUrl, 30);
+            const inside = blockText(yield* rgbOfSegment(moved.playlistUrl, segment));
+
+            assert.isAtLeast(inside.filled, 0.97);
+            assert.strictEqual(inside.stray, 0);
+
+            // The stream's own folder held the script and the font, and goes with the stream.
+            assert.isTrue(
+              yield* fs.exists(join(server.transcodeDir, burned.streamId ?? "", "subtitle")),
+            );
+            yield* stop(token, burned.streamId);
+            assert.isFalse(yield* fs.exists(join(server.transcodeDir, burned.streamId ?? "")));
+          }).pipe(Effect.scoped),
+        90_000,
+      );
+
+      it.effect(
+        "shows a cue from its first frame to its last after a seek, on a file whose clock starts late",
+        () =>
+          Effect.gen(function* () {
+            const { fileId, sidecar, output } = yield* LateFilm;
+            const token = signTestToken({ fid: fileId, sid: "burn-text-late" });
+
+            assert.closeTo(yield* firstPacketTime(output, "v"), 10, 0.1);
+
+            // The cue is 21 s to 22 s into the film; each frame is 0.04 s.
+            const shown = [20.96, 21, 21.96, 22] as const;
+
+            const styled = yield* negotiate(token, "e1");
+            const moved = yield* seek(token, styled.streamId, 20);
+            const blocks = [];
+
+            for (const time of shown) {
+              blocks.push(blockText(yield* rgbAt(moved.playlistUrl, time)).filled);
+            }
+
+            assert.isBelow(blocks[0] ?? 1, 0.05, "before the cue");
+            assert.isAtLeast(blocks[1] ?? 0, 0.97, "its first frame");
+            assert.isAtLeast(blocks[2] ?? 0, 0.97, "its last frame");
+            assert.isBelow(blocks[3] ?? 1, 0.05, "after it");
+            yield* stop(token, styled.streamId);
+
+            const plain = yield* negotiate(token, sidecarTrackId(sidecar));
+            const replaced = yield* seek(token, plain.streamId, 20);
+            const lines = [];
+
+            for (const time of shown) {
+              lines.push(whiteAtBottom(yield* rgbAt(replaced.playlistUrl, time)));
+            }
+
+            assert.isBelow(lines[0] ?? 1000, 20, "before the cue");
+            assert.isAbove(lines[1] ?? 0, 300, "its first frame");
+            assert.isAbove(lines[2] ?? 0, 300, "its last frame");
+            assert.isBelow(lines[3] ?? 1000, 20, "after it");
+            yield* stop(token, plain.streamId);
+          }).pipe(Effect.scoped),
+        90_000,
+      );
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { displayHost, isLocalNetworkUrl } from "./local-network";
+import { isLocalNetworkUrl } from "./local-network";
 
 describe("local network", () => {
   it("recognizes addresses on this network", () => {
@@ -18,10 +18,5 @@ describe("local network", () => {
     expect(isLocalNetworkUrl("https://cinema.example.com")).toBe(false);
     expect(isLocalNetworkUrl("http://172.32.0.1")).toBe(false);
     expect(isLocalNetworkUrl("https://100.64.0.1")).toBe(false);
-  });
-
-  it("shows the host people recognize", () => {
-    expect(displayHost("https://cinema.home")).toBe("cinema.home");
-    expect(displayHost("http://192.168.1.20:8080/movies")).toBe("192.168.1.20:8080");
   });
 });

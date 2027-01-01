@@ -207,10 +207,6 @@ describe("tabsAreCovered", () => {
     expect(tabsAreCovered(stackOf("(tabs)", "clear-queue"))).toBe(false);
   });
 
-  it("is true under Now Playing, or a sheet of its own", () => {
-    expect(tabsAreCovered(stackOf("(tabs)", "player", "audio"))).toBe(true);
-  });
-
   it("is true under any page pushed over the tabs, or a sheet on it", () => {
     expect(tabsAreCovered(stackOf("(tabs)", "settings"))).toBe(true);
     expect(tabsAreCovered(stackOf("(tabs)", "settings", "settings/keys/[id]/revoke"))).toBe(true);

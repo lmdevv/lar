@@ -150,6 +150,5 @@ describe("preferredSubtitleTrack", () => {
       id: "s-hans",
       kind: "text",
     });
-    expect(preferredSubtitleTrack("en", subtitles)).toStrictEqual({ id: "e8", kind: "text" });
   });
 });

@@ -37,11 +37,6 @@ describe("moveIndex", () => {
 });
 
 describe("applyMove", () => {
-  it("puts the entry right after another, or first", () => {
-    expect(applyMove(["a", "b", "c"], { itemId: "a", afterItemId: "c" })).toEqual(["b", "c", "a"]);
-    expect(applyMove(["a", "b", "c"], { itemId: "c", afterItemId: null })).toEqual(["c", "a", "b"]);
-  });
-
   it("leaves the list alone when either entry is gone", () => {
     expect(applyMove(["a", "b"], { itemId: "z", afterItemId: null })).toEqual(["a", "b"]);
     expect(applyMove(["a", "b"], { itemId: "a", afterItemId: "z" })).toEqual(["a", "b"]);

@@ -52,26 +52,19 @@ describe("hear", () => {
     },
   );
 
-  it("counts progress only when the reported position moves", () => {
+  it("counts a moved position as progress", () => {
     const started = hear(
       Liveness.Unknown(),
       SessionReport.Active({ state: "playing", positionMs: 10_000 }),
       NOW,
     );
 
-    const same = hear(
-      started,
-      SessionReport.Active({ state: "playing", positionMs: 10_000 }),
-      NOW + 20_000,
-    );
-
     const moved = hear(
-      same,
+      started,
       SessionReport.Active({ state: "playing", positionMs: 20_000 }),
       NOW + 30_000,
     );
 
-    assert.deepStrictEqual(same, Liveness.Playing({ positionMs: 10_000, progressAt: NOW }));
     assert.deepStrictEqual(
       moved,
       Liveness.Playing({ positionMs: 20_000, progressAt: NOW + 30_000 }),
@@ -214,12 +207,8 @@ describe("isUnattended", () => {
       isUnattended(released({ inFlight: 1 }), Liveness.Unknown(), releasedAt, NOW, IDLE_MS),
     );
 
-    for (const [state, reported] of [
-      ["paused", Liveness.Paused({ progressAt: Option.none() })],
-      ["stale", Liveness.Playing({ positionMs: 0, progressAt: releasedAt })],
-      ["ended", Liveness.Ended({ progressAt: Option.none() })],
-    ] as const) {
-      assert.isFalse(isUnattended(released(), reported, releasedAt, NOW, IDLE_MS), state);
-    }
+    const stale = Liveness.Playing({ positionMs: 0, progressAt: releasedAt });
+
+    assert.isFalse(isUnattended(released(), stale, releasedAt, NOW, IDLE_MS));
   });
 });

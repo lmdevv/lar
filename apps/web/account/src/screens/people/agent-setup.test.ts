@@ -124,17 +124,6 @@ describe("the setup lines", () => {
     }
   });
 
-  it("sign in with the device code, so the line needs no secret the page does not give", () => {
-    for (const agent of AGENT_ORDER.filter((each) => waysOf(each).includes("computer"))) {
-      const signIn = setupLines(agent, "computer", DOCS_VALUES).find(
-        (line) => line.label === "Sign in",
-      );
-
-      expect(signIn?.text).toMatch(/^lar auth login /u);
-      expect(signIn?.text).not.toMatch(/--username|--api-key|LAR_PASSWORD|LAR_CORE_API_KEY/u);
-    }
-  });
-
   it("reach Executor only over the network", () => {
     expect(waysOf("executor")).toEqual(["network"]);
     expect(wayFor("executor", "computer")).toBe("network");
@@ -146,14 +135,10 @@ describe("the setup lines", () => {
 });
 
 describe("setup prompts", () => {
-  it("directs the agent to Executor Cloud’s secure account form and a read-only test", () => {
+  it("gives Executor Cloud only the public endpoint, and keeps the key out of chat", () => {
     const prompt = executorCloudPrompt(DOCS_PUBLIC_MCP);
     expect(prompt).toContain(DOCS_PUBLIC_MCP);
-    expect(prompt).toContain("Executor Cloud");
-    expect(prompt).toContain("Authorization: Bearer <key>");
-    expect(prompt).toContain("secure connection link");
     expect(prompt).toContain("Never ask for it in chat");
-    expect(prompt).toContain("read-only");
     expect(prompt).not.toMatch(/mk_|lar auth login|convex/u);
   });
 

@@ -648,16 +648,13 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
         await waitFor(follower, "the unreadable line", (records) =>
           records.filter((record) => record.message === "Core.log_unreadable"),
         );
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-
-        const unreadable = (await follower.records()).filter(
-          (record) => record.message === "Core.log_unreadable",
+        // A second failed read, while the log is already known to be unreadable, warns no more.
+        await eventually(
+          "a second refused read",
+          async () => (proxy.refusedReads() >= 2 ? Option.some(true) : Option.none()),
+          60_000,
+          50,
         );
-
-        expect(unreadable.map((record) => record.annotations)).toEqual([
-          { source: "log", reason: "missing", status: 404 },
-        ]);
-        expect(unreadable[0]?.level).toBe("WARN");
 
         proxy.setDown(false);
         await throwInCore(rows);
@@ -666,7 +663,12 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
         );
 
         const records = await follower.records();
+        const unreadable = records.filter((record) => record.message === "Core.log_unreadable");
 
+        expect(unreadable.map((record) => record.annotations)).toEqual([
+          { source: "log", reason: "missing", status: 404 },
+        ]);
+        expect(unreadable[0]?.level).toBe("WARN");
         expect(records.filter((record) => record.message === "Core.log_resumed")).toHaveLength(1);
       } finally {
         await follower.stop();
@@ -715,34 +717,29 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
     },
   );
 
-  it(
-    "warns once when the backend refuses the key, and keeps the service up",
-    { timeout: 60_000 },
-    async () => {
-      const follower = await startFollower(
-        await newDataDir(),
-        { adminKey: Redacted.make("not-the-admin-key") },
-        false,
+  it("warns that the backend refuses the key", { timeout: 60_000 }, async () => {
+    const follower = await startFollower(
+      await newDataDir(),
+      { adminKey: Redacted.make("not-the-admin-key") },
+      false,
+    );
+
+    try {
+      await waitFor(follower, "the refused key's line", (records) =>
+        records.filter((record) => record.message === "Core.log_unreadable"),
       );
 
-      try {
-        await waitFor(follower, "the refused key's line", (records) =>
-          records.filter((record) => record.message === "Core.log_unreadable"),
-        );
-        await new Promise((resolve) => setTimeout(resolve, 4000));
+      const unreadable = (await follower.records()).filter(
+        (record) => record.message === "Core.log_unreadable",
+      );
 
-        const unreadable = (await follower.records()).filter(
-          (record) => record.message === "Core.log_unreadable",
-        );
-
-        expect(unreadable.map((record) => record.annotations)).toEqual([
-          { source: "log", reason: "refused", status: 401 },
-        ]);
-      } finally {
-        await follower.stop();
-      }
-    },
-  );
+      expect(unreadable.map((record) => record.annotations)).toEqual([
+        { source: "log", reason: "refused", status: 401 },
+      ]);
+    } finally {
+      await follower.stop();
+    }
+  });
 
   it(
     "writes the runs of crons the backend skipped while it was paused as INFO lines, and no failure",
@@ -816,12 +813,8 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
 
           expect(signedOut.length).toBeGreaterThan(0);
           expect(
-            signedOut.map((line) => [
-              line.level,
-              line.annotations["code"],
-              line.annotations["error"],
-            ]),
-          ).toEqual(signedOut.map(() => ["INFO", "invalid_args", null]));
+            signedOut.map((line) => [line.annotations["code"], line.annotations["error"]]),
+          ).toEqual(signedOut.map(() => ["invalid_args", null]));
           expect(
             records.filter(
               (record) =>
@@ -918,6 +911,8 @@ interface Proxy {
   readonly url: string;
   /** Answers every request 404 while down. */
   readonly setDown: (down: boolean) => void;
+  /** How many reads of the log were answered 404 while down. */
+  readonly refusedReads: () => number;
   /** Answers the follower's list of functions, a query, 404 while down. */
   readonly setListDown: (down: boolean) => void;
   /** Appends one log entry to the next `/api/stream_function_logs` response. */
@@ -1005,10 +1000,13 @@ const forward = async (
 const startProxy = async (target: string): Promise<Proxy> => {
   let down = false;
   let listDown = false;
+  let refusedReads = 0;
   const injected: Array<Schema.Json> = [];
 
   const server: Server = createServer((request, response) => {
     if (down || (listDown && request.url === "/api/query")) {
+      if (request.url?.startsWith("/api/stream_function_logs") === true) refusedReads += 1;
+
       response.writeHead(404).end();
 
       return;
@@ -1028,6 +1026,7 @@ const startProxy = async (target: string): Promise<Proxy> => {
     setDown: (value) => {
       down = value;
     },
+    refusedReads: () => refusedReads,
     setListDown: (value) => {
       listDown = value;
     },

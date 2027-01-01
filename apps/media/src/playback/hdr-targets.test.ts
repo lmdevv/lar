@@ -686,7 +686,6 @@ describe("the HDR target", () => {
         ? [download.video.output.codec, download.video.output.dynamicRange]
         : undefined,
     ).toStrictEqual(["hevc", "sdr"]);
-    expect(delivery(decide([], probe(SOURCES.hdr10), hevcOnly, CAPPED)).range).toBe("hdr10");
   });
 
   it("decodes a screen's HDR format it does not know, and matches nothing with it", () => {

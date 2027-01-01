@@ -628,36 +628,29 @@ describe("saved answers", () => {
     20_000,
   );
 
-  it.each([
-    ["it isn't JSON", "{ release"],
-    ["it isn't a saved-answers file", JSON.stringify({ hello: "there" })],
-  ])(
-    "reads as nothing saved and deletes the file when %s",
-    async (_, text) => {
-      const result = await withFake((fake) =>
-        Effect.gen(function* () {
-          const disk = memoryFile(text);
+  it("reads as nothing saved and deletes the file when it isn't JSON", async () => {
+    const result = await withFake((fake) =>
+      Effect.gen(function* () {
+        const disk = memoryFile("{ release");
 
-          yield* fake.handle("core/server:info", () => Effect.never);
+        yield* fake.handle("core/server:info", () => Effect.never);
 
-          const platform = open(fake, { subject: ADA, file: disk.file });
+        const platform = open(fake, { subject: ADA, file: disk.file });
 
-          return yield* Effect.promise(async () => {
-            const info = follow(platform.core.server.info.watch());
+        return yield* Effect.promise(async () => {
+          const info = follow(platform.core.server.info.watch());
 
-            await until(() => disk.state.removes > 0);
-            info.stop();
-            await platform.dispose();
+          await until(() => disk.state.removes > 0);
+          info.stop();
+          await platform.dispose();
 
-            return info.seen.map((state) => state.status);
-          });
-        }),
-      );
+          return info.seen.map((state) => state.status);
+        });
+      }),
+    );
 
-      expect(result).toStrictEqual(["loading"]);
-    },
-    20_000,
-  );
+    expect(result).toStrictEqual(["loading"]);
+  }, 20_000);
 
   it("reads a file longer than its limit as nothing saved, and never writes one", async () => {
     const answer = gate();

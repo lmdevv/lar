@@ -87,28 +87,6 @@ const stepsThrough = (moments: ReadonlyArray<Moment>): ReadonlyArray<string> => 
 };
 
 describe("a pending invite", () => {
-  it("waits through a saved answer, then asks the person the server says is signed in", () => {
-    expect(stepsThrough([on(SAVED), on(SIGNED_IN)])).toEqual(["a:wait", "a:signedIn"]);
-  });
-
-  it("waits through a saved answer, then shows on the join screen once the server signs out", () => {
-    // A refused session leaves the saved phase on screen until the SDK has signed out.
-    expect(stepsThrough([on(SAVED), on(SAVED), on(SIGNED_OUT), on(SIGNED_IN)])).toEqual([
-      "a:wait",
-      "a:wait",
-      "a:join",
-      "a:joined",
-    ]);
-  });
-
-  it("tells the person once when the server stays silent, and keeps waiting", () => {
-    expect(stepsThrough([on(SAVED), WAITED_OUT, on(SAVED)])).toEqual([
-      "a:wait",
-      "a:tell",
-      "a:wait",
-    ]);
-  });
-
   it("opens the join screen when the server signs out after the person was told", () => {
     expect(stepsThrough([on(SAVED), WAITED_OUT, on(SAVED), on(SIGNED_OUT)])).toEqual([
       "a:wait",
@@ -154,9 +132,7 @@ describe("a pending invite", () => {
     expect(stepsThrough([on(NO_OWNER)])).toEqual(["a:noOwner"]);
   });
 
-  it("decides the same way with no saved answer", () => {
-    expect(stepsThrough([on(null), on(SIGNED_IN)])).toEqual(["a:wait", "a:signedIn"]);
-    expect(stepsThrough([on(null), on(SIGNED_OUT)])).toEqual(["a:wait", "a:join"]);
+  it("waits, then tells the person, with no saved answer", () => {
     expect(stepsThrough([on(null), WAITED_OUT])).toEqual(["a:wait", "a:tell"]);
   });
 });

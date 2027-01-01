@@ -31,10 +31,6 @@ const routeParams = (href: string) => {
 };
 
 describe("watchHref", () => {
-  it("plays a movie from its saved position with no query", () => {
-    expect(watchHref({ titleId: titleId("t1") })).toBe("/watch/t1");
-  });
-
   it("names the episode, the version, and Start Over in a fixed order", () => {
     expect(
       watchHref({

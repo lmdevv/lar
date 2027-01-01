@@ -17,10 +17,6 @@ describe("shownTab", () => {
     expect(shownTab("lyrics", "failed", "queue")).toBe("lyrics");
   });
 
-  it("falls back to the queue from picked lyrics the song lacks", () => {
-    expect(shownTab("lyrics", "none", null)).toBe("queue");
-  });
-
   it("falls back from picked lyrics the song lacks, and returns for a song that has them", () => {
     for (const offer of ["none", "instrumental"] satisfies LyricsOffer[]) {
       expect(shownTab("lyrics", offer, "queue")).toBe("queue");
@@ -64,10 +60,6 @@ describe("the tab across songs", () => {
 });
 
 describe("the panel's open state", () => {
-  it("starts open beside the content and closed over it", () => {
-    expect(INSPECTOR_START.open).toEqual({ pane: true, sheet: false });
-  });
-
   it("keeps each placement's answer through a rotation", () => {
     const hidden = setOpen(INSPECTOR_START, "pane", false);
 

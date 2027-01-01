@@ -37,39 +37,6 @@ test.afterAll(async () => {
   await media?.stop();
 });
 
-test("one sign-in at / opens /music signed in; a song plays and moves on to the next", async ({
-  page,
-}) => {
-  if (stack === null) return;
-
-  await watchMedia(page);
-
-  const person = await createPerson(stack, "listener", "member");
-
-  await signIn(page, person);
-  await page.goto("/music/");
-
-  await expect(page).toHaveURL(/\/music\/$/u);
-  await expect(page.getByLabel("Username")).toHaveCount(0);
-
-  await page.goto("/music/albums");
-  await page.getByRole("link", { name: album }).first().click();
-  await expect(page.getByRole("heading", { name: album })).toBeVisible();
-
-  // A desktop row plays on a double click; its play button shows on hover.
-  await page
-    .getByRole("main")
-    .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-    .dblclick();
-
-  const player = page.getByRole("region", { name: "Player" });
-
-  await expect(player.getByText(FIRST_SONG)).toBeVisible();
-  await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(1);
-  await expect(player.getByText(SECOND_SONG)).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0.5);
-});
-
 /** The Albums component's dynamic import in dev and in a bundled app. */
 const albumChunk = (url: URL) =>
   (url.pathname.endsWith("/albums.index.tsx") &&
@@ -86,7 +53,8 @@ test("a missing Albums route chunk leaves the song playing", async ({ page }) =>
   const song = page.getByRole("row", { name: new RegExp(`${FIRST_SONG}.*${album}`, "u") });
 
   await song.dblclick();
-  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0.5);
+  // The file's first playback starts cold.
+  await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0.5);
   await expect
     .poll(() => page.evaluate(() => navigator.mediaSession.playbackState))
     .toBe("playing");

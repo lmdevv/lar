@@ -64,8 +64,11 @@ const TONE = "longtonetrack";
 
 const BROKEN = "brokentrack";
 
-/** The long tone's length: encoding it (about 11x real time) outlasts a transcode's 1 s grace. */
-const TONE_SECONDS = 60;
+/**
+ * The long tone's length: encoding it, near 3 s at about 11x real time, outlasts a transcode's 1 s
+ * grace.
+ */
+const TONE_SECONDS = 30;
 
 let work = "";
 
@@ -214,7 +217,13 @@ beforeAll(async () => {
   ]);
 
   const http = serve(MusicRoutes.layer).pipe(
-    Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
+    Layer.provideMerge(
+      // A response the server cuts short reaches its client when Node closes the idle connection.
+      NodeHttpServer.layer(() => createServer({ keepAliveTimeout: 100 }), {
+        port: 0,
+        host: "127.0.0.1",
+      }),
+    ),
     Layer.provideMerge(
       CoreTickets.layer({
         ticketKeys: Redacted.make(TICKET_TEST_KEYS.k1),
@@ -475,7 +484,8 @@ describe("music routes", { timeout: 60_000 }, () => {
   });
 
   it("serve a Cast receiver's credential the song its sender started, past the ticket's expiry", async () => {
-    const ticket = await issue(TONE, "play", 2000);
+    const ticket = await issue(TONE, "play", 1000);
+    const issuedAt = Date.now();
     const credential = Redacted.value(await run(tokens.lend(Redacted.make(ticket))));
     const original = await fetch(streamUrl(TONE, credential));
 
@@ -493,9 +503,9 @@ describe("music routes", { timeout: 60_000 }, () => {
       401,
     );
 
-    // Tickets hold whole seconds, so this one has expired 3 s later; the receiver read the song
-    // within the idle time, so its credential goes on, where the ticket starts nothing.
-    await new Promise((resolve) => setTimeout(resolve, 3100));
+    // Tickets hold whole seconds, so this one has expired 2 s after its issue; the receiver read the
+    // song within the idle time, so its credential goes on, where the ticket starts nothing.
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, issuedAt + 2100 - Date.now())));
 
     const later = await fetch(streamUrl(TONE, credential), { headers: { range: "bytes=0-1023" } });
 

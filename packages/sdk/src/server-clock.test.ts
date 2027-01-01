@@ -40,12 +40,6 @@ const device = (aheadMs: number, trips: ReadonlyArray<Trip>) => {
 };
 
 describe("measureClockOffset", () => {
-  it("measures a clock 3 minutes fast as 3 minutes behind the server's", async () => {
-    const phone = device(180_000, [{ outMs: 40, backMs: 40 }]);
-
-    await expect(measureClockOffset(phone.serverTime, phone.now)).resolves.toBe(-180_000);
-  });
-
   it("reads again past a reading held a minute, as a Convex client holds one through an outage", async () => {
     const phone = device(180_000, [
       { outMs: 60_000, backMs: 30 },

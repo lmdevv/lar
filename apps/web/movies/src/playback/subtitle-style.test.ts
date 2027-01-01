@@ -22,24 +22,6 @@ describe("subtitleStyleAttributes", () => {
       "data-subtitle-backdrop": "shadow",
     });
   });
-
-  it("maps every size, color, and backdrop combination to data attributes", () => {
-    expect(
-      subtitleStyleAttributes({ size: "large", color: "yellow", backdrop: "box" }),
-    ).toStrictEqual({
-      "data-subtitle-size": "large",
-      "data-subtitle-color": "yellow",
-      "data-subtitle-backdrop": "box",
-    });
-
-    expect(
-      subtitleStyleAttributes({ size: "small", color: "white", backdrop: "none" }),
-    ).toStrictEqual({
-      "data-subtitle-size": "small",
-      "data-subtitle-color": "white",
-      "data-subtitle-backdrop": "none",
-    });
-  });
 });
 
 describe("shared subtitle CSS rules", () => {

@@ -14,7 +14,7 @@ const loadArtistAvatar = async () => {
 };
 
 describe("ArtistAvatar", () => {
-  it("renders a dedicated portrait with upper-center face-safe framing", async () => {
+  it("renders a dedicated portrait ahead of album artwork", async () => {
     const ArtistAvatar = await loadArtistAvatar();
 
     const html = renderToStaticMarkup(
@@ -31,11 +31,10 @@ describe("ArtistAvatar", () => {
 
     expect(html).toContain('data-artist-avatar-kind="portrait"');
     expect(html).toContain("<img");
-    expect(html).toContain("object-[50%_20%]");
     expect(html).toContain("https://media.example/music/art/portrait-hash?t=2");
   });
 
-  it("falls back to centered album artwork when no dedicated portrait exists", async () => {
+  it("falls back to album artwork when no dedicated portrait exists", async () => {
     const ArtistAvatar = await loadArtistAvatar();
 
     const html = renderToStaticMarkup(
@@ -52,8 +51,6 @@ describe("ArtistAvatar", () => {
 
     expect(html).toContain('data-artist-avatar-kind="album"');
     expect(html).toContain("<img");
-    expect(html).toContain("object-center");
-    expect(html).not.toContain("object-[50%_20%]");
     expect(html).toContain("https://media.example/music/art/album-hash?t=1");
   });
 

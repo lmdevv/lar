@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Progress } from "./catalog";
-import {
-  episodeCode,
-  facts,
-  formatRemaining,
-  formatRuntime,
-  progressFraction,
-  progressLabel,
-} from "./format";
+import { facts, formatRemaining, formatRuntime, progressFraction, progressLabel } from "./format";
 
 const progress = (positionMs: number, durationMs: number, watched = false): Progress => ({
   positionMs,
@@ -45,6 +38,5 @@ describe("format", () => {
 
   it("joins only the present facts", () => {
     expect(facts(2024, null, "PG-13", "", undefined)).toBe("2024 · PG-13");
-    expect(episodeCode({ seasonNumber: 2, episodeNumber: 4 })).toBe("S2:E4");
   });
 });

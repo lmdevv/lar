@@ -23,6 +23,7 @@ import {
   purgePage,
   rowsOf,
   saveLyricsAll,
+  seedTracks,
   setFoldersQuietly,
   totalsOf,
   trackIdsAt,
@@ -188,6 +189,25 @@ const purgeDropped = async (
   return { pages, usage };
 };
 
+/** Waits for credit rechecks and rewrites, reading the log as it goes so it never piles up. */
+const settled = async (
+  core: CoreStack,
+  follower: LogFollower,
+  deadline = Date.now() + 120_000,
+): Promise<void> => {
+  await follower.catchUp();
+
+  const pending = await runFunction(core, internal.music.creditsProbe.work, {}, Schema.Finite);
+
+  if (pending === 0) return;
+
+  if (Date.now() > deadline) throw new Error(`${pending} credit rechecks still running`);
+
+  await sleep(200);
+
+  return settled(core, follower, deadline);
+};
+
 describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, () => {
   it("write 500 singles, each its own album and artist at the longest names, inside each call's limits", async () => {
     if (stack === undefined) return;
@@ -209,9 +229,15 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
       }),
     );
 
-    const lease = await claimScan(stack, scanJobId);
+    const lease = await claimScan(stack, scanJobId, 600_000);
     const mark = await logMark(stack);
-    const written = await upsertAll(stack, lease, tracks);
+    // The first call is offered every track; the rest send only as many as a call writes.
+    const first = await upsert(stack, lease, tracks);
+
+    if (first.outcome !== "held") throw new Error(`upsert answered ${first.outcome}`);
+
+    const rest = await seedTracks(stack, lease, tracks.slice(first.value.done));
+    const written = [first.value, ...rest.flat()];
     const usage = await usageSince(stack, mark, api.music.scanner.upsert, written.length);
 
     expect(written.reduce((sum, call) => sum + call.done, 0)).toBe(500);
@@ -222,6 +248,10 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
       albums: 500,
       artists: 500,
     });
+
+    // The upserts scheduled a recheck for each of the 500 artists, and marking them missing schedules
+    // 500 more. Both at once, with the calls, are more than the 1,000 entries the log keeps.
+    await settled(stack, followLog(stack, mark));
 
     const missingMark = await logMark(stack);
 
@@ -301,7 +331,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     expect(await exact(stack, libraryId)).toBe(true);
   });
 
-  it("purge a folder of 341 tracks with long fields and 20,000 characters of lyrics in pages that stop on their byte budget", async () => {
+  it("purge a folder of 300 tracks with long fields and 20,000 characters of lyrics in pages that stop on their byte budget", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "long-purge", "admin");
     const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Long purge", 2);
@@ -313,13 +343,13 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
       musicTrack(`${kept}/Stays/${n}.flac`, 1000, 1, { artist: "Stays", album: "Stays" }),
     );
 
-    const dropped = Array.from({ length: 341 }, (_, n) =>
+    const dropped = Array.from({ length: 300 }, (_, n) =>
       longTrack(gone, n, [lyricsOf(20_000, n)]),
     );
 
     const lease = await claimScan(stack, scanJobId);
 
-    await upsertAll(stack, lease, [...keptTracks, ...dropped]);
+    await seedTracks(stack, lease, [...keptTracks, ...dropped]);
     await finishScan(stack, lease);
 
     const { pages, usage } = await purgeDropped(stack, libraryId, kept, dropped);
@@ -330,7 +360,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     expect(await catalogRowsOf(stack, libraryId)).toEqual({ albums: 1, artists: 1 });
   });
 
-  it("delete 341 tracks with long fields in purge pages that charge each delete's read and stop on their byte budget", async () => {
+  it("delete 300 tracks with long fields in purge pages that charge each delete's read and stop on their byte budget", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "delete-purge", "admin");
     const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Long deletes", 2);
@@ -342,10 +372,10 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
       musicTrack(`${kept}/Stays/${n}.flac`, 1000, 1, { artist: "Stays", album: "Stays" }),
     );
 
-    const dropped = Array.from({ length: 341 }, (_, n) => longTrack(gone, n, []));
+    const dropped = Array.from({ length: 300 }, (_, n) => longTrack(gone, n, []));
     const lease = await claimScan(stack, scanJobId);
 
-    await upsertAll(stack, lease, [...keptTracks, ...dropped]);
+    await seedTracks(stack, lease, [...keptTracks, ...dropped]);
     await finishScan(stack, lease);
 
     const { pages, usage } = await purgeDropped(stack, libraryId, kept, dropped);
@@ -356,7 +386,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     expect(await catalogRowsOf(stack, libraryId)).toEqual({ albums: 1, artists: 1 });
   });
 
-  it("write a track of 8,192 lyric sets, and one of as many sets as a call's 16 MiB holds, well inside the time limit", async () => {
+  it("write a track of 8,192 lyric sets, and one of as many sets as a call's 16 MiB holds, each in one call well inside the time limit", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "many-sets", "admin");
     const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Many sets");
@@ -394,7 +424,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     expect(states.map((state) => state?.lyricsHash)).toEqual(await hashesOf(tracks));
   });
 
-  it("rescan 5 tracks of 6,470 one-character lyric sets, the same or changed in the last, in calls well inside the time limit", async () => {
+  it("rescan 3 tracks of 6,470 one-character lyric sets, the same or changed in the last, in calls well inside the time limit", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "dense-lyrics", "admin");
     const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Dense lyrics");
@@ -402,13 +432,13 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
 
     if (root === undefined) throw new Error("one folder");
 
-    // As many of the smallest sets as a lyrics row holds, about 3.5 MB of arguments for the 5
+    // As many of the smallest sets as a lyrics row holds, about 2.1 MB of arguments for the 3
     // tracks: a call walks the lyrics of two.
     const sets = fitLyrics(Array.from({ length: 8192 }, () => tinySet("x")));
     const changed = [...sets.slice(0, -1), tinySet("y")];
 
     const tracks = (lyrics: ReadonlyArray<LyricSet>) =>
-      Array.from({ length: 5 }, (_, n) =>
+      Array.from({ length: 3 }, (_, n) =>
         musicTrack(`${root}/Album/${n}.flac`, 1000, 1, { lyrics: [...lyrics] }),
       );
 
@@ -427,7 +457,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     const ids = await idsAt(stack, libraryId, tracks(sets));
 
     expect(sets.length).toBe(6470);
-    expect(ids).toHaveLength(5);
+    expect(ids).toHaveLength(3);
 
     /** Runs a rescan, and answers its calls' usage once the rows hold `lyrics`. */
     const rescan = async (
@@ -441,7 +471,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
       const rows = await Promise.all(ids.map(async (id) => lyricRowsOf(stack, id)));
 
       expect(calls.length).toBeGreaterThan(1);
-      expect(calls.reduce((sum, call) => sum + call.done, 0)).toBe(5);
+      expect(calls.reduce((sum, call) => sum + call.done, 0)).toBe(3);
       expect(usage.every((call) => call.committed && call.seconds < 0.75)).toBe(true);
       expect(inside(usage)).toBe(true);
       expect(rows.map((found) => found.map((row) => row.sets))).toEqual(ids.map(() => [lyrics]));
@@ -464,7 +494,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     // The same sets are compared and not written; a set changed in the last rewrites each row.
     expect(same.every((call) => call.writeBytes < 64 * 1024)).toBe(true);
     expect(patched.every((call) => call.writeBytes > 512 * 1024)).toBe(true);
-    expect(await totalsOf(stack, libraryId)).toMatchObject({ tracks: 5, albums: 1, artists: 1 });
+    expect(await totalsOf(stack, libraryId)).toMatchObject({ tracks: 3, albums: 1, artists: 1 });
   });
 
   it("credit up to ten long names a song, and re-resolve them when each is credited alone, inside each call's limits", async () => {
@@ -498,27 +528,9 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     const mark = await logMark(stack);
     const log = followLog(stack, mark);
 
-    /** Waits for the rechecks and rewrites, reading the log as it goes so it never piles up. */
-    const settled = async (
-      follower: LogFollower,
-      deadline = Date.now() + 120_000,
-    ): Promise<void> => {
-      await follower.catchUp();
-
-      const pending = await runFunction(stack, internal.music.creditsProbe.work, {}, Schema.Finite);
-
-      if (pending === 0) return;
-
-      if (Date.now() > deadline) throw new Error(`${pending} credit rechecks still running`);
-
-      await sleep(200);
-
-      return settled(follower, deadline);
-    };
-
     const written = await upsertAll(stack, lease, combined);
 
-    await settled(log);
+    await settled(stack, log);
 
     const artistsOf = async () =>
       (
@@ -536,7 +548,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
 
     const writtenAlone = await upsertAll(stack, lease, alone);
 
-    await settled(log);
+    await settled(stack, log);
     await log.catchUp();
 
     const scanned = log.usage(api.music.scanner.upsert);

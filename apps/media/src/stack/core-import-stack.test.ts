@@ -369,10 +369,7 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
 
       if (refused.status !== "failed") throw new Error("A wrong key connected");
 
-      expect(failureLine(refused, "jellyfin")).toEqual({
-        field: "token",
-        message: "Jellyfin didn’t accept this API key.",
-      });
+      expect(refused.reason).toBe("auth_failed");
 
       const connection = await connect({
         source: "jellyfin",

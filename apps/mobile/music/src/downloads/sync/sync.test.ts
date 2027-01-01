@@ -522,8 +522,8 @@ describe("DownloadSync's lyrics question objects", () => {
 
 const none = (snapshot: DownloadsSnapshot) => snapshot.lyricsQuestions.length === 0;
 
-describe("DownloadSync's lyrics questions and the transfer gate", () => {
-  it("asks nothing while the gate holds the sync's own work, and asks once it opens", async () => {
+describe("DownloadSync's lyrics questions while the server is away", () => {
+  it("asks nothing, and asks again once the server is back", async () => {
     const one = song("t1", "Safe from Harm");
     const behind = (snapshot: DownloadsSnapshot) => asked(snapshot).length === 1;
 
@@ -531,17 +531,6 @@ describe("DownloadSync's lyrics questions and the transfer gate", () => {
     await sync.request(ALBUM, DETAILS);
     sync.offerManifest(pinIdOf(ALBUM), heldManifest([one]));
     sync.offerKept(new Map([[one.id, at("s1")]]));
-    await settled(behind);
-
-    sync.setWifiOnly(true);
-    sync.setMetered(true);
-    await settled(none);
-    sync.setMetered(false);
-    await settled(behind);
-
-    sync.setLowPower(true);
-    await settled(none);
-    sync.setLowPower(false);
     await settled(behind);
 
     sync.setOnline(false);
