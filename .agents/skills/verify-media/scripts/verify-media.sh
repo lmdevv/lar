@@ -134,7 +134,7 @@ checkout_rev() {
       printf '%s\n' "${ignored[@]}" | grep -qxF -- "$path" || printf '%s\t%s\n' "$meta" "$path"
     done
     git -C "$root" diff HEAD -- . "${excludes[@]}"
-    git -C "$root" ls-files -oz --exclude-standard -- . "${excludes[@]}" | (cd "$root" && xargs -0r sha1sum)
+    git -C "$root" ls-files -oz --exclude-standard -- . "${excludes[@]}" | (cd "$root" && xargs -0r sha1sum --)
   } | sha1sum | cut -c1-12
 }
 

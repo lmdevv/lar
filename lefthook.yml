@@ -19,7 +19,7 @@ pre-commit:
     - name: deploy
       run: scripts/check-deploy.sh
     - name: history
-      run: scripts/check-history.sh apps packages scripts nix deploy .agents tools docs README.md AGENTS.md
+      run: scripts/check-history.sh
     - name: path-case
       run: scripts/check-path-case.sh
     - name: old-names

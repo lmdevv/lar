@@ -39,8 +39,18 @@ iOS (movies and music), CLI and MCP, media server, Convex backend, deploy, and d
   packages. Avoid `pnpm --filter <pkg> typecheck`, `cd <pkg> && pnpm typecheck`, or raw
   `tsc --noEmit`, which bypass the shared Turborepo cache used by `lefthook` hooks and other
   worktrees.
+- **Quote every glob and pattern in a shell command,** as in `--include='*.ts'`. zsh does not run a
+  command whose unquoted glob matches nothing, and the empty output looks like no results.
 - **Comments and docs say what the code does now**, not what came before;
   `scripts/check-history.sh` enforces it.
+
+## Final replies
+
+- **Answer first.** The first sentence says what the owner asked to know: done, merged, released,
+  blocked, or the finding.
+- **Stay under 150 words, without tables.** Then give only what the owner must decide or do, and any
+  check that failed or was skipped. Files, line numbers, passed checks, and method belong in the PR
+  or commit; offer details instead of listing them.
 
 ## Web UI
 

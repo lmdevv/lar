@@ -4,6 +4,8 @@ These defaults target Effect v4.
 
 ## Source rule
 
+Read `LLMS.md` in `.repos/effect-smol` before writing Effect code. If the folder is missing, clone it with the command in `AGENTS.md`.
+
 Inspect the project's pinned `effect` package version and source before selecting APIs. Prefer vendored or pinned examples over remembered APIs. Consult current upstream source only when the pinned package does not answer the question.
 
 ## Branch chooser

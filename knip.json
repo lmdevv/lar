@@ -4,7 +4,12 @@
   "ignoreDependencies": ["@effect/language-service"],
   "workspaces": {
     ".": {
-      "entry": [".agents/skills/*/scripts/*.mjs", "scripts/*.ts"],
+      "entry": [
+        ".agents/skills/*/scripts/*.mjs",
+        "scripts/*.ts",
+        "evals/agents/*.ts",
+        "evals/agents/cases/*.ts"
+      ],
       "ignoreBinaries": ["ffmpeg", "ffprobe"]
     },
     "apps/media": {

@@ -18,9 +18,11 @@ const canIsolate = process.platform === "linux" && (await pidNamespacesAvailable
 
 const SERVER_DEATH_MS = 1000;
 
-// The stand-in writes its pid to its last argument, then waits like an encoder.
+// The stand-in writes its pid to its last argument, then waits like an encoder. A probe such as
+// `-version` or `-encoders` gets an empty answer, since writing to it would leave a file behind.
 const sleeperScript = `#!${process.execPath}
 import { writeFileSync } from "node:fs";
+if (process.argv.at(-1).startsWith("-")) process.exit(0);
 writeFileSync(process.argv.at(-1), String(process.pid));
 setInterval(() => {}, 60_000);
 `;

@@ -3,23 +3,25 @@
 # releases, ports and cutover, and plan step names. Prints each match and exits 1 when any is
 # found, 0 when none is.
 #
-#   scripts/check-history.sh <path>...
+#   scripts/check-history.sh [<path>...]
+#
+# Without a path it reads the whole checkout, as the pre-commit hook and CI do.
 #
 # For a path inside this checkout it reads the files git tracks or would track, so build output
 # and other ignored files are never searched. For any other path it reads every file. A symlink is
 # skipped for its target.
 #
 # Decision records (docs/decisions/, docs/decisions.md), node_modules, generated Convex code,
-# .git, the .repos reference clones, and this script are always skipped.
+# .git, the .repos reference clones, the lockfile, and this script are always skipped.
 set -euo pipefail
 
 if [[ $# -eq 0 ]]; then
-  echo "usage: scripts/check-history.sh <path>..." >&2
-  exit 2
+  cd "$(dirname "${BASH_SOURCE[0]}")/.."
+  set -- .
 fi
 
 pattern='\bold (movies|music)|\[(movies|music)\] v0\.|\bv0\.[23]\b|\b0\.3\.0\b|\b0\.4\.0\b|cutover|(movies|music) port|\bp[0-9]-[a-z]+-[a-z-]+|earlier naming|from before|before .* was kept'
-skipped='^([^:]*/)?(docs/decisions/|docs/decisions\.md:|node_modules/|convex/_generated/|\.git/|\.repos/|scripts/check-history\.sh:)'
+skipped='^([^:]*/)?(docs/decisions/|docs/decisions\.md:|node_modules/|convex/_generated/|\.git/|\.repos/|pnpm-lock\.yaml:|scripts/check-history\.sh:)'
 
 files="$(mktemp)"
 trap 'rm -f "$files"' EXIT

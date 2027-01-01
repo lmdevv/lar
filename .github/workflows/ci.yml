@@ -92,7 +92,7 @@ jobs:
       - run: pnpm --filter @lar-media/commands check
       - run: pnpm knip
       - run: scripts/check-deploy.sh
-      - run: scripts/check-history.sh apps packages scripts nix deploy .agents tools docs README.md AGENTS.md
+      - run: scripts/check-history.sh
       - run: scripts/check-path-case.sh
       - run: node scripts/rename-to-lar.ts --check
       # On every change, since a renamed CLI command breaks the skill's recipes without touching them.

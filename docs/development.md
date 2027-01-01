@@ -124,6 +124,9 @@ fetch saves nothing unless the host lets the page stay fresh for a while.
   (`compose.yaml`, `.env.example`), the root `.env.example`, `nix/module.nix`, `apps/media/README.md`,
   and the docs site's settings page (`apps/docs/src/content/docs/settings.mdx`).
   `scripts/check-deploy.sh` names what is missing.
+- **What agents read or run:** after changing `AGENTS.md`, a skill, or an agent hook, run the agent
+  evals in [`evals/agents`](../evals/agents/README.md). They cost Claude usage, so CI does not run
+  them.
 - **The packaged stack:** `scripts/stack-e2e.sh` builds the image and smoke-tests it.
   `scripts/nixos-module-e2e.sh` does the same for the NixOS module on a NixOS host, and
   `nix build .#checks.x86_64-linux.vm -L` boots the module in a NixOS VM (needs KVM).

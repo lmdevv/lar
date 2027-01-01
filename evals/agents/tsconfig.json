@@ -1,0 +1,5 @@
+{
+  "extends": "@lar-media/config/tsconfig.base.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
+  "include": ["**/*.ts"]
+}

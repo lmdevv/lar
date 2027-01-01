@@ -21,8 +21,8 @@
     },
     "//#typecheck:scripts": {
       "dependsOn": ["^transit"],
-      "inputs": ["scripts/**", "!scripts/**/*.tsbuildinfo"],
-      "outputs": ["scripts/.tsbuildinfo"]
+      "inputs": ["scripts/**", "evals/**", "!**/*.tsbuildinfo"],
+      "outputs": ["scripts/.tsbuildinfo", "evals/agents/.tsbuildinfo"]
     },
     "test:e2e": {
       "cache": false

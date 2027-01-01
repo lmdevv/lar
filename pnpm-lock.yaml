@@ -175,6 +175,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.5
+      effect:
+        specifier: 'catalog:'
+        version: 4.0.3
       knip:
         specifier: 6.41.0
         version: 6.41.0
