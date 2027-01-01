@@ -8,6 +8,7 @@
  * types are kept, within a count, a size each, a size in all, and a time, each file checked to be
  * a regular file that starts as a font does.
  */
+import type { SubtitleTiming } from "@lar-media/contracts/models/catalog";
 import {
   Cache,
   Context,
@@ -28,13 +29,15 @@ import * as DiskCache from "../disk-cache.ts";
 import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import type { RunFiles } from "../playback/video-render.ts";
+import { retimedAss } from "../sync/subtitle-text.ts";
+import { appliedMap } from "./applied-timing.ts";
 
 /** Where a text subtitle to burn in comes from. */
 export type TextSource = Data.TaggedEnum<{
   /** A text track of the media file, by its ffmpeg stream index. */
   Embedded: { readonly stream: number };
-  /** A subtitle file beside the media file, at its checked path. */
-  Sidecar: { readonly path: string };
+  /** A subtitle file beside the media file, at its checked path, and the timing it is shown with. */
+  Sidecar: { readonly path: string; readonly timing?: typeof SubtitleTiming.Type | undefined };
 }>;
 
 /** Constructors and matchers for `TextSource`. */
@@ -293,10 +296,19 @@ const failed = (error: MediaTools.MediaToolFailed) =>
 const MAX_ALLOCATION = 2 * MAX_SCRIPT_BYTES;
 
 /**
+ * Sidecar tracks with a timing map or negative `startSeconds` convert at origin `0` (omitting
+ * `-itsoffset`) so ffmpeg never emits malformed negative ASS timestamps; `retimedAss` then applies
+ * the map and shifts onto the video timeline cleanly.
+ */
+const convertsSidecarAtZero = (source: BurnSource): boolean =>
+  TextSource.$is("Sidecar")(source.text) &&
+  (source.text.timing !== undefined || source.file.startSeconds < 0);
+
+/**
  * ffmpeg's arguments that write `source`'s track as ASS to file descriptor 3 (`pipe:3`), which the
  * service reads within `MAX_SCRIPT_BYTES` (`readWithin`): copied from ASS and SSA, converted from
  * plain text; an embedded track keeps the file's timestamps (`-copyts`), and a sidecar's, counted
- * from the file's first frame, move there (`-itsoffset`).
+ * from the file's first frame, move there (`-itsoffset`) unless converted at origin `0`.
  */
 const assArgs = (source: BurnSource): ReadonlyArray<string> => [
   "-hide_banner",
@@ -307,15 +319,18 @@ const assArgs = (source: BurnSource): ReadonlyArray<string> => [
   String(MAX_ALLOCATION),
   ...TextSource.$match(source.text, {
     Embedded: ({ stream }) => ["-copyts", "-i", source.file.path, "-map", `0:${String(stream)}`],
-    Sidecar: ({ path: sidecar }) => [
-      "-itsoffset",
-      source.file.startSeconds.toFixed(6),
-      "-copyts",
-      "-i",
-      sidecar,
-      "-map",
-      "0:s:0",
-    ],
+    Sidecar: ({ path: sidecar }) =>
+      convertsSidecarAtZero(source)
+        ? ["-i", sidecar, "-map", "0:s:0"]
+        : [
+            "-itsoffset",
+            source.file.startSeconds.toFixed(6),
+            "-copyts",
+            "-i",
+            sidecar,
+            "-map",
+            "0:s:0",
+          ],
   }),
   "-c:s",
   source.style === "styled" ? "copy" : "ass",
@@ -431,7 +446,10 @@ const make = Effect.gen(function* () {
       }),
   });
 
-  /** `source`'s track as ASS text: an embedded one by way of the cache, a sidecar converted. */
+  /**
+   * `source`'s track as ASS text: an embedded one by way of the cache, a sidecar converted and
+   * shown with its timing.
+   */
   const trackText = (source: BurnSource) =>
     TextSource.$match(source.text, {
       Embedded: ({ stream }) =>
@@ -442,7 +460,20 @@ const make = Effect.gen(function* () {
             source,
           ),
         ),
-      Sidecar: () => convert(source),
+      Sidecar: ({ path: sidecar, timing }) =>
+        Effect.gen(function* () {
+          const text = yield* convert(source);
+          const map = yield* appliedMap(sidecar, timing);
+          const startMs = Math.round(source.file.startSeconds * 1000);
+
+          if (!convertsSidecarAtZero(source)) {
+            return map === undefined ? text : retimedAss(text, map, startMs);
+          }
+
+          if (map === undefined && startMs === 0) return text;
+
+          return retimedAss(text, map ?? [{ fromMs: 0, rate: 1, offsetMs: 0 }], 0, startMs);
+        }).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
     });
 
   /** Extracts the media file's fonts under `folder`; the folder when one was kept, else none. */

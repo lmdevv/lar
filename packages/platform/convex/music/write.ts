@@ -292,6 +292,14 @@ export interface MusicStore {
     trackId: Id<"tracks">,
     row: { readonly revision: string; readonly checkedAt: number; readonly answer: LrclibAnswer },
   ) => Promise<LrclibAnswer["status"]>;
+  /**
+   * Keeps how far an editor moved a song's LRCLIB lyrics, none for where the audio puts them, and
+   * moves the track's `lrclibAt`, so saved lyrics are read again.
+   */
+  readonly shiftLrclibLyrics: (
+    row: Doc<"lrclibLyrics">,
+    shiftMs: number | undefined,
+  ) => Promise<void>;
   /** Deletes a track's LRCLIB answer, and a second row a defect left beside it. */
   readonly deleteLrclibLyrics: (trackId: Id<"tracks">) => Promise<void>;
   /** Turns LRCLIB lookups on or off (`lyricsSettings`), deleting a second row a defect left. */
@@ -747,12 +755,34 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
 
       await inOrder(extra, (one) => remove("lrclibLyrics", one._id));
 
+      // A re-check that misses for the same tags must never erase found lyrics or an editor shift.
+      if (
+        row !== undefined &&
+        row.revision === revision &&
+        row.answer.status === "found" &&
+        stored.status === "miss"
+      ) {
+        await patch("lrclibLyrics", row._id, { checkedAt });
+        lrclibWalked(row._id);
+
+        return row.answer.status;
+      }
+
+      // An editor's shift is for one record's timing, so another record starts without it.
+      const sameRecord =
+        row?.answer.status === "found" &&
+        stored.status === "found" &&
+        row.answer.recordId === stored.recordId;
+
       const fields = { trackId, revision, checkedAt, answer: stored };
 
       if (row === undefined) {
         lrclibWalked(await insert("lrclibLyrics", fields));
       } else {
-        await patch("lrclibLyrics", row._id, fields);
+        await patch("lrclibLyrics", row._id, {
+          ...fields,
+          shiftMs: sameRecord ? row.shiftMs : undefined,
+        });
         lrclibWalked(row._id);
       }
 
@@ -764,6 +794,10 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
       if (!unchanged) await patch("tracks", trackId, { lrclibAt: checkedAt });
 
       return stored.status;
+    },
+    shiftLrclibLyrics: async (row, shiftMs) => {
+      await patch("lrclibLyrics", row._id, { shiftMs });
+      await patch("tracks", row.trackId, { lrclibAt: Date.now() });
     },
     deleteLrclibLyrics: async (trackId) => {
       const rows = await lrclibRows(trackId);

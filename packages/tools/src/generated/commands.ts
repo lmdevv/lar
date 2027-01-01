@@ -2119,6 +2119,7 @@ export const coreCommands = {
             Schema.Literal("movies.person"),
             Schema.Literal("movies.trickplay"),
             Schema.Literal("movies.segments"),
+            Schema.Literal("movies.subtitles"),
             Schema.Literal("movies.import.jellyfin"),
             Schema.Literal("movies.import.plex"),
             Schema.Literal("music.lyrics"),
@@ -4235,7 +4236,7 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary:
-      "List the downloaded subtitles for a movie or episode file and whether you may edit them",
+      "List a movie or episode file's downloaded and sidecar subtitles, how each is timed, and whether you may edit them",
     args: Schema.Struct({ fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")) }),
     result: Schema.Struct({
       canEdit: Schema.Boolean,
@@ -4246,6 +4247,60 @@ export const coreCommands = {
           language: Schema.String,
           title: Schema.String,
           hearingImpaired: Schema.Boolean,
+          exact: Schema.optionalKey(Schema.Boolean),
+          timing: Schema.Union([
+            Schema.Struct({
+              state: Schema.Union([
+                Schema.Literal("pending"),
+                Schema.Literal("synced"),
+                Schema.Literal("original"),
+                Schema.Literal("fits"),
+                Schema.Literal("unproven"),
+              ]),
+              evidence: Schema.Union([
+                Schema.Union([Schema.Literal("track"), Schema.Literal("audio")]),
+                Schema.Null,
+              ]),
+              map: Schema.Array(
+                Schema.Struct({
+                  fromMs: Schema.Finite,
+                  rate: Schema.Finite,
+                  offsetMs: Schema.Finite,
+                }),
+              ),
+            }),
+            Schema.Null,
+          ]),
+        }),
+      ),
+      sidecars: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          fileName: Schema.String,
+          language: Schema.Union([Schema.String, Schema.Null]),
+          timing: Schema.Union([
+            Schema.Struct({
+              state: Schema.Union([
+                Schema.Literal("pending"),
+                Schema.Literal("synced"),
+                Schema.Literal("original"),
+                Schema.Literal("fits"),
+                Schema.Literal("unproven"),
+              ]),
+              evidence: Schema.Union([
+                Schema.Union([Schema.Literal("track"), Schema.Literal("audio")]),
+                Schema.Null,
+              ]),
+              map: Schema.Array(
+                Schema.Struct({
+                  fromMs: Schema.Finite,
+                  rate: Schema.Finite,
+                  offsetMs: Schema.Finite,
+                }),
+              ),
+            }),
+            Schema.Null,
+          ]),
         }),
       ),
     }),
@@ -8519,6 +8574,12 @@ export const coreCommands = {
             ]),
           }),
         ),
+        shift: Schema.optionalKey(
+          Schema.Struct({
+            ms: Schema.Finite,
+            by: Schema.Union([Schema.Literal("audio"), Schema.Literal("editor")]),
+          }),
+        ),
       }),
       Schema.Struct({
         status: Schema.Literal("plain"),
@@ -8648,6 +8709,22 @@ export const coreCommands = {
       }),
     ]),
     method: (platform) => platform.music.lyrics.get,
+  }),
+  "music.lyrics.shift": coreCommand({
+    name: "music.lyrics.shift",
+    kind: "mutation",
+    does: "edits",
+    scope: "music:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Move a song's LRCLIB lyrics by milliseconds, later when positive; 0 keeps LRCLIB's own timing, and null goes back to the one its audio gives",
+    args: Schema.Struct({
+      trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+      shiftMs: Schema.Union([Schema.Finite, Schema.Null]),
+    }),
+    result: Schema.Null,
+    method: (platform) => platform.music.lyrics.shift,
   }),
   "music.lyrics.status": coreCommand({
     name: "music.lyrics.status",

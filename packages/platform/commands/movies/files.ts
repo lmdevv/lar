@@ -92,6 +92,42 @@ const subtitlesResult = v.object({
       language: v.string(),
       title: v.string(),
       hearingImpaired: v.boolean(),
+      exact: v.optional(v.boolean()),
+      timing: v.union(
+        v.object({
+          state: v.union(
+            v.literal("pending"),
+            v.literal("synced"),
+            v.literal("original"),
+            v.literal("fits"),
+            v.literal("unproven"),
+          ),
+          evidence: v.union(v.union(v.literal("track"), v.literal("audio")), v.null()),
+          map: v.array(v.object({ fromMs: v.number(), rate: v.number(), offsetMs: v.number() })),
+        }),
+        v.null(),
+      ),
+    }),
+  ),
+  sidecars: v.array(
+    v.object({
+      id: v.string(),
+      fileName: v.string(),
+      language: v.union(v.string(), v.null()),
+      timing: v.union(
+        v.object({
+          state: v.union(
+            v.literal("pending"),
+            v.literal("synced"),
+            v.literal("original"),
+            v.literal("fits"),
+            v.literal("unproven"),
+          ),
+          evidence: v.union(v.union(v.literal("track"), v.literal("audio")), v.null()),
+          map: v.array(v.object({ fromMs: v.number(), rate: v.number(), offsetMs: v.number() })),
+        }),
+        v.null(),
+      ),
     }),
   ),
 });
@@ -113,7 +149,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof listResult> | Promise<Infer<typeof listResult>>;
 
-  /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+  /** `movies.files.subtitles` (query, movies:read): List a movie or episode file's downloaded and sidecar subtitles, how each is timed, and whether you may edit them. */
   readonly subtitles: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof subtitlesArgs>,

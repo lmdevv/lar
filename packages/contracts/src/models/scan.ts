@@ -13,6 +13,7 @@ import {
   Probe,
   Ratings,
   SavedSubtitle,
+  SubtitleTiming,
   ShowStatus,
   TitleKind,
   Trailer,
@@ -191,6 +192,8 @@ export interface IndexedFile extends Schema.Schema.Type<typeof IndexedFile> {}
 /** Everything the media service needs to serve a file named in a playback token. */
 export const ResolvedFile = Schema.Struct({
   downloads: Schema.optionalKey(Schema.Array(SavedSubtitle)),
+  /** The timings its subtitle files are shown with. */
+  timings: Schema.optionalKey(Schema.Array(SubtitleTiming)),
   fileId: MediaFileId,
   libraryId: LibraryId,
   path: Schema.String,

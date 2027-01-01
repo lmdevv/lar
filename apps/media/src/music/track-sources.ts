@@ -3,6 +3,8 @@ import { serverFunctions } from "@lar-media/contracts/server-functions";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Predicate, Schema } from "effect";
 
 import * as CoreSession from "../core/core-session.ts";
+import { realPathInsideApprovedRoots } from "../playback/file-resolver.ts";
+import * as Files from "./music-files.ts";
 
 /** The core did not answer where a track is. */
 class TrackSourcesUnavailable extends Schema.TaggedError<
@@ -63,3 +65,20 @@ const make = Effect.gen(function* () {
 
 /** Track sources from the core's `music/tracks:resolve`. */
 export const layer: Layer.Layer<Service, never, CoreSession.Service> = Layer.effect(Service, make);
+
+/**
+ * The real path of a track's file: inside the library folder that holds it and inside an
+ * approved `LIBRARY_ROOTS` entry, after following links, so a link swapped into a library
+ * cannot serve a file from elsewhere. None for a file outside either.
+ */
+export const realFileOf = Effect.fnUntraced(function* (path: string, roots: ReadonlyArray<string>) {
+  const root = roots.find((folder) => Files.isInsideFolder(path, folder));
+
+  if (root === undefined) return Option.none<string>();
+
+  const inside = yield* Files.resolveWithin(root, path);
+
+  if (Option.isNone(inside)) return inside;
+
+  return yield* realPathInsideApprovedRoots(inside.value);
+});

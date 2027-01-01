@@ -899,13 +899,6 @@ function PlayerSession({
     (track) => track.id === snapshot.subtitleId,
   );
 
-  const subtitleUrl =
-    subtitle === undefined ||
-    snapshot.subtitleDelivery !== "overlay" ||
-    snapshot.playback?.stream.burnedInSubtitle === subtitle.id
-      ? null
-      : (subtitle.url ?? null);
-
   const subtitleSearchFileId =
     download === null && !offlineMode && started !== null && started.file.extraTitle === undefined
       ? asMediaFileId(started.file.id)
@@ -917,6 +910,17 @@ function PlayerSession({
       ? (["skip"] as const)
       : ([{ fileId: subtitleSearchFileId }] as const)),
   );
+
+  const subtitleUrl =
+    subtitle?.url === undefined ||
+    snapshot.subtitleDelivery !== "overlay" ||
+    snapshot.playback?.stream.burnedInSubtitle === subtitle.id
+      ? null
+      : Playback.timedSubtitleUrl(
+          subtitle.url,
+          subtitle.id,
+          subtitleFileQuery.status === "success" ? subtitleFileQuery.data : undefined,
+        );
 
   const canFindSubtitles =
     subtitleSearchFileId !== undefined &&

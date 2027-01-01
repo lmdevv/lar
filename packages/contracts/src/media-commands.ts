@@ -23,6 +23,7 @@ import {
   MetadataCandidate,
   SavedSubtitle,
   ServerFolders,
+  SubtitleFileId,
   SubtitleMatch,
 } from "./models/catalog";
 import { Ok } from "./models/common";
@@ -185,6 +186,30 @@ export const mediaCommands = {
     args: Schema.Struct({ fileId: MediaFileId, id: SavedSubtitle.fields.id }),
     result: Ok,
     route: { method: "POST", path: "/api/subtitles/remove" },
+  },
+  "subtitles.sync": {
+    summary:
+      "Time a downloaded or sidecar subtitle to this file again, from another track or the audio, in the background",
+    group: "subtitles",
+    does: "edits",
+    scope: "manage",
+    args: Schema.Struct({ fileId: MediaFileId, id: SubtitleFileId }),
+    result: Ok,
+    route: { method: "POST", path: "/api/subtitles/sync" },
+  },
+  "subtitles.timing": {
+    summary:
+      "Show a subtitle with its synced timing or its original one; the subtitle never changes",
+    group: "subtitles",
+    does: "edits",
+    scope: "manage",
+    args: Schema.Struct({
+      fileId: MediaFileId,
+      id: SubtitleFileId,
+      timing: Schema.Literals(["synced", "original"]),
+    }),
+    result: Ok,
+    route: { method: "POST", path: "/api/subtitles/timing" },
   },
   "metadata.searchCandidates": {
     summary: "Search the metadata provider for matches for a title",

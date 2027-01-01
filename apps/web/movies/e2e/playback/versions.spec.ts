@@ -555,12 +555,12 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await expect(page.getByRole("dialog", { name: TRACKS })).toHaveCount(0);
     await expectCue(page);
     await capture(page, "subtitle-playing");
-    expect(provider.requests).toEqual([
-      "languages=en&query=tidewater&type=movie&year=2021",
-      "languages=en&query=tidewater&type=movie&year=2021",
-      "download 1042",
-      "cue without key",
-    ]);
+
+    const searched = expect.stringMatching(
+      /^languages=en&moviehash=[0-9a-f]{16}&query=tidewater&type=movie&year=2021$/u,
+    );
+
+    expect(provider.requests).toEqual([searched, searched, "download 1042", "cue without key"]);
     expect(
       await other
         .getByTestId("player-video")
@@ -573,13 +573,13 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await expect(other.getByTestId("subtitle-cue")).toHaveCount(0);
     const saved = await owner.media.run("subtitles.download", match);
     expect(provider.requests).toHaveLength(4);
-    expect((await list()).tracks).toEqual([saved]);
+    expect((await list()).tracks).toMatchObject([saved]);
     expect(
       (await owner.platform.movies.files.subtitles({ fileId: fileOf("Standard") })).tracks,
     ).toEqual([]);
     await owner.platform.core.libraries.scan({ libraryId });
     await waitForScan(owner.platform, libraryId);
-    expect((await list()).tracks).toEqual([saved]);
+    expect((await list()).tracks).toMatchObject([saved]);
     await expect(viewer.media.run("subtitles.download", match)).rejects.toHaveProperty(
       "_tag",
       "Forbidden",
@@ -616,8 +616,8 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "All languages", exact: true }).click();
     await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
-    expect(provider.requests.at(-1)).toBe(
-      "episode_number=1&query=ebb+tide&season_number=1&type=episode",
+    expect(provider.requests.at(-1)).toMatch(
+      /^episode_number=1&moviehash=[0-9a-f]{16}&query=ebb\+tide&season_number=1&type=episode$/u,
     );
     await capture(page, "subtitle-episode");
     await page.keyboard.press("Escape");

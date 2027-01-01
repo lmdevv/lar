@@ -8,6 +8,7 @@ import * as DiskCache from "../disk-cache.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
+import * as AppliedTiming from "./applied-timing.ts";
 import * as BurnedText from "./burned-text.ts";
 import {
   type Attachment,
@@ -221,6 +222,61 @@ describe.skipIf(!hasFfmpeg)("burned-in text files", () => {
 
             assert.include(converted, "Dialogue: 0,0:00:12.00,0:00:14.50,Default,");
             assert.include(converted, "A line, with: [specials]");
+
+            // One found to belong 3 s later is drawn there, while it is the file that was timed.
+            const timedAs = (source: string) =>
+              preparer
+                .prepare(
+                  {
+                    ...sourceOf(
+                      output,
+                      TextSource.Sidecar({
+                        path: sidecar,
+                        timing: {
+                          trackId: "x0123456789ab",
+                          source,
+                          map: [{ fromMs: 0, rate: 1, offsetMs: 3000 }],
+                        },
+                      }),
+                      10,
+                    ),
+                    style: "plain",
+                  },
+                  path.join(root, `timed-${source.replace(":", "-")}`),
+                )
+                .pipe(Effect.flatMap((run) => fs.readFileString(run.subtitle ?? "")));
+
+            assert.include(
+              yield* timedAs(yield* AppliedTiming.sourceOf(sidecar)),
+              "Dialogue: 0,0:00:15.00,0:00:17.50,Default,",
+            );
+            assert.include(yield* timedAs("1:1"), "Dialogue: 0,0:00:12.00,0:00:14.50,Default,");
+
+            // A negative container start time converts at origin 0 without malformed negative ASS times.
+            const negativeStart = yield* preparer.prepare(
+              {
+                ...sourceOf(
+                  output,
+                  TextSource.Sidecar({
+                    path: sidecar,
+                    timing: {
+                      trackId: "x0123456789ab",
+                      source: yield* AppliedTiming.sourceOf(sidecar),
+                      map: [{ fromMs: 0, rate: 1, offsetMs: 1000 }],
+                    },
+                  }),
+                  -0.04,
+                ),
+                style: "plain",
+              },
+              path.join(root, "neg-start"),
+            );
+
+            assert.include(
+              yield* fs.readFileString(negativeStart.subtitle ?? ""),
+              "Dialogue: 0,0:00:02.96,0:00:05.46,Default,",
+            );
+
             // The sidecar is read where it is, and left as it was.
             assert.strictEqual(yield* fs.readFileString(sidecar), text);
           }).pipe(Effect.scoped),

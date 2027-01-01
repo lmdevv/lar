@@ -92,7 +92,8 @@ Lar sends no analytics. The server contacts other services for these reasons:
 - **Updates.** It asks GitHub once a day for the newest release. `LAR_UPDATE_CHECK=false` turns
   this off, and so does the switch on the account client's Server page.
 - **Movies and shows.** It gets artwork and details from TMDB, scores from OMDb when you set a key,
-  and subtitles from OpenSubtitles.
+  and subtitles from OpenSubtitles. A subtitle search sends the title, its year or episode, and a
+  hash of the file, which finds subtitles made for that exact file.
 - **Music.** It gets lyrics from LRCLIB, and artist pictures from Deezer, MusicBrainz, Wikimedia,
   and TheAudioDB, plus Fanart.tv when you set a key. An admin turns each lookup on or off under **Admin** → **Libraries**.
 - **Radio.** It finds stations through Radio Browser and plays them from their own servers.

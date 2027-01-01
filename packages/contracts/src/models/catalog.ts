@@ -369,12 +369,40 @@ export const SubtitleMatch = Schema.Struct({
   language: Schema.String,
   title: Schema.String,
   hearingImpaired: Schema.Boolean,
+  /** OpenSubtitles knows it as made for this very file, by the file's hash. */
+  exact: Schema.optionalKey(Schema.Boolean),
 });
 
 /** Lar owns the storage name and never opens a path supplied by the provider. */
 export const SavedSubtitle = Schema.Struct({
   ...SubtitleMatch.fields,
   id: Schema.String.check(Schema.isPattern(/^d[a-f0-9]{32}$/u)),
+});
+
+/**
+ * The ID of a subtitle that is a file of its own: a downloaded one, or one beside the video, by
+ * its name's hash.
+ */
+export const SubtitleFileId = Schema.String.check(
+  Schema.isPattern(/^(?:d[a-f0-9]{32}|x[a-f0-9]{12})$/u),
+);
+
+/** One stretch of a subtitle, from `fromMs` in its own time: `time * rate + offsetMs`. */
+export const TimingPiece = Schema.Struct({
+  fromMs: Schema.Finite,
+  rate: Schema.Finite,
+  offsetMs: Schema.Finite,
+});
+
+/** What a subtitle was timed against: another track of the same file, or its audio. */
+export const TimingEvidence = Schema.Literals(["track", "audio"]);
+
+/** A timing to apply to a subtitle file while it is still the file that was timed. */
+export const SubtitleTiming = Schema.Struct({
+  trackId: SubtitleFileId,
+  /** The subtitle file that was timed: its `size:mtime`. */
+  source: Schema.String,
+  map: Schema.Array(TimingPiece),
 });
 
 /** A playable file as viewers see it. Paths stay private to the media service and admins. */

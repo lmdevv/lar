@@ -8,6 +8,8 @@ import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { modifiedAtMs } from "../platform/file-info.ts";
 import type { CheckedMediaFile, ResolvedMediaFile } from "../playback/file-resolver.ts";
+import { retimedVtt } from "../sync/subtitle-text.ts";
+import { appliedMap } from "./applied-timing.ts";
 
 /** The stable ID of a sidecar subtitle file, from its file name. */
 export const sidecarTrackId = (path: string): string =>
@@ -15,6 +17,18 @@ export const sidecarTrackId = (path: string): string =>
     .update(path.split(/[\\/]/u).at(-1) ?? path)
     .digest("hex")
     .slice(0, 12)}`;
+
+/** The track ID of a subtitle file: a downloaded one's own, or a sidecar's from its name. */
+export const sidecarId = (sidecar: {
+  readonly downloadId?: string;
+  readonly path: string;
+}): string => sidecar.downloadId ?? sidecarTrackId(sidecar.path);
+
+/** The timing the core has for one of `file`'s subtitle files. */
+export const timingFor = (
+  file: Pick<CheckedMediaFile, "timings">,
+  sidecar: { readonly downloadId?: string; readonly path: string },
+) => file.timings?.find(({ trackId }) => trackId === sidecarId(sidecar));
 
 /** Every subtitle track of `file`, embedded first. */
 export const subtitleTracks = (file: ResolvedMediaFile): ReadonlyArray<SubtitleTrack> => [
@@ -30,7 +44,7 @@ export const subtitleTracks = (file: ResolvedMediaFile): ReadonlyArray<SubtitleT
     hearingImpaired: subtitle.hearingImpaired,
   })),
   ...file.subtitles.map((subtitle): SubtitleTrack => ({
-    id: subtitle.downloadId ?? sidecarTrackId(subtitle.path),
+    id: sidecarId(subtitle),
     source: "sidecar",
     codec: subtitle.format,
     kind: "text",
@@ -80,15 +94,17 @@ export class SubtitleConversionFailed extends Schema.TaggedError<
   }
 }
 
+type Convert = (
+  file: CheckedMediaFile,
+  trackId: string,
+) => Effect.Effect<string, SubtitleTrackNotFound | SubtitleUnsupported | SubtitleConversionFailed>;
+
 /** Converts subtitle tracks to WebVTT. */
 export interface Interface {
-  readonly toWebVtt: (
-    file: CheckedMediaFile,
-    trackId: string,
-  ) => Effect.Effect<
-    string,
-    SubtitleTrackNotFound | SubtitleUnsupported | SubtitleConversionFailed
-  >;
+  /** A track as it is shown: a subtitle file with its timing (`ResolvedMediaFile.timings`). */
+  readonly toWebVtt: Convert;
+  /** A track with the times its source has. */
+  readonly original: Convert;
 }
 
 /** The subtitle converter. */
@@ -124,7 +140,7 @@ const make = Effect.gen(function* () {
   const config = yield* MediaConfig.Service;
   const conversions = yield* Semaphore.make(MAX_CONVERSIONS);
 
-  const toWebVtt = Effect.fn("SubtitleConverter.toWebVtt")(function* (
+  const original = Effect.fn("SubtitleConverter.original")(function* (
     file: CheckedMediaFile,
     trackId: string,
   ) {
@@ -137,9 +153,7 @@ const make = Effect.gen(function* () {
 
     const sidecar =
       track.source === "sidecar"
-        ? file.subtitles.find(
-            (candidate) => (candidate.downloadId ?? sidecarTrackId(candidate.path)) === trackId,
-          )
+        ? file.subtitles.find((candidate) => sidecarId(candidate) === trackId)
         : undefined;
 
     const failed = (detail: string) => new SubtitleConversionFailed({ trackId, detail });
@@ -190,7 +204,23 @@ const make = Effect.gen(function* () {
     return vtt;
   });
 
-  return Service.of({ toWebVtt });
+  const toWebVtt = Effect.fn("SubtitleConverter.toWebVtt")(function* (
+    file: CheckedMediaFile,
+    trackId: string,
+  ) {
+    const vtt = yield* original(file, trackId);
+    const sidecar = file.subtitles.find((candidate) => sidecarId(candidate) === trackId);
+
+    if (sidecar === undefined) return vtt;
+
+    const map = yield* appliedMap(sidecar.readPath, timingFor(file, sidecar)).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+    );
+
+    return map === undefined ? vtt : retimedVtt(vtt, map);
+  });
+
+  return Service.of({ toWebVtt, original });
 });
 
 /** The converter over ffmpeg and the disk cache. */

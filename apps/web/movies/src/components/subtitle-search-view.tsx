@@ -3,10 +3,14 @@ import {
   personalizedSubtitleLanguagePills,
   subtitleLanguageName,
 } from "@lar-media/sdk/react";
-import type { SubtitleLanguagePill, SubtitleSearchState } from "@lar-media/sdk/react";
+import type {
+  SavedSubtitleRow,
+  SubtitleLanguagePill,
+  SubtitleSearchState,
+} from "@lar-media/sdk/react";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { cn } from "@lar-media/ui/lib/utils";
-import { CheckIcon, DownloadIcon, SearchIcon, XIcon } from "lucide-react";
+import { CheckIcon, DownloadIcon, SearchIcon, TimerIcon, TimerOffIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 const displayValueForCode = (code: string): string =>
@@ -23,6 +27,62 @@ export function SubtitleCloseButton({ onClose }: { readonly onClose: () => void 
       <XIcon className="size-4" strokeWidth={1.75} aria-hidden />
     </button>
   );
+}
+
+/** How a saved subtitle is timed, and the switch between its synced and its original timing. */
+function SubtitleTiming({
+  track,
+  state,
+}: {
+  readonly track: SavedSubtitleRow;
+  readonly state: SubtitleSearchState;
+}) {
+  const timing = track.timing?.state ?? null;
+  const switching = state.pending?.kind === "timing" && state.pending.id === track.id;
+
+  if (timing === "pending" || switching)
+    return (
+      <span role="status" aria-label={`Syncing ${track.title}`} title="Syncing">
+        <Spinner className="size-3" />
+      </span>
+    );
+
+  if (timing === "fits" || (timing !== null && !state.canEdit)) return null;
+
+  if (timing === "synced" || timing === "original") {
+    const synced = timing === "synced";
+
+    return (
+      <button
+        type="button"
+        aria-label={`Synced timing for ${track.title}`}
+        aria-pressed={synced}
+        title={synced ? "Synced" : "Original timing"}
+        disabled={state.busy}
+        onClick={() => void state.setTiming(track.id, synced ? "original" : "synced")}
+        className="inline-flex cursor-pointer items-center justify-center rounded-bar px-1 py-0.5 text-text-muted transition-colors hover:bg-text/8 hover:text-text disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
+      >
+        {synced ? (
+          <TimerIcon className="size-3 text-success" strokeWidth={2} aria-hidden />
+        ) : (
+          <TimerOffIcon className="size-3" strokeWidth={2} aria-hidden />
+        )}
+      </button>
+    );
+  }
+
+  return state.canEdit ? (
+    <button
+      type="button"
+      aria-label={`Sync ${track.title}`}
+      title={timing === "unproven" ? "No sync found. Try again" : "Sync"}
+      disabled={state.busy}
+      onClick={() => void state.setTiming(track.id, "check")}
+      className="inline-flex cursor-pointer items-center justify-center rounded-bar px-1 py-0.5 text-text-muted transition-colors hover:bg-text/8 hover:text-text disabled:pointer-events-none disabled:opacity-(--opacity-disabled)"
+    >
+      <TimerIcon className="size-3" strokeWidth={2} aria-hidden />
+    </button>
+  ) : null;
 }
 
 export function SubtitleSearchView({
@@ -236,6 +296,14 @@ export function SubtitleSearchView({
                         SDH
                       </span>
                     ) : null}
+                    {track.exact === true ? (
+                      <span
+                        title="Made for this file"
+                        className="shrink-0 rounded-bar bg-success/15 px-1.5 py-0.5 text-micro/caption font-medium text-success"
+                      >
+                        Exact
+                      </span>
+                    ) : null}
                   </span>
                   {state.canEdit ? (
                     <span className="flex shrink-0 items-center gap-1.5 text-caption/caption font-medium text-text-muted transition-colors group-hover/match:text-text">
@@ -287,6 +355,7 @@ export function SubtitleSearchView({
                       {subtitleLanguageName(track.language)}
                       {track.hearingImpaired ? " (SDH)" : ""}
                     </span>
+                    <SubtitleTiming track={track} state={state} />
                     {state.canEdit ? (
                       <button
                         type="button"

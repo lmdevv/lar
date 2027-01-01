@@ -229,6 +229,7 @@ export const toResolvedMediaFile = (
     modifiedAtMs,
     probe: toMediaProbe(resolved.probe),
     downloads: resolved.downloads ?? [],
+    timings: resolved.timings ?? [],
     subtitles: resolved.externalSubtitles.flatMap((subtitle) =>
       Option.match(decodeSidecarFormat(subtitle.codec), {
         onNone: () => [],

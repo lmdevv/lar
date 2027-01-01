@@ -11,6 +11,7 @@ import { eventually, retrying } from "../core/jobs/driver";
 import { listedJob } from "../core/jobs/listed";
 import { enroll, member } from "../devices";
 import type { Member } from "../devices";
+import { share } from "../probe";
 import { runServer } from "../service";
 import { refusal } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -90,25 +91,32 @@ const syncedFile = (lines: ReadonlyArray<string>): LyricSet => ({
   },
 });
 
-/** LRCLIB's synced lyrics for a song, as the server settles them. */
-const found = (recordId: number, text: string): Result => ({
-  outcome: "answered",
-  answer: {
-    status: "found",
+/**
+ * LRCLIB's synced lyrics for a song, as the server settles them, and how far its audio puts them
+ * from there when the server could read it.
+ */
+const found = (recordId: number, text: string, audioShiftMs?: number): Result => {
+  const answer = {
+    status: "found" as const,
     recordId,
     sets: [
       {
-        kind: "main",
+        kind: "main" as const,
         lang: null,
-        origin: { _tag: "Lrclib", recordId },
+        origin: { _tag: "Lrclib" as const, recordId },
         body: {
-          _tag: "Synced",
+          _tag: "Synced" as const,
           lines: [{ text, startMs: 1500, endMs: null, words: null, voice: null }],
         },
       },
     ],
-  },
-});
+  };
+
+  return {
+    outcome: "answered",
+    answer: audioShiftMs === undefined ? answer : { ...answer, audioShiftMs },
+  };
+};
 
 /** Each track's lookup, read 10 at a time, as a song's answer may be 512 KiB. */
 const lookupsOf = async (core: CoreStack, trackIds: ReadonlyArray<Id<"tracks">>) => {
@@ -518,6 +526,49 @@ describe.skipIf(stack === undefined)("music lyrics lookups", { timeout: 180_000 
     await settle(core, await lookAgain(missed), found(53, "found at last"));
 
     expect(await revision(missed)).not.toBe(missedOnce);
+  });
+
+  it("show lyrics where the audio puts them, until an editor moves them", async () => {
+    const owner = await admin;
+    const somebody = await member(core, "lyrics-shift-member");
+
+    const { ids, libraryId } = await library(core, owner, "Moved lyrics", (root) => [
+      song(root, "Longer intro"),
+      song(root, "Never asked"),
+    ]);
+
+    await share(owner, libraryId, { kind: "user", userId: somebody.userId }, "view");
+
+    const trackId = ids[0] ?? never();
+
+    await requestLookups(core, [trackId]);
+    await settle(core, await claimLookup(core, trackId), found(61, "a later line", 2400));
+
+    const at = async (who: Member) => {
+      const shown = await lyricsAs(who, trackId);
+
+      if (shown.status !== "synced" || shown.main.body.type !== "synced") return shown;
+
+      return { startMs: shown.main.body.lines[0]?.startMs, shift: shown.shift };
+    };
+
+    const move = (who: Member, shiftMs: number | null, id = trackId) =>
+      who.signedIn.client.mutation(api.music.lyrics.shift, { trackId: id, shiftMs });
+
+    expect(await at(somebody)).toEqual({ startMs: 3900, shift: { ms: 2400, by: "audio" } });
+
+    await move(owner, -500);
+    expect(await at(somebody)).toEqual({ startMs: 1000, shift: { ms: -500, by: "editor" } });
+
+    await move(owner, 0);
+    expect(await at(somebody)).toEqual({ startMs: 1500, shift: undefined });
+
+    await move(owner, null);
+    expect(await at(somebody)).toEqual({ startMs: 3900, shift: { ms: 2400, by: "audio" } });
+
+    expect(await refusal(move(somebody, 100))).toBe("forbidden");
+    expect(await refusal(move(owner, 60_001))).toBe("invalid_args");
+    expect(await refusal(move(owner, 100, ids[1] ?? never()))).toBe("conflict");
   });
 
   it("go on listing an admin's libraries in later steps and backfill each found", async () => {
@@ -1096,6 +1147,85 @@ describe.skipIf(stack === undefined)("music lyrics lookups", { timeout: 180_000 
     expect(answered).toBe(count);
     // A step queues only enough to keep fewer than 25 waiting.
     expect(mostQueued).toBeLessThanOrEqual(24);
+  });
+
+  it("keeps existing found lyrics and editor shift when a 30-day re-check misses", async () => {
+    const owner = await admin;
+
+    const { ids } = await library(core, owner, "Keep on recheck miss", (root) => [
+      song(root, "Keep On Recheck"),
+    ]);
+
+    const trackId = ids[0] ?? never();
+
+    await requestLookups(core, [trackId]);
+
+    const first = await claimLookup(core, trackId);
+
+    // Older timed answer without audioShiftMs: eligible for a re-check after 30 days.
+    await settle(core, first, {
+      outcome: "answered",
+      answer: {
+        status: "found",
+        recordId: 777,
+        sets: [
+          {
+            kind: "main",
+            lang: "en",
+            origin: { _tag: "Lrclib", recordId: 777 },
+            body: {
+              _tag: "Synced",
+              lines: [
+                {
+                  text: "words the song has",
+                  startMs: 1000,
+                  endMs: 3000,
+                  words: null,
+                  voice: null,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    await owner.signedIn.client.mutation(api.music.lyrics.shift, { trackId, shiftMs: 1500 });
+
+    const before = await owner.signedIn.client.query(api.music.lyrics.get, { trackId });
+
+    expect(before).toMatchObject({
+      status: "synced",
+      source: "lrclib",
+      shift: { by: "editor", ms: 1500 },
+    });
+
+    // Simulate 31 days passing by backdating the row, then trigger a re-check that misses.
+    const [rowId] = await runFunction(
+      core,
+      internal.music.probe.lrclibRowIds,
+      { trackId },
+      Schema.Array(LrclibId),
+    );
+
+    await patchByHand(core, "lrclibLyrics", [rowId ?? never()], {
+      checkedAt: Date.now() - 31 * 24 * 60 * 60 * 1000,
+    });
+    await requestLookups(core, [trackId]);
+
+    const second = await claimLookup(core, trackId);
+
+    expect(await settle(core, second, { outcome: "answered", answer: { status: "miss" } })).toEqual(
+      { outcome: "held", value: { saved: "found" } },
+    );
+
+    const after = await owner.signedIn.client.query(api.music.lyrics.get, { trackId });
+
+    expect(after).toMatchObject({
+      status: "synced",
+      source: "lrclib",
+      shift: { by: "editor", ms: 1500 },
+    });
   });
 });
 

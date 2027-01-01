@@ -110,6 +110,7 @@ type CatalogKind =
   | "movies.scan"
   | "movies.metadata"
   | "movies.person"
+  | "movies.subtitles"
   | "movies.trickplay"
   | "movies.segments";
 
@@ -137,7 +138,10 @@ export const moviesLibrary = async (
 };
 
 /** Claim the next queued analysis or thumbnail job when a scan allocated its ID. */
-export const claimNext = async (stack: CoreStack, kind: "movies.trickplay" | "movies.segments") => {
+export const claimNext = async (
+  stack: CoreStack,
+  kind: "movies.trickplay" | "movies.segments" | "movies.subtitles",
+) => {
   const claim = await runServer(
     stack,
     api.core.jobs.worker.claim,

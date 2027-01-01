@@ -18,6 +18,7 @@ const baseState: SubtitleSearchState = {
   search: done,
   download: done,
   remove: done,
+  setTiming: done,
   error: null,
   canEdit: true,
   empty: false,
@@ -45,6 +46,27 @@ const renderView = (
     />,
   );
 
+const MADE_FOR_FILE = "Made for this file";
+
+/** A saved subtitle's row, timed as `state`. */
+const shown = (
+  state: "pending" | "synced" | "original" | "fits" | "unproven" | null,
+  canEdit = true,
+) =>
+  renderView({
+    canEdit,
+    savedRows: [
+      {
+        id: "d1",
+        providerId: 7,
+        language: "en",
+        title: "A.srt",
+        hearingImpaired: false,
+        timing: state === null ? null : { state, evidence: null, map: [] },
+      },
+    ],
+  });
+
 describe("SubtitleSearchView", () => {
   it("renders the command bar without auto-searching on mount", () => {
     const search = vi.fn(done);
@@ -64,6 +86,7 @@ describe("SubtitleSearchView", () => {
     const saved = {
       id: "sub-it",
       providerId: 303,
+      timing: null,
       language: "it",
       title: "Episode.Italian.srt",
       hearingImpaired: false,
@@ -129,6 +152,7 @@ describe("SubtitleSearchView", () => {
       language: "en",
       title: "Movie.2024.1080p.English.srt",
       hearingImpaired: true,
+      timing: null,
     } as const;
 
     const match = {
@@ -185,5 +209,25 @@ describe("SubtitleSearchView", () => {
 
     expect(compact).toContain("Movie.2024.1080p.Spanish.srt");
     expect(compact).toContain("Spanish");
+  });
+
+  it("marks a match made for this very file", () => {
+    const match = { providerId: 7, language: "en", title: "A.srt", hearingImpaired: false };
+
+    expect(renderView({ searched: true, resultRows: [match] })).not.toContain(MADE_FOR_FILE);
+    expect(renderView({ searched: true, resultRows: [{ ...match, exact: true }] })).toContain(
+      MADE_FOR_FILE,
+    );
+  });
+
+  it("shows how a saved subtitle is timed, and the switch to an editor", () => {
+    expect(shown("pending")).toContain('aria-label="Syncing A.srt"');
+    expect(shown("synced")).toMatch(/aria-label="Synced timing for A.srt" aria-pressed="true"/u);
+    expect(shown("original")).toMatch(/aria-label="Synced timing for A.srt" aria-pressed="false"/u);
+    expect(shown("unproven")).toContain('title="No sync found. Try again"');
+    expect(shown(null)).toContain('aria-label="Sync A.srt"');
+    expect(shown("fits")).not.toMatch(/Sync/u);
+    expect(shown("synced", false)).not.toMatch(/Sync/u);
+    expect(shown(null, false)).not.toMatch(/Sync/u);
   });
 });

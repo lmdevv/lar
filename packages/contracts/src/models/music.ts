@@ -162,6 +162,11 @@ export const LrclibAnswer = Schema.Union([
     status: Schema.Literal("found"),
     recordId: LrclibRecordId,
     sets: Schema.NonEmptyArray(LrclibLyricSet),
+    /**
+     * How far the song's audio puts the lyrics from where LRCLIB has them, in milliseconds: 0 when
+     * they fit or no other place could be proven. Absent when the audio was not read.
+     */
+    audioShiftMs: Schema.optionalKey(Schema.Int),
   }),
   Schema.Struct({ status: Schema.Literal("instrumental"), recordId: LrclibRecordId }),
   Schema.Struct({ status: Schema.Literal("miss") }),

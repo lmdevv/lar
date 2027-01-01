@@ -106,14 +106,14 @@ List a library's files by path with their quality, size, match, and whether they
 
 ## `movies.files.subtitles`
 
-List the downloaded subtitles for a movie or episode file and whether you may edit them.
+List a movie or episode file's downloaded and sidecar subtitles, how each is timed, and whether you may edit them.
 
 - CLI: `lar movies files subtitles`
 - Kind: query
 - Does: reads
 - Scope: movies:read
 - Arguments: `{ fileId: Id<"mediaFiles"> }`
-- Result: `{ canEdit: boolean; tracks: Array<{ id: string; providerId: number; language: string; title: string; hearingImpaired: boolean }> }`
+- Result: `{ canEdit: boolean; tracks: Array<{ id: string; providerId: number; language: string; title: string; hearingImpaired: boolean; exact?: boolean; timing: { state: "pending" | "synced" | "original" | "fits" | "unproven"; evidence: "track" | "audio" | null; map: Array<{ fromMs: number; rate: number; offsetMs: number }> } | null }>; sidecars: Array<{ id: string; fileName: string; language: string | null; timing: { state: "pending" | "synced" | "original" | "fits" | "unproven"; evidence: "track" | "audio" | null; map: Array<{ fromMs: number; rate: number; offsetMs: number }> } | null }> }`
 
 ## `movies.files.summary`
 

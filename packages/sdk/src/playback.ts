@@ -1,5 +1,6 @@
 import type { MediaCommandResult } from "@lar-media/contracts/media-commands";
 import { TICKET_PARAM } from "@lar-media/contracts/ticket";
+import { SUBTITLE_TIMING_PARAM, type TimingMap } from "@lar-media/contracts/timing";
 import { CAST_ROUTES, ReceiverRequest, ReceiverResponse } from "@lar-media/contracts/cast";
 import {
   type ClientCapabilities,
@@ -332,6 +333,38 @@ export type SubtitleChange = { readonly fileId: string } & (
   | { readonly track: MediaCommandResult<"subtitles.download"> }
   | { readonly remove: string }
 );
+
+/** A file's subtitles as `movies.files.subtitles` lists them, as far as their timing. */
+interface TimedSubtitles {
+  readonly tracks: ReadonlyArray<TimedSubtitle>;
+  readonly sidecars: ReadonlyArray<TimedSubtitle>;
+}
+
+interface TimedSubtitle {
+  readonly id: string;
+  readonly timing: { readonly state: string; readonly map: TimingMap } | null;
+}
+
+/**
+ * The address of the subtitle `id` with the timing it is shown with now, so a player that follows
+ * `listed` loads the subtitle again once the server has timed it or an editor changed it.
+ */
+export const timedSubtitleUrl = (
+  url: string,
+  id: string,
+  listed: TimedSubtitles | undefined,
+): string => {
+  const timing = [...(listed?.tracks ?? []), ...(listed?.sidecars ?? [])].find(
+    (track) => track.id === id,
+  )?.timing;
+
+  if (timing?.state !== "synced") return url;
+
+  const pieces = timing.map.map(({ fromMs, rate, offsetMs }) => [fromMs, rate, offsetMs].join("_"));
+  const separator = url.includes("?") ? "&" : "?";
+
+  return `${url}${separator}${SUBTITLE_TIMING_PARAM}=${encodeURIComponent(pieces.join("~"))}`;
+};
 
 /** Reuse this edition's playback ticket for a downloaded WebVTT track. */
 export function updatedSubtitles(

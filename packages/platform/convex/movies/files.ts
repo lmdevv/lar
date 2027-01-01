@@ -19,9 +19,17 @@ import { presentVersion } from "./present";
 import { EPISODE_GET, TITLE_GET, callBudget, plus, readsOf, settleRead, times } from "./reads";
 import type { ReadBudget, Reads } from "./reads";
 import { problemsOf } from "./totals";
-import { requireTitle, mayActOnTitle } from "./access";
+import { mayActOnTitle } from "./access";
 import { patchMediaFile } from "./write";
-import { externalSubtitle, probe, savedSubtitle } from "./validators";
+import {
+  presentTiming,
+  queueTiming,
+  sidecarId,
+  subtitleFile,
+  subtitleFileIds,
+  timingOf,
+} from "./subtitleState";
+import { externalSubtitle, probe, savedSubtitle, subtitleTiming } from "./validators";
 
 /**
  * What the server needs to stream a file: its path, its library's folders now, what ffprobe saw
@@ -40,6 +48,13 @@ export const resolveFile = serverQuery({
       roots: v.array(v.string()),
       probe,
       downloads: v.array(savedSubtitle),
+      timings: v.array(
+        v.object({
+          trackId: subtitleTiming.fields.trackId,
+          source: subtitleTiming.fields.source,
+          map: subtitleTiming.fields.map,
+        }),
+      ),
       externalSubtitles: v.array(externalSubtitle),
     }),
   ),
@@ -67,32 +82,17 @@ export const resolveFile = serverQuery({
       roots: [...roots],
       probe: file.probe,
       downloads: file.downloadedSubtitles ?? [],
+      timings: subtitleFileIds(file).flatMap((trackId) => {
+        const timing = timingOf(file, trackId);
+
+        return timing?.outcome === "moved" && !timing.original
+          ? [{ trackId, source: timing.source, map: timing.map }]
+          : [];
+      }),
       externalSubtitles: file.externalSubtitles,
     };
   },
 });
-
-const subtitleFile = async (
-  db: DatabaseReader,
-  caller: Caller,
-  fileId: Id<"mediaFiles">,
-  edit: boolean,
-) => {
-  const file = await db.get(fileId);
-
-  if (file === null || file.missing || file.extra) return fail("not_found", "No such file");
-  const { title } = await requireTitle(db, caller, edit ? "edit" : "view", file.titleId);
-  const episode = file.episodeId === null ? null : await db.get(file.episodeId);
-
-  if (
-    file.libraryId !== title.libraryId ||
-    (title.kind === "show" ? episode?.titleId !== title._id : file.episodeId !== null) ||
-    !(await foldersOf(db, file.libraryId)).some((root) => isInside(file.path, root))
-  )
-    return fail("not_found", "No such file");
-
-  return { file, title, episode, tracks: file.downloadedSubtitles ?? [] };
-};
 
 const subtitleArgs = { sessionId: v.id("authSessions"), fileId: v.id("mediaFiles") };
 
@@ -124,7 +124,10 @@ export const subtitleTarget = serverQuery({
   },
 });
 
-/** Recheck the live editor and both parents after the provider request, in the write transaction. */
+/**
+ * Recheck the live editor and both parents after the provider request, in the write transaction. A
+ * subtitle added is checked against the file next.
+ */
 export const changeSubtitle = serverMutation({
   args: {
     ...subtitleArgs,
@@ -133,7 +136,8 @@ export const changeSubtitle = serverMutation({
     change: v.union(savedSubtitle, v.object({ remove: v.string() })),
   },
   returns: v.union(savedSubtitle, v.null()),
-  handler: async ({ db }, { sessionId, fileId, titleId, episodeId, change }) => {
+  handler: async (ctx, { sessionId, fileId, titleId, episodeId, change }) => {
+    const { db } = ctx;
     const caller = await callerOfSession(db, sessionId, "movies:edit");
     const { file, tracks } = await subtitleFile(db, caller, fileId, true);
 
@@ -161,7 +165,7 @@ export const changeSubtitle = serverMutation({
     if (getDocumentSize({ ...file, downloadedSubtitles }) > DOCUMENT_BYTES.mediaFiles)
       return fail("conflict", "This file has no room for another subtitle.");
 
-    await patchMediaFile(db, file, { downloadedSubtitles });
+    await queueTiming(ctx, await patchMediaFile(db, file, { downloadedSubtitles }), change.id);
 
     return change;
   },
@@ -702,7 +706,21 @@ export const { list, summary, subtitles } = registerWithArtworkTickets(register,
   subtitles: async ({ db }, { fileId }, caller) => {
     const { file, tracks } = await subtitleFile(db, caller, fileId, false);
 
-    return { tracks, canEdit: await mayActOnTitle(db, caller, "edit", file.titleId) };
+    return {
+      canEdit: await mayActOnTitle(db, caller, "edit", file.titleId),
+      tracks: await Promise.all(
+        tracks.map(async (track) =>
+          Object.assign({}, track, { timing: await presentTiming(db, file, track.id) }),
+        ),
+      ),
+      sidecars: await Promise.all(
+        file.externalSubtitles.map(async ({ fileName, language }) => {
+          const id = sidecarId(fileName);
+
+          return { id, fileName, language, timing: await presentTiming(db, file, id) };
+        }),
+      ),
+    };
   },
   list: async (ctx, args, caller) => listFiles(ctx.db, caller, args),
   summary: async (ctx, { libraryId }, caller) => {

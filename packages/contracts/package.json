@@ -36,6 +36,7 @@
     "./media-playback": "./src/media-playback.ts",
     "./music-playback": "./src/music-playback.ts",
     "./artwork": "./src/artwork.ts",
+    "./timing": "./src/timing.ts",
     "./trickplay": "./src/trickplay.ts",
     "./cast": "./src/cast.ts",
     "./direct-play": "./src/direct-play.ts",

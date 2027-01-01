@@ -205,6 +205,26 @@ const trickplayManifest = v.object({
   sheetCount: v.number(),
 });
 
+/** How a subtitle file is timed to its video. The subtitle file itself never changes. */
+const subtitleTiming = v.object({
+  /**
+   * `pending` while it is checked, `synced` when shown with the timing found, `original` when an
+   * editor chose its own timing over that, `fits` when its own timing is right, and `unproven`
+   * when the video gives no proof of another, which leaves its own.
+   */
+  state: v.union(
+    v.literal("pending"),
+    v.literal("synced"),
+    v.literal("original"),
+    v.literal("fits"),
+    v.literal("unproven"),
+  ),
+  /** What proved it: another subtitle track of the file, or its audio. */
+  evidence: nullable(v.union(v.literal("track"), v.literal("audio"))),
+  /** The timing found: from `fromMs` of the subtitle on, a time plays at `time * rate + offsetMs`. */
+  map: v.array(v.object({ fromMs: v.number(), rate: v.number(), offsetMs: v.number() })),
+});
+
 const externalSubtitle = v.object({
   fileName: v.string(),
   codec: v.string(),
@@ -1285,7 +1305,7 @@ export const movies = [
   }),
   query("movies.files.subtitles", {
     summary:
-      "List the downloaded subtitles for a movie or episode file and whether you may edit them",
+      "List a movie or episode file's downloaded and sidecar subtitles, how each is timed, and whether you may edit them",
     scope: "movies:read",
     args: { fileId: v.id("mediaFiles") },
     result: v.object({
@@ -1297,6 +1317,18 @@ export const movies = [
           language: v.string(),
           title: v.string(),
           hearingImpaired: v.boolean(),
+          /** OpenSubtitles knows it as made for this very file, by the file's hash. */
+          exact: v.optional(v.boolean()),
+          timing: nullable(subtitleTiming),
+        }),
+      ),
+      /** The subtitle files beside the video. */
+      sidecars: v.array(
+        v.object({
+          id: v.string(),
+          fileName: v.string(),
+          language: nullable(v.string()),
+          timing: nullable(subtitleTiming),
         }),
       ),
     }),

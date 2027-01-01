@@ -2,7 +2,7 @@ import { Buffer } from "node:buffer";
 import { Internal, InvalidArgs, RateLimited } from "@lar-media/contracts/errors";
 import { SubtitleMatch } from "@lar-media/contracts/models/catalog";
 import type { serverFunctions } from "@lar-media/contracts/server-functions";
-import { Effect, Redacted, Schema } from "effect";
+import { Effect, Option, Redacted, Schema } from "effect";
 import { RELEASE } from "../release.ts";
 
 const api = "https://api.opensubtitles.com/api/v1";
@@ -18,7 +18,8 @@ const matches = Schema.fromJsonString(
       Schema.Struct({
         attributes: Schema.Struct({
           language: Schema.String,
-          hearing_impaired: Schema.optionalKey(Schema.Boolean),
+          hearing_impaired: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+          moviehash_match: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
           files: Schema.Array(
             Schema.Struct({ file_id: SubtitleMatch.fields.providerId, file_name: Schema.String }),
           ),
@@ -103,10 +104,14 @@ const request = Effect.fn("OpenSubtitles.request")(function* (
 
 type Target = typeof serverFunctions.subtitleTarget.result.Type;
 
-/** Only send the title and episode coordinates on explicit requests. */
+/**
+ * Lists subtitles for a file, those OpenSubtitles knows as made for this very file first. Only the
+ * title, its year or episode, and the file's `hash` are sent, and only on explicit requests.
+ */
 export const search = Effect.fn("OpenSubtitles.search")(function* (
   key: Redacted.Redacted,
   target: Target,
+  hash: Option.Option<string>,
   language?: string,
 ) {
   const params = new URLSearchParams({
@@ -121,6 +126,8 @@ export const search = Effect.fn("OpenSubtitles.search")(function* (
     params.set("episode_number", String(target.episode));
   } else if (target.year !== null) params.set("year", String(target.year));
 
+  if (Option.isSome(hash)) params.set("moviehash", hash.value);
+
   // OpenSubtitles redirects searches unless the title is lowercase and the keys are sorted.
   params.sort();
   const text = yield* request(`${api}/subtitles?${params.toString()}`, key);
@@ -128,13 +135,18 @@ export const search = Effect.fn("OpenSubtitles.search")(function* (
 
   return data
     .flatMap(({ attributes }) =>
-      attributes.files.map((file) => ({
-        providerId: file.file_id,
-        language: attributes.language.slice(0, 12),
-        title: file.file_name.slice(0, 120),
-        hearingImpaired: attributes.hearing_impaired ?? false,
-      })),
+      attributes.files.map((file) => {
+        const match = {
+          providerId: file.file_id,
+          language: attributes.language.slice(0, 12),
+          title: file.file_name.slice(0, 120),
+          hearingImpaired: attributes.hearing_impaired ?? false,
+        };
+
+        return attributes.moviehash_match === true ? { ...match, exact: true } : match;
+      }),
     )
+    .toSorted((a, b) => Number("exact" in b) - Number("exact" in a))
     .slice(0, 50);
 });
 

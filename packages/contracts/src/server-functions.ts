@@ -22,7 +22,15 @@ import {
   TrackId,
   UserId,
 } from "./ids";
-import { Artwork, ExternalIds, SavedSubtitle, TitleKind } from "./models/catalog";
+import {
+  Artwork,
+  ExternalIds,
+  SavedSubtitle,
+  SubtitleFileId,
+  SubtitleTiming,
+  TimingEvidence,
+  TitleKind,
+} from "./models/catalog";
 import { BackupArchive, BackupTrigger, MigrationSource } from "./models/jobs";
 import {
   ArtistArtworkFound,
@@ -183,6 +191,7 @@ export const CoreJobKind = Schema.Literals([
   "movies.person",
   "movies.trickplay",
   "movies.segments",
+  "movies.subtitles",
   "movies.import.jellyfin",
   "movies.import.plex",
   "music.lyrics",
@@ -229,6 +238,14 @@ export const CoreJobPayload = Schema.Union([
     kind: Schema.Literal("movies.trickplay"),
     fileId: MediaFileId,
     /** The contents the thumbnails are for: `size:mtime`. */
+    revision: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("movies.subtitles"),
+    fileId: MediaFileId,
+    /** The subtitle file to time. */
+    trackId: SubtitleFileId,
+    /** The contents it is timed for: the media file's `size:mtime`. */
     revision: Schema.String,
   }),
   Schema.Struct({
@@ -977,6 +994,32 @@ export const serverFunctions = {
       change: Schema.Union([SavedSubtitle, Schema.Struct({ remove: SavedSubtitle.fields.id })]),
     }),
     result: Schema.NullOr(SavedSubtitle),
+  }),
+  timeSubtitle: serverMutation({
+    name: "movies.files.timeSubtitle",
+    path: "movies/subtitleTiming:change",
+    args: Schema.Struct({
+      sessionId: Schema.String,
+      fileId: MediaFileId,
+      trackId: SubtitleFileId,
+      /** `check` queues the timing job; the others choose between its result and the original. */
+      to: Schema.Literals(["check", "synced", "original"]),
+    }),
+    result: Schema.Null,
+  }),
+  recordSubtitleTiming: serverMutation({
+    name: "movies.subtitles.record",
+    path: "movies/subtitleTiming:record",
+    args: Schema.Struct({
+      lease: Lease,
+      result: Schema.Struct({
+        source: SubtitleTiming.fields.source,
+        outcome: Schema.Literals(["moved", "fits", "unproven"]),
+        evidence: Schema.NullOr(TimingEvidence),
+        map: SubtitleTiming.fields.map,
+      }),
+    }),
+    result: LeaseAnswer(Schema.Literals(["saved", "stale"])),
   }),
   resolveFile: serverQuery({
     name: "movies.files.resolve",

@@ -14,6 +14,7 @@ import {
   TranscodeFailed,
   UnsupportedPlayback,
 } from "@lar-media/contracts/media-playback";
+import { SUBTITLE_TIMING_PARAM } from "@lar-media/contracts/timing";
 import {
   Clock,
   Duration,
@@ -151,6 +152,9 @@ const playlistResponse = (body: string) =>
   });
 
 const SEGMENT_CACHE = "private, max-age=3600";
+
+/** A subtitle's timing can change at any moment while its address stays. */
+const SUBTITLE_CACHE = "private, no-store";
 
 /** How long a request waits for the library's disk, which a hung network share never answers. */
 const FILE_WAIT = Duration.seconds(30);
@@ -717,12 +721,17 @@ export const layer: Layer.Layer<
         );
 
         if (!PlaybackToken.admitsFile(grant, fileId)) return yield* new MediaAccessDenied();
+
+        // The player heard of a new timing, maybe before the file kept here was forgotten.
+        if (new URL(request.url, "http://media.invalid").searchParams.has(SUBTITLE_TIMING_PARAM))
+          yield* resolver.invalidate?.(grant.fileId) ?? Effect.void;
+
         const file = yield* resolve(grant.fileId, { sidecars: true });
         const vtt = yield* subtitles.toWebVtt(file, track.replace(/\.vtt$/, ""));
 
         return HttpServerResponse.text(vtt, {
           contentType: "text/vtt; charset=utf-8",
-          headers: { "cache-control": SEGMENT_CACHE },
+          headers: { "cache-control": SUBTITLE_CACHE },
         });
       }),
     ).pipe(Effect.withSpan("MediaRoutes.subtitle"));

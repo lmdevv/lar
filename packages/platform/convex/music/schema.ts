@@ -337,6 +337,8 @@ export const musicTables = {
     /** When LRCLIB answered. */
     checkedAt: v.number(),
     answer: lrclibAnswer,
+    /** How far an editor moved this record's lyrics, over what the audio says; 0 for not at all. */
+    shiftMs: v.optional(v.number()),
   }).index("by_track", ["trackId"]),
 
   /**

@@ -7,6 +7,7 @@ import {
   usePlatformQuery,
   useSubtitleSearch,
 } from "@lar-media/sdk/react";
+import type { SavedSubtitleRow, SubtitleSearchState } from "@lar-media/sdk/react";
 import { Search } from "lucide-react-native";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
@@ -121,6 +122,47 @@ export function SubtitleSearch(target: Target) {
   );
 }
 
+const TIMING_LABELS = {
+  fits: "",
+  pending: " · Syncing",
+  synced: " · Synced",
+  original: " · Original timing",
+  unproven: " · No sync found",
+} as const;
+
+/** Switches a saved subtitle between its synced and its original timing, or asks for a sync. */
+function TimingButton({
+  track,
+  state,
+}: {
+  readonly track: SavedSubtitleRow;
+  readonly state: SubtitleSearchState;
+}) {
+  const timing = track.timing?.state;
+
+  if (timing === "pending" || timing === "fits") return null;
+
+  const to = NEXT_TIMING[timing ?? "unproven"];
+
+  return (
+    <Button
+      disabled={state.busy}
+      label={TIMING_ACTIONS[to]}
+      variant="secondary"
+      onPress={() => void state.setTiming(track.id, to)}
+    />
+  );
+}
+
+/** What the button asks for while a subtitle is timed as the key says. */
+const NEXT_TIMING = { synced: "original", original: "synced", unproven: "check" } as const;
+
+const TIMING_ACTIONS = {
+  check: "Sync",
+  synced: "Use synced timing",
+  original: "Use original timing",
+} as const;
+
 function SearchResults({
   fileId,
   onChange,
@@ -192,7 +234,10 @@ function SearchResults({
           <Text>
             {subtitleLanguageName(track.language)} · {track.title}
             {track.hearingImpaired ? " · SDH" : ""}
+            {track.exact === true ? " · Exact" : ""}
+            {track.id === null ? "" : TIMING_LABELS[track.timing?.state ?? "fits"]}
           </Text>
+          {track.id !== null && state.canEdit ? <TimingButton track={track} state={state} /> : null}
           {track.id !== null ? (
             state.canEdit ? (
               <Button

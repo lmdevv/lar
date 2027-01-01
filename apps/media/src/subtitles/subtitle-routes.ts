@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { Internal, NotFound, Unauthenticated } from "@lar-media/contracts/errors";
+import type { MediaFileId } from "@lar-media/contracts/ids";
 import { serverFunctions } from "@lar-media/contracts/server-functions";
-import { Effect, FileSystem, Layer, Semaphore } from "effect";
+import { Effect, FileSystem, Layer, Option, type Path, Semaphore } from "effect";
 import * as CoreSession from "../core/core-session.ts";
 import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as FileResolver from "../playback/file-resolver.ts";
+import { resolveInsideRoots } from "../playback/file-resolver.ts";
 import { commandRoute } from "../http/command-routes.ts";
+import { movieHash } from "./movie-hash.ts";
 import * as OpenSubtitles from "./opensubtitles.ts";
 
 const storageFailure = () =>
@@ -30,6 +33,19 @@ export const layer = Layer.effectDiscard(
       Effect.mapError(() => new Internal({ message: "OpenSubtitles is disabled on this server." })),
     );
 
+    const services = yield* Effect.context<
+      FileResolver.Service | MediaConfig.Service | FileSystem.FileSystem | Path.Path
+    >();
+
+    /** The file's hash, unless its folder is offline or slow: a search works without one. */
+    const hashOf = (fileId: MediaFileId) =>
+      resolveInsideRoots(fileId, { sidecars: false }).pipe(
+        Effect.flatMap(({ path }) => movieHash(path)),
+        Effect.timeout("5 seconds"),
+        Effect.orElseSucceed(() => Option.none<string>()),
+        Effect.provide(services),
+      );
+
     const erase = (id: string) =>
       fs.remove(join(dir, id + ".vtt"), { force: true }).pipe(Effect.mapError(storageFailure));
 
@@ -44,7 +60,7 @@ export const layer = Layer.effectDiscard(
           edit: true,
         });
 
-        return yield* OpenSubtitles.search(yield* key, target, language);
+        return yield* OpenSubtitles.search(yield* key, target, yield* hashOf(fileId), language);
       }),
     );
     yield* commandRoute(
@@ -63,7 +79,14 @@ export const layer = Layer.effectDiscard(
 
           if (existing !== undefined) return existing;
           const credential = yield* key;
-          const matches = yield* OpenSubtitles.search(credential, target, language);
+
+          const matches = yield* OpenSubtitles.search(
+            credential,
+            target,
+            yield* hashOf(fileId),
+            language,
+          );
+
           const match = matches.find((t) => t.providerId === providerId);
 
           if (match === undefined)
@@ -71,6 +94,7 @@ export const layer = Layer.effectDiscard(
               message: "This subtitle is no longer listed for this file. Search again.",
             });
           const text = yield* OpenSubtitles.download(credential, providerId);
+
           const id = "d" + randomUUID().replaceAll("-", "");
           yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.mapError(storageFailure));
 
@@ -147,6 +171,33 @@ export const layer = Layer.effectDiscard(
 
         return { ok: true } as const;
       }),
+    );
+
+    const time = Effect.fnUntraced(function* (
+      fileId: MediaFileId,
+      trackId: string,
+      to: "check" | "synced" | "original",
+      sessionId: string | undefined,
+    ) {
+      if (sessionId === undefined) return yield* signedIn();
+
+      yield* core.call(serverFunctions.timeSubtitle, { sessionId, fileId, trackId, to });
+      yield* resolver.invalidate?.(fileId) ?? Effect.void;
+
+      return { ok: true } as const;
+    });
+
+    yield* commandRoute(
+      "subtitles.sync",
+      Effect.fn("Subtitles.sync")(({ fileId, id }, { sessionId }) =>
+        time(fileId, id, "check", sessionId),
+      ),
+    );
+    yield* commandRoute(
+      "subtitles.timing",
+      Effect.fn("Subtitles.timing")(({ fileId, id, timing }, { sessionId }) =>
+        time(fileId, id, timing, sessionId),
+      ),
     );
   }),
 );

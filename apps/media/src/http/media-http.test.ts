@@ -988,6 +988,8 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
           const response = yield* get(local(server.baseUrl, track.url ?? ""));
 
           assert.strictEqual(response.headers["content-type"], "text/vtt; charset=utf-8");
+          // A player asks again each time, as a subtitle's timing can change at its address.
+          assert.strictEqual(response.headers["cache-control"], "private, no-store");
           texts.push(yield* response.text.pipe(Effect.orDie));
         }
 
