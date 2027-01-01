@@ -1,7 +1,8 @@
+import { boxIn } from "@lar-media/photos-core/frame";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { WHOLE, boxIn, closest, settled, zoomTo } from "./zoom";
+import { WHOLE, closest, settled, zoomTo } from "./zoom";
 
 const side = fc.integer({ min: 1, max: 9000 });
 

@@ -180,6 +180,14 @@ jobs:
           module=apps/mobile/music/modules/station-artwork
           swiftc "$module/ios/StationArtwork.swift" "$module/tests/main.swift" -o "$RUNNER_TEMP/test-artwork"
           "$RUNNER_TEMP/test-artwork"
+      - name: Test the film loader and the share sheet
+        if: matrix.app == 'photos'
+        working-directory: apps/mobile/photos/modules
+        run: |
+          swiftc film-loader/ios/engine/*.swift film-loader/tests/*.swift -o "$RUNNER_TEMP/test-film-loader"
+          "$RUNNER_TEMP/test-film-loader"
+          swiftc photo-export/ios/Ending.swift photo-export/tests/main.swift -o "$RUNNER_TEMP/test-photo-export"
+          "$RUNNER_TEMP/test-photo-export"
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # A build that passed proves every later one with the same inputs, so it leaves a marker
       # under a key of those inputs and a run that finds the marker stops here. Expo's fingerprint

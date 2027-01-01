@@ -1,9 +1,9 @@
-import { photoIn } from "@lar-media/photos-core/details";
+import { openFiles, photoIn } from "@lar-media/photos-core/details";
+import { boxIn } from "@lar-media/photos-core/frame";
 import { orderOf } from "@lar-media/photos-core/lists";
 import type { PhotosView } from "@lar-media/photos-core/lists";
 import { neighborsOf } from "@lar-media/photos-core/neighbors";
-import { fileOf } from "@lar-media/photos-core/row";
-import type { Order, PictureFile, Tile } from "@lar-media/photos-core/tile";
+import type { Order, Tile } from "@lar-media/photos-core/tile";
 import { nameOfTile } from "@lar-media/photos-core/tile-words";
 import { usePlatform } from "@lar-media/sdk/react";
 import { CalmState } from "@lar-media/ui/components/calm-state";
@@ -37,7 +37,7 @@ import { BETWEEN, SLIDE_MS, useStage } from "./use-stage";
 import type { Way } from "./use-stage";
 import { useViewerKeys } from "./use-viewer-keys";
 import { ViewerBar } from "./viewer-bar";
-import { WHOLE, boxIn } from "./zoom";
+import { WHOLE } from "./zoom";
 
 /** The kinds of photo files every browser draws, whose own pixels show once zoomed into. */
 const DRAWN = /\.(?:avif|gif|jpe?g|png|webp)$/iu;
@@ -296,24 +296,11 @@ function OpenPhoto({
     dim.current.style.opacity = String(Math.max(LEAST_DARK, 1 - pulled));
   }, [dim, pull.y, frame.height]);
 
-  const albumId = album?.id ?? null;
-
-  const original =
-    detail === null ? null : fileOf(detail, "original", detail.seals.original, albumId);
-
-  const filmFile =
-    detail === null ? null : (fileOf(detail, "play", detail.seals.play, albumId) ?? original);
-
-  const clip = detail?.clip ?? null;
-
-  /** One of the clip's files, which the album that lends the photo lends too. */
-  const clipFile = (rendition: "play" | "original"): PictureFile | null =>
-    detail === null || clip === null
-      ? null
-      : fileOf({ ...clip, inVault: detail.inVault }, rendition, clip.seals[rendition], albumId);
-
-  const clipOriginal = clipFile("original");
-  const liveFile = clipFile("play") ?? clipOriginal;
+  const files = detail === null ? null : openFiles(detail, album?.id ?? null);
+  const original = files?.original ?? null;
+  const filmFile = files?.film ?? null;
+  const clipOriginal = files?.clipOriginal ?? null;
+  const liveFile = files?.clip ?? null;
   const isWhole = atRest && zoom.scale === 1;
 
   /** The photo whose clip plays; null once it is over, or the photo is moved, zoomed, or left. */

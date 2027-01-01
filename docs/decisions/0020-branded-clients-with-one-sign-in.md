@@ -760,11 +760,15 @@ but neither can sign in to the app: it opens no share link and shows no tiles.
 
 Two tabs, Photos and Albums, and the person's button in each opens their account: name, server,
 devices, appearance, and sign out. There is no search tab. Photos is the timeline (ADR 0032, "The
-iOS client"). Albums says there are none, or how many there are.
+iOS client"). Albums says there are none, or how many there are. A photo opens over the tabs, and
+its details are a sheet over it.
 
 ### Native code
 
 - `modules/url-cache` gives iOS's cache of web answers no room on disk (ADR 0032).
+- `modules/film-loader` loads videos in the pieces the server sends them in, `modules/photo-export`
+  adds photos to the phone's library and opens the share sheet, and `modules/key-presses` hears the
+  arrows, Escape, and the space bar of an iPad's keyboard in the viewer (ADR 0032).
 - The app compiles `expo-image` from source, for the patch in `patches/`: its load holds the view
   only weakly, so a view that is gone from the screen is freed and cancels its download. The movies
   and music apps link Expo's prebuilt `expo-image`, which goes on loading for views that are gone.
@@ -773,3 +777,4 @@ iOS client"). Albums says there are none, or how many there are.
 
 - Admin screens, API keys, and changing the password are on the web.
 - The app reports errors and crashes to the server, but no launch or open timings.
+- Videos play in the app alone: no picture in picture, and nothing on the lock screen.

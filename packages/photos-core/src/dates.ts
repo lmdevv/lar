@@ -32,6 +32,10 @@ const MOMENT = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 
+const FULL_DAY = new Intl.DateTimeFormat(undefined, { ...DATES, dateStyle: "long" });
+
+const CLOCK = new Intl.DateTimeFormat(undefined, { ...DATES, timeStyle: "short" });
+
 const DAY_MS = 86_400_000;
 
 /** The day a tile was taken, as a count of days, so two tiles of one day compare equal. */
@@ -56,3 +60,9 @@ export const shortDay = (day: number): string => SHORT_DAY.format(day * DAY_MS);
 
 /** The full date and time a tile was taken, for its accessible name. */
 export const momentTitle = (takenAt: number): string => MOMENT.format(takenAt);
+
+/** The day a tile was taken, such as `July 3, 2024`. */
+export const fullDay = (takenAt: number): string => FULL_DAY.format(takenAt);
+
+/** The time of day a tile was taken, such as `2:05 PM`. */
+export const clockTime = (takenAt: number): string => CLOCK.format(takenAt);

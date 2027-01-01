@@ -7,7 +7,7 @@ import { showMonths } from "@lar-media/photos-core/months";
 import type { MonthsInput, ShownMonth, ShownMonths } from "@lar-media/photos-core/months";
 import { blocksBetween } from "@lar-media/photos-core/places";
 import type { StackedMonth } from "@lar-media/photos-core/places";
-import type { Want } from "@lar-media/photos-core/tile";
+import type { Spot, Tile, Want } from "@lar-media/photos-core/tile";
 import type { CountedStack } from "@lar-media/photos-core/track";
 
 /** The line between two photos. */
@@ -142,6 +142,32 @@ export const cellAt = (grid: Grid, x: number, y: number): Cell | null => {
   const column = Math.min(ruling.columns - 1, Math.max(0, Math.floor(x / step)));
 
   return { month: block.month, index: Math.min(block.count - 1, row * ruling.columns + column) };
+};
+
+/** The photo whose square is at a point; null beside the squares, and where none is loaded. */
+export const tileAt = (grid: Grid, x: number, y: number): Tile | null => {
+  const block = blocksBetween(grid, y, y + 1)[0];
+
+  if (block === undefined || y < block.top + grid.ruling.heading || x > grid.ruling.width) {
+    return null;
+  }
+
+  const step = stepOf(grid.ruling);
+  const row = Math.floor((y - block.top - grid.ruling.heading) / step);
+
+  return block.tiles[row * grid.ruling.columns + Math.floor(Math.max(0, x) / step)] ?? null;
+};
+
+/** The corner of a photo's square from the top of the timeline; null while the grid has it not. */
+export const cornerOfPhoto = (grid: Grid, { month, id }: Spot): Corner | null => {
+  const block = grid.blocks.find((each) => each.month === month);
+  const index = block?.tiles.findIndex((tile) => tile.id === id) ?? -1;
+
+  if (block === undefined || index === -1) return null;
+
+  const { left, top } = cornerOf(index, grid.ruling);
+
+  return { left, top: block.top + top };
 };
 
 /**

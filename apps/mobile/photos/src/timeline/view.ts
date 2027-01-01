@@ -15,7 +15,16 @@ import type { Place } from "@lar-media/photos-core/places";
 import type { MonthBucket, MonthTiles, Spot } from "@lar-media/photos-core/tile";
 
 import { withNextWidth } from "./follow-scroll";
-import { cellAt, cornerOf, isSameRuling, layoutGrid, runBetween, sideOf, stepOf } from "./grid";
+import {
+  cellAt,
+  cornerOf,
+  cornerOfPhoto,
+  isSameRuling,
+  layoutGrid,
+  runBetween,
+  sideOf,
+  stepOf,
+} from "./grid";
 import type { Cell, Grid, Ruling } from "./grid";
 
 /** The photos to draw, and the room they are drawn in. */
@@ -118,7 +127,9 @@ export type ViewEvent =
     }
   /** The person took hold of the scroll view, so where it was put last is where they were. */
   | { readonly kind: "taken" }
-  | { readonly kind: "jumped"; readonly place: Place; readonly seen: Seen };
+  | { readonly kind: "jumped"; readonly place: Place; readonly seen: Seen }
+  /** A photo is to be in sight, as the one the viewer has open over the grid. */
+  | { readonly kind: "revealed"; readonly photo: Spot; readonly seen: Seen };
 
 /** How far past the view photos are drawn, in views: ahead of a scroll, and behind it. */
 const AHEAD = 1.5;
@@ -427,6 +438,25 @@ const jumped = (view: View, place: Place): View => {
   return wentTo({ ...view, grid: layoutGrid({ ...given, still }, given.ruling, grid) }, place);
 };
 
+/** The view with all of a photo's square in sight, in the middle if it was not. */
+const revealed = (view: View, { top }: Here, photo: Spot): View => {
+  const corner = cornerOfPhoto(view.grid, photo);
+
+  if (corner === null) return view;
+
+  const side = sideOf(view.grid.ruling);
+  const { from, to } = sightAt(top, view.given);
+
+  if (corner.top >= from && corner.top + side <= to) return view;
+
+  const reached = within(view, corner.top - view.given.bar - (to - from - side) / 2);
+
+  return {
+    ...sent(settled(view), reached),
+    band: bandHolds(view, reached) ? view.band : bandAround(reached, view.given.height, 0),
+  };
+};
+
 const opened = (given: Given): View => {
   const top = firstTop(given);
 
@@ -459,6 +489,8 @@ const after = (view: View, event: ViewEvent): View => {
   if (event.kind === "jumped") return jumped(view, event.place);
 
   if (event.kind === "scrolled") return scrolled(view, hereIn(view, event.seen), event.speed);
+
+  if (event.kind === "revealed") return revealed(view, hereIn(view, event.seen), event.photo);
 
   const { given, seen, pinched = null } = event;
 

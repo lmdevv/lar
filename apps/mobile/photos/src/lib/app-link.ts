@@ -9,6 +9,8 @@ const CLOSED: ReadonlySet<string> = new Set([
   // An entry link is followed elsewhere, once it is known who is signed in.
   "/(entry)/invite/[code]",
   "/(entry)/reset/[token]",
+  // The sheet over an open photo has nothing under it without one.
+  "/(app)/photo-details",
 ]);
 
 /** The other screens by the segments of their paths: `null` for one that is any text. */

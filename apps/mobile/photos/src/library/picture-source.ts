@@ -9,13 +9,16 @@ export interface SourceOf {
   readonly isOpen: boolean;
 }
 
+/** What names a file whatever its address is, which changes with the pass every few hours. */
+export const keyOf = ({ photoId, version, rendition }: PictureFile): string =>
+  `${photoId}/${version}/${rendition}`;
+
 /** What a picture loads from while there is no pass: only what the phone keeps answers it. */
 const KEPT = "photo:/";
 
 /**
- * What the image view loads for a file, which the phone then keeps by its photo, version, and
- * rendition: the address changes with the pass every few hours, and the picture does not. Null
- * while the pictures on the phone may be another one's, since those would answer for it.
+ * What the image view loads for a file, which the phone then keeps by {@link keyOf}. Null while the
+ * pictures on the phone may be another one's, since those would answer for it.
  */
 export const pictureSource = (
   { addressOf, isOpen }: SourceOf,
@@ -23,7 +26,7 @@ export const pictureSource = (
 ): ImageSource | null => {
   if (!isOpen) return null;
 
-  const cacheKey = `${file.photoId}/${file.version}/${file.rendition}`;
+  const cacheKey = keyOf(file);
 
   return { uri: addressOf(file) ?? `${KEPT}${cacheKey}`, cacheKey };
 };

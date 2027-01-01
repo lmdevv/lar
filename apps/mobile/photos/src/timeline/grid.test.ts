@@ -7,10 +7,12 @@ import {
   GAP,
   cellAt,
   cornerOf,
+  cornerOfPhoto,
   layoutGrid,
   runBetween,
   sideOf,
   stepOf,
+  tileAt,
   wantsBetween,
 } from "./grid";
 import type { Grid, Ruling } from "./grid";
@@ -80,6 +82,54 @@ describe("the timeline's grid", () => {
           month: one.month,
           index: one.index,
         });
+      }),
+    );
+  });
+
+  it("finds the loaded photo at any point of its square, and the square of a photo", () => {
+    fc.assert(
+      fc.property(world, ruling, share, share, share, (given, size, which, across, down) => {
+        const grid = gridOf(given, size);
+
+        const loaded = grid.blocks.flatMap(({ month, tiles }) =>
+          tiles.map(({ id }) => ({ id, month })),
+        );
+
+        const one = loaded[Math.floor(which * (loaded.length - 1))];
+        const inside = (part: number): number => 0.01 + part * (sideOf(size) - 0.02);
+
+        if (one === undefined) return;
+
+        const corner = cornerOfPhoto(grid, one);
+
+        expect(corner).not.toBeNull();
+
+        const { left, top } = corner ?? { left: 0, top: 0 };
+
+        expect(tileAt(grid, left + inside(across), top + inside(down))?.id).toBe(one.id);
+        expect(cornerOfPhoto(grid, { ...one, id: "elsewhere" })).toBeNull();
+      }),
+    );
+  });
+
+  it("finds no photo on a month's heading, past the last one, or where none is loaded", () => {
+    fc.assert(
+      fc.property(world, ruling, share, share, (given, size, across, which) => {
+        const grid = gridOf(given, size);
+        const x = across * size.width;
+
+        for (const { month, top, count, tiles } of grid.blocks) {
+          expect(tileAt(grid, x, top + 1)).toBeNull();
+
+          const index = tiles.length + Math.floor(which * (count + size.columns - tiles.length));
+          const { left, top: down } = cornerOf(index, size);
+          const at = cellAt(grid, left + 1, top + down + 1);
+
+          if (at?.month === month) expect(tileAt(grid, left + 1, top + down + 1)).toBeNull();
+        }
+
+        expect(tileAt(grid, x, -1)).toBeNull();
+        expect(tileAt(grid, x, grid.height + 1)).toBeNull();
       }),
     );
   });

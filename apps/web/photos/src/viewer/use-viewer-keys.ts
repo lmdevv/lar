@@ -1,8 +1,9 @@
+import type { Size } from "@lar-media/photos-core/frame";
 import { isOverlayOpen, unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { useEffect, useEffectEvent } from "react";
 
 import type { Way } from "./use-stage";
-import type { Point, Size, Zoom } from "./zoom";
+import type { Point, Zoom } from "./zoom";
 
 /** How much a key zooms by. */
 const KEY_ZOOM = 1.5;

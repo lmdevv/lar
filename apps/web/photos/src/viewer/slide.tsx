@@ -1,3 +1,5 @@
+import { boxIn } from "@lar-media/photos-core/frame";
+import type { Size } from "@lar-media/photos-core/frame";
 import type { PictureFile, Tile } from "@lar-media/photos-core/tile";
 import { ImageOffIcon, HourglassIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo } from "react";
@@ -6,8 +8,7 @@ import { FileImage } from "@/library/file-image";
 import { useFile } from "@/library/pictures";
 import { blurImage } from "@/timeline/blur";
 
-import { boxIn } from "./zoom";
-import type { Size, Zoom } from "./zoom";
+import type { Zoom } from "./zoom";
 
 /** A photo's own file can be many times as large as the pictures made of it. */
 const ORIGINAL_SLOW = 10;

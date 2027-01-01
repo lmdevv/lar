@@ -28,12 +28,15 @@ import { applyAppearance } from "@/lib/appearance";
 import { useHeaderOptions } from "@/lib/header";
 import type { SettledPhase } from "@/lib/session-phase";
 import { useForgetPictures } from "@/library/kept-pictures";
+import { clearOutgoing } from "@/outgoing/phone";
 import { useThemeColor } from "@/lib/theme-color";
 import { ConnectionProvider, useConnectionControls } from "@/session/connection";
 import { SdkProvider } from "@/session/sdk-provider";
 import { SessionPhaseContext, useSettledPhase } from "@/session/session-phase";
 
 applyAppearance();
+
+clearOutgoing();
 
 void SplashScreen.preventAutoHideAsync();
 

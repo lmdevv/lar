@@ -20,7 +20,7 @@ describe("a link the app is opened with", () => {
     }
   });
 
-  it("opens every screen the app has but those of Expo Router", () => {
+  it("opens every screen the app has but those of Expo Router and the sheet of an open photo", () => {
     const unopened = PHOTOS_ROUTES.filter((route) => {
       const path = route.replaceAll(/\/\([^)]+\)/gu, "").replace(/\[\w+\]/u, "x");
 
@@ -29,6 +29,7 @@ describe("a link the app is opened with", () => {
 
     // An invite and a reset link wait until it is known who is signed in.
     expect(unopened).toEqual([
+      "/(app)/photo-details",
       "/(entry)/invite/[code]",
       "/(entry)/reset/[token]",
       "/+not-found",
@@ -40,6 +41,7 @@ describe("a link the app is opened with", () => {
     for (const link of [
       "larphotos://photos/2024",
       "larphotos://albums/12",
+      "larphotos://photo-details?photo=abc",
       "larphotos://approve-device/ABCD/1234",
       "larphotos://_sitemap",
       "larphotos://+not-found",
