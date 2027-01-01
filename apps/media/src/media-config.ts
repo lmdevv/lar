@@ -44,6 +44,17 @@ interface LogSettings {
   readonly maxBytes: number;
 }
 
+const HttpUrl = Schema.String.check(
+  Schema.makeFilter(
+    (value) => {
+      const parsed = URL.parse(value);
+
+      return parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:");
+    },
+    { title: "an http or https URL" },
+  ),
+);
+
 /**
  * The guest address, `LAR_GUEST_URL` (ADR 0007): an http or https origin, read as `guestOrigin`
  * writes it, so `https://Media.example.net/` reads as `https://media.example.net`.
@@ -122,6 +133,15 @@ export interface Interface {
    * pointed at a stand-in.
    */
   readonly lrclibUrl: string;
+  /**
+   * Base URL of an OpenAI/Whisper-compatible word-timestamp server (`ALIGNMENT_URL`), without a
+   * trailing slash. Word-level forced alignment is disabled when unset.
+   */
+  readonly alignmentUrl: Option.Option<string>;
+  /** Optional bearer token for the word-timestamp alignment server (`ALIGNMENT_API_KEY`). */
+  readonly alignmentApiKey: Option.Option<Redacted.Redacted>;
+  /** Optional model identifier passed to the alignment server (`ALIGNMENT_MODEL`). */
+  readonly alignmentModel: Option.Option<string>;
   /**
    * Whether the server asks GitHub once a day for Lar's newest release (`LAR_UPDATE_CHECK`, on
    * unless off). Admins can turn the check off as well.
@@ -270,6 +290,18 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       Config.withDefault(new URL("https://lrclib.net")),
     );
 
+    const alignmentUrl = yield* Config.option(Config.schema(HttpUrl, "ALIGNMENT_URL"));
+
+    const alignmentApiKey = Option.filter(
+      yield* Config.option(Config.Redacted("ALIGNMENT_API_KEY")),
+      (key) => Redacted.value(key).trim() !== "",
+    );
+
+    const alignmentModel = Option.filter(
+      yield* Config.option(Config.NonEmptyString("ALIGNMENT_MODEL")),
+      (model) => model.trim() !== "",
+    );
+
     const updateCheck = yield* Config.Boolean("LAR_UPDATE_CHECK").pipe(Config.withDefault(true));
 
     const install = yield* Config.schema(Install, "LAR_INSTALL").pipe(
@@ -398,6 +430,9 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       omdbApiKey,
       otlpEndpoint: Option.map(otlpEndpoint, withoutTrailingSlash),
       lrclibUrl: withoutTrailingSlash(lrclibUrl),
+      alignmentUrl: Option.map(alignmentUrl, (url) => withoutTrailingSlash(new URL(url))),
+      alignmentApiKey,
+      alignmentModel: Option.map(alignmentModel, (model) => model.trim()),
       updateCheck,
       install,
       logs: {

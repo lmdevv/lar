@@ -153,5 +153,27 @@ describe("disk cache", () => {
         }),
       ),
     );
+
+    it.effect("removes cached entries cleanly when invalidated", () =>
+      withDataDir((dataDir) =>
+        Effect.gen(function* () {
+          const cache = yield* cacheIn(dataDir);
+
+          yield* cache.write("subtitles", "sidecar:/tmp/d123.vtt:100:1", "WEBVTT\n\nold");
+          assert.isTrue(
+            Option.isSome(
+              yield* cache.read("subtitles", "sidecar:/tmp/d123.vtt:100:1", Duration.days(1)),
+            ),
+          );
+
+          yield* cache.remove("subtitles", "sidecar:/tmp/d123.vtt:100:1");
+          assert.isTrue(
+            Option.isNone(
+              yield* cache.read("subtitles", "sidecar:/tmp/d123.vtt:100:1", Duration.days(1)),
+            ),
+          );
+        }),
+      ),
+    );
   });
 });

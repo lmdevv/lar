@@ -90,6 +90,10 @@ under `DATA_DIR/music/transcoding`, are never pruned), `TRICKPLAY`
 besides other jobs), `FFMPEG_PATH`,
 `FFPROBE_PATH`,
 `OTEL_EXPORTER_OTLP_ENDPOINT`, `LRCLIB_URL` (`https://lrclib.net`: where music looks up lyrics),
+`ALIGNMENT_URL` (optional base URL of an OpenAI/Whisper-compatible word-timestamp server for
+word-level forced alignment of downloaded subtitles and lyrics; disabled when unset),
+`ALIGNMENT_API_KEY` (optional bearer token for the alignment server),
+`ALIGNMENT_MODEL` (optional model identifier sent to the alignment server, defaults to `whisper-1`),
 `LAR_UPDATE_CHECK` (`true`; `false`, `off`, `no`, or `0` stops the server asking GitHub once a day
 for Lar's newest release, which admins see with its notes, its upgrade steps, and the pin for
 `LAR_INSTALL`),

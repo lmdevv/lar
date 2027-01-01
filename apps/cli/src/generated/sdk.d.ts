@@ -373,6 +373,17 @@ interface Media {
     }>
   >;
   run(
+    name: "subtitles.align",
+    args: { fileId: string; id: string; mode: "auto" | "reset" },
+  ): Promise<{
+    id: string;
+    method: "word-alignment" | "reference-track" | "unchanged" | "reset";
+    matchedWordRatio: number | null;
+    offsetMs: number | null;
+    alignedCues: number;
+    totalCues: number;
+  }>;
+  run(
     name: "subtitles.download",
     args: { fileId: string; language?: string; providerId: number },
   ): Promise<{
@@ -387,7 +398,13 @@ interface Media {
     name: "subtitles.search",
     args: { fileId: string; language?: string },
   ): Promise<
-    Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>
+    Array<{
+      providerId: number;
+      language: string;
+      title: string;
+      hearingImpaired: boolean;
+      moviehashMatch?: boolean;
+    }>
   >;
 }
 

@@ -574,6 +574,9 @@ let
         ${lib.optionalString (cfg.omdbApiKeyFile != null) ''
           printf 'OMDB_API_KEY=%s\n' "$(cat ${lib.escapeShellArg cfg.omdbApiKeyFile})"
         ''}
+        ${lib.optionalString (cfg.alignment.apiKeyFile != null) ''
+          printf 'ALIGNMENT_API_KEY=%s\n' "$(cat ${lib.escapeShellArg cfg.alignment.apiKeyFile})"
+        ''}
       } >>"$env_file"
     '';
   };
@@ -975,6 +978,39 @@ in
       '';
     };
 
+    alignment = {
+      url = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "http://127.0.0.1:8000";
+        description = ''
+          Base URL of an OpenAI/Whisper-compatible word-timestamp server (such as whisper.cpp,
+          speaches, or WhisperX) for word-level forced alignment of downloaded subtitles and
+          lyrics. Disabled when null.
+        '';
+      };
+
+      apiKeyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.path;
+        default = null;
+        example = "/run/secrets/alignment-api-key";
+        description = ''
+          Root-readable file outside the Nix store holding an optional bearer token for the
+          word-timestamp alignment server.
+        '';
+      };
+
+      model = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "Systran/faster-whisper-small";
+        description = ''
+          Model identifier sent to the word-timestamp alignment server. Defaults to `whisper-1`
+          when null.
+        '';
+      };
+    };
+
     environmentFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
       default = null;
@@ -1283,6 +1319,12 @@ in
       }
       // lib.optionalAttrs (cfg.lrclibUrl != null) {
         LRCLIB_URL = cfg.lrclibUrl;
+      }
+      // lib.optionalAttrs (cfg.alignment.url != null) {
+        ALIGNMENT_URL = cfg.alignment.url;
+      }
+      // lib.optionalAttrs (cfg.alignment.model != null) {
+        ALIGNMENT_MODEL = cfg.alignment.model;
       }
       // lib.optionalAttrs hardware {
         # NixOS keeps VA-API drivers and the oneVPL runtime here (hardware.graphics).
