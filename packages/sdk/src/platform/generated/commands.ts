@@ -2096,6 +2096,12 @@ type Movies_Files_Subtitles_Result = {
     readonly language: string;
     readonly title: string;
     readonly hearingImpaired: boolean;
+    readonly timing?: {
+      readonly offsetMs: number;
+      readonly rateScale?: number;
+      readonly source: "auto-reference" | "auto-audio" | "manual";
+      readonly confidence?: number;
+    };
   }>;
 };
 
@@ -4707,6 +4713,12 @@ type Music_Lyrics_Get_Result =
             }
           | { readonly type: "plain"; readonly text: string };
       }>;
+      readonly timing?: {
+        readonly offsetMs: number;
+        readonly rateScale?: number;
+        readonly source: "auto-reference" | "auto-audio" | "manual";
+        readonly confidence?: number;
+      };
     }
   | {
       readonly status: "plain";
@@ -4788,6 +4800,20 @@ type Music_Lyrics_Get_Result =
           | { readonly type: "plain"; readonly text: string };
       }>;
     };
+
+type Music_Lyrics_SetTiming_Args = {
+  readonly trackId: Id<"tracks">;
+  readonly offsetMs?: number;
+  readonly rateScale?: number;
+  readonly reset?: boolean;
+};
+
+type Music_Lyrics_SetTiming_Result = {
+  readonly offsetMs: number;
+  readonly rateScale?: number;
+  readonly source: "auto-reference" | "auto-audio" | "manual";
+  readonly confidence?: number;
+} | null;
 
 type Music_Lyrics_Status_Args = {};
 
@@ -6251,6 +6277,8 @@ export interface EffectMethods {
       readonly configure: EffectCall<Music_Lyrics_Configure_Args, Music_Lyrics_Configure_Result>;
       /** `music.lyrics.get` (query, music:play): Get a song's lyrics, timed line by line when its lyrics are synced. */
       readonly get: EffectQuery<Music_Lyrics_Get_Args, Music_Lyrics_Get_Result>;
+      /** `music.lyrics.setTiming` (mutation, music:edit): Set or clear a non-destructive timing transform (offsetMs and optional rateScale) for a song's synced lyrics. */
+      readonly setTiming: EffectCall<Music_Lyrics_SetTiming_Args, Music_Lyrics_SetTiming_Result>;
       /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
       readonly status: EffectQuery<Music_Lyrics_Status_Args, Music_Lyrics_Status_Result>;
     };
@@ -7204,6 +7232,8 @@ export interface PromiseMethods {
       readonly configure: PromiseCall<Music_Lyrics_Configure_Args, Music_Lyrics_Configure_Result>;
       /** `music.lyrics.get` (query, music:play): Get a song's lyrics, timed line by line when its lyrics are synced. */
       readonly get: PromiseQuery<Music_Lyrics_Get_Args, Music_Lyrics_Get_Result>;
+      /** `music.lyrics.setTiming` (mutation, music:edit): Set or clear a non-destructive timing transform (offsetMs and optional rateScale) for a song's synced lyrics. */
+      readonly setTiming: PromiseCall<Music_Lyrics_SetTiming_Args, Music_Lyrics_SetTiming_Result>;
       /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
       readonly status: PromiseQuery<Music_Lyrics_Status_Args, Music_Lyrics_Status_Result>;
     };
@@ -10792,6 +10822,18 @@ const movies_files_subtitles = query({
         language: Schema.String,
         title: Schema.String,
         hearingImpaired: Schema.Boolean,
+        timing: Schema.optionalKey(
+          Schema.Struct({
+            offsetMs: Schema.Finite,
+            rateScale: Schema.optionalKey(Schema.Finite),
+            source: Schema.Union([
+              Schema.Literal("auto-reference"),
+              Schema.Literal("auto-audio"),
+              Schema.Literal("manual"),
+            ]),
+            confidence: Schema.optionalKey(Schema.Finite),
+          }),
+        ),
       }),
     ),
   }),
@@ -14618,6 +14660,18 @@ const music_lyrics_get = query({
           ]),
         }),
       ),
+      timing: Schema.optionalKey(
+        Schema.Struct({
+          offsetMs: Schema.Finite,
+          rateScale: Schema.optionalKey(Schema.Finite),
+          source: Schema.Union([
+            Schema.Literal("auto-reference"),
+            Schema.Literal("auto-audio"),
+            Schema.Literal("manual"),
+          ]),
+          confidence: Schema.optionalKey(Schema.Finite),
+        }),
+      ),
     }),
     Schema.Struct({
       status: Schema.Literal("plain"),
@@ -14745,6 +14799,30 @@ const music_lyrics_get = query({
         }),
       ),
     }),
+  ]),
+});
+
+const music_lyrics_setTiming = mutation({
+  name: "music.lyrics.setTiming",
+  path: "music/lyrics:setTiming",
+  args: Schema.Struct({
+    trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+    offsetMs: Schema.optionalKey(Schema.Finite),
+    rateScale: Schema.optionalKey(Schema.Finite),
+    reset: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Union([
+    Schema.Struct({
+      offsetMs: Schema.Finite,
+      rateScale: Schema.optionalKey(Schema.Finite),
+      source: Schema.Union([
+        Schema.Literal("auto-reference"),
+        Schema.Literal("auto-audio"),
+        Schema.Literal("manual"),
+      ]),
+      confidence: Schema.optionalKey(Schema.Finite),
+    }),
+    Schema.Null,
   ]),
 });
 
@@ -16076,6 +16154,7 @@ export const effectMethods = (method: EffectBuilder): EffectMethods => ({
       backfill: method.mutation(music_lyrics_backfill),
       configure: method.mutation(music_lyrics_configure),
       get: method.query(music_lyrics_get),
+      setTiming: method.mutation(music_lyrics_setTiming),
       status: method.query(music_lyrics_status),
     },
     play: {
@@ -16472,6 +16551,7 @@ export const promiseMethods = (method: PromiseBuilder): PromiseMethods => ({
       backfill: method.mutation(music_lyrics_backfill),
       configure: method.mutation(music_lyrics_configure),
       get: method.query(music_lyrics_get),
+      setTiming: method.mutation(music_lyrics_setTiming),
       status: method.query(music_lyrics_status),
     },
     play: {

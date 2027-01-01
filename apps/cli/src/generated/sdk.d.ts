@@ -381,14 +381,49 @@ interface Media {
     title: string;
     hearingImpaired: boolean;
     id: string;
+    timing?: {
+      offsetMs: number;
+      rateScale?: number;
+      source: "auto-reference" | "auto-audio" | "manual";
+      confidence?: number;
+    };
   }>;
   run(name: "subtitles.remove", args: { fileId: string; id: string }): Promise<{ ok: true }>;
   run(
     name: "subtitles.search",
     args: { fileId: string; language?: string },
   ): Promise<
-    Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>
+    Array<{
+      providerId: number;
+      language: string;
+      title: string;
+      hearingImpaired: boolean;
+      moviehashMatch?: boolean;
+    }>
   >;
+  run(
+    name: "subtitles.setTiming",
+    args: {
+      fileId: string;
+      id: string;
+      offsetMs?: number;
+      rateScale?: number;
+      reset?: boolean;
+      auto?: boolean;
+    },
+  ): Promise<{
+    providerId: number;
+    language: string;
+    title: string;
+    hearingImpaired: boolean;
+    id: string;
+    timing?: {
+      offsetMs: number;
+      rateScale?: number;
+      source: "auto-reference" | "auto-audio" | "manual";
+      confidence?: number;
+    };
+  }>;
 }
 
 export type Lar = { media: Media } & {
@@ -2296,6 +2331,12 @@ export type Lar = { media: Media } & {
             language: string;
             title: string;
             hearingImpaired: boolean;
+            timing?: {
+              offsetMs: number;
+              rateScale?: number;
+              source: "auto-reference" | "auto-audio" | "manual";
+              confidence?: number;
+            };
           }>;
         }
       >;
@@ -4694,6 +4735,12 @@ export type Lar = { media: Media } & {
                   }
                 | { type: "plain"; text: string };
             }>;
+            timing?: {
+              offsetMs: number;
+              rateScale?: number;
+              source: "auto-reference" | "auto-audio" | "manual";
+              confidence?: number;
+            };
           }
         | {
             status: "plain";
@@ -4767,6 +4814,16 @@ export type Lar = { media: Media } & {
                 | { type: "plain"; text: string };
             }>;
           }
+      >;
+      /** `music.lyrics.setTiming` (mutation, music:edit): Set or clear a non-destructive timing transform (offsetMs and optional rateScale) for a song's synced lyrics. */
+      setTiming: Call<
+        { trackId: Id<"tracks">; offsetMs?: number; rateScale?: number; reset?: boolean },
+        {
+          offsetMs: number;
+          rateScale?: number;
+          source: "auto-reference" | "auto-audio" | "manual";
+          confidence?: number;
+        } | null
       >;
       /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
       status: Call<{}, { remote: boolean }>;

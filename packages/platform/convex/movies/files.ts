@@ -1,3 +1,4 @@
+import { timingTransformProblem } from "@lar-media/contracts/timing-transform";
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import { getDocumentSize, v } from "convex/values";
 
@@ -21,7 +22,7 @@ import type { ReadBudget, Reads } from "./reads";
 import { problemsOf } from "./totals";
 import { requireTitle, mayActOnTitle } from "./access";
 import { patchMediaFile } from "./write";
-import { externalSubtitle, probe, savedSubtitle } from "./validators";
+import { externalSubtitle, probe, savedSubtitle, timingTransform } from "./validators";
 
 /**
  * What the server needs to stream a file: its path, its library's folders now, what ffprobe saw
@@ -130,7 +131,11 @@ export const changeSubtitle = serverMutation({
     ...subtitleArgs,
     titleId: v.id("titles"),
     episodeId: v.union(v.id("episodes"), v.null()),
-    change: v.union(savedSubtitle, v.object({ remove: v.string() })),
+    change: v.union(
+      savedSubtitle,
+      v.object({ remove: v.string() }),
+      v.object({ id: v.string(), timing: v.union(timingTransform, v.null()) }),
+    ),
   },
   returns: v.union(savedSubtitle, v.null()),
   handler: async ({ db }, { sessionId, fileId, titleId, episodeId, change }) => {
@@ -147,6 +152,42 @@ export const changeSubtitle = serverMutation({
         await patchMediaFile(db, file, { downloadedSubtitles: kept });
 
       return null;
+    }
+
+    if (!("providerId" in change)) {
+      const index = tracks.findIndex((track) => track.id === change.id);
+
+      if (index === -1) return fail("not_found", "No such downloaded subtitle.");
+
+      if (change.timing !== null) {
+        const problem = timingTransformProblem(change.timing);
+
+        if (problem !== null) return fail("invalid_args", problem);
+      }
+
+      const current = tracks[index];
+
+      if (current === undefined) return fail("not_found", "No such downloaded subtitle.");
+
+      const { timing: _previous, ...base } = current;
+      const updated = change.timing === null ? base : { ...base, timing: change.timing };
+
+      const downloadedSubtitles = tracks.map((track, position) =>
+        position === index ? updated : track,
+      );
+
+      if (getDocumentSize({ ...file, downloadedSubtitles }) > DOCUMENT_BYTES.mediaFiles)
+        return fail("conflict", "This file has no room for subtitle timing.");
+
+      await patchMediaFile(db, file, { downloadedSubtitles });
+
+      return updated;
+    }
+
+    if (change.timing !== undefined) {
+      const problem = timingTransformProblem(change.timing);
+
+      if (problem !== null) return fail("invalid_args", problem);
     }
 
     const existing = tracks.find((track) => track.providerId === change.providerId);

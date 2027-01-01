@@ -25,9 +25,10 @@ describe("media commands", () => {
     }
   });
 
-  it("reserves subtitle search, download, and removal for editors", () => {
+  it("reserves subtitle search, download, timing, and removal for editors", () => {
     assert.strictEqual(mediaCommands["subtitles.search"].scope, "manage");
     assert.strictEqual(mediaCommands["subtitles.download"].scope, "manage");
+    assert.strictEqual(mediaCommands["subtitles.setTiming"].scope, "manage");
     assert.strictEqual(mediaCommands["subtitles.remove"].scope, "manage");
   });
 

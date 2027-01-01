@@ -1,4 +1,5 @@
 import { ordinaryKinds, segmentSources } from "@lar-media/contracts/segments";
+import { timingTransformSources } from "@lar-media/contracts/timing-transform";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Validator } from "convex/values";
@@ -20,6 +21,13 @@ const extraKind = v.union(
   v.literal("short"),
   v.literal("extra"),
 );
+
+const timingTransform = v.object({
+  offsetMs: v.number(),
+  rateScale: v.optional(v.number()),
+  source: v.union(...timingTransformSources.map((source) => v.literal(source))),
+  confidence: v.optional(v.number()),
+});
 
 const titleKind = v.union(v.literal("movie"), v.literal("show"));
 
@@ -1297,6 +1305,7 @@ export const movies = [
           language: v.string(),
           title: v.string(),
           hearingImpaired: v.boolean(),
+          timing: v.optional(timingTransform),
         }),
       ),
     }),

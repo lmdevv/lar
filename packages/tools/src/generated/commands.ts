@@ -4246,6 +4246,18 @@ export const coreCommands = {
           language: Schema.String,
           title: Schema.String,
           hearingImpaired: Schema.Boolean,
+          timing: Schema.optionalKey(
+            Schema.Struct({
+              offsetMs: Schema.Finite,
+              rateScale: Schema.optionalKey(Schema.Finite),
+              source: Schema.Union([
+                Schema.Literal("auto-reference"),
+                Schema.Literal("auto-audio"),
+                Schema.Literal("manual"),
+              ]),
+              confidence: Schema.optionalKey(Schema.Finite),
+            }),
+          ),
         }),
       ),
     }),
@@ -8519,6 +8531,18 @@ export const coreCommands = {
             ]),
           }),
         ),
+        timing: Schema.optionalKey(
+          Schema.Struct({
+            offsetMs: Schema.Finite,
+            rateScale: Schema.optionalKey(Schema.Finite),
+            source: Schema.Union([
+              Schema.Literal("auto-reference"),
+              Schema.Literal("auto-audio"),
+              Schema.Literal("manual"),
+            ]),
+            confidence: Schema.optionalKey(Schema.Finite),
+          }),
+        ),
       }),
       Schema.Struct({
         status: Schema.Literal("plain"),
@@ -8648,6 +8672,36 @@ export const coreCommands = {
       }),
     ]),
     method: (platform) => platform.music.lyrics.get,
+  }),
+  "music.lyrics.setTiming": coreCommand({
+    name: "music.lyrics.setTiming",
+    kind: "mutation",
+    does: "edits",
+    scope: "music:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Set or clear a non-destructive timing transform (offsetMs and optional rateScale) for a song's synced lyrics",
+    args: Schema.Struct({
+      trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+      offsetMs: Schema.optionalKey(Schema.Finite),
+      rateScale: Schema.optionalKey(Schema.Finite),
+      reset: Schema.optionalKey(Schema.Boolean),
+    }),
+    result: Schema.Union([
+      Schema.Struct({
+        offsetMs: Schema.Finite,
+        rateScale: Schema.optionalKey(Schema.Finite),
+        source: Schema.Union([
+          Schema.Literal("auto-reference"),
+          Schema.Literal("auto-audio"),
+          Schema.Literal("manual"),
+        ]),
+        confidence: Schema.optionalKey(Schema.Finite),
+      }),
+      Schema.Null,
+    ]),
+    method: (platform) => platform.music.lyrics.setTiming,
   }),
   "music.lyrics.status": coreCommand({
     name: "music.lyrics.status",

@@ -14,6 +14,7 @@ export const MUSIC_TABLE_NAMES = [
   "albumArtists",
   "localLyrics",
   "lrclibLyrics",
+  "lyricTimings",
   "lyricsSettings",
   "artistArtwork",
   "artistArtworkLookups",

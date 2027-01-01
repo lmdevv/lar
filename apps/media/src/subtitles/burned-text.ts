@@ -9,6 +9,11 @@
  * a regular file that starts as a font does.
  */
 import {
+  isIdentityTimingTransform,
+  timingTransformCacheKey,
+  type TimingTransform,
+} from "@lar-media/contracts/timing-transform";
+import {
   Cache,
   Context,
   Data,
@@ -27,7 +32,9 @@ import {
 import * as DiskCache from "../disk-cache.ts";
 import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
+import { modifiedAtMs } from "../platform/file-info.ts";
 import type { RunFiles } from "../playback/video-render.ts";
+import { applyAssTransform } from "./timeline-transform.ts";
 
 /** Where a text subtitle to burn in comes from. */
 export type TextSource = Data.TaggedEnum<{
@@ -54,6 +61,8 @@ export interface BurnSource {
   readonly text: TextSource;
   /** Whether the track keeps its own styles (ASS, SSA) or is plain text ffmpeg converts. */
   readonly style: "styled" | "plain";
+  /** Optional non-destructive timeline transform applied to the converted ASS script. */
+  readonly timing?: TimingTransform;
 }
 
 /** The largest track as ASS, in bytes: a track that converts to this or more is refused. */
@@ -293,10 +302,19 @@ const failed = (error: MediaTools.MediaToolFailed) =>
 const MAX_ALLOCATION = 2 * MAX_SCRIPT_BYTES;
 
 /**
+ * Whether a sidecar track converts at origin 0 and shifts onto the file's clock afterward:
+ * needed whenever a timing transform applies or `startSeconds < 0` (where `-itsoffset` would make
+ * ffmpeg emit malformed negative ASS timestamps like `0:00:00.-4`).
+ */
+const convertsSidecarAtZero = (source: BurnSource): boolean =>
+  TextSource.$is("Sidecar")(source.text) &&
+  (!isIdentityTimingTransform(source.timing) || source.file.startSeconds < 0);
+
+/**
  * ffmpeg's arguments that write `source`'s track as ASS to file descriptor 3 (`pipe:3`), which the
  * service reads within `MAX_SCRIPT_BYTES` (`readWithin`): copied from ASS and SSA, converted from
- * plain text; an embedded track keeps the file's timestamps (`-copyts`), and a sidecar's, counted
- * from the file's first frame, move there (`-itsoffset`).
+ * plain text; an embedded track keeps the file's timestamps (`-copyts`), and an unshifted sidecar
+ * on a non-negative start clock moves there via `-itsoffset`.
  */
 const assArgs = (source: BurnSource): ReadonlyArray<string> => [
   "-hide_banner",
@@ -307,15 +325,18 @@ const assArgs = (source: BurnSource): ReadonlyArray<string> => [
   String(MAX_ALLOCATION),
   ...TextSource.$match(source.text, {
     Embedded: ({ stream }) => ["-copyts", "-i", source.file.path, "-map", `0:${String(stream)}`],
-    Sidecar: ({ path: sidecar }) => [
-      "-itsoffset",
-      source.file.startSeconds.toFixed(6),
-      "-copyts",
-      "-i",
-      sidecar,
-      "-map",
-      "0:s:0",
-    ],
+    Sidecar: ({ path: sidecar }) =>
+      convertsSidecarAtZero(source)
+        ? ["-copyts", "-i", sidecar, "-map", "0:s:0"]
+        : [
+            "-itsoffset",
+            source.file.startSeconds.toFixed(6),
+            "-copyts",
+            "-i",
+            sidecar,
+            "-map",
+            "0:s:0",
+          ],
   }),
   "-c:s",
   source.style === "styled" ? "copy" : "ass",
@@ -398,7 +419,15 @@ const make = Effect.gen(function* () {
 
           yield* running.exit.pipe(Effect.mapError(failed));
 
-          return yield* script(text);
+          const ass = yield* script(text);
+
+          const startMs = Number.isFinite(source.file.startSeconds)
+            ? Math.round(source.file.startSeconds * 1000)
+            : 0;
+
+          return convertsSidecarAtZero(source)
+            ? applyAssTransform(ass, source.timing, 0, startMs)
+            : applyAssTransform(ass, source.timing, startMs, 0);
         }),
       ).pipe(
         Effect.timeoutOrElse({
@@ -431,19 +460,40 @@ const make = Effect.gen(function* () {
       }),
   });
 
-  /** `source`'s track as ASS text: an embedded one by way of the cache, a sidecar converted. */
-  const trackText = (source: BurnSource) =>
-    TextSource.$match(source.text, {
+  /** `source`'s track as ASS text: both embedded and sidecar scripts cache by file state and transform. */
+  const trackText = (source: BurnSource) => {
+    const timingKey = timingTransformCacheKey(source.timing);
+    const timingSuffix = timingKey === "" ? "" : `:${timingKey}`;
+
+    return TextSource.$match(source.text, {
       Embedded: ({ stream }) =>
         Cache.get(
           embedded,
           new EmbeddedTrack(
-            `${source.file.fileId}:${String(source.file.sizeBytes)}:${String(source.file.modifiedAtMs)}:${String(stream)}:${source.style}`,
+            `${source.file.fileId}:${String(source.file.sizeBytes)}:${String(source.file.modifiedAtMs)}:${String(stream)}:${source.style}${timingSuffix}`,
             source,
           ),
         ),
-      Sidecar: () => convert(source),
+      Sidecar: ({ path: sidecarPath }) =>
+        Effect.gen(function* () {
+          const info = yield* fs
+            .stat(sidecarPath)
+            .pipe(Effect.mapError(() => new BurnTextFailed({ reason: "unreadable" })));
+
+          const key = `sidecar:${sidecarPath}:${String(info.size)}:${String(modifiedAtMs(info))}:${source.file.startSeconds.toFixed(6)}:${source.style}${timingSuffix}`;
+          const cached = yield* cache.read(NAMESPACE, key, CACHE_MAX_AGE);
+          const kept = Option.isSome(cached) ? yield* Effect.option(script(cached.value)) : cached;
+
+          if (Option.isSome(kept)) return kept.value;
+
+          const text = yield* convert(source);
+
+          yield* cache.write(NAMESPACE, key, text);
+
+          return text;
+        }),
     });
+  };
 
   /** Extracts the media file's fonts under `folder`; the folder when one was kept, else none. */
   const writeFonts = Effect.fnUntraced(function* (source: BurnSource, folder: string) {

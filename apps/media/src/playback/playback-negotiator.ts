@@ -136,9 +136,11 @@ const burningOf = (file: FileResolver.CheckedMediaFile, trackId: string): Burnin
   if (sidecar === undefined) return refused;
   const style = textStyle(sidecar.format);
 
+  const burnText = { text: TextSource.Sidecar({ path: sidecar.readPath }), style };
+
   return {
     request: BurnRequest.Text({ subtitle: { codec: sidecar.format, style } }),
-    text: { text: TextSource.Sidecar({ path: sidecar.readPath }), style },
+    text: sidecar.timing === undefined ? burnText : { ...burnText, timing: sidecar.timing },
   };
 };
 

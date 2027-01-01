@@ -5,6 +5,7 @@ import {
 import { Context, Effect, FileSystem, Option, Path, Schema, Struct } from "effect";
 
 import type { SavedSubtitle } from "@lar-media/contracts/models/catalog";
+import { TimingTransform } from "@lar-media/contracts/models/timing";
 import type { MediaFileId } from "@lar-media/contracts/ids";
 import { SidecarFormat } from "../library/sidecar-subtitles.ts";
 import * as MediaConfig from "../media-config.ts";
@@ -19,6 +20,7 @@ const ResolvedSidecar = Schema.Struct({
   forced: Schema.Boolean,
   hearingImpaired: Schema.Boolean,
   default: Schema.Boolean,
+  timing: Schema.optionalKey(TimingTransform),
 });
 
 interface ResolvedSidecar extends Schema.Schema.Type<typeof ResolvedSidecar> {}
@@ -149,7 +151,8 @@ export const resolveInsideRoots = Effect.fn("FileResolver.resolveInsideRoots")(f
 
     for (const track of file.downloads) {
       const readPath = path.join(config.dataDir, "downloaded-subtitles", track.id + ".vtt");
-      subtitles.push({
+
+      const entry: CheckedSidecar = {
         downloadId: track.id,
         path: readPath,
         readPath,
@@ -159,7 +162,9 @@ export const resolveInsideRoots = Effect.fn("FileResolver.resolveInsideRoots")(f
         forced: false,
         default: false,
         format: "vtt",
-      });
+      };
+
+      subtitles.push(track.timing === undefined ? entry : { ...entry, timing: track.timing });
     }
   }
 

@@ -209,6 +209,14 @@ export const requireTrack = async (
 ): Promise<InLibrary<Doc<"tracks">>> =>
   requireRow(db, reach, "view", await db.get(trackId), trackFacts, "No such track");
 
+/** A track in a music library the caller may edit, and its library's gate. */
+export const requireEditableTrack = async (
+  db: DatabaseReader,
+  reach: Reach,
+  trackId: Id<"tracks">,
+): Promise<InLibrary<Doc<"tracks">>> =>
+  requireRow(db, reach, "edit", await db.get(trackId), trackFacts, "No such track");
+
 /** A playlist the caller may do `action` to, and the level their grants give them on it. */
 export const requirePlaylist = async (
   db: DatabaseReader,

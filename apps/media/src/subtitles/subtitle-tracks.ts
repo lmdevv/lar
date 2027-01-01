@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { SubtitleTrack } from "@lar-media/contracts/media-playback";
+import { timingTransformCacheKey } from "@lar-media/contracts/timing-transform";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Schema, Semaphore } from "effect";
 
 import * as DiskCache from "../disk-cache.ts";
@@ -8,6 +9,7 @@ import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { modifiedAtMs } from "../platform/file-info.ts";
 import type { CheckedMediaFile, ResolvedMediaFile } from "../playback/file-resolver.ts";
+import { applyWebVttTransform } from "./timeline-transform.ts";
 
 /** The stable ID of a sidecar subtitle file, from its file name. */
 export const sidecarTrackId = (path: string): string =>
@@ -143,13 +145,17 @@ const make = Effect.gen(function* () {
         : undefined;
 
     const failed = (detail: string) => new SubtitleConversionFailed({ trackId, detail });
+    const timing = sidecar?.timing;
+    const timingKey = timingTransformCacheKey(timing);
+    const timingSuffix = timingKey === "" ? "" : `:${timingKey}`;
 
     const key =
       sidecar === undefined
         ? `${file.fileId}:${file.sizeBytes}:${file.modifiedAtMs}:${trackId}`
         : yield* fs.stat(sidecar.readPath).pipe(
             Effect.map(
-              (info) => `sidecar:${sidecar.path}:${String(info.size)}:${modifiedAtMs(info)}`,
+              (info) =>
+                `sidecar:${sidecar.path}:${String(info.size)}:${modifiedAtMs(info)}${timingSuffix}`,
             ),
             Effect.mapError(() => failed("unreadable")),
           );
@@ -163,7 +169,15 @@ const make = Effect.gen(function* () {
         .readFileString(sidecar.readPath)
         .pipe(Effect.mapError(() => failed("unreadable")));
 
-      if (text.replace(/^﻿/, "").startsWith("WEBVTT")) return text.replace(/^﻿/, "");
+      const cleaned = text.replace(/^\uFEFF/u, "");
+
+      if (cleaned.startsWith("WEBVTT")) {
+        const transformed = applyWebVttTransform(cleaned, timing);
+
+        if (timingKey !== "") yield* cache.write(CACHE_NAMESPACE, key, transformed);
+
+        return transformed;
+      }
     }
 
     const args =
@@ -171,7 +185,7 @@ const make = Effect.gen(function* () {
         ? webVttArgs(file.path, ["-map", `0:${trackId.slice(1)}`])
         : webVttArgs(sidecar.readPath, ["-map", "0:s:0"]);
 
-    const vtt = yield* conversions.withPermits(1)(
+    const rawVtt = yield* conversions.withPermits(1)(
       tools
         .ffmpeg(args, { timeout: config.fileScanTimeout })
         .pipe(
@@ -184,6 +198,8 @@ const make = Effect.gen(function* () {
           ),
         ),
     );
+
+    const vtt = applyWebVttTransform(rawVtt, timing);
 
     yield* cache.write(CACHE_NAMESPACE, key, vtt);
 

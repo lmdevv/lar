@@ -45,6 +45,7 @@
     "./artist-credits": "./src/artist-credits.ts",
     "./artist-artwork": "./src/artist-artwork.ts",
     "./lyrics-lookup": "./src/lyrics-lookup.ts",
+    "./timing-transform": "./src/timing-transform.ts",
     "./migration-plan": "./src/migration-plan.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./app-routes": "./src/app-routes.ts",

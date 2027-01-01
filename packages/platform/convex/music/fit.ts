@@ -91,6 +91,7 @@ export const TABLE_BYTES = {
   albumArtists: DOCUMENT_BYTES.small,
   localLyrics: DOCUMENT_BYTES.localLyrics,
   lrclibLyrics: DOCUMENT_BYTES.lrclibLyrics,
+  lyricTimings: DOCUMENT_BYTES.small,
   lyricsSettings: DOCUMENT_BYTES.small,
   artistArtwork: 2 * 1024,
   artistArtworkLookups: 2 * 1024,

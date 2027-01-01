@@ -213,7 +213,7 @@ Download an OpenSubtitles match for this edition and return its track.
 - Does: adds
 - Scope: movies:edit
 - Arguments: `{ fileId: string; language?: string; providerId: number }`
-- Result: `{ providerId: number; language: string; title: string; hearingImpaired: boolean; id: string }`
+- Result: `{ providerId: number; language: string; title: string; hearingImpaired: boolean; id: string; timing?: { offsetMs: number; rateScale?: number; source: "auto-reference" | "auto-audio" | "manual"; confidence?: number } }`
 
 ## `media.subtitles.remove`
 
@@ -235,4 +235,15 @@ Find OpenSubtitles tracks for a movie or episode file, optionally by language co
 - Does: reads
 - Scope: movies:edit
 - Arguments: `{ fileId: string; language?: string }`
-- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>`
+- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean; moviehashMatch?: boolean }>`
+
+## `media.subtitles.setTiming`
+
+Set, reset, or automatically estimate a non-destructive timing transform for a downloaded subtitle track.
+
+- CLI: `lar call media.subtitles.setTiming`
+- Kind: action
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ fileId: string; id: string; offsetMs?: number; rateScale?: number; reset?: boolean; auto?: boolean }`
+- Result: `{ providerId: number; language: string; title: string; hearingImpaired: boolean; id: string; timing?: { offsetMs: number; rateScale?: number; source: "auto-reference" | "auto-audio" | "manual"; confidence?: number } }`

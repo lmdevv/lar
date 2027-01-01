@@ -555,9 +555,13 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await expect(page.getByRole("dialog", { name: TRACKS })).toHaveCount(0);
     await expectCue(page);
     await capture(page, "subtitle-playing");
+
+    const movieSearch =
+      /^languages=en&moviehash=[0-9a-f]{16}&query=tidewater&type=movie&year=2021$/u;
+
     expect(provider.requests).toEqual([
-      "languages=en&query=tidewater&type=movie&year=2021",
-      "languages=en&query=tidewater&type=movie&year=2021",
+      expect.stringMatching(movieSearch),
+      expect.stringMatching(movieSearch),
       "download 1042",
       "cue without key",
     ]);
@@ -616,8 +620,8 @@ test("OpenSubtitles searches on demand, plays one edition and enforces live gran
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "All languages", exact: true }).click();
     await expect(page.getByText(/Shoreline.srt/u)).toBeVisible();
-    expect(provider.requests.at(-1)).toBe(
-      "episode_number=1&query=ebb+tide&season_number=1&type=episode",
+    expect(provider.requests.at(-1)).toMatch(
+      /^episode_number=1&(?:moviehash=[0-9a-f]{16}&)?query=ebb\+tide&season_number=1&type=episode$/u,
     );
     await capture(page, "subtitle-episode");
     await page.keyboard.press("Escape");

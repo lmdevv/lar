@@ -1,3 +1,4 @@
+import { timingTransformSources } from "@lar-media/contracts/timing-transform";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Validator } from "convex/values";
@@ -26,6 +27,14 @@ const credits = v.optional(v.array(credit));
 
 /** How a manager corrected a credit: `together` keeps it one artist, `split` always splits it. */
 const creditOverride = v.union(v.literal("together"), v.literal("split"));
+
+/** Non-destructive linear timeline transform applied to a track's synced lyrics on read. */
+const timingTransform = v.object({
+  offsetMs: v.number(),
+  rateScale: v.optional(v.number()),
+  source: v.union(...timingTransformSources.map((source) => v.literal(source))),
+  confidence: v.optional(v.number()),
+});
 
 /**
  * A song's public facts: what anyone who may play it sees, a guest included. Nothing in it is
@@ -909,6 +918,8 @@ export const music = [
         main: lyricSet,
         /** The song's other lyric sets: translations, pronunciations, and other main lyrics. */
         extras: v.array(lyricSet),
+        /** Active non-destructive timing transform applied to the returned timestamps, when set. */
+        timing: v.optional(timingTransform),
       }),
       v.object({
         status: v.literal("plain"),
@@ -917,6 +928,22 @@ export const music = [
         extras: v.array(lyricSet),
       }),
     ),
+  }),
+  mutation("music.lyrics.setTiming", {
+    summary:
+      "Set or clear a non-destructive timing transform (offsetMs and optional rateScale) for a song's synced lyrics",
+    does: "edits",
+    scope: "music:edit",
+    args: {
+      trackId: v.id("tracks"),
+      /** Offset in milliseconds (-120000 to 120000); omit with `reset: true` to clear. */
+      offsetMs: v.optional(v.number()),
+      /** Optional playback rate multiplier (0.9 to 1.1); defaults to 1. */
+      rateScale: v.optional(v.number()),
+      /** Clear any saved timing transform and restore the lyrics' original timestamps. */
+      reset: v.optional(v.boolean()),
+    },
+    result: nullable(timingTransform),
   }),
   query("music.lyrics.status", {
     summary:
