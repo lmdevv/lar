@@ -1,0 +1,22 @@
+name: save-store
+description: >-
+  Saves the pnpm store on main, after a full install, when no store for this lockfile exists. One
+  job per operating system uses it, so the store always holds every package.
+inputs:
+  store:
+    description: The setup action's store output.
+    required: true
+  key:
+    description: The setup action's store-key output.
+    required: true
+  hit:
+    description: The setup action's store-hit output.
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: github.ref == 'refs/heads/main' && inputs.hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.store }}
+        key: ${{ inputs.key }}
