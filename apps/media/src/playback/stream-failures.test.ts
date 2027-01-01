@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { assert, describe, layer } from "@effect/vitest";
 import { Duration, Effect, Fiber, FileSystem, Option, Result, Schedule, Schema } from "effect";
@@ -17,7 +17,7 @@ import { timelineOf } from "../diagnostics/timeline.ts";
 import * as LibraryScanner from "../library/library-scanner.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
 import * as MediaTools from "../media/media-tools.ts";
-import { writeFakeFfmpeg, writeSlowFfprobe } from "../testing/fake-ffmpeg.ts";
+import { writeFakeFfmpeg, writeHeldFfprobe } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
@@ -30,23 +30,39 @@ const failingQsv = await writeFakeFfmpeg({
   qsvFailsAfterSeconds: 6,
 });
 
-const slowStart = await writeFakeFfmpeg({ hlsDelayMs: 10_000 });
+/** Its HLS runs write nothing until the file `goOf` names exists. */
+const heldRuns = { rules: [{ token: "hls", runs: "hls", untilFile: "go" }] } as const;
 
-const slowQsv = await writeFakeFfmpeg({ hlsDelayMs: 1500, qsvFailsAfterSeconds: 0 });
+const heldStart = await writeFakeFfmpeg(heldRuns);
 
-const slowHardwareStart = await writeFakeFfmpeg({
-  hlsDelayMs: 3000,
-  qsvFailsFromSeconds: 100_000,
+const heldHardwareStart = await writeFakeFfmpeg(heldRuns);
+
+/** The file that lets what a stand-in holds go on. */
+const goOf = (standIn: string): string => join(dirname(standIn), "go");
+
+const startsEncoding = goOf(heldStart);
+
+/** Only the first HLS run of the direct movie waits; every other run starts at once. */
+const slowQsv = await writeFakeFfmpeg({
+  rules: [{ token: "Big Buck Fixture", runs: "hls", delayMs: 10_000, limit: 1 }],
 });
 
 const brokenStart = await writeFakeFfmpeg({ hlsFailsAtStart: true });
 
 const damagedEnd = await writeFakeFfmpeg({ hlsFailsFromSeconds: 6, hlsFromStartSeconds: 1 });
 
-const slowScan = await writeSlowFfprobe(12_000);
+const heldScan = await writeHeldFfprobe();
 
-/** A keyframe scan longer than the two seconds a negotiation waits for one. */
-const scanPastKeyframeWait = await writeSlowFfprobe(4000);
+const heldPastKeyframeWait = await writeHeldFfprobe();
+
+/** Lets the first keyframe scan of a stand-in from `writeHeldFfprobe` finish. */
+const finishScan = (ffprobe: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(goOf(ffprobe), "")).pipe(
+    Effect.orDie,
+  );
+
+/** No test here plays a show, so the servers scan the movies alone. */
+const moviesOnly = { libraries: ["movies"] } as const;
 
 const TS_LIBRARY = LibraryId.make("transport-streams");
 
@@ -170,10 +186,10 @@ const awaitNoStreams = (within: Duration.Input) =>
   }).pipe(Effect.timeout(within), Effect.orDie);
 
 describe.skipIf(!hasFfmpeg)("stream failures", () => {
-  layer(MediaTestServer.layer({ FFMPEG_PATH: failingQsv, HARDWARE_ACCELERATION: "qsv" }), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })((it) => {
+  layer(
+    MediaTestServer.layer({ FFMPEG_PATH: failingQsv, HARDWARE_ACCELERATION: "qsv" }, moviesOnly),
+    { excludeTestServices: true, timeout: "120 seconds" },
+  )((it) => {
     it.effect(
       "restarts a failed Quick Sync run once when several requests wait on it",
       () =>
@@ -252,12 +268,15 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
   });
 
   layer(
-    MediaTestServer.layer({
-      FFMPEG_PATH: slowQsv,
-      HARDWARE_ACCELERATION: "qsv",
-      MAX_CONCURRENT_TRANSCODES: "1",
-      STREAM_IDLE_SECONDS: "600",
-    }),
+    MediaTestServer.layer(
+      {
+        FFMPEG_PATH: slowQsv,
+        HARDWARE_ACCELERATION: "qsv",
+        MAX_CONCURRENT_TRANSCODES: "1",
+        STREAM_IDLE_SECONDS: "600",
+      },
+      moviesOnly,
+    ),
     { excludeTestServices: true, timeout: "120 seconds" },
   )((it) => {
     it.effect(
@@ -270,8 +289,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
           const fileId = server.fileId("movies", library.directMovie);
 
           // A first negotiation, of another H.264 file, probes what the device does, so the
-          // abandoned one reaches the stream's start before its caller leaves. Its run fails, which
-          // keeps only that file off the GPU.
+          // abandoned one reaches the stream's start before its caller leaves.
           const warmToken = signTestToken({
             fid: server.fileId("movies", library.messyMovie),
             sid: "warm",
@@ -334,8 +352,8 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
 
   layer(
     MediaTestServer.layer(
-      { FFMPEG_PATH: slowHardwareStart, HARDWARE_ACCELERATION: "qsv" },
-      listingsUntilRunStops,
+      { FFMPEG_PATH: heldHardwareStart, HARDWARE_ACCELERATION: "qsv" },
+      { ...listingsUntilRunStops, ...moviesOnly },
     ),
     { excludeTestServices: true, timeout: "120 seconds" },
   )((it) => {
@@ -345,6 +363,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
           const { library } = yield* FixtureWorkspace.Service;
+          const fs = yield* FileSystem.FileSystem;
 
           const token = signTestToken({
             fid: server.fileId("movies", library.directMovie),
@@ -360,7 +379,16 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
 
           yield* Effect.promise(() => listings.reached.promise);
 
-          const second = yield* negotiateRequest(server.baseUrl, token).pipe(Effect.orDie);
+          const replacing = yield* negotiateRequest(server.baseUrl, token).pipe(
+            Effect.orDie,
+            Effect.forkChild,
+          );
+
+          // The first run writes nothing before it is stopped; then the second may start.
+          yield* Effect.promise(() => listings.release.promise);
+          yield* fs.writeFileString(goOf(heldHardwareStart), "").pipe(Effect.orDie);
+
+          const second = yield* Fiber.join(replacing);
           const replaced = yield* Fiber.join(first);
 
           assert.strictEqual(replaced.status, 404);
@@ -371,7 +399,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
     );
   });
 
-  layer(MediaTestServer.layer({ FFPROBE_PATH: slowScan }), {
+  layer(MediaTestServer.layer({ FFPROBE_PATH: heldScan }, moviesOnly), {
     excludeTestServices: true,
     timeout: "120 seconds",
   })((it) => {
@@ -412,27 +440,39 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
           assert.strictEqual(first.mode, "transcode-software");
           assert.isBelow(Duration.toMillis(took), 10_000);
 
-          yield* Effect.sleep(Duration.seconds(12));
+          yield* finishScan(heldScan);
 
-          const [, later] = yield* negotiate("later");
+          const [, later] = yield* negotiate("later").pipe(
+            Effect.repeat({ until: ([, answer]) => answer.mode === "remux", times: 10 }),
+          );
 
           assert.strictEqual(later.mode, "remux");
+
+          const [, again] = yield* negotiate("again");
+
+          assert.strictEqual(again.mode, "remux", "from the cache: a second scan never ends");
         }),
       60_000,
     );
   });
 
-  layer(MediaTestServer.layer({ FFMPEG_PATH: slowStart }), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })((it) => {
+  layer(
+    MediaTestServer.layer(
+      { FFMPEG_PATH: heldStart },
+      { fileSystem: listingsUntilRunStops.fileSystem, ...moviesOnly },
+    ),
+    { excludeTestServices: true, timeout: "120 seconds" },
+  )((it) => {
     it.effect(
       "answers a software negotiation before the encoder writes anything",
       () =>
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
           const { library } = yield* FixtureWorkspace.Service;
+          const fs = yield* FileSystem.FileSystem;
           const token = signTestToken({ fid: server.fileId("movies", library.directMovie) });
+
+          yield* fs.remove(startsEncoding, { force: true }).pipe(Effect.orDie);
 
           const negotiation = yield* negotiateRequest(server.baseUrl, token).pipe(
             Effect.flatMap((response) => response.json),
@@ -445,6 +485,8 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
 
           assert.strictEqual(negotiated.mode, "transcode-software");
           assert.isBelow(Duration.toMillis(took), 8000);
+
+          yield* fs.writeFileString(startsEncoding, "").pipe(Effect.orDie);
 
           const playlist = new URL(local(server.baseUrl, negotiated.url));
 
@@ -464,6 +506,9 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
           const { library } = yield* FixtureWorkspace.Service;
+          const fs = yield* FileSystem.FileSystem;
+
+          yield* fs.remove(startsEncoding, { force: true }).pipe(Effect.orDie);
 
           const token = signTestToken({
             fid: server.fileId("movies", library.directMovie),
@@ -478,9 +523,18 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
 
           const playlist = new URL(local(server.baseUrl, negotiated.url));
 
-          const ahead = yield* HttpClient.get(
+          yield* stallNextFirstRunListing;
+
+          const request = yield* HttpClient.get(
             new URL(`3.m4s${playlist.search}`, playlist).toString(),
-          ).pipe(Effect.orDie);
+          ).pipe(Effect.orDie, Effect.forkChild);
+
+          // The request reads the run's folder while the encoder has written nothing.
+          yield* Effect.promise(() => listings.reached.promise);
+          yield* Effect.sync(() => listings.release.resolve());
+          yield* fs.writeFileString(startsEncoding, "").pipe(Effect.orDie);
+
+          const ahead = yield* Fiber.join(request);
 
           assert.strictEqual(ahead.status, 200);
         }),
@@ -488,7 +542,10 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
     );
   });
 
-  layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  layer(MediaTestServer.layer({}, moviesOnly), {
+    excludeTestServices: true,
+    timeout: "120 seconds",
+  })((it) => {
     it.effect(
       "never cuts a segment short when a seek deletes its generation",
       () =>
@@ -563,7 +620,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
     );
   });
 
-  layer(MediaTestServer.layer({ MIN_FREE_TRANSCODE_MB: "1000000000" }), {
+  layer(MediaTestServer.layer({ MIN_FREE_TRANSCODE_MB: "1000000000" }, moviesOnly), {
     excludeTestServices: true,
     timeout: "120 seconds",
   })((it) => {
@@ -594,7 +651,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
     );
   });
 
-  layer(MediaTestServer.layer({ MAX_CONCURRENT_TRANSCODES: "1" }), {
+  layer(MediaTestServer.layer({ MAX_CONCURRENT_TRANSCODES: "1" }, moviesOnly), {
     excludeTestServices: true,
     timeout: "120 seconds",
   })((it) => {
@@ -629,10 +686,13 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
     );
   });
 
-  layer(MediaTestServer.layer({ FFMPEG_PATH: brokenStart, MAX_CONCURRENT_TRANSCODES: "1" }), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })((it) => {
+  layer(
+    MediaTestServer.layer({ FFMPEG_PATH: brokenStart, MAX_CONCURRENT_TRANSCODES: "1" }, moviesOnly),
+    {
+      excludeTestServices: true,
+      timeout: "120 seconds",
+    },
+  )((it) => {
     it.effect(
       "closes a stream whose encoder fails before writing anything, and frees its slot",
       () =>
@@ -676,7 +736,10 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
   });
 
   layer(
-    MediaTestServer.layer({ FFPROBE_PATH: scanPastKeyframeWait, MAX_CONCURRENT_TRANSCODES: "1" }),
+    MediaTestServer.layer(
+      { FFPROBE_PATH: heldPastKeyframeWait, MAX_CONCURRENT_TRANSCODES: "1" },
+      moviesOnly,
+    ),
     {
       excludeTestServices: true,
       timeout: "120 seconds",
@@ -697,7 +760,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
 
           assert.strictEqual(busy.status, 200);
 
-          const response = yield* HttpClient.execute(
+          const waiting = yield* HttpClient.execute(
             HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
               HttpClientRequest.bodyJsonUnsafe({
                 token: signTestToken({ fid: fileId, sid: "waits" }),
@@ -712,7 +775,23 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
                 },
               }),
             ),
-          ).pipe(Effect.orDie);
+          ).pipe(Effect.orDie, Effect.forkChild);
+
+          // The scan is held until the negotiation has given up waiting and chosen to encode.
+          yield* Effect.sync(() =>
+            server
+              .logged()
+              .some((entry) => entry.message === "PlaybackNegotiator.encoding_while_indexing"),
+          ).pipe(
+            Effect.repeat({
+              until: (seen) => seen,
+              schedule: Schedule.spaced("50 millis"),
+              times: 400,
+            }),
+          );
+          yield* finishScan(heldPastKeyframeWait);
+
+          const response = yield* Fiber.join(waiting);
 
           assert.strictEqual(response.status, 200);
 
@@ -727,7 +806,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
     );
   });
 
-  layer(MediaTestServer.layer({ FFMPEG_PATH: damagedEnd }), {
+  layer(MediaTestServer.layer({ FFMPEG_PATH: damagedEnd }, moviesOnly), {
     excludeTestServices: true,
     timeout: "120 seconds",
   })((it) => {

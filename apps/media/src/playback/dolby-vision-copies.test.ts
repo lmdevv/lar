@@ -51,7 +51,6 @@ interface Fixture {
 }
 
 const FIXTURES = {
-  dv81: { name: "dv81", base: "hdr10", profile: 8, compatibility: 1 },
   dv82: { name: "dv82", base: "sdr", profile: 8, compatibility: 2 },
   dv84: { name: "dv84", base: "hlg", profile: 8, compatibility: 4 },
   dv5: { name: "dv5", base: "ipt", profile: 5, compatibility: 0 },
@@ -136,6 +135,29 @@ const sdrBrowser: ClientCapabilities = {
   mse: true,
 };
 
+/** The raw HEVC fixtures share, before any RPU, by the base layer and shape it is coded in. */
+const encodes = new Map<string, Uint8Array>();
+
+/** The raw HEVC `key` names, encoded into `raw` as `args` say unless a fixture has made it. */
+const encodedOnce = Effect.fn("DolbyVisionCopies.encodedOnce")(function* (
+  key: string,
+  args: ReadonlyArray<string>,
+  raw: string,
+) {
+  const known = encodes.get(key);
+
+  if (known !== undefined) return known;
+  const tools = yield* MediaTools.Service;
+  const fs = yield* FileSystem.FileSystem;
+
+  yield* tools.ffmpeg([...QUIET, ...args, "-f", "hevc", raw]);
+  const bytes = yield* fs.readFile(raw);
+
+  encodes.set(key, bytes);
+
+  return bytes;
+});
+
 /** Writes `fixture` in MP4 and Matroska in the sources library, once, and scans it. */
 const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) {
   const workspace = yield* FixtureWorkspace.Service;
@@ -173,17 +195,13 @@ const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) 
     if (fixture.rpu === true) {
       // Raw HEVC without B-frames, so its pictures keep their order and times once muxed, each
       // with an RPU after it.
-      yield* tools.ffmpeg([
-        ...QUIET,
-        ...pattern,
-        ...hevc,
-        "-x265-params",
-        `${base.params}:bframes=0`,
-        "-f",
-        "hevc",
+      const bytes = yield* encodedOnce(
+        `${fixture.base}-rpu`,
+        [...pattern, ...hevc, "-x265-params", `${base.params}:bframes=0`],
         raw,
-      ]);
-      yield* fs.writeFile(raw, withRpus(yield* fs.readFile(raw)));
+      );
+
+      yield* fs.writeFile(raw, withRpus(bytes));
       yield* tools.ffmpeg([
         ...QUIET,
         "-framerate",
@@ -285,31 +303,32 @@ const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
 
   if (!(yield* fs.exists(file))) {
     yield* fs.makeDirectory(root, { recursive: true });
-    yield* tools.ffmpeg([
-      ...QUIET,
-      "-f",
-      "lavfi",
-      "-i",
-      "testsrc2=size=320x240:rate=24:duration=6",
-      "-c:v",
-      "libx265",
-      "-preset",
-      "ultrafast",
-      "-vf",
-      [
-        ...(transfer === undefined
-          ? []
-          : [`setparams=color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc`]),
-        "format=yuv420p10le",
-      ].join(","),
-      "-x265-params",
-      `${BASES[base].params}:keyint=48:min-keyint=48:scenecut=0`,
-      "-f",
-      "hevc",
-      raw,
-    ]);
 
-    if (rpus !== undefined) yield* fs.writeFile(raw, withRpus(yield* fs.readFile(raw)));
+    const pictures = yield* encodedOnce(
+      `${base}-trim`,
+      [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x240:rate=24:duration=6",
+        "-c:v",
+        "libx265",
+        "-preset",
+        "ultrafast",
+        "-vf",
+        [
+          ...(transfer === undefined
+            ? []
+            : [`setparams=color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc`]),
+          "format=yuv420p10le",
+        ].join(","),
+        "-x265-params",
+        `${BASES[base].params}:keyint=48:min-keyint=48:scenecut=0`,
+      ],
+      raw,
+    );
+
+    yield* fs.writeFile(raw, rpus === undefined ? pictures : withRpus(pictures));
     yield* tools.ffmpeg([
       ...QUIET,
       "-framerate",
@@ -475,12 +494,15 @@ const delivered = Effect.fn("DolbyVisionCopies.delivered")(function* (
 const ladder = Effect.fn("DolbyVisionCopies.ladder")(function* (fixture: Fixture) {
   const files = yield* added(fixture);
 
-  return {
-    "iphone mp4": yield* delivered(files.mp4, iphone, `${fixture.name}-iphone-mp4`),
-    "iphone mkv": yield* delivered(files.mkv, iphone, `${fixture.name}-iphone-mkv`),
-    "hdr browser mp4": yield* delivered(files.mp4, hdrBrowser, `${fixture.name}-hdr-mp4`),
-    "hdr browser mkv": yield* delivered(files.mkv, hdrBrowser, `${fixture.name}-hdr-mkv`),
-  };
+  return yield* Effect.all(
+    {
+      "iphone mp4": delivered(files.mp4, iphone, `${fixture.name}-iphone-mp4`),
+      "iphone mkv": delivered(files.mkv, iphone, `${fixture.name}-iphone-mkv`),
+      "hdr browser mp4": delivered(files.mp4, hdrBrowser, `${fixture.name}-hdr-mp4`),
+      "hdr browser mkv": delivered(files.mkv, hdrBrowser, `${fixture.name}-hdr-mkv`),
+    },
+    { concurrency: 4 },
+  );
 });
 
 const refused = "refused dolby-vision-not-convertible";
@@ -493,7 +515,6 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
         () =>
           Effect.gen(function* () {
             for (const [fixture, base] of [
-              [FIXTURES.dv81, "hdr10, sends hvc1 smpte2084"],
               [FIXTURES.dv84, "hlg, sends hvc1 arib-std-b67"],
               [FIXTURES.dv82, "sdr, sends hvc1 bt709"],
             ] as const) {

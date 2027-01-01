@@ -2,13 +2,7 @@ export const ALL_SUBTITLE_LANGUAGES_CODE = "";
 
 export const MAX_RECENT_SUBTITLE_LANGUAGES = 8;
 
-export const DEFAULT_SUBTITLE_PILL_LANGUAGES: ReadonlyArray<string> = [
-  "en",
-  "es",
-  "fr",
-  "pt",
-  "ja",
-];
+const DEFAULT_SUBTITLE_PILL_LANGUAGES: ReadonlyArray<string> = ["en", "es", "fr", "pt", "ja"];
 
 export interface SubtitleLanguage {
   readonly code: string;

@@ -1,9 +1,10 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, Fiber, FileSystem } from "effect";
+import { Effect, Fiber, FileSystem, Layer } from "effect";
 import { HttpClient } from "effect/http";
 
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
+import { hurrying } from "../testing/hurried-clock.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 
@@ -43,8 +44,13 @@ const hungShare = (real: FileSystem.FileSystem) =>
         : real.realPath(path),
   });
 
+/** The server on a clock where the 30 seconds a route waits for the library's disk take 3. */
+const hurriedServer = Layer.effectContext(
+  Layer.build(MediaTestServer.layer({}, { fileSystem: hungShare })).pipe(hurrying("30 seconds")),
+);
+
 describe.skipIf(!hasFfmpeg)("direct files", () => {
-  layer(MediaTestServer.layer({}, { fileSystem: hungShare }), {
+  layer(hurriedServer, {
     excludeTestServices: true,
     timeout: "120 seconds",
   })((it) => {
@@ -63,7 +69,7 @@ describe.skipIf(!hasFfmpeg)("direct files", () => {
           const requested = yield* Effect.forkChild(HttpClient.get(url));
           yield* Effect.promise(() => library.reached.promise);
 
-          const answered = yield* Fiber.join(requested).pipe(Effect.timeout("35 seconds"));
+          const answered = yield* Fiber.join(requested).pipe(Effect.timeout("15 seconds"));
 
           assert.strictEqual(
             answered.status,

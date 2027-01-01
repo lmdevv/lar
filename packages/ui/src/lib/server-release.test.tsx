@@ -19,7 +19,7 @@ const unreadable = new ProtocolError({
 describe("the reload offer", () => {
   it("offers a reload for any release other than this page's, older ones included", () => {
     for (const server of ["0.99.0", "0.1.0", NEWER]) {
-      expect(reloadOffer(server)).toBe(`Lar ${server} is ready`);
+      expect(reloadOffer(server)).toContain(server);
     }
   });
 

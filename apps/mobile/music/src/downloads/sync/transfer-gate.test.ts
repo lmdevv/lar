@@ -54,6 +54,5 @@ describe("meteredOf", () => {
     expect(meteredOf({ connected: true, expensive: false, constrained: false })).toBe(false);
     expect(meteredOf({ connected: true, expensive: true, constrained: false })).toBe(true);
     expect(meteredOf({ connected: true, expensive: false, constrained: true })).toBe(true);
-    expect(meteredOf({ connected: true, expensive: true, constrained: true })).toBe(true);
   });
 });

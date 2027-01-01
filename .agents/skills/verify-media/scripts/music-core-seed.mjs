@@ -11,7 +11,7 @@ import { parseArgs } from "node:util";
 import { cliEnv, grantArgs } from "./core-seed.mjs";
 
 /** The demo library's albums under Music. */
-export const ALBUMS = 5;
+const ALBUMS = 5;
 
 // Who the Music library is shared with, past Lucía, who made it: Mateo manages it, and everyone on
 // the server plays it, Sam included. The
@@ -22,7 +22,7 @@ export const MUSIC_GRANTS = [
 ];
 
 // The demo playlists, by owner, with who each is shared with.
-export const PLAYLISTS = [
+const PLAYLISTS = [
   {
     owner: "lucia",
     name: "Sunday morning",
@@ -52,14 +52,14 @@ export const PLAYLISTS = [
   { owner: "aiko", name: "Waltzes", description: "Only for Aiko", songs: ["Naughty Waltz", "Impromptu"], share: [] },
 ];
 
-export const LIKES = {
+const LIKES = {
   lucia: ["Wanderer", "Doppelgänger", "Hoist"],
   mateo: ["Drifting Cargo"],
   aiko: ["Neptune", "Naughty Waltz"],
 };
 
 /** The people who play every demo album. */
-export const LISTENERS = ["lucia", "mateo", "aiko", "sam"];
+const LISTENERS = ["lucia", "mateo", "aiko", "sam"];
 
 async function main() {
   const { values: flags } = parseArgs({

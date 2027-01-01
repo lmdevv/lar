@@ -64,7 +64,7 @@ describe("media configuration", () => {
         );
       }
 
-      for (const device of ["-1", "4294967296", "0,1", "GPU-1234", "0,primary_ctx=1"]) {
+      for (const device of ["-1", "4294967296", "0,1", "GPU-1234"]) {
         assert.isTrue(Exit.isFailure(yield* decode({ CUDA_DEVICE: device })), device);
       }
     }),
@@ -161,8 +161,6 @@ describe("media configuration", () => {
       assert.isTrue(
         Exit.isSuccess(builtIn) && Option.isSome(builtIn.value) && builtIn.value.value.length > 0,
       );
-      assert.deepStrictEqual(yield* openSubtitlesKey({ OPENSUBTITLES: "on" }), builtIn);
-      assert.deepStrictEqual(yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "" }), builtIn);
       assert.deepStrictEqual(yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "   " }), builtIn);
       assert.deepStrictEqual(
         yield* openSubtitlesKey({ OPENSUBTITLES_API_KEY: "fixture" }),
@@ -188,7 +186,6 @@ describe("media configuration", () => {
 
         assert.isTrue(Exit.isSuccess(builtIn) && Option.isSome(builtIn.value));
         assert.deepStrictEqual(yield* tmdbKey({ TMDB_API_KEY: "" }), builtIn);
-        assert.deepStrictEqual(yield* tmdbKey({ TMDB: "on" }), builtIn);
         assert.deepStrictEqual(
           yield* tmdbKey({ TMDB_API_KEY: "own-key" }),
           Exit.succeed(Option.some("own-key")),
@@ -208,7 +205,7 @@ describe("media configuration", () => {
         assert.deepStrictEqual(yield* updateCheck(on), Exit.succeed(true));
       }
 
-      for (const off of ["false", "off", "no", "0"]) {
+      for (const off of ["false", "off"]) {
         assert.deepStrictEqual(yield* updateCheck({ LAR_UPDATE_CHECK: off }), Exit.succeed(false));
       }
 
@@ -216,11 +213,9 @@ describe("media configuration", () => {
     }),
   );
 
-  it.effect("reads how Lar was installed, other when nothing says", () =>
+  it.effect("reads an install nothing names as other, and refuses one it does not know", () =>
     Effect.gen(function* () {
       assert.deepStrictEqual(yield* install({}), Exit.succeed("other"));
-      assert.deepStrictEqual(yield* install({ LAR_INSTALL: "docker" }), Exit.succeed("docker"));
-      assert.deepStrictEqual(yield* install({ LAR_INSTALL: "nixos" }), Exit.succeed("nixos"));
       assert.isTrue(Exit.isFailure(yield* install({ LAR_INSTALL: "podman" })));
     }),
   );

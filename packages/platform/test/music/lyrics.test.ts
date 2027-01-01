@@ -135,12 +135,12 @@ const lookupOf = async (core: CoreStack, trackId: Id<"tracks">) => {
 
 const kindOf = (core: CoreStack) => runFunction(core, internal.music.probe.lookupKind, {}, Kind);
 
-const claimOnce = (core: CoreStack, leaseMs = 60_000) =>
+const claimOnce = (core: CoreStack) =>
   retrying(() =>
     runServer(
       core,
       api.core.jobs.worker.claim,
-      { kinds: ["music.lyrics"], workerId: "lyrics-test", leaseMs },
+      { kinds: ["music.lyrics"], workerId: "lyrics-test", leaseMs: 60_000 },
       Claimed,
     ),
   );
@@ -182,10 +182,9 @@ const statusesOf = (core: CoreStack, trackId: Id<"tracks">) =>
 const claimLookup = async (
   core: CoreStack,
   trackId: Id<"tracks">,
-  leaseMs = 60_000,
   deadline = Date.now() + 60_000,
 ): Promise<Lease> => {
-  const claim = await claimOnce(core, leaseMs);
+  const claim = await claimOnce(core);
 
   if (claim.outcome === "claimed" && claim.payload.trackId === trackId) return claim.lease;
 
@@ -197,7 +196,7 @@ const claimLookup = async (
     await sleep(200);
   }
 
-  return claimLookup(core, trackId, leaseMs, deadline);
+  return claimLookup(core, trackId, deadline);
 };
 
 /**
@@ -725,9 +724,9 @@ describe.skipIf(stack === undefined)("music lyrics lookups", { timeout: 180_000 
 
     await request();
 
-    const dead = await claimLookup(core, trackId, 5000);
+    const dead = await claimLookup(core, trackId);
 
-    await sleep(5500);
+    await patchByHand(core, "jobs", [dead.jobId], { leaseExpiresAt: Date.now() - 1000 });
     await runFunction(core, internal.core.jobs.leases.releaseExpired, {}, Schema.Unknown);
 
     const restarted = await claimLookup(core, trackId);
@@ -1058,7 +1057,8 @@ describe.skipIf(stack === undefined)("music lyrics lookups", { timeout: 180_000 
 
   it("keep a large backfill a page ahead of the worker while other enqueues go on", async () => {
     const owner = await admin;
-    const count = 120;
+    // More than one backfill step reads (BACKFILL_PAGE, 50) and more than may wait (24).
+    const count = 60;
 
     const { ids } = await library(core, owner, "Large backfill", (root) =>
       Array.from({ length: count }, (_, n) => song(root, `Track ${String(n).padStart(3, "0")}`)),
@@ -1081,7 +1081,11 @@ describe.skipIf(stack === undefined)("music lyrics lookups", { timeout: 180_000 
     };
 
     // On a queue nothing works, the backfill's steps fill it up to 24 and go no further.
-    const quiet = await quietMost(Date.now() + 5000);
+    await eventually("the backfill's first lookups", async () =>
+      (await lookupsOf(core, ids)).some((one) => one?.job?.status === "queued") ? true : null,
+    );
+
+    const quiet = await quietMost(Date.now() + 3000);
 
     expect(quiet).toBeGreaterThan(0);
     expect(quiet).toBeLessThanOrEqual(24);

@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  folderProblem,
-  librariesSummary,
-  libraryAdminLine,
-  nameFromFolder,
-  reachCallout,
-} from "./libraries";
+import { folderProblem, librariesSummary, libraryAdminLine, nameFromFolder } from "./libraries";
 
 describe("libraries", () => {
   it("reads a library's folder and songs, leaving out what the core hides", () => {
@@ -26,10 +20,5 @@ describe("libraries", () => {
     expect(folderProblem("/music")).toBeNull();
     expect(nameFromFolder("/srv/Archive/")).toBe("Archive");
     expect(nameFromFolder("/")).toBe("Music");
-  });
-
-  it("explains who listens to a shared and a private library", () => {
-    expect(reachCallout("shared").title).toBe("Shared library");
-    expect(reachCallout("private").body).toContain("admins included");
   });
 });

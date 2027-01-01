@@ -2,8 +2,8 @@ import { ConvexHttpClient } from "convex/browser";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../../convex/_generated/api";
+import { importRows } from "../../rows";
 import { createPerson, refusal, signIn, signInAs } from "../../sign-in";
-import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
@@ -79,21 +79,29 @@ describe.skipIf(stack === undefined)("API key sign-in", { timeout: 120_000 }, ()
     if (stack === undefined) return;
     const owner = await signInAs(stack, await createPerson(stack));
 
-    const { key } = await owner.client.action(api.core.auth.apiKeys.create, {
+    const { key, keyId } = await owner.client.action(api.core.auth.apiKeys.create, {
       name: "cron",
       scopes: ["movies:read"],
     });
 
-    const [oldest, ...newer] = await Array.from({ length: 102 }).reduce<
-      Promise<ReadonlyArray<SignedIn>>
-    >(
-      async (earlier) => [...(await earlier), await signIn(stack, "apiKey", { key })],
-      Promise.resolve([]),
+    const oldest = await signIn(stack, "apiKey", { key });
+    const { userId } = await oldest.client.query(api.core.auth.sessions.current, {});
+
+    // With the oldest and the newest these make 101, one past what a key keeps, so the newest
+    // sign-in ends exactly the oldest.
+    importRows(
+      "authSessions",
+      Array.from({ length: 99 }, () => ({
+        userId,
+        expirationTime: Date.now() + 24 * 60 * 60 * 1000,
+        generation: 0,
+        kind: "apiKey" as const,
+        keyId,
+        scopes: ["movies:read" as const],
+      })),
     );
 
-    const newest = newer.at(-1);
-
-    if (oldest === undefined || newest === undefined) throw new Error("No sign-ins");
+    const newest = await signIn(stack, "apiKey", { key });
 
     const refreshWith = async (refreshToken: string) =>
       (

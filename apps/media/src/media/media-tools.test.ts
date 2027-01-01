@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { Duration, Effect, Exit, FileSystem, Layer, Scope } from "effect";
+import { Duration, Effect, Exit, FileSystem, Layer, Schedule, Scope } from "effect";
 
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
@@ -254,7 +254,12 @@ describe("media tools", () => {
         const scope = yield* Scope.make();
 
         yield* service.startFfmpeg(marker).pipe(Scope.provide(scope));
-        assert.isTrue(yield* running(marker), "the run's tool is running");
+
+        // A started process has no command line for a moment each time it becomes the next program:
+        // `setpriv`, the shell, and then the tool.
+        yield* running(marker).pipe(
+          Effect.repeat({ until: (found) => found, schedule: Schedule.spaced("10 millis") }),
+        );
 
         yield* Scope.close(scope, Exit.void);
         assert.isFalse(yield* running(marker), "the tool is gone when the close returns");

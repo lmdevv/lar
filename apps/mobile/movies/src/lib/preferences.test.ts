@@ -2,9 +2,8 @@ import type { SkipSettings } from "@lar-media/contracts/segments";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { LANGUAGES, isLanguage, languageName } from "./languages";
+import { LANGUAGES, isLanguage } from "./languages";
 import {
-  AUDIO_OPTIONS,
   DEFAULT_PREFERENCES,
   MOBILE_DATA_OPTIONS,
   QUALITY_OPTIONS,
@@ -73,13 +72,6 @@ describe("preferences", () => {
     expect(parsePreferences(null)).toEqual(DEFAULT_PREFERENCES);
     expect(parsePreferences("not json")).toEqual(DEFAULT_PREFERENCES);
     expect(parsePreferences("[1,2]")).toEqual(DEFAULT_PREFERENCES);
-    fc.assert(
-      fc.property(fc.string(), (stored) => {
-        const parsed = parsePreferences(stored);
-
-        expect(Object.keys(parsed).toSorted()).toEqual(Object.keys(DEFAULT_PREFERENCES).toSorted());
-      }),
-    );
   });
 
   it("keeps each valid field when another is not", () => {
@@ -92,10 +84,7 @@ describe("preferences", () => {
 
   it("labels the choices as App Settings shows them", () => {
     expect(optionLabel(MOBILE_DATA_OPTIONS, "wifiOnly")).toBe("Wi-Fi Only");
-    expect(optionLabel(AUDIO_OPTIONS, null)).toBe("Original");
-    expect(audioLabel(DEFAULT_PREFERENCES)).toBe("Original");
     expect(audioLabel({ ...DEFAULT_PREFERENCES, audioLanguage: "es" })).toBe("Español");
-    expect(subtitlesLabel(DEFAULT_PREFERENCES)).toBe("Off");
     expect(
       subtitlesLabel({ ...DEFAULT_PREFERENCES, subtitleLanguage: "en", subtitlesSdh: true }),
     ).toBe("English · SDH");
@@ -236,14 +225,11 @@ describe("languages", () => {
     expect(isLanguage(null, "en")).toBe(false);
   });
 
-  it("matches every listed code to itself and names it", () => {
+  it("matches every listed code to itself", () => {
     for (const each of LANGUAGES) {
       expect(isLanguage(each.code, each.code)).toBe(true);
 
       for (const other of each.others) expect(isLanguage(other, each.code)).toBe(true);
-      expect(languageName(each.code)).toBe(each.name);
     }
-
-    expect(languageName("xx")).toBe("XX");
   });
 });

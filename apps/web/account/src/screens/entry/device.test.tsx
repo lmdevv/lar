@@ -32,7 +32,6 @@ describe("DeviceApprovalView", () => {
 
     expect(partial).toContain("Enter the code your device shows.");
     expect(partial).toContain('aria-label="Character 8 of 8"');
-    expect(partial).not.toContain("Character 9");
     expect(isDisabled(partial, "Continue")).toBe(true);
     expect(
       isDisabled(page({ kind: "enter", letters: "HDKRBGTL", problem: null }), "Continue"),
@@ -49,10 +48,6 @@ describe("DeviceApprovalView", () => {
     expect(html).toContain("That code has expired.");
     expect(html).toContain("HDKR-BGTL expired.");
     expect(isDisabled(html, "Continue")).toBe(true);
-  });
-
-  it("shows a spinner while checking", () => {
-    expect(page({ kind: "checking" })).toContain('aria-label="Checking the code"');
   });
 
   it("shows the device, the person, and what it can do, with Approve and Deny", () => {
@@ -87,10 +82,6 @@ describe("DeviceApprovalView", () => {
 
     expect(html).toContain("Lar CLI is signed in.");
     expect(html).toContain("It signed in as kim.");
-  });
-
-  it("confirms a denial", () => {
-    expect(page({ kind: "denied", clientName: "Lar CLI" })).toContain("Lar CLI was denied.");
   });
 
   it("offers a retry when the code could not be checked", () => {

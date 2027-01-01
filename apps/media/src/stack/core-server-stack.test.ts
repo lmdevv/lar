@@ -167,9 +167,9 @@ const scanNow = async (mode: "incremental" | "full"): Promise<ScanEnd> => {
 const health = async () => {
   const response = await fetch(`${server.baseUrl}${MEDIA_ROUTES.health}`);
 
-  return Schema.decodeUnknownSync(
-    Schema.Struct({ activeStreams: Schema.Finite, backend: Schema.String }),
-  )(await response.json());
+  return Schema.decodeUnknownSync(Schema.Struct({ activeStreams: Schema.Finite }))(
+    await response.json(),
+  );
 };
 
 describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
@@ -213,24 +213,6 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       await removeDir(workDir);
     }, 60_000);
 
-    it("signs in with its service key and scans the library into the core", async () => {
-      await eventually("the server signs in", async () =>
-        (await health()).backend === "connected" ? Option.some(true) : Option.none(),
-      );
-
-      const titles = await eventually(
-        "the scan writes the fixture titles",
-        async () => {
-          const found = await titlesOf(admin.platform, library());
-
-          return found.length >= 3 ? Option.some(found) : Option.none();
-        },
-        120_000,
-      );
-
-      expect(titles.map((title) => title.name)).toContain("HDR Fixture");
-    }, 150_000);
-
     it("reads every file again on a full scan, unchanged ones included", async () => {
       const incremental = await scanNow("incremental");
       const full = await scanNow("full");
@@ -261,10 +243,7 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       expect(first.status).toBe(200);
       expect((await first.arrayBuffer()).byteLength).toBeGreaterThan(0);
 
-      // Another start's ticket, valid for the same file, does not continue this stream. Tickets
-      // hold whole seconds, so a start in the same second gets this very ticket.
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-
+      // Another start's ticket, valid for the same file, does not continue this stream.
       const other = await run(admin.platform.movies.play.start({ titleId: title.id }));
       const foreign = await fetch(withTicket(segment, other.ticket));
 

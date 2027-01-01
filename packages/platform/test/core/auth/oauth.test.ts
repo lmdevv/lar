@@ -5,7 +5,6 @@ import {
   formatOAuthClientId,
   OAUTH_ACCESS_PREFIX,
   OAUTH_ACCESS_TOKEN_LIFETIME_MS,
-  OAUTH_REFRESH_PREFIX,
 } from "@lar-media/contracts/mcp-oauth";
 import { loadPassKeys, PASS_PARAM } from "@lar-media/contracts/sign-in";
 import type { PassDoor, SignInProvider } from "@lar-media/contracts/sign-in";
@@ -250,7 +249,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
     if (exchanged.outcome !== "issued") return;
 
     const accessToken1 = `${OAUTH_ACCESS_PREFIX}_${exchanged.keyId}.${access1Secret}`;
-    const refreshToken1 = `${OAUTH_REFRESH_PREFIX}_${exchanged.keyId}.${refresh1Secret}`;
 
     const listed = await owner.client.query(api.core.auth.apiKeys.list, {
       paginationOpts: { numItems: 50, cursor: null },
@@ -369,7 +367,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       }),
     ).toMatchObject({ outcome: "invalid_grant" });
 
-    expect(refreshToken1).toMatch(/^mor_/u);
     expect(
       await service.client.mutation(api.core.auth.oauth.revokeToken, {
         tokenKind: "access",

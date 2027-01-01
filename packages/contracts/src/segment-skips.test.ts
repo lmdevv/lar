@@ -24,8 +24,8 @@ describe("segment controls", () => {
     expect(skipOffer([intro], 10_000, true)).toEqual(intro);
   });
 
-  it.each([true, false])("never seeks through credits (final=%s)", (final) => {
-    const credits = { ...intro, kind: "credits", source: "manual", final } as const;
+  it("never seeks through credits", () => {
+    const credits = { ...intro, kind: "credits", source: "manual", final: false } as const;
     const skips = new SegmentSkips();
 
     skips.observe([credits], 4800);

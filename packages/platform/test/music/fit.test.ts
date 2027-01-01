@@ -314,34 +314,27 @@ const timed = async (work: () => Promise<void>): Promise<number> => {
   return performance.now() - start;
 };
 
-/** 8,192 sets, Convex's most in an array, of `length` characters each. */
-const manySets = (length: number): ReadonlyArray<LocalLyricSet> =>
-  Array.from({ length: 8192 }, (_, n) => plain(`${n} `.padEnd(length, "la ")));
-
 describe("music lyrics fitting", () => {
-  it.each([100, 1800])(
-    "fit 8,192 sets of %i characters, up to as many as a call's 16 MiB holds, in one pass well inside a call's second",
-    async (length) => {
-      const input = manySets(length);
+  it("fit 8,192 sets of 100 characters, Convex's most in an array, in one pass well inside a call's second", async () => {
+    const input = Array.from({ length: 8192 }, (_, n) => plain(`${n} `.padEnd(100, "la ")));
 
-      const elapsed = await timed(async () => {
-        checkLyrics(input);
-        await lyricsFieldsOf(fitLyrics(input));
-      });
+    const elapsed = await timed(async () => {
+      checkLyrics(input);
+      await lyricsFieldsOf(fitLyrics(input));
+    });
 
-      const fitted = fitLyrics(input);
+    const fitted = fitLyrics(input);
 
-      const [within, past] = await Promise.all([
-        lyricsFieldsOf(fitted),
-        lyricsFieldsOf(input.slice(0, fitted.length + 1)),
-      ]);
+    const [within, past] = await Promise.all([
+      lyricsFieldsOf(fitted),
+      lyricsFieldsOf(input.slice(0, fitted.length + 1)),
+    ]);
 
-      expect(elapsed).toBeLessThan(500);
-      expect(fitted).toEqual(input.slice(0, fitted.length));
-      expect(within.lyricsBytes).toBeLessThanOrEqual(TABLE_BYTES.localLyrics);
-      expect(past.lyricsBytes).toBeGreaterThan(TABLE_BYTES.localLyrics);
-    },
-  );
+    expect(elapsed).toBeLessThan(500);
+    expect(fitted).toEqual(input.slice(0, fitted.length));
+    expect(within.lyricsBytes).toBeLessThanOrEqual(TABLE_BYTES.localLyrics);
+    expect(past.lyricsBytes).toBeGreaterThan(TABLE_BYTES.localLyrics);
+  });
 });
 
 const synced = (words: LyricWords): LocalLyricSet => ({

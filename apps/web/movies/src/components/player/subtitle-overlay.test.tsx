@@ -47,7 +47,6 @@ describe("SubtitleCueGroup", () => {
     expect(html).toContain('data-subtitle-backdrop="box"');
     expect(html).toContain('data-region="top"');
     expect(html).toContain('data-region="bottom"');
-    expect(html).toContain('dir="auto"');
     expect(html).toContain('<i class="italic">Chapter One</i>');
     expect(html).toContain('<b class="font-bold">world</b><br/><u class="underline">again</u>');
     expect(html).toContain("left:40px;right:40px");

@@ -4,6 +4,7 @@ import { Schema } from "effect";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { inOrder } from "../../convex/core/lib/inOrder";
 import { runFunction } from "../admin";
 import { retrying } from "../core/jobs/driver";
 import { makeTree } from "../core/libraries/files";
@@ -244,6 +245,18 @@ const sendAll = async <Item, Value extends { readonly done: number }>(
 /** `upsert` for any number of files, as the server sends them. */
 export const upsertAll = (stack: CoreStack, lease: Lease, tracks: ReadonlyArray<ScannedTrack>) =>
   sendAll(tracks, (batch) => upsert(stack, lease, batch));
+
+/** Files with long fields one call writes: sending more only resends what its budget left. */
+const SEED_FILES = 6;
+
+/** `upsertAll` for files with long fields that a test only seeds, sent as many as a call writes. */
+export const seedTracks = (stack: CoreStack, lease: Lease, tracks: ReadonlyArray<ScannedTrack>) =>
+  inOrder(
+    Array.from({ length: Math.ceil(tracks.length / SEED_FILES) }, (_, n) =>
+      tracks.slice(n * SEED_FILES, (n + 1) * SEED_FILES),
+    ),
+    (batch) => upsertAll(stack, lease, batch),
+  );
 
 /** `lyrics` for any number of files whose audio did not change, as the server sends them. */
 export const saveLyricsAll = (

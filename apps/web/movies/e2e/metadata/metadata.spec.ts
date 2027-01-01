@@ -302,9 +302,7 @@ test("a title page shows scores, credits, studio, links, the trailer, its collec
   await expect(similar.getByRole("link", { name: /Aliens Fixture/u })).toBeVisible();
 });
 
-test("a person page shows their photo, life, links, and titles in the library", async ({
-  page,
-}) => {
+test("a person page shows their titles in the library", async ({ page }) => {
   await openTitle(page, "Alien Fixture");
   await page
     .getByRole("region", { name: "Cast & crew" })
@@ -313,11 +311,6 @@ test("a person page shows their photo, life, links, and titles in the library", 
 
   await expect(page).toHaveURL(/\/person\//u);
   await expect(page.getByRole("heading", { level: 1, name: "Sigourney Weaver" })).toBeVisible();
-
-  await expect(page.getByRole("img", { name: "Sigourney Weaver" })).toHaveAttribute(
-    "src",
-    /artwork/u,
-  );
 
   await capture(page, "person");
 

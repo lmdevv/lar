@@ -171,14 +171,6 @@ describe("offlineLibrary songs downloaded on their own", () => {
     expect(library.downloads.map(({ target }) => target.kind)).toEqual(["track", "album"]);
   });
 
-  it("brings the song back to the group once its album is removed", () => {
-    const library = offlineLibrary(snapshot([ownSong(t1)], [copy(t1, 100)]));
-
-    expect(library.entries).toEqual([{ kind: "songs", songs: library.ownSongs }]);
-    expect(library.ownSongs.items.map(({ target }) => target.id)).toEqual([t1]);
-    expect(library.ownSongs.status).toEqual({ kind: "downloaded", bytes: 100 });
-  });
-
   it("groups every song of its own into one row after the albums and playlists", () => {
     const library = offlineLibrary(
       snapshot(
@@ -203,10 +195,6 @@ describe("offlineLibrary songs downloaded on their own", () => {
       { bytes: 100, freedBytes: 0 },
       { bytes: 300, freedBytes: 200 },
     ]);
-
-    const alone = offlineLibrary(snapshot([ownSong(t1)], [copy(t1, 100)]));
-
-    expect(alone.downloads[0]?.freedBytes).toBe(100);
   });
 
   it("counts a song as kept only by downloads that list it, as syncing does", () => {

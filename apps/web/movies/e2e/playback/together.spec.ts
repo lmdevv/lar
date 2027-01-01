@@ -44,6 +44,12 @@ const SETUP_TIMEOUT_MS = 240_000;
 /** Members of a session stay within a quarter second of each other. */
 const IN_STEP_MS = 250;
 
+/**
+ * A player up to 1.5 s behind its session catches up at 1.05×, gaining 50 ms a second, and only then
+ * plays at the session's own speed.
+ */
+const CATCH_UP_TIMEOUT_MS = 35_000;
+
 const run = Date.now().toString(36);
 
 const MOVIE = "Harbor Lights";
@@ -52,7 +58,11 @@ const SHOW = "Ferry Crossings";
 
 const EPISODES = ["First Crossing", "Second Crossing"] as const;
 
-const EPISODE_SECONDS = 20;
+/** Long enough that the first episode still plays once `expectInStep` has taken all its time. */
+const EPISODE_SECONDS = 60;
+
+/** Where the first episode is resumed from, a few seconds before its credits. */
+const NEAR_CREDITS_MS = 50_000;
 
 let workspace = "";
 
@@ -307,7 +317,9 @@ test("a host and two members watch together in step, and only the host moves the
 
   const link = await startSession(hostPage);
 
-  await expect(hostPage.getByTestId("player-video")).toHaveJSProperty("playbackRate", 1);
+  await expect(hostPage.getByTestId("player-video")).toHaveJSProperty("playbackRate", 1, {
+    timeout: CATCH_UP_TIMEOUT_MS,
+  });
 
   await Promise.all([aiko.goto(link), mateo.goto(link)]);
   await Promise.all([expectPlayingPast(aiko, 3), expectPlayingPast(mateo, 3)]);
@@ -401,6 +413,7 @@ test("the session counts down to the next episode and moves every member on toge
 
   await hostPage.getByTestId("player").press("k");
   await expect.poll(async () => (await videoState(aiko)).paused).toBe(true);
+  await expect(hostPage).toHaveURL(new RegExp(`episodeId=${first.id}`, "u"));
 
   const saved = await guestClient.platform.movies.play.start({
     titleId: show,
@@ -429,6 +442,20 @@ test("the session counts down to the next episode and moves every member on toge
   await expect
     .poll(async () => (await videoState(aiko)).readyState)
     .toBeGreaterThanOrEqual(HAVE_CURRENT_DATA);
+  await expectInStep([hostPage, aiko]);
+
+  const session = await host.platform.core.together.get({ domain: "movies" });
+
+  if (session?.state !== "joined") throw new Error("The host is in no session");
+
+  await host.platform.core.together.control({
+    domain: "movies",
+    sessionId: session.sessionId,
+    op: { kind: "seek", positionMs: NEAR_CREDITS_MS, revision: session.clock.revision },
+  });
+  await expect
+    .poll(async () => Math.min(...(await positionsNow([hostPage, aiko]))))
+    .toBeGreaterThanOrEqual(NEAR_CREDITS_MS - IN_STEP_MS);
   await expectInStep([hostPage, aiko]);
   await hostPage.getByTestId("player").press("k");
 

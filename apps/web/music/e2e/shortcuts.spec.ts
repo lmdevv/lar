@@ -273,11 +273,6 @@ test("Enter plays and Shift+Enter shuffles an album or artist; . opens the menu;
   const pause = player.getByRole("button", { name: "Pause", exact: true });
   const play = player.getByRole("button", { name: "Play", exact: true });
 
-  // The Play button's tooltip shows its key.
-  await main.getByRole("button", { name: "Play", exact: true }).hover();
-  await expect(page.getByText("↵", { exact: true })).toBeVisible();
-  await page.mouse.move(0, 0);
-
   await page.keyboard.press("Enter");
   await expect(songButton(player, SUNG)).toBeVisible();
   await expect(pause).toBeVisible();

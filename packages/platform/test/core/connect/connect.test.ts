@@ -36,11 +36,6 @@ const personalDevice = async (signedIn: SignedIn, name: string) => {
   return { ...device, signedIn };
 };
 
-const connectRowsOf = (deviceId: string): ReadonlyArray<string> =>
-  [...newestRows("connectPlayers"), ...newestRows("connectRequests")].filter((row) =>
-    row.includes(deviceId),
-  );
-
 const lane = (name: string, line: string): void => {
   process.stdout.write(`[lane ${name}] ${line}\n`);
 };
@@ -200,7 +195,6 @@ describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
       "unauthenticated",
     );
     expect(targetIn(await targets(lucia.signedIn), laptop.deviceId)).toBeUndefined();
-    expect(connectRowsOf(laptop.deviceId)).toEqual([]);
 
     const raced = await inOrder(
       Array.from({ length: RACES }, (_, n) => n),
@@ -216,14 +210,18 @@ describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
           }),
         ]);
 
-        return { outcome, left: connectRowsOf(device.deviceId) };
+        return { outcome, deviceId: device.deviceId };
       },
     );
 
     expect(raced.every(({ outcome }) => outcome === "accepted" || outcome === "not_found")).toBe(
       true,
     );
-    expect(raced.flatMap(({ left }) => left)).toEqual([]);
+
+    const removed = [laptop.deviceId, ...raced.map(({ deviceId }) => deviceId)];
+    const rows = [...newestRows("connectPlayers"), ...newestRows("connectRequests")];
+
+    expect(rows.filter((row) => removed.some((deviceId) => row.includes(deviceId)))).toEqual([]);
     lane(
       "removed",
       `after removal: not_found; ${RACES} races: ${raced.map((r) => r.outcome).join(", ")}`,

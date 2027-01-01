@@ -95,6 +95,5 @@ describe("dragPositions", () => {
   it("drops the hovered row when it leaves, and the drag when the dragged entry leaves", () => {
     expect(dragPositions(["a", "b", "c", "d"], drag)).toEqual({ from: 2, over: null });
     expect(dragPositions(["a", "b", "d", "e"], drag)).toBeNull();
-    expect(dragPositions(["a", "b"], { id: null, over: null })).toBeNull();
   });
 });

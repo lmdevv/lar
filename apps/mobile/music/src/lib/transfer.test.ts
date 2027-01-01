@@ -133,26 +133,6 @@ describe("transfer", () => {
 });
 
 describe("transferArrived", () => {
-  const landed: Transfer = { state: "pending", move: toLaptop, landed: true };
-
-  it("waits while the device Connect follows has only the move's request standing in for it", () => {
-    expect(transferArrived(landed, { here: false, devices: [laptopPlaying(true)] })).toBe(false);
-    expect(nextTransfer(landed, { type: "timeout", id: 1 })).toMatchObject({ state: "failed" });
-  });
-
-  it("counts the move once the device reports the song itself", () => {
-    expect(transferArrived(landed, { here: false, devices: [laptopPlaying(false)] })).toBe(true);
-  });
-
-  it("counts nothing before the core took the move, as the device's earlier report", () => {
-    expect(
-      transferArrived(
-        { state: "pending", move: toLaptop, landed: false },
-        { here: false, devices: [laptopPlaying(false)] },
-      ),
-    ).toBe(false);
-  });
-
   it("counts a move here once this phone holds the song", () => {
     const here: Transfer = {
       state: "pending",

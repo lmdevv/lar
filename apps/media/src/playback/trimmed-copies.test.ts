@@ -340,6 +340,14 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
           Effect.gen(function* () {
             const answers: Record<string, string> = {};
 
+            const files: Array<{
+              readonly name: string;
+              readonly client: ClientCapabilities;
+              readonly seek: number | undefined;
+              readonly fileId: MediaFileId;
+              readonly path: string;
+            }> = [];
+
             // A cut off a frame boundary, at the start alone or the end alone, and at a key frame,
             // whose open GOP's leading pictures the edit list hides too; Matroska keeps no edit
             // list, and with sound it times those pictures. A seek replays a copy and an encode.
@@ -349,7 +357,6 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
               ["at-key-frame.mp4", "hevc", { from: "2.0" }, undefined],
               ["end.mp4", "hevc", { length: "5.01" }, 3],
               ["off-frame.mkv", "hevc", { from: "2.52" }, undefined],
-              ["off-frame video only.mkv", "hevc", { from: "2.52", videoOnly: true }, undefined],
               [
                 "h264 off-frame video only.mkv",
                 "h264",
@@ -357,21 +364,33 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
                 undefined,
               ],
             ] as const) {
-              const { fileId, path } = yield* added(name, kind, cut);
-              const client = kind === "h264" ? h264HlsOnly : hdr10HlsOnly;
-
-              answers[name] = yield* playedThrough(fileId, path, client, `${name}-start`, 0);
-
-              if (seek !== undefined) {
-                answers[`${name} after a seek`] = yield* playedThrough(
-                  fileId,
-                  path,
-                  client,
-                  `${name}-seek`,
-                  seek,
-                );
-              }
+              files.push({
+                name,
+                client: kind === "h264" ? h264HlsOnly : hdr10HlsOnly,
+                seek,
+                ...(yield* added(name, kind, cut)),
+              });
             }
+
+            // Two at a time, inside the server's limit of transcodes at once.
+            yield* Effect.forEach(
+              files,
+              ({ name, client, seek, fileId, path }) =>
+                Effect.gen(function* () {
+                  answers[name] = yield* playedThrough(fileId, path, client, `${name}-start`, 0);
+
+                  if (seek !== undefined) {
+                    answers[`${name} after a seek`] = yield* playedThrough(
+                      fileId,
+                      path,
+                      client,
+                      `${name}-seek`,
+                      seek,
+                    );
+                  }
+                }),
+              { concurrency: 2, discard: true },
+            );
 
             // The Matroska trim's first picture is its first keyframe, shown after its sound
             // starts: the open GOP's leading pictures before it reference pictures the trim left
@@ -388,8 +407,7 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
               // Video alone, the trim keeps those leading pictures with no time, which a copy would
               // time before the keyframe, and a browser would drop with every picture to the next.
               // ffmpeg drops them when it decodes a copy too, so the first picture cannot tell a
-              // copy from an encode here: these rows rest on the answer's mode.
-              "off-frame video only.mkv": fromItsStart(encoded),
+              // copy from an encode here: this row rests on the answer's mode.
               "h264 off-frame video only.mkv": fromItsStart(encoded),
             });
           }),

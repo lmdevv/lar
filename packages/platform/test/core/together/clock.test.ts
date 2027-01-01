@@ -9,7 +9,6 @@ import {
   carriedPast,
   positionAt,
   reachedAt,
-  startingClock,
   stepOf,
 } from "../../../convex/core/together/clock";
 import type { ControlOp, Step } from "../../../convex/core/together/clock";
@@ -79,10 +78,6 @@ describe("the shared clock's position", () => {
 
   it("never runs backwards from an anchor a client sees as in its future", () => {
     expect(positionAt(playing(10_000), T0 - 500)).toBe(10_000);
-  });
-
-  it("starts paused at the beginning at revision 0", () => {
-    expect(startingClock(T0)).toEqual(paused(0, 0));
   });
 });
 

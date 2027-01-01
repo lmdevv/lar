@@ -43,8 +43,6 @@ const withPlatform = <A, E>(
     ),
   );
 
-const RENEWED = jwtExpiringAt(Date.now() + 7_200_000, "user-1|session-1");
-
 const refusedAfterSignIn = (refresh: Reply) =>
   withPlatform((platform, fake) =>
     Effect.gen(function* () {
@@ -147,18 +145,6 @@ describe("Platform", () => {
           { provider: "password", params: { username: "ada", password: "secret" } },
           { refreshToken: "refresh-1" },
         ],
-      });
-    });
-
-    it("stays signed in without repeating the call when the refresh renews the session", async () => {
-      const renewed = Reply.Success({
-        value: { tokens: { token: RENEWED, refreshToken: "refresh-2" } },
-      });
-
-      expect(await refusedAfterSignIn(renewed)).toMatchObject({
-        failure: { _tag: "Unauthenticated" },
-        status: "signedIn",
-        calls: 1,
       });
     });
 

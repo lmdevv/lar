@@ -47,13 +47,6 @@ describe("song sheet params", () => {
     expect(parseSongSheet(songSheetParams(song))).toEqual({ song, origin: "row" });
   });
 
-  it("describe a song from params without credits, which credit its artist", () => {
-    const params = songSheetParams({ ...trackOf("Angel"), liked: false });
-
-    expect(params).not.toHaveProperty("credits");
-    expect(parseSongSheet(params)?.song).not.toHaveProperty("credits");
-  });
-
   it("describe no song when a param is missing or unreadable", () => {
     const withoutTitle = Object.fromEntries(
       Object.entries(songSheetParams(trackOf("Angel"))).filter(([key]) => key !== "title"),

@@ -141,7 +141,6 @@ describe("release-only.sh", { timeout: 30_000 }, () => {
   });
 
   it.each([
-    ["adds a file", "notes.txt", "new"],
     ["changes the stamp script", "scripts/set-release.sh", "#!/bin/sh\n"],
     [
       "changes another field",

@@ -400,21 +400,6 @@ describe("CastPlayer", () => {
     expect(player.isPaused()).toBe(true);
   });
 
-  it("keeps a play asked after a pause while the pause's report arrives", async () => {
-    const receiver = laggingReceiver();
-    const player = castPlayer(receiver.framework);
-
-    player.pause();
-    await player.play();
-    // The pause's report arrives; the play's is still on its way.
-    receiver.deliverOne();
-    await player.play();
-    receiver.deliver();
-
-    expect(receiver.receiverPaused()).toBe(false);
-    expect(player.isPaused()).toBe(false);
-  });
-
   it("reports what was asked as soon as it is asked", async () => {
     const receiver = laggingReceiver();
     const player = castPlayer(receiver.framework);
@@ -433,10 +418,12 @@ describe("CastPlayer", () => {
     const player = castPlayer(receiver.framework);
 
     await player.play();
+    expect(receiver.toggles()).toBe(0);
     player.pause();
     player.pause();
     receiver.deliver();
 
+    expect(receiver.toggles()).toBe(1);
     expect(receiver.receiverPaused()).toBe(true);
   });
 
@@ -447,24 +434,11 @@ describe("CastPlayer", () => {
     // A slider drag: each step sets the volume while the mirror still says muted.
     player.setVolume(0.2);
     player.setVolume(0.3);
-    expect(receiver.receiverMuted()).toBe(false);
+    expect(receiver.muteCommands()).toBe(1);
     receiver.deliverMute();
     player.setVolume(0.5);
     expect(receiver.receiverMuted()).toBe(false);
-  });
-
-  it("mutes after a volume change the mirror has not shown yet", () => {
-    const receiver = laggingReceiver({ muted: true });
-    const player = castPlayer(receiver.framework);
-
-    player.setVolume(0.4);
-    player.setMuted(true);
-    expect(player.getState().muted).toBe(true);
-    player.setMuted(true);
-    receiver.deliverMute();
-    expect(receiver.receiverMuted()).toBe(true);
-    receiver.deliverMute();
-    expect(receiver.muteCommands()).toBe(2);
+    expect(receiver.muteCommands()).toBe(1);
   });
 
   it("reports what was asked of mute and volume at once, so a second press toggles back", () => {

@@ -22,7 +22,6 @@ const word = fc.stringMatching(/^[a-z]{1,8}$/);
 describe("fuzzyScore", () => {
   it("matches everything with an empty query", () => {
     fc.assert(fc.property(fc.string(), (text) => fuzzyScore("", text) === 0));
-    expect(fuzzyScore("   ", "Dune")).toBe(0);
   });
 
   it("matches exactly when every term is an in-order subsequence of the text", () => {

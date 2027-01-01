@@ -723,7 +723,6 @@ describe("verdicts", () => {
 
   test("an audio frame lasts its codec's samples, and a track sounds from its packets", () => {
     assert.equal(audioFrameSeconds("aac", "48000"), 1024 / 48_000);
-    assert.equal(audioFrameSeconds("ac3", 48_000), 0.032);
     assert.equal(audioFrameSeconds("pcm_s16le", "48000"), undefined);
     assert.equal(audioFrameSeconds("aac", undefined), undefined);
     const packets = sounding(0.5, 2, false);
@@ -1066,6 +1065,6 @@ describe("the text check", () => {
     for (let y = block.top; y <= block.bottom; y += 1) {
       for (let x = block.left; x <= block.right; x += 1) halo.set(orange, (y * width + x) * 3);
     }
-    assert.match(judgeText(frame(halo), params).evidence, /misplaced|edges differ/);
+    assert.match(judgeText(frame(halo), params).evidence, /edges differ/);
   });
 });

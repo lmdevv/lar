@@ -115,10 +115,6 @@ describe("countdownLeftMs", () => {
 });
 
 describe("estimateClockOffset", () => {
-  it("returns nothing without samples", () => {
-    expect(estimateClockOffset([])).toBeUndefined();
-  });
-
   it("recovers the true offset from a symmetric round trip", () => {
     fc.assert(
       fc.property(

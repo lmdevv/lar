@@ -14,10 +14,11 @@ import { allPages, at } from "./shelf";
 const stack = coreStackFromEnvFile();
 
 /**
- * Songs in a library the member cannot see, all sorting before theirs: twice the reads a page may
- * spend, so a page that walked them would fail its bound or leave the member's songs off it.
+ * Songs in a library the member cannot see, all sorting before theirs: more than the 1,000 reads a
+ * page may spend, so a page that walked them would fail its bound or leave the member's songs off
+ * it.
  */
-const HIDDEN = 2_000;
+const HIDDEN = 1_200;
 
 /** Songs the member sees. */
 const SEEN = 20;
@@ -49,7 +50,7 @@ const libraryOf = async (
 };
 
 describe.skipIf(stack === undefined)("music list pages", { timeout: 1_800_000 }, () => {
-  it("gives a member their songs on the first page when 2,000 they cannot see sort before them", async () => {
+  it("gives a member their songs on the first page when 1,200 they cannot see sort before them", async () => {
     if (stack === undefined) return;
     const run = unique();
 

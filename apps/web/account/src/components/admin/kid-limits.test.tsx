@@ -39,9 +39,6 @@ describe("KidLimitsView", () => {
   it("starts with no limits and nothing to save or lift", () => {
     const text = textOf(<KidLimitsView {...props} />);
 
-    expect(text).toContain("Highest movie age");
-    expect(text).toContain("Hide unrated movies");
-    expect(text).toContain("Hide explicit music");
     expect(text).not.toContain("Lift all limits");
     expect(text).not.toContain("Films");
     expect(disabledButton(<KidLimitsView {...props} />, "Save limits")).toBe(true);

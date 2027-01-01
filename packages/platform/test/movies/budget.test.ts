@@ -9,7 +9,8 @@ import { logMark, runFunction, usageSince } from "../admin";
 import { retrying } from "../core/jobs/driver";
 import { member, sharedAdmin } from "../devices";
 import type { Member } from "../devices";
-import { importGrants, seedLibraries, song } from "../probe";
+import { importGrants, seedLibraries } from "../probe";
+import { importRows } from "../rows";
 import { unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
@@ -23,10 +24,11 @@ const DOCUMENTS_MAX = 32_000;
 const BYTES_MAX = 16 * 1024 * 1024;
 
 /**
- * What counting the 1,000 newest titles across 33 libraries of 300 may read: the titles it needs
- * and a little more, never 300 from each library as a per-library minimum would.
+ * What counting the 1,000 newest titles across 33 libraries, the 4 newest of 300 titles and the
+ * rest of 100, may read: the titles it needs and a little more, never 100 or more from each
+ * library as a per-library minimum would.
  */
-const GENRES_DOCUMENTS_MAX = 5_000;
+const GENRES_DOCUMENTS_MAX = 3_000;
 
 type Callable = FunctionReference<"query" | "mutation">;
 
@@ -154,7 +156,7 @@ describe.skipIf(stack === undefined)("movies reads within one call", { timeout: 
       Array.from({ length: 950 }, (_, n) => ({
         name: `walk tunes ${label} ${n}`,
         kind: "music" as const,
-        items: [song(`song ${n}`, false)],
+        items: [],
       })),
     );
 
@@ -205,7 +207,7 @@ describe.skipIf(stack === undefined)("movies reads within one call", { timeout: 
       viewer,
       Array.from({ length: 33 }, (_, n) => ({
         name: `genres ${label} ${n}`,
-        titles: Array.from({ length: 300 }, (__, t) => ({
+        titles: Array.from({ length: n >= 29 ? 300 : 100 }, (__, t) => ({
           name: `Genre ${label} ${n} ${t}`,
           age: 0,
           episodes: 0,
@@ -505,16 +507,30 @@ describe.skipIf(stack === undefined)("movies reads within one call", { timeout: 
       [],
     );
 
-    await inOrder(wide.slice(0, 200), async (library) => {
-      const episodeId = library.titles[0]?.episodeIds[0];
+    const now = Date.now();
 
-      if (episodeId === undefined) throw new Error("no episode seeded");
+    // The rows `movies.history.markWatched` stores for each episode.
+    importRows(
+      "watchProgress",
+      wide.slice(0, 200).map((library, n) => {
+        const episodeId = library.titles[0]?.episodeIds[0];
 
-      return client.mutation(api.movies.history.markWatched, {
-        titleId: titleOf(library),
-        episodeId,
-      });
-    });
+        if (episodeId === undefined) throw new Error("no episode seeded");
+
+        return {
+          userId: viewer.userId,
+          titleId: titleOf(library),
+          episodeId,
+          fileId: null,
+          positionMs: 0,
+          durationMs: 0,
+          watched: true,
+          finished: true,
+          updatedAt: now,
+          lastPlayedAt: now - n,
+        };
+      }),
+    );
 
     const history = await historyOf(viewer);
 

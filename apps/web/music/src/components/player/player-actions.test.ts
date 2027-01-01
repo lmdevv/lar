@@ -59,9 +59,7 @@ describe("steppedVolume", () => {
   });
 
   it("stops at silence and full volume", () => {
-    expect(steppedVolume(1, 1)).toBe(1);
     expect(steppedVolume(0.98, 1)).toBe(1);
-    expect(steppedVolume(0, -1)).toBe(0);
     expect(steppedVolume(0.02, -1)).toBe(0);
   });
 

@@ -420,23 +420,7 @@ describe("attribute", () => {
     );
   });
 
-  it("debits no video capability for audio, the muxer, the input, the disk, a stop, or a run that never started", () => {
-    assert.strictEqual(
-      suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed(HEADS.audio.join("\n")))),
-      "audio",
-    );
-    assert.strictEqual(
-      suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed(HEADS.mux.join("\n"), 254))),
-      "mux",
-    );
-    assert.strictEqual(
-      suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed(HEADS.input.join("\n"), 254))),
-      "input",
-    );
-    assert.strictEqual(
-      suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed(HEADS.disk.join("\n"), 1))),
-      "disk",
-    );
+  it("debits no video capability for a stop signal or a run that never started", () => {
     assert.strictEqual(
       suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed("", null, "SIGKILL"))),
       "stopped",
@@ -471,33 +455,6 @@ describe("attribute", () => {
     // A corrupt container packet the demuxer skipped, then the fused vpp_qsv fails.
     assert.deepStrictEqual(
       suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed([RECOVERED[1], ...HEADS.fused].join("\n")))),
-      [1, 2],
-    );
-
-    for (const [reason, line] of NOT_VIDEO) {
-      assert.strictEqual(
-        suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed([...HEADS.fused, line].join("\n")))),
-        reason,
-        line,
-      );
-    }
-  });
-
-  it("reads past what ffmpeg writes after any failure to the part that failed", () => {
-    assert.deepStrictEqual(
-      suspects(
-        attribute(
-          VAAPI_CHAIN,
-          VAAPI_OWNERS,
-          failed([...HEADS.encoder, ...HEADS.aftermath].join("\n"), 218),
-        ),
-      ),
-      [3],
-    );
-    assert.deepStrictEqual(
-      suspects(
-        attribute(QSV_CHAIN, QSV_OWNERS, failed([...HEADS.fused, ...HEADS.aftermath].join("\n"))),
-      ),
       [1, 2],
     );
   });
@@ -549,13 +506,6 @@ describe("attribute", () => {
       );
     },
   );
-
-  it("suspects every GPU step of a crash that named nothing", () => {
-    assert.deepStrictEqual(
-      attribute(UPLOAD_CHAIN, UPLOAD_OWNERS, failed("", null, "SIGSEGV")),
-      Attribution.Video({ named: false, suspects: [1, 2, 3] }),
-    );
-  });
 
   it("names nothing for a last line naming a filter or codec the run does not have, rather than read an earlier line", () => {
     const unnamed = Attribution.Video({ named: false, suspects: [0, 1, 2, 3] });

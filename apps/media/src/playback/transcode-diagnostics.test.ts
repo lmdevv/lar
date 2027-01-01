@@ -88,6 +88,27 @@ describe("the transcoding report's identities", () => {
 });
 
 describe("the transcoding report's capabilities", () => {
+  it("says a probe was refused, and sets its key aside for no time", () => {
+    const key = capabilityKey(ImplId("decode.vaapi"), "mpeg2video/yuv420p");
+
+    const rejected = Evidence.Probe({
+      at: AT,
+      outcome: "rejected",
+      source: undefined,
+      detail: "",
+      millis: 150,
+    });
+
+    const inventory = record(empty, key, rejected, capabilityOf(empty, key).epoch);
+    const [reported] = transcodingReport(inventory, AT).capabilities;
+
+    assert.strictEqual(reported?.key, key);
+    assert.strictEqual(reported?.status, "unsupported");
+    assert.strictEqual(reported?.source, "probe");
+    assert.strictEqual(reported?.reason, "refused");
+    assert.isNull(reported?.quarantineEndsAt);
+  });
+
   it("says a probe crashed, and when the key it set aside is probed again", () => {
     const key = capabilityKey(ImplId("decode.vaapi"), "mpeg2video/yuv420p");
 

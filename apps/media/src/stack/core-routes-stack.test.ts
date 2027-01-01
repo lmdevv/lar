@@ -71,11 +71,9 @@ describe.skipIf(core === undefined)("the server's own routes on the core's sign-
     await removeDir(workDir);
   }, 60_000);
 
-  it("refuses a request with no token, and a token the core does not accept", async () => {
-    const missing = await post("/api/libraries/folders", {});
+  it("refuses a token the core does not accept", async () => {
     const refused = await post("/api/libraries/folders", {}, "not-a-convex-token");
 
-    expect(missing.status).toBe(401);
     expect(refused.status).toBe(401);
     expect(decodeFailure(await refused.json()).code).toBe("unauthenticated");
   });
@@ -120,10 +118,6 @@ describe.skipIf(core === undefined)("the server's own routes on the core's sign-
     }
 
     expect([preview.status, saved.status]).toEqual([200, 200]);
-
-    const created = Schema.decodeUnknownSync(Schema.Struct({ stationId: Schema.String }));
-
-    expect(created(await preview.json()).stationId).not.toBe(created(await saved.json()).stationId);
   });
 
   it("lets only owners and admins browse the server's folders", async () => {

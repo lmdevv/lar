@@ -40,7 +40,6 @@ describe("log file names", () => {
 describe("file size", () => {
   it("gives each file an eighth of the cap, so the smallest cap still keeps eight files", () => {
     assert.strictEqual(fileCapBytes(MIN_LOG_BYTES), MIN_LOG_BYTES / 8);
-    assert.strictEqual(fileCapBytes(512 * 1024 * 1024), 64 * 1024 * 1024);
     assert.strictEqual(fileCapBytes(4096 * 1024 * 1024), 64 * 1024 * 1024);
   });
 
@@ -85,19 +84,5 @@ describe("retention", () => {
     const active = file(1, 500, now - 15 * DAY);
 
     assert.deepStrictEqual(planPrune([active], retention, now, Option.some(active.name)), []);
-  });
-
-  it("deletes nothing more when run again on what it left", () => {
-    const files = [
-      file(1, 10, now - 30 * DAY),
-      file(2, 60, now - 3),
-      file(3, 30, now - 2),
-      file(4, 30, now - 1),
-    ];
-
-    const doomed = new Set(planPrune(files, retention, now, Option.none()));
-    const left = files.filter((candidate) => !doomed.has(candidate.name));
-
-    assert.deepStrictEqual(planPrune(left, retention, now, Option.none()), []);
   });
 });

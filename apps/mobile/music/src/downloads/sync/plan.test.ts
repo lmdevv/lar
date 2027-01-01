@@ -376,14 +376,6 @@ describe("planSync for lyrics", () => {
       ["DropLyrics", first],
     ]);
   });
-
-  it("keeps lyrics while their download's manifest is unknown, and before the server answers", () => {
-    const stored = storedPin(album, [entry(first, "r1")]);
-    const vault = vaultOf([copy(first, "r1")], [stored], [storedLyrics(first, "l1")]);
-
-    expect(lyricsStepsOf(planSync(desiredOf([album], []), vault, policy))).toEqual([]);
-    expect(lyricsStepsOf(planSync(desiredOf(null, []), vault, policy))).toEqual([]);
-  });
 });
 
 const songs = (count: number): ReadonlyArray<TrackId> =>

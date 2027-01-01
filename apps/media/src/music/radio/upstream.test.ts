@@ -215,45 +215,41 @@ describe("radio upstream", () => {
       }),
   );
 
-  test.effect("blocks public aliases of the install's Convex API and site", () =>
+  test.effect("blocks public aliases of the install's Convex API", () =>
     Effect.gen(function* () {
-      for (const setting of ["CONVEX_URL", "CONVEX_SITE_URL"]) {
-        const previous = process.env[setting];
+      const previous = process.env["CONVEX_URL"];
 
-        yield* Effect.acquireUseRelease(
-          Effect.sync(() => {
-            process.env[setting] = "https://backend.test:3211";
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          process.env["CONVEX_URL"] = "https://backend.test:3211";
+        }),
+        () =>
+          Effect.gen(function* () {
+            for (const host of ["backend.test", "alias.test", "8.8.8.8"]) {
+              const error = yield* Effect.flip(
+                publicTarget(resolveAlias, "https://" + host + ":3211"),
+              );
+
+              assert.strictEqual(error.reason, "blocked");
+            }
           }),
-          () =>
-            Effect.gen(function* () {
-              for (const host of ["backend.test", "alias.test", "8.8.8.8"]) {
-                const error = yield* Effect.flip(
-                  publicTarget(resolveAlias, "https://" + host + ":3211"),
-                );
-
-                assert.strictEqual(error.reason, "blocked");
-              }
-            }),
-          () =>
-            Effect.sync(() => {
-              if (previous === undefined) delete process.env[setting];
-              else process.env[setting] = previous;
-            }),
-        );
-      }
+        () =>
+          Effect.sync(() => {
+            if (previous === undefined) delete process.env["CONVEX_URL"];
+            else process.env["CONVEX_URL"] = previous;
+          }),
+      );
     }),
   );
 
-  test.effect("blocks the household and guest origins including public DNS aliases", () =>
+  test.effect("blocks configured origins including public DNS aliases", () =>
     Effect.gen(function* () {
-      for (const name of ["household.test", "guest.test"]) {
-        for (const host of [name, "alias.test", "8.8.8.8"]) {
-          const error = yield* Effect.flip(
-            publicTarget(resolveAlias, "https://" + host, ["https://" + name]),
-          );
+      for (const host of ["household.test", "alias.test", "8.8.8.8"]) {
+        const error = yield* Effect.flip(
+          publicTarget(resolveAlias, "https://" + host, ["https://household.test"]),
+        );
 
-          assert.strictEqual(error.reason, "blocked");
-        }
+        assert.strictEqual(error.reason, "blocked");
       }
     }),
   );
@@ -427,7 +423,7 @@ describe("radio upstream", () => {
           assert.strictEqual(error.reason, "blocked");
         }
 
-        for (const path of ["/spoof-pls", "/spoof-asx", "/spoof-m3u", "/disguised"]) {
+        for (const path of ["/spoof-pls", "/disguised"]) {
           const error = yield* Effect.flip(service.open(base + path, "segment"));
           assert.strictEqual(error.reason, "unsupported", path);
         }

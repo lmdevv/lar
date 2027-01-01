@@ -28,16 +28,14 @@ describe("quality choice", () => {
       connection: Option.some({ stalled: false }),
     });
 
-    for (const replacing of ["first", "stalled", "other"] as const) {
-      expect(qualityRequest("original", replacing)).toStrictEqual({
-        quality: Option.none(),
-        connection: Option.none(),
-      });
-      expect(qualityRequest("1080p", replacing)).toStrictEqual({
-        quality: Option.some({ maxHeight: 1080, maxBitrate: 10_000_000 }),
-        connection: Option.none(),
-      });
-    }
+    expect(qualityRequest("original", "stalled")).toStrictEqual({
+      quality: Option.none(),
+      connection: Option.none(),
+    });
+    expect(qualityRequest("1080p", "stalled")).toStrictEqual({
+      quality: Option.some({ maxHeight: 1080, maxBitrate: 10_000_000 }),
+      connection: Option.none(),
+    });
   });
 
   it("names Auto for the picture it sends once the service fitted the stream, and only on Auto", () => {

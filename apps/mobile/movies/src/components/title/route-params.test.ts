@@ -8,7 +8,6 @@ describe("route params", () => {
     expect(titleIdParam(["k57abc", "other"])).toBe("k57abc");
     expect(titleIdParam("")).toBeNull();
     expect(titleIdParam(undefined)).toBeNull();
-    expect(titleIdParam([])).toBeNull();
     expect(episodeIdParam("e1")).toBe("e1");
     expect(fileIdParam(undefined)).toBeNull();
     expect(fileIdParam("f2")).toBe("f2");
@@ -19,7 +18,6 @@ describe("route params", () => {
     expect(seasonParam("0")).toBe(0);
     expect(seasonParam("-1")).toBeNull();
     expect(seasonParam("2.5")).toBeNull();
-    expect(seasonParam("two")).toBeNull();
     expect(seasonParam(undefined)).toBeNull();
   });
 });

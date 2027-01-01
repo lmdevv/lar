@@ -10,7 +10,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { GUESTS_PER_LINK_MAX } from "../../../convex/core/guests/model";
 import { inOrder } from "../../../convex/core/lib/inOrder";
 import { BLOCKED_MAX, MEMBERS_MAX, PRESENT_MS } from "../../../convex/core/together/model";
-import { patchByHand, runFunction } from "../../admin";
+import { insertByHand, patchByHand, runFunction } from "../../admin";
 import { member } from "../../devices";
 import { allPages } from "../../pages";
 import type { Member } from "../../devices";
@@ -744,7 +744,9 @@ describe.skipIf(stack === undefined)("guest links", { timeout: 180_000 }, () => 
     if (stack === undefined) return;
     const { admin: host, shared } = await shelf(stack);
 
-    await host.signedIn.client.action(api.core.together.create, { item: shared });
+    const { sessionId } = await host.signedIn.client.action(api.core.together.create, {
+      item: shared,
+    });
 
     try {
       const gone = await openLink(
@@ -762,17 +764,26 @@ describe.skipIf(stack === undefined)("guest links", { timeout: 180_000 }, () => 
       await configureAs(host, false);
       await configureAs(host, true);
 
-      const even = await makeLink(host, { kind: "session", domain: "movies" });
-      const odd = await makeLink(host, { kind: "session", domain: "movies" });
-
-      const answers = await inOrder(
-        Array.from({ length: MEMBERS_MAX }, (_, index) => index),
-        async (index) =>
-          refusal(openLink(stack, (index % 2 === 0 ? even : odd).code, `Guest ${index}`)),
+      // With the host and the quiet guest's row, these fill the session.
+      await insertByHand(
+        stack,
+        "togetherMembers",
+        plantedStrangers(MEMBERS_MAX - 2).map((userId) => ({
+          sessionId,
+          userId,
+          domain: "movies" as const,
+          state: "joined" as const,
+          awaySince: null,
+        })),
       );
 
-      expect(answers.filter((answer) => answer === "accepted")).toHaveLength(MEMBERS_MAX - 1);
-      expect(answers.at(-1)).toBe("conflict");
+      const { code } = await makeLink(host, { kind: "session", domain: "movies" });
+
+      const answers = await inOrder([0, 1], async (index) =>
+        refusal(openLink(stack, code, `Guest ${index}`)),
+      );
+
+      expect(answers).toEqual(["accepted", "conflict"]);
 
       const after = await host.signedIn.client.query(api.core.together.get, { domain: "movies" });
       const seated = after?.state === "joined" ? after.members.map((row) => row.userId) : [];

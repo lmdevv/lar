@@ -26,7 +26,15 @@ import { runServer } from "../service";
 import { refusal } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
-import { ArtistId, Lease, claimScan, finishScan, musicLibrary, upsertAll } from "./catalog";
+import {
+  ArtistId,
+  Lease,
+  claimScan,
+  finishScan,
+  musicLibrary,
+  seedTracks,
+  upsertAll,
+} from "./catalog";
 import { musicTrack } from "./scanned";
 import type { ScannedTrack } from "./scanned";
 
@@ -103,7 +111,7 @@ describe("artist artwork bounds and invariants", () => {
     expect(legacy.coverHash).toBeUndefined();
   });
 
-  it("keeps artistArtwork, artistArtworkLookups, and artistArtworkSettings within 2 KiB", () => {
+  it("keeps artistArtwork and artistArtworkSettings within 2 KiB", () => {
     const layer = fitArtistArtwork({
       artistId: idOf("artists"),
       libraryId: idOf("libraries"),
@@ -127,16 +135,6 @@ describe("artist artwork bounds and invariants", () => {
         updatedAt: Date.now(),
       }),
     ).toThrow();
-
-    const lookupDoc = {
-      artistId: idOf("artists"),
-      libraryId: idOf("libraries"),
-      revision: "f".repeat(64),
-      checkedAt: Number.MAX_SAFE_INTEGER,
-      status: "partial" as const,
-    };
-
-    expect(getDocumentSize(lookupDoc)).toBeLessThanOrEqual(TABLE_BYTES.artistArtworkLookups);
 
     const settingsDoc = {
       remote: true,
@@ -337,7 +335,7 @@ const scanned = async (
   const lease = await claimScan(core, scanJobId, 120_000);
   const others = new Set((await artistsOf(admin)).map((artist) => artist.id));
 
-  await upsertAll(core, lease, tracks(root));
+  await seedTracks(core, lease, tracks(root));
 
   const artists = (await artistsOf(admin)).filter((artist) => !others.has(artist.id));
   const [artist] = artists;
@@ -832,7 +830,7 @@ describe.skipIf(stack === undefined)("artist artwork on the stack", { timeout: 2
   it("backfill artists of 20 albums and 30 songs with the longest names inside each call's bytes", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "artwork-backfill", "admin");
-    const count = 22;
+    const count = 16;
 
     const { libraryId, lease, artists } = await scanned(stack, admin, "Backfill", (root) =>
       Array.from({ length: count * 30 }, (_, n) => {

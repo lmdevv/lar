@@ -186,9 +186,9 @@ const SERVER_FAILURES = [
     name: "ProtocolError",
     reply: Reply.Success({ value: { tokens: { token: 12, refreshToken: 34 } } }),
   },
-  // Only `{ tokens: null }` refuses a refresh; an answer without tokens is a broken server.
+  // Only `{ tokens: null }` refuses a refresh; an answer without tokens, such as a redirect, is a
+  // broken server.
   { name: "no tokens", reply: Reply.Success({ value: {} }) },
-  { name: "a redirect", reply: Reply.Success({ value: { redirect: "https://example.invalid" } }) },
   ...(["not_found", "invalid_args", "conflict", "internal"] as const).map((code) => ({
     name: code,
     reply: Reply.Failure({ code, message: "Convex is busy" }),
@@ -431,7 +431,10 @@ describe("Auth", () => {
 
         yield* fake.reply("auth:signIn", Reply.Crash({ message: "Convex is busy" }));
         expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
-        expect(yield* auth.currentStatus).toBe("signedIn");
+
+        // The second failure over 20 seconds, not the third over 90.
+        yield* TestClock.adjust(20_000);
+        expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
       }),
     ));
 

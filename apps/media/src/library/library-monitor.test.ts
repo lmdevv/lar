@@ -296,14 +296,19 @@ describe("change bursts", () => {
     }),
   ).pipe(Layer.provideMerge(NodeServices.layer));
 
-  const nextChange = (after: number) =>
+  /** Whether a change that `names` accepts comes `within` this time, past the first `after` calls. */
+  const changeComes = (
+    after: number,
+    names: (changed: ReadonlyArray<string>) => boolean,
+    within: Duration.Input,
+  ) =>
     Ref.get(recorded).pipe(
       Effect.map((calls) =>
-        Option.fromNullishOr(calls.slice(after).find((call) => call.reason === "change")),
+        calls.slice(after).some((call) => call.reason === "change" && names(call.changed)),
       ),
-      Effect.repeat({ until: Option.isSome, schedule: Schedule.spaced("100 millis") }),
-      Effect.timeout("15 seconds"),
-      Effect.orDie,
+      Effect.repeat({ until: (found) => found, schedule: Schedule.spaced("100 millis") }),
+      Effect.timeoutOption(within),
+      Effect.map(Option.isSome),
     );
 
   layer(burstLayer, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
@@ -315,16 +320,21 @@ describe("change bursts", () => {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
 
-          yield* Effect.sleep(Duration.millis(500));
-          yield* fs.writeFileString(path.join(root, "one.mkv"), "1");
-          yield* fs.writeFileString(path.join(root, "two.mkv"), "2");
+          const pair = [path.join(root, "one.mkv"), path.join(root, "two.mkv")];
 
-          const small = yield* nextChange(0);
-
-          assert.includeMembers(
-            [...Option.getOrThrow(small).changed],
-            [path.join(root, "one.mkv"), path.join(root, "two.mkv")],
+          // The watcher may not have started yet, so the pair is written again until one change
+          // names both. Each wait is longer than the debounce, so no write puts off the last burst.
+          const small = yield* Effect.forEach(pair, (file) => fs.writeFileString(file, "x"), {
+            discard: true,
+          }).pipe(
+            Effect.andThen(
+              changeComes(0, (changed) => pair.every((file) => changed.includes(file)), "1 second"),
+            ),
+            Effect.repeat({ until: (found) => found }),
+            Effect.timeoutOption("15 seconds"),
           );
+
+          assert.isTrue(Option.isSome(small), "a change names both files");
 
           const seen = (yield* Ref.get(recorded)).length;
 
@@ -334,9 +344,10 @@ describe("change bursts", () => {
             { discard: true },
           );
 
-          const large = yield* nextChange(seen);
-
-          assert.deepStrictEqual(Option.getOrThrow(large).changed, []);
+          assert.isTrue(
+            yield* changeComes(seen, (changed) => changed.length === 0, "15 seconds"),
+            "a change names no file",
+          );
         }),
       60_000,
     );

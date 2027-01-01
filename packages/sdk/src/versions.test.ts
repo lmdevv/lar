@@ -57,35 +57,6 @@ const version = (overrides: VersionFields = {}): MediaVersion =>
     ...overrides,
   });
 
-const featureTest = (lastPlayed: string | null = null): ReadonlyArray<MediaVersion> =>
-  (
-    [
-      {
-        id: "hdr",
-        versionName: "HDR10 HEVC",
-        width: 3840,
-        height: 2160,
-        hdr: "hdr10",
-        videoCodec: "hevc",
-        videoBitDepth: 10,
-        audioCodec: "eac3",
-        audioChannels: 6,
-        container: "mkv",
-      },
-      { id: "direct", versionName: "Direct Play" },
-      { id: "multi", versionName: "Multi-Audio and Subtitles", container: "mkv" },
-      {
-        id: "sd",
-        versionName: "SD Interlaced MPEG-2",
-        width: 720,
-        height: 576,
-        videoCodec: "mpeg2video",
-        audioCodec: "ac3",
-        container: "mkv",
-      },
-    ] satisfies ReadonlyArray<VersionFields>
-  ).map((fields) => version({ ...fields, lastPlayed: fields.id === lastPlayed }));
-
 const versions = fc
   .array(
     fc.record({
@@ -99,6 +70,25 @@ const versions = fc
   )
   .map((records) =>
     records.map((record, index) => version({ ...record, id: `file-${String(index)}` })),
+  );
+
+/** The id picked in a browser from a 4K edition it cannot play directly and one it can. */
+const choiceInBrowser = (lastPlayed: string | null) =>
+  Option.map(
+    preferredVersion(
+      [
+        version({
+          id: "hdr",
+          container: "mkv",
+          width: 3840,
+          height: 2160,
+          lastPlayed: lastPlayed === "hdr",
+        }),
+        version({ id: "direct" }),
+      ],
+      CHROMIUM,
+    ),
+    (chosen) => chosen.id,
   );
 
 describe("versions", () => {
@@ -122,22 +112,9 @@ describe("versions", () => {
     expect(playsDirectly(version({ videoProfile: "High 4:4:4" }), MAIN_AND_HIGH_ONLY)).toBe(false);
   });
 
-  it("offers the demo film's direct edition in a browser, and the profile's last choice over it", () => {
-    expect(Option.map(preferredVersion(featureTest(), CHROMIUM), (chosen) => chosen.id)).toEqual(
-      Option.some("direct"),
-    );
-    expect(
-      Option.map(preferredVersion(featureTest("sd"), CHROMIUM), (chosen) => chosen.id),
-    ).toEqual(Option.some("sd"));
-  });
-
-  it("falls back to the best quality when nothing plays directly, and to none without versions", () => {
-    const mkvOnly = featureTest().filter((candidate) => candidate.container === "mkv");
-
-    expect(Option.map(preferredVersion(mkvOnly, CHROMIUM), (chosen) => chosen.id)).toEqual(
-      Option.some("hdr"),
-    );
-    expect(Option.isNone(preferredVersion([], CHROMIUM))).toBe(true);
+  it("picks the version a browser plays directly over a better one it cannot, unless the other was played last", () => {
+    expect(choiceInBrowser(null)).toEqual(Option.some("direct"));
+    expect(choiceInBrowser("hdr")).toEqual(Option.some("hdr"));
   });
 
   it("always picks one of the versions, the last played if any, else the best that plays directly", () => {

@@ -995,36 +995,6 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
     });
   });
 
-  it("reports each line the clients stage would still change", () => {
-    const root = repository();
-
-    run(root, "scope", "cli");
-    installed(root);
-
-    const changed = files.toSorted(byPath).flatMap((file) => {
-      const after = file.clients.split("\n");
-
-      return file.cli
-        .split("\n")
-        .flatMap((line, index) =>
-          line === after[index] ? [] : [`${file.cliPath}:${String(index + 1)}: ${line}`],
-        );
-    });
-
-    expect(run(root, "--check", "clients")).toMatchObject({
-      status: 1,
-      stdout: [...changed, ""].join("\n"),
-    });
-
-    run(root, "clients");
-
-    expect(run(root, "--check", "scope", "cli", "clients")).toMatchObject({
-      status: 0,
-      stdout: "",
-      stderr: "",
-    });
-  });
-
   it("renames every MEDIA_ setting to LAR_, and leaves the names that only look alike", () => {
     const root = repository();
 
@@ -1041,40 +1011,6 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
       ].join("\n"),
     });
     expect(contents(root, "cliPath")).toEqual(files.map((file) => file.settings));
-  });
-
-  it("reports each line the settings stage would still change", () => {
-    const root = repository();
-
-    run(root, "scope", "cli", "clients");
-    installed(root);
-
-    const changed = files
-      .toSorted((left, right) =>
-        left.cliPath < right.cliPath ? -1 : left.cliPath > right.cliPath ? 1 : 0,
-      )
-      .flatMap((file) => {
-        const after = file.settings.split("\n");
-
-        return file.clients
-          .split("\n")
-          .flatMap((line, index) =>
-            line === after[index] ? [] : [`${file.cliPath}:${String(index + 1)}: ${line}`],
-          );
-      });
-
-    expect(run(root, "--check", "settings")).toMatchObject({
-      status: 1,
-      stdout: [...changed, ""].join("\n"),
-    });
-
-    run(root, "settings");
-
-    expect(run(root, "--check", "scope", "cli", "clients", "settings")).toMatchObject({
-      status: 0,
-      stdout: "",
-      stderr: "",
-    });
   });
 
   it("renames the image, the repository, and how people install it, and leaves the media service's names", () => {

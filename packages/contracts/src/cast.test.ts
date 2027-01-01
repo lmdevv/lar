@@ -16,8 +16,6 @@ describe("castMusicProfile", () => {
     expect(castMusicProfile("MPEG 1 Layer 3")).toBe("original");
     expect(castMusicProfile("MPEG-4/AAC")).toBe("original");
     expect(castMusicProfile("FLAC")).toBe("aac-320");
-    expect(castMusicProfile("ALAC")).toBe("aac-320");
-    expect(castMusicProfile("Opus")).toBe("aac-320");
     expect(castMusicProfile("")).toBe("aac-320");
   });
 

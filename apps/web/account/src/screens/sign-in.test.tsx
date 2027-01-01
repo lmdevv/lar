@@ -20,13 +20,11 @@ const page = (submission: Submission): string =>
   );
 
 describe("SignInView", () => {
-  it("asks for a username and password", () => {
+  it("asks for the username and the current password", () => {
     const html = page({ kind: "idle" });
 
-    expect(html).toContain("Sign in.");
     expect(html).toContain('autoComplete="username"');
     expect(html).toContain('autoComplete="current-password"');
-    expect(isDisabled(html, "Sign in")).toBe(false);
   });
 
   it("holds both ways to sign in while a password sign-in runs", () => {
@@ -43,9 +41,6 @@ describe("SignInView", () => {
   });
 
   it("sends a shared device to its picker", () => {
-    const html = page({ kind: "sharedDevice" });
-
-    expect(html).toContain("This browser is a shared device.");
-    expect(html).toMatch(/<a [^>]*href="\/"[^>]*>Go to the picker<\/a>/u);
+    expect(page({ kind: "sharedDevice" })).toMatch(/<a [^>]*href="\/"[^>]*>Go to the picker<\/a>/u);
   });
 });

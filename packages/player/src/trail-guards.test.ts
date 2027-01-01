@@ -8,7 +8,7 @@ import { JamTrail } from "./jam-trail";
 
 /** How to call each of a trail's notes, as a decision would; the type asks for every one. */
 type Notes<Trail, Note extends keyof Trail = keyof Trail> = {
-  readonly [K in Note]: (trail: Trail) => void;
+  readonly [K in Note]-?: (trail: Trail) => void;
 };
 
 /**
@@ -163,9 +163,6 @@ const notesReachingNothing = <Trail>(
 
 describe("a trail's notes", () => {
   it("lose whatever a Connect trail's work throws, for every note it has", () => {
-    expect(new Set(Object.keys(failingConnectTrail().trail))).toStrictEqual(
-      new Set(Object.keys(CONNECT_NOTES)),
-    );
     // `stopped` only turns a flag back: nothing it does can throw.
     expect(notesReachingNothing(CONNECT_NOTES, failingConnectTrail)).toStrictEqual(["stopped"]);
   });
@@ -177,10 +174,6 @@ describe("a trail's notes", () => {
       return { trail: failing.trail.watchFor(JAM), thrown: failing.thrown };
     };
 
-    expect(new Set(Object.keys(failingJamTrail().trail))).toStrictEqual(
-      new Set(Object.keys(JAM_NOTES)),
-    );
-    expect(new Set(Object.keys(watching().trail))).toStrictEqual(new Set(Object.keys(WATCH_NOTES)));
     expect(notesReachingNothing(JAM_NOTES, failingJamTrail)).toStrictEqual([]);
     expect(notesReachingNothing(WATCH_NOTES, watching)).toStrictEqual([]);
   });

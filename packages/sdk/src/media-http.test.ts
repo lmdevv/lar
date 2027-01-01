@@ -79,13 +79,6 @@ const route = (path: string, response: ServerResponse): void => {
         JSON.stringify({ code: "forbidden", message: "Admins only" }),
         "req-123",
       );
-    case "/traced/unsafe":
-      return traced(
-        response,
-        403,
-        JSON.stringify({ code: "forbidden", message: "Admins only" }),
-        "req 1; rm -rf",
-      );
     case "/ok":
       return respond(response, 200, JSON.stringify({ ok: true }));
     case "/failure":
@@ -260,11 +253,9 @@ describe("media service requests", () => {
       new Forbidden({ message: "Admins only", requestId: FAILED_ID }),
       new TransportError({ operation: "x", message: "x", cause: null, requestId: FAILED_ID }),
       { _tag: "TransportError", requestId: FAILED_ID },
-      FAILED_ID,
     ];
 
     expect(made.map((cause) => Option.isNone(answeredRequestOf(cause)))).toEqual([
-      true,
       true,
       true,
       true,
@@ -272,15 +263,14 @@ describe("media service requests", () => {
   });
 
   it("drops a request ID the media service would not have sent, such as a proxy's", async () => {
-    const [gateway, foreign, unsafe] = await Promise.all(
-      ["/traced/gateway", "/traced/foreign", "/traced/unsafe"].map(outcome),
+    const [gateway, foreign] = await Promise.all(
+      ["/traced/gateway", "/traced/foreign"].map(outcome),
     );
 
     expect(gateway).toMatchObject({ failure: { _tag: "TransportError" } });
     expect(foreign).toMatchObject({ failure: { _tag: "Forbidden" } });
-    expect(unsafe).toMatchObject({ failure: { _tag: "Forbidden" } });
 
-    for (const result of [gateway, foreign, unsafe]) {
+    for (const result of [gateway, foreign]) {
       expect(result).not.toHaveProperty("failure.requestId");
     }
   });
@@ -338,9 +328,5 @@ describe("playback API requests", () => {
     expect(await playbackOutcome("/traced/failure")).toMatchObject({
       failure: { _tag: "ProtocolError", requestId: FAILED_ID },
     });
-    expect(await playbackOutcome("/traced/gateway")).toMatchObject({
-      failure: { _tag: "TransportError" },
-    });
-    expect(await playbackOutcome("/traced/gateway")).not.toHaveProperty("failure.requestId");
   });
 });

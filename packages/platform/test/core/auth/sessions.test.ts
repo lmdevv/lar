@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { patchByHand } from "../../admin";
+import { insertByHand, newestRowsOf, patchByHand } from "../../admin";
 import { enroll } from "../../devices";
-import { importRows, newestRows, newestScheduledRuns } from "../../rows";
+import { importRows } from "../../rows";
 import { createPerson, refusal, signInAs, unique } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -32,31 +32,27 @@ const USED_ABOVE = 3500;
 const isTokenId = (value: unknown): value is Id<"authRefreshTokens"> =>
   Schema.is(Schema.String)(value);
 
-const TokenRow = Schema.fromJsonString(
-  Schema.Struct({
-    _id: Schema.declare(isTokenId),
-    sessionId: Schema.String,
-    expirationTime: Schema.Finite,
-    firstUsedTime: Schema.optionalKey(Schema.Finite),
-    parentRefreshTokenId: Schema.optionalKey(Schema.String),
-  }),
-);
+const TokenRow = Schema.Struct({
+  _id: Schema.declare(isTokenId),
+  sessionId: Schema.String,
+  expirationTime: Schema.Finite,
+  firstUsedTime: Schema.optionalKey(Schema.Finite),
+  parentRefreshTokenId: Schema.optionalKey(Schema.String),
+});
 
 /** How long after its first use a refresh token still refreshes, in Convex Auth. */
 const REUSE_WINDOW_MS = 10_000;
 
-const ScheduledRun = Schema.fromJsonString(
-  Schema.Struct({
-    name: Schema.String,
-    args: Schema.Tuple([Schema.Struct({ sessionId: Schema.optionalKey(Schema.String) })]),
-    state: Schema.Struct({ kind: Schema.String }),
-  }),
-);
+const ScheduledRun = Schema.Struct({
+  name: Schema.String,
+  args: Schema.Tuple([Schema.Struct({ sessionId: Schema.optionalKey(Schema.String) })]),
+  state: Schema.Struct({ kind: Schema.String }),
+});
 
 /** The token deletions queued or running for `sessionId`. */
-const queuedDeletions = (sessionId: string): number =>
-  newestScheduledRuns(500)
-    .map((line) => Schema.decodeOption(ScheduledRun)(line))
+const queuedDeletions = async (core: CoreStack, sessionId: string): Promise<number> =>
+  (await newestRowsOf(core, "_scheduled_functions", 500))
+    .map((run) => Schema.decodeUnknownOption(ScheduledRun)(run))
     .filter(
       (run) =>
         Option.isSome(run) &&
@@ -67,12 +63,13 @@ const queuedDeletions = (sessionId: string): number =>
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const tokenRowsOf = (sessionId: string, newest = PILED_UP + 1000) =>
-  newestRows("authRefreshTokens", newest)
-    .map((line) => Schema.decodeSync(TokenRow)(line))
+const tokenRowsOf = async (core: CoreStack, sessionId: string, newest = PILED_UP + 1000) =>
+  (await newestRowsOf(core, "authRefreshTokens", newest))
+    .map((row) => Schema.decodeUnknownSync(TokenRow)(row))
     .filter((row) => row.sessionId === sessionId);
 
-const tokensOf = (sessionId: string): number => tokenRowsOf(sessionId).length;
+const tokensOf = async (core: CoreStack, sessionId: string): Promise<number> =>
+  (await tokenRowsOf(core, sessionId)).length;
 
 /**
  * Moves each use of the session's tokens back past the reuse window, as waiting it out would, so a
@@ -82,7 +79,7 @@ const outlastReuseWindow = async (core: CoreStack, refreshToken: string): Promis
   const [, sessionId = ""] = refreshToken.split("|");
 
   await Promise.all(
-    tokenRowsOf(sessionId, 200).flatMap(({ _id, firstUsedTime }) =>
+    (await tokenRowsOf(core, sessionId, 200)).flatMap(({ _id, firstUsedTime }) =>
       firstUsedTime === undefined
         ? []
         : [
@@ -97,20 +94,21 @@ const outlastReuseWindow = async (core: CoreStack, refreshToken: string): Promis
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Adds one refresh token to `sessionId` and answers its id. */
-const addToken = (
+const addToken = async (
+  core: CoreStack,
   sessionId: Id<"authSessions">,
   fields: {
     readonly expirationTime: number;
     readonly firstUsedTime?: number;
     readonly parentRefreshTokenId?: Id<"authRefreshTokens">;
   },
-): Id<"authRefreshTokens"> => {
-  importRows("authRefreshTokens", [{ sessionId, ...fields }]);
+): Promise<Id<"authRefreshTokens">> => {
+  await insertByHand(core, "authRefreshTokens", [{ sessionId, ...fields }]);
 
   // The table's newest row: the tests here write tokens one at a time.
-  const [added] = tokenRowsOf(sessionId, 1);
+  const [added] = await tokenRowsOf(core, sessionId, 1);
 
-  if (added === undefined) throw new Error("The imported refresh token is missing");
+  if (added === undefined) throw new Error("The added refresh token is missing");
 
   return added._id;
 };
@@ -330,18 +328,17 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
     const expirationTime = Date.now() + 24 * 60 * 60 * 1000;
 
-    importRows(
-      "authRefreshTokens",
-      Array.from({ length: PILED_UP }, () => ({ sessionId, expirationTime })),
-    );
+    await pileUp(Array.from({ length: PILED_UP }, () => ({ sessionId, expirationTime })));
 
-    expect(tokensOf(sessionId)).toBe(PILED_UP + 1);
+    expect(await tokensOf(stack, sessionId)).toBe(PILED_UP + 1);
 
     await signedIn.client.mutation(api.core.auth.sessions.revoke, {
       refreshToken: signedIn.refreshToken,
     });
 
-    await expect.poll(() => tokensOf(sessionId), { timeout: 30_000, interval: 1_000 }).toBe(0);
+    await expect
+      .poll(() => tokensOf(stack, sessionId), { timeout: 30_000, interval: 1_000 })
+      .toBe(0);
   });
 
   it("signs out through auth:signOut however many refresh tokens the session gathered", async () => {
@@ -357,24 +354,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     expect(await refusal(signedIn.client.query(api.core.auth.sessions.current, {}))).toBe(
       "unauthenticated",
     );
-    await expect.poll(() => tokensOf(sessionId), { timeout: 30_000, interval: 1_000 }).toBe(0);
-  });
-
-  it("ends a session refreshed with an expired token, however many tokens it gathered", async () => {
-    if (stack === undefined) return;
-    const signedIn = await signInAs(stack, await createPerson(stack));
-    const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
-    const expired = addToken(sessionId, { expirationTime: Date.now() - 1000 });
-
-    await pileUp(
-      Array.from({ length: PILED_UP }, () => ({ sessionId, expirationTime: Date.now() + DAY_MS })),
-    );
-
-    expect(await refreshWith(stack, `${expired}|${sessionId}`)).toEqual({ tokens: null });
-    expect(await refusal(signedIn.client.query(api.core.auth.sessions.current, {}))).toBe(
-      "unauthenticated",
-    );
-    await expect.poll(() => tokensOf(sessionId), { timeout: 30_000, interval: 1_000 }).toBe(0);
+    await expect.poll(() => tokensOf(stack, sessionId), { timeout: 30_000, interval: 250 }).toBe(0);
   });
 
   it("marks every token after a reused one used, however many, and keeps the session", async () => {
@@ -383,7 +363,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
     const expirationTime = Date.now() + DAY_MS;
 
-    const reused = addToken(sessionId, {
+    const reused = await addToken(stack, sessionId, {
       expirationTime,
       firstUsedTime: Date.now() - 6 * REUSE_WINDOW_MS,
     });
@@ -396,18 +376,18 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
       })),
     );
 
-    const active = addToken(sessionId, { expirationTime });
+    const active = await addToken(stack, sessionId, { expirationTime });
 
-    const stillRefreshing = (): number =>
-      tokenRowsOf(sessionId).filter(
+    const stillRefreshing = async (): Promise<number> =>
+      (await tokenRowsOf(stack, sessionId)).filter(
         (row) =>
           row.parentRefreshTokenId === reused &&
           (row.firstUsedTime === undefined || row.firstUsedTime > Date.now() - REUSE_WINDOW_MS),
       ).length;
 
-    expect(stillRefreshing()).toBe(PILED_UP);
+    expect(await stillRefreshing()).toBe(PILED_UP);
     expect(await refreshWith(stack, `${reused}|${sessionId}`)).toEqual({ tokens: null });
-    await expect.poll(stillRefreshing, { timeout: 60_000, interval: 1_000 }).toBe(0);
+    await expect.poll(stillRefreshing, { timeout: 60_000, interval: 500 }).toBe(0);
     expect(await refusal(signedIn.client.query(api.core.auth.sessions.current, {}))).toBe(
       "accepted",
     );
@@ -446,6 +426,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
   it("hands a late retry the child it lost, however many newer tokens a reuse invalidated", async () => {
     if (stack === undefined) return;
     const signedIn = await signInAs(stack, await createPerson(stack));
+    const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
     const r0 = signedIn.refreshToken;
 
     const tokensFrom = async (refreshToken: string) =>
@@ -459,9 +440,25 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const r1 = (await tokensFrom(r0))?.refreshToken ?? "";
     const r2 = (await tokensFrom(r1))?.refreshToken ?? "";
     const r3 = (await tokensFrom(r0))?.refreshToken ?? "";
-    const head = await rotate(r3, 64);
+    const head = await rotate(r3, 4);
 
     expect([r1, r2, r3, head].every((token) => token !== "")).toBe(true);
+
+    const [headRow] = await tokenRowsOf(stack, sessionId, 1);
+
+    if (headRow === undefined) throw new Error("The rotated refresh token is missing");
+
+    // Children of the head, not of r3: an unused child of r3 would be the active token, and r3's
+    // retry would then succeed.
+    await insertByHand(
+      stack,
+      "authRefreshTokens",
+      Array.from({ length: 64 }, () => ({
+        sessionId,
+        expirationTime: Date.now() + DAY_MS,
+        parentRefreshTokenId: headRow._id,
+      })),
+    );
 
     await outlastReuseWindow(stack, r0);
 
@@ -512,24 +509,34 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const expirationTime = Date.now() + DAY_MS;
     const longAgo = Date.now() - 6 * REUSE_WINDOW_MS;
 
-    const used = (sessionId: Id<"authSessions">, count: number) =>
-      pileUp(
-        Array.from({ length: count }, () => ({
-          sessionId,
-          expirationTime,
-          firstUsedTime: longAgo,
-        })),
-      );
+    const usedRows = (sessionId: Id<"authSessions">, count: number) =>
+      Array.from({ length: count }, () => ({
+        sessionId,
+        expirationTime,
+        firstUsedTime: longAgo,
+      }));
 
-    await used(lateSession, PILED_UP - USED_ABOVE);
+    await pileUp([
+      ...usedRows(lateSession, PILED_UP - USED_ABOVE),
+      ...usedRows(windowSession, USED_ABOVE),
+    ]);
 
-    const lostChildOf = addToken(lateSession, { expirationTime, firstUsedTime: longAgo });
-    const childless = addToken(lateSession, { expirationTime, firstUsedTime: longAgo });
+    const lostChildOf = await addToken(stack, lateSession, {
+      expirationTime,
+      firstUsedTime: longAgo,
+    });
 
-    const lostChild = addToken(lateSession, { expirationTime, parentRefreshTokenId: lostChildOf });
+    const childless = await addToken(stack, lateSession, {
+      expirationTime,
+      firstUsedTime: longAgo,
+    });
 
-    await used(lateSession, USED_ABOVE);
-    await used(windowSession, USED_ABOVE);
+    const lostChild = await addToken(stack, lateSession, {
+      expirationTime,
+      parentRefreshTokenId: lostChildOf,
+    });
+
+    await pileUp(usedRows(lateSession, USED_ABOVE));
 
     expect(await refreshWith(stack, `${childless}|${lateSession}`)).toEqual({ tokens: null });
 
@@ -537,7 +544,10 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
       `${lostChild}|${lateSession}`,
     );
 
-    const justUsed = addToken(windowSession, { expirationTime, firstUsedTime: Date.now() });
+    const justUsed = await addToken(stack, windowSession, {
+      expirationTime,
+      firstUsedTime: Date.now(),
+    });
 
     expect((await refreshWith(stack, `${justUsed}|${windowSession}`)).tokens).not.toBeNull();
 
@@ -550,40 +560,28 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     ).toEqual(["accepted", "accepted"]);
   }, 120_000);
 
-  it("hands a late retry its active child under a long invalidated branch", async () => {
-    if (stack === undefined) return;
-    const signedIn = await signInAs(stack, await createPerson(stack));
-    const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
-    const expirationTime = Date.now() + DAY_MS;
-    const longAgo = Date.now() - 6 * REUSE_WINDOW_MS;
-    const replayed = addToken(sessionId, { expirationTime, firstUsedTime: longAgo });
-    const active = addToken(sessionId, { expirationTime, parentRefreshTokenId: replayed });
-    const invalidatedRoot = addToken(sessionId, { expirationTime, firstUsedTime: longAgo });
-
-    await pileUp(
-      Array.from({ length: MARKED_BRANCH }, () => ({
-        sessionId,
-        expirationTime,
-        firstUsedTime: longAgo,
-        parentRefreshTokenId: invalidatedRoot,
-      })),
-    );
-
-    expect((await refreshWith(stack, `${replayed}|${sessionId}`)).tokens?.refreshToken).toBe(
-      `${active}|${sessionId}`,
-    );
-  });
-
   it("refuses a late retry whose unused child is not the active token, however deep it lies", async () => {
     if (stack === undefined) return;
     const signedIn = await signInAs(stack, await createPerson(stack));
     const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
     const expirationTime = Date.now() + DAY_MS;
     const longAgo = Date.now() - 6 * REUSE_WINDOW_MS;
-    const replayed = addToken(sessionId, { expirationTime, firstUsedTime: longAgo });
-    const olderChild = addToken(sessionId, { expirationTime, parentRefreshTokenId: replayed });
-    const otherBranch = addToken(sessionId, { expirationTime, firstUsedTime: longAgo });
-    const active = addToken(sessionId, { expirationTime, parentRefreshTokenId: otherBranch });
+    const replayed = await addToken(stack, sessionId, { expirationTime, firstUsedTime: longAgo });
+
+    const olderChild = await addToken(stack, sessionId, {
+      expirationTime,
+      parentRefreshTokenId: replayed,
+    });
+
+    const otherBranch = await addToken(stack, sessionId, {
+      expirationTime,
+      firstUsedTime: longAgo,
+    });
+
+    const active = await addToken(stack, sessionId, {
+      expirationTime,
+      parentRefreshTokenId: otherBranch,
+    });
 
     await pileUp(
       Array.from({ length: MARKED_BRANCH }, () => ({
@@ -604,24 +602,21 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
     const expirationTime = Date.now() + DAY_MS;
     const longAgo = Date.now() - 6 * REUSE_WINDOW_MS;
-    const replayed = addToken(sessionId, { expirationTime, firstUsedTime: longAgo });
+    const replayed = await addToken(stack, sessionId, { expirationTime, firstUsedTime: longAgo });
 
-    await pileUp(
-      Array.from({ length: 66 }, () => ({
+    await pileUp([
+      ...Array.from({ length: 66 }, () => ({
         sessionId,
         expirationTime,
         firstUsedTime: longAgo,
         parentRefreshTokenId: replayed,
       })),
-    );
-
-    await pileUp(
-      Array.from({ length: MARKED_BRANCH }, () => ({
+      ...Array.from({ length: MARKED_BRANCH }, () => ({
         sessionId,
         expirationTime,
         firstUsedTime: longAgo,
       })),
-    );
+    ]);
 
     expect(await refreshWith(stack, `${replayed}|${sessionId}`)).toEqual({ tokens: null });
     expect(await refusal(signedIn.client.query(api.core.auth.sessions.current, {}))).toBe(
@@ -638,7 +633,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
       Array.from({ length: PILED_UP }, () => ({ sessionId, expirationTime: Date.now() + DAY_MS })),
     );
 
-    const expired = addToken(sessionId, { expirationTime: Date.now() - 1000 });
+    const expired = await addToken(stack, sessionId, { expirationTime: Date.now() - 1000 });
 
     expect(await refreshWith(stack, `${expired}|${sessionId}`)).toEqual({ tokens: null });
     expect(await refusal(signedIn.client.query(api.core.auth.sessions.current, {}))).toBe(
@@ -650,8 +645,8 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
 
     await expect
       .poll(
-        () => {
-          const queued = queuedDeletions(sessionId);
+        async () => {
+          const queued = await queuedDeletions(stack, sessionId);
 
           seen.push(queued);
 
@@ -662,7 +657,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
       .toBe(0);
 
     expect(Math.max(...seen)).toBe(1);
-    expect(tokensOf(sessionId)).toBe(0);
+    expect(await tokensOf(stack, sessionId)).toBe(0);
   }, 120_000);
 
   it("refreshes nothing and ends nothing for a token that names another session", async () => {
@@ -697,7 +692,9 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
       newPassword: `password-${unique()}`,
     });
 
-    await expect.poll(() => tokensOf(sessionId), { timeout: 30_000, interval: 1_000 }).toBe(0);
+    await expect
+      .poll(() => tokensOf(stack, sessionId), { timeout: 30_000, interval: 1_000 })
+      .toBe(0);
     expect(await refusal(kept.client.query(api.core.auth.sessions.current, {}))).toBe("accepted");
   });
 

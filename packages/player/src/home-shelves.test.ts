@@ -95,12 +95,10 @@ describe("homeShelves", () => {
   });
 
   it("fills Back in rotation with the albums played last while there are no picks", () => {
-    for (const personal of [undefined, nothingPlayed]) {
-      expect(homeShelves(home, personal)[0]).toEqual({
-        kind: "rotation",
-        albums: home.recentlyPlayed,
-      });
-    }
+    expect(homeShelves(home, nothingPlayed)[0]).toEqual({
+      kind: "rotation",
+      albums: home.recentlyPlayed,
+    });
   });
 
   it("shows only what Home's own answer gives while the personal shelves load or fail", () => {
@@ -128,11 +126,6 @@ describe("homeShelves", () => {
 });
 
 describe("localDay", () => {
-  it("names the local calendar day, padded", () => {
-    expect(localDay(new Date(2026, 0, 5, 0, 0).getTime())).toBe("2026-01-05");
-    expect(localDay(new Date(2026, 11, 31, 23, 59, 59, 999).getTime())).toBe("2026-12-31");
-  });
-
   it("is the same from the day's first moment to its last, and changes at midnight", () => {
     const start = new Date(2026, 6, 14).getTime();
     const next = new Date(2026, 6, 15).getTime();

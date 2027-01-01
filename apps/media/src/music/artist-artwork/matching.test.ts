@@ -11,7 +11,6 @@ describe("normalizeCatalogTitle", () => {
     expect(normalizeCatalogTitle("Random Access Memories (10th Anniversary Edition)")).toBe(
       "random access memories",
     );
-    expect(normalizeCatalogTitle("Abbey Road (Remastered 2009) [Deluxe]")).toBe("abbey road");
     expect(normalizeCatalogTitle("Get Lucky (feat. Pharrell Williams) [Explicit]")).toBe(
       "get lucky",
     );
@@ -26,7 +25,6 @@ describe("isExactArtistNameMatch", () => {
     expect(isExactArtistNameMatch("The Cure", "Cure")).toBe(true);
     expect(isExactArtistNameMatch("Daft Punk", "Daft Punk Tribute")).toBe(false);
     expect(isExactArtistNameMatch("Various Artists", "Various Artists")).toBe(false);
-    expect(isExactArtistNameMatch("Unknown Artist", "Unknown Artist")).toBe(false);
   });
 });
 

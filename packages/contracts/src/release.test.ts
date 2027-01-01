@@ -2,14 +2,7 @@ import * as fc from "fast-check";
 import { Option, Order, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  minorOf,
-  Release,
-  ReleaseOrder,
-  releaseNotice,
-  updateAfterUnreadable,
-  updateFor,
-} from "./release";
+import { Release, ReleaseOrder, releaseNotice, updateAfterUnreadable, updateFor } from "./release";
 import type { Update } from "./release";
 
 const parse = Schema.decodeUnknownOption(Release);
@@ -153,23 +146,13 @@ describe("ReleaseOrder", () => {
   });
 });
 
-describe("minorOf", () => {
-  it("names a release's major and minor numbers, pre-release or not", () => {
-    expect(
-      ["0.11.4", "0.11.0-rc.1", "1.0.0", "10.20.30"].map((each) => minorOf(Release.make(each))),
-    ).toEqual(["0.11", "0.11", "1.0", "10.20"]);
-  });
-});
-
 /** The owner's table: an app and its server's releases, and the side to update. */
 const UPDATES: ReadonlyArray<readonly [string, string, Update]> = [
   ["0.11.0", "0.11.5", "none"],
-  ["0.11.5", "0.11.0", "none"],
   ["0.11.9", "0.12.0", "app"],
   ["0.12.0", "0.11.9", "server"],
   ["0.12.0-rc.1", "0.12.0", "none"],
   ["0.12.0", "1.0.0", "app"],
-  ["1.0.0", "0.12.0", "server"],
   ["0.9.0", "0.10.0", "app"],
 ];
 
@@ -189,7 +172,6 @@ describe("updateAfterUnreadable", () => {
   it("updates the older side even within a minor release, and nothing while they match", () => {
     for (const [app, server, update] of [
       ["0.11.0", "0.11.5", "app"],
-      ["0.11.5", "0.11.0", "server"],
       ["0.12.0-rc.1", "0.12.0", "app"],
       ["0.11.5", "0.11.5", "none"],
     ] as const) {

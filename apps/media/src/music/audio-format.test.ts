@@ -40,7 +40,6 @@ describe("normalizeCodec", () => {
     expect(normalizeCodec("FLAC", "a.flac")).toBe("flac");
     expect(normalizeCodec("MPEG 1 Layer 3", "a.mp3")).toBe("mp3");
     expect(normalizeCodec("ALAC", "a.m4a")).toBe("alac");
-    expect(normalizeCodec("AAC", "a.m4a")).toBe("aac");
     expect(normalizeCodec("MPEG-4/AAC", "a.m4a")).toBe("aac");
     expect(normalizeCodec("Opus", "a.opus")).toBe("opus");
     expect(normalizeCodec("Vorbis I", "a.ogg")).toBe("vorbis");

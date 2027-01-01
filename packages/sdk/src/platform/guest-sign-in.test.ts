@@ -3,15 +3,13 @@ import { inspect } from "node:util";
 import { Context, Effect, Layer, Logger, Option, Redacted, References } from "effect";
 import type { Scope } from "effect";
 import { TestClock } from "effect/testing";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import type { usePlatform } from "../react";
 import * as FakeConvex from "../testing/fake-convex";
 import { jwtExpiringAt, Reply } from "../testing/fake-convex";
 import * as TokenStorage from "../token-storage";
 import * as Platform from "./platform";
 import { createPlatform } from "../promise";
-import type { PlatformGuest, PlatformSession } from "../promise";
 
 const CODE = "mg_link.secret-that-must-stay-private";
 
@@ -185,19 +183,7 @@ describe("guest sign-in", () => {
     );
   });
 
-  it("exposes guest sign-in through the promise client and React's shared client", async () => {
-    expectTypeOf<ReturnType<typeof usePlatform>["session"]["signInAsGuest"]>().toEqualTypeOf<
-      PlatformSession["signInAsGuest"]
-    >();
-    expectTypeOf<PlatformSession["signInAsGuest"]>().toEqualTypeOf<
-      (guest: PlatformGuest) => Promise<void>
-    >();
-    expectTypeOf<Platform.Session["signInAsGuest"]>().toEqualTypeOf<
-      (
-        guest: Platform.GuestSignIn,
-      ) => Effect.Effect<void, Platform.PlatformError | TokenStorage.TokenStorageError>
-    >();
-
+  it("exposes guest sign-in through the promise client", async () => {
     await withGuest(({ fake }) =>
       Effect.gen(function* () {
         yield* fake.reply("auth:signIn", tokens());
@@ -223,10 +209,12 @@ describe("guest sign-in", () => {
     );
   });
 
-  it.each(refusals)("rejects the promise with $tag", async ({ code, tag, message }) => {
+  it("rejects the promise with the refusal's tag and message", async () => {
+    const message = "This link no longer works; ask whoever shared it for a new one";
+
     await withGuest(({ fake }) =>
       Effect.gen(function* () {
-        yield* fake.reply("auth:signIn", Reply.Failure({ code, message }));
+        yield* fake.reply("auth:signIn", Reply.Failure({ code: "expired", message }));
 
         const platform = createPlatform({
           url: fake.url,
@@ -238,7 +226,7 @@ describe("guest sign-in", () => {
           try {
             await expect(
               platform.session.signInAsGuest({ code: CODE, name: NAME }),
-            ).rejects.toMatchObject({ _tag: tag, message });
+            ).rejects.toMatchObject({ _tag: "Expired", message });
           } finally {
             await platform.dispose();
           }

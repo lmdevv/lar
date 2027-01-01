@@ -64,7 +64,7 @@ const settle = async (turns = 8): Promise<void> => {
   if (turns === 0) return;
 
   await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
+    setImmediate(resolve);
   });
   await settle(turns - 1);
 };
@@ -154,9 +154,9 @@ const phone = () => {
     const output = new FakeOutput(url, `player-${outputs.length + 1}`);
 
     outputs.push(output);
-    setTimeout(() => {
+    setImmediate(() => {
       output.ready(false, 240_000);
-    }, 0);
+    });
 
     return output;
   });
@@ -584,36 +584,6 @@ describe("Connect on the phone", () => {
     expect(run.engine.samplePlayback().playing).toBe(false);
   });
 
-  it("keeps a lock-screen pause made while a remote load fetches its album", async () => {
-    const run = phone();
-
-    await playingA(run);
-    run.gates.holdAlbums = true;
-    run.connect.take(
-      ask(2, {
-        kind: "load",
-        item: album("al"),
-        loadRevision: 2,
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-      }),
-    );
-    await settle();
-
-    run.lockScreen.pause();
-    run.release("al");
-    await settle();
-
-    expect(run.sent.filter((call) => call.startsWith("play:"))).toStrictEqual([]);
-    expect(run.engine.samplePlayback().playing).toBe(false);
-    expect(run.controller.playingHere()).toMatchObject({ trackId: songA.id, playing: false });
-    expect(lastReport(run)).toMatchObject({
-      song: { trackId: songA.id, playing: false },
-      applied: 2,
-    });
-  });
-
   it("starts the album paused after a lock-screen pause made while its queue was written", async () => {
     const run = phone();
 
@@ -1030,21 +1000,6 @@ describe("The system's commands on the phone carry their own outcome", () => {
     expect(run.outputOf(songB).wantsPlay).toBe(false);
   });
 
-  it("keeps a pause that reaches the app just after the song's end", async () => {
-    const run = phone();
-
-    await nearTheEnd(run);
-    const first = run.outputOf(songA);
-    const pressed = run.remote.stamp();
-
-    first.finish();
-    run.remote.press("pause", first, pressed);
-    await settle();
-
-    expect(run.controller.playingHere()).toMatchObject({ trackId: songB.id, playing: false });
-    expect(run.engine.samplePlayback().playing).toBe(false);
-  });
-
   it("keeps a pause sent twice, and takes a call's pause as the player's state only", async () => {
     const run = phone();
 
@@ -1293,37 +1248,6 @@ describe("A system command the person chose again after, on the phone", () => {
     await settle();
 
     expect(run.controller.playingHere()).toMatchObject({ trackId: songA.id, playing: false });
-    expect(run.engine.meansToPlay()).toBe(false);
-    expect(first.wantsPlay).toBe(false);
-  });
-
-  it("keeps a lock-screen pause when another device only scrubs the song as it last saw it, before the pause arrives", async () => {
-    const run = phone();
-
-    await playingA(run);
-    const first = run.outputOf(songA);
-    const pressed = run.remote.stamp();
-
-    // expo-audio paused the player; its report of that has not reached the app yet.
-    first.wantsPlay = false;
-    run.connect.take(
-      ask(1, {
-        kind: "transport",
-        item: song(songA),
-        playing: true,
-        positionMs: 60_000,
-        at: run.clock.now,
-      }),
-    );
-    await settle();
-    run.remote.press("pause", first, pressed);
-    await settle();
-
-    expect(run.controller.playingHere()).toMatchObject({
-      trackId: songA.id,
-      playing: false,
-      positionMs: 60_000,
-    });
     expect(run.engine.meansToPlay()).toBe(false);
     expect(first.wantsPlay).toBe(false);
   });

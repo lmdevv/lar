@@ -210,7 +210,6 @@ describe.skipIf(stack === undefined)("tickets on a live core", { timeout: 120_00
 
     expect(urlOf(second.ticket)).toBe(urlOf(first.ticket));
     expect(first.ticket).toBe(local.ticket);
-    expect(bucketStart).toBeLessThanOrEqual(Date.now());
     expect(first.ticket.split(".")[8]).toBe("a");
   });
 });

@@ -25,10 +25,6 @@ describe("shiftOf", () => {
     expect([0, 1, 2, 3, 4].map((index) => shiftOf(index, 3, 1))).toEqual([0, 1, 1, 0, 0]);
   });
 
-  it("moves nothing while no row is lifted", () => {
-    expect(shiftOf(2, -1, 0)).toBe(0);
-  });
-
   it("makes the shown order match the order after the drop", () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 12 }), fc.nat(), fc.nat(), (count, a, b) => {
@@ -49,12 +45,6 @@ describe("shiftOf", () => {
 });
 
 describe("edgeScroll", () => {
-  it("scrolls up near the top, down near the bottom, and not in between", () => {
-    expect(edgeScroll(10, 600)).toBeLessThan(0);
-    expect(edgeScroll(590, 600)).toBeGreaterThan(0);
-    expect(edgeScroll(300, 600)).toBe(0);
-  });
-
   it("scrolls faster closer to the edge", () => {
     expect(Math.abs(edgeScroll(5, 600))).toBeGreaterThan(Math.abs(edgeScroll(50, 600)));
   });

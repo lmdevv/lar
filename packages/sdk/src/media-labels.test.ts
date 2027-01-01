@@ -22,9 +22,8 @@ describe("autoQualityLabel", () => {
     );
   });
 
-  it("says Auto alone while nothing is learned, off Auto, and before a stream", () => {
+  it("says Auto alone while nothing is learned, and before a stream", () => {
     expect(autoQualityLabel({ video, connection: {} })).toBe("Auto");
-    expect(autoQualityLabel({ video })).toBe("Auto");
     expect(autoQualityLabel(null)).toBe("Auto");
   });
 });

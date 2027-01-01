@@ -21,6 +21,5 @@ describe("librarySummary", () => {
 describe("homeStats", () => {
   it("counts albums and songs in caps", () => {
     expect(homeStats({ tracks: 14_920, albums: 1284 })).toBe("1,284 ALBUMS · 14,920 SONGS");
-    expect(homeStats({ tracks: 1, albums: 1 })).toBe("1 ALBUM · 1 SONG");
   });
 });

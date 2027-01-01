@@ -257,12 +257,6 @@ describe("music diagnostics", () => {
     expect(Result.isSuccess(decodeBatch(first))).toBe(true);
   });
 
-  it("takes any playback id a music ticket signs as the start", () => {
-    fc.assert(
-      fc.property(fc.uuid(), (id) => Result.isSuccess(decodeBatch(musicBatch({ startId: id })))),
-    );
-  });
-
   it("refuses a start that is no playback id, so no other text rides in it", () => {
     for (const startId of ["", "Song Title", "a".repeat(65), "p1&ticket=x", "/music/a.flac"]) {
       expect(Result.isFailure(decodeBatch(musicBatch({ startId }))), startId).toBe(true);

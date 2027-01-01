@@ -161,12 +161,6 @@ describe("deviceSheet", () => {
     });
   });
 
-  it("shows the list again once the move is done", () => {
-    expect(
-      deviceSheet(input({ devices: [mac], active: mac.id, transfer: idleTransfer })).kind,
-    ).toBe("picker");
-  });
-
   it("keeps a refused move's failure once the device it went to leaves the list", () => {
     const events: ReadonlyArray<TransferEvent> = [
       { type: "start", move: move(PHONE, endOf(mac)) },

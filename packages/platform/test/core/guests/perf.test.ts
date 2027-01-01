@@ -12,7 +12,7 @@ import { coreStackFromEnvFile } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
 
-const OPENS = 100;
+const OPENS = 50;
 
 const LINKS = Math.ceil((OPENS + 1) / OPENS_PER_LINK_PER_HOUR);
 

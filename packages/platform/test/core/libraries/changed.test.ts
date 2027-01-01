@@ -154,7 +154,7 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
     const many = await seedLibraries(
       stack,
       manager,
-      Array.from({ length: 70 }, (_, n) => movies(`Shelf ${n}`)),
+      Array.from({ length: 65 }, (_, n) => movies(`Shelf ${n}`)),
     );
 
     await inOrder(many, async ({ libraryId }) => moveTo(stack, libraryId, `${root}/${libraryId}`));

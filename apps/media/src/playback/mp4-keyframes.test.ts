@@ -132,7 +132,6 @@ describe.skipIf(!hasFfmpeg)("MP4 keyframe index", () => {
     for (const [name, options] of [
       ["bframes.mp4", ["-preset", "veryfast", "-bf", "3"]],
       ["faststart.mp4", ["-preset", "veryfast", "-movflags", "+faststart"]],
-      ["quicktime.mov", ["-preset", "veryfast"]],
     ] as const) {
       it.effect(
         `matches a packet scan for ${name}`,

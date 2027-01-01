@@ -191,8 +191,14 @@ layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "120 second
             ),
           );
 
+          // The client learns that a response ended short once Node closes its idle connection.
           const http = serve(MediaRoutes.layer).pipe(
-            Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
+            Layer.provideMerge(
+              NodeHttpServer.layer(() => createServer({ keepAliveTimeout: 100 }), {
+                port: 0,
+                host: "127.0.0.1",
+              }),
+            ),
           );
 
           const routes = yield* Layer.build(address.pipe(Layer.provide(http))).pipe(

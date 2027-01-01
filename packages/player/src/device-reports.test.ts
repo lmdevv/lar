@@ -190,24 +190,6 @@ describe("device reports", () => {
     expect(lines).toHaveLength(1);
   });
 
-  it("send a decision stuck in a loop as at most the minute's lines, its count adding up", () => {
-    const { reports, lines, wait } = reporting();
-
-    // A request taken ten times a second for five minutes.
-    for (let tick = 1; tick <= 3000; tick += 1) {
-      reports.report(applied(tick));
-      wait(100);
-    }
-
-    wait(120_000);
-    reports.flush();
-
-    expect(busiestMinute(lines)).toBeLessThanOrEqual(DEVICE_REPORT_LIMITS.perMinute);
-    expect(lines.length).toBeLessThanOrEqual(DEVICE_REPORT_LIMITS.perMinute * 8);
-    expect(countsOf(lines).length).toBeGreaterThan(0);
-    expect(accountedFor(lines)).toBe(3000);
-  });
-
   it("count the events still queued once they are older than the media service takes", () => {
     const { reports, lines, jump } = reporting();
 

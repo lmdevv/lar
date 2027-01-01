@@ -88,7 +88,7 @@ describe.skipIf(stack === undefined)("movies call budgets", { timeout: 900_000 }
     const { libraryId, scanJobId, roots } = await moviesLibrary(admin, "Worst upsert");
     const root = roots[0] ?? "";
     const lease = await claimJob(stack, "movies.scan", scanJobId, 600_000);
-    const paths = Array.from({ length: 30 }, (_, n) => join(root, `${n}.mkv`));
+    const paths = Array.from({ length: 12 }, (_, n) => join(root, `${n}.mkv`));
 
     const shows = (prefix: string, episode: number, size: number): ReadonlyArray<ScannedItem> =>
       paths.map((path, n) =>
@@ -97,17 +97,23 @@ describe.skipIf(stack === undefined)("movies call budgets", { timeout: 900_000 }
 
     const mark = await logMark(stack);
 
-    await upsertAll(stack, lease, shows("first", 1, 1));
+    const first = await upsertAll(stack, lease, shows("first", 1, 1));
 
     // Each show rewritten with all 256 genre rows replaced, its file moved to another episode,
     // and its thumbnails queued again: far more than one call may do.
     const written = await upsertAll(stack, lease, shows("second", 2, 2));
-    const usage = await usageSince(stack, mark, api.movies.scanner.upsert, written.length + 1);
+
+    const usage = await usageSince(
+      stack,
+      mark,
+      api.movies.scanner.upsert,
+      first.length + written.length,
+    );
 
     expect(written.length).toBeGreaterThan(1);
     expect(Math.min(...written)).toBeGreaterThanOrEqual(1);
     expect(inside(usage.filter((call) => call.committed))).toBe(true);
-    expect(await totalsOf(stack, libraryId)).toEqual({ titles: 30, episodes: 60, files: 30 });
+    expect(await totalsOf(stack, libraryId)).toEqual({ titles: 12, episodes: 24, files: 12 });
     await finishJob(stack, lease);
     await cancelQueued(stack, "movies.trickplay");
     await cancelQueued(stack, "movies.segments");
@@ -205,13 +211,9 @@ describe.skipIf(stack === undefined)("movies call budgets", { timeout: 900_000 }
     >(async (previous, s) => {
       const done = await previous;
 
-      const items = Array.from({ length: 200 }, (_, e) =>
-        episodeFile(join(dropped, `${s}`, `${e}.mkv`), show(s, "purge", 20), 1 + (e % 10), e),
-      );
-
-      await upsertAll(stack, lease, items.slice(1));
-
-      const first = await upsert(stack, lease, items.slice(0, 1));
+      const first = await upsert(stack, lease, [
+        episodeFile(join(dropped, `${s}`, "0.mkv"), show(s, "purge", 20), 1, 0),
+      ]);
 
       if (first.outcome !== "held") throw new Error(`upsert answered ${first.outcome}`);
 
@@ -220,6 +222,22 @@ describe.skipIf(stack === undefined)("movies call budgets", { timeout: 900_000 }
       if (landed?.episodeId === null || landed === undefined) throw new Error("no episode");
 
       const { titleId, episodeId } = landed;
+
+      // The show's other 199 episodes come from its metadata, with no files.
+      const jobId = await askRefresh(stack, titleId);
+      const metadata = await claimJob(stack, "movies.metadata", jobId);
+
+      const { applied } = await applyMetadataAll(
+        stack,
+        metadata,
+        titleId,
+        show(s, "purge", 20),
+        Array.from({ length: 199 }, (_, n) => episodeAt(1 + ((n + 1) % 10), n + 1)),
+      );
+
+      if (!applied) throw new Error("the metadata no longer applied");
+
+      await finishJob(stack, metadata);
 
       await runServer(
         stack,

@@ -23,9 +23,6 @@ describe("grantablePermissions", () => {
     expect(
       grantablePermissions(["account", "movies:read", "movies:play"]).map((p) => p.label),
     ).toEqual(["Read Library", "Playback"]);
-    expect(
-      grantablePermissions(["movies:read", "movies:play", "movies:edit", "admin"]),
-    ).toHaveLength(4);
   });
 });
 

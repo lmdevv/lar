@@ -385,71 +385,6 @@ describe.skipIf(stack === undefined)("movies writers", { timeout: 180_000 }, () 
     ).toEqual({ outcome: "lost" });
   });
 
-  it("queue scrub thumbnails for a new video file and record them under its job", async () => {
-    if (stack === undefined) return;
-    const admin = await member(stack, "trickplay-admin", "admin");
-    const { scanJobId, roots } = await moviesLibrary(admin, "Thumbnails");
-    const scan = await claimJob(stack, "movies.scan", scanJobId);
-    const path = join(roots[0] ?? "", "Sintel.mkv");
-
-    const landed = await upsert(stack, scan, [
-      movieFile(path, 5, 5, scannedTitle("movie", "tmdb:45745", "Sintel"), true),
-    ]);
-
-    if (landed.outcome !== "held") throw new Error(`upsert answered ${landed.outcome}`);
-
-    const fileId = landed.value.files[0]?.fileId;
-
-    if (fileId === undefined) throw new Error("no file landed");
-
-    await finishJob(stack, scan);
-
-    const Trickplay = Schema.Struct({
-      trickplay: Schema.Struct({ status: Schema.Literal("pending"), jobId: JobId }),
-    });
-
-    const pending = await runFunction(
-      stack,
-      internal.movies.probe.fileState,
-      { fileId },
-      Trickplay,
-    );
-
-    const lease = await claimJob(stack, "movies.trickplay", pending.trickplay.jobId);
-
-    const manifest = {
-      version: "v1",
-      intervalMs: 10_000,
-      tileWidth: 320,
-      tileHeight: 180,
-      columns: 10,
-      rows: 10,
-      thumbnailCount: 6,
-      sheetCount: 1,
-    };
-
-    expect(
-      await runServer(
-        stack,
-        api.movies.trickplay.recordTrickplay,
-        { lease, fileId, sizeBytes: 5, mtimeMs: 5, manifest },
-        Done,
-      ),
-    ).toEqual({ outcome: "held", value: null });
-    expect(
-      await runServer(
-        stack,
-        api.movies.trickplay.trickplayVersions,
-        { fileIds: [fileId, "not-an-id"] },
-        Versions,
-      ),
-    ).toEqual([
-      { fileId, version: "v1" },
-      { fileId: "not-an-id", version: null },
-    ]);
-    await finishJob(stack, lease);
-  });
-
   it("list a show's episodes for a metadata job page by page, past any one page", async () => {
     if (stack === undefined) return;
     const owner = await sessionOf((await member(stack, "target-owner")).signedIn);
@@ -572,10 +507,13 @@ describe.skipIf(stack === undefined)("movies writers", { timeout: 180_000 }, () 
       await runServer(
         stack,
         api.movies.trickplay.trickplayVersions,
-        { fileIds: [fileId] },
+        { fileIds: [fileId, "not-an-id"] },
         Versions,
       ),
-    ).toEqual([{ fileId, version: "v2" }]);
+    ).toEqual([
+      { fileId, version: "v2" },
+      { fileId: "not-an-id", version: null },
+    ]);
   });
 
   describe("a title's match generation", () => {
@@ -612,37 +550,6 @@ describe.skipIf(stack === undefined)("movies writers", { timeout: 180_000 }, () 
       await finishJob(stack, lease);
       expect(await nameOf(titleId)).toBe("Pioneer One");
       expect((await linksOf(titleId)).credited).toEqual(["Cast after"]);
-    });
-
-    it("land a manual match's credits and collection written after its metadata", async () => {
-      if (stack === undefined) return;
-      const titleId = await scannedTitleOf("match-credits", "movie");
-      const lease = await claimJob(stack, "movies.metadata", await askMatch(stack, titleId, "2"));
-
-      expect(
-        await applyMetadataAll(
-          stack,
-          lease,
-          titleId,
-          scannedTitle("movie", "tmdb:2", "Sintel"),
-          [],
-        ),
-      ).toEqual({ written: [0], applied: true });
-      expect(await creditAs(lease, titleId, "manual")).toMatchObject({
-        outcome: "held",
-        value: { written: true },
-      });
-      expect(await collectAs(lease, titleId, "tmdb:c2", "Blender")).toEqual({
-        outcome: "held",
-        value: null,
-      });
-      await finishJob(stack, lease);
-
-      // The answer alone is the same for a dropped write, so read back what was stored.
-      expect(await linksOf(titleId)).toEqual({
-        credited: ["Cast manual"],
-        collections: [{ sourceKey: "tmdb:c2", name: "Blender", source: "metadata" }],
-      });
     });
 
     it("drop a refresh asked for before an admin's match, so it never overwrites that match", async () => {

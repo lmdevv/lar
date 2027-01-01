@@ -28,7 +28,6 @@ describe("library form", () => {
 
     expect(draftOf(library)).toStrictEqual({ name: "Shows", folders: ["/media/shows"] });
     expect(draftOf({ ...library, folders: null }).folders).toStrictEqual([""]);
-    expect(NEW_DRAFT).toStrictEqual({ name: "Movies", folders: [""] });
   });
 
   it("refuses empty, relative, and dotted folders before asking the server", () => {

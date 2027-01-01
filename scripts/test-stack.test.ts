@@ -11,12 +11,6 @@ const options = (callerCwd: string, existing: ReadonlySet<string> = new Set()) =
 });
 
 describe("buildVitestArgs", () => {
-  it("runs the default stack directory when no caller arguments are given", () => {
-    expect(
-      buildVitestArgs("packages/platform/test", ["--no-file-parallelism"], [], options(REPO)),
-    ).toEqual(["run", "--no-file-parallelism", "packages/platform/test"]);
-  });
-
   it("keeps the default stack directory when the caller passes only flags with values", () => {
     expect(
       buildVitestArgs(

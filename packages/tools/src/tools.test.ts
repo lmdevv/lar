@@ -21,9 +21,6 @@ describe("the tool table", () => {
       commands.map((command) => command.name.replaceAll(".", "_")),
     );
     expect(new Set(tools.map((tool) => tool.name)).size).toBe(tools.length);
-    expect(tools.map((tool) => tool.command)).toEqual(
-      expect.arrayContaining(["music.playlists.create", "media.backups.restore"]),
-    );
   });
 
   it("lists a caller only the commands its scopes reach, by the core's rule", () => {

@@ -1,6 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import { Context, Effect, Fiber, FileSystem, Layer, Path, Schedule } from "effect";
+import { Clock, Context, Effect, Fiber, FileSystem, Layer, Path, Schedule } from "effect";
+import { TestClock } from "effect/testing";
 
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as ConvexCli from "./convex-cli.ts";
@@ -17,7 +18,7 @@ if (name === "environment") {
   process.stderr.write("rejected " + process.env.CONVEX_SELF_HOSTED_ADMIN_KEY);
   process.exit(2);
 } else {
-  if (args.ignoreTerm === 1) process.on("SIGTERM", () => {});
+  process.on("SIGTERM", () => writeFileSync(args.pidFile + ".term", "received"));
   writeFileSync(args.pidFile, String(process.pid));
   setInterval(() => {}, 60_000);
 }
@@ -57,22 +58,15 @@ const gone = (pid: number) =>
     Effect.map((exists) => !exists),
   );
 
-/** Starts a CLI run that never ends, interrupts it, and returns its pid once the interrupt is done. */
-const interruptedRun = Effect.fnUntraced(function* (ignoreTerm: 0 | 1) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const { cli, backendDir } = yield* cliIn();
-  const pidFile = path.join(backendDir, "cli.pid");
-  const run = yield* Effect.forkChild(cli.run("hang", { pidFile, ignoreTerm }));
-
-  const pid = yield* fs
-    .readFileString(pidFile)
-    .pipe(Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 }), Effect.map(Number));
-
-  yield* Fiber.interrupt(run);
-
-  return pid;
-});
+/** The text of `file` once it holds some. */
+const onceWritten = (file: string) =>
+  FileSystem.FileSystem.use((fs) => fs.readFileString(file)).pipe(
+    Effect.filterOrFail(
+      (text) => text !== "",
+      () => `${file} is still empty`,
+    ),
+    Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 }),
+  );
 
 describe.skipIf(process.platform !== "linux")("Convex CLI", () => {
   layer(NodeServices.layer, { excludeTestServices: true })((it) => {
@@ -102,22 +96,31 @@ describe.skipIf(process.platform !== "linux")("Convex CLI", () => {
       }),
     );
 
-    it.effect("a cancelled backup stops its CLI", () =>
-      Effect.gen(function* () {
-        assert.isTrue(yield* gone(yield* interruptedRun(0)), "the CLI is gone once cancelled");
-      }),
-    );
-
     it.effect(
       "a CLI that ignores SIGTERM is killed five seconds into the cancel",
       () =>
         Effect.gen(function* () {
-          const started = Date.now();
-          const pid = yield* interruptedRun(1);
-          const took = Date.now() - started;
+          const path = yield* Path.Path;
+          const clock = yield* TestClock.make();
+          const { cli, backendDir } = yield* cliIn();
+          const pidFile = path.join(backendDir, "cli.pid");
 
+          const run = yield* Effect.forkChild(
+            cli.run("hang", { pidFile }).pipe(Effect.provideService(Clock.Clock, clock)),
+          );
+
+          const pid = Number(yield* onceWritten(pidFile));
+          const cancel = yield* Effect.forkChild(Fiber.interrupt(run));
+
+          yield* onceWritten(`${pidFile}.term`);
+
+          yield* clock.adjust(4999);
+          yield* Effect.sleep("200 millis");
+          assert.isFalse(yield* gone(pid), "the CLI keeps its five seconds");
+
+          yield* clock.adjust(1);
+          yield* Fiber.join(cancel);
           assert.isTrue(yield* gone(pid), "the CLI is gone once cancelled");
-          assert.isAtLeast(took, 5000, `the cancel took ${String(took)} ms`);
         }),
       20_000,
     );

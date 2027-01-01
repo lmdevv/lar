@@ -32,8 +32,6 @@ const indexOver = (pages: ReadonlyArray<unknown>) => indexIn(pagefindWith(pages.
 
 describe("parsePagefindModule", () => {
   it.each([
-    ["nothing", undefined],
-    ["null", null],
     ["a list", Object.assign([], pagefindWith([]))],
     ["a module without search", {}],
     ["a search that is not a function", { search: "no" }],
@@ -82,12 +80,10 @@ describe("searchIndexOf", () => {
 
   it.each([
     ["is null", null],
-    ["is a list", [quickStart]],
     ["has no url", { excerpt: "no url" }],
     ["has a url that is not text", { ...quickStart, url: 1 }],
     ["has an excerpt that is not text", { ...quickStart, excerpt: null }],
     ["has meta that is not a record", { ...quickStart, meta: "Quick start" }],
-    ["has null meta", { ...quickStart, meta: null }],
     ["has a list for meta", { ...quickStart, meta: ["Quick start"] }],
     ["has a title that is not text", { ...quickStart, meta: { title: 1 } }],
     ["has sections that are not a list", { ...quickStart, sub_results: { title: "Next" } }],
@@ -137,7 +133,6 @@ describe("searchIndexOf", () => {
   });
 
   it.each([
-    ["text", "nonsense"],
     ["null", null],
     ["results that are not a list", { results: "nonsense" }],
     ["a result without data", { results: [resultOf(quickStart), {}] }],

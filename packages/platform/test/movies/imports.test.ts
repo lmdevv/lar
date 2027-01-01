@@ -619,7 +619,7 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
     );
   });
 
-  it("write 400 items over titles at their bound in calls inside Convex's limits", async () => {
+  it("write 200 items over titles at their bound in calls inside Convex's limits", async () => {
     if (stack === undefined) return;
 
     const owner = await member(stack, label("import-budget"), "admin");
@@ -632,9 +632,9 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
     const { libraryId, scanJobId, roots } = await moviesLibrary(owner, label("Wide titles"));
     const root = roots[0] ?? "";
     const scan = await claimJob(stack, "movies.scan", scanJobId, 120_000);
-    const overview = "o".repeat(70_000);
+    const overview = "o".repeat(60_000);
 
-    const films = Array.from({ length: 200 }, (_, n) =>
+    const films = Array.from({ length: 100 }, (_, n) =>
       movieFile(join(root, `${n}.mkv`), 1, 1, {
         ...scannedTitle("movie", `wide:${n}`, `Wide ${n}`),
         overview,
@@ -696,7 +696,7 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
       })),
     );
 
-    expect(items).toHaveLength(400);
+    expect(items).toHaveLength(200);
 
     const mark = await logMark(stack);
     const written = await writeAllWatch(stack, lease, START, items);
@@ -709,7 +709,7 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
     );
 
     expect(written.dones.length).toBeGreaterThan(1);
-    expect(written.at).toEqual({ ...START, cursor: 400 });
+    expect(written.at).toEqual({ ...START, cursor: 200 });
     expect(
       usage
         .filter((call) => call.committed)
@@ -719,8 +719,8 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
     ).toBe(true);
 
     expect((await runOf(owner, started.importId)).imported).toMatchObject({
-      watched: 400,
-      favorites: 400,
+      watched: 200,
+      favorites: 200,
     });
 
     await finishJob(stack, lease);

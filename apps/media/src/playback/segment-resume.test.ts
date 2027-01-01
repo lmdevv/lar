@@ -231,14 +231,29 @@ const numbersIn = Effect.fn("SegmentResume.numbersIn")(function* (file: string) 
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex").slice(0, 16);
 
+/** The bodies of `urls`, fetched in order, one after another; each must be answered 200. */
+const fetchedAll = Effect.fn("SegmentResume.fetchedAll")(function* (urls: ReadonlyArray<string>) {
+  const bodies = yield* Effect.forEach(urls, (url) =>
+    fetched(url).pipe(
+      Effect.map((served) => {
+        assert.strictEqual(served.status, 200, `${url}: ${new TextDecoder().decode(served.body)}`);
+
+        return served.body;
+      }),
+    ),
+  );
+
+  return Buffer.concat(bodies);
+});
+
 /**
- * Fails a served segment of which `read` pictures of `pictures` could be read, with what tells a
- * read cut short from bytes that do not decode: the same bytes read again, the segment fetched
+ * Fails served segments of which `read` pictures of `pictures` could be read, with what tells a
+ * read cut short from bytes that do not decode: the same bytes read again, the segments fetched
  * again and read, and what ffmpeg says decoding them.
  */
 const unreadable = Effect.fn("SegmentResume.unreadable")(function* (
   init: Uint8Array,
-  url: string,
+  urls: ReadonlyArray<string>,
   file: string,
   served: Uint8Array,
   counts: { readonly read: number; readonly pictures: number },
@@ -246,7 +261,7 @@ const unreadable = Effect.fn("SegmentResume.unreadable")(function* (
   const fs = yield* FileSystem.FileSystem;
   const tools = yield* MediaTools.Service;
   const again = (yield* numbersIn(file)).length;
-  const refetched = (yield* fetched(url)).body;
+  const refetched = yield* fetchedAll(urls);
   const same = Buffer.from(refetched).equals(Buffer.from(served));
   const refetchedFile = yield* fs.makeTempFileScoped({ suffix: ".mp4" });
 
@@ -278,26 +293,28 @@ const unreadable = Effect.fn("SegmentResume.unreadable")(function* (
     : `${String(refetched.byteLength)} other bytes (sha256 ${sha256(refetched)}), ${String(refetchedRead)} pictures read`;
 
   return assert.fail(
-    `${url}: could not read every picture: ${String(counts.read)} of ${String(counts.pictures)}; ` +
+    `${urls.join(", ")}: could not read every picture: ${String(counts.read)} of ${String(counts.pictures)}; ` +
       `the same ${String(served.byteLength)} bytes (sha256 ${sha256(served)}) read again: ${String(again)}; ` +
       `fetched again: ${fetchedAgain}; ffmpeg said: ${said.trim() === "" ? "nothing" : said.trim()}`,
   );
 }, Effect.scoped);
 
 /**
- * A served segment's video pictures, read with the init segment, in presentation order: each
- * time and keyframe flag from its packets, and the number its square shows (`numbersIn`). A
- * segment whose pictures cannot all be read fails as unreadable (`unreadable`), never as a count.
+ * The video pictures of the served segments at `urls`, which follow one another, read at once with
+ * the init segment, in presentation order: each time and keyframe flag from its packets, and the
+ * number its square shows (`numbersIn`). Segments whose pictures cannot all be read fail as
+ * unreadable (`unreadable`), never as a count.
  */
-const picturesOf = Effect.fn("SegmentResume.picturesOf")(function* (init: Uint8Array, url: string) {
+const picturesOf = Effect.fn("SegmentResume.picturesOf")(function* (
+  init: Uint8Array,
+  urls: ReadonlyArray<string>,
+) {
   const fs = yield* FileSystem.FileSystem;
   const tools = yield* MediaTools.Service;
-  const served = yield* fetched(url);
-
-  assert.strictEqual(served.status, 200, new TextDecoder().decode(served.body));
+  const served = yield* fetchedAll(urls);
   const file = yield* fs.makeTempFileScoped({ suffix: ".mp4" });
 
-  yield* fs.writeFile(file, Buffer.concat([init, served.body]));
+  yield* fs.writeFile(file, Buffer.concat([init, served]));
 
   const { packets } = yield* Schema.decodeEffect(Packets)(
     yield* tools.ffprobe([
@@ -320,7 +337,7 @@ const picturesOf = Effect.fn("SegmentResume.picturesOf")(function* (init: Uint8A
     .toSorted((left, right) => left.time - right.time);
 
   if (numbers.length !== times.length) {
-    return yield* unreadable(init, url, file, served.body, {
+    return yield* unreadable(init, urls, file, served, {
       read: numbers.length,
       pictures: times.length,
     });
@@ -375,11 +392,11 @@ const resumes = Effect.fn("SegmentResume.resumes")(function* (
   const from = segments.findLastIndex((segment) => segment.start <= startSeconds + 0.001);
 
   assert.isAbove(at, from, `a segment listed at ${String(resumeAt)} s after the start`);
-  let before: ReadonlyArray<Picture> = [];
 
-  for (const segment of segments.slice(from, at)) {
-    before = yield* picturesOf(initBytes, local(segment.url));
-  }
+  const before = yield* picturesOf(
+    initBytes,
+    segments.slice(from, at).map((segment) => local(segment.url)),
+  );
 
   yield* posted(`${server.baseUrl}/api/playback/stop`, { token, streamId: negotiated.streamId });
 
@@ -400,7 +417,7 @@ const resumes = Effect.fn("SegmentResume.resumes")(function* (
   const segment = again.segments.find((each) => Math.abs(each.start - resumeAt) < 0.001);
 
   assert.isDefined(segment, `the stream started at ${String(resumeAt)} s lists a segment there`);
-  const resumed = yield* picturesOf((yield* fetched(local(again.init))).body, local(segment.url));
+  const resumed = yield* picturesOf((yield* fetched(local(again.init))).body, [local(segment.url)]);
   const last = before.at(-1);
   const [first] = resumed;
   const where = `${item.file}, resumed at ${String(resumeAt)} s`;
@@ -455,7 +472,7 @@ const playsThrough = Effect.fn("SegmentResume.playsThrough")(function* (
   assert.strictEqual(initBytes.status, 200, `${item.file}: init segment`);
 
   for (const segment of segments.slice(from)) {
-    const pictures = yield* picturesOf(initBytes.body, local(segment.url));
+    const pictures = yield* picturesOf(initBytes.body, [local(segment.url)]);
     const where = `${item.file}, the segment at ${segment.start.toFixed(3)} s`;
 
     assert.isTrue(pictures[0]?.key, `${where}: opens on a keyframe`);

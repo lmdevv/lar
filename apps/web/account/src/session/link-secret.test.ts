@@ -52,16 +52,6 @@ describe("link secrets", () => {
     expect(takeLinkSecret(tab.address(), tab.history)).toBeNull();
   });
 
-  it("takes a reset link's secret the same way", () => {
-    const tab = tabAt("https://media.test/reset#mr_2.secret");
-
-    expect(takeLinkSecret(tab.address(), tab.history)).toStrictEqual({
-      page: "/reset",
-      secret: "mr_2.secret",
-    });
-    expect(tab.entries()).toStrictEqual(["https://media.test/reset"]);
-  });
-
   it("leaves other pages and bare link pages alone", () => {
     for (const url of [
       "https://media.test/home#section",

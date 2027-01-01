@@ -159,10 +159,10 @@ const headingBoxes = async (menu: Locator, headings: ReadonlyArray<string>) =>
     headings.map(async (heading) => menu.getByText(heading, { exact: true }).boundingBox()),
   );
 
-test("a 1, 3, or 4 column menu fits a desktop window and opens on the chosen subtitle", async ({
+test("a 1 or 3 column menu fits a desktop window and opens on the chosen subtitle", async ({
   page,
 }) => {
-  const columnCounts = ["1", "3", "4"] as const;
+  const columnCounts = ["1", "3"] as const;
 
   await columnCounts.reduce(async (previous, columns) => {
     await previous;

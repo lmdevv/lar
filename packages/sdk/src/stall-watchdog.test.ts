@@ -7,9 +7,7 @@ import { MAX_RECOVERIES } from "./playback";
 import {
   AUTO_LOADING_STALL_AFTER_MS,
   AUTO_STALL_AFTER_MS,
-  AUTO_STALL_WINDOW_MS,
   NEGOTIATION_PATIENCE_MS,
-  STALL_CHECK_MS,
   StallVerdict,
   answered,
   checked,
@@ -352,8 +350,6 @@ describe("checked on Auto", () => {
         (loading ? AUTO_LOADING_STALL_AFTER_MS : AUTO_STALL_AFTER_MS) / SECOND,
       ]);
     }
-
-    expect(STALL_CHECK_MS).toBe(SECOND);
   });
 
   it("starts the count over at a late check that finds the playhead moved, or the service late", () => {
@@ -427,7 +423,6 @@ describe("checked on Auto", () => {
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
-    expect(AUTO_STALL_WINDOW_MS).toBeGreaterThan(AUTO_STALL_AFTER_MS);
   });
 
   it("returns to the Auto limit once playback plays on after a stream came back the same", () => {

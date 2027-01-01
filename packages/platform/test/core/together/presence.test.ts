@@ -6,11 +6,11 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { PRESENT_MS } from "../../../convex/core/together/model";
 import { followLog, logMark, runFunction, usageSince } from "../../admin";
 import type { Member } from "../../devices";
-import { newestRows } from "../../rows";
+import { newestRows, newestScheduledRuns } from "../../rows";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 import { inOrder } from "../../../convex/core/lib/inOrder";
-import { catalog, guestOf, joinedView, repeat, sleep, watch } from "../../together";
+import { catalog, guestOf, joinedView, sleep, watch } from "../../together";
 import type { Catalog, View } from "../../together";
 
 const stack = coreStackFromEnvFile();
@@ -29,6 +29,26 @@ const MemberRow = Schema.fromJsonString(
 );
 
 const decodeRow = Schema.decodeUnknownSync(MemberRow);
+
+const ScheduledRun = Schema.fromJsonString(
+  Schema.Struct({
+    name: Schema.String,
+    scheduledTime: Schema.Finite,
+    state: Schema.Struct({ kind: Schema.String }),
+  }),
+);
+
+/** When each pending presence sweep is due, on the server's clock. */
+const pendingSweepTimes = (): ReadonlyArray<number> =>
+  newestScheduledRuns()
+    .map((line) => Schema.decodeSync(ScheduledRun)(line))
+    .filter(
+      (run) =>
+        run.state.kind === "pending" &&
+        run.name.includes("together/presence") &&
+        run.name.endsWith(":sweep"),
+    )
+    .map((run) => run.scheduledTime);
 
 const beat = (who: Member) =>
   who.signedIn.client.mutation(api.core.together.heartbeat, { domain: "movies" });
@@ -69,30 +89,25 @@ describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 12
     if (stack === undefined) return;
     const { shelf, guest } = await joinedSession(stack);
     const seen = watch(stack, shelf.host, "movies");
-    let beating = true;
-
-    const hostBeats = repeat(
-      () => beating,
-      5_000,
-      async () => {
-        await beat(shelf.host);
-      },
-    );
 
     try {
       await seen.until((view) => presence(view, guest) === true);
 
-      const started = Date.now();
-      const away = await seen.until((view) => presence(view, guest) === false, PRESENT_MS + 20_000);
+      // Past `BEAT_WRITE_MS`, so the host's heartbeat is written. The sweep's cutoff is that
+      // heartbeat exactly, so only the guest has been silent for `PRESENT_MS`.
+      await sleep(1_100);
 
-      expect(Date.now() - started).toBeGreaterThan(PRESENT_MS - 10_000);
+      const { serverTime } = await beat(shelf.host);
+
+      await sweepAsOf(stack, serverTime + PRESENT_MS);
+
+      const away = await seen.until((view) => presence(view, guest) === false);
+
       expect(presence(away, shelf.host)).toBe(true);
 
       await beat(guest);
       await seen.until((view) => presence(view, guest) === true);
     } finally {
-      beating = false;
-      await hostBeats;
       await seen.close();
     }
   });
@@ -215,6 +230,11 @@ describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 12
       pendingSweeps: 1,
       trackedState: "pending",
     });
+
+    const [firstSweepAt] = pendingSweepTimes();
+
+    // The first sweep is due no later than the first member could have been silent for `PRESENT_MS`.
+    expect(firstSweepAt).toBeLessThanOrEqual(Date.now() + PRESENT_MS);
 
     // Simulate a backup restore losing the scheduled sweep while beats remain active.
     expect(

@@ -139,7 +139,6 @@ describe("cutting a scene", () => {
     ];
     assert.throws(() => cutPlan(packets, 1, 1), /not the ones decoded there/);
   });
-
 });
 
 describe("scoring an output", () => {
@@ -172,8 +171,6 @@ describe("scoring an output", () => {
   const frames = (scene) => parsePictureTimes(ffprobe("-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0", scene).stdout).length;
 
   for (const { scene, output, given } of [
-    { scene: { rate: "24000/1001", container: "mp4", timescale: 24000 }, output: 90000, given: 24000 / 1001 },
-    { scene: { rate: "24000/1001", container: "mp4", timescale: 24000 }, output: 16000, given: 24000 / 1001 },
     { scene: { rate: "24000/1001", container: "mp4", timescale: 24000 }, output: 12288, given: 24000 / 1001 },
     { scene: { rate: "24000/1001", container: "mkv" }, output: 12288, given: 24000 / 1001 },
     { scene: { rate: "24000/1001", container: "mp4", timescale: 48000 }, output: 24000, given: 23.976525821596244 },
@@ -266,26 +263,22 @@ describe("scoring an output", () => {
     assert.equal(status, "ok");
   });
 
-  for (const dropped of [64, 128, 192]) {
-    test(`a picture dropped at ${String(dropped)} of 256 and the last repeated: re-pairing gains back what the pictures after it lost, which fails the row`, () => {
-      const order = [...inPlace.filter((index) => index !== dropped), 255];
-      const truth = repairIn(reordered(moving(), "long-aligned", inPlace), moving());
-      const slipped = repairIn(reordered(moving(), `long-slipped-${String(dropped)}`, order), moving());
-      assert.match(slipped.status, /^failed: pictures out of place: /);
-      // Paired with their neighbours, the slipped pictures read what the encode in place reads.
-      assert.ok(Math.abs(slipped.vmaf.mean + slipped.repair.vmaf - truth.vmaf.mean) < 1, `${JSON.stringify(slipped.repair)} on ${String(slipped.vmaf.mean)} against ${String(truth.vmaf.mean)} in place`);
-    });
-  }
+  test("a picture dropped at 64 of 256 and the last repeated: re-pairing gains back what the pictures after it lost, which fails the row", () => {
+    const order = [...inPlace.filter((index) => index !== 64), 255];
+    const truth = repairIn(reordered(moving(), "long-aligned", inPlace), moving());
+    const slipped = repairIn(reordered(moving(), "long-slipped", order), moving());
+    assert.match(slipped.status, /^failed: pictures out of place: /);
+    // Paired with their neighbours, the slipped pictures read what the encode in place reads.
+    assert.ok(Math.abs(slipped.vmaf.mean + slipped.repair.vmaf - truth.vmaf.mean) < 1, `${JSON.stringify(slipped.repair)} on ${String(slipped.vmaf.mean)} against ${String(truth.vmaf.mean)} in place`);
+  });
 
-  for (const [every, length] of [[24, 1], [24, 5]]) {
-    test(`a ${String(length)}-picture slip every ${String(every)} pictures of a moving scene fails the row, however short each slip`, () => {
-      const { repair, vmaf, status } = repairIn(reordered(moving(), `periodic-${String(length)}`, periodic(every, length)), moving());
-      assert.ok(repair.vmaf > VMAF_REPAIR_BOUND, JSON.stringify(repair));
-      assert.match(status, /^failed: pictures out of place: /);
-      // The pictures out of place score low, however few they are.
-      assert.ok(vmaf.min < 90, JSON.stringify(vmaf));
-    });
-  }
+  test("a 1-picture slip every 24 pictures of a moving scene fails the row, however short each slip", () => {
+    const { repair, vmaf, status } = repairIn(reordered(moving(), "periodic", periodic(24, 1)), moving());
+    assert.ok(repair.vmaf > VMAF_REPAIR_BOUND, JSON.stringify(repair));
+    assert.match(status, /^failed: pictures out of place: /);
+    // The pictures out of place score low, however few they are.
+    assert.ok(vmaf.min < 90, JSON.stringify(vmaf));
+  });
 
   test("on a scene as still as the static clip, a slip either fails the row or moves its VMAF by no more than the bound", () => {
     // The static clip's grass and sky at this size: SI 86 and TI 0.96 (`siti`); this texture

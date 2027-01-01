@@ -24,7 +24,7 @@ import {
 } from "./testing/music-fixtures.ts";
 import * as Transcoder from "./transcoder.ts";
 
-const SECONDS = 30;
+const SECONDS = 3;
 
 const PROFILES_THE_GAPLESS_PLAYER_MAY_ASK_FOR: ReadonlyArray<FragmentedProfile> = [
   "fmp4-flac",

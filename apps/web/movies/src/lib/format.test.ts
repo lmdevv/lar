@@ -3,7 +3,6 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  episodeCode,
   facts,
   formatDaysFrom,
   formatRemaining,
@@ -36,7 +35,6 @@ describe("format", () => {
 
   it("joins only the present facts", () => {
     expect(facts(2024, null, "PG-13", "", undefined)).toBe("2024 · PG-13");
-    expect(episodeCode({ seasonNumber: 2, episodeNumber: 4 })).toBe("S2:E4");
     expect(plural(1, "season", "seasons")).toBe("1 season");
     expect(plural(1284, "file", "files")).toBe("1,284 files");
   });

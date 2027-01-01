@@ -25,6 +25,12 @@ const MUSIC = "music" as const;
 /** The catalog's song is a second long, as every seeded song is. */
 const SONG_MS = 1_000;
 
+/**
+ * Paused this long after a queue change, a song played from its start ends `FIRST_BY_MS` after the
+ * change, with 200 ms to spare.
+ */
+const QUEUED_WELL_BEFORE_MS = FIRST_BY_MS - SONG_MS + 200;
+
 type EntryId = FunctionArgs<typeof api.core.together.remove>["entryId"];
 
 type SessionId = Id<"togetherSessions">;
@@ -155,6 +161,19 @@ const change: fc.Arbitrary<Change> = fc.oneof(
     .map(({ pick, anchor }) => ({ kind: "after", pick, anchor }) as const),
 );
 
+/** Changes before a song plays and past its end, and which entry the skip after them names, if any. */
+interface Script {
+  readonly before: ReadonlyArray<Change>;
+  readonly after: ReadonlyArray<Change>;
+  readonly named: number | null;
+}
+
+const script: fc.Arbitrary<Script> = fc.record({
+  before: fc.array(change, { maxLength: 4 }),
+  after: fc.array(change, { maxLength: 2 }),
+  named: fc.option(fc.nat(4), { nil: null }),
+});
+
 /** The queue as the test expects the core to keep it, in play order. */
 const moved = (order: ReadonlyArray<EntryId>, entry: EntryId, after?: EntryId) => {
   const rest = order.filter((queued) => queued !== entry);
@@ -239,7 +258,7 @@ describe.skipIf(stack === undefined)("music group sessions", { timeout: 120_000 
 
       const [first, second] = await inOrder([0, 1], async () => addAs(host, shelf.track));
 
-      await sleep(FIRST_BY_MS);
+      await sleep(QUEUED_WELL_BEFORE_MS);
 
       const played = await controlAs(host, { kind: "play" });
 
@@ -291,7 +310,7 @@ describe.skipIf(stack === undefined)("music group sessions", { timeout: 120_000 
       const first = await addAs(host, shelf.track);
 
       // Queued first well before the end, as every player would have it preloaded by then.
-      await sleep(FIRST_BY_MS);
+      await sleep(QUEUED_WELL_BEFORE_MS);
 
       const played = await controlAs(host, { kind: "play" });
 
@@ -345,69 +364,68 @@ describe.skipIf(stack === undefined)("music group sessions", { timeout: 120_000 
     if (stack === undefined) return;
     const shelf = await catalog(stack);
 
-    const script = fc.record({
-      before: fc.array(change, { maxLength: 4 }),
-      after: fc.array(change, { maxLength: 2 }),
-      named: fc.option(fc.nat(4), { nil: null }),
-    });
+    const runScript = async ({ before, after, named }: Script): Promise<void> => {
+      // A new host each script: a person starts at most 30 sessions an hour.
+      const host = await guestOf(stack, shelf, "host");
 
+      await create(host, shelf.track);
+
+      const makeIt = (order: ReadonlyArray<EntryId>, next: Change) =>
+        makeChange(host, shelf.track, order, next);
+
+      // Changes while the session is paused at the song's start come well before its end.
+      const atTheEnd = await before.reduce(
+        async (order: Promise<ReadonlyArray<EntryId>>, next) => makeIt(await order, next),
+        Promise.resolve<ReadonlyArray<EntryId>>([]),
+      );
+
+      await sleep(QUEUED_WELL_BEFORE_MS);
+
+      const firstAtTheEnd = atTheEnd[0] ?? null;
+      const played = await controlAs(host, { kind: "play" });
+
+      await sleep(SONG_MS + 50);
+
+      // Past the end: whether any change made another entry first, even for a moment.
+      const { order, firstMoved } = await after.reduce(
+        async (sofar, next) => {
+          const { order: current, firstMoved: movedSoFar } = await sofar;
+          const changed = await makeIt(current, next);
+
+          return { order: changed, firstMoved: movedSoFar || changed[0] !== firstAtTheEnd };
+        },
+        Promise.resolve({ order: atTheEnd, firstMoved: false }),
+      );
+
+      expect(await queuedIds(host)).toEqual(order);
+
+      const target = named === null ? order[0] : order[named % Math.max(1, order.length)];
+
+      const op: Op =
+        named === null || target === undefined
+          ? { kind: "next", revision: played.revision }
+          : { kind: "next", revision: played.revision, entryId: target };
+
+      if (target === undefined) {
+        expect(await refusal(controlAs(host, op))).toBe("conflict");
+
+        return;
+      }
+
+      const next = await controlAs(host, op);
+      const past = pastTheEnd(played, next);
+      const carries = target === firstAtTheEnd && !firstMoved && carryFits(past);
+
+      expect(next.positionAtAnchorMs).toBe(carries ? past : 0);
+      expect(await joinedView(host, MUSIC)).toMatchObject({ entryId: target });
+    };
+
+    // Each script has its own host and session, so scripts run beside each other.
     await fc.assert(
-      fc.asyncProperty(script, async ({ before, after, named }) => {
-        // A new host each run: a person starts at most 30 sessions an hour.
-        const host = await guestOf(stack, shelf, "host");
-
-        await create(host, shelf.track);
-
-        const makeIt = (order: ReadonlyArray<EntryId>, next: Change) =>
-          makeChange(host, shelf.track, order, next);
-
-        // Changes while the session is paused at the song's start come well before its end.
-        const atTheEnd = await before.reduce(
-          async (order: Promise<ReadonlyArray<EntryId>>, next) => makeIt(await order, next),
-          Promise.resolve<ReadonlyArray<EntryId>>([]),
-        );
-
-        await sleep(FIRST_BY_MS);
-
-        const firstAtTheEnd = atTheEnd[0] ?? null;
-        const played = await controlAs(host, { kind: "play" });
-
-        await sleep(SONG_MS + 50);
-
-        // Past the end: whether any change made another entry first, even for a moment.
-        const { order, firstMoved } = await after.reduce(
-          async (sofar, next) => {
-            const { order: current, firstMoved: movedSoFar } = await sofar;
-            const changed = await makeIt(current, next);
-
-            return { order: changed, firstMoved: movedSoFar || changed[0] !== firstAtTheEnd };
-          },
-          Promise.resolve({ order: atTheEnd, firstMoved: false }),
-        );
-
-        expect(await queuedIds(host)).toEqual(order);
-
-        const target = named === null ? order[0] : order[named % Math.max(1, order.length)];
-
-        const op: Op =
-          named === null || target === undefined
-            ? { kind: "next", revision: played.revision }
-            : { kind: "next", revision: played.revision, entryId: target };
-
-        if (target === undefined) {
-          expect(await refusal(controlAs(host, op))).toBe("conflict");
-
-          return;
-        }
-
-        const next = await controlAs(host, op);
-        const past = pastTheEnd(played, next);
-        const carries = target === firstAtTheEnd && !firstMoved && carryFits(past);
-
-        expect(next.positionAtAnchorMs).toBe(carries ? past : 0);
-        expect(await joinedView(host, MUSIC)).toMatchObject({ entryId: target });
+      fc.asyncProperty(fc.array(script, { minLength: 4, maxLength: 4 }), async (scripts) => {
+        await Promise.all(scripts.map(runScript));
       }),
-      { numRuns: 12 },
+      { numRuns: 3 },
     );
   });
 

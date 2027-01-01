@@ -1,6 +1,8 @@
-import { chmod, mkdtemp, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 
 import { expectedPicture } from "../playback/probe-clips.ts";
 
@@ -54,6 +56,8 @@ export interface FakeFfmpegBehavior {
    * would.
    */
   readonly libx265EightBitOnly?: true;
+  /** The codec listing names these codecs alone, as a build with only their support would. */
+  readonly codecs?: ReadonlyArray<string>;
   /**
    * The filter list names libplacebo, and the stand-in plays its tone map in software as a format
    * conversion to NV12, as on a GPU whose Vulkan the probes prove; a probe that reads libplacebo's
@@ -153,7 +157,8 @@ const dyingWithParent = (realTool: string): string => `const run = (args, option
     : spawnSync(${JSON.stringify(realTool)}, args, options);
 `;
 
-const script = (realFfmpeg: string, behavior: FakeFfmpegBehavior): string => `#!/usr/bin/env node
+/** The stand-in's program, over the behavior written as JSON. */
+const script = (realFfmpeg: string, behavior: string): string => `#!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
@@ -170,7 +175,7 @@ import { dirname, join } from "node:path";
 
 ${dyingWithParent(realFfmpeg)}
 
-const behavior = ${JSON.stringify(behavior)};
+const behavior = ${behavior};
 const gpuOnly = new Set(${JSON.stringify(GPU_ONLY)});
 const PLACEBO_PICTURES = ${JSON.stringify(PLACEBO_PICTURES)};
 const here = dirname(process.argv[1] ?? "");
@@ -349,7 +354,16 @@ if (behavior.libx265EightBitOnly === true && args.includes("encoder=libx265")) {
 
 if (listing !== undefined) {
   const listed = run(args, { encoding: "utf8" });
-  const lines = (listed.stdout + emulated[listing]).split("\\n");
+  const named = (line) => /^ [D.][E.][A-Z.]{4}\\s+([a-z0-9_]+)\\s/.exec(line)?.[1];
+  const lines = (listed.stdout + emulated[listing])
+    .split("\\n")
+    .filter(
+      (line) =>
+        listing !== "-codecs" ||
+        behavior.codecs === undefined ||
+        named(line) === undefined ||
+        behavior.codecs.includes(named(line)),
+    );
 
   // With libplacebo played, the listing names it whatever the build has; otherwise it never does.
   const hidden =
@@ -487,27 +501,144 @@ if (stalls || failsAfterFirst || failsPartway !== undefined) {
 /** The file a stand-in that logs its invocations writes them to. */
 export const invocationsOf = (ffmpeg: string): string => join(dirname(ffmpeg), "invocations.jsonl");
 
-/** Writes the stand-in into a new temporary folder and returns its path, for `FFMPEG_PATH`. */
-export const writeFakeFfmpeg = async (behavior: FakeFfmpegBehavior): Promise<string> => {
-  const file = join(await mkdtemp(join(tmpdir(), "media-fake-ffmpeg-")), "ffmpeg.mjs");
+/** A listing of the build that the capability service reads, and the behavior that changes it. */
+interface Listing {
+  readonly args: ReadonlyArray<string>;
+  readonly dependsOn: Array<keyof FakeFfmpegBehavior>;
+}
 
-  await writeFile(file, script(process.env["FFMPEG_PATH"] ?? "ffmpeg", behavior));
-  await chmod(file, 0o755);
+const LISTINGS: ReadonlyArray<Listing> = [
+  { args: ["-hide_banner", "-version"], dependsOn: [] },
+  { args: ["-hide_banner", "-codecs"], dependsOn: ["codecs"] },
+  { args: ["-hide_banner", "-filters"], dependsOn: ["withPlacebo", "withoutCpuToneMap"] },
+  { args: ["-hide_banner", "-hwaccels"], dependsOn: [] },
+  { args: ["-hide_banner", "-h", "filter=libplacebo"], dependsOn: [] },
+  { args: ["-hide_banner", "-h", "encoder=libx265"], dependsOn: ["libx265EightBitOnly"] },
+];
 
-  return file;
+const listed = new Map<string, Promise<string | undefined>>();
+
+/**
+ * What a stand-in with `behavior`, written as JSON, prints for the listing `args`, read once in
+ * this process; undefined when it exits with a failure, as without ffmpeg.
+ */
+const listingOf = (
+  realFfmpeg: string,
+  args: ReadonlyArray<string>,
+  behavior: string,
+): Promise<string | undefined> => {
+  const key = JSON.stringify([realFfmpeg, args, behavior]);
+  const known = listed.get(key);
+
+  if (known !== undefined) return known;
+
+  const reading = (async () => {
+    const folder = await mkdtemp(join(tmpdir(), "media-fake-ffmpeg-listing-"));
+
+    try {
+      const file = join(folder, "ffmpeg.mjs");
+
+      await writeFile(file, script(realFfmpeg, behavior));
+
+      return (await promisify(execFile)(process.execPath, [file, ...args])).stdout;
+    } catch {
+      return undefined;
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  })();
+
+  listed.set(key, reading);
+
+  return reading;
 };
 
-const ffprobeScript = (
-  realFfprobe: string,
-  packetScanDelayMs: number,
-): string => `#!/usr/bin/env node
+/**
+ * Writes the stand-in into a new temporary folder and returns its path, for `FFMPEG_PATH`. The path
+ * is a shell launcher that prints the build's listings from files, read from the stand-in once a
+ * process, and runs the stand-in for everything else, the listings `behavior`'s rules name
+ * included. Without a listing to print, as without ffmpeg, it is the stand-in itself.
+ */
+export const writeFakeFfmpeg = async (behavior: FakeFfmpegBehavior): Promise<string> => {
+  const realFfmpeg = process.env["FFMPEG_PATH"] ?? "ffmpeg";
+
+  const listings = await Promise.all(
+    LISTINGS.flatMap(({ args, dependsOn }) =>
+      (behavior.rules ?? []).some((rule) => args.join(" ").includes(rule.token))
+        ? []
+        : [
+            listingOf(realFfmpeg, args, JSON.stringify(behavior, dependsOn)).then((output) => ({
+              args,
+              output,
+            })),
+          ],
+    ),
+  );
+
+  const folder = await mkdtemp(join(tmpdir(), "media-fake-ffmpeg-"));
+  const file = join(folder, "ffmpeg.mjs");
+
+  await writeFile(file, script(realFfmpeg, JSON.stringify(behavior)));
+  await chmod(file, 0o755);
+
+  const cases = await Promise.all(
+    listings.flatMap(({ args, output }, index) => {
+      if (output === undefined) return [];
+      const name = `listing-${String(index)}`;
+
+      const lines = [
+        `  '${args.join(" ")}')`,
+        ...(behavior.logInvocations === true
+          ? [`    printf '%s\\n' '${JSON.stringify(args)}' >> "$here/invocations.jsonl"`]
+          : []),
+        `    exec cat "$here/${name}" ;;`,
+      ];
+
+      return [writeFile(join(folder, name), output).then(() => lines)];
+    }),
+  );
+
+  if (cases.length === 0) return file;
+  const launcher = join(folder, "ffmpeg");
+
+  await writeFile(
+    launcher,
+    [
+      "#!/bin/sh",
+      "here=${0%/*}",
+      'case "$*" in',
+      ...cases.flat(),
+      "esac",
+      'exec node "$here/ffmpeg.mjs" "$@"',
+      "",
+    ].join("\n"),
+  );
+  await chmod(launcher, 0o755);
+
+  return launcher;
+};
+
+const heldFfprobeScript = (realFfprobe: string): string => `#!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 ${dyingWithParent(realFfprobe)}
 const args = process.argv.slice(2);
 
 if (args.includes("packet=pts_time,flags")) {
-  await new Promise((resolve) => setTimeout(resolve, ${String(packetScanDelayMs)}));
+  const here = dirname(process.argv[1] ?? "");
+  let first = true;
+
+  try {
+    writeFileSync(join(here, "scanned"), "", { flag: "wx" });
+  } catch {
+    first = false;
+  }
+
+  while (!first || !existsSync(join(here, "go"))) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 const result = run(args, { stdio: "inherit" });
@@ -516,13 +647,14 @@ process.exit(result.status ?? 1);
 `;
 
 /**
- * Writes a stand-in `FFPROBE_PATH` whose packet scans (keyframe indexing) take
- * `packetScanDelayMs` longer, as on a large file over a slow share; returns its path.
+ * Writes a stand-in `FFPROBE_PATH` whose first packet scan (keyframe indexing) waits until a file
+ * named `go` exists beside the stand-in, as on a large file over a slow share, and whose later
+ * packet scans never end; returns its path.
  */
-export const writeSlowFfprobe = async (packetScanDelayMs: number): Promise<string> => {
+export const writeHeldFfprobe = async (): Promise<string> => {
   const file = join(await mkdtemp(join(tmpdir(), "media-fake-ffprobe-")), "ffprobe.mjs");
 
-  await writeFile(file, ffprobeScript(process.env["FFPROBE_PATH"] ?? "ffprobe", packetScanDelayMs));
+  await writeFile(file, heldFfprobeScript(process.env["FFPROBE_PATH"] ?? "ffprobe"));
   await chmod(file, 0o755);
 
   return file;

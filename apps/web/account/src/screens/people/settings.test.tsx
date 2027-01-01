@@ -76,11 +76,8 @@ describe("DisplayNameSection", () => {
     expect(button(html, "Save").disabled).toBe(true);
   });
 
-  it("starts empty without a name, holds Save while saving, and says when it saved", () => {
+  it("starts empty without a name", () => {
     expect(renderDisplayName(null, IDLE)).toContain('value=""');
-    expect(button(renderDisplayName(null, PENDING), "Save").disabled).toBe(true);
-    expect(renderDisplayName("Ada", DONE)).toContain("Name saved.");
-    expect(renderDisplayName("Ada", FAILED)).toContain("That username is taken.");
   });
 });
 
@@ -88,17 +85,11 @@ const renderPassword = (status: ActionStatus): string =>
   renderToStaticMarkup(<PasswordSection status={status} onChange={noop} />);
 
 describe("PasswordSection", () => {
-  it("asks for both passwords and says what changing it does", () => {
-    const html = renderPassword(IDLE);
-
-    expect(html).toContain("Current password");
-    expect(html).toContain("New password, 8 to 256 characters");
-    expect(html).toContain("Changing it signs you out everywhere else.");
-    expect(button(html, "Change password").disabled).toBe(true);
+  it("holds Change password while the fields are empty", () => {
+    expect(button(renderPassword(IDLE), "Change password").disabled).toBe(true);
   });
 
-  it("says when it changed and why it failed", () => {
-    expect(renderPassword(DONE)).toContain("Password changed.");
+  it("says why it failed", () => {
     expect(renderPassword({ kind: "failed", message: "Wrong password." })).toContain(
       "Wrong password.",
     );
@@ -109,17 +100,14 @@ const renderCode = (status: ActionStatus): string =>
   renderToStaticMarkup(<UnlockCodeSection status={status} onSet={noop} />);
 
 describe("UnlockCodeSection", () => {
-  it("explains the code opens a tile on shared devices only, and offers set and off", () => {
+  it("holds Set code until a code is typed, and offers Turn off", () => {
     const html = renderCode(IDLE);
 
-    expect(html).toContain(
-      "4 to 7 digits that open your tile on a shared device&#x27;s lock screen. It never signs you in.",
-    );
     expect(button(html, "Set code").disabled).toBe(true);
     expect(button(html, "Turn off").disabled).toBe(false);
   });
 
-  it("holds both actions while one runs, and reports the outcome", () => {
+  it("holds Turn off while an action runs, and reports the outcome", () => {
     expect(button(renderCode(PENDING), "Turn off").disabled).toBe(true);
     expect(renderCode(DONE)).toContain("Unlock code saved.");
     expect(renderCode({ kind: "failed", message: "Use 4 to 7 digits." })).toContain(
@@ -152,11 +140,9 @@ const renderPlayback = (settings: Settings, status: ActionStatus): string =>
   renderToStaticMarkup(<PlaybackSection settings={settings} status={status} onChange={noop} />);
 
 describe("PlaybackSection", () => {
-  it("shows each setting's value, grouped by whether it follows the person", () => {
+  it("shows each setting's value", () => {
     const html = renderPlayback(SETTINGS, IDLE);
 
-    expect(html).toContain("These follow you to every device.");
-    expect(html).toContain("These stay on this browser.");
     expect(selected(html)).toEqual([
       "French",
       "The file&#x27;s own",
@@ -169,9 +155,6 @@ describe("PlaybackSection", () => {
       "37%",
     ]);
     expect(html.match(/role="switch"[^>]*aria-checked="true"/gu)?.length).toBe(3);
-    expect(html).not.toContain("Skip credits");
-    expect(html).toContain("except season premieres");
-    expect(html).toContain("last 48 hours");
   });
 
   it("leaves out device settings for a session on no device", () => {

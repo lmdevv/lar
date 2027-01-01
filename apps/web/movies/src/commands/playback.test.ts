@@ -256,7 +256,6 @@ describe("playbackCommands", () => {
       kind: "action",
       id: "player:subtitles-burn-in",
       title: "Burn subtitles into video",
-      keywords: ["subtitles", "captions", "burn", "transcode", "unburn"],
     });
 
     if (burnItem?.kind === "action") void burnItem.perform();

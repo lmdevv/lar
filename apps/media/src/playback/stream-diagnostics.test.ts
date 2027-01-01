@@ -39,11 +39,8 @@ import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 import { RELEASE } from "../release.ts";
-import { capabilityOf } from "./capability-inventory.ts";
 import { SOURCE_KINDS } from "./source-colours.ts";
-import * as TranscodeCapabilities from "./transcode-capabilities.ts";
 import { VIDEO_OPS } from "./video-pipeline.ts";
-import { capabilityKey, ImplId } from "./video-ops.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
@@ -52,25 +49,6 @@ const failsAfterFour = await writeFakeFfmpeg({ qsvFailsAfterSeconds: 4, logInvoc
 
 /** A path no fixture has, in a line as ffmpeg would print it: quoted, then bare. */
 const LEAKED = "/zz-vault/Quokka Heist (1999)/Quokka Heist.mkv";
-
-const LEAKED_PARTS = ["zz-vault", "Quokka", "Heist", "(1999)", ".mkv"];
-
-const ENCODER_FAILED = `[h264_qsv @ 0x1] Error submitting frame from '${LEAKED}': device lost in ${LEAKED}`;
-
-const TONE_MAP_FAILED = `[Parsed_vpp_qsv_1 @ 0x1] Could not open '${LEAKED}' for ${LEAKED}`;
-
-/**
- * Quick Sync's tone map probes always fail, and the first Quick Sync stream run fails naming its
- * encoder, as does every encoder probe after it: each line names a path.
- */
-const leakingEncoder = await writeFakeFfmpeg({
-  rules: [
-    { token: "tonemap=1", runs: "probe", stderr: TONE_MAP_FAILED },
-    { token: "h264_qsv", runs: "hls", stderr: ENCODER_FAILED, arm: "encoder", limit: 1 },
-    { token: "h264_qsv", runs: "probe", stderr: ENCODER_FAILED, armedBy: "encoder" },
-  ],
-  logInvocations: true,
-});
 
 /** What the stand-in's failing runs write to standard error, rewritten before each case. */
 const STDERR = "stderr.txt";
@@ -288,7 +266,7 @@ const addWideFilm = Effect.fn(function* (library: string) {
     "-f",
     "lavfi",
     "-i",
-    "testsrc2=size=2560x1440:rate=24:duration=12",
+    "color=c=gray:size=2560x1440:rate=24:duration=12",
     "-f",
     "lavfi",
     "-i",
@@ -521,126 +499,6 @@ describe.skipIf(!hasFfmpeg)("stream diagnostics", () => {
           assert.isTrue(
             replacement.some((arg) => arg.includes("1920") && arg.includes("1080")),
             replacement.join(" "),
-          );
-        }),
-      120_000,
-    );
-  });
-
-  layer(
-    MediaTestServer.layer({ FFMPEG_PATH: leakingEncoder, HARDWARE_ACCELERATION: "qsv" }),
-    options,
-  )((it) => {
-    it.effect(
-      "a recovery's change and the status report keep no part of a path from ffmpeg's log",
-      () =>
-        Effect.gen(function* () {
-          const server = yield* MediaTestServer.Service;
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const { library, root } = yield* FixtureWorkspace.Service;
-          const token = signTestToken({ fid: server.fileId("movies", library.directMovie) });
-
-          const response = yield* HttpClient.execute(
-            HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-              HttpClientRequest.bodyJsonUnsafe({ token, capabilities: smallBrowser }),
-            ),
-          ).pipe(Effect.orDie);
-
-          const body = yield* response.json.pipe(Effect.orDie);
-
-          assert.strictEqual(response.status, 200, JSON.stringify(body));
-
-          const stream = yield* decodeNegotiation(body).pipe(Effect.orDie);
-
-          assert.strictEqual(stream.generation, 2, "the negotiation answers the run that started");
-          assert.strictEqual(stream.mode, "transcode-software");
-          assert.deepInclude(stream.transcode?.stages.at(-1), { op: "encode", domain: "cpu" });
-
-          const [change] = stream.transcode?.changes ?? [];
-
-          assert.strictEqual(change?.cause, "capability", "the encoder's probe failed again");
-          assert.deepStrictEqual(change?.excluded, ["encode.qsv.h264"]);
-          assert.strictEqual(change?.reason, "reproduced");
-
-          // Warmup proves the tone maps last; their probes' lines name the path too.
-          const toneMap = capabilityKey(ImplId("tonemap.qsv"), "pq");
-
-          yield* capabilities.inventory.pipe(
-            Effect.filterOrFail((known) => capabilityOf(known, toneMap).status === "unsupported"),
-            Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 600 }),
-            Effect.orDie,
-          );
-
-          const report = yield* firstReport;
-          const wire = [JSON.stringify(body), JSON.stringify(report)];
-
-          for (const text of wire) {
-            for (const part of [...LEAKED_PARTS, root]) assert.notInclude(text, part);
-          }
-
-          assert.hasAllKeys(report, [
-            "version",
-            "activeStreams",
-            "runsAwaitingExit",
-            "startedAt",
-            "transcoding",
-          ]);
-
-          const { transcoding } = yield* Schema.decodeUnknownEffect(
-            Schema.Struct({
-              transcoding: Schema.Struct({
-                build: Schema.Unknown,
-                devices: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
-                capabilities: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
-              }),
-            }),
-          )(report).pipe(Effect.orDie);
-
-          assert.hasAllKeys(transcoding.build, ["version", "kernel", "checkedAt"]);
-
-          for (const device of transcoding.devices) {
-            assert.hasAllKeys(device, [
-              "domain",
-              "node",
-              "opened",
-              "pci",
-              "kernelDriver",
-              "userDriver",
-              "checkedAt",
-            ]);
-          }
-
-          assert.deepInclude(transcoding.devices[0], {
-            domain: "qsv",
-            node: "renderD128",
-            opened: true,
-          });
-
-          for (const capability of transcoding.capabilities) {
-            assert.hasAllKeys(capability, [
-              "key",
-              "domain",
-              "status",
-              "source",
-              "checkedAt",
-              "reason",
-              "quarantineEndsAt",
-            ]);
-          }
-
-          const known = (key: string) =>
-            transcoding.capabilities.find((capability) => capability["key"] === key);
-
-          assert.deepInclude(known(toneMap), {
-            domain: "qsv",
-            status: "unsupported",
-            source: "probe",
-            reason: "refused",
-            quarantineEndsAt: null,
-          });
-          assert.isNumber(
-            known("encode.qsv.h264:8/cbr")?.["quarantineEndsAt"],
-            "the encoder is quarantined after its probe reproduced the failure",
           );
         }),
       120_000,

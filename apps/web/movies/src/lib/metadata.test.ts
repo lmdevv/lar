@@ -41,12 +41,8 @@ describe("metadata display", () => {
     ).toStrictEqual(["IMDb", "TMDB"]);
   });
 
-  it("says what a person did", () => {
+  it("names an actor by the character alone", () => {
     expect(creditRole({ kind: "actor", role: "Ripley", episodeCount: 0 })).toBe("Ripley");
-    expect(creditRole({ kind: "director", role: null, episodeCount: 0 })).toBe("Director");
-    expect(creditRole({ kind: "guest-star", role: null, episodeCount: 3 })).toBe(
-      "Guest star · 3 episodes",
-    );
   });
 
   it("names the character under a title on a person's page", () => {

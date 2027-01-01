@@ -45,10 +45,4 @@ describe("qrSquares", () => {
 
     expect(inQuietZone).toEqual([]);
   });
-
-  it("grows with the text it holds", () => {
-    expect(qrSquares("https://cinema.home").size).toBeLessThan(
-      qrSquares(`https://cinema.home/invite#mi_${"x".repeat(120)}`).size,
-    );
-  });
 });

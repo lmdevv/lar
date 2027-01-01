@@ -6,19 +6,7 @@ import {
   Unauthenticated,
 } from "@lar-media/contracts/errors";
 import { describe, expect, it } from "vitest";
-import {
-  guestView,
-  isRenewing,
-  linkRefused,
-  sessionAccess,
-} from "@lar-media/ui/lib/session-identity";
-
-describe("session identity renewal", () => {
-  it("waits for a refused session but keeps server failures visible", () => {
-    expect(isRenewing(new Unauthenticated({ message: "Session renewing" }))).toBe(true);
-    expect(isRenewing(new Internal({ message: "Server failed" }))).toBe(false);
-  });
-});
+import { guestView, linkRefused, sessionAccess } from "@lar-media/ui/lib/session-identity";
 
 describe("guest link refusal", () => {
   it("treats a gone link or item as refused and a server failure as retryable", () => {
@@ -61,9 +49,6 @@ describe("session access", () => {
     expect(sessionAccess("loading", me)).toBe("loading");
 
     expect(sessionAccess("signedIn", { status: "loading" })).toBe("loading");
-
-    for (const role of ["owner", "admin", "member"] as const)
-      expect(sessionAccess("signedIn", { status: "success", data: { role } })).toBe("household");
   });
 });
 

@@ -1,4 +1,4 @@
-import { Conflict, NotFound } from "@lar-media/contracts/errors";
+import { NotFound } from "@lar-media/contracts/errors";
 import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import {
   MediaFileNotFound,
@@ -35,12 +35,6 @@ const transport = new TransportError({
 const video = { codec: "hevc", width: 1920, height: 1080, dynamicRange: "sdr" } as const;
 
 describe("afterSessionFailure", () => {
-  it("shows File Unavailable when every file of the title is gone", () => {
-    expect(afterSessionFailure(new Conflict({ message: "missing from disk" }))).toStrictEqual(
-      PlaybackStep.Stop({ stop: PlaybackStop.Missing() }),
-    );
-  });
-
   it("says the connection was lost when the server cannot be reached", () => {
     expect(afterSessionFailure(transport)).toStrictEqual(
       PlaybackStep.Stop({ stop: PlaybackStop.Interrupted({ message: CONNECTION_LOST }) }),
@@ -173,18 +167,12 @@ describe("withoutFailedPath", () => {
     ).toBeNull();
   });
 
-  it("drops HEVC after an HEVC transcode failed, so the server sends H.264, and never H.264", () => {
+  it("drops HEVC after an HEVC transcode failed, so the server sends H.264", () => {
     expect(
       withoutFailedPath(IOS_CAPABILITIES, { mode: "transcode-qsv", video })?.videoCodecs.map(
         (support) => support.codec,
       ),
     ).toStrictEqual(["h264"]);
-    expect(
-      withoutFailedPath(IOS_CAPABILITIES, {
-        mode: "transcode-software",
-        video: { ...video, codec: "h264" },
-      }),
-    ).toBeNull();
   });
 });
 

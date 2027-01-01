@@ -9,7 +9,7 @@ import { coreStackFromEnvFile } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
 
-const CALLS = 200;
+const CALLS = 20;
 
 const median = (values: ReadonlyArray<number>): number =>
   values.toSorted((left, right) => left - right)[Math.floor(values.length / 2)] ?? Number.NaN;

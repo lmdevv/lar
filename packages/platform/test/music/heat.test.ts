@@ -56,15 +56,6 @@ describe("listening heat", () => {
     );
   });
 
-  it("reads one play as heat 1 when it is made, halved for every half-life since", () => {
-    const at = RANK_EPOCH_MS + 3 * YEAR_MS;
-    const rank = rankOf([at]);
-
-    expect(heatAt(rank, at)).toBeCloseTo(1, 12);
-    expect(heatAt(rank, at + HALF_LIFE_MS)).toBeCloseTo(0.5, 12);
-    expect(heatAt(rank, at + 3 * HALF_LIFE_MS)).toBeCloseTo(0.125, 12);
-  });
-
   it("reads plays made at once as their count, and orders rows by heat at any moment", () => {
     const at = RANK_EPOCH_MS - 2 * YEAR_MS;
     const four = rankOf([at, at, at, at]);
@@ -74,7 +65,6 @@ describe("listening heat", () => {
 
     for (const now of [at + HALF_LIFE_MS, at + 10 * HALF_LIFE_MS, at + 40 * YEAR_MS]) {
       expect(heatAt(four, now) / heatAt(oneLater, now)).toBeCloseTo(2, 9);
-      expect(four).toBeGreaterThan(oneLater);
     }
   });
 

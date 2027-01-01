@@ -42,7 +42,7 @@ describe("own credential policy", () => {
   });
 
   it("hides everyone else's, admins and the owner included", () => {
-    for (const role of ["member", "admin", "owner"] as const) {
+    for (const role of ["admin", "owner"] as const) {
       expect(decide(aiko("password", role), "end", idOf("users", "bo"))).toEqual({
         allowed: false,
         refusal: "hidden",

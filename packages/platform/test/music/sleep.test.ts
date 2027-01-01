@@ -2,17 +2,34 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import { runFunction } from "../admin";
 import { idle, move, playing, report, requested } from "../connect";
 import { enroll, member } from "../devices";
 import { refusal, signInAs } from "../sign-in";
+import type { SignedIn } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
-import { catalog, guestOf, joinedView, sleep as wait } from "../together";
+import { catalog, guestOf, joinedView } from "../together";
 import { musicShelf, onAlbum, trackAt } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
 const sleep = api.music.sleep;
+
+/** Seeks the host's playing one-second song past its end, and answers the clock's new revision. */
+const seekPastEnd = async (
+  host: SignedIn["client"],
+  sessionId: Id<"togetherSessions">,
+  revision: number,
+): Promise<number> => {
+  const clock = await host.mutation(api.core.together.control, {
+    domain: "music",
+    sessionId,
+    op: { kind: "seek", positionMs: 1100, revision },
+  });
+
+  return clock.revision;
+};
 
 describe.skipIf(stack === undefined)("Music sleep", () => {
   it("keeps one timer per listener and fences replaced and cancelled expiries", async () => {
@@ -118,8 +135,12 @@ describe.skipIf(stack === undefined)("Music sleep", () => {
       op: { kind: "play" },
     });
 
-    await wait(1100);
-    await control.mutation(api.core.together.ended, { domain, sessionId, entryId: null, revision });
+    await control.mutation(api.core.together.ended, {
+      domain,
+      sessionId,
+      entryId: null,
+      revision: await seekPastEnd(control, sessionId, revision),
+    });
     expect(await listener.query(api.core.together.get, { domain })).toBeNull();
     expect(await listener.query(sleep.get, {})).toBeNull();
     expect(
@@ -167,23 +188,20 @@ describe.skipIf(stack === undefined)("Music sleep", () => {
       op: { kind: "play" },
     });
 
-    await wait(1100);
-
     const moved = await control.mutation(api.core.together.ended, {
       domain,
       sessionId,
       entryId: null,
-      revision,
+      revision: await seekPastEnd(control, sessionId, revision),
     });
 
     expect((await joinedView(guest, domain)).entryId).toBe(second);
     expect(await listener.query(sleep.get, {})).toEqual(timer);
-    await wait(1100);
     await control.mutation(api.core.together.ended, {
       domain,
       sessionId,
       entryId: second,
-      revision: moved.revision,
+      revision: await seekPastEnd(control, sessionId, moved.revision),
     });
     expect(await listener.query(api.core.together.get, { domain })).toBeNull();
     expect(await listener.query(sleep.get, {})).toBeNull();
@@ -219,8 +237,12 @@ describe.skipIf(stack === undefined)("Music sleep", () => {
       op: { kind: "play" },
     });
 
-    await wait(1100);
-    await control.mutation(api.core.together.ended, { domain, sessionId, entryId, revision });
+    await control.mutation(api.core.together.ended, {
+      domain,
+      sessionId,
+      entryId,
+      revision: await seekPastEnd(control, sessionId, revision),
+    });
     expect((await joinedView(guest, domain)).sessionId).toBe(sessionId);
   });
 

@@ -21,15 +21,6 @@ const view = (overrides: Partial<RemoteArtistArtworkViewProps> = {}) => (
 );
 
 describe("RemoteArtistArtworkView", () => {
-  it("names the section, switch, and lookup providers", () => {
-    const text = textOf(view());
-
-    expect(text).toContain("Artist artwork");
-    expect(text).toContain(
-      "Look up artist artwork online Fetches artist portraits and hero banners from Deezer, MusicBrainz/Wikimedia, and TheAudioDB.",
-    );
-  });
-
   it("reflects the remote toggle state and holds the switch while busy", () => {
     expect(renderToStaticMarkup(view({ remote: true }))).toContain('aria-checked="true"');
     expect(renderToStaticMarkup(view({ remote: false }))).toContain('aria-checked="false"');

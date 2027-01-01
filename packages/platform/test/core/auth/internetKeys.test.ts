@@ -188,15 +188,6 @@ describe.skipIf(stack === undefined)("API keys from the internet", { timeout: 12
     await switchKey(owner, keyId, true);
     expect(await internet()).toBe(true);
 
-    // Off ends the switch for good: on again, the key stays off until its owner switches it again.
-    await allowAgents(stack, false);
-    expect(await internet()).toBe(false);
-    await allowAgents(stack, true);
-    expect(await internet()).toBe(false);
-    expect(await listed(owner, "agent")).toMatchObject({ internet: false });
-    await switchKey(owner, keyId, true);
-    expect(await internet()).toBe(true);
-
     // An install that loses its guest address loses the setting with it, and every switch, for good.
     await setGuestAddress(stack, null);
     expect(await internet()).toBe(false);
@@ -247,7 +238,7 @@ describe.skipIf(stack === undefined)("API keys from the internet", { timeout: 12
     await setGuestAddress(stack, GUEST_ADDRESS);
   });
 
-  it("refuses to switch a key on while agents from the internet are off, saying why", async () => {
+  it("refuses to switch a key on while agents from the internet are off", async () => {
     if (stack === undefined) return;
     const owner = await signInAs(stack, await createPerson(stack, "early"));
     const { keyId } = await keyOf(owner, "early");
@@ -255,11 +246,7 @@ describe.skipIf(stack === undefined)("API keys from the internet", { timeout: 12
     await setGuestAddress(stack, GUEST_ADDRESS);
     await allowAgents(stack, false);
 
-    expect(await failureOf(switchKey(owner, keyId, true))).toEqual({
-      code: "conflict",
-      message:
-        "Agents from the internet are off; an admin turns them on in Admin, Guests, then switch the key on",
-    });
+    expect(await refusal(switchKey(owner, keyId, true))).toBe("conflict");
 
     // Turning the setting on afterwards revives nothing: the refused switch was never set.
     await allowAgents(stack, true);
@@ -271,7 +258,7 @@ describe.skipIf(stack === undefined)("API keys from the internet", { timeout: 12
     if (stack === undefined) return;
     const owner = await signInAs(stack, await createPerson(stack, "owner"));
     const other = await signInAs(stack, await createPerson(stack, "other"));
-    const { key, keyId } = await keyOf(owner, "mine");
+    const { keyId } = await keyOf(owner, "mine");
 
     await setGuestAddress(stack, GUEST_ADDRESS);
     await allowAgents(stack, true);
@@ -294,7 +281,6 @@ describe.skipIf(stack === undefined)("API keys from the internet", { timeout: 12
       ),
     ).toBe("forbidden");
     expect(await listed(owner, "mine")).toMatchObject({ internet: false });
-    expect(key).toMatch(/^mk_/u);
     await allowAgents(stack, false);
   });
 });

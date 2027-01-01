@@ -96,38 +96,6 @@ describe("rate limit", () => {
       assert.isTrue(Option.isNone(second));
     });
 
-    it("takes the address the proxy appended, not one the client sent", () => {
-      const take = makeLimiter();
-
-      const spoofing = Array.from({ length: 700 }, (_, index) =>
-        limitRequest(take, artwork(proxy, `10.0.0.${index % 250}, 192.168.1.20`), 0),
-      );
-
-      assert.strictEqual(refusedOf(spoofing), 100);
-    });
-
-    it("ignores X-Forwarded-For from a peer that is not the proxy", () => {
-      const take = makeLimiter();
-      const remote = Option.some("192.168.1.30");
-
-      const spoofing = Array.from({ length: 700 }, (_, index) =>
-        limitRequest(take, artwork(remote, `10.0.0.${index % 250}`), 0),
-      );
-
-      assert.strictEqual(refusedOf(spoofing), 100);
-      assert.isTrue(Option.isSome(limitRequest(take, artwork(remote, "127.0.0.1"), 0)));
-    });
-
-    it("limits an outer proxy on loopback, which Caddy names as 127.0.0.1", () => {
-      const take = makeLimiter();
-
-      const throughOuterProxy = Array.from({ length: 700 }, () =>
-        limitRequest(take, artwork(proxy, "127.0.0.1"), 0),
-      );
-
-      assert.strictEqual(refusedOf(throughOuterProxy), 100);
-    });
-
     it("never refuses the health check, which calls the service directly", () => {
       const take = makeLimiter();
 

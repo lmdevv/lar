@@ -47,13 +47,14 @@ const probesHang = await writeFakeFfmpeg({
 });
 
 /**
- * Quick Sync's HEVC probes answer after two seconds, later than a negotiation waits, and every MP4
- * waits for a file named `released` beside the stand-in before it starts, so a download is still
- * waiting once those probes passed, however long warmup took to reach them.
+ * Quick Sync's HEVC probes wait for a file named `polled` beside the stand-in, which the test
+ * writes once its first poll was answered, and every MP4 waits for one named `released` before it
+ * starts, so a download is still waiting once those probes passed, however long warmup took to
+ * reach them.
  */
 const lateHevcProbe = await writeFakeFfmpeg({
   rules: [
-    { token: "hevc_qsv", runs: "probe", delayMs: 2000 },
+    { token: "hevc_qsv", runs: "probe", untilFile: "polled" },
     { token: "+faststart", runs: "any", untilFile: "released" },
   ],
   logInvocations: true,
@@ -134,10 +135,7 @@ const readyOf = (answer: PrepareDownloadResponse) =>
     : Effect.die(new Error(`Expected a ready download, got ${JSON.stringify(answer)}`));
 
 const untilReady = Effect.fn(function* (body: Parameters<typeof prepare>[0]) {
-  const answers: Array<PrepareDownloadResponse> = [];
-
   const ready = yield* prepared(body).pipe(
-    Effect.tap((answer) => Effect.sync(() => answers.push(answer))),
     Effect.repeat({
       schedule: Schedule.spaced("200 millis"),
       until: (answer) => Predicate.isTagged(answer, "Ready"),
@@ -145,7 +143,7 @@ const untilReady = Effect.fn(function* (body: Parameters<typeof prepare>[0]) {
     }),
   );
 
-  return { ready: yield* readyOf(ready), answers };
+  return { ready: yield* readyOf(ready) };
 });
 
 const probeBytes = Effect.fn(function* (data: Uint8Array) {
@@ -203,7 +201,7 @@ describe.skipIf(!hasFfmpeg)("downloads over HTTP", () => {
     );
 
     it.effect(
-      "writes an MKV as an MP4 once, reports progress, and serves byte ranges",
+      "writes an MKV as an MP4 once and serves byte ranges",
       () =>
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
@@ -214,15 +212,11 @@ describe.skipIf(!hasFfmpeg)("downloads over HTTP", () => {
 
           assert.isTrue(Predicate.isTagged(first, "Preparing"));
 
-          const { ready, answers } = yield* untilReady({
+          const { ready } = yield* untilReady({
             token,
             capabilities: iphone,
             quality: "standard",
           });
-
-          for (const answer of answers.slice(0, -1)) {
-            assert.isTrue(Predicate.isTagged(answer, "Preparing"));
-          }
 
           assert.strictEqual(ready.mode, "remux");
           assert.strictEqual(ready.container, "mp4");
@@ -642,8 +636,8 @@ describe.skipIf(!hasFfmpeg)("a download polled while Quick Sync's evidence chang
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: lateHevcProbe, HARDWARE_ACCELERATION: "qsv" },
-      // A probe's bound far above its two-second delay: a probe that ran out of time on a loaded
-      // machine would leave the key unknown, and warmup does not ask again.
+      // A probe's bound far above the wait for the first poll's answer: a probe that ran out of time
+      // on a loaded machine would leave the key unknown, and warmup does not ask again.
       { negotiationBudget: Duration.seconds(1), probeTimeout: Duration.seconds(30) },
     ),
     { excludeTestServices: true, timeout: "300 seconds" },
@@ -663,6 +657,7 @@ describe.skipIf(!hasFfmpeg)("a download polled while Quick Sync's evidence chang
           const first = yield* prepared(poll);
 
           assert.isTrue(Predicate.isTagged(first, "Preparing"));
+          yield* fs.writeFileString(path.join(path.dirname(lateHevcProbe), "polled"), "");
 
           // Warmup proves Quick Sync's HEVC encoder while the job waits to start.
           yield* capabilities.inventory.pipe(

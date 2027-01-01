@@ -149,7 +149,7 @@ describe.skipIf(!hasFfmpeg)("negotiations and the capability service", () => {
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: wedgedDevice, HARDWARE_ACCELERATION: "qsv" },
-      { probeTimeout: Duration.seconds(60), negotiationBudget: Duration.seconds(3) },
+      { probeTimeout: Duration.seconds(60), negotiationBudget: Duration.seconds(1) },
     ),
     options,
   )((it) => {

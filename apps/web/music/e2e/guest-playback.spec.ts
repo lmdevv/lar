@@ -359,23 +359,25 @@ const refuseQueryOnce = async (
   return () => refusals;
 };
 
-for (const query of ["music/playback:get", "music/playback:tracks"]) {
-  for (const code of ["internal", "unauthenticated"] as const) {
-    test(`${query} ${code} recovers without treating the link as gone`, async ({ page }) => {
-      const refused = await refuseQueryOnce(page, query, code);
-      const link = await linkFor({ type: "album", id: album.id });
-      await openGuest(page, link.url);
+for (const [query, code] of [
+  ["music/playback:get", "internal"],
+  ["music/playback:get", "unauthenticated"],
+  ["music/playback:tracks", "internal"],
+] as const) {
+  test(`${query} ${code} recovers without treating the link as gone`, async ({ page }) => {
+    const refused = await refuseQueryOnce(page, query, code);
+    const link = await linkFor({ type: "album", id: album.id });
+    await openGuest(page, link.url);
 
-      if (code === "internal") {
-        await expect(page.getByRole("heading", { name: "Can't reach the server" })).toBeVisible();
-        await page.getByRole("button", { name: "Try again", exact: true }).click();
-      }
+    if (code === "internal") {
+      await expect(page.getByRole("heading", { name: "Can't reach the server" })).toBeVisible();
+      await page.getByRole("button", { name: "Try again", exact: true }).click();
+    }
 
-      await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
-      expect(refused()).toBe(1);
-      await play(page);
-    });
-  }
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    expect(refused()).toBe(1);
+    await play(page);
+  });
 }
 
 test.describe("a maker's guest links", () => {

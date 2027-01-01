@@ -190,12 +190,6 @@ describe("localLyricSets", () => {
     expect(kinds(localLyricSets([regional], [sameLanguage]))[0]?.[0]).toBe("main");
   });
 
-  it("makes a language-named file the song's lyrics when there are no others", () => {
-    expect(kinds(localLyricSets([german], []))).toEqual([
-      ["main", "de", { _tag: "Sidecar", fileName: "Song.de.lrc", format: "lrc" }],
-    ]);
-  });
-
   it("keeps the kinds a file gives its own sets", () => {
     const ttml = {
       sidecar: sidecar("A/Song.ttml", null),

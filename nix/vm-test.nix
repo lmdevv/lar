@@ -1,4 +1,5 @@
 #   nix build .#checks.x86_64-linux.vm -L
+#   nix build .#checks.x86_64-linux.vm-nested-backups -L
 #
 # After a change to deploy/convex-backend.image, update `imageHashes` with
 #   nix run nixpkgs#nix-prefetch-docker -- --image-name <name> --image-digest <digest> --arch amd64
@@ -9,6 +10,9 @@
   dockerTools,
   stdenv,
   module,
+  # Tests the install whose backupDir is inside the state folder, in place of the default one. Each
+  # is a test of its own, so CI runs them at the same time.
+  nestedBackups ? false,
 }:
 let
   pinned = lib.fileContents ../deploy/convex-backend.image;
@@ -60,43 +64,8 @@ let
       }
       // services;
     };
-in
-testers.runNixOSTest {
-  name = "lar";
 
-  nodes = {
-    machine = install {
-      streamIdleSeconds = 30;
-      extraEnvironment.LIBVA_DRIVER_NAME = "iHD";
-    };
-    # Root makes no folder inside the service user's state folder, so the service user makes
-    # backupDir and the folder on the way to it.
-    nested = install { backupDir = "/var/lib/lar/server/custom/backups"; };
-  };
-
-  testScript = ''
-    import json
-
-    def health():
-        return json.loads(machine.succeed("curl -fsS http://127.0.0.1:8080/api/health"))
-
-    # Reads the whole body before checking it: `curl | grep -q` fails under pipefail when grep
-    # exits at its first match and curl is still writing (exit code 23).
-    def page(url):
-        return machine.succeed(f"curl -fsS {url}")
-
-    def wait_connected(node=machine):
-        node.wait_until_succeeds(
-            "curl -fsS http://127.0.0.1:8080/api/health | grep -q '\"backend\":\"connected\"'",
-            timeout=600,
-        )
-
-    def folders_log(node=machine):
-        return node.succeed(
-            "journalctl -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value lar-server-folders.service)"
-        )
-
-    start_all()
+  nestedScript = ''
 
     nested_dirs = [
         "/var/lib/lar/server",
@@ -106,31 +75,33 @@ testers.runNixOSTest {
 
     def nested_owners():
         for path in nested_dirs:
-            found = nested.succeed(f"stat -c '%U:%G %a' {path}").strip()
+            found = machine.succeed(f"stat -c '%U:%G %a' {path}").strip()
             assert found == "lar-server:lar-server 700", f"{path} is {found}"
 
     with subtest("a fresh install with backupDir inside the state folder starts"):
-        nested.wait_for_unit("lar-server.service", timeout=900)
-        wait_connected(nested)
+        machine.wait_for_unit("lar-server.service", timeout=900)
+        wait_connected()
         nested_owners()
 
     with subtest("the command the check names for a missing backupDir makes every missing folder the service user's"):
         # Another owner's file in the state folder stops the check before it makes anything.
-        nested.succeed("systemctl stop lar-server.service")
-        nested.succeed(f"rm -rf {nested_dirs[1]} && install -o 9999 -g 9999 /dev/null {nested_dirs[0]}/old")
-        status, _ = nested.execute("systemctl start lar-server.service")
+        machine.succeed("systemctl stop lar-server.service")
+        machine.succeed(f"rm -rf {nested_dirs[1]} && install -o 9999 -g 9999 /dev/null {nested_dirs[0]}/old")
+        status, _ = machine.execute("systemctl start lar-server.service")
         assert status != 0, "the media service started"
-        log = folders_log(nested)
+        log = folders_log()
         print(log)
         fix = f"install -d -m 700 -o lar-server -g lar-server {nested_dirs[1]} {nested_dirs[2]}"
         assert f"refusing to start: {nested_dirs[2]} is missing; make it with: sudo {fix}" in log, log
-        nested.succeed(fix)
+        machine.succeed(fix)
         nested_owners()
-        nested.succeed(f"rm {nested_dirs[0]}/old && systemctl reset-failed")
-        nested.succeed("systemctl start lar-server.service")
-        nested.wait_for_unit("lar-server.service")
-        wait_connected(nested)
-        nested.shutdown()
+        machine.succeed(f"rm {nested_dirs[0]}/old && systemctl reset-failed")
+        machine.succeed("systemctl start lar-server.service")
+        machine.wait_for_unit("lar-server.service")
+        wait_connected()
+  '';
+
+  script = ''
 
     machine.wait_for_unit("podman-lar-core-convex.service")
     machine.wait_until_succeeds("curl -fsS http://127.0.0.1:3210/version", timeout=300)
@@ -407,4 +378,43 @@ testers.runNixOSTest {
         start()
         assert owner(transcodes) == service_ids
   '';
+in
+testers.runNixOSTest {
+  name = if nestedBackups then "lar-nested-backups" else "lar";
+
+  nodes.machine = install (
+    if nestedBackups then
+      # Root makes no folder inside the service user's state folder, so the service user makes
+      # backupDir and the folder on the way to it.
+      { backupDir = "/var/lib/lar/server/custom/backups"; }
+    else
+      {
+        streamIdleSeconds = 30;
+        extraEnvironment.LIBVA_DRIVER_NAME = "iHD";
+      }
+  );
+
+  testScript = ''
+    import json
+
+    def health():
+        return json.loads(machine.succeed("curl -fsS http://127.0.0.1:8080/api/health"))
+
+    # Reads the whole body before checking it: `curl | grep -q` fails under pipefail when grep
+    # exits at its first match and curl is still writing (exit code 23).
+    def page(url):
+        return machine.succeed(f"curl -fsS {url}")
+
+    def wait_connected():
+        machine.wait_until_succeeds(
+            "curl -fsS http://127.0.0.1:8080/api/health | grep -q '\"backend\":\"connected\"'",
+            timeout=600,
+        )
+
+    def folders_log():
+        return machine.succeed(
+            "journalctl -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value lar-server-folders.service)"
+        )
+  ''
+  + (if nestedBackups then nestedScript else script);
 }

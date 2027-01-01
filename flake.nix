@@ -454,6 +454,10 @@
               "Home Manager programs.lar: expected ${builtins.toJSON expected}, got ${builtins.toJSON actual}";
             pkgs.writeText "lar-home-module-check" (builtins.toJSON actual);
           vm = pkgs.callPackage ./nix/vm-test.nix { module = self.nixosModules.lar; };
+          vm-nested-backups = pkgs.callPackage ./nix/vm-test.nix {
+            module = self.nixosModules.lar;
+            nestedBackups = true;
+          };
         }
       );
     };

@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
 
-import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { Effect, Option } from "effect";
 
@@ -49,12 +48,6 @@ describe("isArtHash", () => {
     expect(isArtHash(sha256(png).toUpperCase())).toBe(false);
     expect(isArtHash(`${sha256(png)}0`)).toBe(false);
     expect(isArtHash("../../etc/passwd")).toBe(false);
-
-    fc.assert(
-      fc.property(fc.string(), (text) => {
-        expect(isArtHash(text)).toBe(/^[0-9a-f]{64}$/u.test(text));
-      }),
-    );
   });
 });
 

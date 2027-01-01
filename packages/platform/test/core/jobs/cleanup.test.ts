@@ -8,7 +8,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { SWEEP_JOBS_MAX } from "../../../convex/core/jobs/cleanup";
 import { JOB_TEXT_MAX } from "../../../convex/core/jobs/machine";
 import { inOrder } from "../../../convex/core/lib/inOrder";
-import { runFunction } from "../../admin";
+import { patchByHand, runFunction } from "../../admin";
 import { member } from "../../devices";
 import { JobId, claimJob, finishJob, moviesLibrary, upsert } from "../../movies/catalog";
 import { startImport } from "../../movies/importing";
@@ -132,11 +132,12 @@ describe.skipIf(stack === undefined)("the sweep of finished jobs", { timeout: 18
     const message = "m".repeat(JOB_TEXT_MAX);
     const error = "e".repeat(JOB_TEXT_MAX);
 
-    await inOrder(leases, async (lease) => {
-      await probe.report(lease, { message, leaseMs: LONG_LEASE_MS });
-      await probe.finish(lease, { outcome: "failed", error, retry: false });
-      await retrying(() => backdate(stack, lease.jobId));
-    });
+    await inOrder(leases, (lease) =>
+      probe.finish(lease, { outcome: "failed", error, retry: false }),
+    );
+    await retrying(() =>
+      patchByHand(stack, "jobs", jobIds, { message, finishedAt: Date.now() - WEEK_MS - 60_000 }),
+    );
 
     const first = await retrying(() =>
       runFunction(stack, internal.core.jobs.cleanup.sweep, {}, Swept),

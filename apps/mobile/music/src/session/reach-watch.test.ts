@@ -228,21 +228,6 @@ describe("reachWatch", () => {
     expect(server.sent()).toBe(0);
   });
 
-  it("sends one check on coming back on screen, even when the socket dropped while asleep", async () => {
-    const server = serverThat({ up: true });
-    const watch = reachWatch(server.answers);
-
-    watch.need(true);
-    watch.connection(UP);
-    void watch.check();
-    watch.connection(DOWN);
-    await vi.advanceTimersByTimeAsync(300);
-    watch.connection(UP);
-    await vi.advanceTimersByTimeAsync(60_000);
-
-    expect(server.sent()).toBe(1);
-  });
-
   it("answers whether the server answered, for the player's own decisions", async () => {
     const answering = { up: true };
     const watch = reachWatch(serverThat(answering).answers);

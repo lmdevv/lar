@@ -88,7 +88,7 @@ const GRAPH_SPECIAL = /[\\'[\],;\s]/gu;
  * semicolons, backslashes, spaces, and newlines in a path or a style reach the filter as they are.
  * Plain values, digits and words, come out unchanged.
  */
-export const filterValue = (value: string): string =>
+const filterValue = (value: string): string =>
   escaped(escaped(value, OPTION_SPECIAL), GRAPH_SPECIAL);
 
 /** A named option as `key=value`, or nothing when its value is a file the run does not name. */

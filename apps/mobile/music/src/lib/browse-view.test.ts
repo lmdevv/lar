@@ -22,7 +22,11 @@ describe("sortAlbums", () => {
   const albums = [albumOf("Mezzanine"), albumOf("dummy", "Portishead"), albumOf("Ágape", "Air")];
 
   it("keeps the server's newest-first order for Recently added", () => {
-    expect(sortAlbums(albums, "added")).toBe(albums);
+    expect(sortAlbums(albums, "added").map((album) => album.title)).toEqual([
+      "Mezzanine",
+      "dummy",
+      "Ágape",
+    ]);
   });
 
   it("orders by title ignoring case and accents", () => {
@@ -49,7 +53,11 @@ describe("sortSongs", () => {
   it("orders by artist, then title, and keeps the server's title order otherwise", () => {
     const tracks = [trackOf("Teardrop"), trackOf("Roads", "Portishead"), trackOf("Angel")];
 
-    expect(sortSongs(tracks, "title")).toBe(tracks);
+    expect(sortSongs(tracks, "title").map((track) => track.title)).toEqual([
+      "Teardrop",
+      "Roads",
+      "Angel",
+    ]);
     expect(sortSongs(tracks, "artist").map((track) => track.title)).toEqual([
       "Angel",
       "Teardrop",

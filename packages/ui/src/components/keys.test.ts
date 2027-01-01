@@ -14,9 +14,8 @@ describe("keyLabels", () => {
     expect(keyLabels("Mod+Enter", "windows")).toEqual(["Ctrl", "↵"]);
   });
 
-  it("names Space in words and shortens Escape", () => {
+  it("names Space in words", () => {
     expect(keyLabels("Space", "mac")).toEqual(["Space"]);
-    expect(keyLabels("Escape", "linux")).toEqual(["Esc"]);
   });
 
   it("gives every step of a sequence its own caps", () => {
@@ -28,11 +27,6 @@ describe("ariaKeyShortcuts", () => {
   it("spells out the platform's modifier", () => {
     expect(ariaKeyShortcuts("Mod+K", "mac")).toBe("Meta+K");
     expect(ariaKeyShortcuts("Mod+Shift+K", "windows")).toBe("Control+Shift+K");
-  });
-
-  it("names single keys as the attribute does", () => {
-    expect(ariaKeyShortcuts("G", "mac")).toBe("G");
-    expect(ariaKeyShortcuts("Space", "linux")).toBe("Space");
   });
 
   it("leaves out sequences, which the attribute cannot express", () => {

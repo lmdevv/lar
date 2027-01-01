@@ -2,7 +2,8 @@ import { join } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer } from "effect";
+import { Clock, Effect, Fiber, FileSystem, Layer, Schedule } from "effect";
+import { TestClock } from "effect/testing";
 
 import * as MediaTools from "../../media/media-tools.ts";
 import { testConfigLayer } from "../../testing/test-config.ts";
@@ -287,7 +288,7 @@ layer(services, { excludeTestServices: true })((it) => {
     "falls back to the downloaded favicon when homepage icon candidates stall",
     () =>
       Effect.gen(function* () {
-        const { base, setImage, setHtml, stall } = yield* fixture;
+        const { base, requests, setImage, setHtml, stall } = yield* fixture;
         const logo = yield* make;
 
         setImage("/tiny-stall.ico", yield* solidImage("ico", "32x32", "red"));
@@ -299,10 +300,24 @@ layer(services, { excludeTestServices: true })((it) => {
           '<html><head><link rel="apple-touch-icon" sizes="180x180" href="/slow-1.png"><link rel="apple-touch-icon" sizes="152x152" href="/slow-2.png"><meta property="og:image" content="/slow-3.png"></head></html>',
         );
 
-        const encoded = yield* logo({
+        const clock = yield* TestClock.make();
+
+        const looking = yield* logo({
           faviconUrl: base + "/tiny-stall.ico",
           homepageUrl: base + "/slow-home",
-        });
+        }).pipe(Effect.provideService(Clock.Clock, clock), Effect.forkChild);
+
+        yield* clock.withLive(
+          Effect.sync(() => requests.includes("/slow-1.png")).pipe(
+            Effect.repeat({
+              until: (asked) => asked,
+              schedule: Schedule.spaced("20 millis"),
+              times: 500,
+            }),
+          ),
+        );
+        yield* clock.adjust("5 seconds");
+        const encoded = yield* Fiber.join(looking);
 
         if (encoded === null) assert.fail("Expected favicon fallback after homepage timeout");
         const image = yield* decodeDataUrl(encoded);

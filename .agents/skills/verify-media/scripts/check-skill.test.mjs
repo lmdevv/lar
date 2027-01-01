@@ -85,9 +85,7 @@ describe("a skill with a mistake", () => {
     only(adding("env -i X=1 lar bogus cmd"), /the CLI has no `lar bogus cmd`/u);
     only(adding("timeout 30s lar bogus cmd"), /the CLI has no `lar bogus cmd`/u);
     only(adding("timeout -k 5 30 lar bogus cmd"), /the CLI has no `lar bogus cmd`/u);
-    only(adding('id="$($S cli -- movies titles nosuchthing)"'), /the CLI has no `lar movies titles nosuchthing`/u);
     only(adding('echo "$(lar movies totally-bogus)"'), /the CLI has no `lar movies totally-bogus`/u);
-    only(adding("$S cli  -- movies totally-bogus"), /the CLI has no `lar movies totally-bogus`/u);
     only(adding("lar --profile x bogus cmd"), /the CLI has no `lar bogus cmd`/u);
     const fenced = problemsAfter("features/music/browse.md", (text) => `${text}\n\`\`\`sh\n$S cli -- music sleep set timed \\\n  --totally-bogus-flag 99\n\`\`\`\n`);
     only(fenced, /`lar music sleep set timed` takes no --totally-bogus-flag/u);

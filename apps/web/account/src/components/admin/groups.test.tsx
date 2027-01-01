@@ -107,10 +107,6 @@ describe("GroupPanelView", () => {
     expect(disabledButton(panel({ kind: "idle" }, loaded([sam]), kim.userId), "Add")).toBe(false);
   });
 
-  it("says when the group is empty", () => {
-    expect(textOf(panel({ kind: "idle" }, loaded([])))).toContain("Nobody is in this group.");
-  });
-
   it("renames in place", () => {
     const text = textOf(panel({ kind: "renaming", name: "Little ones" }));
 

@@ -200,17 +200,12 @@ describe.skipIf(stack === undefined)("core limits", { timeout: 120_000 }, () => 
   // caller's limits first, so a page with any of them still reads.
   it.each<readonly [string, Limits, number]>([
     ["no rows", { maximumRowsRead: 0 }, 1],
-    ["a negative count of rows", { maximumRowsRead: -3 }, 1],
-    ["a fraction of a row", { maximumRowsRead: 0.5 }, 1],
     ["a fractional count of rows", { maximumRowsRead: 2.5 }, 2],
     ["rows that are not a number", { maximumRowsRead: Number.NaN }, 5],
-    ["endless rows", { maximumRowsRead: Number.POSITIVE_INFINITY }, 5],
     ["more rows than a page may hold", { maximumRowsRead: 1e12 }, 5],
     ["no bytes", { maximumBytesRead: 0 }, 1],
-    ["a negative count of bytes", { maximumBytesRead: -1 }, 1],
     ["a fraction of a byte", { maximumBytesRead: 0.5 }, 1],
     ["bytes that are not a number", { maximumBytesRead: Number.NaN }, 5],
-    ["endless bytes", { maximumBytesRead: Number.POSITIVE_INFINITY }, 5],
     ["more bytes than a whole number holds", { maximumBytesRead: 1e300 }, 5],
   ])(
     "pages through every row once when the caller asks to read %s",

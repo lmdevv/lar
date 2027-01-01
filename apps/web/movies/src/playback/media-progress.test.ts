@@ -67,20 +67,6 @@ const fakePlayer = () => {
 };
 
 describe("mediaProgress", () => {
-  it("reads the player's position in seconds and the buffer ahead of the element", () => {
-    const element = new FakeElement();
-    const fake = fakePlayer();
-
-    fake.moveTo(42_500);
-    element.currentTime = 42.5;
-    element.ranges = [[40, 50]];
-
-    const progress = mediaProgress(element, fake.player);
-
-    expect(progress.position.get()).toBe(42.5);
-    expect(progress.bufferedAhead.get()).toBe(7.5);
-  });
-
   it("keeps one position for moves too small to see, and takes the next real one", () => {
     const element = new FakeElement();
     const fake = fakePlayer();

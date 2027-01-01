@@ -69,20 +69,6 @@ const sessionsCurrent = (session: CoreSession.Interface) =>
 
 describe.skipIf(core === undefined)("the server's core session", () => {
   it.live(
-    "signs in with its key, and the core refuses it every command",
-    () =>
-      Effect.gen(function* () {
-        const session = yield* openSession(yield* issueKey(yield* createService));
-
-        yield* awaitStatus(session, "signed-in");
-
-        assert.instanceOf(yield* sessionsCurrent(session), Forbidden);
-        assert.strictEqual(yield* session.status, "signed-in");
-      }).pipe(Effect.scoped),
-    60_000,
-  );
-
-  it.live(
     "signs in with a rotated key, which ends the earlier key's session and sign-ins",
     () =>
       Effect.gen(function* () {

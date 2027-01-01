@@ -17,6 +17,7 @@ import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
+import { hurrying } from "../testing/hurried-clock.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 import { resolveInsideRoots } from "./file-resolver.ts";
@@ -191,7 +192,7 @@ describe.skipIf(!hasFfmpeg)("stream request bounds", () => {
           const requested = yield* Effect.forkChild(
             sessions
               .segment(started.streamId, started.generation, started.segmentIndex, who.grant)
-              .pipe(Effect.scoped, Effect.exit),
+              .pipe(hurrying("30 seconds"), Effect.scoped, Effect.exit),
           );
 
           yield* Effect.promise(() => opens.reached.promise);

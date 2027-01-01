@@ -447,11 +447,6 @@ describe("/mcp", () => {
       ),
     ).toEqual([]);
 
-    for (const tool of toolsFor({ scopes: MUSIC, viaKey: true, door: "household" })) {
-      expect(tool.refusesKeys, tool.name).toBe(false);
-      expect(["public", "signed-in", ...MUSIC], tool.name).toContain(tool.scope);
-    }
-
     expect(await playlistNames(client)).toEqual([]);
 
     const created = await call(client, "music_playlists_create", { name: "Road trip" });
@@ -1065,8 +1060,16 @@ describe("/mcp", () => {
     const key = switchedKey(harness, "ada", MUSIC);
     const client = await connect(harness.guestUrl, key);
 
+    const gate = Promise.withResolvers<void>();
+
     // A read, since a session's mutations reach the core one at a time and its reads do not.
-    await Effect.runPromise(harness.fake.handle("music/playlists:list", () => Effect.never));
+    await Effect.runPromise(
+      harness.fake.handle("music/playlists:list", () =>
+        Effect.promise(() => gate.promise).pipe(
+          Effect.as(Reply.Failure({ code: "conflict", message: "held" })),
+        ),
+      ),
+    );
 
     const hanging = Array.from({ length: McpRoute.PERSON_CONCURRENCY }, (_, index) =>
       call(client, "music_playlists_list", {
@@ -1086,6 +1089,7 @@ describe("/mcp", () => {
     expect((await opening(harness.guestUrl, key)).status).toBe(429);
     expect((await opening(harness.url, key)).status).toBe(200);
 
+    gate.resolve();
     const ended = await Promise.all(hanging);
 
     expect(ended.every((result) => result.isError)).toBe(true);

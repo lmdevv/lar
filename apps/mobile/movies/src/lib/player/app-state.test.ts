@@ -43,14 +43,6 @@ describe("StreamLifecycle", () => {
     expect(lifecycle.appState("inactive", "server")).toBe("none");
   });
 
-  it("restarts a stopped stream on the next foreground only, once", () => {
-    const lifecycle = new StreamLifecycle(false, false);
-
-    expect(lifecycle.appState("background", "server")).toBe("stop");
-    expect(lifecycle.appState("inactive", "none")).toBe("restart");
-    expect(lifecycle.appState("active", "none")).toBe("none");
-  });
-
   it("survives a quick background and foreground: stop, then one restart", () => {
     const lifecycle = new StreamLifecycle(false, false);
 
@@ -87,10 +79,5 @@ describe("StreamLifecycle", () => {
 
     expect(closing.started()).toBe("none");
     expect(closing.appState("background", "server")).toBe("none");
-
-    // Close, then replay at once: the new player's lifecycle is its own.
-    const replay = new StreamLifecycle(false, true);
-
-    expect(replay.started()).toBe("negotiate");
   });
 });

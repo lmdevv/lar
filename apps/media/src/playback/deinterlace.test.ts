@@ -559,11 +559,8 @@ const interlacedShare = Effect.fn("Deinterlace.interlacedShare")(
 /** Rows of a frame: all of them, or one field's. */
 type Rows = "all" | "top" | "bottom";
 
-/**
- * Where the box's middle is, column-wise, in each of `file`'s frames, read in gray from `rows`
- * between `ROWS.from` and `ROWS.to`.
- */
-const boxPositions = Effect.fn("Deinterlace.boxPositions")(function* (file: string, rows: Rows) {
+/** The rows from `ROWS.from` to `ROWS.to` of each of `file`'s frames, in gray, one after another. */
+const boxRows = Effect.fn("Deinterlace.boxRows")(function* (file: string) {
   const tools = yield* MediaTools.Service;
   const fs = yield* FileSystem.FileSystem;
   const gray = yield* fs.makeTempFileScoped({ suffix: ".gray" });
@@ -574,6 +571,8 @@ const boxPositions = Effect.fn("Deinterlace.boxPositions")(function* (file: stri
     file,
     "-map",
     "0:v:0",
+    "-vf",
+    `crop=${String(WIDTH)}:${String(ROWS.to - ROWS.from)}:0:${String(ROWS.from)}`,
     // Each decoded frame once: ffmpeg 7.1's constant-rate output repeats the last.
     "-fps_mode",
     "passthrough",
@@ -584,16 +583,24 @@ const boxPositions = Effect.fn("Deinterlace.boxPositions")(function* (file: stri
     gray,
   ]);
 
-  const pixels = yield* fs.readFile(gray);
-  const size = WIDTH * HEIGHT;
+  return yield* fs.readFile(gray);
+}, Effect.scoped);
+
+/**
+ * Where the box's middle is, column-wise, in each frame of `pixels` (`boxRows`), read from `rows`.
+ * `ROWS.from` is even, so the first row is the top field's.
+ */
+const positionsIn = (pixels: Uint8Array, rows: Rows): ReadonlyArray<number> => {
+  const height = ROWS.to - ROWS.from;
+  const size = WIDTH * height;
   const step = rows === "all" ? 1 : 2;
-  const from = rows === "bottom" ? ROWS.from + 1 : ROWS.from;
+  const from = rows === "bottom" ? 1 : 0;
 
   return Array.from({ length: Math.floor(pixels.length / size) }, (_, index) => {
     let sum = 0;
     let count = 0;
 
-    for (let row = from; row < ROWS.to; row += step) {
+    for (let row = from; row < height; row += step) {
       for (let column = 0; column < WIDTH; column += 1) {
         if ((pixels[index * size + row * WIDTH + column] ?? 0) > 128) {
           sum += column;
@@ -604,18 +611,26 @@ const boxPositions = Effect.fn("Deinterlace.boxPositions")(function* (file: stri
 
     return count === 0 ? Number.NaN : sum / count;
   });
-}, Effect.scoped);
+};
+
+/** The filters that make each reference `psnrAgainst` compares a file with out of its source. */
+interface References {
+  readonly plain: string;
+  readonly deinterlaced: string;
+}
 
 /**
- * The PSNR of `file`'s first `frames` frames against `source`'s, put through `reference` first,
- * in decibels: the median frame's, of those ffmpeg's `psnr` reports, so the few frames a repeated
- * picture lands a tick off, as rounding its time to the output's rate can, don't decide it.
+ * The PSNR of `file`'s first `frames` frames against `source`'s, put through each of `references`
+ * first, in decibels: the median frame's, of those ffmpeg's `psnr` reports, so the few frames a
+ * repeated picture lands a tick off, as rounding its time to the output's rate can, don't decide it.
  */
 const psnrAgainst = Effect.fn("Deinterlace.psnrAgainst")(
-  function* (file: string, source: string, frames: number, reference: string) {
+  function* (file: string, source: string, frames: number, references: References) {
     const tools = yield* MediaTools.Service;
     const fs = yield* FileSystem.FileSystem;
-    const log = yield* fs.makeTempFileScoped({ suffix: ".txt" });
+    const plainLog = yield* fs.makeTempFileScoped({ suffix: ".txt" });
+    const deinterlacedLog = yield* fs.makeTempFileScoped({ suffix: ".txt" });
+    const measured = ["-frames:v", String(frames), "-f", "null", "-"];
 
     yield* tools.ffmpeg([
       ...QUIET,
@@ -624,19 +639,37 @@ const psnrAgainst = Effect.fn("Deinterlace.psnrAgainst")(
       "-i",
       source,
       "-filter_complex",
-      `[1:v:0]${reference}[reference];[0:v:0][reference]psnr=stats_file=${log}`,
-      "-frames:v",
-      String(frames),
-      "-f",
-      "null",
-      "-",
+      [
+        "[0:v:0]split[a][b]",
+        "[1:v:0]split[c][d]",
+        `[c]${references.plain}[plain]`,
+        `[d]${references.deinterlaced}[deinterlaced]`,
+        `[a][plain]psnr=stats_file=${plainLog}[x]`,
+        `[b][deinterlaced]psnr=stats_file=${deinterlacedLog}[y]`,
+      ].join(";"),
+      "-map",
+      "[x]",
+      ...measured,
+      "-map",
+      "[y]",
+      ...measured,
     ]);
 
-    const stats = yield* fs.readFileString(log);
-    const errors = [...stats.matchAll(/mse_avg:([\d.]+)/gu)].map((match) => Number(match[1]));
-    const median = errors.toSorted((a, b) => a - b)[Math.floor(errors.length / 2)] ?? Number.NaN;
+    // One graph can log a frame more for one output than for the other, so each reads its first.
+    const medianIn = (stats: string): number => {
+      const errors = [...stats.matchAll(/mse_avg:([\d.]+)/gu)]
+        .slice(0, frames)
+        .map((match) => Number(match[1]));
 
-    return median === 0 ? Number.POSITIVE_INFINITY : 10 * Math.log10((255 * 255) / median);
+      const median = errors.toSorted((a, b) => a - b)[Math.floor(errors.length / 2)] ?? Number.NaN;
+
+      return median === 0 ? Number.POSITIVE_INFINITY : 10 * Math.log10((255 * 255) / median);
+    };
+
+    return {
+      plain: medianIn(yield* fs.readFileString(plainLog)),
+      deinterlaced: medianIn(yield* fs.readFileString(deinterlacedLog)),
+    };
   },
   Effect.scoped,
   Effect.orDie,
@@ -748,9 +781,10 @@ const plays = Effect.fn("Deinterlace.plays")(function* (
       `${at}: idet finds the output progressive`,
     );
 
-    const shown = yield* boxPositions(whole, "all");
-    const first = yield* boxPositions(source, fixture.first);
-    const second = yield* boxPositions(source, fixture.first === "top" ? "bottom" : "top");
+    const sourceRows = yield* boxRows(source);
+    const shown = positionsIn(yield* boxRows(whole), "all");
+    const first = positionsIn(sourceRows, fixture.first);
+    const second = positionsIn(sourceRows, fixture.first === "top" ? "bottom" : "top");
 
     assert.lengthOf(shown, first.length, at);
 
@@ -772,18 +806,15 @@ const plays = Effect.fn("Deinterlace.plays")(function* (
     // picture some. Passed through, the frames are nearer the source, shown at the stream's rate
     // as the output shows it, than its deinterlaced copy.
     const shown = `fps=${String(fixture.rate)}`;
-    const untouched = yield* psnrAgainst(whole, source, 50, shown);
 
-    const deinterlaced = yield* psnrAgainst(
-      whole,
-      source,
-      50,
-      `${shown},bwdif=mode=send_frame:deint=all`,
-    );
+    const psnr = yield* psnrAgainst(whole, source, 50, {
+      plain: shown,
+      deinterlaced: `${shown},bwdif=mode=send_frame:deint=all`,
+    });
 
     assert.isAbove(
-      untouched,
-      deinterlaced + 3,
+      psnr.plain,
+      psnr.deinterlaced + 3,
       `${at}: frames flagged progressive pass through, not deinterlaced`,
     );
   }

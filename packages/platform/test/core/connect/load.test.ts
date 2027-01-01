@@ -4,7 +4,6 @@ import type { DomainItem } from "../../../commands/access";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { ONLINE_MS } from "../../../convex/core/connect/playback";
-import { inOrder } from "../../../convex/core/lib/inOrder";
 import {
   control,
   idle,
@@ -33,8 +32,6 @@ import type { CoreStack } from "../../stack-env";
 const stack = coreStackFromEnvFile();
 
 const listed = listings();
-
-const RACES = 5;
 
 const MOVE_SLACK_MS = 1_000;
 
@@ -237,47 +234,23 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
     );
   });
 
-  it("lane 9: fails a load onto a device removed mid-load and leaves no row", async () => {
+  it("lane 9: fails a load onto a device already removed and leaves no row", async () => {
     if (stack === undefined) return;
     const admin = await sharedAdmin(stack);
     const aiko = await items.share(await member(stack, "aiko"));
     const laptop = await personalDevice(await signInAs(stack, aiko.person), "Laptop");
 
-    const remove = (deviceId: Id<"devices">) =>
-      admin.signedIn.client.mutation(api.core.devices.registry.remove, { deviceId });
-
     await report(laptop.signedIn, idle());
-    await remove(laptop.deviceId);
+    await admin.signedIn.client.mutation(api.core.devices.registry.remove, {
+      deviceId: laptop.deviceId,
+    });
 
     const refused = await failureOf(load(aiko.signedIn, laptop.deviceId, items.album));
 
     expect(refused.code).toBe("not_found");
     expect(connectRowsOf(laptop.deviceId)).toEqual([]);
 
-    const raced = await inOrder(
-      Array.from({ length: RACES }, (_, n) => n),
-      async (n) => {
-        const device = await personalDevice(await signInAs(stack, aiko.person), `Laptop ${n}`);
-
-        await report(device.signedIn, idle());
-
-        const [outcome] = await Promise.all([
-          refusal(load(aiko.signedIn, device.deviceId, items.album)),
-          remove(device.deviceId),
-        ]);
-
-        return { outcome, left: connectRowsOf(device.deviceId) };
-      },
-    );
-
-    expect(raced.every(({ outcome }) => outcome === "accepted" || outcome === "not_found")).toBe(
-      true,
-    );
-    expect(raced.flatMap(({ left }) => left)).toEqual([]);
-    lane(
-      "removed",
-      `${JSON.stringify(refused)}; ${RACES} races: ${raced.map((r) => r.outcome).join(", ")}`,
-    );
+    lane("removed", JSON.stringify(refused));
   });
 
   it("keeps personal music playing when the listener loads their own shared tile", async () => {

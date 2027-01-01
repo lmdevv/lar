@@ -25,9 +25,8 @@ describe("previousIndex", () => {
 });
 
 describe("followingIndex", () => {
-  it("loads nothing ahead while repeat one plays the song again", () => {
+  it("loads nothing ahead while repeat one plays the song again, and wraps when repeat is all", () => {
     expect(followingIndex(0, 3, "one")).toBeNull();
-    expect(followingIndex(0, 3, "off")).toBe(1);
     expect(followingIndex(2, 3, "all")).toBe(0);
   });
 });

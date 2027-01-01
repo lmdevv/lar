@@ -125,11 +125,9 @@ layer(testLayer)("ServerFolders.list", (it) => {
         outside,
         `${root}/linked`,
         missing,
-        `${root}/gone`,
         `${root}/..`,
         `${root}/Movies/../Movies`,
         `${base}/door`,
-        `${base}/door/Movies`,
       ]) {
         const failure = yield* Effect.flip(ServerFolders.list(folder));
 

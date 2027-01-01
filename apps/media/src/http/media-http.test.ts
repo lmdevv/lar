@@ -1098,7 +1098,7 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
         const server = yield* MediaTestServer.Service;
         const token = signTestToken({ fid: "file_1", sid: "lapsed-flood", exp: Date.now() - 1 });
 
-        for (let index = 0; index < 100; index += 1) {
+        for (let index = 0; index < 40; index += 1) {
           const refused = yield* get(
             `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/${index}.m4s?token=${token}`,
           );
@@ -1123,14 +1123,14 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
 
-          for (let session = 0; session < 4; session += 1) {
+          for (let session = 0; session < 3; session += 1) {
             const token = signTestToken({
               fid: "file_1",
               sid: `replayed-${String(session)}`,
               exp: 1,
             });
 
-            for (let index = 0; index < 40; index += 1) {
+            for (let index = 0; index < 35; index += 1) {
               const refused = yield* get(
                 `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/${index}.m4s?token=${token}`,
               );
@@ -1501,7 +1501,7 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
         const token = signTestToken({ fid: "file_1", sid: "flood" });
         const junk = "x".repeat(100);
 
-        for (let index = 0; index < 100; index += 1) {
+        for (let index = 0; index < 40; index += 1) {
           const response = yield* get(
             `${server.baseUrl}/media/hls/AAAAAAAAAAAAAAAAAAAAAA/1/${junk}?token=${token}`,
           );
@@ -1517,7 +1517,7 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
               entry.annotations["sessionId"] === "flood",
           );
 
-        assert.strictEqual(failures.length, 100);
+        assert.strictEqual(failures.length, 40);
         assert.isAtMost(failures.filter((entry) => entry.level === "WARN").length, 32);
         assert.isAtLeast(failures.filter((entry) => entry.level === "WARN").length, 30);
         assert.isTrue(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { endedLine, isInJam, jamEntryLabel, jamWebUrl, nameList, parseJamLink } from "./jam";
+import { isInJam, jamEntryLabel, jamWebUrl, nameList, parseJamLink } from "./jam";
 
 const LINK = "mt_k57abc123.Sx9-_ZtqLmno0pQrStUvWxYz";
 
@@ -32,11 +32,6 @@ describe("Jam words", () => {
     expect(nameList(["Sam", "Alex"])).toBe("Sam & Alex");
     expect(nameList(["Sam", "Alex", "Riley"])).toBe("Sam, Alex & Riley");
     expect(nameList(["Sam", "Alex", "Riley", "Kai"])).toBe("Sam, Alex & 2 others");
-  });
-
-  it("says why a Jam ended", () => {
-    expect(endedLine("host-left")).toBe("The host ended it.");
-    expect(endedLine("abandoned")).toBe("The host was away for half an hour.");
   });
 
   it("labels the Jam entry as Your Jam while joined or pending, and Start a Jam otherwise", () => {

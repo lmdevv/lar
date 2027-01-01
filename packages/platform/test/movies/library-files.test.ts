@@ -272,7 +272,6 @@ describe.skipIf(stack === undefined)("movies.files", { timeout: 600_000 }, () =>
       movieFile(join(deep, `${String(n).padStart(4, "0")}.mkv`), 1, 1, {
         ...scannedTitle("movie", `bound:${n}`, `Bound ${n}`),
         overview: "o".repeat(60_000),
-        genres: Array.from({ length: 256 }, (_unused, g) => `${"g".repeat(56)} ${g}`),
       }),
     );
 

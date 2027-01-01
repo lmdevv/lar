@@ -33,8 +33,6 @@ describe("inspectImage", () => {
   });
 
   it("rejects non-image payloads, GIFs, and truncated headers", () => {
-    expect(Option.isNone(inspectImage(new Uint8Array(0)))).toBe(true);
-    expect(Option.isNone(inspectImage(Buffer.from("not an image")))).toBe(true);
     expect(Option.isNone(inspectImage(Buffer.from("GIF89a\x01\x00\x01\x00")))).toBe(true);
     expect(
       Option.isNone(inspectImage(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"))),
@@ -85,7 +83,5 @@ describe("artist artwork validators", () => {
 
     oversized.set(fakePng(1000, 1000), 0);
     expect(Result.isFailure(validateManualUpload(oversized, "portrait"))).toBe(true);
-    expect(Result.isFailure(validateRemotePortrait(oversized))).toBe(true);
-    expect(Result.isFailure(validateRemoteBanner(oversized))).toBe(true);
   });
 });

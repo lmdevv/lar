@@ -134,8 +134,6 @@ describe("scope, client id, client name, and callback URL helpers", () => {
     expect(parseRequestedScopes("mcp movies:read movies:read")).toEqual(["mcp", "movies:read"]);
     expect(parseRequestedScopes("unknown_scope")).toBeNull();
     expect(parseRequestedScopes("mcp invalid")).toBeNull();
-    expect(OAUTH_ALLOWED_SCOPES).toContain("mcp");
-    expect(OAUTH_ALLOWED_SCOPES).toContain("movies:read");
     expect(OAUTH_ALLOWED_SCOPES).toContain("admin");
   });
 

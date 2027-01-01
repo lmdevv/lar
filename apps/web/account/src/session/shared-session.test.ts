@@ -819,55 +819,48 @@ describe("a sign-in answered late", () => {
 });
 
 describe("a sign-out the server could not confirm", () => {
-  it.each(["the same tab", "another tab"] as const)(
-    "is finished from %s after the client that signed out is gone",
-    async (where) => {
-      const answer = await run(
-        Effect.gen(function* () {
-          const { fake, down, live } = yield* fakeCore();
-          const tabs = yield* tabsOf(2, "at once");
-          const signingOut = yield* Scope.make();
-          const first = yield* openClient(fake, tabs.tab(0)).pipe(Scope.provide(signingOut));
+  it("is finished from another tab after the client that signed out is gone", async () => {
+    const answer = await run(
+      Effect.gen(function* () {
+        const { fake, down, live } = yield* fakeCore();
+        const tabs = yield* tabsOf(2, "at once");
+        const signingOut = yield* Scope.make();
+        const first = yield* openClient(fake, tabs.tab(0)).pipe(Scope.provide(signingOut));
 
-          yield* signInOn(fake, tabs.tab(0), "ada", 1);
-          yield* untilSignedInAs(first, "ada|session-1");
-          const ada = yield* bearerOf(first, fake);
+        yield* signInOn(fake, tabs.tab(0), "ada", 1);
+        yield* untilSignedInAs(first, "ada|session-1");
+        const ada = yield* bearerOf(first, fake);
 
-          yield* Ref.set(down, true);
-          yield* first.session.signOut;
-          yield* Scope.close(signingOut, Exit.void);
-          yield* Ref.set(down, false);
+        yield* Ref.set(down, true);
+        yield* first.session.signOut;
+        yield* Scope.close(signingOut, Exit.void);
+        yield* Ref.set(down, false);
 
-          const next = yield* openClient(fake, tabs.tab(where === "the same tab" ? 0 : 1));
+        const next = yield* openClient(fake, tabs.tab(1));
 
-          return {
-            ended: yield* eventually(
-              Effect.sync(() => Option.exists(ada, (subject) => !live(subject))),
-              5_000,
-            ),
-            next: yield* next.session.currentStatus,
-            pendingLeft: yield* eventually(
-              Effect.map(
-                keysOf(tabs),
-                (keys) => !keys.some((key) => key.startsWith("lar.signOut:")),
-              ),
-            ),
-            usedAfterSignOut: (yield* fake.requestsTo("core/server:info")).filter((call) =>
-              sameSubject(subjectOf(call.authorization), ada),
-            ).length,
-          };
-        }),
-      );
+        return {
+          ended: yield* eventually(
+            Effect.sync(() => Option.exists(ada, (subject) => !live(subject))),
+            5_000,
+          ),
+          next: yield* next.session.currentStatus,
+          pendingLeft: yield* eventually(
+            Effect.map(keysOf(tabs), (keys) => !keys.some((key) => key.startsWith("lar.signOut:"))),
+          ),
+          usedAfterSignOut: (yield* fake.requestsTo("core/server:info")).filter((call) =>
+            sameSubject(subjectOf(call.authorization), ada),
+          ).length,
+        };
+      }),
+    );
 
-      expect(answer).toStrictEqual({
-        ended: true,
-        next: "signedOut",
-        pendingLeft: true,
-        usedAfterSignOut: 1,
-      });
-    },
-    15_000,
-  );
+    expect(answer).toStrictEqual({
+      ended: true,
+      next: "signedOut",
+      pendingLeft: true,
+      usedAfterSignOut: 1,
+    });
+  }, 15_000);
 });
 
 describe("a sign-out that cannot be stored or confirmed at first", () => {

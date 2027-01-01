@@ -67,6 +67,7 @@ const backUp = async (person: Person): Promise<Listed> => {
       return Option.fromNullishOr(added);
     },
     120_000,
+    100,
   );
 };
 
@@ -219,16 +220,24 @@ describe.skipIf(core === undefined)(
       // Every session that existed before the import ends, the one of an account made after the
       // backup included. The core ends them 100 a call in scheduled calls, so a stack holding many
       // sessions reaches these two a little after the restore answers.
-      await eventually("the admin's session to end", async () =>
-        Exit.isFailure(await run(Effect.exit(admin.platform.core.auth.sessions.current())))
-          ? Option.some(true)
-          : Option.none(),
+      await eventually(
+        "the admin's session to end",
+        async () =>
+          Exit.isFailure(await run(Effect.exit(admin.platform.core.auth.sessions.current())))
+            ? Option.some(true)
+            : Option.none(),
+        60_000,
+        100,
       );
 
-      await eventually("the late member's session to end", async () =>
-        Exit.isFailure(await run(Effect.exit(late.platform.core.auth.sessions.current())))
-          ? Option.some(true)
-          : Option.none(),
+      await eventually(
+        "the late member's session to end",
+        async () =>
+          Exit.isFailure(await run(Effect.exit(late.platform.core.auth.sessions.current())))
+            ? Option.some(true)
+            : Option.none(),
+        60_000,
+        100,
       );
 
       // The server's key is in the archive, so its next claim signs it in again and runs a job.

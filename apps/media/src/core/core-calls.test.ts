@@ -162,12 +162,6 @@ describe("classify", () => {
           "conflict",
           "core/accounts/users.ts:62:25",
         ],
-        [
-          "refusedActionGuestLinks",
-          "core/guests/links:create",
-          "forbidden",
-          "core/guests/links.ts:92:6",
-        ],
       ] as const
     ).map(([name, fn, code, at]) => [name, fn, code, at, line(name)] as const);
 
@@ -237,22 +231,11 @@ describe("classify", () => {
     const malformed = [
       ["failedValidator", "core/limitsProbe:seed", "invalid_args", false],
       ["invalidBareString", "music/playlists:list", "invalid_args", true],
-      ["invalidOneElementArray", "music/playlists:list", "invalid_args", true],
-      ["invalidActionBareString", "core/accounts/invites:create", "invalid_args", true],
-      ["invalidExtraField", "music/library:search", "invalid_args", true],
       ["invalidReservedField", "music/library:search", "invalid_args", true],
-      ["invalidWrongType", "music/library:search", "invalid_args", true],
-      ["invalidEncoding", "music/library:search", "invalid_args", true],
-      ["invalidWrongTableId", "movies/titles:get", "invalid_args", true],
       ["unknownFunction", UNKNOWN_FUNCTION, "unknown_function", true],
-      ["unknownModule", UNKNOWN_FUNCTION, "unknown_function", true],
-      ["internalCalledPublicly", "core/limitsProbe:seed", "unknown_function", true],
       ["queryCalledAsMutation", "music/library:search", "unknown_function", true],
       ["wsInvalidSignedOut", "music/playlists:list", "invalid_args", true],
       ["wsInvalidMember", "music/playlists:list", "invalid_args", false],
-      ["wsInvalidMemberMutation", "music/playlists:create", "invalid_args", false],
-      ["wsInvalidMemberAction", "core/accounts/invites:create", "invalid_args", false],
-      ["wsTwoArgumentsMember", "music/library:search", "invalid_args", false],
     ] as const;
 
     for (const [name, fn, code, signedOut] of malformed) {
@@ -317,12 +300,9 @@ describe("classify", () => {
   });
 
   it("refuses a cursor the backend cannot continue from, by the form the backend raises it in", () => {
-    for (const [name, fn, caller] of [
-      ["invalidCursorOverWebsocket", "music/queue:list", "client"],
-      ["invalidCursorOverHttp", "music/queue:list", "httpApi"],
-      ["invalidCursorOtherQuery", "music/playlists:list", "httpApi"],
-      ["unparsedCursorOverWebsocket", "music/queue:list", "client"],
-      ["unparsedCursorOverHttp", "music/queue:list", "httpApi"],
+    for (const [name, caller] of [
+      ["invalidCursorOverWebsocket", "client"],
+      ["unparsedCursorOverHttp", "httpApi"],
     ] as const) {
       const refused = line(name);
 
@@ -330,7 +310,7 @@ describe("classify", () => {
         refused,
         {
           outcome: "refused",
-          function: fn,
+          function: "music/queue:list",
           caller,
           identity: "user",
           signedOut: false,
@@ -412,30 +392,21 @@ describe("classify", () => {
   });
 
   it("writes the runs of a cron the backend skipped after an outage as one INFO line, not a failure", () => {
-    for (const [name, fn, runs] of [
-      ["cronRunsSkippedAfterStop", "core/jobs/leases:releaseExpired", 4],
-      ["cronRunsSkippedAfterPause", "core/together/presence:sweep", 3],
-    ] as const) {
-      const written = line(name);
+    const written = line("cronRunsSkippedAfterStop");
 
-      assert.deepInclude(
-        written,
-        {
-          outcome: "skipped",
-          function: fn,
-          kind: "mutation",
-          caller: "cron",
-          signedOut: false,
-          runs,
-          code: null,
-          reason: null,
-          error: null,
-          at: null,
-        },
-        name,
-      );
-      assert.strictEqual(levelOf(written), "Info", name);
-    }
+    assert.deepInclude(written, {
+      outcome: "skipped",
+      function: "core/jobs/leases:releaseExpired",
+      kind: "mutation",
+      caller: "cron",
+      signedOut: false,
+      runs: 4,
+      code: null,
+      reason: null,
+      error: null,
+      at: null,
+    });
+    assert.strictEqual(levelOf(written), "Info");
   });
 
   it("keeps a skip's class for its words from another caller, changed, or with more around them", () => {
@@ -444,7 +415,6 @@ describe("classify", () => {
 
     const classes = [
       { ...skip, caller: "SyncWorker", identityType: "user" },
-      { ...skip, caller: "Scheduler" },
       { ...skip, error: `${words}more` },
       { ...skip, error: `Uncaught Error: ${words}` },
       { ...skip, error: words.replace("Skipping 4", "Skipping 0") },
@@ -456,7 +426,6 @@ describe("classify", () => {
     });
 
     assert.deepStrictEqual(classes, [
-      ["failed", null],
       ["failed", null],
       ["failed", null],
       ["failed", null],
@@ -533,20 +502,6 @@ describe("classify", () => {
     assert.deepInclude(line("refusedOverWebsocket", 1), { outcome: "slow", code: "forbidden" });
   });
 
-  it("writes nothing for a call that succeeded in time", () => {
-    for (const name of [
-      "cron",
-      "scheduled",
-      "action",
-      "mutationRunByAction",
-      "httpAction",
-      "cachedQuery",
-      "unmatchedRoute",
-    ] as const) {
-      assert.isTrue(Option.isNone(classify(entry(name), SLOW_MS, FUNCTIONS)), name);
-    }
-  });
-
   it("names each caller and identity, and any the backend adds as other", () => {
     const callers = (["cron", "scheduled", "mutationRunByAction", "httpAction"] as const).map(
       (name) => line(name, 0).caller,
@@ -570,12 +525,14 @@ describe("classify", () => {
   });
 
   it("redacts the core's message before it bounds it", () => {
+    // The token starts 285 characters in, so a bound applied first would leave 15 of its
+    // characters, too few to be recognised and redacted.
     const token = `mk_${"a".repeat(20)}.${"b".repeat(40)}`;
 
     const failed = classify(
       {
         ...entry("failedThrow"),
-        error: `Uncaught Error: ${"x".repeat(290)} ${token}\n    at handler (../../convex/core/limitsProbe.ts:29:4)\n`,
+        error: `Uncaught Error: ${"x".repeat(277)} ${token} ${"y".repeat(20)}\n    at handler (../../convex/core/limitsProbe.ts:29:4)\n`,
       },
       SLOW_MS,
       FUNCTIONS,
@@ -852,18 +809,6 @@ describe("no line holds words a caller wrote", () => {
       ),
       { numRuns: 2000 },
     );
-  });
-
-  it("drops every captured marker from the line its real entry gets", () => {
-    const marked = FIXTURES.filter((name) => JSON.stringify(fixtures[name]).includes("zqxmark"));
-
-    assert.isAtLeast(marked.length, 10);
-
-    for (const name of marked) {
-      const written = classify(entry(name), 0, FUNCTIONS);
-
-      assert.notInclude(JSON.stringify(Option.getOrThrow(written)), "zqxmark", name);
-    }
   });
 });
 

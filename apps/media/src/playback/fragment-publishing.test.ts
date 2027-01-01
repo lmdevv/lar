@@ -1,6 +1,17 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, Fiber, FileSystem, Layer, Path, Ref, Result, Schedule, Stream } from "effect";
+import {
+  Deferred,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+  Ref,
+  Result,
+  Schedule,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { probeFile } from "../media/media-probe.ts";
@@ -119,7 +130,8 @@ const encodeArgs = Effect.fn("FragmentPublishing.encodeArgs")(function* (
  * Feeds `source` to ffmpeg running `args` on standard input as fast as ffmpeg takes it, and answers
  * the share of `source` written when the first fragment `first` appeared. ffmpeg reads only as far
  * ahead of its encoder and muxer as its queues hold, so the share is how far into the source the
- * fragment came out, however fast the machine encodes; 1 when it came out only at the end.
+ * fragment came out, however fast the machine encodes; 1 when it came out only at the end. The
+ * source ends there for ffmpeg, which finishes what it has read.
  */
 const publishedAt = Effect.fn("FragmentPublishing.publishedAt")(function* (
   args: ReadonlyArray<string>,
@@ -129,11 +141,12 @@ const publishedAt = Effect.fn("FragmentPublishing.publishedAt")(function* (
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const written = yield* Ref.make(0);
+  const appeared = yield* Deferred.make<number>();
   const stderr: Array<string> = [];
 
   // One chunk a pull: the sink pulls the next once ffmpeg's pipe has taken the last.
   const input = Stream.unfold(0, (offset) =>
-    offset >= source.length
+    offset >= source.length || Deferred.isDoneUnsafe(appeared)
       ? Effect.undefined
       : Ref.set(written, Math.min(source.length, offset + CHUNK)).pipe(
           Effect.as([source.subarray(offset, offset + CHUNK), offset + CHUNK] as const),
@@ -150,13 +163,12 @@ const publishedAt = Effect.fn("FragmentPublishing.publishedAt")(function* (
     Effect.forkScoped,
   );
 
-  const appeared = yield* fs
-    .exists(first)
-    .pipe(
-      Effect.repeat({ until: (present) => present, schedule: Schedule.spaced("10 millis") }),
-      Effect.andThen(Ref.get(written)),
-      Effect.forkScoped,
-    );
+  yield* fs.exists(first).pipe(
+    Effect.repeat({ until: (present) => present, schedule: Schedule.spaced("10 millis") }),
+    Effect.andThen(Ref.get(written)),
+    Effect.flatMap((bytes) => Deferred.succeed(appeared, bytes)),
+    Effect.forkScoped,
+  );
 
   const code = yield* handle.exitCode;
 
@@ -168,7 +180,7 @@ const publishedAt = Effect.fn("FragmentPublishing.publishedAt")(function* (
     );
   }
 
-  return (yield* Fiber.join(appeared)) / source.length;
+  return (yield* Deferred.await(appeared)) / source.length;
 }, Effect.scoped);
 
 const tools = MediaTools.layer.pipe(

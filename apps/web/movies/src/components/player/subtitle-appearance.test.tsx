@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { SubtitleAppearancePanel, SubtitleUtilityButton } from "./subtitle-appearance";
 
 describe("subtitle appearance", () => {
-  it("renders Size, Color, and Backdrop controls without a sample subtitle preview", () => {
+  it("renders Size, Color, and Backdrop controls", () => {
     const html = renderToStaticMarkup(
       <SubtitleAppearancePanel
         style={{ size: "medium", color: "yellow", backdrop: "shadow" }}
@@ -18,7 +18,6 @@ describe("subtitle appearance", () => {
     expect(html).toContain('aria-label="Size"');
     expect(html).toContain('aria-label="Color"');
     expect(html).toContain('aria-label="Backdrop"');
-    expect(html).not.toContain("Sample subtitle");
   });
 
   it("renders the icon-only utility trigger with its accessible label", () => {

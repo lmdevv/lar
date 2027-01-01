@@ -1,5 +1,15 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, Fiber, FileSystem, Layer, Option, Predicate, Redacted, Result } from "effect";
+import {
+  type Duration,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Predicate,
+  Redacted,
+  Result,
+} from "effect";
 
 import { type ClientCapabilities } from "@lar-media/contracts/media-playback";
 
@@ -196,8 +206,9 @@ const setup = Effect.gen(function* () {
   };
 });
 
-const stillWaiting = <A, E>(fiber: Fiber.Fiber<A, E>) =>
-  Fiber.await(fiber).pipe(Effect.timeoutOption("1 second"), Effect.map(Option.isNone));
+/** Whether `fiber` is still running `within` from now. */
+const stillWaiting = <A, E>(fiber: Fiber.Fiber<A, E>, within: Duration.Input = "1 second") =>
+  Fiber.await(fiber).pipe(Effect.timeoutOption(within), Effect.map(Option.isNone));
 
 describe.skipIf(!hasFfmpeg)("slot credit", () => {
   layer(subject, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
@@ -411,7 +422,10 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
           const household = yield* start(grant);
           const waiting = yield* Effect.forkChild(start(guest));
 
-          assert.isTrue(yield* stillWaiting(waiting), "MAX_CONCURRENT_REMUXES=1 is taken");
+          assert.isTrue(
+            yield* stillWaiting(waiting, "250 millis"),
+            "MAX_CONCURRENT_REMUXES=1 is taken",
+          );
 
           yield* sessions.stop(household.streamId, grant);
           const started = yield* Fiber.join(waiting);
@@ -451,7 +465,8 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
             sessions.segment(streamId, generation, segmentIndex, guest).pipe(Effect.scoped),
           );
 
-          assert.isTrue(yield* stillWaiting(next), "the guest waits for the slot");
+          assert.isTrue(yield* stillWaiting(next, "250 millis"), "the guest waits for the slot");
+          assert.strictEqual(yield* sessions.activeCount, 1, "only the household stream runs");
 
           yield* sessions.stop(household.streamId, grant);
           const served = yield* Fiber.join(next);

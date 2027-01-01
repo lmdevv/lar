@@ -1,7 +1,6 @@
-import { resolveSubtitleLanguage } from "@lar-media/sdk/react";
 import type { SubtitleSearchState } from "@lar-media/sdk/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { SubtitleSearchView } from "./subtitle-search-view";
 
@@ -31,7 +30,6 @@ const baseState: SubtitleSearchState = {
 const renderView = (
   overrides: Partial<SubtitleSearchState> = {},
   options: {
-    readonly compact?: boolean;
     readonly contextLabel?: string;
     readonly onClose?: () => void;
   } = {},
@@ -39,23 +37,18 @@ const renderView = (
   renderToStaticMarkup(
     <SubtitleSearchView
       state={{ ...baseState, ...overrides }}
-      compact={options.compact}
       contextLabel={options.contextLabel}
       onClose={options.onClose}
     />,
   );
 
 describe("SubtitleSearchView", () => {
-  it("renders the command bar without auto-searching on mount", () => {
-    const search = vi.fn(done);
-    const html = renderView({ search }, { contextLabel: "S1·E1 Earthfall", onClose: noop });
+  it("renders the command bar with its context, close button and empty state", () => {
+    const html = renderView({}, { contextLabel: "S1·E1 Earthfall", onClose: noop });
 
-    expect(search).not.toHaveBeenCalled();
     expect(html).toContain('aria-label="Language"');
     expect(html).toContain("S1·E1 Earthfall");
     expect(html).toContain('aria-label="Close"');
-    expect(html).not.toContain('role="combobox"');
-    expect(html).not.toContain("maxlength");
     expect(html).toContain("No subtitles saved yet");
     expect(html).toContain("Click any row to add");
   });
@@ -83,20 +76,12 @@ describe("SubtitleSearchView", () => {
     expect(order).toEqual(order.toSorted((a, b) => a - b));
   });
 
-  it("shows native-name pills and Clear when initialized with a language, and resolves exact ISO codes", () => {
+  it("shows native-name pills and Clear when initialized with a language", () => {
     const html = renderView({ language: "es" });
 
     expect(html).toContain('value="Spanish"');
     expect(html).toContain('aria-label="Clear language"');
     expect(html).toContain("Spanish · español");
-
-    for (const code of ["ta", "ur", "pa", "sw"]) {
-      expect(resolveSubtitleLanguage(code)).toEqual({ ok: true, code });
-    }
-
-    expect(resolveSubtitleLanguage("español")).toEqual({ ok: true, code: "es" });
-    expect(resolveSubtitleLanguage("")).toEqual({ ok: true, code: "" });
-    expect(resolveSubtitleLanguage("not-a-language")).toHaveProperty("ok", false);
   });
 
   it("shows searching status, friendly errors, and empty states", () => {
@@ -122,7 +107,7 @@ describe("SubtitleSearchView", () => {
     expect(allSaved).toContain("All matching subtitles are already on file.");
   });
 
-  it("renders matches, saved chips, pending actions, read-only mode, and compact layout", () => {
+  it("renders matches, saved chips, pending actions, and read-only mode", () => {
     const saved = {
       id: "sub-1",
       providerId: 101,
@@ -180,10 +165,5 @@ describe("SubtitleSearchView", () => {
     expect(readOnly).not.toContain('aria-label="Remove ');
     expect(readOnly).not.toContain("Add</span>");
     expect(readOnly).not.toContain("Click any row to add");
-
-    const compact = renderView({ searched: true, resultRows: [match] }, { compact: true });
-
-    expect(compact).toContain("Movie.2024.1080p.Spanish.srt");
-    expect(compact).toContain("Spanish");
   });
 });

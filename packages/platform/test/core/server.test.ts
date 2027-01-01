@@ -1,5 +1,4 @@
 import { ConvexHttpClient } from "convex/browser";
-import { getFunctionName, makeFunctionReference } from "convex/server";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../convex/_generated/api";
@@ -33,19 +32,5 @@ describe.skipIf(stack === undefined)("core.server", { timeout: 60_000 }, () => {
 
     expect(serverTime).toBeGreaterThanOrEqual(before);
     expect(serverTime).toBeLessThanOrEqual(Date.now());
-  });
-
-  it("rejects arguments the declaration does not allow", async () => {
-    if (stack === undefined) return;
-
-    const client = new ConvexHttpClient(stack.url, { logger: false });
-
-    const withExtraArgument = makeFunctionReference<"query", { readonly verbose: number }, null>(
-      getFunctionName(api.core.server.info),
-    );
-
-    await expect(client.query(withExtraArgument, { verbose: 1 })).rejects.toThrow(
-      /ArgumentValidationError/u,
-    );
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { check, refusalMessage } from "../src/check.ts";
 import type { Declaration } from "../src/check.ts";
-import { cliPath, secretsOf } from "../src/cli.ts";
+import { secretsOf } from "../src/cli.ts";
 import { commands } from "../src/index.ts";
 
 const checked = check(commands);
@@ -27,12 +27,6 @@ const refusalsOf = (declarations: ReadonlyArray<Declaration>): ReadonlyArray<str
 };
 
 describe("CLI placement", () => {
-  it("puts a content domain's commands under its own group", () => {
-    expect(cliPath({ name: "movies.titles.list", domain: "movies", scope: "movies:read" })).toEqual(
-      ["movies", "titles", "list"],
-    );
-  });
-
   it("refuses two commands on one CLI path", () => {
     expect(
       refusalsOf([

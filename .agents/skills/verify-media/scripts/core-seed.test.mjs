@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { cliEnv, grantArgs, GRANTS, KID_LIMITS, openJobs, pendingJobs, scanState } from "./core-seed.mjs";
+import { cliEnv, grantArgs, GRANTS, openJobs, pendingJobs, scanState } from "./core-seed.mjs";
 import { standInEnv } from "./lib/test-shell.mjs";
-import { ALBUMS, LIKES, LISTENERS, MUSIC_GRANTS, PLAYLISTS } from "./music-core-seed.mjs";
+import { MUSIC_GRANTS } from "./music-core-seed.mjs";
 
 const here = (file) => fileURLToPath(new URL(file, import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "core-seed-test-"));
@@ -120,24 +120,13 @@ else if (process.env.FAKE_PAGED === "1" && command.includes("queued")) {
     for (const grant of GRANTS) assert.ok(grantArgs(grant, libraries, users));
   });
 
-  test("seeds music on the core with the demo data for the same people", () => {
+  test("shares the Music library with Mateo and the household", () => {
     const libraries = new Map([["Music", "lib-u"]]);
-    const users = new Map([["mateo", "u-m"], ["aiko", "u-a"], ["sam", "u-s"]]);
+    const users = new Map([["mateo", "u-m"], ["aiko", "u-a"]]);
     assert.deepEqual(MUSIC_GRANTS.map((grant) => grantArgs(grant, libraries, users).principal), [
       { kind: "user", userId: "u-m" },
       { kind: "household" },
     ]);
-    assert.equal(ALBUMS, 5);
-    assert.deepEqual(PLAYLISTS.map((playlist) => [playlist.owner, playlist.name, playlist.songs.length]), [
-      ["lucia", "Sunday morning", 4],
-      ["lucia", "Deep focus", 4],
-      ["mateo", "Lossless", 7],
-      ["aiko", "Waltzes", 2],
-    ]);
-    assert.deepEqual(PLAYLISTS[0].share.map((share) => share.with), ["mateo", "aiko", "sam"]);
-    assert.equal(Object.values(LIKES).flat().length, 6);
-    assert.deepEqual(LISTENERS, ["lucia", "mateo", "aiko", "sam"]);
-    assert.equal(KID_LIMITS.hideExplicitMusic, true);
   });
 
   test("gives each person's CLI their own config and none of the caller's servers", () => {

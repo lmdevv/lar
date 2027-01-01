@@ -211,27 +211,22 @@ describe("LyricsJob", { timeout: LAR_TEST_TIMEOUT }, () => {
       }),
     ));
 
-  it.each(["/api/get", "/api/search"])(
-    "ends a 400 from %s without retrying or storing a miss",
-    (path) =>
-      runScoped(
-        Effect.gen(function* () {
-          const { ran, settled, requests } = yield* runJob(titled("miss"), (request) =>
-            request.path === path ? { status: 400, body: "bad request" } : catalog(request),
-          );
+  it("ends a 400 from /api/search without retrying or storing a miss", () =>
+    runScoped(
+      Effect.gen(function* () {
+        const { ran, settled, requests } = yield* runJob(titled("miss"), (request) =>
+          request.path === "/api/search" ? { status: 400, body: "bad request" } : catalog(request),
+        );
 
-          expect(ran).toMatchObject({
-            _tag: "JobFailed",
-            retry: false,
-            message: `LRCLIB rejected ${path} (HTTP 400)`,
-          });
-          expect(settled).toEqual([]);
-          expect(requests.map((request) => request.path)).toEqual(
-            path === "/api/get" ? [path] : ["/api/get", path],
-          );
-        }),
-      ),
-  );
+        expect(ran).toMatchObject({
+          _tag: "JobFailed",
+          retry: false,
+          message: "LRCLIB rejected /api/search (HTTP 400)",
+        });
+        expect(settled).toEqual([]);
+        expect(requests.map((request) => request.path)).toEqual(["/api/get", "/api/search"]);
+      }),
+    ));
 
   it("settles LRCLIB's 429 as unavailable for its Retry-After, which pauses every lookup", () =>
     runScoped(

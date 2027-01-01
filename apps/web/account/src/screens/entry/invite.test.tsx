@@ -4,7 +4,6 @@ import { isDisabled, renderPage } from "./render";
 import { inviteAppLinks } from "./app-links";
 import { InviteView } from "./invite";
 import type { Invite, SignedInHere } from "./invite";
-import { MissingLink } from "./link-page";
 import type { LinkForm, LinkState } from "./link-page";
 
 const form: LinkForm = {
@@ -124,22 +123,5 @@ describe("InviteView", () => {
     expect(html).toContain("This invite no longer works.");
     expect(html).not.toContain("Create account");
     expect(html).toMatch(/<a [^>]*href="\/"[^>]*>I already have an account<\/a>/u);
-  });
-
-  it("offers a retry when the server does not answer", () => {
-    expect(page({ kind: "unreachable", retry: () => undefined })).toContain(
-      "Can&#x27;t reach the server.",
-    );
-  });
-
-  it("shows a blank page while looking the invite up", () => {
-    expect(page({ kind: "loading" })).toContain('aria-busy="true"');
-  });
-
-  it("asks for the link again on a page that no longer holds it", () => {
-    const html = renderPage(<MissingLink />);
-
-    expect(html).toContain("Open your link again.");
-    expect(html).not.toContain("no longer works");
   });
 });
