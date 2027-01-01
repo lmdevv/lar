@@ -387,8 +387,27 @@ interface Media {
     name: "subtitles.search",
     args: { fileId: string; language?: string },
   ): Promise<
-    Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>
+    Array<{
+      providerId: number;
+      language: string;
+      title: string;
+      hearingImpaired: boolean;
+      moviehashMatch?: boolean;
+    }>
   >;
+  run(
+    name: "subtitles.sync",
+    args: { fileId: string; id: string; mode?: "auto" | "reset" },
+  ): Promise<{
+    status: "aligned" | "already-synced" | "skipped-low-confidence" | "reset";
+    method: "embedded-subtitle" | "audio-vad" | "reset" | "none";
+    offsetMs: number;
+    rateScale: number;
+    splits: Array<{ fromMs: number; offsetMs: number }>;
+    confidence: number;
+    baselineScore: number;
+    alignedScore: number;
+  }>;
 }
 
 export type Lar = { media: Media } & {

@@ -152,6 +152,8 @@ const playlistResponse = (body: string) =>
 
 const SEGMENT_CACHE = "private, max-age=3600";
 
+const DOWNLOADED_SUBTITLE_TRACK = /^d[a-f0-9]{32}$/u;
+
 /** How long a request waits for the library's disk, which a hung network share never answers. */
 const FILE_WAIT = Duration.seconds(30);
 
@@ -718,11 +720,13 @@ export const layer: Layer.Layer<
 
         if (!PlaybackToken.admitsFile(grant, fileId)) return yield* new MediaAccessDenied();
         const file = yield* resolve(grant.fileId, { sidecars: true });
-        const vtt = yield* subtitles.toWebVtt(file, track.replace(/\.vtt$/, ""));
+        const trackId = track.replace(/\.vtt$/, "");
+        const vtt = yield* subtitles.toWebVtt(file, trackId);
+        const cacheControl = DOWNLOADED_SUBTITLE_TRACK.test(trackId) ? "no-store" : SEGMENT_CACHE;
 
         return HttpServerResponse.text(vtt, {
           contentType: "text/vtt; charset=utf-8",
-          headers: { "cache-control": SEGMENT_CACHE },
+          headers: { "cache-control": cacheControl },
         });
       }),
     ).pipe(Effect.withSpan("MediaRoutes.subtitle"));

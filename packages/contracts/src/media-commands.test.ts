@@ -25,10 +25,11 @@ describe("media commands", () => {
     }
   });
 
-  it("reserves subtitle search, download, and removal for editors", () => {
+  it("reserves subtitle search, download, removal, and sync for editors", () => {
     assert.strictEqual(mediaCommands["subtitles.search"].scope, "manage");
     assert.strictEqual(mediaCommands["subtitles.download"].scope, "manage");
     assert.strictEqual(mediaCommands["subtitles.remove"].scope, "manage");
+    assert.strictEqual(mediaCommands["subtitles.sync"].scope, "manage");
   });
 
   it("keeps the media-service scope and anonymous calls out of media commands", () => {
