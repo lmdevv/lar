@@ -2,7 +2,7 @@
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-10 with the pools on the core and guests' streams.
   Amended 2026-11-13 with music's pool, its art lane, and its audio transcodes, and 2026-11-14
-  with music's background pool.
+  with music's background pool. Amended 2027-01-01 with the subtitle timing pool.
 - Decisions: D29
 
 ## Context
@@ -28,6 +28,9 @@ mount media read-only.
 - One server-wide transcode limit covers every domain's video. Guests have the lowest priority
   under it (ADR 0007). The remux limit follows the same rules. Music's audio transcodes keep their
   own caps (amended 2026-11-13, below).
+- The `movies.subtitles` pool runs `movies.subtitles`, one subtitle's timing at a time on a server
+  (amended 2027-01-01, ADR 0032). It reads a whole file's audio, so it has a slot of its own and a
+  new download never waits for a library's thumbnails.
 - Media mounts stay read-only.
 - The sandbox stays.
 

@@ -1,19 +1,24 @@
 /**
  * The `music.lyrics` job on the core's worker protocol (ADR 0012): one LRCLIB lookup of one song.
- * It asks LRCLIB through the paced client and sends what the
- * try learned to `music/lyricLookups:settle`, which stores the answer and ends the job in one
- * mutation, so a server stopped before that call leaves the job to run again and one stopped
- * after it never asks LRCLIB for that song again. Before each request it asks the core whether it
- * may (`music/lyricLookups:proceed`), so a lookup claimed before an admin turned lookups off, or
- * before its song was deleted, sends nothing more.
+ * It asks LRCLIB through the paced client, compares timed lyrics with the song's audio
+ * (`heard-shift.ts`), and sends what the try learned to `music/lyricLookups:settle`, which stores
+ * the answer and ends the job in one mutation, so a server stopped before that call leaves the job
+ * to run again and one stopped after it never asks LRCLIB for that song again. Before each request
+ * it asks the core whether it may (`music/lyricLookups:proceed`), so a lookup claimed before an
+ * admin turned lookups off, or before its song was deleted, sends nothing more.
  */
 import { serverFunctions } from "@lar-media/contracts/server-functions";
 import type { LyricsTry } from "@lar-media/contracts/server-functions";
 import { Data, Effect, Option } from "effect";
+import type { FileSystem, Path } from "effect";
 
 import * as CoreJobs from "../../core/core-jobs.ts";
 import { JobFailed, Settled } from "../../core/core-jobs.ts";
 import * as CoreSession from "../../core/core-session.ts";
+import type * as MediaConfig from "../../media-config.ts";
+import type * as MediaTools from "../../media/media-tools.ts";
+import type * as TrackSources from "../track-sources.ts";
+import { heardShift } from "./heard-shift.ts";
 import { LrclibClient } from "./lrclib-client.ts";
 import { LrclibLyrics } from "./lrclib-record.ts";
 
@@ -46,6 +51,27 @@ export const handler = Effect.gen(function* () {
   const session = yield* CoreSession.Service;
   const lrclib = yield* LrclibClient;
 
+  const context = yield* Effect.context<
+    | MediaConfig.Service
+    | MediaTools.Service
+    | TrackSources.Service
+    | FileSystem.FileSystem
+    | Path.Path
+  >();
+
+  /** The try with how far the song's audio puts the lyrics it found, where the song was read. */
+  const compared = Effect.fnUntraced(function* (trackId: string, found: LyricsTry) {
+    if (found.outcome !== "answered" || found.answer.status !== "found") return found;
+
+    const { answer } = found;
+    const shift = yield* heardShift(trackId, answer.sets);
+
+    return Option.match(shift, {
+      onNone: () => found,
+      onSome: (audioShiftMs) => answered({ ...answer, audioShiftMs }),
+    });
+  });
+
   return CoreJobs.handler({
     kind: "music.lyrics",
     run: Effect.fn("LyricsJob.run")(function* (job) {
@@ -64,6 +90,7 @@ export const handler = Effect.gen(function* () {
 
       return yield* lrclib.lookup(job.payload.query, proceed).pipe(
         Effect.map(tryOf),
+        Effect.flatMap((found) => compared(job.payload.trackId, found)),
         Effect.catchTags({
           LrclibUnavailable: (error) =>
             Effect.logWarning("LyricsJob.lrclib_unavailable", error).pipe(
@@ -91,6 +118,6 @@ export const handler = Effect.gen(function* () {
           ),
         ),
       );
-    }),
+    }, Effect.provide(context)),
   });
 });

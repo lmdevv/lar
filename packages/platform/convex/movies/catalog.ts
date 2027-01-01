@@ -25,6 +25,7 @@ import type { Work } from "./budget";
 import { nothingMoved } from "./totals";
 import type { Moved } from "./totals";
 import { queueSegmentAnalysis } from "./segmentState";
+import { queueDownloadTimings } from "./subtitleState";
 import { withChapterSegments } from "./segmentStorage";
 import { forgetTrickplay, queueTrickplay } from "./trickplayState";
 import type {
@@ -722,6 +723,7 @@ export const upsertScannedItem = async (
 
   await queueTrickplay(ctx, stillThere, false);
   await queueSegmentAnalysis(ctx, stillThere);
+  await queueDownloadTimings(ctx, stillThere);
 
   const moved = existingFile.titleId !== title.row._id || existingFile.episodeId !== episodeId;
 

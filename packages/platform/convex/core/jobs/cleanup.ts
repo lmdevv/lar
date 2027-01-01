@@ -46,6 +46,7 @@ const JOB_BYTES_MAX = 2 * JOB_TEXT_MAX * BYTES_PER_CHAR_MAX + 16 * 1024;
 const SWEPT_KINDS = [
   "movies.trickplay",
   "movies.segments",
+  "movies.subtitles",
   "movies.metadata",
   "movies.person",
   "music.lyrics",

@@ -1,13 +1,18 @@
 import { TrackId } from "@lar-media/contracts/ids";
 import { Lease, serverFunctions } from "@lar-media/contracts/server-functions";
 import type { LyricsQuery, LyricsTry } from "@lar-media/contracts/server-functions";
+import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "vitest";
-import { Context, Duration, Effect, Layer, Ref, Schema } from "effect";
+import { Duration, Effect, Layer, Option, Ref, Schema } from "effect";
 
 import { Settled } from "../../core/core-jobs.ts";
-import * as CoreSession from "../../core/core-session.ts";
 import { makeFakeCore, reply } from "../../testing/fake-core.ts";
-import { LAR_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
+import { ffmpegAvailable } from "../../testing/fixture-library.ts";
+import { conversation, writeSpokenWav } from "../../testing/spoken-audio.ts";
+import { testConfigLayer } from "../../testing/test-config.ts";
+import * as MediaTools from "../../media/media-tools.ts";
+import { LAR_TEST_TIMEOUT, runScoped, temporaryDirectory } from "../testing/music-fixtures.ts";
+import * as TrackSources from "../track-sources.ts";
 import { USER_AGENT } from "../provider-http.ts";
 import * as LrclibClient from "./lrclib-client.ts";
 import * as LyricsJob from "./lyrics-job.ts";
@@ -36,6 +41,34 @@ const query = (title: string): LyricsQuery => ({
 
 type Next = "ask" | "off" | "stale";
 
+const hasFfmpeg = await ffmpegAvailable();
+
+/** A song on disk: the folder its library has, and its file in it. */
+interface Song {
+  readonly root: string;
+  readonly path: string;
+}
+
+/** The one track the job looks up, or none when the catalog lists no file for it. */
+const sourcesOf = (song: Song | undefined) =>
+  TrackSources.Service.of({
+    resolve: () =>
+      Effect.succeed(
+        Option.fromUndefinedOr(song).pipe(
+          Option.map(({ root, path }) => ({
+            trackId: TRACK,
+            libraryId: "library",
+            path,
+            roots: [root],
+            size: 1,
+            mtimeMs: 1,
+            codec: "pcm",
+          })),
+        ),
+      ),
+    forget: () => Effect.void,
+  });
+
 /**
  * Runs one `music.lyrics` job for `title` against a stand-in LRCLIB answering through `handler`,
  * with the core answering each `proceed` through `next`, and answers what the job sent to
@@ -45,6 +78,7 @@ const runJob = (
   title: string,
   handler: FakeLrclibHandler = catalog,
   next: () => Next = () => "ask",
+  song?: Song,
 ) =>
   Effect.gen(function* () {
     const lrclib = yield* fakeLrclib(handler);
@@ -75,12 +109,19 @@ const runJob = (
       maxBodyBytes: 64 * 1024,
     });
 
-    const services = yield* Layer.build(core.layer);
-
-    const job = yield* LyricsJob.handler.pipe(
-      Effect.provideService(CoreSession.Service, Context.get(services, CoreSession.Service)),
-      Effect.provideService(LrclibClient.LrclibClient, client),
+    const services = yield* Layer.build(
+      Layer.mergeAll(
+        core.layer,
+        Layer.succeed(LrclibClient.LrclibClient, client),
+        Layer.succeed(TrackSources.Service, sourcesOf(song)),
+        MediaTools.layer.pipe(
+          Layer.provideMerge(testConfigLayer({ LIBRARY_ROOTS: song?.root ?? "/nonexistent" })),
+          Layer.provideMerge(NodeServices.layer),
+        ),
+      ),
     );
+
+    const job = yield* LyricsJob.handler.pipe(Effect.provideContext(services));
 
     const attempt = job.run(
       {
@@ -147,6 +188,59 @@ describe("LyricsJob", { timeout: LAR_TEST_TIMEOUT }, () => {
         ]);
       }),
     ));
+
+  describe.skipIf(!hasFfmpeg)("compared with the song's audio", () => {
+    const sung = conversation(5, 48);
+    const seconds = Math.ceil((sung.at(-1)?.endMs ?? 0) / 1000) + 10;
+
+    /** What the job settles for a song sung at `sung` whose lyrics LRCLIB has `aheadMs` early. */
+    const shiftOf = (aheadMs: number, lines = sung) =>
+      Effect.gen(function* () {
+        const root = yield* temporaryDirectory("lyrics");
+        const song = { root, path: `${root}/Song.wav` };
+
+        yield* Effect.promise(() => writeSpokenWav(song.path, sung, seconds));
+
+        const lrc = lines
+          .map(({ startMs }) => {
+            const ms = startMs - aheadMs;
+            const minutes = String(Math.floor(ms / 60_000)).padStart(2, "0");
+
+            return `[${minutes}:${((ms % 60_000) / 1000).toFixed(2).padStart(5, "0")}]Words they sing`;
+          })
+          .join("\n");
+
+        const { settled } = yield* runJob(
+          "Song",
+          () => json(200, { id: 7, instrumental: false, plainLyrics: null, syncedLyrics: lrc }),
+          () => "ask",
+          song,
+        );
+
+        const [only] = settled;
+
+        return only?.outcome === "answered" && only.answer.status === "found"
+          ? only.answer.audioShiftMs
+          : undefined;
+      });
+
+    it("answers how far the audio puts another release's lyrics", () =>
+      runScoped(
+        Effect.gen(function* () {
+          const shift = yield* shiftOf(1800);
+
+          expect(Math.abs((shift ?? 0) - 1800)).toBeLessThanOrEqual(200);
+        }),
+      ));
+
+    it("moves nothing for lyrics that fit, or that belong to no place in the song", () =>
+      runScoped(
+        Effect.gen(function* () {
+          expect(yield* shiftOf(0)).toBe(0);
+          expect(yield* shiftOf(0, conversation(77, 48))).toBe(0);
+        }),
+      ));
+  });
 
   it("settles a miss after LRCLIB's get and search both find nothing", () =>
     runScoped(

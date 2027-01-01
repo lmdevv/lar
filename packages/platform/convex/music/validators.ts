@@ -92,6 +92,11 @@ export const lrclibAnswer = v.union(
     recordId: v.number(),
     /** Never empty; the server's reader puts the set a client shows first. */
     sets: v.array(lrclibLyricSet),
+    /**
+     * How far the song's audio puts the lyrics from where LRCLIB has them: 0 when they fit or no
+     * other place could be proven. Absent when the audio was not read.
+     */
+    audioShiftMs: v.optional(v.number()),
   }),
   v.object({ status: v.literal("instrumental"), recordId: v.number() }),
   v.object({ status: v.literal("miss") }),

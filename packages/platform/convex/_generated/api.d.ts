@@ -149,6 +149,8 @@ import type * as movies_segmentJobs from "../movies/segmentJobs.js";
 import type * as movies_segmentState from "../movies/segmentState.js";
 import type * as movies_segmentStorage from "../movies/segmentStorage.js";
 import type * as movies_segments from "../movies/segments.js";
+import type * as movies_subtitleState from "../movies/subtitleState.js";
+import type * as movies_subtitleTiming from "../movies/subtitleTiming.js";
 import type * as movies_tables from "../movies/tables.js";
 import type * as movies_titles from "../movies/titles.js";
 import type * as movies_totals from "../movies/totals.js";
@@ -356,6 +358,8 @@ declare const fullApi: ApiFromModules<{
   "movies/segmentState": typeof movies_segmentState;
   "movies/segmentStorage": typeof movies_segmentStorage;
   "movies/segments": typeof movies_segments;
+  "movies/subtitleState": typeof movies_subtitleState;
+  "movies/subtitleTiming": typeof movies_subtitleTiming;
   "movies/tables": typeof movies_tables;
   "movies/titles": typeof movies_titles;
   "movies/totals": typeof movies_totals;

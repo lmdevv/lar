@@ -16,7 +16,7 @@ import type { Redacted } from "effect";
 
 import * as MediaConfig from "../media-config.ts";
 import { TextSource, textStyle } from "../subtitles/burned-text.ts";
-import { sidecarTrackId, subtitleTracks } from "../subtitles/subtitle-tracks.ts";
+import { sidecarId, subtitleTracks, timingFor } from "../subtitles/subtitle-tracks.ts";
 import * as FileResolver from "./file-resolver.ts";
 import { resolveInsideRoots } from "./file-resolver.ts";
 import { sourceScope } from "./capability-inventory.ts";
@@ -129,16 +129,18 @@ const burningOf = (file: FileResolver.CheckedMediaFile, trackId: string): Burnin
     };
   }
 
-  const sidecar = file.subtitles.find(
-    (candidate) => (candidate.downloadId ?? sidecarTrackId(candidate.path)) === trackId,
-  );
+  const sidecar = file.subtitles.find((candidate) => sidecarId(candidate) === trackId);
 
   if (sidecar === undefined) return refused;
   const style = textStyle(sidecar.format);
+  const timing = timingFor(file, sidecar);
 
   return {
     request: BurnRequest.Text({ subtitle: { codec: sidecar.format, style } }),
-    text: { text: TextSource.Sidecar({ path: sidecar.readPath }), style },
+    text: {
+      text: TextSource.Sidecar({ path: sidecar.readPath, timing }),
+      style,
+    },
   };
 };
 

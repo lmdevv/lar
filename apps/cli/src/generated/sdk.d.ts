@@ -380,6 +380,7 @@ interface Media {
     language: string;
     title: string;
     hearingImpaired: boolean;
+    exact?: boolean;
     id: string;
   }>;
   run(name: "subtitles.remove", args: { fileId: string; id: string }): Promise<{ ok: true }>;
@@ -387,8 +388,19 @@ interface Media {
     name: "subtitles.search",
     args: { fileId: string; language?: string },
   ): Promise<
-    Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>
+    Array<{
+      providerId: number;
+      language: string;
+      title: string;
+      hearingImpaired: boolean;
+      exact?: boolean;
+    }>
   >;
+  run(name: "subtitles.sync", args: { fileId: string; id: string }): Promise<{ ok: true }>;
+  run(
+    name: "subtitles.timing",
+    args: { fileId: string; id: string; timing: "synced" | "original" },
+  ): Promise<{ ok: true }>;
 }
 
 export type Lar = { media: Media } & {
@@ -1303,6 +1315,7 @@ export type Lar = { media: Media } & {
               | "movies.person"
               | "movies.trickplay"
               | "movies.segments"
+              | "movies.subtitles"
               | "movies.import.jellyfin"
               | "movies.import.plex"
               | "music.lyrics"
@@ -2285,7 +2298,7 @@ export type Lar = { media: Media } & {
           pageStatus?: "SplitRecommended" | "SplitRequired" | null;
         }
       >;
-      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+      /** `movies.files.subtitles` (query, movies:read): List a movie or episode file's downloaded and sidecar subtitles, how each is timed, and whether you may edit them. */
       subtitles: Call<
         { fileId: Id<"mediaFiles"> },
         {
@@ -2296,6 +2309,22 @@ export type Lar = { media: Media } & {
             language: string;
             title: string;
             hearingImpaired: boolean;
+            exact?: boolean;
+            timing: {
+              state: "pending" | "synced" | "original" | "fits" | "unproven";
+              evidence: "track" | "audio" | null;
+              map: Array<{ fromMs: number; rate: number; offsetMs: number }>;
+            } | null;
+          }>;
+          sidecars: Array<{
+            id: string;
+            fileName: string;
+            language: string | null;
+            timing: {
+              state: "pending" | "synced" | "original" | "fits" | "unproven";
+              evidence: "track" | "audio" | null;
+              map: Array<{ fromMs: number; rate: number; offsetMs: number }>;
+            } | null;
           }>;
         }
       >;
@@ -4694,6 +4723,7 @@ export type Lar = { media: Media } & {
                   }
                 | { type: "plain"; text: string };
             }>;
+            shift?: { ms: number; by: "audio" | "editor" };
           }
         | {
             status: "plain";
@@ -4768,6 +4798,8 @@ export type Lar = { media: Media } & {
             }>;
           }
       >;
+      /** `music.lyrics.shift` (mutation, music:edit): Move a song's LRCLIB lyrics by milliseconds, later when positive; 0 keeps LRCLIB's own timing, and null goes back to the one its audio gives. */
+      shift: Call<{ trackId: Id<"tracks">; shiftMs: number | null }, null>;
       /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
       status: Call<{}, { remote: boolean }>;
     };

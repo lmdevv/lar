@@ -11,6 +11,7 @@ import {
   externalIds,
   extraFields,
   savedSubtitle,
+  subtitleTiming,
   externalSubtitle,
   importCheckpoint,
   importPlan,
@@ -245,6 +246,8 @@ export const moviesTables = {
     probe,
     extra: v.optional(v.object({ ...extraFields, order: v.number(), hidden: v.boolean() })),
     downloadedSubtitles: v.optional(v.array(savedSubtitle)),
+    /** What timing checks found, at most one for each subtitle file. */
+    subtitleTimings: v.optional(v.array(subtitleTiming)),
     /** Resolved for this cut, including manual edits. */
     segments: v.optional(v.array(mediaSegment)),
     /** Up to twelve per source, including imports masked by edits or other evidence. */

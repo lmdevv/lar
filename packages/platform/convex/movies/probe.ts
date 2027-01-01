@@ -680,6 +680,7 @@ export const cancelQueued = internalMutation({
       v.literal("movies.person"),
       v.literal("movies.trickplay"),
       v.literal("movies.segments"),
+      v.literal("movies.subtitles"),
     ),
   },
   returns: v.object({ more: v.boolean() }),

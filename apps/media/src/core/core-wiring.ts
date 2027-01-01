@@ -47,6 +47,7 @@ import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import * as SubtitleRoutes from "../subtitles/subtitle-routes.ts";
+import * as SubtitleTimingJob from "../subtitles/subtitle-timing-job.ts";
 import { RELEASE } from "../release.ts";
 import * as CoreBackups from "./core-backups.ts";
 import * as CoreCallLog from "./core-call-log.ts";
@@ -111,6 +112,7 @@ const jobs = (sealKey: Redacted.Redacted) =>
     const always = yield* Effect.all([
       CoreScan.handler,
       CoreSegments.handler,
+      SubtitleTimingJob.handler,
       CoreMetadata.handler,
       CoreMetadata.personHandler,
       CoreBackups.handler,
@@ -125,6 +127,8 @@ const jobs = (sealKey: Redacted.Redacted) =>
       movies: 2,
       "movies.background": config.trickplay.concurrency,
       "movies.import": 1,
+      // One subtitle timed at a time (ADR 0014).
+      "movies.subtitles": 1,
       // One music scan at a time (ADR 0014).
       music: 1,
       // One LRCLIB lookup at a time (ADR 0014).

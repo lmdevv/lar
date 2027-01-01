@@ -202,6 +202,9 @@ const getResult = v.union(
         ),
       }),
     ),
+    shift: v.optional(
+      v.object({ ms: v.number(), by: v.union(v.literal("audio"), v.literal("editor")) }),
+    ),
   }),
   v.object({
     status: v.literal("plain"),
@@ -323,6 +326,10 @@ const getResult = v.union(
   }),
 );
 
+const shiftArgs = v.object({ trackId: v.id("tracks"), shiftMs: v.union(v.number(), v.null()) });
+
+const shiftResult = v.null();
+
 const statusArgs = v.object({});
 
 const statusResult = v.object({ remote: v.boolean() });
@@ -349,6 +356,13 @@ export interface Handlers {
     args: Infer<typeof getArgs>,
     caller: Caller,
   ) => Infer<typeof getResult> | Promise<Infer<typeof getResult>>;
+
+  /** `music.lyrics.shift` (mutation, music:edit): Move a song's LRCLIB lyrics by milliseconds, later when positive; 0 keeps LRCLIB's own timing, and null goes back to the one its audio gives. */
+  readonly shift: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof shiftArgs>,
+    caller: Caller,
+  ) => Infer<typeof shiftResult> | Promise<Infer<typeof shiftResult>>;
 
   /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
   readonly status: (
@@ -378,6 +392,12 @@ export interface Refs {
     Infer<typeof getArgs>,
     Infer<typeof getResult>
   >;
+  readonly shift: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof shiftArgs>,
+    Infer<typeof shiftResult>
+  >;
   readonly status: FunctionReference<
     "query",
     "public",
@@ -404,6 +424,11 @@ export const register = (handlers: Handlers) => ({
     args: getArgs,
     returns: getResult,
     handler: async (ctx, args) => handlers.get(ctx, args, await requireCaller(ctx, "music:play")),
+  }),
+  shift: mutation({
+    args: shiftArgs,
+    returns: shiftResult,
+    handler: async (ctx, args) => handlers.shift(ctx, args, await requireCaller(ctx, "music:edit")),
   }),
   status: query({
     args: statusArgs,

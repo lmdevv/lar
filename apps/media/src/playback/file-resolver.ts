@@ -4,7 +4,7 @@ import {
 } from "@lar-media/contracts/media-playback";
 import { Context, Effect, FileSystem, Option, Path, Schema, Struct } from "effect";
 
-import type { SavedSubtitle } from "@lar-media/contracts/models/catalog";
+import type { SavedSubtitle, SubtitleTiming } from "@lar-media/contracts/models/catalog";
 import type { MediaFileId } from "@lar-media/contracts/ids";
 import { SidecarFormat } from "../library/sidecar-subtitles.ts";
 import * as MediaConfig from "../media-config.ts";
@@ -32,6 +32,8 @@ export interface ResolvedMediaFile {
   readonly modifiedAtMs: number;
   readonly probe: MediaProbe;
   readonly downloads?: ReadonlyArray<typeof SavedSubtitle.Type>;
+  /** The timings its subtitle files are shown with, by track ID. */
+  readonly timings?: ReadonlyArray<typeof SubtitleTiming.Type>;
   readonly subtitles: ReadonlyArray<ResolvedSidecar>;
 }
 

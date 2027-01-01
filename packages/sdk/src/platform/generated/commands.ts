@@ -1034,6 +1034,7 @@ type Core_Jobs_List_Result = {
       | "movies.person"
       | "movies.trickplay"
       | "movies.segments"
+      | "movies.subtitles"
       | "movies.import.jellyfin"
       | "movies.import.plex"
       | "music.lyrics"
@@ -2096,6 +2097,30 @@ type Movies_Files_Subtitles_Result = {
     readonly language: string;
     readonly title: string;
     readonly hearingImpaired: boolean;
+    readonly exact?: boolean;
+    readonly timing: {
+      readonly state: "pending" | "synced" | "original" | "fits" | "unproven";
+      readonly evidence: "track" | "audio" | null;
+      readonly map: ReadonlyArray<{
+        readonly fromMs: number;
+        readonly rate: number;
+        readonly offsetMs: number;
+      }>;
+    } | null;
+  }>;
+  readonly sidecars: ReadonlyArray<{
+    readonly id: string;
+    readonly fileName: string;
+    readonly language: string | null;
+    readonly timing: {
+      readonly state: "pending" | "synced" | "original" | "fits" | "unproven";
+      readonly evidence: "track" | "audio" | null;
+      readonly map: ReadonlyArray<{
+        readonly fromMs: number;
+        readonly rate: number;
+        readonly offsetMs: number;
+      }>;
+    } | null;
   }>;
 };
 
@@ -4707,6 +4732,7 @@ type Music_Lyrics_Get_Result =
             }
           | { readonly type: "plain"; readonly text: string };
       }>;
+      readonly shift?: { readonly ms: number; readonly by: "audio" | "editor" };
     }
   | {
       readonly status: "plain";
@@ -4788,6 +4814,10 @@ type Music_Lyrics_Get_Result =
           | { readonly type: "plain"; readonly text: string };
       }>;
     };
+
+type Music_Lyrics_Shift_Args = { readonly trackId: Id<"tracks">; readonly shiftMs: number | null };
+
+type Music_Lyrics_Shift_Result = null;
 
 type Music_Lyrics_Status_Args = {};
 
@@ -5993,7 +6023,7 @@ export interface EffectMethods {
     readonly files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       readonly list: EffectQuery<Movies_Files_List_Args, Movies_Files_List_Result>;
-      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+      /** `movies.files.subtitles` (query, movies:read): List a movie or episode file's downloaded and sidecar subtitles, how each is timed, and whether you may edit them. */
       readonly subtitles: EffectQuery<Movies_Files_Subtitles_Args, Movies_Files_Subtitles_Result>;
       /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
       readonly summary: EffectQuery<Movies_Files_Summary_Args, Movies_Files_Summary_Result>;
@@ -6251,6 +6281,8 @@ export interface EffectMethods {
       readonly configure: EffectCall<Music_Lyrics_Configure_Args, Music_Lyrics_Configure_Result>;
       /** `music.lyrics.get` (query, music:play): Get a song's lyrics, timed line by line when its lyrics are synced. */
       readonly get: EffectQuery<Music_Lyrics_Get_Args, Music_Lyrics_Get_Result>;
+      /** `music.lyrics.shift` (mutation, music:edit): Move a song's LRCLIB lyrics by milliseconds, later when positive; 0 keeps LRCLIB's own timing, and null goes back to the one its audio gives. */
+      readonly shift: EffectCall<Music_Lyrics_Shift_Args, Music_Lyrics_Shift_Result>;
       /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
       readonly status: EffectQuery<Music_Lyrics_Status_Args, Music_Lyrics_Status_Result>;
     };
@@ -6940,7 +6972,7 @@ export interface PromiseMethods {
     readonly files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       readonly list: PromiseQuery<Movies_Files_List_Args, Movies_Files_List_Result>;
-      /** `movies.files.subtitles` (query, movies:read): List the downloaded subtitles for a movie or episode file and whether you may edit them. */
+      /** `movies.files.subtitles` (query, movies:read): List a movie or episode file's downloaded and sidecar subtitles, how each is timed, and whether you may edit them. */
       readonly subtitles: PromiseQuery<Movies_Files_Subtitles_Args, Movies_Files_Subtitles_Result>;
       /** `movies.files.summary` (query, movies:edit): Count a library's missing files, since when the oldest is missing, and its unmatched titles. */
       readonly summary: PromiseQuery<Movies_Files_Summary_Args, Movies_Files_Summary_Result>;
@@ -7204,6 +7236,8 @@ export interface PromiseMethods {
       readonly configure: PromiseCall<Music_Lyrics_Configure_Args, Music_Lyrics_Configure_Result>;
       /** `music.lyrics.get` (query, music:play): Get a song's lyrics, timed line by line when its lyrics are synced. */
       readonly get: PromiseQuery<Music_Lyrics_Get_Args, Music_Lyrics_Get_Result>;
+      /** `music.lyrics.shift` (mutation, music:edit): Move a song's LRCLIB lyrics by milliseconds, later when positive; 0 keeps LRCLIB's own timing, and null goes back to the one its audio gives. */
+      readonly shift: PromiseCall<Music_Lyrics_Shift_Args, Music_Lyrics_Shift_Result>;
       /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
       readonly status: PromiseQuery<Music_Lyrics_Status_Args, Music_Lyrics_Status_Result>;
     };
@@ -9045,6 +9079,7 @@ const core_jobs_list = query({
           Schema.Literal("movies.person"),
           Schema.Literal("movies.trickplay"),
           Schema.Literal("movies.segments"),
+          Schema.Literal("movies.subtitles"),
           Schema.Literal("movies.import.jellyfin"),
           Schema.Literal("movies.import.plex"),
           Schema.Literal("music.lyrics"),
@@ -10792,6 +10827,60 @@ const movies_files_subtitles = query({
         language: Schema.String,
         title: Schema.String,
         hearingImpaired: Schema.Boolean,
+        exact: Schema.optionalKey(Schema.Boolean),
+        timing: Schema.Union([
+          Schema.Struct({
+            state: Schema.Union([
+              Schema.Literal("pending"),
+              Schema.Literal("synced"),
+              Schema.Literal("original"),
+              Schema.Literal("fits"),
+              Schema.Literal("unproven"),
+            ]),
+            evidence: Schema.Union([
+              Schema.Union([Schema.Literal("track"), Schema.Literal("audio")]),
+              Schema.Null,
+            ]),
+            map: Schema.Array(
+              Schema.Struct({
+                fromMs: Schema.Finite,
+                rate: Schema.Finite,
+                offsetMs: Schema.Finite,
+              }),
+            ),
+          }),
+          Schema.Null,
+        ]),
+      }),
+    ),
+    sidecars: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        fileName: Schema.String,
+        language: Schema.Union([Schema.String, Schema.Null]),
+        timing: Schema.Union([
+          Schema.Struct({
+            state: Schema.Union([
+              Schema.Literal("pending"),
+              Schema.Literal("synced"),
+              Schema.Literal("original"),
+              Schema.Literal("fits"),
+              Schema.Literal("unproven"),
+            ]),
+            evidence: Schema.Union([
+              Schema.Union([Schema.Literal("track"), Schema.Literal("audio")]),
+              Schema.Null,
+            ]),
+            map: Schema.Array(
+              Schema.Struct({
+                fromMs: Schema.Finite,
+                rate: Schema.Finite,
+                offsetMs: Schema.Finite,
+              }),
+            ),
+          }),
+          Schema.Null,
+        ]),
       }),
     ),
   }),
@@ -14618,6 +14707,12 @@ const music_lyrics_get = query({
           ]),
         }),
       ),
+      shift: Schema.optionalKey(
+        Schema.Struct({
+          ms: Schema.Finite,
+          by: Schema.Union([Schema.Literal("audio"), Schema.Literal("editor")]),
+        }),
+      ),
     }),
     Schema.Struct({
       status: Schema.Literal("plain"),
@@ -14746,6 +14841,16 @@ const music_lyrics_get = query({
       ),
     }),
   ]),
+});
+
+const music_lyrics_shift = mutation({
+  name: "music.lyrics.shift",
+  path: "music/lyrics:shift",
+  args: Schema.Struct({
+    trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+    shiftMs: Schema.Union([Schema.Finite, Schema.Null]),
+  }),
+  result: Schema.Null,
 });
 
 const music_lyrics_status = query({
@@ -16076,6 +16181,7 @@ export const effectMethods = (method: EffectBuilder): EffectMethods => ({
       backfill: method.mutation(music_lyrics_backfill),
       configure: method.mutation(music_lyrics_configure),
       get: method.query(music_lyrics_get),
+      shift: method.mutation(music_lyrics_shift),
       status: method.query(music_lyrics_status),
     },
     play: {
@@ -16472,6 +16578,7 @@ export const promiseMethods = (method: PromiseBuilder): PromiseMethods => ({
       backfill: method.mutation(music_lyrics_backfill),
       configure: method.mutation(music_lyrics_configure),
       get: method.query(music_lyrics_get),
+      shift: method.mutation(music_lyrics_shift),
       status: method.query(music_lyrics_status),
     },
     play: {

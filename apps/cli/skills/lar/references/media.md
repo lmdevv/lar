@@ -213,7 +213,7 @@ Download an OpenSubtitles match for this edition and return its track.
 - Does: adds
 - Scope: movies:edit
 - Arguments: `{ fileId: string; language?: string; providerId: number }`
-- Result: `{ providerId: number; language: string; title: string; hearingImpaired: boolean; id: string }`
+- Result: `{ providerId: number; language: string; title: string; hearingImpaired: boolean; exact?: boolean; id: string }`
 
 ## `media.subtitles.remove`
 
@@ -235,4 +235,26 @@ Find OpenSubtitles tracks for a movie or episode file, optionally by language co
 - Does: reads
 - Scope: movies:edit
 - Arguments: `{ fileId: string; language?: string }`
-- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>`
+- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean; exact?: boolean }>`
+
+## `media.subtitles.sync`
+
+Time a downloaded or sidecar subtitle to this file again, from another track or the audio, in the background.
+
+- CLI: `lar call media.subtitles.sync`
+- Kind: action
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ fileId: string; id: string }`
+- Result: `{ ok: true }`
+
+## `media.subtitles.timing`
+
+Show a subtitle with its synced timing or its original one; the subtitle never changes.
+
+- CLI: `lar call media.subtitles.timing`
+- Kind: action
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ fileId: string; id: string; timing: "synced" | "original" }`
+- Result: `{ ok: true }`

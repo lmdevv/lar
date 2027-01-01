@@ -353,6 +353,7 @@ export const commandRefs = {
   "music.lyrics.backfill": api.music.lyrics.backfill satisfies music_lyrics["backfill"],
   "music.lyrics.configure": api.music.lyrics.configure satisfies music_lyrics["configure"],
   "music.lyrics.get": api.music.lyrics.get satisfies music_lyrics["get"],
+  "music.lyrics.shift": api.music.lyrics.shift satisfies music_lyrics["shift"],
   "music.lyrics.status": api.music.lyrics.status satisfies music_lyrics["status"],
   "music.play.end": api.music.play.end satisfies music_play["end"],
   "music.play.report": api.music.play.report satisfies music_play["report"],

@@ -452,6 +452,13 @@ export function PlayerScreen({
     ...(guest !== undefined || fileId === undefined ? (["skip"] as const) : [{ fileId }]),
   );
 
+  const listedSubtitles = usePlatformQuery(
+    platform.movies.files.subtitles,
+    ...(guest !== undefined || fileId === undefined ? (["skip"] as const) : [{ fileId }]),
+  );
+
+  const timedSubtitles = listedSubtitles.status === "success" ? listedSubtitles.data : undefined;
+
   const markers =
     liveSegments.status === "success" && liveSegments.data.fileId === fileId
       ? liveSegments.data
@@ -2140,10 +2147,10 @@ export function PlayerScreen({
           ? []
           : [
               <track
-                key={`${track.id}:${track.url}`}
+                key={`${track.id}:${Playback.timedSubtitleUrl(track.url, track.id, timedSubtitles)}`}
                 id={track.id}
                 kind={track.hearingImpaired ? "captions" : "subtitles"}
-                src={track.url}
+                src={Playback.timedSubtitleUrl(track.url, track.id, timedSubtitles)}
                 label={subtitleLabels[index] ?? track.id}
                 {...(track.language === undefined ? {} : { srcLang: track.language })}
               />,

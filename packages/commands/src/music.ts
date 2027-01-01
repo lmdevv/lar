@@ -909,6 +909,13 @@ export const music = [
         main: lyricSet,
         /** The song's other lyric sets: translations, pronunciations, and other main lyrics. */
         extras: v.array(lyricSet),
+        /**
+         * How far the lines are moved from where LRCLIB has them, and whether the song's audio or
+         * an editor says so; absent when they are as their source has them.
+         */
+        shift: v.optional(
+          v.object({ ms: v.number(), by: v.union(v.literal("audio"), v.literal("editor")) }),
+        ),
       }),
       v.object({
         status: v.literal("plain"),
@@ -917,6 +924,14 @@ export const music = [
         extras: v.array(lyricSet),
       }),
     ),
+  }),
+  mutation("music.lyrics.shift", {
+    summary:
+      "Move a song's LRCLIB lyrics by milliseconds, later when positive; 0 keeps LRCLIB's own timing, and null goes back to the one its audio gives",
+    does: "edits",
+    scope: "music:edit",
+    args: { trackId: v.id("tracks"), shiftMs: nullable(v.number()) },
+    result: v.null(),
   }),
   query("music.lyrics.status", {
     summary:

@@ -107,11 +107,17 @@ export const lookupOf = async (track: Doc<"tracks">): Promise<Lookup | null> => 
 export const remoteLyricsOn = async (db: DatabaseReader): Promise<boolean> =>
   (await db.query("lyricsSettings").first())?.remote ?? true;
 
-/** Whether `row` answers for `lookup` and still stands: found or instrumental, or a recent miss. */
+/** Whether an answer stands for good: not a miss, nor timed lyrics no one compared to the audio. */
+const settledFor = (answer: LrclibAnswer): boolean =>
+  answer.status === "instrumental" ||
+  (answer.status === "found" &&
+    (answer.audioShiftMs !== undefined || !answer.sets.some((set) => "lines" in set.body)));
+
+/** Whether `row` answers for `lookup` and still stands: for good, or while it is recent. */
 const answered = (row: Doc<"lrclibLyrics"> | null, lookup: Lookup, now: number): boolean =>
   row !== null &&
   row.revision === lookup.revision &&
-  (row.answer.status !== "miss" || now < row.checkedAt + MISS_RETRY_MS);
+  (settledFor(row.answer) || now < row.checkedAt + MISS_RETRY_MS);
 
 /**
  * Queues a lookup for `track` unless it needs none: a song missing from disk, one whose own files

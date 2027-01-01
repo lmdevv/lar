@@ -1,10 +1,11 @@
 import { register } from "../../commands/music/lyrics";
+import type { Doc } from "../_generated/dataModel";
 import { holdKind, activeJobFor } from "../core/jobs/store";
 import { fail } from "../core/lib/errors";
 import { requireServer } from "../core/permissions/authorize";
 import { reachOf } from "../core/permissions/grants";
 import { callBudget } from "../movies/reads";
-import { trackPlayer, walkMusicLibraries } from "./access";
+import { requireEditableTrack, trackPlayer, walkMusicLibraries } from "./access";
 import { NO_COST, meterFrom } from "./budget";
 import { discoverMore, lookupOf, remoteLyricsOn, startBackfill } from "./lyricLookups";
 import type { LyricSet } from "./validators";
@@ -84,12 +85,50 @@ const chosen = (
   extras: sets.flatMap((set) => (set === main ? [] : [presented(set)])),
 });
 
+type Line = SyncedSet["body"]["lines"][number];
+
+const movedLine = (line: Line, ms: number): Line => {
+  const at = (time: number | null) => (time === null ? null : Math.max(0, time + ms));
+
+  return {
+    ...line,
+    startMs: Math.max(0, line.startMs + ms),
+    endMs: at(line.endMs),
+    words:
+      line.words?.map((word) => ({
+        ...word,
+        startMs: Math.max(0, word.startMs + ms),
+        endMs: at(word.endMs),
+      })) ?? null,
+  };
+};
+
+const moved = (set: LyricSet, ms: number): LyricSet =>
+  isSynced(set)
+    ? { ...set, body: { ...set.body, lines: set.body.lines.map((line) => movedLine(line, ms)) } }
+    : set;
+
+/** How far a song's LRCLIB lyrics are moved, and who says so; null when they are not. */
+const shiftOf = (row: Doc<"lrclibLyrics"> | null) => {
+  if (row?.answer.status !== "found") return null;
+
+  const ms = row.shiftMs ?? row.answer.audioShiftMs ?? 0;
+
+  return ms === 0
+    ? null
+    : { ms, by: row.shiftMs === undefined ? ("audio" as const) : ("editor" as const) };
+};
+
 /** What LRCLIB is known to hold for the song now. */
 type Remote =
   | { readonly state: "none" }
   | { readonly state: "pending" }
   | { readonly state: "instrumental" }
-  | { readonly state: "found"; readonly sets: ReadonlyArray<LyricSet> };
+  | {
+      readonly state: "found";
+      readonly sets: ReadonlyArray<LyricSet>;
+      readonly shift: ReturnType<typeof shiftOf>;
+    };
 
 /**
  * The lyrics to show: the song's synced lyrics, then LRCLIB's synced lyrics, then the song's plain
@@ -106,7 +145,13 @@ const resolve = (local: ReadonlyArray<LyricSet>, remote: Remote) => {
   const found = remote.state === "found" ? remote.sets : [];
   const remoteSynced = bestSynced(found);
 
-  if (remoteSynced !== undefined) return chosen("synced", "lrclib", found, remoteSynced);
+  if (remoteSynced !== undefined) {
+    const answer = chosen("synced", "lrclib", found, remoteSynced);
+
+    return remote.state === "found" && remote.shift !== null
+      ? { ...answer, shift: remote.shift }
+      : answer;
+  }
 
   const pending = remote.state === "pending";
   const localPlain = bestPlain(local);
@@ -126,7 +171,10 @@ const resolve = (local: ReadonlyArray<LyricSet>, remote: Remote) => {
   return pending ? { status: "pending" as const, fallback: null } : { status: "none" as const };
 };
 
-export const { get, status, configure, backfill } = register({
+/** The furthest an editor moves lyrics. */
+const SHIFT_MAX_MS = 60_000;
+
+export const { get, shift, status, configure, backfill } = register({
   get: async (ctx, { trackId }, caller) => {
     const track = await ctx.db.get(trackId);
     const reach = await reachOf(ctx.db, caller);
@@ -150,7 +198,16 @@ export const { get, status, configure, backfill } = register({
     const current = lookup !== null && answer?.revision === lookup.revision ? answer.answer : null;
 
     const remote = async (): Promise<Remote> => {
-      if (current?.status === "found") return { state: "found", sets: current.sets };
+      if (current?.status === "found") {
+        const moves = shiftOf(answer);
+        const { sets } = current;
+
+        return {
+          state: "found",
+          sets: moves === null ? sets : sets.map((set) => moved(set, moves.ms)),
+          shift: moves,
+        };
+      }
 
       if (current?.status === "instrumental") return { state: "instrumental" };
 
@@ -165,6 +222,31 @@ export const { get, status, configure, backfill } = register({
     };
 
     return resolve(local?.sets ?? [], await remote());
+  },
+  shift: async (ctx, { trackId, shiftMs }, caller) => {
+    if (shiftMs !== null && !(Number.isInteger(shiftMs) && Math.abs(shiftMs) <= SHIFT_MAX_MS)) {
+      return fail(
+        "invalid_args",
+        "Move lyrics by a whole number of milliseconds, a minute at most",
+      );
+    }
+
+    const reach = await reachOf(ctx.db, caller);
+    const { row: track } = await requireEditableTrack(ctx.db, reach, trackId);
+    const lookup = await lookupOf(track);
+
+    const row = await ctx.db
+      .query("lrclibLyrics")
+      .withIndex("by_track", (q) => q.eq("trackId", track._id))
+      .first();
+
+    if (row?.answer.status !== "found" || row.revision !== lookup?.revision) {
+      return fail("conflict", "This song has no lyrics from LRCLIB to move");
+    }
+
+    await musicStore(ctx.db, meterFrom(NO_COST)).shiftLrclibLyrics(row, shiftMs ?? undefined);
+
+    return null;
   },
   status: async (ctx, _args, caller) => {
     requireServer(caller, "configureLyrics");

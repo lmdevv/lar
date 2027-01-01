@@ -34,7 +34,6 @@ import * as ArtworkGate from "../artwork/artwork-gate.ts";
 import * as ArtworkStore from "../artwork/artwork-store.ts";
 import * as MediaConfig from "../media-config.ts";
 import { isNotFound } from "../platform/file-info.ts";
-import { realPathInsideApprovedRoots } from "../playback/file-resolver.ts";
 import { grantAnnotations, LogEvent } from "../diagnostics/log-events.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
 import { artPath, imageContentType, isArtHash } from "./art-store.ts";
@@ -196,23 +195,6 @@ export const layer: Layer.Layer<
         Effect.provideService(Path.Path, paths),
       );
 
-    /**
-     * The real path of a track's file: inside the library folder that holds it and inside an
-     * approved `LIBRARY_ROOTS` entry, after following links, so a link swapped into a library
-     * cannot serve a file from elsewhere. None for a file outside either.
-     */
-    const realFileOf = Effect.fnUntraced(function* (path: string, roots: ReadonlyArray<string>) {
-      const root = roots.find((folder) => Files.isInsideFolder(path, folder));
-
-      if (root === undefined) return Option.none<string>();
-
-      const inside = yield* Files.resolveWithin(root, path);
-
-      if (Option.isNone(inside)) return inside;
-
-      return yield* realPathInsideApprovedRoots(inside.value);
-    });
-
     const stream = Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
 
@@ -308,7 +290,7 @@ export const layer: Layer.Layer<
         if (Option.isNone(found)) return text(404, "Track not found");
 
         const source = found.value;
-        const real = yield* realFileOf(source.path, source.roots);
+        const real = yield* TrackSources.realFileOf(source.path, source.roots);
 
         if (Option.isNone(real)) {
           yield* Effect.logWarning(LogEvent.musicOutsideLibrary).pipe(

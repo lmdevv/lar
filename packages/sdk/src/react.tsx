@@ -261,10 +261,16 @@ export const usePlatformStatus = (): AuthStatus => {
 export type SubtitleSearchPending =
   | { readonly kind: "search" }
   | { readonly kind: "download"; readonly providerId: number }
-  | { readonly kind: "remove"; readonly id: string };
+  | { readonly kind: "remove"; readonly id: string }
+  | { readonly kind: "timing"; readonly id: string };
+
+/** A downloaded subtitle, and how the server times it. */
+export type SavedSubtitleRow = Awaited<
+  ReturnType<PlatformSdk["movies"]["files"]["subtitles"]>
+>["tracks"][number];
 
 export type SubtitleSearchRow =
-  | MediaCommandResult<"subtitles.download">
+  | SavedSubtitleRow
   | (MediaCommandResult<"subtitles.search">[number] & { readonly id: null });
 
 const EMPTY_RECENT_LANGUAGES: ReadonlyArray<string> = [];
@@ -281,12 +287,14 @@ export interface SubtitleSearchState {
   readonly search: (overrideLanguage?: string) => Promise<void>;
   readonly download: (providerId: number) => Promise<void>;
   readonly remove: (id: string) => Promise<void>;
+  /** Times a saved subtitle again, or shows it with its synced or its original timing. */
+  readonly setTiming: (id: string, to: "check" | "synced" | "original") => Promise<void>;
   readonly error: string | null;
   readonly canEdit: boolean;
   readonly empty: boolean;
   readonly searched: boolean;
   readonly searchedLanguage: string | null;
-  readonly savedRows: ReadonlyArray<MediaCommandResult<"subtitles.download">>;
+  readonly savedRows: ReadonlyArray<SavedSubtitleRow>;
   readonly resultRows: ReadonlyArray<MediaCommandResult<"subtitles.search">[number]>;
   readonly rows: ReadonlyArray<SubtitleSearchRow>;
 }
@@ -438,6 +446,13 @@ export function useSubtitleSearch(
       onChange?.({ fileId, remove: id });
     });
 
+  const setTiming = (id: string, to: "check" | "synced" | "original"): Promise<void> =>
+    run({ kind: "timing", id }, async () => {
+      await (to === "check"
+        ? media.run("subtitles.sync", { ...target, id })
+        : media.run("subtitles.timing", { ...target, id, timing: to }));
+    });
+
   const resultRows = (results?.matches ?? []).filter(
     (match) => !savedRows.some((track) => track.providerId === match.providerId),
   );
@@ -451,6 +466,7 @@ export function useSubtitleSearch(
     search,
     download,
     remove,
+    setTiming,
     error: list.status === "error" ? "Could not read subtitles." : error,
     canEdit: list.status === "success" && list.data.canEdit,
     empty: results?.matches.length === 0,

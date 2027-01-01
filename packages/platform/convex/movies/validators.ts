@@ -244,6 +244,28 @@ export const savedSubtitle = v.object({
   language: v.string(),
   title: v.string(),
   hearingImpaired: v.boolean(),
+  /** OpenSubtitles knows it as made for this very file, by the file's hash. */
+  exact: v.optional(v.boolean()),
+});
+
+/**
+ * What a check of a subtitle file's timing found. The subtitle file is never changed: the server
+ * applies `map` as it delivers it.
+ */
+export const subtitleTiming = v.object({
+  /** A downloaded subtitle's id, or the track ID of one beside the video. */
+  trackId: v.string(),
+  /** The video it was checked against: the media file's `size:mtime`. */
+  revision: v.string(),
+  /** The subtitle file that was checked: its `size:mtime`. */
+  source: v.string(),
+  /** It belongs elsewhere (`map`), it already fits, or no timing could be proven. */
+  outcome: v.union(v.literal("moved"), v.literal("fits"), v.literal("unproven")),
+  /** What proved it: another subtitle track of the file, or its audio. */
+  evidence: nullable(v.union(v.literal("track"), v.literal("audio"))),
+  /** An editor chose the subtitle's own timing over `map`. */
+  original: v.boolean(),
+  map: v.array(v.object({ fromMs: v.number(), rate: v.number(), offsetMs: v.number() })),
 });
 
 /** A subtitle file beside a media file. */

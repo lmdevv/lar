@@ -128,6 +128,8 @@ const POOLS = {
    */
   "movies.import": { domain: null, kinds: ["movies.import.jellyfin", "movies.import.plex"] },
   "movies.background": { domain: "movies", kinds: ["movies.trickplay", "movies.segments"] },
+  /** Timing a subtitle reads a whole file's audio, so it neither holds up thumbnails nor waits. */
+  "movies.subtitles": { domain: "movies", kinds: ["movies.subtitles"] },
   /**
    * Music's scans run in a pool of their own, so a music rescan never takes a movies slot, and
    * movies' work never holds up a music scan (ADR 0014).
@@ -153,6 +155,7 @@ const POOL_NAMES: ReadonlyArray<Pool> = [
   "movies",
   "movies.background",
   "movies.import",
+  "movies.subtitles",
   "music",
   "music.background",
   "music.artwork",

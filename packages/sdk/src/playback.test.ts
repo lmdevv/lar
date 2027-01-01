@@ -19,6 +19,7 @@ import {
   seekStream,
   stop,
   stopNow,
+  timedSubtitleUrl,
 } from "./playback";
 
 it("renders authored and picture tracks in the video and leaves plain text to the player", () => {
@@ -377,6 +378,36 @@ describe("stopping a stream as the page goes away", () => {
     });
     // `text/plain` needs no CORS preflight, which a page in `pagehide` would never send.
     expect(receivedTypes).toStrictEqual(["text/plain;charset=UTF-8"]);
+  });
+});
+
+describe("a subtitle's address", () => {
+  const url = "http://media.test/api/files/file-1/subtitles/x1.vtt?ticket=t";
+
+  const map = [
+    { fromMs: 0, rate: 1, offsetMs: 2000 },
+    { fromMs: 60_000, rate: 1.001, offsetMs: -500 },
+  ];
+
+  const listed = (state: string) => ({
+    tracks: [],
+    sidecars: [{ id: "x1", timing: { state, map } }],
+  });
+
+  it("changes with the timing the subtitle is shown with", () => {
+    const timed = new URL(timedSubtitleUrl(url, "x1", listed("synced")));
+
+    expect(timed.searchParams.get("ticket")).toBe("t");
+    expect(timed.searchParams.get("timing")).toBe("0_1_2000~60000_1.001_-500");
+  });
+
+  it("stays as it is for a subtitle shown with its own times, or not listed", () => {
+    expect(timedSubtitleUrl(url, "x1", listed("original"))).toBe(url);
+    expect(
+      timedSubtitleUrl(url, "x1", { tracks: [], sidecars: [{ id: "x1", timing: null }] }),
+    ).toBe(url);
+    expect(timedSubtitleUrl(url, "e1", listed("synced"))).toBe(url);
+    expect(timedSubtitleUrl(url, "x1", undefined)).toBe(url);
   });
 });
 

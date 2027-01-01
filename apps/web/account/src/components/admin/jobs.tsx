@@ -38,6 +38,7 @@ const KIND_TITLES: Readonly<Record<Exclude<Job["kind"], `${string}.scan`>, strin
   "movies.person": "Person lookup",
   "movies.trickplay": "Scrub thumbnails",
   "movies.segments": "Detect segments",
+  "movies.subtitles": "Sync subtitles",
   "movies.import.jellyfin": "Import from Jellyfin",
   "movies.import.plex": "Import from Plex",
   "music.lyrics": "Lyrics lookup",

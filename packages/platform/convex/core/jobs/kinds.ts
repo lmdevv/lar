@@ -24,6 +24,7 @@ type Tagged<Kind extends string, Fields extends PropertyValidators> = ReturnType
 type JobPool =
   | "movies"
   | "movies.background"
+  | "movies.subtitles"
   | "movies.import"
   | "music"
   | "music.background"
@@ -233,6 +234,20 @@ export const KINDS = [
     cap: TRICKPLAY_RUNNING_MAX,
     maxStrikes: 3,
     dedupe: (payload) => `${payload.fileId}:${payload.revision}`,
+  }),
+  defineKind("movies.subtitles", {
+    payload: {
+      fileId: v.id("mediaFiles"),
+      /** The subtitle file to time: a downloaded one's id, or the track ID of one beside the video. */
+      trackId: v.string(),
+      /** The contents it is timed for: the media file's `size:mtime`. */
+      revision: v.string(),
+    },
+    pool: "movies.subtitles",
+    item: null,
+    cap: 2,
+    maxStrikes: 3,
+    dedupe: (payload) => `${payload.fileId}:${payload.trackId}:${payload.revision}`,
   }),
   defineKind("movies.trickplay", {
     payload: {
