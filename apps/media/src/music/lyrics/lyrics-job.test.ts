@@ -1,18 +1,27 @@
+import { NodeServices } from "@effect/platform-node";
 import { TrackId } from "@lar-media/contracts/ids";
+import { LyricBody } from "@lar-media/contracts/models/music";
 import { Lease, serverFunctions } from "@lar-media/contracts/server-functions";
 import type { LyricsQuery, LyricsTry } from "@lar-media/contracts/server-functions";
 import { describe, expect, it } from "vitest";
-import { Context, Duration, Effect, Layer, Ref, Schema } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Path, Ref, Schema } from "effect";
 
 import { Settled } from "../../core/core-jobs.ts";
 import * as CoreSession from "../../core/core-session.ts";
+import * as MediaConfig from "../../media-config.ts";
+import * as MediaTools from "../../media/media-tools.ts";
 import { makeFakeCore, reply } from "../../testing/fake-core.ts";
+import { ffmpegAvailable } from "../../testing/fixture-library.ts";
+import { testConfigLayer } from "../../testing/test-config.ts";
 import { LAR_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
 import { USER_AGENT } from "../provider-http.ts";
+import * as TrackSources from "../track-sources.ts";
 import * as LrclibClient from "./lrclib-client.ts";
 import * as LyricsJob from "./lyrics-job.ts";
 import { catalogAnswer } from "./testing/lrclib-catalog.ts";
 import { type FakeLrclibHandler, catalog, fakeLrclib, json } from "./testing/fake-lrclib.ts";
+
+const hasFfmpeg = await ffmpegAvailable();
 
 const LEASE = Schema.decodeSync(Lease)({ jobId: "job-1", attempt: 1 });
 
@@ -254,4 +263,184 @@ describe("LyricsJob", { timeout: LAR_TEST_TIMEOUT }, () => {
         expect(settled).toMatchObject([{ outcome: "failed" }]);
       }),
     ));
+
+  it.skipIf(!hasFfmpeg)(
+    "aligns shifted LRCLIB synced lyrics against local track audio before settling",
+    () =>
+      runScoped(
+        Effect.gen(function* () {
+          const vocalSchedule = [
+            { startMs: 4000, endMs: 6000 },
+            { startMs: 8400, endMs: 10_500 },
+            { startMs: 14_000, endMs: 16_000 },
+            { startMs: 18_500, endMs: 21_000 },
+            { startMs: 24_800, endMs: 27_000 },
+            { startMs: 30_600, endMs: 33_000 },
+          ] as const;
+
+          const shiftedLrc = vocalSchedule
+            .map((cue, index) => {
+              const ms = cue.startMs - 2200;
+              const minutes = Math.floor(ms / 60_000);
+              const seconds = Math.floor((ms % 60_000) / 1000);
+              const centis = Math.floor((ms % 1000) / 10);
+
+              return `[${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(centis).padStart(2, "0")}] Vocal line ${String(index + 1)}`;
+            })
+            .join("\n");
+
+          const nodeCtx = yield* Layer.build(NodeServices.layer);
+          const fs = Context.get(nodeCtx, FileSystem.FileSystem);
+          const path = Context.get(nodeCtx, Path.Path);
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "media-lyrics-job-sync-" });
+          const musicRoot = path.join(dir, "music");
+          const wavPath = path.join(musicRoot, "song.wav");
+
+          yield* fs.makeDirectory(musicRoot, { recursive: true });
+
+          // Write a 36 s mono 16 kHz WAV with vocal-band bursts matching `vocalSchedule`.
+          const sampleRate = 16_000;
+          const numSamples = 36 * sampleRate;
+          const dataBytes = numSamples * 2;
+          const wav = new Uint8Array(44 + dataBytes);
+          const view = new DataView(wav.buffer);
+
+          const ascii = (offset: number, value: string): void => {
+            for (let i = 0; i < value.length; i += 1) wav[offset + i] = value.charCodeAt(i);
+          };
+
+          ascii(0, "RIFF");
+          view.setUint32(4, 36 + dataBytes, true);
+          ascii(8, "WAVE");
+          ascii(12, "fmt ");
+          view.setUint32(16, 16, true);
+          view.setUint16(20, 1, true);
+          view.setUint16(22, 1, true);
+          view.setUint32(24, sampleRate, true);
+          view.setUint32(28, sampleRate * 2, true);
+          view.setUint16(32, 2, true);
+          view.setUint16(34, 16, true);
+          ascii(36, "data");
+          view.setUint32(40, dataBytes, true);
+
+          for (const cue of vocalSchedule) {
+            const start = Math.floor((cue.startMs / 1000) * sampleRate);
+            const end = Math.ceil((cue.endMs / 1000) * sampleRate);
+
+            for (let i = start; i < end && i < numSamples; i += 1) {
+              const t = i / sampleRate;
+
+              const s =
+                0.4 * Math.sin(2 * Math.PI * 520 * t) + 0.25 * Math.sin(2 * Math.PI * 1100 * t);
+
+              view.setInt16(44 + i * 2, Math.round(s * 32_767), true);
+            }
+          }
+
+          yield* fs.writeFile(wavPath, wav);
+
+          const lrclib = yield* fakeLrclib(() =>
+            json(200, {
+              id: 501,
+              instrumental: false,
+              plainLyrics: null,
+              syncedLyrics: shiftedLrc,
+            }),
+          );
+
+          const settled = yield* Ref.make<ReadonlyArray<LyricsTry>>([]);
+
+          const core = yield* makeFakeCore([
+            reply(serverFunctions.musicLyricsProceed, () =>
+              Effect.succeed({ outcome: "held" as const, value: { next: "ask" as const } }),
+            ),
+            reply(serverFunctions.musicLyricsSettle, ({ result }) =>
+              Ref.update(settled, (seen) => [...seen, result]).pipe(
+                Effect.as({ outcome: "held" as const, value: { saved: "found" as const } }),
+              ),
+            ),
+          ]);
+
+          const client = yield* LrclibClient.make({
+            baseUrl: lrclib.url,
+            userAgent: USER_AGENT,
+            gap: Duration.millis(10),
+            timeout: Duration.seconds(2),
+            failurePause: Duration.millis(100),
+            maxFailurePause: Duration.seconds(30),
+            maxBodyBytes: 64 * 1024,
+          });
+
+          const configLayer = testConfigLayer({
+            DATA_DIR: path.join(dir, "data"),
+            LIBRARY_ROOTS: musicRoot,
+          });
+
+          const mediaCtx = yield* Layer.build(
+            MediaTools.layer.pipe(
+              Layer.provideMerge(configLayer),
+              Layer.provide(NodeServices.layer),
+            ),
+          );
+
+          const coreCtx = yield* Layer.build(core.layer);
+
+          const trackSources = TrackSources.Service.of({
+            resolve: () =>
+              Effect.succeedSome({
+                trackId: TRACK,
+                libraryId: "lib-1",
+                path: wavPath,
+                roots: [musicRoot],
+                size: wav.byteLength,
+                mtimeMs: 1,
+                codec: "wav",
+              }),
+            forget: () => Effect.void,
+          });
+
+          const job = yield* LyricsJob.handler.pipe(
+            Effect.provideService(CoreSession.Service, Context.get(coreCtx, CoreSession.Service)),
+            Effect.provideService(LrclibClient.LrclibClient, client),
+            Effect.provideService(TrackSources.Service, trackSources),
+            Effect.provideService(MediaTools.Service, Context.get(mediaCtx, MediaTools.Service)),
+            Effect.provideService(MediaConfig.Service, Context.get(mediaCtx, MediaConfig.Service)),
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, path),
+          );
+
+          const ran = yield* job
+            .run(
+              {
+                lease: LEASE,
+                payload: {
+                  kind: "music.lyrics",
+                  trackId: TRACK,
+                  revision: "r1",
+                  query: query("Shifted Track"),
+                },
+              },
+              () => Effect.void,
+            )
+            .pipe(Effect.catchTag("JobFailed", Effect.succeed));
+
+          expect(ran).toBeInstanceOf(Settled);
+          const results = yield* Ref.get(settled);
+          const first = results[0];
+
+          expect(first?.outcome).toBe("answered");
+
+          if (first?.outcome === "answered" && first.answer.status === "found") {
+            const body = first.answer.sets[0].body;
+
+            expect(LyricBody.guards.Synced(body)).toBe(true);
+
+            if (LyricBody.guards.Synced(body)) {
+              expect(Math.abs(body.lines[0].startMs - 4000)).toBeLessThanOrEqual(150);
+              expect(Math.abs((body.lines[5]?.startMs ?? 0) - 30_600)).toBeLessThanOrEqual(150);
+            }
+          }
+        }),
+      ),
+  );
 });

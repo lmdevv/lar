@@ -369,13 +369,41 @@ export const SubtitleMatch = Schema.Struct({
   language: Schema.String,
   title: Schema.String,
   hearingImpaired: Schema.Boolean,
+  moviehashMatch: Schema.optionalKey(Schema.Boolean),
 });
 
 /** Lar owns the storage name and never opens a path supplied by the provider. */
 export const SavedSubtitle = Schema.Struct({
-  ...SubtitleMatch.fields,
+  providerId: SubtitleMatch.fields.providerId,
+  language: SubtitleMatch.fields.language,
+  title: SubtitleMatch.fields.title,
+  hearingImpaired: SubtitleMatch.fields.hearingImpaired,
   id: Schema.String.check(Schema.isPattern(/^d[a-f0-9]{32}$/u)),
 });
+
+/** One piecewise offset segment produced when alignment detects a mid-file cut. */
+export const SubtitleSyncSplit = Schema.Struct({
+  fromMs: Schema.Finite,
+  offsetMs: Schema.Int,
+});
+
+/** One piecewise offset segment. */
+export interface SubtitleSyncSplit extends Schema.Schema.Type<typeof SubtitleSyncSplit> {}
+
+/** The outcome of aligning a downloaded subtitle track or resetting it to its original timing. */
+export const SubtitleSyncResult = Schema.Struct({
+  status: Schema.Literals(["aligned", "already-synced", "skipped-low-confidence", "reset"]),
+  method: Schema.Literals(["embedded-subtitle", "audio-vad", "reset", "none"]),
+  offsetMs: Schema.Int,
+  rateScale: Schema.Finite,
+  splits: Schema.Array(SubtitleSyncSplit),
+  confidence: Schema.Finite,
+  baselineScore: Schema.Finite,
+  alignedScore: Schema.Finite,
+});
+
+/** The outcome of aligning or resetting a downloaded subtitle track. */
+export interface SubtitleSyncResult extends Schema.Schema.Type<typeof SubtitleSyncResult> {}
 
 /** A playable file as viewers see it. Paths stay private to the media service and admins. */
 export const MediaFile = Schema.Struct({

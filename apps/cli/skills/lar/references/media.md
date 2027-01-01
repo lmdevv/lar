@@ -235,4 +235,15 @@ Find OpenSubtitles tracks for a movie or episode file, optionally by language co
 - Does: reads
 - Scope: movies:edit
 - Arguments: `{ fileId: string; language?: string }`
-- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>`
+- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean; moviehashMatch?: boolean }>`
+
+## `media.subtitles.sync`
+
+Align a downloaded subtitle to its media file's speech or reset it to the original download.
+
+- CLI: `lar call media.subtitles.sync`
+- Kind: action
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ fileId: string; id: string; mode?: "auto" | "reset" }`
+- Result: `{ status: "aligned" | "already-synced" | "skipped-low-confidence" | "reset"; method: "embedded-subtitle" | "audio-vad" | "reset" | "none"; offsetMs: number; rateScale: number; splits: Array<{ fromMs: number; offsetMs: number }>; confidence: number; baselineScore: number; alignedScore: number }`

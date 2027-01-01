@@ -24,6 +24,7 @@ import {
   SavedSubtitle,
   ServerFolders,
   SubtitleMatch,
+  SubtitleSyncResult,
 } from "./models/catalog";
 import { Ok } from "./models/common";
 import {
@@ -185,6 +186,20 @@ export const mediaCommands = {
     args: Schema.Struct({ fileId: MediaFileId, id: SavedSubtitle.fields.id }),
     result: Ok,
     route: { method: "POST", path: "/api/subtitles/remove" },
+  },
+  "subtitles.sync": {
+    summary:
+      "Align a downloaded subtitle to its media file's speech or reset it to the original download",
+    group: "subtitles",
+    does: "edits",
+    scope: "manage",
+    args: Schema.Struct({
+      fileId: MediaFileId,
+      id: SavedSubtitle.fields.id,
+      mode: Schema.optionalKey(Schema.Literals(["auto", "reset"])),
+    }),
+    result: SubtitleSyncResult,
+    route: { method: "POST", path: "/api/subtitles/sync" },
   },
   "metadata.searchCandidates": {
     summary: "Search the metadata provider for matches for a title",

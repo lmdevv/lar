@@ -19,6 +19,7 @@ const matches = Schema.fromJsonString(
         attributes: Schema.Struct({
           language: Schema.String,
           hearing_impaired: Schema.optionalKey(Schema.Boolean),
+          moviehash_match: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
           files: Schema.Array(
             Schema.Struct({ file_id: SubtitleMatch.fields.providerId, file_name: Schema.String }),
           ),
@@ -103,18 +104,26 @@ const request = Effect.fn("OpenSubtitles.request")(function* (
 
 type Target = typeof serverFunctions.subtitleTarget.result.Type;
 
-/** Only send the title and episode coordinates on explicit requests. */
+type SubtitleMatchType = typeof SubtitleMatch.Type;
+
+/**
+ * Only send the title, episode coordinates, and optional file hash on explicit requests.
+ * Matches with `moviehash_match === true` are ordered first.
+ */
 export const search = Effect.fn("OpenSubtitles.search")(function* (
   key: Redacted.Redacted,
   target: Target,
   language?: string,
-) {
+  moviehash?: string,
+): Effect.fn.Return<ReadonlyArray<SubtitleMatchType>, Internal | RateLimited> {
   const params = new URLSearchParams({
     query: target.name.toLowerCase(),
     type: target.episode === null ? "movie" : "episode",
   });
 
   if (language !== undefined) params.set("languages", language);
+
+  if (moviehash !== undefined) params.set("moviehash", moviehash);
 
   if (target.episode !== null) {
     params.set("season_number", String(target.season));
@@ -128,12 +137,21 @@ export const search = Effect.fn("OpenSubtitles.search")(function* (
 
   return data
     .flatMap(({ attributes }) =>
-      attributes.files.map((file) => ({
-        providerId: file.file_id,
-        language: attributes.language.slice(0, 12),
-        title: file.file_name.slice(0, 120),
-        hearingImpaired: attributes.hearing_impaired ?? false,
-      })),
+      attributes.files.map((file): SubtitleMatchType => {
+        const base: SubtitleMatchType = {
+          providerId: file.file_id,
+          language: attributes.language.slice(0, 12),
+          title: file.file_name.slice(0, 120),
+          hearingImpaired: attributes.hearing_impaired ?? false,
+        };
+
+        return attributes.moviehash_match !== undefined && attributes.moviehash_match !== null
+          ? { ...base, moviehashMatch: attributes.moviehash_match }
+          : base;
+      }),
+    )
+    .toSorted(
+      (left, right) => Number(right.moviehashMatch === true) - Number(left.moviehashMatch === true),
     )
     .slice(0, 50);
 });
