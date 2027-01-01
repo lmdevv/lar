@@ -33,7 +33,7 @@ const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1440, height:
 
 interface Suite {
   readonly name: string;
-  readonly group: "core" | "episodes" | "kit" | "player" | "playback" | "streams";
+  readonly group: "core" | "episodes" | "kit" | "player" | "playback" | "streams" | "together";
   readonly testMatch: RegExp;
   readonly device?: Project["use"];
   /** Runs a media service, so it takes its turn after the suite before it in its group. */
@@ -115,7 +115,7 @@ const suites: ReadonlyArray<Suite> = [
   },
   {
     name: "scrubbing",
-    group: "playback",
+    group: "streams",
     testMatch: /e2e\/playback\/scrubbing\.spec\.ts$/u,
     chained: true,
   },
@@ -127,7 +127,7 @@ const suites: ReadonlyArray<Suite> = [
   },
   {
     name: "together",
-    group: "playback",
+    group: "together",
     testMatch: /e2e\/playback\/together\.spec\.ts$/u,
     chained: true,
   },
@@ -139,7 +139,7 @@ const suites: ReadonlyArray<Suite> = [
   },
   {
     name: "subtitles",
-    group: "streams",
+    group: "together",
     testMatch: /e2e\/playback\/subtitle-timing\.spec\.ts$/u,
     chained: true,
   },
@@ -151,7 +151,7 @@ const suites: ReadonlyArray<Suite> = [
   },
   {
     name: "liveness",
-    group: "streams",
+    group: "together",
     testMatch: /e2e\/playback\/stream-liveness\.spec\.ts$/u,
     chained: true,
   },
