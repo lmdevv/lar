@@ -131,12 +131,8 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   picture carries an RPU; without one, or without a proven libplacebo, it is refused
   (`dolby-vision-not-convertible`). A later picture losing its RPU cannot be known at scan time,
   which reads one picture a file: such a file is broken, and its conversion goes wrong as any
-  player's would. Profile 8 whose first picture has no RPU is its base layer's own kind. A probe
-  stored before colours were read (no colour, record, or RPU flag: every probe main stored) is
-  decided as main decided it until the next scan, which reads such a file again (probe revision 3),
-  stores the new one: played as stored and copied as it is for a client that declares Dolby
-  Vision, else mapped to SDR as PQ, profile 5's colours as wrong as main's
-  (`dolby-vision-unread`). RPUs with no configuration record, as a plain `-c copy` to MP4 or
+  player's would. Profile 8 whose first picture has no RPU is its base layer's own kind. RPUs with
+  no configuration record, as a plain `-c copy` to MP4 or
   MPEG-TS leaves them (ffmpeg writes the record only with `-strict unofficial`), make no claim to
   enforce: the stream is the kind its pictures state, PQ HDR10 and HLG HLG, played, copied, and
   tone-mapped as main does them, nothing stripped. Pictures that state no transfer (profile 5's
@@ -620,8 +616,8 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   that run and shows on the Downloads screen; the next launch asks again.
 - A row whose folder is gone, by the listing and a direct check, is dropped when it had a folder
   or says it is ready to play. It holds nothing, and nothing makes it a folder again. The core is
-  told to forget it once its list shows it. A row that never had a folder, such as a queued one
-  from main, stays.
+  told to forget it once its list shows it. A row that never had a folder, such as a queued one,
+  stays.
 - Nothing else is deleted: a folder with no readable copy, such as one main left behind, stays.
   An expired download keeps its folder with its copy and loses its media. The core is told to
   forget a listed download only when the store lacks it and the phone holds no folder or removal

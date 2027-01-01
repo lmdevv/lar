@@ -170,7 +170,6 @@ export type PlayerEngine = typeof PlayerEngine.Type;
 export const RecoveryAction = Schema.Literals([
   "reload-playlist",
   "renegotiate",
-  "renew-token",
   "new-session",
   "retry-later",
   "try-another-way",
@@ -297,10 +296,7 @@ export const PlayerObservation = Schema.TaggedUnion({
     bytes: Count,
     index: Schema.optional(Count),
   },
-  /**
-   * The player recovered, or tried to, from a failure. `renew-token` is a routine renewal of the
-   * playback token before or after it expired.
-   */
+  /** The player recovered, or tried to, from a failure. */
   Recovery: { action: RecoveryAction, reason: Schema.String.check(Schema.isMaxLength(120)) },
   /**
    * Audio/video drift over one window of samples while playing (`DRIFT_WINDOW_SAMPLES` at most).

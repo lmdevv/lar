@@ -2,7 +2,7 @@
 // launch or screen-open metric, each metric's median and spread and how many of its samples were
 // hitched, how loaded the two machines were, and how two passes differ. `verify-media.sh ios
 // timings` drives the simulator, writes a pass folder (the records the service received, read with
-// the Lar CLI, as records.json (records.ndjson in a folder that has it instead), and the
+// the Lar CLI, as records.json, and the
 // machines' load as loads.tsv), and runs this:
 //
 //   node app-timings.mjs <movies|music> <pass-dir>

@@ -107,7 +107,7 @@ export interface QueueEntry<T extends Track = Track> {
 
 /** The listener's queue as the core keeps it (`music.queue.get` and every `music.queue.list` page). */
 export interface QueueState<T extends Track = Track> {
-  /** Queue revision when the server can confirm a jump with its committed revision. */
+  /** Queue revision from the core; absent for local queues. */
   readonly revision?: number | undefined;
   /** Every entry the listener may play, in play order. */
   readonly entries: ReadonlyArray<QueueEntry<T>>;

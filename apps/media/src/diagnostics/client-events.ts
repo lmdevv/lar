@@ -162,10 +162,7 @@ const logObservation = (
       return index === undefined ? loaded : loaded.pipe(Effect.annotateLogs("index", index));
     },
     Recovery: ({ action, reason }) =>
-      (action === "renew-token"
-        ? Effect.logInfo(LogEvent.recovery)
-        : Effect.logWarning(LogEvent.recovery)
-      ).pipe(Effect.annotateLogs({ ...fields, action, reason })),
+      Effect.logWarning(LogEvent.recovery).pipe(Effect.annotateLogs({ ...fields, action, reason })),
     DriftSampled: ({ samples, medianMs, worstMs }) =>
       Effect.logInfo(LogEvent.driftSampled).pipe(
         Effect.annotateLogs({ ...fields, samples, medianMs, worstMs }),

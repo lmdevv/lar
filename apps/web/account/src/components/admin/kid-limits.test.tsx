@@ -14,9 +14,16 @@ const films: Library = {
   name: "Films",
   kind: "movies",
   level: "manage",
+  scan: null,
 };
 
-const songs: Library = { libraryId: libraryId("l2"), name: "Songs", kind: "music", level: "view" };
+const songs: Library = {
+  libraryId: libraryId("l2"),
+  name: "Songs",
+  kind: "music",
+  level: "view",
+  scan: null,
+};
 
 const pg: Restrictions = {
   maxMovieAge: 7,

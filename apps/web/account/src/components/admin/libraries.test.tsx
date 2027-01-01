@@ -24,6 +24,7 @@ const films: Library = {
   name: "Films",
   kind: "movies",
   level: "manage",
+  scan: null,
 };
 
 const empty: NewLibrary = { name: "", kind: "movies", folders: "" };

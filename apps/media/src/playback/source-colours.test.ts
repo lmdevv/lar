@@ -135,7 +135,6 @@ describe("the table of source colours", () => {
       "dolby-vision-8.4": ["dolby-vision", "dolby-vision or hlg", "hlg", "hlg"],
       "dolby-vision-other": ["", "", "dovi", "none"],
       "dolby-vision-no-record": ["sdr", "sdr", "dovi", "none"],
-      "dolby-vision-unread": ["dolby-vision", "dolby-vision", "pq", "none"],
     });
   });
 
@@ -330,22 +329,5 @@ describe("the table of source colours", () => {
     expect(kindOf(recordless("sdr", { transfer: "bt709" }))).toBe("sdr");
     expect(kindOf(recordless("sdr", {}))).toBe("dolby-vision-no-record");
     expect(kindOf(recordless("sdr", {}, false))).toBe("sdr");
-  });
-
-  it("decides a Dolby Vision stream probed before colours were read as main decided it", () => {
-    const stored: VideoStream = {
-      index: 0,
-      codec: "hevc",
-      bitDepth: 10,
-      width: 3840,
-      height: 2160,
-      dynamicRange: "dolby-vision",
-    };
-
-    expect(kindOf(stored)).toBe("dolby-vision-unread");
-    expect(COLOUR_DECISIONS["dolby-vision-unread"]).toMatchObject({
-      dolbyVisionCopy: "dropped",
-      signal: "pq",
-    });
   });
 });

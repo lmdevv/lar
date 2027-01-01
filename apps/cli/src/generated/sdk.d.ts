@@ -1385,7 +1385,7 @@ export type Lar = { media: Media } & {
             name: string;
             kind: "movies" | "music";
             level: "view" | "edit" | "manage";
-            scan?: {
+            scan: {
               jobId: Id<"jobs">;
               status: "queued" | "running" | "succeeded" | "failed" | "canceled";
               done: number | null;

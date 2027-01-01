@@ -4,13 +4,11 @@ import { Effect, FileSystem, Option, Path, Schema } from "effect";
 
 import { JobFailed } from "../core/core-jobs.ts";
 import * as MediaConfig from "../media-config.ts";
-import { Fingerprint } from "./audio.ts";
+import type { Fingerprint } from "./audio.ts";
 
 // The windows depend on the cut and the extraction algorithm, never on edits to skip markers.
 // Version 2 stores Chromaprint words packed as base64 little-endian uint32 bytes for fast reads.
 const VERSION = 2;
-
-const LEGACY_VERSION = 1;
 
 const MAX_WORDS = Math.ceil(600_000 / ((1365 * 1000) / 11_025));
 
@@ -39,23 +37,14 @@ const PackedSamples = Schema.Struct({
   credits: Schema.optionalKey(PackedFingerprint),
 });
 
-const LegacySamples = Schema.Struct({
-  intro: Schema.optionalKey(Fingerprint),
-  credits: Schema.optionalKey(Fingerprint),
-});
-
-type Samples = typeof LegacySamples.Type;
+interface Samples {
+  readonly intro?: Fingerprint;
+  readonly credits?: Fingerprint;
+}
 
 const decodePacked = Schema.decodeUnknownOption(Schema.fromJsonString(PackedSamples));
 
-const decodeLegacy = Schema.decodeUnknownOption(Schema.fromJsonString(LegacySamples));
-
-const StoredRow = Schema.Struct({
-  version: Schema.Literals([LEGACY_VERSION, VERSION]),
-  samples: Schema.String,
-});
-
-const decodeRow = Schema.decodeUnknownOption(StoredRow);
+const decodeRow = Schema.decodeUnknownOption(Schema.Struct({ samples: Schema.String }));
 
 const decodePage = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ...Revision.fields, id: Schema.Int, version: Schema.Int })),
@@ -82,10 +71,8 @@ const unpackFingerprint = (packed: typeof PackedFingerprint.Type): Fingerprint |
   return { startMs: packed.startMs, values, silence: packed.silence };
 };
 
-const unpackRow = (row: typeof StoredRow.Type): Option.Option<Samples> => {
-  if (row.version === LEGACY_VERSION) return decodeLegacy(row.samples);
-
-  const decoded = decodePacked(row.samples);
+const unpackSamples = (samples: string): Option.Option<Samples> => {
+  const decoded = decodePacked(samples);
 
   if (Option.isNone(decoded)) return Option.none();
 
@@ -156,8 +143,8 @@ const query = Effect.fnUntraced(function* <A>(run: (db: DatabaseSync) => A) {
 /** Loads just the requested cuts. Invalid payloads are cache misses and can be rebuilt. */
 export const loadFingerprints = (files: readonly Cut[]) =>
   query((db) => {
-    const find = db.prepare(`SELECT version, samples FROM fingerprints
-      WHERE fileId = ? AND sizeBytes = ? AND modifiedAtMs = ? AND durationMs = ? AND version IN (?, ?)`);
+    const find = db.prepare(`SELECT samples FROM fingerprints
+      WHERE fileId = ? AND sizeBytes = ? AND modifiedAtMs = ? AND durationMs = ? AND version = ?`);
 
     const found = new Map<string, Samples>();
 
@@ -168,7 +155,6 @@ export const loadFingerprints = (files: readonly Cut[]) =>
         file.modifiedAtMs,
         file.durationMs,
         VERSION,
-        LEGACY_VERSION,
       );
 
       if (row === undefined) continue;
@@ -177,7 +163,7 @@ export const loadFingerprints = (files: readonly Cut[]) =>
 
       if (Option.isNone(parsed)) continue;
 
-      const samples = unpackRow(parsed.value);
+      const samples = unpackSamples(parsed.value.samples);
 
       if (Option.isSome(samples)) found.set(file.fileId, samples.value);
     }
@@ -241,9 +227,7 @@ export const pruneFingerprints = Effect.fn("Segments.pruneFingerprints")(functio
     );
 
     const stale = page.flatMap((row) =>
-      (row.version === VERSION || row.version === LEGACY_VERSION) && keep.has(row.fileId)
-        ? []
-        : [row.id],
+      row.version === VERSION && keep.has(row.fileId) ? [] : [row.id],
     );
 
     if (stale.length > 0) {

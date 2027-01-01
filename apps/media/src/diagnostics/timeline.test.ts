@@ -97,7 +97,7 @@ const RECORDS: ReadonlyArray<LogRecord> = [
     { route: "hls", status: 404, error: "StreamNotFound", streamId: "s1" },
     "WARN",
   ),
-  record(LogEvent.streamEnded, 47_000, { streamId: "s1", reason: "idle" }),
+  record(LogEvent.streamEnded, 47_000, { streamId: "s1", reason: "expired" }),
   record("Sent HTTP response", 47_500, {}),
 ];
 
@@ -129,7 +129,7 @@ describe("playback timeline", () => {
       slow?.summary,
       "Segment 12 took 32.9 s: encoder 31.0 s, disk 3 ms, network 1.9 s",
     );
-    assert.include(ended?.summary, "STREAM_IDLE_SECONDS");
+    assert.include(ended?.summary, "every playback token that reached it had expired");
     assert.strictEqual(slow?.details["encoderWaitMs"], 31_000);
     assert.isUndefined(slow?.details["userId"]);
   });
@@ -539,26 +539,6 @@ describe("startup and audio evidence", () => {
 
     assert.isFalse(timeline.entries.some((entry) => entry.kind === "startup"));
     assert.isTrue(timeline.missing.some((gap) => gap.includes("1 segment load during startup")));
-  });
-
-  it("counts no routine token renewal as a recovery, though the timeline shows it", () => {
-    const timeline = timelineWith([
-      player(LogEvent.recovery, 2000, 900, {
-        streamId: "s1",
-        action: "renew-token",
-        reason: "Renewed the playback token 300 s before it expired",
-      }),
-      player(
-        LogEvent.recovery,
-        3000,
-        1900,
-        { streamId: "s1", action: "renegotiate", reason: "Stream gone" },
-        "WARN",
-      ),
-    ]);
-
-    assert.strictEqual(timeline.counts.recoveries, 1);
-    assert.strictEqual(timeline.entries.filter((entry) => entry.kind === "recovery").length, 2);
   });
 
   it("tells the audio a player attached with, when the player knows it", () => {

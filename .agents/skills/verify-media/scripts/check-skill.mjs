@@ -244,9 +244,9 @@ const ENV_ASSIGN = /^[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|\S*)(?:\s+|$)/u;
 const KEYWORD = /^(?:(?:if|then|elif|else|do|while|until)\b|!)\s*/u;
 const TIMEOUT_WRAP = /^timeout(?:\s+(?:--[\w-]+(?:=\S+)?|-[ks]\s+\S+|-[a-z]))*\s+\d+(?:\.\d+)?[smhd]?\s+/u;
 const ENV_WRAP = /^env(?:\s+(?:-[uC]\s+\S+|--(?:unset|chdir)(?:=\S+|\s+\S+)|-[i0]|--ignore-environment|[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|\S*)))*\s+/u;
-const LAR_INVOCATION = /^(?:lar|\$S\s+cli(?:\s+--(?:side|as|app)\s+(?:<[^>]+>|\S+))*\s+--)(?=\s|$)([\s\S]*)$/u;
+const LAR_INVOCATION = /^(?:lar|\$S\s+cli(?:\s+--(?:side|as)\s+(?:<[^>]+>|\S+))*(?:\s+--)?)(?=\s|$)([\s\S]*)$/u;
 
-/** The `lar` commands a piece of code runs, after `lar` or `$S cli … --`. */
+/** The `lar` commands a piece of code runs, after `lar` or after `$S cli` and its own options. */
 export const larCommandsIn = (code) => {
   const found = [];
   for (let segment of shellSegments(code)) {

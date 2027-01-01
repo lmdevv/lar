@@ -32,14 +32,13 @@ export const useMovieLibraries = (): Paged<Library> => {
 
 /**
  * The scans running or queued now in `libraries`, read from the list's rows, as the movies web
- * client's scan toast reads them. A row from a server that does not send its scan counts as not
- * scanning.
+ * client's scan toast reads them.
  */
 export const useActiveScans = (libraries: ReadonlyArray<Library>): ReadonlyArray<ActiveScan> =>
   useMemo(
     () =>
       libraries.flatMap((library): ReadonlyArray<ActiveScan> => {
-        const scan = library.scan ?? null;
+        const { scan } = library;
 
         return scan !== null && isActive(scan) ? [{ library, scan }] : [];
       }),

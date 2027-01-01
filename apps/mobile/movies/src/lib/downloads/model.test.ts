@@ -140,7 +140,7 @@ const kept = (id: FileId, revision = "r1"): ReadonlyArray<DownloadEvent> => [
 
 /** When each viewing with progress in `store`'s queue started, in queue order. */
 const viewingStartsOf = (store: DownloadStore) =>
-  store.pendingProgress.map((entry) => entry.viewing?.startedAt);
+  store.pendingProgress.map((entry) => entry.viewing.startedAt);
 
 describe("the download store", () => {
   it("queues each file once, oldest first", () => {
@@ -407,32 +407,18 @@ describe("the download store", () => {
     expect(viewingStartsOf(reduce(rewatched, newestSent))).toStrictEqual([5]);
   });
 
-  it("reads back progress saved without a viewing, and replaces it with the next play", () => {
+  it("reads back saved pending progress", () => {
     const store = run(DownloadEvent.Added({ download: movie, at: 1 }), ...kept(duneFile));
+    const viewing = { startedAt: 20, fromPositionMs: 1_000, watchedMs: 500, utcOffsetMinutes: 0 };
 
     const saved: DownloadStore = {
       downloads: store.downloads,
       pendingProgress: [
-        { fileId: duneFile, positionMs: 1_000, durationMs: 3_180_000, playedAt: 10 },
+        { fileId: duneFile, positionMs: 1_000, durationMs: 3_180_000, playedAt: 10, viewing },
       ],
     };
 
     expect(parseIndex(serializeStore(saved))).toStrictEqual(IndexText.AllRows({ store: saved }));
-
-    const viewing = { startedAt: 20, fromPositionMs: 1_000, watchedMs: 500, utcOffsetMinutes: 0 };
-
-    const played = reduce(
-      saved,
-      DownloadEvent.Played({
-        id: duneFile,
-        positionMs: 1_500,
-        durationMs: 3_180_000,
-        at: 21,
-        viewing,
-      }),
-    );
-
-    expect(played.pendingProgress.map((entry) => entry.viewing)).toStrictEqual([viewing]);
   });
 
   it("reads back what it wrote, and skips what it cannot read", () => {
@@ -454,24 +440,6 @@ describe("the download store", () => {
     });
 
     expect(parseIndex(mixed)).toStrictEqual(IndexText.SomeRows({ store }));
-  });
-
-  it("reads main's rows, which mark no folder, as never given one", () => {
-    const store = run(
-      DownloadEvent.Added({ download: movie, at: 1 }),
-      ...kept(duneFile),
-      DownloadEvent.FoldersMade({ ids: [duneFile] }),
-    );
-
-    const row = store.downloads[0] ?? fail();
-    const { hasFolder: _marked, ...mainRow } = row;
-
-    expect(row.hasFolder).toBe(true);
-    expect(parseIndex(JSON.stringify({ downloads: [mainRow], pendingProgress: [] }))).toStrictEqual(
-      IndexText.AllRows({
-        store: { downloads: [{ ...row, hasFolder: false }], pendingProgress: [] },
-      }),
-    );
   });
 
   it("writes a download's own copy as one whose folder was made", () => {

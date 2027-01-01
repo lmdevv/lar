@@ -1,14 +1,12 @@
-import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { api, internal } from "../../convex/_generated/api";
-import { patchByHand, runFunction } from "../admin";
+import { api } from "../../convex/_generated/api";
 import { member } from "../devices";
 import type { Member } from "../devices";
 import { share } from "../probe";
 import { refusal, signIn, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
-import { TrackId, claimScan, finishScan, musicLibrary, trackIdsAt, upsert } from "./catalog";
+import { claimScan, finishScan, musicLibrary, trackIdsAt, upsert } from "./catalog";
 import { musicTrack, plainLyrics } from "./scanned";
 import type { LyricSet } from "./scanned";
 import { allPages, at, explicitKid, musicShelf, ofOurs, onAlbum, trackAt } from "./shelf";
@@ -342,94 +340,6 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
       kidDuration: 1000,
       kidAlbum: [1, 1000],
     });
-  });
-
-  it("keeps filtered totals correct as older tracks are counted", async () => {
-    if (stack === undefined) return;
-
-    const kid = await explicitKid(stack, "legacy-totals-kid");
-    const shelf = await musicShelf(stack, [kid], []);
-    const { libraryId, folder } = shelf.library;
-    const title = `Legacy Totals ${unique()}`;
-    const client = kid.signedIn.client;
-    const before = await client.query(api.music.library.home, {});
-
-    const ids = await runFunction(
-      stack,
-      internal.music.creditsProbe.seedBeforeCredits,
-      {
-        libraryId,
-        tracks: [
-          {
-            path: `${folder}/loud.flac`,
-            title: "Loud",
-            artist: "Artist",
-            album: title,
-            explicit: false,
-          },
-          { path: `${folder}/quiet.flac`, title: "Quiet", artist: "Artist", album: title },
-        ],
-      },
-      Schema.Array(TrackId),
-    );
-
-    // Give these rows credits and raw counts before making the song eligible for catch-up.
-    const { artistId } = at(
-      (await albumsOf(kid)).rows.filter((row) => row.title === title),
-      0,
-    );
-
-    await patchByHand(stack, "artists", [artistId], { trackCount: 2 });
-    await patchByHand(stack, "tracks", ids, { credits: [{ artistId, name: "Artist" }] });
-    await patchByHand(stack, "tracks", [at(ids, 0)], { explicit: true });
-
-    const check = async () => {
-      const home = await client.query(api.music.library.home, {});
-
-      const album = at(
-        home.recentlyAdded.filter((row) => row.title === title),
-        0,
-      );
-
-      expect(album.trackCount).toBe(1);
-      expect(await client.query(api.music.artists.get, { artistId })).toMatchObject({
-        artist: { trackCount: 1 },
-      });
-      expect(home.stats.tracks - before.stats.tracks).toBe(1);
-      expect(home.stats.durationMs - before.stats.durationMs).toBe(1000);
-      expect(await client.query(api.music.albums.get, { albumId: album.id })).toMatchObject({
-        album: { trackCount: 1 },
-        durationMs: 1000,
-      });
-    };
-
-    await check();
-    await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
-    await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
-    await check();
-
-    // An unrelated backlog must leave the client's full-song-list fallback available.
-    await runFunction(
-      stack,
-      internal.music.creditsProbe.seedBeforeCredits,
-      {
-        libraryId,
-        tracks: Array.from({ length: 65 }, (_, i) => ({
-          path: `${folder}/pending-${i}.flac`,
-          title: `Pending ${i}`,
-          artist: "Other",
-          album: "Pending",
-          explicit: true,
-        })),
-      },
-      Schema.Array(TrackId),
-    );
-
-    const artist = () => client.query(api.music.artists.get, { artistId });
-
-    expect((await artist()).artist.trackCount).toBeUndefined();
-    await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
-    expect((await artist()).artist.trackCount).toBe(1);
   });
 
   it("refuses catalog reads to a key without music:read", async () => {

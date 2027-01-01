@@ -40,8 +40,6 @@ export type Moved = Omit<Totals, "tracks"> & { readonly explicit?: TrackTotals }
 /** A count of tracks and their total length in milliseconds. */
 export type TrackTotals = Pick<Totals, "tracks" | "durationMs">;
 
-export const nothingMoved: Moved = { albums: 0, artists: 0, durationMs: 0 };
-
 /**
  * Moves a library's album, artist, and duration totals by `moved`, in the mutation that wrote the
  * rows. Its track total is the core's item count, which `withScanLease`, `withLibraryItems`, and

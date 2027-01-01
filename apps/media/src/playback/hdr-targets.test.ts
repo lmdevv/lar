@@ -340,27 +340,17 @@ describe("the HDR target", () => {
   });
 
   it("is never offered for a probe without a colour description: it plans as for an SDR screen", () => {
-    // A stored probe of revision 2 carries no colour: an HDR10 file reads as HDR10 by its range,
-    // and a Dolby Vision one as `dolby-vision-unread`. Until the file is probed again, a screen
-    // that shows HDR gets what one that does not gets: no HDR target.
-    const unread = {
-      hdr10: hevc("hdr10", undefined),
-      "dolby-vision-8.1": hevc("dolby-vision", undefined, {
-        dolbyVision: { profile: 8, level: 6, compatibility: 1 },
-      }),
-    };
+    // An HDR10 file with no stored colour reads as HDR10 by its range, and a screen that shows HDR
+    // gets what one that does not gets: no HDR target.
+    const source = hevc("hdr10", undefined);
 
-    expect(kindOf(unread["dolby-vision-8.1"])).toBe("dolby-vision-unread");
+    for (const domains of [["qsv"], ["vaapi"], []] as const) {
+      const onHdrScreen = decide(domains, probe(source), iphone, CAPPED);
 
-    for (const [kind, source] of Object.entries(unread)) {
-      for (const domains of [["qsv"], ["vaapi"], []] as const) {
-        const onHdrScreen = decide(domains, probe(source), iphone, CAPPED);
-
-        expect(onHdrScreen, `${kind} on ${domains.join() || "cpu"}`).toStrictEqual(
-          decide(domains, probe(source), sdrScreen, CAPPED),
-        );
-        expect(delivery(onHdrScreen).range, kind).toBe("sdr");
-      }
+      expect(onHdrScreen, domains.join() || "cpu").toStrictEqual(
+        decide(domains, probe(source), sdrScreen, CAPPED),
+      );
+      expect(delivery(onHdrScreen).range).toBe("sdr");
     }
   });
 

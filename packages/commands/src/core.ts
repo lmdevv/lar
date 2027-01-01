@@ -914,11 +914,8 @@ export const core = [
     result: paginationResultValidator(
       v.object({
         ...libraryRow,
-        /**
-         * The latest scan, as `core.libraries.get` shows it to you. Optional, so an app reads the
-         * list from a server that does not send it, and shows no scan in progress there.
-         */
-        scan: v.optional(libraryScan),
+        /** The latest scan, as `core.libraries.get` shows it to you. */
+        scan: libraryScan,
       }),
     ),
   }),

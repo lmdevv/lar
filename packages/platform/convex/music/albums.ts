@@ -74,7 +74,7 @@ export const { list, get, tracks } = register({
   list: async (ctx, { paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const page = await libraryPage(ctx.db, reach, newest(ctx.db), paginationOpts);
-    const present = catalogPresenter(ctx.db, reach);
+    const present = catalogPresenter(reach);
 
     return {
       ...page,
@@ -85,7 +85,7 @@ export const { list, get, tracks } = register({
     const reach = await reachOf(ctx.db, caller);
     const { row: album } = await requireAlbum(ctx.db, reach, albumId);
 
-    return catalogPresenter(ctx.db, reach).albumFacts(album);
+    return catalogPresenter(reach).albumFacts(album);
   },
   tracks: async (ctx, { albumId, paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);

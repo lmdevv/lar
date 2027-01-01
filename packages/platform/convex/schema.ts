@@ -519,8 +519,6 @@ export default defineSchema({
   userSettings: defineTable({
     userId: v.id("users"),
     ...userSettingFields,
-    // Stored on some accounts. The settings API neither reads nor writes this flag.
-    skipCredits: v.optional(v.boolean()),
   }).index("by_user", ["userId"]),
 
   /**

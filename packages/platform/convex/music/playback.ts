@@ -11,7 +11,7 @@ const PAGE_MAX = 50;
 export const { get, tracks } = register({
   get: async (ctx, { item }, caller) => {
     const reach = await reachOf(ctx.db, caller);
-    const present = catalogPresenter(ctx.db, reach);
+    const present = catalogPresenter(reach);
 
     if (item.type === "track") {
       const track = await ctx.db.get(item.id);

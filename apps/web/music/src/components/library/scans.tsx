@@ -15,11 +15,11 @@ export interface ActiveScan extends Scan {
 
 /**
  * The first waiting or running scan of a music library among the list's rows, in its order; null
- * when none runs. A row from a server that does not send its scan counts as not scanning.
+ * when none runs.
  */
 export const firstActiveScan = (libraries: ReadonlyArray<Library>): ActiveScan | null => {
   for (const library of libraries) {
-    const scan = library.scan ?? null;
+    const { scan } = library;
 
     if (library.kind === "music" && scan !== null && isActive(scan)) {
       return { ...scan, library: library.name };

@@ -772,19 +772,16 @@ export class DownloadEngine {
 
     if (entry === undefined) return sent;
 
-    const result = await this.#call(() => {
-      const report = {
+    const result = await this.#call(() =>
+      this.#platform.movies.play.reportOffline({
         fileId: entry.fileId,
         positionMs: entry.positionMs,
         durationMs: entry.durationMs,
         playedAt: entry.playedAt,
         clockOffsetMs,
-      };
-
-      return this.#platform.movies.play.reportOffline(
-        entry.viewing === undefined ? report : { ...report, viewing: entry.viewing },
-      );
-    });
+        viewing: entry.viewing,
+      }),
+    );
 
     if (Result.isFailure(result) && Predicate.isTagged(result.failure, "TransportError"))
       return sent;

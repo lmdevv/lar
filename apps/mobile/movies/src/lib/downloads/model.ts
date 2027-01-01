@@ -1,6 +1,6 @@
 import { StartedPlayback } from "@lar-media/contracts/models/playback";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
-import { Data, Effect, Option, Schema, Struct } from "effect";
+import { Data, Option, Schema, Struct } from "effect";
 
 import type { PlayerEpisode } from "../catalog";
 import { formatRuntime } from "../format";
@@ -125,21 +125,17 @@ export const DownloadRecord = Schema.Struct({
   revision: Schema.NullOr(Schema.String),
   delivery: Schema.NullOr(Delivery),
   playback: Schema.NullOr(KeptPlayback),
-  /**
-   * What the video's bytes, kept or in flight, were served from; null before its transfer starts.
-   * Main's rows lack it.
-   */
-  source: Schema.NullOr(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** What the video's bytes, kept or in flight, were served from; null before its transfer starts. */
+  source: Schema.NullOr(Source),
   /** Why it was interrupted, as people read it. */
   error: Schema.NullOr(Schema.String),
   /** Where this iPhone last stopped playing it. */
   positionMs: Schema.Finite,
   /**
    * Whether the download's own folder was made. Only a removal moves that folder away, so once it
-   * was made, a missing folder means the person or the engine removed the download. Main's rows
-   * lack the mark.
+   * was made, a missing folder means the person or the engine removed the download.
    */
-  hasFolder: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  hasFolder: Schema.Boolean,
 });
 
 /** One movie or episode downloaded, or being downloaded. */
@@ -177,8 +173,8 @@ const PendingProgress = Schema.Struct({
   positionMs: Schema.Finite,
   durationMs: Schema.Finite,
   playedAt: Schema.Finite,
-  /** The viewing it belongs to; progress saved without one records no viewing. */
-  viewing: Schema.optionalKey(PendingViewing),
+  /** The viewing it belongs to. */
+  viewing: PendingViewing,
 });
 
 /** Progress made playing a download, waiting to reach the server. */
@@ -480,8 +476,7 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
         pendingProgress: [
           ...store.pendingProgress.filter(
             (entry) =>
-              entry.fileId !== pending.fileId ||
-              (entry.viewing !== undefined && entry.viewing.startedAt !== viewing.startedAt),
+              entry.fileId !== pending.fileId || entry.viewing.startedAt !== viewing.startedAt,
           ),
           pending,
         ],
@@ -494,7 +489,7 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
           !sent.some(
             (done) =>
               done.fileId === entry.fileId &&
-              done.viewing?.startedAt === entry.viewing?.startedAt &&
+              done.viewing.startedAt === entry.viewing.startedAt &&
               done.playedAt >= entry.playedAt,
           ),
       ),

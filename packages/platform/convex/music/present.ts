@@ -127,10 +127,10 @@ export const musicPresenter = (): MusicPresenter => {
   };
 };
 
-/** Shares artwork tickets and pending explicit counts across the cards in a call. */
-export const catalogPresenter = (db: DatabaseReader, reach: Reach): CatalogPresenter => {
+/** Shares artwork tickets and explicit filtering across the cards in a call. */
+export const catalogPresenter = (reach: Reach): CatalogPresenter => {
   const present = musicPresenter();
-  const counts = visibleCounts(db, reach);
+  const counts = visibleCounts(reach);
 
   const album = async (row: Doc<"albums">, trackCount: number): Promise<AlbumCard> => ({
     id: row._id,
@@ -145,9 +145,9 @@ export const catalogPresenter = (db: DatabaseReader, reach: Reach): CatalogPrese
 
   return {
     ...present,
-    album: async (row) => album(row, (await counts.album(row, "card")).tracks),
+    album: async (row) => album(row, counts.album(row).tracks),
     albumFacts: async (row) => {
-      const totals = await counts.album(row, "detail");
+      const totals = counts.album(row);
 
       return {
         album: await album(row, totals.tracks),
@@ -157,25 +157,23 @@ export const catalogPresenter = (db: DatabaseReader, reach: Reach): CatalogPrese
       };
     },
     artist: async (artist, artHash) => {
-      const [trackCount, artUrl, portraitUrl, coverUrl] = await Promise.all([
-        counts.artist(artist),
+      const [artUrl, portraitUrl, coverUrl] = await Promise.all([
         present.art(artHash),
         present.art(artist.portraitHash ?? null),
         present.art(artist.coverHash ?? null),
       ]);
 
-      const card = {
+      return {
         id: artist._id,
         name: artist.name,
         albumCount: artist.albumCount,
+        trackCount: counts.artist(artist),
         artUrl,
         portraitUrl,
         coverUrl,
         portraitSource: artist.portraitSource ?? null,
         coverSource: artist.coverSource ?? null,
       };
-
-      return trackCount === undefined ? card : { ...card, trackCount };
     },
   };
 };

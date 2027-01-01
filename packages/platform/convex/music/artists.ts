@@ -114,7 +114,7 @@ export const {
   list: async (ctx, { paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const page = await libraryPage(ctx.db, reach, byName(ctx.db), paginationOpts);
-    const present = catalogPresenter(ctx.db, reach);
+    const present = catalogPresenter(reach);
 
     return {
       ...page,
@@ -174,7 +174,7 @@ export const {
       top.map((track) => track._id),
     );
 
-    const present = catalogPresenter(ctx.db, reach);
+    const present = catalogPresenter(reach);
 
     return {
       artist: await present.artist(artist, await artistArt(ctx.db, artist)),
@@ -224,7 +224,7 @@ export const {
         ),
     );
 
-    const present = catalogPresenter(ctx.db, reach);
+    const present = catalogPresenter(reach);
 
     return {
       ...page,

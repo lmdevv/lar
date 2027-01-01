@@ -43,8 +43,7 @@ export const useMusicLibraries = (): ReadonlyArray<LibraryView> | undefined => {
 
 /**
  * Whether a music library shared with you is being scanned or waits for one, from the list's rows;
- * undefined while they load. A row from a server that does not send its scan counts as not
- * scanning.
+ * undefined while they load.
  */
 export const useScanning = (): boolean | undefined => {
   const listed = useListed();

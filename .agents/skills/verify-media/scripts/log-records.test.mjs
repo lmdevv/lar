@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 
-import { logRecords, readLogRecords } from "./log-records.mjs";
+import { logRecords } from "./log-records.mjs";
 
 const first = { message: "App.launched", annotations: {} };
 
@@ -20,15 +17,4 @@ test("reads one record per line, as lar logs --follow prints them", () => {
   assert.deepEqual(logRecords(`${JSON.stringify(first)}\n\n${JSON.stringify(second)}\n`), [first, second]);
   assert.deepEqual(logRecords(`${JSON.stringify(first)}\n`), [first]);
   assert.deepEqual(logRecords(""), []);
-});
-
-test("reads a capture's records.json, or its records.ndjson when it has that instead", () => {
-  const json = mkdtempSync(join(tmpdir(), "log-records-json-"));
-  const ndjson = mkdtempSync(join(tmpdir(), "log-records-ndjson-"));
-
-  writeFileSync(join(json, "records.json"), JSON.stringify({ records: [first], truncated: false, unavailableSince: null }));
-  writeFileSync(join(ndjson, "records.ndjson"), `${JSON.stringify(second)}\n`);
-
-  assert.deepEqual(readLogRecords(json), [first]);
-  assert.deepEqual(readLogRecords(ndjson), [second]);
 });

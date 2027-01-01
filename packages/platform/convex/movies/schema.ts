@@ -128,7 +128,6 @@ export const moviesTables = {
     .index("by_kind_sort", ["kind", "sortKey"])
     .index("by_kind_added", ["kind", "addedAt"])
     .index("by_kind_year", ["kind", "year"])
-    .index("by_source_year_override", ["sourceYear", "overrides.year"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["libraryId", "kind"] }),
 
   /**

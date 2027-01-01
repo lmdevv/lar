@@ -76,7 +76,8 @@ describe("a skill with a mistake", () => {
     only(adding("$S cli -- call media.radio.search"), /no command is named media\.radio\.search/u);
     only(adding("id=$($S cli -- movies titles nosuchthing)"), /the CLI has no `lar movies titles nosuchthing`/u);
     only(adding("LAR_PROFILE=x lar movies nosuchthing"), /the CLI has no `lar movies nosuchthing`/u);
-    only(adding("$S cli --app movies -- movies nosuchthing"), /the CLI has no `lar movies nosuchthing`/u);
+    only(adding("$S cli movies nosuchthing"), /the CLI has no `lar movies nosuchthing`/u);
+    only(adding("$S cli --app movies -- movies titles list"), /the CLI has no `lar movies`/u);
     only(adding("if $S cli -- movies nonexistent-cmd; then echo ok; fi"), /the CLI has no `lar movies nonexistent-cmd`/u);
     only(adding("lar movies titles list; lar movies titles list --nope"), /`lar movies titles list` takes no --nope/u);
     only(adding("$S cli -- movies titles list && $S cli -- movies totally-bogus"), /the CLI has no `lar movies totally-bogus`/u);

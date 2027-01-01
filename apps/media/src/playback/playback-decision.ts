@@ -382,12 +382,10 @@ export const hlsAudioPlan = (
  * How a copy of `video` for `client` states its Dolby Vision: its configuration is kept for a
  * client that declares Dolby Vision for the codec where the shared check copies it as Dolby Vision
  * (not profile 7), over a base layer other players show (`compatible`) or as Dolby Vision alone
- * (`only`, profile 5); any other copy of Dolby Vision is its base layer (`base`). A stream whose
- * probe predates the colour description is copied as it is (`none`), as before.
+ * (`only`, profile 5); any other copy of Dolby Vision is its base layer (`base`).
  */
 const dolbyVisionCopyOf = (video: VideoStream, client: ClientCapabilities): DolbyVisionCopy => {
-  // A probe without colour (probe revision 2's) is copied as it is, its record dropped.
-  if (video.dynamicRange !== "dolby-vision" || video.colour === undefined) return "none";
+  if (video.dynamicRange !== "dolby-vision") return "none";
 
   const declared = (videoSupport(client, video.codec)?.dynamicRanges ?? []).includes(
     "dolby-vision",

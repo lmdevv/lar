@@ -58,15 +58,12 @@ export const useManagedLibraries = (): ReadonlyArray<Library> => {
   );
 };
 
-/**
- * The scans running or queued now in `libraries`, read from the list's rows. A row from a server
- * that does not send its scan counts as not scanning.
- */
+/** The scans running or queued now in `libraries`, read from the list's rows. */
 export const useActiveScans = (libraries: ReadonlyArray<Library>): ReadonlyArray<ActiveScan> =>
   useMemo(
     () =>
       libraries.flatMap((library): ReadonlyArray<ActiveScan> => {
-        const scan = library.scan ?? null;
+        const { scan } = library;
 
         return scan !== null && isActive(scan) ? [{ library, scan }] : [];
       }),

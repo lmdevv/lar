@@ -33,7 +33,6 @@ export const SOURCE_KINDS = [
   "dolby-vision-8.4",
   "dolby-vision-other",
   "dolby-vision-no-record",
-  "dolby-vision-unread",
 ] as const;
 
 /** A kind of source colour. */
@@ -238,15 +237,6 @@ export const COLOUR_DECISIONS: Readonly<Record<SourceKind, ColourDecision>> = {
       "libplacebo through the RPU where it is proven; elsewhere as SDR, as main encodes it, its colours wrong",
     why: "with no record nothing claims Dolby Vision, so it plays and copies as the SDR main reads it, which a player that applies the RPU (AVPlayer) shows right; only an encode through the RPU does better than main",
   },
-  "dolby-vision-unread": {
-    about:
-      "Dolby Vision whose stored probe predates the colour description: no configuration record, colour, or RPU flag yet, until the next scan reads the file again",
-    example: { codec: "hevc", dynamicRange: "dolby-vision" },
-    dolbyVisionCopy: "dropped",
-    signal: "pq",
-    encode: `tone-mapped as PQ, as main maps it, told nothing more about the source: ${GPU_TONE_MAP}, so libplacebo where main ran Intel's own; profile 5's colours come out wrong, though not as main's do`,
-    why: "until the file's new probe is stored, it plays, copies, and is mapped as main decided, only the tone map being this version's; a file whose new probe cannot be stored keeps these",
-  },
 };
 
 /** The Dolby Vision 8 kinds, by what the shared check reads their base layer as. */
@@ -273,15 +263,13 @@ const fullRange = (video: VideoStream): boolean =>
  * reading is `dolby-vision-other`. Profile 8 whose first picture has no RPU is its base layer's
  * own kind; one whose RPU is not known keeps its record. RPUs with no record are not Dolby Vision
  * (`dynamicRange` says the pictures' range), except over pictures that state no transfer, which
- * only the RPU explains (`dolby-vision-no-record`). A Dolby Vision stream whose probe predates the
- * colour description is `dolby-vision-unread`.
+ * only the RPU explains (`dolby-vision-no-record`).
  */
 export const kindOf = (video: VideoStream): SourceKind => {
   if (isRpuWithoutRecord(video)) return "dolby-vision-no-record";
 
   if (video.dynamicRange !== "dolby-vision") return kindIn(video, video.dynamicRange);
 
-  if (video.colour === undefined) return "dolby-vision-unread";
   const profile = video.dolbyVision?.profile;
 
   if (profile === 5 && canonicalCodec(video.codec) === "hevc") return "dolby-vision-5";
@@ -344,11 +332,11 @@ export const keptRange = (video: VideoStream): HdrRange | undefined =>
 /**
  * The HDR an encode keeps of a source of `kind` whose colour was read: HDR10 from PQ, which HDR10,
  * HDR10+ (its static base), and the base layers of Dolby Vision 7 and 8.1 are; HLG from HLG, as HLG
- * and Dolby Vision 8.4's base layer are; none for SDR, for Dolby Vision's IPT, which only its RPU
- * makes a picture of, and for `dolby-vision-unread`, whose colour is not read.
+ * and Dolby Vision 8.4's base layer are; none for SDR and for Dolby Vision's IPT, which only its RPU
+ * makes a picture of.
  */
 const keptRangeOf = (kind: SourceKind): HdrRange | undefined =>
-  kind === "dolby-vision-unread" ? undefined : KEPT_RANGES[COLOUR_DECISIONS[kind].signal];
+  KEPT_RANGES[COLOUR_DECISIONS[kind].signal];
 
 const KEPT_RANGES: Readonly<Record<Signal, HdrRange | undefined>> = {
   sdr: undefined,
