@@ -594,9 +594,10 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
     );
 
     it.effect(
-      "refuses the first request of a session that ended before it",
+      "refuses the first request of a session that ended before it, and starts no stream",
       () =>
         Effect.gen(function* () {
+          const recording = yield* PlaybackReporter.Recording;
           const scripted = yield* TestSessions.Service;
           const server = yield* MediaTestServer.Service;
           const { library } = yield* FixtureWorkspace.Service;
@@ -604,26 +605,6 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
 
           yield* scripted.report(sid, "paused", 0);
           yield* scripted.end(sid);
-
-          const refused = yield* posted("/api/playback/negotiate", {
-            token: signTestToken({ fid: server.fileId("movies", library.directMovie), sid }),
-            capabilities: smallScreen,
-          });
-
-          assert.strictEqual(refused.status, 410);
-          assert.deepStrictEqual(tagOf(refused.body), { _tag: "PlaybackSessionEnded" });
-        }),
-      30_000,
-    );
-
-    it.effect(
-      "refuses a token for a session Convex has no record of, and starts no stream",
-      () =>
-        Effect.gen(function* () {
-          const server = yield* MediaTestServer.Service;
-          const recording = yield* PlaybackReporter.Recording;
-          const { library } = yield* FixtureWorkspace.Service;
-          const sid = `unknown-${crypto.randomUUID()}`;
 
           const refused = yield* posted("/api/playback/negotiate", {
             token: signTestToken({ fid: server.fileId("movies", library.directMovie), sid }),

@@ -1,4 +1,5 @@
 import type { PaginationOptions, PaginationResult } from "convex/server";
+import { v } from "convex/values";
 
 import type { DownloadItem, Level } from "../../commands/access";
 import { register } from "../../commands/core/downloads";
@@ -13,12 +14,14 @@ import type { DownloadSource, LibraryReader } from "./downloadSources";
 import { deleteCounter, incrementCounter, readCounter } from "./lib/counters";
 import { fail } from "./lib/errors";
 import { paginate, paginateAtMost } from "./lib/paginate";
+import { serverQuery } from "./lib/serverFacing";
 import { requireServer } from "./permissions/authorize";
 import { decidableRows, levelOn, reachOf } from "./permissions/grants";
 import type { Reach } from "./permissions/grants";
 import { can, contentNeeds, itemOf } from "./permissions/policy";
 import type { Decision } from "./permissions/policy";
 import { downloadQualityOf } from "./settings";
+import { boundDevice, liveSession } from "./sessions";
 import { issuePersonalTicket } from "./tickets";
 import { scheduleRequest as scheduleLyricsRequest } from "../music/lyricLookups";
 
@@ -287,6 +290,33 @@ export const purgeUserDownloadsBatch = async (
 
   return rows.length;
 };
+
+/**
+ * Whether the device a sign-in is on still keeps a movies file as that person's download, for the
+ * server to watch while it writes the MP4. It reruns on `remove` and when the session or its device
+ * changes, but not as time passes, so the server watches the session's own expiry. A session that
+ * ended, is on no device, or is not the given user's keeps nothing. Reads the session, its user, its
+ * device, and the one row: 4 documents, and a guest's share link.
+ */
+export const keepsFile = serverQuery({
+  args: { userId: v.string(), sessionId: v.string(), fileId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { userId, sessionId, fileId }) => {
+    const session = ctx.db.normalizeId("authSessions", sessionId);
+    const file = ctx.db.normalizeId("mediaFiles", fileId);
+
+    if (session === null || file === null) return false;
+
+    const live = await liveSession(ctx.db, session, Date.now());
+    const device = live === null ? null : boundDevice(live.session);
+
+    if (live === null || device === null || live.user._id !== userId) return false;
+
+    const row = await rowOf(ctx.db, device.id, live.user._id, { kind: "file", id: file });
+
+    return row !== null;
+  },
+});
 
 export const { add, list, fetch, remove, usage, setCap } = register({
   add: async (ctx, { item }, caller) => {

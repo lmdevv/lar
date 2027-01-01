@@ -24,6 +24,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   `PlaybackSessionEnded` (410). Both are in `@lar-media/contracts/media-playback`. The media service
   admits tickets in `apps/media/src/core/core-tickets.ts` and watches each session through
   `core/tickets:sessionStatus`.
+- A download's MP4 is written one at a time. While one is queued or being written, the media service
+  also watches `core/downloads:keepsFile` for every sign-in that asked for it, and stops it once none
+  of them still keeps the file on its device, as after a removal or a sign-out
+  (`apps/media/src/downloads/downloads.ts`). A core it cannot reach stops nothing.
 
 ## Roles, scopes, and access
 

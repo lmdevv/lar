@@ -43,7 +43,6 @@ import * as MusicTranscoder from "../music/transcoder.ts";
 import * as CoreImportJob from "../migration/core-import-job.ts";
 import * as CoreImports from "../migration/core-imports.ts";
 import * as ImportRoutes from "../migration/import-routes.ts";
-import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import * as SubtitleRoutes from "../subtitles/subtitle-routes.ts";
@@ -222,7 +221,6 @@ export const layer = (
             CoreFiles.layer,
             PlaybackReporter.layerLog,
             CoreStatus.healthLayer,
-            EndedSessions.layerNone,
             noSharedSink,
           ),
         ),

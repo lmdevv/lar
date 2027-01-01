@@ -13,6 +13,8 @@ export interface Interface {
   ) => Effect.Effect<void>;
   /** Ends `sessionId`, as a stop, a sign-out, or an idle sweep would. */
   readonly end: (sessionId: string) => Effect.Effect<void>;
+  /** Whether a test ended `sessionId`. */
+  readonly isEnded: (sessionId: string) => Effect.Effect<boolean>;
   /**
    * What a follower of `sessionId` hears: its session again on every change to any session. A
    * session exists once a test reports or ends it; before that it reads as ended, as an unknown
@@ -62,6 +64,12 @@ export const layer: Layer.Layer<Service> = Layer.effect(
           endedAt: now,
         }));
       }),
+      isEnded: (sessionId) =>
+        Effect.map(SubscriptionRef.get(plays), (current) => {
+          const play = current.get(sessionId);
+
+          return play !== undefined && play.endedAt !== null;
+        }),
       follow: (sessionId) =>
         SubscriptionRef.changes(plays).pipe(
           Stream.map((current) => reportOf(current.get(sessionId))),

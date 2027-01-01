@@ -12,9 +12,11 @@ import {
   MEDIA_ROUTES,
   NegotiateRequest,
   NegotiateResponse,
+  PrepareDownloadRequest,
+  PrepareDownloadResponse,
 } from "@lar-media/contracts/media-playback";
 import type { Platform } from "@lar-media/sdk/effect";
-import { Effect, Exit, Option, Redacted, Schema, Scope } from "effect";
+import { Effect, Exit, Option, Predicate, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -34,17 +36,29 @@ import {
   makeWorkDir,
   removeDir,
 } from "../testing/core-host.ts";
+import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable, generateFixtureLibrary } from "../testing/fixture-library.ts";
 
-const smallScreen: ClientCapabilities = {
+const screenOf = (maxHeight: number): ClientCapabilities => ({
   containers: ["mp4"],
   videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
   audioCodecs: [{ codec: "aac" }],
   maxWidth: 160,
-  maxHeight: 90,
+  maxHeight,
   hls: false,
   mse: true,
-};
+});
+
+const smallScreen = screenOf(90);
+
+/** Writing the Remux Fixture's MP4 never ends, as a long film's runs on for hours. */
+const endlessMp4 = await writeFakeFfmpeg({
+  rules: [{ token: "+faststart", also: "Remux Fixture", runs: "any", hang: true }],
+});
+
+const encodePrepare = Schema.encodeSync(Schema.toCodecJson(PrepareDownloadRequest));
+
+const decodePrepared = Schema.decodeUnknownSync(Schema.toCodecJson(PrepareDownloadResponse));
 
 const encodeNegotiate = Schema.encodeSync(Schema.toCodecJson(NegotiateRequest));
 
@@ -189,6 +203,7 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
         serviceKey: await issueServiceKey(),
         libraryRoot: join(workDir, "library"),
         workDir: join(workDir, "server"),
+        env: { FFMPEG_PATH: endlessMp4 },
       });
 
       const created = await run(
@@ -304,6 +319,94 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
 
       expect(bytesDigest(Buffer.concat([head, tail]))).toBe(original);
     }, 60_000);
+
+    it("stops a download's MP4 once its device removes it or signs out, so the next one is written", async () => {
+      const keeperOf = async (name: string) => {
+        const person = await personIn(scope, "admin", name);
+
+        const { userId } = await run(person.platform.core.auth.sessions.current());
+
+        await run(person.platform.core.devices.registry.enroll({ name: `${name}'s phone` }));
+        await run(
+          admin.platform.core.permissions.grants.set({
+            resource: { type: "library", id: library() },
+            principal: { kind: "user", userId },
+            level: "view",
+          }),
+        );
+
+        return person;
+      };
+
+      const fileOf = async (name: string) => {
+        const title = (await titlesOf(admin.platform, library())).find(
+          (found) => found.name === name,
+        );
+
+        if (title === undefined) throw new Error(`No title named ${name}`);
+
+        return (await run(admin.platform.movies.play.start({ titleId: title.id }))).file.id;
+      };
+
+      const answerOf = async (who: Person, id: Platform.Id<"mediaFiles">, maxHeight: number) => {
+        const fetched = await run(
+          who.platform.core.downloads.fetch({ item: { kind: "file", id } }),
+        );
+
+        if (fetched.state !== "available") throw new Error(`The fetch was ${fetched.state}`);
+
+        const response = await fetch(`${server.baseUrl}${MEDIA_ROUTES.prepareDownload}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(
+            encodePrepare({
+              token: Redacted.make(fetched.ticket),
+              capabilities: screenOf(maxHeight),
+              quality: "standard",
+            }),
+          ),
+        });
+
+        const body: unknown = await response.json();
+
+        expect(response.status, JSON.stringify(body)).toBe(200);
+
+        return decodePrepared(body);
+      };
+
+      const isReady = async (...asked: Parameters<typeof answerOf>) =>
+        Predicate.isTagged(await answerOf(...asked), "Ready");
+
+      const readyWithin = (who: Person, id: Platform.Id<"mediaFiles">, maxHeight: number) =>
+        eventually(
+          "the waiting download's MP4",
+          async () => ((await isReady(who, id, maxHeight)) ? Option.some(true) : Option.none()),
+          30_000,
+        );
+
+      const keep = (who: Person, id: Platform.Id<"mediaFiles">) =>
+        run(who.platform.core.downloads.add({ item: { kind: "file", id } }));
+
+      const endless = await fileOf("Remux Fixture");
+      const short = await fileOf("Big Buck Fixture");
+      const leaver = await keeperOf("leaver");
+      const waiter = await keeperOf("waiter");
+
+      await keep(waiter, short);
+      await keep(leaver, endless);
+      expect(await isReady(leaver, endless, 90)).toBe(false);
+      expect(await isReady(waiter, short, 90)).toBe(false);
+
+      await run(leaver.platform.core.downloads.remove({ item: { kind: "file", id: endless } }));
+      await readyWithin(waiter, short, 90);
+
+      await keep(leaver, endless);
+      expect(await isReady(leaver, endless, 90)).toBe(false);
+      expect(await isReady(waiter, short, 72)).toBe(false);
+
+      await run(leaver.platform.session.signOut);
+      await readyWithin(waiter, short, 72);
+    }, 120_000);
 
     it("refuses a second library that lists the same folder through a link", async () => {
       const linked = join(workDir, "library-link");

@@ -13,6 +13,7 @@ import { TICKET_TEST_KEYS } from "@lar-media/contracts/ticket-vectors";
 import { assert, describe, it } from "@effect/vitest";
 import {
   Context,
+  Deferred,
   Duration,
   Effect,
   Fiber,
@@ -30,6 +31,7 @@ import * as SessionReports from "../playback/session-reports.ts";
 import { SessionReport } from "../playback/stream-liveness.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import { makeFakeCore, stream } from "../testing/fake-core.ts";
+import type { FakeCore } from "../testing/fake-core.ts";
 import * as CoreTickets from "./core-tickets.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -64,6 +66,14 @@ const issue = (purpose: TicketPurpose, now: number, fileId = "file1") =>
     }),
   );
 
+const buildOver = (fake: FakeCore) =>
+  Layer.build(
+    CoreTickets.layer({
+      ticketKeys: Redacted.make(TICKET_TEST_KEYS.k1),
+      idle: Duration.seconds(30),
+    }).pipe(Layer.provideMerge(StreamOwners.layer), Layer.provide(fake.layer)),
+  );
+
 /** The adapter over a fake core whose session status the test sets. */
 const setUp = (initial: SessionStatus) =>
   Effect.gen(function* () {
@@ -73,12 +83,7 @@ const setUp = (initial: SessionStatus) =>
       stream(serverFunctions.sessionStatus, () => SubscriptionRef.changes(status)),
     ]);
 
-    const context = yield* Layer.build(
-      CoreTickets.layer({
-        ticketKeys: Redacted.make(TICKET_TEST_KEYS.k1),
-        idle: Duration.seconds(30),
-      }).pipe(Layer.provideMerge(StreamOwners.layer), Layer.provide(fake.layer)),
-    );
+    const context = yield* buildOver(fake);
 
     return {
       status,
@@ -149,6 +154,65 @@ describe("CoreTickets", () => {
       );
 
       assert.instanceOf(download, PlaybackTokenInvalid);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "refuses a ticket after five seconds without the core's word on its session, and admits it once that comes",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(HOUR);
+        const status = yield* SubscriptionRef.make(Option.none<SessionStatus>());
+        const asked = yield* Deferred.make<void>();
+
+        const fake = yield* makeFakeCore([
+          stream(serverFunctions.sessionStatus, () =>
+            Stream.fromEffect(Deferred.succeed(asked, undefined)).pipe(
+              Stream.flatMap(() => SubscriptionRef.changes(status)),
+              Stream.filter(Option.isSome),
+              Stream.map((known) => known.value),
+            ),
+          ),
+        ]);
+
+        const tokens = Context.get(yield* buildOver(fake), PlaybackToken.Service);
+        const ticket = yield* issue("play", HOUR);
+
+        const waiting = yield* tokens
+          .verify(ticket, PlaybackToken.PLAY)
+          .pipe(Effect.flip, Effect.forkScoped);
+
+        yield* Deferred.await(asked);
+        yield* TestClock.adjust("4 seconds");
+        assert.isUndefined(waiting.pollUnsafe(), "still waiting for the answer");
+        yield* TestClock.adjust("1 second");
+
+        assert.instanceOf(yield* Fiber.join(waiting), PlaybackTokenInvalid);
+
+        yield* SubscriptionRef.set(status, Option.some(live()));
+
+        assert.strictEqual(
+          (yield* tokens.verify(ticket, PlaybackToken.PLAY)).audience,
+          "household",
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("names one download for a sign-in and a file, whichever ticket a request brings", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(HOUR);
+      const { tokens } = yield* setUp(live());
+
+      const downloadOf = (now: number, fileId: string) =>
+        Effect.flatMap(issue("download", now, fileId), (ticket) =>
+          Effect.map(tokens.verify(ticket, PlaybackToken.DOWNLOAD), (grant) => grant.sessionId),
+        );
+
+      const first = yield* downloadOf(HOUR, "file1");
+
+      assert.match(String(first), /^d[0-9a-f]{32}$/u);
+      assert.strictEqual(yield* downloadOf(HOUR - 1000, "file1"), first);
+      assert.notStrictEqual(yield* downloadOf(HOUR, "file2"), first);
     }).pipe(Effect.scoped),
   );
 

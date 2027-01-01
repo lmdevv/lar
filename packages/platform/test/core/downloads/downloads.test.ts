@@ -15,6 +15,7 @@ import type { Device, Member } from "../../devices";
 import { movie, seedLibrary, share, unshare } from "../../probe";
 import type { Session } from "../../probe";
 import { guestOf } from "../../guests";
+import { runServer } from "../../service";
 import { refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
@@ -49,6 +50,14 @@ const fetchOf = (who: SignedIn, id: Id<"mediaFiles">) =>
 
 const removeOf = (who: SignedIn, id: Id<"mediaFiles">): Promise<null> =>
   who.client.mutation(api.core.downloads.remove, { item: itemOf(id) });
+
+const keepsFile = (
+  core: CoreStack,
+  userId: string,
+  sessionId: string,
+  fileId: string,
+): Promise<boolean> =>
+  runServer(core, api.core.downloads.keepsFile, { userId, sessionId, fileId }, Schema.Boolean);
 
 const Refusal = Schema.Struct({ code: Schema.String, message: Schema.String });
 
@@ -593,6 +602,52 @@ describe.skipIf(stack === undefined)("downloads", { timeout: 300_000 }, () => {
     await enroll(back, "Den TV", aiko.device.device);
 
     expect(await statesOf(back)).toEqual({ [one]: "available" });
+  });
+
+  it("tells the server which files a sign-in's device keeps, until they are removed or it ends", async () => {
+    if (stack === undefined) return;
+
+    const admin = await sharedAdmin(stack);
+    const aiko = await onDevice(stack, "aiko-keeps");
+    const ben = await onDevice(stack, "ben-keeps");
+    const films = await sharedLibrary(stack, admin, aiko, 2);
+    const [film, other] = films.fileIds;
+
+    if (film === undefined || other === undefined) throw new Error("no items seeded");
+
+    await share(admin, films.libraryId, { kind: "user", userId: ben.userId }, "view");
+
+    const keeps = async (who: SignedIn, fileId: string, userId?: Id<"users">) => {
+      const session = await who.client.query(api.core.auth.sessions.current, {});
+
+      return keepsFile(stack, userId ?? session.userId, session.sessionId, fileId);
+    };
+
+    await add(aiko.signedIn, film);
+    await add(ben.signedIn, other);
+
+    expect(await keeps(aiko.signedIn, film)).toBe(true);
+    expect(await keeps(aiko.signedIn, other)).toBe(false);
+    expect(await keeps(ben.signedIn, film)).toBe(false);
+    expect(await keeps(ben.signedIn, film, aiko.userId)).toBe(false);
+    expect(await keeps(aiko.signedIn, "not-a-file")).toBe(false);
+    expect(await keeps(await signInAs(stack, aiko.person), film)).toBe(false);
+
+    await removeOf(aiko.signedIn, film);
+    expect(await keeps(aiko.signedIn, film)).toBe(false);
+
+    await add(aiko.signedIn, film);
+    expect(await keeps(aiko.signedIn, film)).toBe(true);
+
+    const { userId, sessionId } = await aiko.signedIn.client.query(
+      api.core.auth.sessions.current,
+      {},
+    );
+
+    await aiko.signedIn.client.action(api.auth.signOut, {});
+
+    expect(await keepsFile(stack, userId, sessionId, film)).toBe(false);
+    expect(await keepsFile(stack, userId, "not-a-session", film)).toBe(false);
   });
 
   it("marks what left the library gone, and refuses a session on no device", async () => {

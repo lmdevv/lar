@@ -156,11 +156,14 @@ that never ends.
   the library's folders, and `resolveInsideRoots` re-checks the real path against `LIBRARY_ROOTS`.
 - `PlaybackReporter` over `recordPlaybackMode`, written from a queue so negotiation never waits.
 - `LibrarySync` follows `libraries`: the monitor watches and reconciles exactly those libraries.
-- `EndedSessions` follows `sessionStatus` for each session whose token arrives, and an HLS stream
-  follows its own session: an ended session's streams stop and its tokens are refused
-  (`PlaybackSessionEnded`, 410). The first request of a session waits up to 5 s for Convex's answer,
-  then is served while the answer is still awaited. Up to 16,384 ends are kept for a token's
-  six-hour life, apart from the 4096 sessions followed at once; an expired token follows nothing.
+- `CoreTickets` (`src/core/core-tickets.ts`) follows `sessionStatus` for each session whose ticket
+  arrives: an ended session's streams stop and its tickets are refused (`PlaybackSessionEnded`,
+  410). The first request of a session waits up to 5 s for the core's answer, then is refused as
+  unconfirmed.
+- `Downloads` (`src/downloads/downloads.ts`) writes one MP4 at a time. While one is queued or being
+  written it follows the session and `keepsFile` for each sign-in that asked for it, and stops it
+  once every one of them ended or removed the file. Without an answer from the core it goes on. An
+  MP4 nobody has polled for six hours stops too.
 - `JobWorker` (`src/jobs/`) claims `pendingJobs` it has a handler for with a 60 s lease renewed
   every 15 s (with progress), interrupts the handler when the job is cancelled or the lease is
   lost, and completes or fails the job (`retry` returns it to the queue). Handlers: `scan`
