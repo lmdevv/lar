@@ -69,6 +69,14 @@ export interface Command {
    * key used at the guest address must not reach.
    */
   readonly tool?: "household" | "never";
+  /**
+   * An app sends it on its own, at least sometimes, such as a playback position, a heartbeat, or
+   * the player moving to the next song, or its answer serves only the page that asked, such as a
+   * ticket to play a song. One still on its way then loses nothing a person keeps. The web apps ask
+   * before a page closes while any other change waits for the server, so leave this out for whatever
+   * else a person does. A command that only reads is one without saying so.
+   */
+  readonly background?: true;
   /** One line for the skill reference, CLI help, and the command menu. */
   readonly summary: string;
   /** The arguments, written as Convex `args`. */
@@ -79,7 +87,7 @@ export interface Command {
 type Definition = Omit<Command, "name" | "kind" | "does">;
 
 /** Declares a query: it reads state, and clients can subscribe to it. */
-export const query = (name: CommandName, definition: Definition): Command => ({
+export const query = (name: CommandName, definition: Omit<Definition, "background">): Command => ({
   ...definition,
   name,
   kind: "query",

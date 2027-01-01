@@ -23,6 +23,8 @@ export interface MediaServerSession {
     use: (token: string | null) => Promise<A>,
     useHeldToken?: boolean,
   ) => Promise<A>;
+  /** Counts `change`, a command a person ran, among the changes waiting for the server. */
+  readonly trackChange?: <A>(change: Promise<A>) => Promise<A>;
 }
 
 /** Where the media server answers and the session its calls go out as. */

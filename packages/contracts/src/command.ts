@@ -53,6 +53,11 @@ export interface MediaCommand<Args extends ArgsSchema, Result extends WireSchema
    */
   readonly tool?: "household" | "never";
   /**
+   * Closing the page that waits for it loses nothing a person keeps, such as an import's preview.
+   * The web apps ask before a page closes while any other command that changes something waits.
+   */
+  readonly background?: true;
+  /**
    * Required arguments that never travel on the command line, such as a source's credentials, and
    * how each is written. The CLI reads them from the environment or stdin and refuses them as flags
    * and in `--json`.

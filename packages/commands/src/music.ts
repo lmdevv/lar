@@ -401,6 +401,7 @@ export const music = [
     summary:
       "Request a background remote artwork lookup for an artist you can see when portrait or cover banner artwork is missing",
     does: "adds",
+    background: true,
     scope: "music:read",
     args: { artistId: v.id("artists") },
     result: v.object({ queued: v.boolean() }),
@@ -558,6 +559,7 @@ export const music = [
   mutation("music.radio.test", {
     summary: "Get a ticket and path to test a station without adding it to recent stations",
     does: "adds",
+    background: true,
     scope: "music:play",
     tool: "household",
     args: { stationId },
@@ -566,6 +568,7 @@ export const music = [
   mutation("music.radio.play", {
     summary: "Get a ticket and paths for a station's live audio and title updates",
     does: "adds",
+    background: true,
     scope: "music:play",
     tool: "household",
     args: { stationId },
@@ -765,6 +768,7 @@ export const music = [
   mutation("music.sleep.finish", {
     summary: "Report a song or album boundary from the device playing your Music timer",
     does: "adds",
+    background: true,
     scope: "music:play",
     refusesKeys: true,
     args: { id: v.id("musicSleepTimers"), itemKey: v.string() },
@@ -863,6 +867,7 @@ export const music = [
   mutation("music.queue.jump", {
     summary: "Make a queue entry the one playing",
     does: "adds",
+    background: true,
     scope: "music:play",
     args: { itemId: v.id("playQueueEntries"), withRevision: v.optional(v.boolean()) },
     result: nullable(v.number()),
@@ -988,6 +993,7 @@ export const music = [
   mutation("music.play.start", {
     summary: "Start a song: get a stream ticket for it in this session",
     does: "adds",
+    background: true,
     scope: "music:play",
     args: { trackId: v.id("tracks") },
     result: v.object({
@@ -1003,6 +1009,7 @@ export const music = [
   mutation("music.play.report", {
     summary: "Record that you listened to a song you started, once per start, in your history",
     does: "adds",
+    background: true,
     scope: "music:play",
     args: {
       trackId: v.id("tracks"),
@@ -1015,6 +1022,7 @@ export const music = [
     summary:
       "Record songs a device played offline in your history (500 at most); a play sent again records once",
     does: "adds",
+    background: true,
     scope: "music:play",
     args: {
       plays: v.array(
@@ -1041,6 +1049,7 @@ export const music = [
     summary:
       "Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once",
     does: "adds",
+    background: true,
     scope: "music:play",
     args: {
       listens: v.array(

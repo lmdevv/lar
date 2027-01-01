@@ -53,6 +53,7 @@ const declaration = (command: CheckedCommand): string =>
     `const ${declarationName(command)} = ${command.kind}({`,
     `name: ${JSON.stringify(command.name)},`,
     `path: ${JSON.stringify(`${command.module}:${command.exportName}`)},`,
+    ...(command.background && command.kind !== "query" ? ["background: true,"] : []),
     `args: ${fieldsSchema(command.args)},`,
     `result: ${wireSchema(command.result)},`,
     `});`,

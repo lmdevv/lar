@@ -1,6 +1,7 @@
 import type { WebSocketRoute } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { stayWhenAsked } from "./closing";
 import { NO_STACK, createPerson, reachableStack, signIn } from "./people";
 
 const stack = await reachableStack();
@@ -47,6 +48,7 @@ test("counts only unsynced edits across a library outage", async ({ page }) => {
   await page.getByRole("button", { name: "Create", exact: true }).click();
 
   await expect(notice).toContainText("1 change waiting to sync.");
+  expect(await stayWhenAsked(page)).toBe("beforeunload");
   socket = undefined;
   await page.clock.fastForward(30_000);
   await expect(page.getByRole("heading", { name: "Synced after reconnecting" })).toBeVisible();

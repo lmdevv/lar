@@ -103,6 +103,10 @@ const ServerName = () => {
   release, and within `maxAge`; a file or answer that fails any of these, or does not decode, reads
   as nothing saved. Answers are saved only for the first session a client signs in as; when
   another follows, the file is deleted and nothing more is saved until the next launch.
+- `platform.changes` tells since when a change a person made has waited for the server
+  (`waitingSince`), in Promise code and React. It counts every mutation, action, and media service
+  command that changes something, but those the command list marks `background`. The web apps ask
+  before the page closes from it (`askBeforeLeaving` in `packages/ui`).
 - `src/platform/generated/` is written by `pnpm --filter @lar-media/commands generate`. Never edit it.
 
 ## The media service

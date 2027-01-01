@@ -27,6 +27,7 @@ export interface Declaration {
   readonly scope?: string;
   readonly refusesKeys?: boolean;
   readonly tool?: string;
+  readonly background?: boolean;
   readonly summary?: string;
   readonly args?: PropertyValidators;
   readonly result?: GenericValidator;
@@ -70,6 +71,8 @@ export interface CheckedCommand {
   readonly scope: Scope;
   readonly refusesKeys: boolean;
   readonly tool: ToolReach;
+  /** Whether a page may close without asking while it waits, declared or derived (`Command`). */
+  readonly background: boolean;
   readonly summary: string;
   readonly args: ReadonlyArray<WireField>;
   readonly result: Wire;
@@ -379,6 +382,7 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
         scope,
         refusesKeys,
         tool,
+        background: declaration.background === true || does === "reads",
         summary,
         args: args.value,
         result: result.value,

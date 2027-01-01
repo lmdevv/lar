@@ -518,6 +518,7 @@ export const core = [
     summary:
       "End the session a refresh token belongs to, deleting it and every refresh token it has; confirmed even when it had already ended",
     does: "deletes",
+    background: true,
     scope: "public",
     args: { refreshToken: v.string() },
     result: v.object({ confirmed: v.literal(true) }),
@@ -605,6 +606,7 @@ export const core = [
   action("core.auth.deviceCodes.start", {
     summary: "Start a device sign-in and return its user code and secret device code",
     does: "adds",
+    background: true,
     scope: "public",
     args: { clientName: v.string() },
     result: v.object({
@@ -1068,6 +1070,7 @@ export const core = [
     summary:
       "Register this app as a personal device, or find it again by its device code, and sign this session in on it",
     does: "deletes",
+    background: true,
     scope: "account",
     refusesKeys: true,
     args: { name: v.string(), device: v.optional(v.string()) },
@@ -1218,6 +1221,7 @@ export const core = [
     summary:
       "Issue the grant this phone or tablet keeps for your other apps, or confirm the one it keeps, and show it; a grant it keeps for someone else is revoked, signing them out of its apps",
     does: "deletes",
+    background: true,
     scope: "account",
     refusesKeys: true,
     args: { name: v.string(), grant: v.optional(v.string()) },
@@ -1318,6 +1322,7 @@ export const core = [
     summary:
       "Report what this device plays, where it plays it, and the newest request it has applied",
     does: "adds",
+    background: true,
     scope: "signed-in",
     args: {
       output: connectOutput,
@@ -1352,6 +1357,7 @@ export const core = [
     summary:
       "Get a 15-minute download ticket for the current version of an item you keep on this device",
     does: "adds",
+    background: true,
     scope: "signed-in",
     args: { item: downloadItem },
     result: v.union(
@@ -1511,6 +1517,7 @@ export const core = [
   mutation("core.together.heartbeat", {
     summary: "Keep yourself present in your group session in a domain and read the server clock",
     does: "adds",
+    background: true,
     scope: "signed-in",
     args: { domain: contentDomain },
     result: v.object({ serverTime: v.number() }),
@@ -1519,6 +1526,7 @@ export const core = [
     summary:
       "Play, pause, seek, change the speed of, or skip to the next item in your group session",
     does: "adds",
+    background: true,
     scope: "signed-in",
     args: { domain: contentDomain, op: controlOp, sessionId: togetherSessionFence },
     result: togetherClock,
@@ -1527,6 +1535,7 @@ export const core = [
     summary:
       "Tell your group session that what it plays finished on your player, as its host: once its clock agrees, it moves on to what is queued then, or pauses back at the start with nothing queued",
     does: "adds",
+    background: true,
     scope: "signed-in",
     args: {
       domain: contentDomain,

@@ -3,13 +3,16 @@
  * name the app. An app mounts `ErrorReporting` once inside its platform provider; it reports what
  * nothing caught, and the app's route error pages and boundaries report what they catch through
  * `useReportAppError`. Reports go out as the signed-in person, none while signed out, a repeated
- * error once per short window, and never throw.
+ * error once per short window, and never throw. `ErrorReporting` also has the page ask before it
+ * closes on a change that waits (`askBeforeLeaving`), so every web app does.
  */
 import { createMediaServer } from "@lar-media/sdk/promise";
 import type { ErrorContext, MediaServer, PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 import { createContext, useCallback, useContext, useEffect } from "react";
 import type { ReactNode } from "react";
+
+import { asksBeforeLeaving, askBeforeLeaving } from "../lib/leave-warning";
 
 /** The web app a page belongs to, as its error reports name it. */
 export interface WebApp {
@@ -114,9 +117,21 @@ function ReportUnhandledErrors() {
   return null;
 }
 
+function AskBeforeLeaving() {
+  const platform = usePlatform();
+
+  useEffect(
+    () => (asksBeforeLeaving(navigator.userAgent) ? askBeforeLeaving(window, platform) : undefined),
+    [platform],
+  );
+
+  return null;
+}
+
 /**
- * Names the app for its error reports and reports what nothing caught on the page. Mount it once,
- * inside the platform provider and above the router's error pages.
+ * Names the app for its error reports, reports what nothing caught on the page, and has the page
+ * ask before it closes on a change that waits for the server. Mount it once, inside the platform
+ * provider and above the router's error pages.
  */
 export function ErrorReporting({
   app,
@@ -128,6 +143,7 @@ export function ErrorReporting({
   return (
     <AppContext value={app}>
       <ReportUnhandledErrors />
+      <AskBeforeLeaving />
       {children}
     </AppContext>
   );

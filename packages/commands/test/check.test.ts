@@ -120,6 +120,24 @@ describe("check", () => {
     ]);
   });
 
+  it("counts a change as a person's unless it says background or only reads", () => {
+    const change = { ...info, kind: "action", does: "adds" } as const;
+
+    const checked = check([
+      { ...change, name: "core.a.person" },
+      { ...change, name: "core.b.declared", background: true },
+      { ...change, name: "core.c.reads", does: "reads" },
+      { ...change, name: "core.d.ticket", result: v.object({ ticket: v.string() }) },
+    ]);
+
+    expect(checked.ok ? checked.commands.map((command) => command.background) : checked).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+  });
+
   it("refuses tool: household on a command that refuses API keys, which no guest-door key reaches", () => {
     expect(refusalsOf([{ ...info, scope: "admin", refusesKeys: true, tool: "household" }])).toEqual(
       [

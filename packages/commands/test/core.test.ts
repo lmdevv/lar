@@ -19,4 +19,33 @@ describe("the core's commands", () => {
       "core.devices.approvals.request",
     ]);
   });
+
+  it("say of only these that a page may close without asking while one waits", () => {
+    expect(commands.filter((command) => command.background).map((command) => command.name)).toEqual(
+      [
+        "core.auth.sessions.revoke",
+        "core.auth.deviceCodes.start",
+        "core.devices.registry.enroll",
+        "core.devices.deviceGrants.issue",
+        "core.connect.player.report",
+        "core.downloads.fetch",
+        "core.together.heartbeat",
+        "core.together.control",
+        "core.together.ended",
+        "movies.people.requestDetails",
+        "movies.play.start",
+        "movies.play.report",
+        "movies.play.reportOffline",
+        "music.artists.requestArtwork",
+        "music.radio.test",
+        "music.radio.play",
+        "music.sleep.finish",
+        "music.queue.jump",
+        "music.play.start",
+        "music.play.report",
+        "music.play.reportOffline",
+        "music.play.end",
+      ],
+    );
+  });
 });
