@@ -204,6 +204,17 @@ Find working internet radio stations by name and filters.
 - Arguments: `{ query?: string; country?: string; language?: string; genre?: string; tag?: string; codec?: string; bitrate?: number; limit?: number; offset?: number }`
 - Result: `Array<{ stationuuid: string; name: string; homepageUrl: string | null; faviconUrl: string | null; country: string; countryCode: string; language: string; codec: string; bitrate: number; isHls: boolean; tags: Array<string> }>`
 
+## `media.subtitles.align`
+
+Align a downloaded subtitle to the file's speech timing, or reset it to the original download.
+
+- CLI: `lar call media.subtitles.align`
+- Kind: action
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ fileId: string; id: string; mode: "auto" | "reset" }`
+- Result: `{ id: string; method: "word-alignment" | "reference-track" | "unchanged" | "reset"; matchedWordRatio: number | null; offsetMs: number | null; alignedCues: number; totalCues: number }`
+
 ## `media.subtitles.download`
 
 Download an OpenSubtitles match for this edition and return its track.
@@ -235,4 +246,4 @@ Find OpenSubtitles tracks for a movie or episode file, optionally by language co
 - Does: reads
 - Scope: movies:edit
 - Arguments: `{ fileId: string; language?: string }`
-- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean }>`
+- Result: `Array<{ providerId: number; language: string; title: string; hearingImpaired: boolean; moviehashMatch?: boolean }>`

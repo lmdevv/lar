@@ -177,6 +177,27 @@ export const mediaCommands = {
     result: SavedSubtitle,
     route: { method: "POST", path: "/api/subtitles/download" },
   },
+  "subtitles.align": {
+    summary:
+      "Align a downloaded subtitle to the file's speech timing, or reset it to the original download",
+    group: "subtitles",
+    does: "edits",
+    scope: "manage",
+    args: Schema.Struct({
+      fileId: MediaFileId,
+      id: SavedSubtitle.fields.id,
+      mode: Schema.Literals(["auto", "reset"]),
+    }),
+    result: Schema.Struct({
+      id: SavedSubtitle.fields.id,
+      method: Schema.Literals(["word-alignment", "reference-track", "unchanged", "reset"]),
+      matchedWordRatio: Schema.NullOr(Schema.Finite),
+      offsetMs: Schema.NullOr(Schema.Int),
+      alignedCues: Schema.Int,
+      totalCues: Schema.Int,
+    }),
+    route: { method: "POST", path: "/api/subtitles/align" },
+  },
   "subtitles.remove": {
     summary: "Delete one downloaded subtitle from this edition",
     group: "subtitles",

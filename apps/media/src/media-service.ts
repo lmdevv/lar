@@ -1,5 +1,6 @@
 import { Layer } from "effect";
 
+import * as AlignmentProvider from "./alignment/provider.ts";
 import * as ArtworkStore from "./artwork/artwork-store.ts";
 import * as ClientDiagnostics from "./diagnostics/client-events.ts";
 import * as DiskCache from "./disk-cache.ts";
@@ -47,5 +48,6 @@ export const servicesLayerWith = (
     Layer.provideMerge(Omdb.layer),
     Layer.provideMerge(DiskCache.layer),
     Layer.provideMerge(TrickplayStore.layer),
+    Layer.provideMerge(AlignmentProvider.layer),
     Layer.provideMerge(tools),
   );

@@ -369,11 +369,16 @@ export const SubtitleMatch = Schema.Struct({
   language: Schema.String,
   title: Schema.String,
   hearingImpaired: Schema.Boolean,
+  /** True when OpenSubtitles matched the local media file's 64-bit moviehash. */
+  moviehashMatch: Schema.optionalKey(Schema.Boolean),
 });
 
 /** Lar owns the storage name and never opens a path supplied by the provider. */
 export const SavedSubtitle = Schema.Struct({
-  ...SubtitleMatch.fields,
+  providerId: SubtitleMatch.fields.providerId,
+  language: SubtitleMatch.fields.language,
+  title: SubtitleMatch.fields.title,
+  hearingImpaired: SubtitleMatch.fields.hearingImpaired,
   id: Schema.String.check(Schema.isPattern(/^d[a-f0-9]{32}$/u)),
 });
 

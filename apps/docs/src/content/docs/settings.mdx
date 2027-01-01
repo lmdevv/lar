@@ -36,6 +36,9 @@ Each row gives the Compose name, then the NixOS option. Compose reads its names 
 | `OPENSUBTITLES` <br /> `openSubtitles.enable`             | `off` stops provider requests. Saved subtitles still play | on                   |
 | `OPENSUBTITLES_API_KEY` <br /> `openSubtitles.apiKeyFile` | Replaces Lar's built-in OpenSubtitles key                 | built in             |
 | `LRCLIB_URL` <br /> `lrclibUrl`                           | Where music looks up lyrics                               | `https://lrclib.net` |
+| `ALIGNMENT_URL` <br /> `alignment.url`                    | OpenAI/Whisper-compatible word-timestamp server URL       | none                 |
+| `ALIGNMENT_API_KEY` <br /> `alignment.apiKeyFile`         | Optional bearer token for the alignment server            | none                 |
+| `ALIGNMENT_MODEL` <br /> `alignment.model`                | Model identifier sent to the alignment server             | `whisper-1`          |
 
 ## Playback and GPUs
 

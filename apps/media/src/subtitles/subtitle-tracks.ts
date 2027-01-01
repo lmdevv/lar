@@ -96,7 +96,12 @@ export class Service extends Context.Service<Service, Interface>()(
   "@lar-media/server/SubtitleConverter",
 ) {}
 
-const CACHE_NAMESPACE = "subtitles";
+/** DiskCache namespace used for converted subtitle tracks. */
+export const SUBTITLE_CACHE_NAMESPACE = "subtitles";
+
+/** Builds the DiskCache key for a sidecar or downloaded subtitle file. */
+export const sidecarCacheKey = (path: string, size: number | bigint, modifiedMs: number): string =>
+  `sidecar:${path}:${String(size)}:${modifiedMs}`;
 
 const CACHE_MAX_AGE = Duration.days(3650);
 
@@ -148,13 +153,11 @@ const make = Effect.gen(function* () {
       sidecar === undefined
         ? `${file.fileId}:${file.sizeBytes}:${file.modifiedAtMs}:${trackId}`
         : yield* fs.stat(sidecar.readPath).pipe(
-            Effect.map(
-              (info) => `sidecar:${sidecar.path}:${String(info.size)}:${modifiedAtMs(info)}`,
-            ),
+            Effect.map((info) => sidecarCacheKey(sidecar.path, info.size, modifiedAtMs(info))),
             Effect.mapError(() => failed("unreadable")),
           );
 
-    const cached = yield* cache.read(CACHE_NAMESPACE, key, CACHE_MAX_AGE);
+    const cached = yield* cache.read(SUBTITLE_CACHE_NAMESPACE, key, CACHE_MAX_AGE);
 
     if (Option.isSome(cached) && cached.value.startsWith("WEBVTT")) return cached.value;
 
@@ -185,7 +188,7 @@ const make = Effect.gen(function* () {
         ),
     );
 
-    yield* cache.write(CACHE_NAMESPACE, key, vtt);
+    yield* cache.write(SUBTITLE_CACHE_NAMESPACE, key, vtt);
 
     return vtt;
   });

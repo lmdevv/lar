@@ -26,6 +26,8 @@ export interface Interface {
     maxAge: Duration.Duration,
   ) => Effect.Effect<Option.Option<string>>;
   readonly write: (namespace: string, key: string, body: string) => Effect.Effect<void>;
+  /** Removes a cached entry if present. */
+  readonly remove: (namespace: string, key: string) => Effect.Effect<void>;
 }
 
 /** The disk cache. */
@@ -94,7 +96,14 @@ const make = Effect.fn("DiskCache.make")(function* (directory: string) {
     );
   });
 
-  return Service.of({ read, write });
+  const remove = Effect.fn("DiskCache.remove")(function* (namespace: string, key: string) {
+    yield* fs.remove(fileOf(namespace, key), { force: true }).pipe(
+      Effect.tapError((error) => Effect.logWarning("DiskCache.remove_failed", error)),
+      Effect.ignore,
+    );
+  });
+
+  return Service.of({ read, write, remove });
 });
 
 /** A cache under `DATA_DIR/cache`. */

@@ -224,4 +224,63 @@ describe("media configuration", () => {
       assert.isTrue(Exit.isFailure(yield* install({ LAR_INSTALL: "podman" })));
     }),
   );
+
+  it.effect(
+    "reads optional alignment settings, strips trailing slashes, and rejects non-http URLs",
+    () =>
+      Effect.gen(function* () {
+        const defaults = yield* decode({});
+
+        assert.deepStrictEqual(
+          Exit.map(defaults, (config) => ({
+            url: config.alignmentUrl,
+            key: config.alignmentApiKey,
+            model: config.alignmentModel,
+          })),
+          Exit.succeed({ url: Option.none(), key: Option.none(), model: Option.none() }),
+        );
+
+        const configured = yield* decode({
+          ALIGNMENT_URL: "http://whisper.internal:8000/api/",
+          ALIGNMENT_API_KEY: "align-secret",
+          ALIGNMENT_MODEL: "Systran/faster-whisper-small",
+        });
+
+        assert.deepStrictEqual(
+          Exit.map(configured, (config) => ({
+            url: config.alignmentUrl,
+            key: Option.map(config.alignmentApiKey, Redacted.value),
+            model: config.alignmentModel,
+          })),
+          Exit.succeed({
+            url: Option.some("http://whisper.internal:8000/api"),
+            key: Option.some("align-secret"),
+            model: Option.some("Systran/faster-whisper-small"),
+          }),
+        );
+
+        const blankKey = yield* decode({
+          ALIGNMENT_URL: "https://align.example.com/",
+          ALIGNMENT_API_KEY: "   ",
+          ALIGNMENT_MODEL: "   ",
+        });
+
+        assert.deepStrictEqual(
+          Exit.map(blankKey, (config) => ({
+            url: config.alignmentUrl,
+            key: config.alignmentApiKey,
+            model: config.alignmentModel,
+          })),
+          Exit.succeed({
+            url: Option.some("https://align.example.com"),
+            key: Option.none(),
+            model: Option.none(),
+          }),
+        );
+
+        for (const refused of ["file:///etc/passwd", "ftp://align.example.com", "not-a-url"]) {
+          assert.isTrue(Exit.isFailure(yield* decode({ ALIGNMENT_URL: refused })), refused);
+        }
+      }),
+  );
 });

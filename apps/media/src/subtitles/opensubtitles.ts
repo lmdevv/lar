@@ -5,7 +5,7 @@ import type { serverFunctions } from "@lar-media/contracts/server-functions";
 import { Effect, Redacted, Schema } from "effect";
 import { RELEASE } from "../release.ts";
 
-const api = "https://api.opensubtitles.com/api/v1";
+const DEFAULT_API = "https://api.opensubtitles.com/api/v1";
 
 const failed = () =>
   new Internal({
@@ -18,7 +18,8 @@ const matches = Schema.fromJsonString(
       Schema.Struct({
         attributes: Schema.Struct({
           language: Schema.String,
-          hearing_impaired: Schema.optionalKey(Schema.Boolean),
+          hearing_impaired: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+          moviehash_match: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
           files: Schema.Array(
             Schema.Struct({ file_id: SubtitleMatch.fields.providerId, file_name: Schema.String }),
           ),
@@ -103,18 +104,29 @@ const request = Effect.fn("OpenSubtitles.request")(function* (
 
 type Target = typeof serverFunctions.subtitleTarget.result.Type;
 
-/** Only send the title and episode coordinates on explicit requests. */
+/** Optional search parameters for OpenSubtitles queries. */
+export interface SearchOptions {
+  readonly language?: string | undefined;
+  readonly moviehash?: string | undefined;
+  readonly baseUrl?: string | undefined;
+}
+
+/** Only send the title, episode coordinates, and optional file moviehash on explicit requests. */
 export const search = Effect.fn("OpenSubtitles.search")(function* (
   key: Redacted.Redacted,
   target: Target,
-  language?: string,
+  options: SearchOptions = {},
 ) {
+  const api = options.baseUrl ?? DEFAULT_API;
+
   const params = new URLSearchParams({
     query: target.name.toLowerCase(),
     type: target.episode === null ? "movie" : "episode",
   });
 
-  if (language !== undefined) params.set("languages", language);
+  if (options.language !== undefined) params.set("languages", options.language);
+
+  if (options.moviehash !== undefined) params.set("moviehash", options.moviehash);
 
   if (target.episode !== null) {
     params.set("season_number", String(target.season));
@@ -126,25 +138,54 @@ export const search = Effect.fn("OpenSubtitles.search")(function* (
   const text = yield* request(`${api}/subtitles?${params.toString()}`, key);
   const { data } = yield* Schema.decodeEffect(matches)(text).pipe(Effect.mapError(failed));
 
-  return data
-    .flatMap(({ attributes }) =>
-      attributes.files.map((file) => ({
+  const mapped: ReadonlyArray<typeof SubtitleMatch.Type> = data.flatMap(({ attributes }) =>
+    attributes.files.map((file) => {
+      const base = {
         providerId: file.file_id,
         language: attributes.language.slice(0, 12),
         title: file.file_name.slice(0, 120),
         hearingImpaired: attributes.hearing_impaired ?? false,
-      })),
-    )
-    .slice(0, 50);
+      };
+
+      return attributes.moviehash_match === undefined || attributes.moviehash_match === null
+        ? base
+        : { ...base, moviehashMatch: attributes.moviehash_match };
+    }),
+  );
+
+  // Rank exact moviehash matches first while preserving provider order within each group.
+  const ranked = [
+    ...mapped.filter((item) => item.moviehashMatch === true),
+    ...mapped.filter((item) => item.moviehashMatch !== true),
+  ];
+
+  return ranked.slice(0, 50);
 });
+
+const allowedDownloadUrl = (url: URL, customBaseUrl?: string): boolean => {
+  if (url.username !== "" || url.password !== "") return false;
+
+  if (customBaseUrl !== undefined) {
+    const base = URL.parse(customBaseUrl);
+
+    return base !== null && url.origin === base.origin;
+  }
+
+  return (
+    url.protocol === "https:" && url.hostname.endsWith(".opensubtitles.com") && url.port === ""
+  );
+};
 
 /** The temporary file host receives no credentials. Never follow a redirect off the service. */
 export const download = Effect.fn("OpenSubtitles.download")(function* (
   key: Redacted.Redacted,
   providerId: number,
+  baseUrl?: string,
 ) {
+  const api = baseUrl ?? DEFAULT_API;
+
   const answer = yield* request(
-    api + "/download",
+    `${api}/download`,
     key,
     JSON.stringify({ file_id: providerId, sub_format: "srt" }),
   );
@@ -152,15 +193,7 @@ export const download = Effect.fn("OpenSubtitles.download")(function* (
   const data = yield* Schema.decodeEffect(link)(answer).pipe(Effect.mapError(failed));
   const url = URL.parse(data.link);
 
-  if (
-    url === null ||
-    url.protocol !== "https:" ||
-    !url.hostname.endsWith(".opensubtitles.com") ||
-    url.port !== "" ||
-    url.username !== "" ||
-    url.password !== ""
-  )
-    return yield* failed();
+  if (url === null || !allowedDownloadUrl(url, baseUrl)) return yield* failed();
   const srt = yield* request(url.href);
 
   if (!/^[0-9]{1,3}:\d\d:\d\d,\d{3} --> /mu.test(srt))
