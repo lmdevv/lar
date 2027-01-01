@@ -25,7 +25,6 @@ import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { servicesLayerWith } from "../media-service.ts";
 import { redactedLine } from "../observability.ts";
-import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as TranscodeCapabilities from "../playback/transcode-capabilities.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
@@ -57,9 +56,8 @@ const SHOWS = LibraryId.make("shows");
 interface Options {
   readonly fileSystem?: (real: FileSystem.FileSystem) => FileSystem.FileSystem;
   /**
-   * Follows the sessions `TestSessions` scripts, with the real ended-session registry over its
-   * reports. With no session reports and no session ever ended when absent; the scripted sessions
-   * are then present but nothing follows them.
+   * Streams follow the sessions `TestSessions` scripts. When absent, they hear no session reports;
+   * the scripted sessions still say which tokens are refused.
    */
   readonly reports?: true;
   /** Wraps the real ffmpeg and ffprobe the server's own services run, such as to hold an exit. */
@@ -112,9 +110,7 @@ export const layer = (overrides: Readonly<Record<string, string>> = {}, options:
       );
 
       const reports =
-        options.reports === true
-          ? EndedSessions.layer.pipe(Layer.provideMerge(TestSessions.reportsLayer))
-          : Layer.merge(SessionReports.layerNone, EndedSessions.layerNone);
+        options.reports === true ? TestSessions.reportsLayer : SessionReports.layerNone;
 
       const fileSystem = Layer.effect(
         FileSystem.FileSystem,

@@ -194,7 +194,6 @@
   "apps/media/src/music/radio/routes.test.ts": 2,
   "apps/media/src/playback/colour-decisions.test.ts": 2,
   "apps/media/src/playback/encoder-slots.test.ts": 2,
-  "apps/media/src/playback/ended-sessions.test.ts": 2,
   "apps/media/src/playback/video-pipeline.test.ts": 2,
   "apps/media/src/stack/radio-stack.test.ts": 2,
   "packages/platform/test/core/auth/deviceCodes.test.ts": 2,

@@ -246,6 +246,10 @@ A device deletes a local copy that no entry lists only after it has read every p
 - A ticket lasts 15 minutes because a download is admitted on each request (ADR 0011). A transfer
   that resumes after a revocation needs `fetch`, which then answers `expired`.
 
+The server function `core/downloads:keepsFile` says whether the device a sign-in is on still keeps a
+movies file for that person. The media server watches it while it writes the file's MP4, so a removal
+or a sign-out stops an encode nobody else waits for, and the next one starts.
+
 ### Storage limits
 
 - The limit is per device and counts everyone on it, because people on one device share its disk.

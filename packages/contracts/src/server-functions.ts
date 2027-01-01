@@ -1009,6 +1009,20 @@ export const serverFunctions = {
     args: Schema.Struct({ userId: Schema.String, sessionId: Schema.String }),
     result: SessionStatus,
   }),
+  /**
+   * Whether the device a sign-in is on still keeps a movies file as that person's download, for the
+   * server to stop writing an MP4 nobody waits for.
+   */
+  keepsFile: serverQuery({
+    name: "core.downloads.keepsFile",
+    path: "core/downloads:keepsFile",
+    args: Schema.Struct({
+      userId: Schema.String,
+      sessionId: Schema.String,
+      fileId: Schema.String,
+    }),
+    result: Schema.Boolean,
+  }),
   recordBackup: serverMutation({
     name: "core.backups.record",
     path: "core/backups:record",

@@ -21,7 +21,7 @@ import {
 import { TestClock } from "effect/testing";
 
 import { decodeRecord } from "../logging/log-query.ts";
-import * as EndedSessions from "../playback/ended-sessions.ts";
+import * as PlaybackToken from "../playback/playback-grants.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import { signTestToken, testTokensLayer } from "../testing/test-tokens.ts";
@@ -32,7 +32,6 @@ import { sessionsOf, timelineOf } from "./timeline.ts";
 
 const recorderLayer = ClientDiagnostics.layer.pipe(
   Layer.provideMerge(testTokensLayer),
-  Layer.provideMerge(EndedSessions.layer.pipe(Layer.provide(TestSessions.reportsLayer))),
   Layer.provideMerge(StreamOwners.layer),
   Layer.provideMerge(TestSessions.layer),
   Layer.provide(testConfigLayer({})),
@@ -43,7 +42,7 @@ const recording = <A, E>(
   effect: Effect.Effect<
     A,
     E,
-    ClientDiagnostics.Service | EndedSessions.Service | StreamOwners.Service | TestSessions.Service
+    ClientDiagnostics.Service | PlaybackToken.Service | StreamOwners.Service | TestSessions.Service
   >,
 ) =>
   Effect.gen(function* () {
@@ -212,9 +211,10 @@ describe("client diagnostics", () => {
         Effect.gen(function* () {
           yield* (yield* TestSessions.Service).end("session_test");
 
-          assert.isTrue(
-            yield* (yield* EndedSessions.Service).isEnded(PlaybackSessionId.make("session_test")),
-          );
+          const tokens = yield* PlaybackToken.Service;
+          const refused = yield* Effect.flip(tokens.verify(batch([]).token, PlaybackToken.PLAY));
+
+          assert.isTrue(Predicate.isTagged(refused, "PlaybackSessionEnded"));
           yield* (yield* ClientDiagnostics.Service).record(batch([stall]));
         }),
       );

@@ -33,6 +33,10 @@ export interface PlaybackGrant {
    */
   readonly resource: "file" | "track";
   readonly fileId: MediaFileId;
+  /**
+   * The playback a play ticket starts. A download's is one for the sign-in and the file, whichever
+   * of its tickets a request brings, since an app fetches a new one every 15 minutes.
+   */
   readonly sessionId: PlaybackSessionId;
   readonly purpose: TokenPurpose;
   /** Who the stream plays for; every unit-test token is the household's. */
@@ -44,6 +48,12 @@ export interface PlaybackGrant {
    * then (ADR 0011). Absent for the unit tests' tokens, whose responses run to their end.
    */
   readonly sessionEnded?: Effect.Effect<void>;
+  /**
+   * For a movies file's download: completes once the device its sign-in is on no longer keeps the
+   * file, or that sign-in ends, for the server to stop writing an MP4 nobody waits for. While the
+   * core cannot be asked it does not complete for a removal. Absent for every other grant.
+   */
+  readonly unwanted?: Effect.Effect<void>;
 }
 
 /**
@@ -80,9 +90,8 @@ export interface Interface {
   readonly withToken: (url: string, token: Redacted.Redacted) => string;
   /**
    * The grant of a valid token for one of `purposes`. Fails with `PlaybackSessionEnded` once its
-   * session ended, whatever else is wrong with an authentic token, though an expired one only
-   * when the end is already known, and `PlaybackTokenInvalid` for a malformed, forged, expired, or
-   * misaddressed token or one for another purpose.
+   * session ended, and `PlaybackTokenInvalid` for a malformed, forged, expired, or misaddressed token
+   * or one for another purpose. An expired token of an ended session may fail with either.
    *
    * `within` says what the request is, for core tickets (ADR 0011); the unit tests' tokens ignore
    * it. A stream's id: a request inside that running stream (its playlist, segments, seeks, and

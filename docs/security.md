@@ -308,7 +308,8 @@ and both must be on. A new key is always off; the key form makes it, then switch
   media stack test "reads chapters and makes scrub thumbnails").
 - **Downloads** take a ticket with the download purpose: streaming routes refuse it and download
   routes refuse playback tickets (`wrong_purpose`; `downloads-http.test.ts`). A download
-  queues at most one MP4, the MP4 being written reserves its space against streams, and a hung run
+  queues at most one MP4, which stops once every device that asked for it removed the file or lost
+  its sign-in, the MP4 being written reserves its space against streams, and a hung run
   fails after ten minutes without output. The MP4 route takes a file ID and a 24-hex-character
   name, must match the ticket's file, and serves only an MP4 the service finished for that file. A
   failure's detail never names a server path.

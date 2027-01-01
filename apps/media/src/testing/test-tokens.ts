@@ -12,8 +12,8 @@ import { EpochMillis } from "@lar-media/contracts/units";
 import { Clock, Effect, Layer, Option, Redacted, Schema } from "effect";
 
 import * as ArtworkKeys from "../artwork/artwork-keys.ts";
-import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
+import * as TestSessions from "./test-sessions.ts";
 
 const testSecretBytes = Buffer.alloc(32, 9);
 
@@ -107,16 +107,16 @@ const TOKEN_PARAM = "token";
 /**
  * The byte routes' grants over test tokens (`signTestToken`): HMAC-signed claims that name a file,
  * a session, a purpose, and an expiry, checked the way the routes' grant interface promises, with
- * `EndedSessions` saying which sessions ended. A receiver credential it lends stands for the token
+ * `TestSessions` saying which sessions ended. A receiver credential it lends stands for the token
  * it was lent for: it plays only with `within` set, past the token's expiry, until the token's
  * session ends. Unit tests drive the routes through it; the core's tickets have their own tests
  * (`core-tickets*.test.ts`).
  */
-export const testTokensLayer: Layer.Layer<PlaybackToken.Service, never, EndedSessions.Service> =
+export const testTokensLayer: Layer.Layer<PlaybackToken.Service, never, TestSessions.Service> =
   Layer.effect(
     PlaybackToken.Service,
     Effect.gen(function* () {
-      const ended = yield* EndedSessions.Service;
+      const sessions = yield* TestSessions.Service;
       const lent = new Map<string, TestClaimsPayload>();
 
       const grantOf = Effect.fnUntraced(function* (
@@ -174,7 +174,7 @@ export const testTokensLayer: Layer.Layer<PlaybackToken.Service, never, EndedSes
           );
         }
 
-        if (yield* ended.isEnded(payload.sid)) {
+        if (yield* sessions.isEnded(payload.sid)) {
           return yield* refuse(new PlaybackSessionEnded({ sessionId: payload.sid }));
         }
 
@@ -211,9 +211,7 @@ export const testTokensLayer: Layer.Layer<PlaybackToken.Service, never, EndedSes
             sessionForLog: Option.some({ sessionId: payload.sid, userId: payload.sub }),
           });
 
-        const expired = yield* Effect.isFailure(checkExpiry(payload));
-
-        if (yield* (expired ? ended.isKnownEnded : ended.isEnded)(payload.sid)) {
+        if (yield* sessions.isEnded(payload.sid)) {
           return yield* refuse(new PlaybackSessionEnded({ sessionId: payload.sid }));
         }
 

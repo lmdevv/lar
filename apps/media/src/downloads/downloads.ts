@@ -43,8 +43,8 @@ import { AudioPlan, encodeIntent, VideoPlan } from "../playback/playback-decisio
 import * as TranscodeCapabilities from "../playback/transcode-capabilities.ts";
 import { sourceOf } from "../playback/video-pipeline.ts";
 import { subtitleViews } from "../playback/playback-negotiator.ts";
-import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
+import type { PlaybackGrant } from "../playback/playback-grants.ts";
 import * as TranscodeSpace from "../playback/transcode-space.ts";
 import { mp4CommandArgs } from "../playback/transcode-command.ts";
 import { decideDownload, downloadClient, DownloadPlan } from "./download-plan.ts";
@@ -79,7 +79,8 @@ const KEEP_UNUSED = Duration.hours(6);
 
 const ABANDONED_AFTER = Duration.millis(PERSONAL_TICKET_MAX_MS);
 
-const ENDED_GRACE = Duration.minutes(2);
+/** How long a download waits for abandoned ffmpegs to exit: one stuck on a dead disk never does. */
+const STOP_WAIT = Duration.seconds(3);
 
 const STALLED_AFTER = Duration.minutes(10);
 
@@ -119,6 +120,11 @@ interface Job {
   readonly state: Ref.Ref<JobState>;
   readonly lastUsed: Ref.Ref<number>;
   readonly writer: Ref.Ref<Option.Option<Fiber.Fiber<void>>>;
+  /**
+   * Who waits for the MP4, until it settles: each download (`PlaybackGrant.sessionId`) with the
+   * fiber that takes it off once its device no longer wants the file.
+   */
+  readonly waiting: Map<PlaybackSessionId, Fiber.Fiber<void>>;
 }
 
 /** The last `out_time_us` in ffmpeg's `-progress` output, in seconds. */
@@ -155,13 +161,16 @@ const make = Effect.gen(function* () {
   const capabilities = yield* TranscodeCapabilities.Service;
   const tools = yield* MediaTools.Service;
   const space = yield* TranscodeSpace.Service;
-  const ended = yield* EndedSessions.Service;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const scope = yield* Effect.scope;
   const jobs = yield* Ref.make<ReadonlyMap<string, Job>>(new Map());
-  const held = yield* Ref.make<ReadonlyMap<PlaybackSessionId, Job>>(new Map());
   const queue = yield* Semaphore.make(1);
+  // Who waits for which job changes one step at a time, so a download never joins a job that is
+  // being abandoned because its last one left.
+  const turn = yield* Semaphore.make(1);
+  // Abandoned MP4s whose ffmpeg has yet to exit, which still hold their space.
+  const stopping = new Set<Fiber.Fiber<void>>();
   const root = path.join(config.transcodeDir, "downloads");
 
   const forget = (job: Job) =>
@@ -175,6 +184,21 @@ const make = Effect.gen(function* () {
 
   const touch = (job: Job) =>
     Clock.currentTimeMillis.pipe(Effect.flatMap((now) => Ref.set(job.lastUsed, now)));
+
+  const unsettled = (job: Job) =>
+    Ref.get(job.state).pipe(
+      Effect.map((state) => JobState.$is("Queued")(state) || JobState.$is("Running")(state)),
+    );
+
+  /** Ends every watch on who waits for `job`, once it settled or was abandoned. */
+  const release = (job: Job) =>
+    Effect.suspend(() => {
+      const watches = [...job.waiting.values()];
+
+      job.waiting.clear();
+
+      return Fiber.interruptAll(watches);
+    });
 
   const write = (job: Job, file: CheckedMediaFile) => {
     const plan = job.plan;
@@ -286,49 +310,69 @@ const make = Effect.gen(function* () {
 
     return queue
       .withPermits(1)(run.pipe(Effect.onExit(cleanup), Effect.ensuring(space.release(job.name))))
-      .pipe(Effect.ignore);
+      .pipe(Effect.ignore, Effect.ensuring(release(job)));
   };
 
-  const abandon = Effect.fnUntraced(function* (job: Job, reason: "ended" | "replaced" | "idle") {
+  const abandon = Effect.fnUntraced(function* (job: Job, reason: "unwanted" | "replaced" | "idle") {
     yield* forget(job);
+    yield* release(job);
     yield* Effect.logInfo("Downloads.mp4_abandoned").pipe(
       Effect.annotateLogs({ fileId: job.fileId, reason }),
     );
 
     const writer = yield* Ref.get(job.writer);
 
-    if (Option.isSome(writer)) yield* Fiber.interrupt(writer.value);
+    // Apart from this fiber: ffmpeg may take seconds to stop, and polls wait for the turn it holds.
+    // The writer may have renamed its MP4 already, which no job names any more.
+    if (Option.isSome(writer)) {
+      const stop = yield* Fiber.interrupt(writer.value).pipe(
+        Effect.andThen(fs.remove(job.output).pipe(Effect.ignore)),
+        Effect.forkIn(scope),
+      );
+
+      stopping.add(stop);
+      stop.addObserver(() => stopping.delete(stop));
+    }
   });
 
-  const heldBy = (sessions: ReadonlyMap<PlaybackSessionId, Job>, job: Job) =>
-    [...sessions.values()].includes(job);
+  /** Takes a download off `job`, which is abandoned once its last one leaves. */
+  const leave = Effect.fnUntraced(function* (
+    job: Job,
+    download: PlaybackSessionId,
+    reason: "unwanted" | "replaced",
+  ) {
+    if (!job.waiting.delete(download) || job.waiting.size > 0) return;
 
-  const unsettled = (job: Job) =>
-    Ref.get(job.state).pipe(
-      Effect.map((state) => JobState.$is("Queued")(state) || JobState.$is("Running")(state)),
+    if (yield* unsettled(job)) yield* abandon(job, reason);
+  });
+
+  /** Takes a download off every job but `next`: it waits for the MP4 it last asked for. */
+  const leaveOthers = Effect.fnUntraced(function* (
+    download: PlaybackSessionId,
+    next: Job | undefined,
+  ) {
+    for (const job of (yield* Ref.get(jobs)).values()) {
+      const watch = job.waiting.get(download);
+
+      if (job === next || watch === undefined) continue;
+      yield* leave(job, download, "replaced");
+      yield* Fiber.interrupt(watch);
+    }
+  }, Effect.uninterruptible);
+
+  const waitFor = Effect.fnUntraced(function* (job: Job, grant: PlaybackGrant) {
+    if (job.waiting.has(grant.sessionId) || !(yield* unsettled(job))) return;
+
+    const watch = yield* (grant.unwanted ?? Effect.never).pipe(
+      Effect.andThen(turn.withPermits(1)(leave(job, grant.sessionId, "unwanted"))),
+      Effect.interruptible,
+      Effect.forkIn(scope),
     );
 
-  const hold = Effect.fnUntraced(function* (sessionId: PlaybackSessionId, job: Job | undefined) {
-    const [previous, now] = yield* Ref.modify(
-      held,
-      (
-        current,
-      ): readonly [
-        readonly [Job | undefined, ReadonlyMap<PlaybackSessionId, Job>],
-        ReadonlyMap<PlaybackSessionId, Job>,
-      ] => {
-        const next = new Map(current);
+    job.waiting.set(grant.sessionId, watch);
 
-        if (job === undefined) next.delete(sessionId);
-        else next.set(sessionId, job);
-
-        return [[current.get(sessionId), next], next];
-      },
-    );
-
-    if (previous === undefined || previous === job || heldBy(now, previous)) return;
-
-    if (yield* unsettled(previous)) yield* abandon(previous, "replaced");
+    // A job that settled meanwhile released the watches it had then, not this one.
+    if (!(yield* unsettled(job))) yield* release(job);
   });
 
   const jobFor = Effect.fnUntraced(function* (key: string, file: CheckedMediaFile, plan: Mp4Plan) {
@@ -357,31 +401,43 @@ const make = Effect.gen(function* () {
       state: yield* Ref.make<JobState>(JobState.Queued()),
       lastUsed: yield* Ref.make(yield* Clock.currentTimeMillis),
       writer: yield* Ref.make(Option.none<Fiber.Fiber<void>>()),
+      waiting: new Map(),
     };
 
-    return yield* Effect.uninterruptible(
-      Effect.gen(function* () {
-        const [job, started] = yield* Ref.modify(
-          jobs,
-          (current): readonly [readonly [Job, boolean], ReadonlyMap<string, Job>] => {
-            const raced = current.get(key);
+    yield* Ref.update(jobs, (current) => new Map(current).set(key, fresh));
 
-            return raced === undefined
-              ? [[fresh, true], new Map(current).set(key, fresh)]
-              : [[raced, false], current];
-          },
-        );
+    const fiber = yield* write(fresh, file).pipe(Effect.interruptible, Effect.forkIn(scope));
 
-        if (started) {
-          const fiber = yield* write(job, file).pipe(Effect.interruptible, Effect.forkIn(scope));
+    yield* Ref.set(fresh.writer, Option.some(fiber));
 
-          yield* Ref.set(job.writer, Option.some(fiber));
-        }
-
-        return job;
-      }),
-    );
+    return fresh;
   });
+
+  /**
+   * Puts a download on the job under `key`, queueing that job when there is none. It leaves its
+   * other jobs first, and waits for abandoned ones to stop before it is refused for want of space,
+   * so an MP4 nobody waits for never takes the room of one somebody does.
+   */
+  const join = (grant: PlaybackGrant, key: string, file: CheckedMediaFile, plan: Mp4Plan) => {
+    const attempt = Effect.gen(function* () {
+      yield* leaveOthers(grant.sessionId, (yield* Ref.get(jobs)).get(key));
+      const job = yield* jobFor(key, file, plan);
+
+      yield* waitFor(job, grant);
+      yield* touch(job);
+
+      return job;
+    }).pipe(Effect.uninterruptible, turn.withPermits(1));
+
+    return attempt.pipe(
+      Effect.catchTag("InsufficientTranscodeSpace", () =>
+        Effect.suspend(() => Fiber.awaitAll([...stopping])).pipe(
+          Effect.timeoutOption(STOP_WAIT),
+          Effect.andThen(attempt),
+        ),
+      ),
+    );
+  };
 
   /** What `request` downloads of `file`, by what the CPU may use for it now. */
   const planFor = Effect.fnUntraced(function* (
@@ -489,7 +545,7 @@ const make = Effect.gen(function* () {
     };
 
     if (DownloadPlan.$is("Original")(plan)) {
-      yield* hold(grant.sessionId, undefined);
+      yield* turn.withPermits(1)(leaveOthers(grant.sessionId, undefined));
       const defaultAudio = file.probe.audio.find((track) => track.default) ?? file.probe.audio[0];
 
       return DownloadReady.make({
@@ -505,10 +561,7 @@ const make = Effect.gen(function* () {
       });
     }
 
-    const job = queued ?? (yield* jobFor(key, file, plan));
-
-    yield* hold(grant.sessionId, job);
-    yield* touch(job);
+    const job = yield* join(grant, key, file, plan);
     const state = yield* Ref.get(job.state);
 
     if (JobState.$is("Failed")(state)) return yield* state.error;
@@ -568,25 +621,11 @@ const make = Effect.gen(function* () {
   const sweep = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
 
-    const over = yield* Effect.filter([...(yield* Ref.get(held)).keys()], ended.isEnded, {
-      concurrency: "unbounded",
-    });
-
-    const live = yield* Ref.updateAndGet(held, (current) => {
-      const next = new Map(current);
-
-      for (const sessionId of over) next.delete(sessionId);
-
-      return next;
-    });
-
     for (const job of (yield* Ref.get(jobs)).values()) {
       const idle = now - (yield* Ref.get(job.lastUsed));
 
       if (yield* unsettled(job)) {
-        if (!heldBy(live, job) && idle > Duration.toMillis(ENDED_GRACE)) {
-          yield* abandon(job, "ended");
-        } else if (idle > Duration.toMillis(ABANDONED_AFTER)) yield* abandon(job, "idle");
+        if (idle > Duration.toMillis(ABANDONED_AFTER)) yield* abandon(job, "idle");
       } else if (idle > Duration.toMillis(KEEP_UNUSED)) {
         yield* forget(job);
         yield* fs.remove(job.output).pipe(Effect.ignore);
@@ -595,6 +634,7 @@ const make = Effect.gen(function* () {
   });
 
   yield* sweep.pipe(
+    turn.withPermits(1),
     Effect.repeat(Schedule.spaced(SWEEP_EVERY)),
     Effect.delay(SWEEP_EVERY),
     Effect.forkScoped,
@@ -613,7 +653,6 @@ export const layer: Layer.Layer<
   | TranscodeCapabilities.Service
   | MediaTools.Service
   | TranscodeSpace.Service
-  | EndedSessions.Service
   | FileSystem.FileSystem
   | Path.Path
 > = Layer.effect(Service, make);

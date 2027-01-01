@@ -97,13 +97,20 @@ const digestOf = (ticket: string): string =>
 /**
  * The playback a ticket starts, which names the stream sessions its streams join: the playback
  * the ticket signs (`movies.play.start`'s `playbackId`, one per start, so two starts in one second
- * are two playbacks), or for a ticket that names none a digest of it. Logs that name the session
- * never hold the ticket.
+ * are two playbacks), or for a ticket that names none a digest of it. Every download ticket of one
+ * sign-in for one resource names one download. Logs that name the session never hold the ticket.
  */
-const playbackOf = (claims: TicketClaims | undefined, ticket: string): PlaybackSessionId =>
-  claims?.kind === "personal" && claims.playback !== undefined
-    ? PlaybackSessionId.make(claims.playback)
+const playbackOf = (claims: TicketClaims | undefined, ticket: string): PlaybackSessionId => {
+  if (claims?.kind !== "personal") return PlaybackSessionId.make(`t${digestOf(ticket)}`);
+
+  if (claims.playback !== undefined) return PlaybackSessionId.make(claims.playback);
+
+  return claims.purpose === "download"
+    ? PlaybackSessionId.make(
+        `d${digestOf(`${keyOf(claims.principal)}.${claims.resource.kind}.${claims.resource.id}`)}`,
+      )
     : PlaybackSessionId.make(`t${digestOf(ticket)}`);
+};
 
 /** The playback a ticket's text names, unchecked: a key to find its entry, then compare digests. */
 const claimedPlaybackOf = (ticket: string): PlaybackSessionId => {
@@ -284,6 +291,20 @@ const make = Effect.fn("CoreTickets.make")(function* (options: Options) {
       ),
     );
 
+  /**
+   * Completes once the sign-in's device no longer keeps the file, or the sign-in ends. The core
+   * answers again on a removal but not as time passes, so the session's expiry is watched too.
+   */
+  const unwantedOf = (principal: SessionPrincipal, fileId: string): Effect.Effect<void> =>
+    Effect.raceFirst(
+      Stream.runDrain(endOf(principal)),
+      session.watch(serverFunctions.keepsFile, { ...principal, fileId }).pipe(
+        Stream.filter((kept) => !kept),
+        Stream.take(1),
+        Stream.runDrain,
+      ),
+    );
+
   const grantOf = (
     entry: Pick<Entry, "claims" | "guest" | "endsAt">,
     playback: PlaybackSessionId,
@@ -291,7 +312,7 @@ const make = Effect.fn("CoreTickets.make")(function* (options: Options) {
     const { claims } = entry;
     const purpose: TokenPurpose = claims.purpose === "download" ? "download" : "play";
 
-    return {
+    const grant = {
       userId: UserId.make(claims.principal.userId),
       resource: claims.resource.kind === "track" ? "track" : "file",
       fileId: MediaFileId.make(claims.resource.id),
@@ -303,6 +324,10 @@ const make = Effect.fn("CoreTickets.make")(function* (options: Options) {
       expiresAt: purpose === "play" ? Math.max(entry.endsAt, claims.expiresAt) : claims.expiresAt,
       sessionEnded: Stream.runDrain(endOf(claims.principal)),
     } satisfies PlaybackGrant;
+
+    return purpose === "download" && claims.resource.kind === "file"
+      ? { ...grant, unwanted: unwantedOf(claims.principal, claims.resource.id) }
+      : grant;
   };
 
   /** Continues the admission that started a playback: the same ticket, while its session holds. */
