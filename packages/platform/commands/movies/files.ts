@@ -92,6 +92,18 @@ const subtitlesResult = v.object({
       language: v.string(),
       title: v.string(),
       hearingImpaired: v.boolean(),
+      timing: v.optional(
+        v.object({
+          offsetMs: v.number(),
+          rateScale: v.optional(v.number()),
+          source: v.union(
+            v.literal("auto-reference"),
+            v.literal("auto-audio"),
+            v.literal("manual"),
+          ),
+          confidence: v.optional(v.number()),
+        }),
+      ),
     }),
   ),
 });

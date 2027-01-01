@@ -23,6 +23,7 @@ import {
   UserId,
 } from "./ids";
 import { Artwork, ExternalIds, SavedSubtitle, TitleKind } from "./models/catalog";
+import { TimingTransform } from "./models/timing";
 import { BackupArchive, BackupTrigger, MigrationSource } from "./models/jobs";
 import {
   ArtistArtworkFound,
@@ -974,7 +975,14 @@ export const serverFunctions = {
       fileId: MediaFileId,
       titleId: TitleId,
       episodeId: Schema.NullOr(EpisodeId),
-      change: Schema.Union([SavedSubtitle, Schema.Struct({ remove: SavedSubtitle.fields.id })]),
+      change: Schema.Union([
+        SavedSubtitle,
+        Schema.Struct({ remove: SavedSubtitle.fields.id }),
+        Schema.Struct({
+          id: SavedSubtitle.fields.id,
+          timing: Schema.NullOr(TimingTransform),
+        }),
+      ]),
     }),
     result: Schema.NullOr(SavedSubtitle),
   }),

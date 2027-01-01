@@ -4,6 +4,7 @@ import { AgeRating } from "../content-rating";
 import { CollectionId, EpisodeId, LibraryId, MediaFileId, SeasonId, TitleId, UserId } from "../ids";
 import { TrickplayManifest } from "../trickplay";
 import { Bytes, EpochMillis, Milliseconds } from "../units";
+import { TimingTransform } from "./timing";
 
 /** What a library holds. `mixed` folders contain both movies and shows. */
 export const LibraryKind = Schema.Literals(["movies", "shows", "mixed"]);
@@ -363,18 +364,25 @@ export const ExternalSubtitle = Schema.Struct({
 /** A sidecar subtitle file. */
 export interface ExternalSubtitle extends Schema.Schema.Type<typeof ExternalSubtitle> {}
 
-/** A file offered by OpenSubtitles, identified independently of its display name. */
-export const SubtitleMatch = Schema.Struct({
+const subtitleMatchFields = {
   providerId: Schema.Int.check(Schema.isGreaterThan(0)),
   language: Schema.String,
   title: Schema.String,
   hearingImpaired: Schema.Boolean,
+};
+
+/** A file offered by OpenSubtitles, identified independently of its display name. */
+export const SubtitleMatch = Schema.Struct({
+  ...subtitleMatchFields,
+  /** Whether OpenSubtitles confirmed an exact moviehash match for the local file. */
+  moviehashMatch: Schema.optionalKey(Schema.Boolean),
 });
 
 /** Lar owns the storage name and never opens a path supplied by the provider. */
 export const SavedSubtitle = Schema.Struct({
-  ...SubtitleMatch.fields,
+  ...subtitleMatchFields,
   id: Schema.String.check(Schema.isPattern(/^d[a-f0-9]{32}$/u)),
+  timing: Schema.optionalKey(TimingTransform),
 });
 
 /** A playable file as viewers see it. Paths stay private to the media service and admins. */

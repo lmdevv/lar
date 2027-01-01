@@ -1,10 +1,17 @@
+import {
+  applyLyricTimingTransform,
+  isIdentityTimingTransform,
+  timingTransformProblem,
+} from "@lar-media/contracts/timing-transform";
+import type { TimingTransform } from "@lar-media/contracts/timing-transform";
+
 import { register } from "../../commands/music/lyrics";
 import { holdKind, activeJobFor } from "../core/jobs/store";
 import { fail } from "../core/lib/errors";
 import { requireServer } from "../core/permissions/authorize";
 import { reachOf } from "../core/permissions/grants";
 import { callBudget } from "../movies/reads";
-import { trackPlayer, walkMusicLibraries } from "./access";
+import { requireEditableTrack, trackPlayer, walkMusicLibraries } from "./access";
 import { NO_COST, meterFrom } from "./budget";
 import { discoverMore, lookupOf, remoteLyricsOn, startBackfill } from "./lyricLookups";
 import type { LyricSet } from "./validators";
@@ -60,32 +67,43 @@ const originOf = (origin: LyricSet["origin"]) => {
     : { type: "lrclib" as const, recordId: origin.recordId };
 };
 
-/** A stored lyric set as the music commands answer it. */
-const presented = (set: LyricSet) => ({
+/** A stored lyric set as the music commands answer it, with any active timing transform applied. */
+const presented = (set: LyricSet, timing?: TimingTransform) => ({
   kind: set.kind,
   lang: set.lang,
   origin: originOf(set.origin),
   body:
     "lines" in set.body
-      ? { type: "synced" as const, lines: set.body.lines }
+      ? { type: "synced" as const, lines: applyLyricTimingTransform(set.body.lines, timing) }
       : { type: "plain" as const, text: set.body.text },
 });
 
 /** The chosen set from `source`, with every other set from the same source in `extras`. */
-const chosen = (
-  status: "synced" | "plain",
+const chosenSynced = (
   source: "file" | "lrclib",
   sets: ReadonlyArray<LyricSet>,
   main: LyricSet,
-) => ({
-  status,
+  timing?: TimingTransform,
+) => {
+  const base = {
+    status: "synced" as const,
+    source,
+    main: presented(main, timing),
+    extras: sets.flatMap((set) => (set === main ? [] : [presented(set, timing)])),
+  };
+
+  return timing === undefined || isIdentityTimingTransform(timing) ? base : { ...base, timing };
+};
+
+const chosenPlain = (source: "file" | "lrclib", sets: ReadonlyArray<LyricSet>, main: LyricSet) => ({
+  status: "plain" as const,
   source,
   main: presented(main),
   extras: sets.flatMap((set) => (set === main ? [] : [presented(set)])),
 });
 
 /** What LRCLIB is known to hold for the song now. */
-type Remote =
+export type RemoteLyrics =
   | { readonly state: "none" }
   | { readonly state: "pending" }
   | { readonly state: "instrumental" }
@@ -96,17 +114,22 @@ type Remote =
  * lyrics, then LRCLIB's plain lyrics; the song's own lyrics also beat an LRCLIB instrumental
  * answer. Among one source's sets, a file beside the song beats a tag inside it, and word timing
  * beats line timing; among sets still equal, the first. While a lookup is pending, the song's plain
- * lyrics show as its fallback, since LRCLIB may find synced ones.
+ * lyrics show as its fallback, since LRCLIB may find synced ones. Any active timing transform is
+ * applied non-destructively to every synced line and word.
  */
-const resolve = (local: ReadonlyArray<LyricSet>, remote: Remote) => {
+export const resolveLyrics = (
+  local: ReadonlyArray<LyricSet>,
+  remote: RemoteLyrics,
+  timing?: TimingTransform,
+) => {
   const localSynced = bestSynced(local);
 
-  if (localSynced !== undefined) return chosen("synced", "file", local, localSynced);
+  if (localSynced !== undefined) return chosenSynced("file", local, localSynced, timing);
 
   const found = remote.state === "found" ? remote.sets : [];
   const remoteSynced = bestSynced(found);
 
-  if (remoteSynced !== undefined) return chosen("synced", "lrclib", found, remoteSynced);
+  if (remoteSynced !== undefined) return chosenSynced("lrclib", found, remoteSynced, timing);
 
   const pending = remote.state === "pending";
   const localPlain = bestPlain(local);
@@ -114,19 +137,19 @@ const resolve = (local: ReadonlyArray<LyricSet>, remote: Remote) => {
   if (localPlain !== undefined) {
     return pending
       ? { status: "pending" as const, fallback: presented(localPlain) }
-      : chosen("plain", "file", local, localPlain);
+      : chosenPlain("file", local, localPlain);
   }
 
   const remotePlain = bestPlain(found);
 
-  if (remotePlain !== undefined) return chosen("plain", "lrclib", found, remotePlain);
+  if (remotePlain !== undefined) return chosenPlain("lrclib", found, remotePlain);
 
   if (remote.state === "instrumental") return { status: "instrumental" as const };
 
   return pending ? { status: "pending" as const, fallback: null } : { status: "none" as const };
 };
 
-export const { get, status, configure, backfill } = register({
+export const { get, setTiming, status, configure, backfill } = register({
   get: async (ctx, { trackId }, caller) => {
     const track = await ctx.db.get(trackId);
     const reach = await reachOf(ctx.db, caller);
@@ -135,7 +158,7 @@ export const { get, status, configure, backfill } = register({
       return fail("not_found", "No such track");
     }
 
-    const [local, lookup, answer] = await Promise.all([
+    const [local, lookup, answer, timingRow] = await Promise.all([
       ctx.db
         .query("localLyrics")
         .withIndex("by_track", (q) => q.eq("trackId", track._id))
@@ -145,11 +168,15 @@ export const { get, status, configure, backfill } = register({
         .query("lrclibLyrics")
         .withIndex("by_track", (q) => q.eq("trackId", track._id))
         .first(),
+      ctx.db
+        .query("lyricTimings")
+        .withIndex("by_track", (q) => q.eq("trackId", track._id))
+        .first(),
     ]);
 
     const current = lookup !== null && answer?.revision === lookup.revision ? answer.answer : null;
 
-    const remote = async (): Promise<Remote> => {
+    const remote = async (): Promise<RemoteLyrics> => {
       if (current?.status === "found") return { state: "found", sets: current.sets };
 
       if (current?.status === "instrumental") return { state: "instrumental" };
@@ -164,7 +191,45 @@ export const { get, status, configure, backfill } = register({
       return waiting ? { state: "pending" } : { state: "none" };
     };
 
-    return resolve(local?.sets ?? [], await remote());
+    return resolveLyrics(local?.sets ?? [], await remote(), timingRow?.timing);
+  },
+  setTiming: async (ctx, { trackId, offsetMs, rateScale, reset }, caller) => {
+    const reach = await reachOf(ctx.db, caller);
+    const { row: track } = await requireEditableTrack(ctx.db, reach, trackId);
+    const store = musicStore(ctx.db, meterFrom(NO_COST));
+
+    if (reset === true) {
+      if (offsetMs !== undefined || rateScale !== undefined) {
+        return fail("invalid_args", "Cannot combine reset with offsetMs or rateScale");
+      }
+
+      await store.setLyricTiming(track._id, null);
+
+      return null;
+    }
+
+    if (offsetMs === undefined && rateScale === undefined) {
+      return fail("invalid_args", "Provide offsetMs, rateScale, or reset: true");
+    }
+
+    const timing: TimingTransform =
+      rateScale === undefined
+        ? { offsetMs: offsetMs ?? 0, source: "manual" }
+        : { offsetMs: offsetMs ?? 0, rateScale, source: "manual" };
+
+    const problem = timingTransformProblem(timing);
+
+    if (problem !== null) return fail("invalid_args", problem);
+
+    if (isIdentityTimingTransform(timing)) {
+      await store.setLyricTiming(track._id, null);
+
+      return null;
+    }
+
+    await store.setLyricTiming(track._id, timing);
+
+    return timing;
   },
   status: async (ctx, _args, caller) => {
     requireServer(caller, "configureLyrics");

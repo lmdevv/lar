@@ -6,6 +6,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { resolveLyrics } from "../../convex/music/lyrics";
+import type { LrclibLyricSet } from "../../convex/music/validators";
 import { insertByHand, patchByHand, runFunction } from "../admin";
 import { eventually, retrying } from "../core/jobs/driver";
 import { listedJob } from "../core/jobs/listed";
@@ -1096,6 +1098,280 @@ describe.skipIf(stack === undefined)("music lyrics lookups", { timeout: 180_000 
     expect(answered).toBe(count);
     // A step queues only enough to keep fewer than 25 waiting.
     expect(mostQueued).toBeLessThanOrEqual(24);
+  });
+
+  it("persists non-destructive lyric timing transforms, applies them to lines and words, and resets cleanly", async () => {
+    const owner = await admin;
+
+    const wordSynced: LyricSet = {
+      kind: "main",
+      lang: "en",
+      origin: { _tag: "Sidecar", fileName: "song.elrc", format: "elrc" },
+      body: {
+        _tag: "Synced",
+        lines: [
+          {
+            text: "Hello world",
+            startMs: 2_000,
+            endMs: 4_000,
+            voice: "v1",
+            words: [
+              { text: "Hello", startMs: 2_000, endMs: 2_800 },
+              { text: "world", startMs: 3_000, endMs: 4_000 },
+            ],
+          },
+        ],
+      },
+    };
+
+    const { ids } = await library(core, owner, "Lyric Timing", (root) => [
+      song(root, "Timed Song", { lyrics: [wordSynced] }),
+    ]);
+
+    const trackId = ids[0] ?? never();
+
+    const saved = await owner.signedIn.client.mutation(api.music.lyrics.setTiming, {
+      trackId,
+      offsetMs: 500,
+      rateScale: 1.05,
+    });
+
+    expect(saved).toEqual({ offsetMs: 500, rateScale: 1.05, source: "manual" });
+
+    const shifted = await owner.signedIn.client.query(api.music.lyrics.get, { trackId });
+
+    expect(shifted).toEqual({
+      status: "synced",
+      source: "file",
+      timing: { offsetMs: 500, rateScale: 1.05, source: "manual" },
+      main: {
+        kind: "main",
+        lang: "en",
+        origin: { type: "sidecar", fileName: "song.elrc", format: "elrc" },
+        body: {
+          type: "synced",
+          lines: [
+            {
+              text: "Hello world",
+              startMs: 2_600,
+              endMs: 4_700,
+              voice: "v1",
+              words: [
+                { text: "Hello", startMs: 2_600, endMs: 3_440 },
+                { text: "world", startMs: 3_650, endMs: 4_700 },
+              ],
+            },
+          ],
+        },
+      },
+      extras: [],
+    });
+
+    expect(
+      await refusal(
+        owner.signedIn.client.mutation(api.music.lyrics.setTiming, {
+          trackId,
+          offsetMs: 500_000,
+        }),
+      ),
+    ).toBe("invalid_args");
+
+    expect(
+      await owner.signedIn.client.mutation(api.music.lyrics.setTiming, {
+        trackId,
+        reset: true,
+      }),
+    ).toBeNull();
+
+    const reverted = await owner.signedIn.client.query(api.music.lyrics.get, { trackId });
+
+    expect(reverted).toEqual({
+      status: "synced",
+      source: "file",
+      main: {
+        kind: "main",
+        lang: "en",
+        origin: { type: "sidecar", fileName: "song.elrc", format: "elrc" },
+        body: {
+          type: "synced",
+          lines: [
+            {
+              text: "Hello world",
+              startMs: 2_000,
+              endMs: 4_000,
+              voice: "v1",
+              words: [
+                { text: "Hello", startMs: 2_000, endMs: 2_800 },
+                { text: "world", startMs: 3_000, endMs: 4_000 },
+              ],
+            },
+          ],
+        },
+      },
+      extras: [],
+    });
+  });
+});
+
+describe("music lyrics timeline transforms", () => {
+  const wordTimedSet: LyricSet = {
+    kind: "main",
+    lang: "en",
+    origin: { _tag: "Sidecar", fileName: "track.elrc", format: "elrc" },
+    body: {
+      _tag: "Synced",
+      lines: [
+        {
+          text: "First line",
+          startMs: 1_000,
+          endMs: 3_000,
+          voice: "v1",
+          words: [
+            { text: "First", startMs: 1_000, endMs: 1_600 },
+            { text: "line", startMs: 1_800, endMs: 3_000 },
+          ],
+        },
+        {
+          text: "Second line",
+          startMs: 10_000,
+          endMs: null,
+          voice: null,
+          words: null,
+        },
+      ],
+    },
+  };
+
+  const translationSet: LyricSet = {
+    kind: "translation",
+    lang: "es",
+    origin: { _tag: "Sidecar", fileName: "track.es.lrc", format: "lrc" },
+    body: {
+      _tag: "Synced",
+      lines: [{ text: "Primera linea", startMs: 1_000, endMs: 3_000, voice: null, words: null }],
+    },
+  };
+
+  it("applies offsetMs and rateScale to both main and extra lyric lines and words without mutating stored sets", () => {
+    const transformed = resolveLyrics(
+      [wordTimedSet, translationSet],
+      { state: "none" },
+      { offsetMs: -1_500, rateScale: 1.05, source: "manual" },
+    );
+
+    expect(transformed).toEqual({
+      status: "synced",
+      source: "file",
+      timing: { offsetMs: -1_500, rateScale: 1.05, source: "manual" },
+      main: {
+        kind: "main",
+        lang: "en",
+        origin: { type: "sidecar", fileName: "track.elrc", format: "elrc" },
+        body: {
+          type: "synced",
+          lines: [
+            {
+              text: "First line",
+              startMs: 0,
+              endMs: 1_650,
+              voice: "v1",
+              words: [
+                { text: "First", startMs: 0, endMs: 180 },
+                { text: "line", startMs: 390, endMs: 1_650 },
+              ],
+            },
+            {
+              text: "Second line",
+              startMs: 9_000,
+              endMs: null,
+              voice: null,
+              words: null,
+            },
+          ],
+        },
+      },
+      extras: [
+        {
+          kind: "translation",
+          lang: "es",
+          origin: { type: "sidecar", fileName: "track.es.lrc", format: "lrc" },
+          body: {
+            type: "synced",
+            lines: [{ text: "Primera linea", startMs: 0, endMs: 1_650, voice: null, words: null }],
+          },
+        },
+      ],
+    });
+
+    // Clearing the transform returns the original unmutated timestamps and omits `timing`.
+    const reverted = resolveLyrics([wordTimedSet], { state: "none" }, undefined);
+
+    expect(reverted).toEqual({
+      status: "synced",
+      source: "file",
+      main: {
+        kind: "main",
+        lang: "en",
+        origin: { type: "sidecar", fileName: "track.elrc", format: "elrc" },
+        body: {
+          type: "synced",
+          lines: [
+            {
+              text: "First line",
+              startMs: 1_000,
+              endMs: 3_000,
+              voice: "v1",
+              words: [
+                { text: "First", startMs: 1_000, endMs: 1_600 },
+                { text: "line", startMs: 1_800, endMs: 3_000 },
+              ],
+            },
+            {
+              text: "Second line",
+              startMs: 10_000,
+              endMs: null,
+              voice: null,
+              words: null,
+            },
+          ],
+        },
+      },
+      extras: [],
+    });
+  });
+
+  it("applies timing transforms to LRCLIB synced lyrics identically", () => {
+    const lrclibSet: LrclibLyricSet = {
+      kind: "main",
+      lang: null,
+      origin: { _tag: "Lrclib", recordId: 42 },
+      body: {
+        _tag: "Synced",
+        lines: [{ text: "Remote line", startMs: 2_000, endMs: 5_000, voice: null, words: null }],
+      },
+    };
+
+    const resolved = resolveLyrics(
+      [],
+      { state: "found", sets: [lrclibSet] },
+      { offsetMs: 800, source: "manual" },
+    );
+
+    expect(resolved).toEqual({
+      status: "synced",
+      source: "lrclib",
+      timing: { offsetMs: 800, source: "manual" },
+      main: {
+        kind: "main",
+        lang: null,
+        origin: { type: "lrclib", recordId: 42 },
+        body: {
+          type: "synced",
+          lines: [{ text: "Remote line", startMs: 2_800, endMs: 5_800, voice: null, words: null }],
+        },
+      },
+      extras: [],
+    });
   });
 });
 

@@ -202,6 +202,14 @@ const getResult = v.union(
         ),
       }),
     ),
+    timing: v.optional(
+      v.object({
+        offsetMs: v.number(),
+        rateScale: v.optional(v.number()),
+        source: v.union(v.literal("auto-reference"), v.literal("auto-audio"), v.literal("manual")),
+        confidence: v.optional(v.number()),
+      }),
+    ),
   }),
   v.object({
     status: v.literal("plain"),
@@ -323,6 +331,23 @@ const getResult = v.union(
   }),
 );
 
+const setTimingArgs = v.object({
+  trackId: v.id("tracks"),
+  offsetMs: v.optional(v.number()),
+  rateScale: v.optional(v.number()),
+  reset: v.optional(v.boolean()),
+});
+
+const setTimingResult = v.union(
+  v.object({
+    offsetMs: v.number(),
+    rateScale: v.optional(v.number()),
+    source: v.union(v.literal("auto-reference"), v.literal("auto-audio"), v.literal("manual")),
+    confidence: v.optional(v.number()),
+  }),
+  v.null(),
+);
+
 const statusArgs = v.object({});
 
 const statusResult = v.object({ remote: v.boolean() });
@@ -349,6 +374,13 @@ export interface Handlers {
     args: Infer<typeof getArgs>,
     caller: Caller,
   ) => Infer<typeof getResult> | Promise<Infer<typeof getResult>>;
+
+  /** `music.lyrics.setTiming` (mutation, music:edit): Set or clear a non-destructive timing transform (offsetMs and optional rateScale) for a song's synced lyrics. */
+  readonly setTiming: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof setTimingArgs>,
+    caller: Caller,
+  ) => Infer<typeof setTimingResult> | Promise<Infer<typeof setTimingResult>>;
 
   /** `music.lyrics.status` (query, music:edit): Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins). */
   readonly status: (
@@ -378,6 +410,12 @@ export interface Refs {
     Infer<typeof getArgs>,
     Infer<typeof getResult>
   >;
+  readonly setTiming: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof setTimingArgs>,
+    Infer<typeof setTimingResult>
+  >;
   readonly status: FunctionReference<
     "query",
     "public",
@@ -404,6 +442,12 @@ export const register = (handlers: Handlers) => ({
     args: getArgs,
     returns: getResult,
     handler: async (ctx, args) => handlers.get(ctx, args, await requireCaller(ctx, "music:play")),
+  }),
+  setTiming: mutation({
+    args: setTimingArgs,
+    returns: setTimingResult,
+    handler: async (ctx, args) =>
+      handlers.setTiming(ctx, args, await requireCaller(ctx, "music:edit")),
   }),
   status: query({
     args: statusArgs,

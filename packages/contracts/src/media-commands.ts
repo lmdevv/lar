@@ -35,6 +35,7 @@ import {
 } from "./models/migration";
 import { ArtistArtworkSlot } from "./models/music";
 import { DirectoryEntry, DirectoryFacets, DirectorySearch } from "./models/radio-directory";
+import { TimingOffsetMs, TimingRateScale } from "./models/timing";
 import { CORE_SCOPE, type CommandAccess } from "./scopes";
 import { EpochMillis } from "./units";
 
@@ -185,6 +186,27 @@ export const mediaCommands = {
     args: Schema.Struct({ fileId: MediaFileId, id: SavedSubtitle.fields.id }),
     result: Ok,
     route: { method: "POST", path: "/api/subtitles/remove" },
+  },
+  "subtitles.setTiming": {
+    summary:
+      "Set, reset, or automatically estimate a non-destructive timing transform for a downloaded subtitle track",
+    group: "subtitles",
+    does: "edits",
+    scope: "manage",
+    args: Schema.Struct({
+      fileId: MediaFileId,
+      id: SavedSubtitle.fields.id,
+      /** Manual offset in milliseconds (-120000 to 120000). */
+      offsetMs: Schema.optionalKey(TimingOffsetMs),
+      /** Optional playback rate multiplier (0.9 to 1.1); defaults to 1. */
+      rateScale: Schema.optionalKey(TimingRateScale),
+      /** Clear any saved timing transform and restore the original timestamps. */
+      reset: Schema.optionalKey(Schema.Boolean),
+      /** Run the built-in estimator against embedded subtitles or audio speech intervals. */
+      auto: Schema.optionalKey(Schema.Boolean),
+    }),
+    result: SavedSubtitle,
+    route: { method: "POST", path: "/api/subtitles/timing" },
   },
   "metadata.searchCandidates": {
     summary: "Search the metadata provider for matches for a title",

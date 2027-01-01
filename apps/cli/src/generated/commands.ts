@@ -1083,6 +1083,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["music.lyrics.setTiming"], {
+    path: ["music", "lyrics", "set-timing"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["music.lyrics.status"], {
     path: ["music", "lyrics", "status"],
     secrets: [],

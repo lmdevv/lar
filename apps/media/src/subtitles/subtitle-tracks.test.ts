@@ -113,5 +113,89 @@ describe.skipIf(!hasFfmpeg)("subtitle tracks", () => {
           assert.include(converted[1], "Second version, longer");
         }),
     );
+
+    it.effect(
+      "applies non-destructive timing transforms to WebVTT, invalidates cache on change, and restores byte-identical output on reset",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { folder } = yield* filmFolder;
+          const downloadId = "d0123456789abcdef0123456789abcdef";
+          const vttPath = path.join(folder, `${downloadId}.vtt`);
+
+          const rawVtt = [
+            "WEBVTT",
+            "",
+            "00:00:02.000 --> 00:00:04.000",
+            "Opening line",
+            "",
+            "00:00:10.000 --> 00:00:12.000",
+            "Second line",
+            "",
+          ].join("\n");
+
+          yield* fs.writeFileString(vttPath, rawVtt);
+
+          const makeFile = (
+            timing?: CheckedMediaFile["subtitles"][number]["timing"],
+          ): CheckedMediaFile => {
+            const sidecar: CheckedMediaFile["subtitles"][number] = {
+              downloadId,
+              path: vttPath,
+              readPath: vttPath,
+              format: "vtt",
+              language: "en",
+              title: "Downloaded",
+              forced: false,
+              hearingImpaired: false,
+              default: false,
+            };
+
+            return {
+              fileId: MediaFileId.make("film"),
+              path: path.join(folder, "Film (2020).mkv"),
+              sizeBytes: 1000,
+              modifiedAtMs: 1,
+              probe: {
+                container: "mkv",
+                formatName: "matroska,webm",
+                durationSeconds: 30,
+                startSeconds: 0,
+                audio: [],
+                subtitles: [],
+                chapters: [],
+              },
+              subtitles: [timing === undefined ? sidecar : { ...sidecar, timing }],
+            };
+          };
+
+          const converter = yield* converterIn(path.join(folder, "data"));
+
+          const first = yield* converter.toWebVtt(
+            makeFile({ offsetMs: 1_500, source: "manual" }),
+            downloadId,
+          );
+
+          assert.include(first, "00:00:03.500 --> 00:00:05.500");
+          assert.include(first, "00:00:11.500 --> 00:00:13.500");
+
+          // Updating the transform invalidates the cache immediately without touching disk.
+          const second = yield* converter.toWebVtt(
+            makeFile({ offsetMs: -500, rateScale: 1.05, source: "auto-audio", confidence: 0.9 }),
+            downloadId,
+          );
+
+          // 2000*1.05 - 500 = 1600; 4000*1.05 - 500 = 3700; 10000*1.05 - 500 = 10000
+          assert.include(second, "00:00:01.600 --> 00:00:03.700");
+          assert.include(second, "00:00:10.000 --> 00:00:12.100");
+
+          // Clearing the transform returns byte-identical original WebVTT, and disk file is untouched.
+          const reverted = yield* converter.toWebVtt(makeFile(undefined), downloadId);
+
+          assert.strictEqual(reverted, rawVtt);
+          assert.strictEqual(yield* fs.readFileString(vttPath), rawVtt);
+        }).pipe(Effect.scoped),
+    );
   });
 });

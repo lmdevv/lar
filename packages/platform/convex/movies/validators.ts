@@ -1,4 +1,5 @@
 import { ordinaryKinds, segmentSources } from "@lar-media/contracts/segments";
+import { timingTransformSources } from "@lar-media/contracts/timing-transform";
 import { v } from "convex/values";
 import type { Validator } from "convex/values";
 
@@ -237,6 +238,19 @@ export const trickplayState = v.union(
   v.object({ status: v.literal("failed"), sizeBytes: v.number(), mtimeMs: v.number() }),
 );
 
+/** Provenance of a non-destructive subtitle or lyric timing transform. */
+export const timingTransformSource = v.union(
+  ...timingTransformSources.map((source) => v.literal(source)),
+);
+
+/** Non-destructive linear timeline transform stored on a subtitle track or lyric record. */
+export const timingTransform = v.object({
+  offsetMs: v.number(),
+  rateScale: v.optional(v.number()),
+  source: timingTransformSource,
+  confidence: v.optional(v.number()),
+});
+
 /** A track in the server data folder, linked to one edition. */
 export const savedSubtitle = v.object({
   id: v.string(),
@@ -244,6 +258,7 @@ export const savedSubtitle = v.object({
   language: v.string(),
   title: v.string(),
   hearingImpaired: v.boolean(),
+  timing: v.optional(timingTransform),
 });
 
 /** A subtitle file beside a media file. */

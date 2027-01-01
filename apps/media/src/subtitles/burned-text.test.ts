@@ -228,6 +228,146 @@ describe.skipIf(!hasFfmpeg)("burned-in text files", () => {
       );
 
       scoped.effect(
+        "applies non-destructive timing transforms to burned-in sidecar and embedded tracks and invalidates cache on change",
+        () =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const path = yield* Path.Path;
+            const root = yield* fs.makeTempDirectoryScoped({ prefix: "media-burn-timing-" });
+            const output = yield* film(root, []);
+            const preparer = yield* BurnedText.Service;
+
+            const sidecar = path.join(root, "downloaded.vtt");
+
+            const rawVtt = ["WEBVTT", "", "00:00:02.000 --> 00:00:04.000", "Burned line", ""].join(
+              "\n",
+            );
+
+            yield* fs.writeFileString(sidecar, rawVtt);
+
+            // Sidecar with startSeconds = 10, offsetMs = +500, rateScale = 1.05:
+            // relative 2.00s -> 2000*1.05 + 500 = 2600ms => +10s = 12.60s
+            // relative 4.00s -> 4000*1.05 + 500 = 4700ms => +10s = 14.70s
+            const first = yield* preparer.prepare(
+              {
+                ...sourceOf(output, TextSource.Sidecar({ path: sidecar }), 10),
+                style: "plain",
+                timing: { offsetMs: 500, rateScale: 1.05, source: "manual" },
+              },
+              path.join(root, "sidecar-t1"),
+            );
+
+            assert.include(
+              yield* fs.readFileString(first.subtitle ?? ""),
+              "Dialogue: 0,0:00:12.60,0:00:14.70,Default,",
+            );
+
+            // Updating timing invalidates the cache immediately without altering the raw file.
+            const second = yield* preparer.prepare(
+              {
+                ...sourceOf(output, TextSource.Sidecar({ path: sidecar }), 10),
+                style: "plain",
+                timing: { offsetMs: -1_000, source: "manual" },
+              },
+              path.join(root, "sidecar-t2"),
+            );
+
+            assert.include(
+              yield* fs.readFileString(second.subtitle ?? ""),
+              "Dialogue: 0,0:00:11.00,0:00:13.00,Default,",
+            );
+
+            // Clearing timing restores the unshifted timestamps and raw sidecar stays intact.
+            const cleared = yield* preparer.prepare(
+              {
+                ...sourceOf(output, TextSource.Sidecar({ path: sidecar }), 10),
+                style: "plain",
+              },
+              path.join(root, "sidecar-t3"),
+            );
+
+            assert.include(
+              yield* fs.readFileString(cleared.subtitle ?? ""),
+              "Dialogue: 0,0:00:12.00,0:00:14.00,Default,",
+            );
+            assert.strictEqual(yield* fs.readFileString(sidecar), rawVtt);
+
+            // Embedded track also reflects updated timing across cache entries.
+            const embeddedShifted = yield* preparer.prepare(
+              {
+                ...sourceOf(output, TextSource.Embedded({ stream: 1 })),
+                timing: { offsetMs: 2_500, source: "auto-audio", confidence: 0.85 },
+              },
+              path.join(root, "embedded-t1"),
+            );
+
+            assert.include(
+              yield* fs.readFileString(embeddedShifted.subtitle ?? ""),
+              "Dialogue: 0,0:00:03.50,0:00:11.50,Blocks,,0,0,0,,{\\pos(20,20)}LAR",
+            );
+          }).pipe(Effect.scoped),
+        60_000,
+      );
+
+      scoped.effect(
+        "shifts opening sidecar cues cleanly when probe.startSeconds is negative without malformed ASS timestamps",
+        () =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const path = yield* Path.Path;
+            const root = yield* fs.makeTempDirectoryScoped({ prefix: "media-burn-neg-start-" });
+            const output = yield* film(root, []);
+            const preparer = yield* BurnedText.Service;
+
+            const sidecar = path.join(root, "opening.vtt");
+
+            const rawVtt = [
+              "WEBVTT",
+              "",
+              "00:00:00.000 --> 00:00:02.000",
+              "Opening cue",
+              "",
+              "00:00:03.000 --> 00:00:05.000",
+              "Second cue",
+              "",
+            ].join("\n");
+
+            yield* fs.writeFileString(sidecar, rawVtt);
+
+            const shifted = yield* preparer.prepare(
+              {
+                ...sourceOf(output, TextSource.Sidecar({ path: sidecar }), -0.04),
+                style: "plain",
+                timing: { offsetMs: 5_000, source: "manual" },
+              },
+              path.join(root, "neg-shifted"),
+            );
+
+            const shiftedAss = yield* fs.readFileString(shifted.subtitle ?? "");
+
+            assert.notInclude(shiftedAss, "0:00:00.-");
+            assert.include(shiftedAss, "Dialogue: 0,0:00:04.96,0:00:06.96,Default,");
+            assert.include(shiftedAss, "Dialogue: 0,0:00:07.96,0:00:09.96,Default,");
+
+            // Even without a timing transform, negative startSeconds clamps cleanly to 0:00:00.00.
+            const unshifted = yield* preparer.prepare(
+              {
+                ...sourceOf(output, TextSource.Sidecar({ path: sidecar }), -0.04),
+                style: "plain",
+              },
+              path.join(root, "neg-unshifted"),
+            );
+
+            const unshiftedAss = yield* fs.readFileString(unshifted.subtitle ?? "");
+
+            assert.notInclude(unshiftedAss, "0:00:00.-");
+            assert.include(unshiftedAss, "Dialogue: 0,0:00:00.00,0:00:01.96,Default,");
+            assert.include(unshiftedAss, "Dialogue: 0,0:00:02.96,0:00:04.96,Default,");
+          }).pipe(Effect.scoped),
+        60_000,
+      );
+
+      scoped.effect(
         "draws a track whose stored header ends in a NUL, as some Matroska files keep it",
         () =>
           Effect.gen(function* () {

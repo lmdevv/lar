@@ -355,6 +355,9 @@ const WRITE_MOST = sumCost([
       atBound.delete("lrclibLyrics"),
       atBound.delete("lrclibLyrics"),
       atBound.lyrics(LYRICS_ROWS_READ),
+      atBound.read("lyricTimings", LYRICS_ROWS_READ),
+      atBound.delete("lyricTimings"),
+      atBound.delete("lyricTimings"),
     ]),
     sumCost([
       TRACK_LINKS, // A move can also mark the displaced song missing.
@@ -1282,6 +1285,7 @@ export const catalogBatch = (
   const remove = async (track: Doc<"tracks">): Promise<void> => {
     await store.writeLyrics(track._id, []);
     await store.deleteLrclibLyrics(track._id);
+    await store.deleteLyricTiming(track._id);
 
     const links = await store.take(
       "trackArtists",

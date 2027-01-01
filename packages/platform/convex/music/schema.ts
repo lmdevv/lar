@@ -2,7 +2,7 @@ import { defineTable } from "convex/server";
 import type { TableDefinition } from "convex/server";
 import { v } from "convex/values";
 
-import { nullable } from "../movies/validators";
+import { nullable, timingTransform } from "../movies/validators";
 import type { MusicTableName } from "./tables";
 import {
   artistArtworkSlot,
@@ -337,6 +337,16 @@ export const musicTables = {
     /** When LRCLIB answered. */
     checkedAt: v.number(),
     answer: lrclibAnswer,
+  }).index("by_track", ["trackId"]),
+
+  /**
+   * Non-destructive timeline transform applied on read in `music.lyrics.get` to every synced lyric
+   * line and word for a track, regardless of whether lyrics came from local files or LRCLIB. One
+   * row at most per track; goes when the track is deleted.
+   */
+  lyricTimings: defineTable({
+    trackId: v.id("tracks"),
+    timing: timingTransform,
   }).index("by_track", ["trackId"]),
 
   /**

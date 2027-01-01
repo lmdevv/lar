@@ -113,7 +113,7 @@ List the downloaded subtitles for a movie or episode file and whether you may ed
 - Does: reads
 - Scope: movies:read
 - Arguments: `{ fileId: Id<"mediaFiles"> }`
-- Result: `{ canEdit: boolean; tracks: Array<{ id: string; providerId: number; language: string; title: string; hearingImpaired: boolean }> }`
+- Result: `{ canEdit: boolean; tracks: Array<{ id: string; providerId: number; language: string; title: string; hearingImpaired: boolean; timing?: { offsetMs: number; rateScale?: number; source: "auto-reference" | "auto-audio" | "manual"; confidence?: number } }> }`
 
 ## `movies.files.summary`
 

@@ -1,3 +1,4 @@
+import type { TimingTransform } from "@lar-media/contracts/timing-transform";
 import type {
   IndexNames,
   NamedTableInfo,
@@ -294,6 +295,10 @@ export interface MusicStore {
   ) => Promise<LrclibAnswer["status"]>;
   /** Deletes a track's LRCLIB answer, and a second row a defect left beside it. */
   readonly deleteLrclibLyrics: (trackId: Id<"tracks">) => Promise<void>;
+  /** Sets or clears a track's non-destructive lyric timing transform (`lyricTimings`). */
+  readonly setLyricTiming: (trackId: Id<"tracks">, timing: TimingTransform | null) => Promise<void>;
+  /** Deletes a track's lyric timing transform, and any duplicate row. */
+  readonly deleteLyricTiming: (trackId: Id<"tracks">) => Promise<void>;
   /** Turns LRCLIB lookups on or off (`lyricsSettings`), deleting a second row a defect left. */
   readonly setRemoteLyrics: (remote: boolean) => Promise<void>;
 
@@ -771,6 +776,38 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
       for (const one of rows) lrclibWalked(one._id);
 
       await inOrder(rows, (one) => remove("lrclibLyrics", one._id));
+    },
+    setLyricTiming: async (trackId, timing) => {
+      const rows = await take(
+        "lyricTimings",
+        (q) => q.withIndex("by_track", (index) => index.eq("trackId", trackId)),
+        LYRICS_ROWS_READ,
+      );
+
+      const [row, ...extra] = rows;
+
+      await inOrder(extra, (one) => remove("lyricTimings", one._id));
+
+      if (timing === null) {
+        if (row !== undefined) await remove("lyricTimings", row._id);
+
+        return;
+      }
+
+      if (row === undefined) {
+        await insert("lyricTimings", { trackId, timing });
+      } else {
+        await patch("lyricTimings", row._id, { timing });
+      }
+    },
+    deleteLyricTiming: async (trackId) => {
+      const rows = await take(
+        "lyricTimings",
+        (q) => q.withIndex("by_track", (index) => index.eq("trackId", trackId)),
+        LYRICS_ROWS_READ,
+      );
+
+      await inOrder(rows, (one) => remove("lyricTimings", one._id));
     },
     setRemoteLyrics: async (remote) => {
       const [row, ...extra] = await take("lyricsSettings", (q) => q, LYRICS_ROWS_READ);
