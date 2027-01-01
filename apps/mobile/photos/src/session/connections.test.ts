@@ -1,10 +1,5 @@
 import { memoryKeychain } from "@lar-media/mobile-core/keychain";
-import {
-  readConnection,
-  sessionKeyFor,
-  writeConnection,
-  writePhoneAccount,
-} from "@lar-media/mobile-core/records";
+import { readConnection, writeConnection, writePhoneAccount } from "@lar-media/mobile-core/records";
 import type { UserId } from "@lar-media/mobile-core/records";
 import type { ServerConnection } from "@lar-media/mobile-core/server";
 import { closeServers, startServer } from "@lar-media/mobile-core/testing/local-server";
@@ -48,9 +43,22 @@ const linked: ServerConnection = {
   moviesUrl: "https://other.example/movies",
 };
 
+/** This app's session, which writes down what becomes of it. */
+const sessionThatNotes = () => {
+  const became: Array<string> = [];
+
+  return {
+    became,
+    session: {
+      forget: () => void became.push("forgotten"),
+      letGo: () => void became.push("let go"),
+    },
+  };
+};
+
 /** Opens the phone's connections, with every server the app was connected to along the way. */
 const launch = (phone: ReturnType<typeof phoneSignedInTo>) => {
-  const connections = openConnections(phone);
+  const connections = openConnections(phone, sessionThatNotes().session);
   const visited: Array<string | null> = [];
 
   connections.subscribe(() => visited.push(connections.read().connection?.mediaUrl ?? null));
@@ -146,15 +154,58 @@ describe("joining the server another Lar app signed in to", () => {
 describe("disconnect", () => {
   it("forgets the server and this app's session on it", () => {
     const own = memoryKeychain();
+    const { became, session } = sessionThatNotes();
 
     writeConnection(own, linked);
-    own.write(sessionKeyFor(linked.mediaUrl), "tokens");
-    const connections = openConnections({ own, shared: memoryKeychain() });
+
+    const connections = openConnections({ own, shared: memoryKeychain() }, session);
 
     connections.disconnect();
 
     expect(connections.read().connection).toBeNull();
     expect(readConnection(own)).toBeNull();
-    expect(own.read(sessionKeyFor(linked.mediaUrl))).toBeNull();
+    expect(became).toEqual(["forgotten"]);
+  });
+});
+
+describe("connecting to another address", () => {
+  const home: ServerConnection = {
+    mediaUrl: "http://192.168.1.20",
+    convexUrl: "https://lar.example/convex",
+    moviesUrl: "https://lar.example/movies",
+  };
+
+  it.each<[string, Partial<ServerConnection>, ReadonlyArray<string>]>([
+    ["another server forgets the session and its photos", linked, ["forgotten"]],
+    [
+      "a server whose core is elsewhere is another one",
+      { mediaUrl: "https://lar.example", convexUrl: "https://lar.example:3210" },
+      ["forgotten"],
+    ],
+    [
+      "a second address of the same server lets go of the session, and its photos wait",
+      { mediaUrl: "https://lar.example" },
+      ["let go"],
+    ],
+    ["the same address changes nothing", { mediaUrl: "http://192.168.1.20/" }, []],
+  ])("%s", (_name, next, wanted) => {
+    const own = memoryKeychain();
+    const { became, session } = sessionThatNotes();
+
+    writeConnection(own, home);
+
+    const connections = openConnections({ own, shared: memoryKeychain() }, session);
+
+    connections.connect({ ...home, ...next });
+    expect(became).toEqual(wanted);
+    expect(connections.read().connection).toEqual({ ...home, ...next });
+  });
+
+  it("keeps the session of a first connection", () => {
+    const { became, session } = sessionThatNotes();
+    const keychains = { own: memoryKeychain(), shared: memoryKeychain() };
+
+    openConnections(keychains, session).connect(linked);
+    expect(became).toEqual([]);
   });
 });

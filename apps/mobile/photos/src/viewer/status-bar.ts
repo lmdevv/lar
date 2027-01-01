@@ -10,11 +10,14 @@ export interface TopTaps {
   readonly areHeard: () => boolean;
   /** A photo opened over the grid, or is gone again. */
   readonly cover: (isCovered: boolean) => void;
+  /** A view of the app's in the bar is pressed, which iOS takes for a tap on the bar too. */
+  readonly pause: () => void;
 }
 
 export const makeTopTaps = (): TopTaps => {
   const listeners = new Set<() => void>();
   let areHeard = true;
+  let isUnderPhoto = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const become = (next: boolean): void => {
@@ -23,6 +26,11 @@ export const makeTopTaps = (): TopTaps => {
     areHeard = next;
 
     for (const listener of listeners) listener();
+  };
+
+  const hearSoon = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => become(true), LATE_TAP_MS);
   };
 
   return {
@@ -35,10 +43,16 @@ export const makeTopTaps = (): TopTaps => {
     },
     areHeard: () => areHeard,
     cover: (isCovered) => {
+      isUnderPhoto = isCovered;
       clearTimeout(timer);
 
       if (isCovered) become(false);
-      else if (!areHeard) timer = setTimeout(() => become(true), LATE_TAP_MS);
+      else if (!areHeard) hearSoon();
+    },
+    pause: () => {
+      become(false);
+
+      if (!isUnderPhoto) hearSoon();
     },
   };
 };

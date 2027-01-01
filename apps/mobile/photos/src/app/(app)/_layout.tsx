@@ -7,6 +7,7 @@ import { PhotoListsProvider } from "@/library/lists";
 import { ServerPictures } from "@/library/server-pictures";
 import { OutgoingProvider } from "@/outgoing/outgoing";
 import { useMe } from "@/session/session-phase";
+import { UploadsFollowed } from "@/upload/upload-sign";
 import { IsPhotoOpenContext } from "@/viewer/open-photo";
 import { ViewerProvider } from "@/viewer/viewer-provider";
 
@@ -37,6 +38,7 @@ function AppScreens() {
         />
       </Stack.Protected>
       <Stack.Screen name="your-account" options={{ title: "Account" }} />
+      <Stack.Screen name="photo-uploads" options={{ title: "Uploads" }} />
       <Stack.Screen name="devices" options={{ title: "Devices" }} />
       <Stack.Screen name="add-device" options={{ title: "Add a device" }} />
       <Stack.Screen name="approve-device/index" options={{ title: "Approve a device" }} />
@@ -54,6 +56,7 @@ export default function AppLayout() {
         <OutgoingProvider>
           <ViewerProvider>
             <AppScreens />
+            <UploadsFollowed />
           </ViewerProvider>
         </OutgoingProvider>
       </ServerPictures>

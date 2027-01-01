@@ -17,8 +17,8 @@ The work lands in parts. Built: the tables, the vault, the timeline, the command
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
 into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
 the web client, a limit on how much room a person's photos may take, Live Photos, and the iPhone and
-iPad app with its timeline and its viewer ("The iOS client" below, and ADR 0020, "The photos iOS app
-as built").
+iPad app with its timeline, its viewer, and its uploads ("The iOS client" below, and ADR 0020, "The
+photos iOS app as built").
 
 ## Decision
 
@@ -665,6 +665,65 @@ file does, stays with each client.
   says that it failed.
 - **A photo that is gone says so in its place** and stays there until the person goes on. One that
   was archived or put in the trash stays too, and the bar says where it is.
+
+**Sending photos from the phone.** The + opens iOS's own picker, which runs outside of the app and
+hands over only what was picked, so adding photos asks for no permission. The native module `photo-sender`
+does the rest without JavaScript, which iOS does not run while the app is closed.
+
+- **What was picked is copied first.** The picker's files are gone once the app is ended, so copying
+  comes before sending, into an outbox out of the phone's backup. Reading stops while that holds
+  4 GB, or the phone has less than 1 GB left. A photo that was not copied when the app was ended
+  says that it has to be picked again.
+- **The file is the library's own, byte for byte,** and a Live Photo's are both of its files. One that the
+  phone hands over without its still or its clip is not sent as half a photo, and the list says so. A photo
+  that was changed in Photos, if only its date, comes as the new file iOS makes of it, as the picker
+  gives nothing else. Only the right to read the whole library would give the untouched one.
+- **Each file is an `Item`, a state machine on disk.** Each step is written down before the next
+  begins, so a kill at any moment leaves a step to go on from. A task's number is written down before
+  iOS gets the task: a task that ended unseen is then asked about, and what an older one says late
+  changes nothing.
+- **No copy is deleted for want of something to read.** A queue that can't be read now is read again
+  later, and until then nothing is sent or deleted. One that is damaged, or has files of another
+  release, is begun anew from the copies, whose names say whose they are.
+- **Only Lar's answers count.** At the server's address on another network may be a printer, or a
+  hotel's page. So an answer that is not in Lar's form has the sender ask `/api/health`, which only
+  Lar answers with its release. Without that the server counts as away, and the photos wait. With it,
+  a proxy in front of Lar is in the way. The photos fail, and the app names the reason, when it refuses
+  them twice in a row, or only has errors six times in a row, as one that is starting gets over those.
+  What a background task brings back is never decisive alone, as iOS may hand it over hours later, in
+  another place.
+- **iOS sends a file's whole rest as one request,** in a background session, and goes on with it by
+  itself. Any status ends the task, and then the sender asks the server how far the file is and hands
+  over the rest, with a token of that moment.
+- **Something always wakes the app.** While a file is neither over nor with iOS, one small request
+  waits with iOS until Lar answers, after a minute at first and an hour at most. Only a swipe
+  out of the app switcher ends that, as it ends everything iOS does for an app. The list of uploads
+  says so. iOS gives a wake half a minute, and hears that the app took it in without waiting for the
+  queue. Each step that goes on asks iOS for its own time.
+- **What the sender tells names the session it is about,** and has a number that goes up. The app shows
+  and speaks it in that session alone, and never an older word after a newer one. Until it knows, it
+  shows nothing.
+- **A file belongs to a person on a server.** Signing out, changing the server, and someone else
+  signing in delete the copies and end the tasks. A session that only ended keeps them, unsent, for
+  the same person to sign in again: nobody chose to leave, and the photos may be nowhere else.
+  Connecting to a second address of the same server is no change of the server: it ends the session,
+  and the photos go on once the same person signed in there. The app knows such an address by the
+  core's, which the server names the same at each (`CONVEX_PUBLIC_URL`). Where it names none that a
+  phone can use, a second address counts as another server.
+  Where someone's own step would delete photos that wait, the app says so first, in its question to
+  switch or sign out, or in one it asks only then. For a link or a code it then finds the server
+  before it asks, as only the server's answer tells a second address from another server.
+  An invite signs someone else in, so one that opens at a second address is asked about like one at
+  another server. Who signs in by hand, where nobody is signed in, is asked nothing.
+  An answer counts only while the screen that asked is there, with the same person on the same server.
+  iOS keeps an alert open over whatever comes next, and then its button does nothing but close it.
+  The moment a session ends here, all that iOS still has of it is called off. Each task has a number,
+  and a file takes a new one whenever its person leaves or comes, so what an old task or an unfinished
+  step still says counts for nothing.
+  Neither signing in nor signing out waits for the sender's files to open. Whose they are is looked
+  at each time they do, before anything is sent.
+- **The reasons a file fails are one table,** `upload-troubles.json` in `packages/photos-core`. The
+  sender's tests hold it to the table, and the words beside it are the web's.
 
 ### Albums lend photos
 

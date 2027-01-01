@@ -1,7 +1,9 @@
+import { Internal } from "@lar-media/contracts/errors";
 import {
   Context,
   Effect,
   Layer,
+  Match,
   Option,
   Queue,
   Redacted,
@@ -12,6 +14,7 @@ import {
 } from "effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 
+import { TransportError } from "./sdk-errors";
 import type { SharedStore, SharedTransaction } from "./shared-store";
 
 /** A Convex Auth session: the short-lived JWT and the refresh token that renews it. */
@@ -83,6 +86,13 @@ export interface Interface {
     expected: StoredSession,
     renewed: StoredSession,
   ) => Effect.Effect<boolean, TokenStorageError>;
+  /**
+   * Renews `held`, in a store that is the only one to do so; none when the server refused. The
+   * tokens it answers are stored already, so `renew` has nothing to write.
+   */
+  readonly renewal?: (
+    held: StoredSession,
+  ) => Effect.Effect<Option.Option<StoredSession>, TransportError | Internal>;
   /**
    * Signs `session` out of the store for good. Every client that reads the store afterwards stops
    * using it, whatever later writes of its tokens say.
@@ -165,6 +175,16 @@ export const layerMemory: Layer.Layer<TokenStorage> = Layer.effect(
 );
 
 /**
+ * What came of a renewal that a store made itself. `unreached` is a server that did not answer or
+ * asked to wait, and `failed` one whose answer says nothing of the session.
+ */
+export type StoreRenewal =
+  | { readonly kind: "renewed"; readonly session: string }
+  | { readonly kind: "refused" }
+  | { readonly kind: "unreached" }
+  | { readonly kind: "failed"; readonly message: string };
+
+/**
  * A synchronous or asynchronous string store that one client owns, such as AsyncStorage or a file.
  * Methods may throw or reject; the adapter turns that into `TokenStorageError`. Clients that share
  * a store, such as browser tabs, use a `SharedStore` instead (`layerShared`).
@@ -173,6 +193,13 @@ export interface KeyValueStore {
   readonly getItem: (key: string) => string | null | Promise<string | null>;
   readonly setItem: (key: string, value: string) => void | Promise<void>;
   readonly removeItem: (key: string) => void | Promise<void>;
+  /**
+   * Renews the session under `key`, for a store that something else signs in from too, such as the
+   * native code that uploads while the app's JavaScript does not run. A refresh token works once,
+   * so the store alone then renews: it is told the tokens this client holds, and answers with
+   * newer ones it has, or asks the core and stores what it answers. Without it, this client renews.
+   */
+  readonly renew?: (key: string, held: string) => Promise<StoreRenewal>;
 }
 
 const SerializedSession = Schema.fromJsonString(
@@ -202,28 +229,64 @@ const failure =
   (cause: unknown): TokenStorageError =>
     new TokenStorageError({ operation, message, cause });
 
-/** Stores the session under `key` in a string key-value store that one client owns. */
-export const layerKeyValue = (store: KeyValueStore, key: string): Layer.Layer<TokenStorage> =>
-  Layer.succeed(
+const RENEWAL = "auth:signIn";
+
+const unreached = (cause: unknown) =>
+  new TransportError({
+    operation: RENEWAL,
+    message: "The session could not be renewed now",
+    cause,
+  });
+
+const renewalBy =
+  (renew: NonNullable<KeyValueStore["renew"]>, key: string): NonNullable<Interface["renewal"]> =>
+  (held) =>
+    Effect.flatMap(
+      Effect.tryPromise({ try: () => renew(key, serializeSession(held)), catch: unreached }),
+      Match.type<StoreRenewal>().pipe(
+        Match.discriminatorsExhaustive("kind")({
+          renewed: ({ session }) =>
+            Effect.mapError(
+              Effect.asSome(Effect.fromOption(parseStoredSession(session))),
+              () => new Internal({ message: "The store renewed to an unreadable session" }),
+            ),
+          refused: () => Effect.succeedNone,
+          unreached: () => Effect.fail(unreached(null)),
+          failed: ({ message }) => Effect.fail(new Internal({ message })),
+        }),
+      ),
+    );
+
+/**
+ * Stores the session under `key` in a string key-value store that one client owns, or that renews
+ * the session itself.
+ */
+export const layerKeyValue = (store: KeyValueStore, key: string): Layer.Layer<TokenStorage> => {
+  const kept = owned({
+    load: Effect.tryPromise({
+      try: async () => store.getItem(key),
+      catch: failure("load", "Token storage failed to load the session"),
+    }).pipe(Effect.map((text) => (text === null ? Option.none() : parseStoredSession(text)))),
+    save: (session) =>
+      Effect.tryPromise({
+        try: async () => store.setItem(key, serializeSession(session)),
+        catch: failure("save", "Token storage failed to save the session"),
+      }),
+    clear: Effect.tryPromise({
+      try: async () => store.removeItem(key),
+      catch: failure("clear", "Token storage failed to clear the session"),
+    }),
+  });
+
+  return Layer.succeed(
     TokenStorage,
     TokenStorage.of(
-      owned({
-        load: Effect.tryPromise({
-          try: async () => store.getItem(key),
-          catch: failure("load", "Token storage failed to load the session"),
-        }).pipe(Effect.map((text) => (text === null ? Option.none() : parseStoredSession(text)))),
-        save: (session) =>
-          Effect.tryPromise({
-            try: async () => store.setItem(key, serializeSession(session)),
-            catch: failure("save", "Token storage failed to save the session"),
-          }),
-        clear: Effect.tryPromise({
-          try: async () => store.removeItem(key),
-          catch: failure("clear", "Token storage failed to clear the session"),
-        }),
-      }),
+      store.renew === undefined
+        ? kept
+        : { ...kept, renewal: renewalBy(store.renew, key), renew: () => Effect.succeed(true) },
     ),
   );
+};
 
 const idOf = (session: StoredSession, operation: TokenStorageError["operation"]) =>
   Effect.fromOption(sessionOf(session)).pipe(

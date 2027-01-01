@@ -22,7 +22,7 @@ import * as ConvexTransport from "./convex-transport";
 import * as FakeConvex from "./testing/fake-convex";
 import { jwtExpiringAt, Reply } from "./testing/fake-convex";
 import * as TokenStorage from "./token-storage";
-import type { KeyValueStore } from "./token-storage";
+import type { KeyValueStore, StoreRenewal } from "./token-storage";
 
 const START = 1_760_000_000_000;
 
@@ -113,6 +113,7 @@ interface Fixture {
 const withAuth = <A, E>(
   stored: Option.Option<{ token: string; refreshToken: string }>,
   body: (fixture: Fixture) => Effect.Effect<A, E, ConvexTransport.ConvexTransport | Scope.Scope>,
+  renew?: KeyValueStore["renew"],
 ): Promise<A> =>
   Effect.runPromise(
     Effect.scoped(
@@ -135,7 +136,10 @@ const withAuth = <A, E>(
           const sdk = yield* Layer.build(
             Layer.mergeAll(
               ConvexTransport.layerHttp(fake.url),
-              TokenStorage.layerKeyValue(memory.store, KEY),
+              TokenStorage.layerKeyValue(
+                renew === undefined ? memory.store : { ...memory.store, renew },
+                KEY,
+              ),
             ),
           );
 
@@ -816,4 +820,79 @@ describe("Auth", () => {
         expect(warnings[0]).not.toContain(ROTATED);
       }),
     ));
+
+  describe("with a store that renews the session itself", () => {
+    const held = { token: EXPIRED, refreshToken: "refresh-1" };
+
+    it("takes its tokens, asks the core for none, and writes none", () => {
+      const asked: Array<string> = [];
+
+      return withAuth(
+        signedInWith(EXPIRED),
+        ({ fake, auth, memory }) =>
+          Effect.gen(function* () {
+            expect(reveal(yield* auth.accessToken(false))).toBe(RENEWED);
+            expect(asked).toStrictEqual([JSON.stringify(held)]);
+            expect(yield* refreshRequests(fake)).toStrictEqual([]);
+            expect(memory.saved()).toStrictEqual(Option.some(held));
+          }),
+        (_key, text) => {
+          asked.push(text);
+
+          return Promise.resolve({
+            kind: "renewed",
+            session: JSON.stringify({ token: RENEWED, refreshToken: ROTATED }),
+          });
+        },
+      );
+    });
+
+    it("signs out when the store was refused", () =>
+      withAuth(
+        signedInWith(EXPIRED),
+        ({ auth, memory }) =>
+          Effect.gen(function* () {
+            expect(yield* auth.accessToken(false)).toStrictEqual(Option.none());
+            expect(yield* auth.currentStatus).toBe("signedOut");
+            expect(memory.saved()).toStrictEqual(Option.none());
+          }),
+        () => Promise.resolve({ kind: "refused" }),
+      ));
+
+    it("signs out when the store holds the refused session no more", () => {
+      let store: KeyValueStore | null = null;
+
+      return withAuth(
+        signedInWith(EXPIRED),
+        ({ auth, memory }) =>
+          Effect.gen(function* () {
+            store = memory.store;
+            expect(yield* auth.accessToken(false)).toStrictEqual(Option.none());
+            expect(yield* auth.currentStatus).toBe("signedOut");
+          }),
+        async (key) => {
+          await store?.removeItem(key);
+
+          return { kind: "refused" };
+        },
+      );
+    });
+
+    it.each<StoreRenewal>([
+      { kind: "unreached" },
+      { kind: "failed", message: "Convex is busy" },
+      { kind: "renewed", session: "{not json" },
+    ])("keeps the session when the store answers $kind", (answer) =>
+      withAuth(
+        signedInWith(EXPIRED),
+        ({ auth, memory }) =>
+          Effect.gen(function* () {
+            expect(reveal(yield* auth.accessToken(false))).toBe(EXPIRED);
+            expect(yield* auth.currentStatus).toBe("signedIn");
+            expect(memory.saved()).toStrictEqual(Option.some(held));
+          }),
+        () => Promise.resolve(answer),
+      ),
+    );
+  });
 });

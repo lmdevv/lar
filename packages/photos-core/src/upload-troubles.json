@@ -1,0 +1,54 @@
+{
+  "gone": {
+    "again": false,
+    "meets": "none"
+  },
+  "unread": {
+    "again": true,
+    "meets": "none"
+  },
+  "empty": {
+    "again": false,
+    "meets": "none"
+  },
+  "kind": {
+    "again": false,
+    "meets": "none"
+  },
+  "phone": {
+    "again": true,
+    "meets": "none"
+  },
+  "signIn": {
+    "again": true,
+    "meets": "all"
+  },
+  "forbidden": {
+    "again": false,
+    "meets": "all"
+  },
+  "broken": {
+    "again": true,
+    "meets": "none"
+  },
+  "room": {
+    "again": true,
+    "meets": "larger"
+  },
+  "refused": {
+    "again": true,
+    "meets": "none"
+  },
+  "large": {
+    "again": true,
+    "meets": "larger"
+  },
+  "address": {
+    "again": true,
+    "meets": "all"
+  },
+  "server": {
+    "again": true,
+    "meets": "all"
+  }
+}

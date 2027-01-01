@@ -21,12 +21,14 @@ export const monogram = (name: string): string => {
  * Something a session may or may not do, by the scopes it holds (ADR 0005):
  *
  * - `photos`: see the person's photos. A session signed in with a code may hold less (ADR 0032).
+ * - `add`: upload photos.
  * - `devices`: approve another device's sign-in code, and add a device with a QR code.
  */
-export type Capability = "photos" | "devices";
+export type Capability = "photos" | "add" | "devices";
 
 const SCOPES = {
   photos: "photos:read",
+  add: "photos:edit",
   devices: "account",
 } as const satisfies Record<Capability, Me["scopes"][number]>;
 

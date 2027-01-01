@@ -1,10 +1,11 @@
 import { PhotoFile } from "@lar-media/contracts/photo-uploads";
+import { NOT_UPLOADED } from "@lar-media/photos-core/upload-words";
 import { PhotoUploads, TokenStorage } from "@lar-media/sdk/effect";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { isFailure } from "@lar-media/ui/lib/failure";
 import { Effect, Option, Redacted, Schema } from "effect";
 
-import { FILE_GONE, FileRefused } from "./file-refused";
+import { FileRefused } from "./file-refused";
 import { readPiece } from "./read-piece";
 
 /** What a file came to: whether the vault had it already, or had it in the trash. */
@@ -49,7 +50,7 @@ interface Sending {
 }
 
 const describe = (file: File, sha256: string): PhotoFile => {
-  if (file.size === 0) throw new FileRefused("This file is empty.");
+  if (file.size === 0) throw new FileRefused(NOT_UPLOADED.empty);
 
   const described = Schema.decodeOption(PhotoFile)({
     name: file.name,
@@ -108,7 +109,7 @@ export const senderFor = ({ url, session, subject, network }: Account): Send => 
       (start, end) =>
         Effect.tryPromise({
           try: () => readPiece(file, start, end),
-          catch: () => new FileRefused(FILE_GONE),
+          catch: () => new FileRefused(NOT_UPLOADED.gone),
         }),
       (bytes, id) =>
         Effect.sync(() => {

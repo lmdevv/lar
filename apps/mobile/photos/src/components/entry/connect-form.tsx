@@ -7,39 +7,55 @@ import { Failure } from "@/components/ui/failure";
 import { Field } from "@/components/ui/field";
 import { Screen } from "@/components/ui/screen";
 import { parseEntryLink } from "@/lib/entry-link";
+import type { EntryLink } from "@/lib/entry-link";
+import type { Asked } from "@/lib/questions";
+import { useQuestions } from "@/session/use-questions";
 
 import { useHoldEntryLink } from "./entry-links";
 
 export interface ConnectFormProps {
+  /**
+   * Whether to go on with the server found at the address, where the pasted link opens if it was one;
+   * without it the form always does.
+   */
+  readonly mayConnect?: (
+    asked: Asked,
+    connection: ServerConnection,
+    link: EntryLink | null,
+  ) => Promise<boolean>;
   /** Runs with the server found at the address. */
   readonly onConnected: (connection: ServerConnection) => void;
 }
 
 /** The server's address, or a pasted invite or reset link, which opens once its server is found. */
-export function ConnectForm({ onConnected }: ConnectFormProps) {
+export function ConnectForm({ mayConnect, onConnected }: ConnectFormProps) {
   const [address, setAddress] = useState("");
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const holdLink = useHoldEntryLink();
+  const { confirm } = useQuestions();
 
-  const submit = async () => {
-    setPending(true);
-    setFailure(null);
+  const submit = () =>
+    confirm(async (asked) => {
+      setPending(true);
+      setFailure(null);
 
-    const link = parseEntryLink(address);
-    const result = await discoverServer(link?.server ?? address);
+      const link = parseEntryLink(address);
+      const result = await discoverServer(link?.server ?? address);
 
-    setPending(false);
+      const agreed = !result.ok || (await mayConnect?.(asked, result.connection, link)) !== false;
 
-    if (!result.ok) {
-      setFailure(describeConnectFailure(result.failure));
+      setPending(false);
 
-      return;
-    }
+      if (!result.ok) return () => setFailure(describeConnectFailure(result.failure));
 
-    if (link !== null) holdLink(link);
-    onConnected(result.connection);
-  };
+      if (!agreed) return null;
+
+      return () => {
+        if (link !== null) holdLink(link);
+        onConnected(result.connection);
+      };
+    });
 
   return (
     <Screen hasFields>

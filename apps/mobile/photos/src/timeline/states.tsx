@@ -1,13 +1,14 @@
 import type { ListFailure } from "@lar-media/photos-core/photo-list";
-import * as Linking from "expo-linking";
 import { CircleAlert, CloudOff, Image, Images } from "lucide-react-native";
 
 import { Button } from "@/components/ui/button";
 import { CalmState } from "@/components/ui/calm-state";
 import { Loading } from "@/components/ui/loading";
 import { Screen } from "@/components/ui/screen";
-import { useConnection } from "@/session/connection";
+import { can } from "@/lib/me";
+import { useMe } from "@/session/session-phase";
 import { useOffline } from "@/session/use-offline";
+import { addPhotos } from "@/upload/uploads";
 
 import { Notice } from "./notice";
 
@@ -15,19 +16,14 @@ const CROWDED = "Too many photo libraries to show together";
 
 /** The timeline of a person with no photos. */
 export function NoPhotos() {
-  const { mediaUrl } = useConnection();
+  const canAdd = can(useMe(), "add");
 
   return (
     <Screen>
       <CalmState
         icon={Image}
         title="No photos yet"
-        actions={
-          <Button
-            label="Add photos in your browser"
-            onPress={() => void Linking.openURL(`${mediaUrl}/photos`)}
-          />
-        }
+        actions={canAdd ? <Button label="Add photos" onPress={addPhotos} /> : undefined}
       />
     </Screen>
   );

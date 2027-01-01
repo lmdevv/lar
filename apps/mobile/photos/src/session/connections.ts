@@ -1,11 +1,6 @@
 import type { Keychains } from "@lar-media/mobile-core/keychains";
-import {
-  readConnection,
-  readPhoneAccount,
-  sessionKeyFor,
-  writeConnection,
-} from "@lar-media/mobile-core/records";
-import { discoverServer } from "@lar-media/mobile-core/server";
+import { readConnection, readPhoneAccount, writeConnection } from "@lar-media/mobile-core/records";
+import { discoverServer, sameServer } from "@lar-media/mobile-core/server";
 import type { ServerConnection } from "@lar-media/mobile-core/server";
 
 /** Where the app connects, as its screens follow it. */
@@ -37,22 +32,42 @@ export interface Connections {
    * to none.
    */
   readonly openFirst: (open: () => Promise<void>) => Promise<void>;
-  /** Remembers a server and opens the app on it, in place of the one it was joining. */
+  /**
+   * Remembers a server and opens the app on it, in place of the one it was joining. The session on
+   * the one before, and what was to be sent there, end as in `disconnect`. At a second address of the
+   * same server only the session ends, and the photos wait for the same person to sign in there.
+   */
   readonly connect: (connection: ServerConnection) => void;
-  /** Forgets the server and this app's session on it, back to Welcome. */
+  /** Forgets the server, this app's session on it, and what it was to send there, back to Welcome. */
   readonly disconnect: () => void;
   /** Opens the server again from scratch, as Try again does when it never answered. */
   readonly reconnect: () => void;
 }
 
+/** This app's session, as a change of the server ends it. */
+export interface LeftSession {
+  /** Forgets it, and the photos it has on their way. */
+  readonly forget: () => void;
+  /** Ends it, and keeps the photos for the same person. */
+  readonly letGo: () => void;
+}
+
+/**
+ * Whether the photos on their way stay when the app goes from one server to the other. A server names
+ * the same address of its core at each of its own, unless it names none of use to a phone
+ * (`reachableUrl`). Then it counts as another server.
+ */
+export const keepsPhotos = (from: ServerConnection, to: ServerConnection): boolean =>
+  sameServer(from.mediaUrl, to.mediaUrl) || sameServer(from.convexUrl, to.convexUrl);
+
 /**
  * The connection this install remembers in its own keychain. An install that remembers none has
  * the server the phone's shared keychain names to join, if another app signed in there.
  */
-export const openConnections = ({
-  own,
-  shared,
-}: Pick<Keychains, "own" | "shared">): Connections => {
+export const openConnections = (
+  { own, shared }: Pick<Keychains, "own" | "shared">,
+  session: LeftSession,
+): Connections => {
   const remembered = readConnection(own);
   const account = remembered === null ? readPhoneAccount(shared) : null;
   const listeners = new Set<() => void>();
@@ -68,7 +83,16 @@ export const openConnections = ({
     for (const listener of listeners) listener();
   };
 
+  const leaveFor = (from: ServerConnection, to: ServerConnection) => {
+    if (sameServer(from.mediaUrl, to.mediaUrl)) return;
+
+    if (keepsPhotos(from, to)) session.letGo();
+    else session.forget();
+  };
+
   const connect = (connection: ServerConnection) => {
+    if (view.connection !== null) leaveFor(view.connection, connection);
+
     writeConnection(own, connection);
     show({ connection, joining: false, attempt: 0 });
   };
@@ -107,12 +131,8 @@ export const openConnections = ({
     },
     connect,
     disconnect: () => {
-      const left = view.connection;
-
       writeConnection(own, null);
-
-      if (left !== null) own.write(sessionKeyFor(left.mediaUrl), null);
-
+      session.forget();
       show({ connection: null, joining: false, attempt: 0 });
     },
     reconnect: () => show({ ...view, attempt: view.attempt + 1 }),

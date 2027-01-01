@@ -188,6 +188,12 @@ jobs:
           "$RUNNER_TEMP/test-film-loader"
           swiftc photo-export/ios/Ending.swift photo-export/tests/main.swift -o "$RUNNER_TEMP/test-photo-export"
           "$RUNNER_TEMP/test-photo-export"
+      - name: Test the photo sender
+        if: matrix.app == 'photos'
+        working-directory: apps/mobile/photos/modules/photo-sender
+        run: |
+          swiftc ios/engine/*.swift tests/*.swift -o "$RUNNER_TEMP/test-photo-sender"
+          "$RUNNER_TEMP/test-photo-sender"
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # A build that passed proves every later one with the same inputs, so it leaves a marker
       # under a key of those inputs and a run that finds the marker stops here. Expo's fingerprint

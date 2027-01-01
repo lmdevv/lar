@@ -1,3 +1,6 @@
+import { NOT_UPLOADED } from "@lar-media/photos-core/upload-words";
+import type { UploadCounts } from "@lar-media/photos-core/upload-words";
+
 import type { Hash } from "./hasher";
 import type { PickedFiles } from "./pick";
 import type { Send, Sent } from "./sender";
@@ -17,32 +20,10 @@ interface Failure extends Named {
 }
 
 /** How the uploads go. Each of the `total` files is waiting, being sent, or in one of the counts. */
-export interface Progress {
-  readonly total: number;
-  readonly uploaded: number;
-  /** Files the vault had already. */
-  readonly had: number;
-  /** Files whose photo was in the trash, and is out of it. */
-  readonly restored: number;
-  /** Files the person stopped before they were through; null when nothing was stopped. */
-  readonly stopped: number | null;
-  /** Files that were not uploaded, until they are tried again. */
-  readonly failed: number;
-  /** The files that failed, by the reason. */
+export interface Progress extends UploadCounts {
+  /** The files that failed, by the reason, until they are tried again. */
   readonly failures: ReadonlyArray<Failure>;
-  /** Files of a kind that Lar does not take, which are not among the `total`. */
   readonly leftOut: Named;
-  /**
-   * The share of the files that is through, from 0 to 1, with the sent part of those in hand. What
-   * the person stopped is no part of it.
-   */
-  readonly share: number;
-  /** Whether files are looked for, waiting, or being sent. */
-  readonly going: boolean;
-  /** Whether what was dropped is still looked through. */
-  readonly looking: boolean;
-  /** Whether the server is out of reach. The files go on once it is back. */
-  readonly away: boolean;
 }
 
 /** Finds what is to be uploaded, for as long as `signal` lets it. */
@@ -91,7 +72,7 @@ const NAMES_MAX = 50;
  */
 const PASSED_AT_ONCE = 50;
 
-const UNOPENED = { why: "This can't be opened.", again: false };
+const UNOPENED = { why: NOT_UPLOADED.unopened, again: false };
 
 const NONE: Named = { count: 0, names: [] };
 

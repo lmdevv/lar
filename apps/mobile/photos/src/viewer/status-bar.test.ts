@@ -50,3 +50,30 @@ it("tells nobody who stopped listening", () => {
   taps.cover(true);
   expect(told).not.toHaveBeenCalled();
 });
+
+it("keeps the grid where it is for a moment after the app's own view in the bar is pressed", () => {
+  const taps = makeTopTaps();
+
+  taps.pause();
+  vi.advanceTimersByTime(LATE_TAP_MS / 2);
+  taps.pause();
+  vi.advanceTimersByTime(LATE_TAP_MS - 1);
+  expect(taps.areHeard()).toBe(false);
+
+  vi.advanceTimersByTime(1);
+  expect(taps.areHeard()).toBe(true);
+});
+
+it("keeps it under a photo that opens or is open as that view is pressed", () => {
+  const taps = makeTopTaps();
+
+  taps.pause();
+  taps.cover(true);
+  taps.pause();
+  vi.advanceTimersByTime(LATE_TAP_MS * 2);
+  expect(taps.areHeard()).toBe(false);
+
+  taps.cover(false);
+  vi.advanceTimersByTime(LATE_TAP_MS);
+  expect(taps.areHeard()).toBe(true);
+});

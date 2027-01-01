@@ -1,3 +1,10 @@
+import {
+  announcementOf,
+  measureOf,
+  notUploadedOf,
+  outcomeOf,
+  stateOf,
+} from "@lar-media/photos-core/upload-words";
 import { Button } from "@lar-media/ui/components/button";
 import { ProgressRing } from "@lar-media/ui/components/progress-ring";
 import { cn } from "@lar-media/ui/lib/utils";
@@ -16,14 +23,7 @@ import { useId, useState } from "react";
 import { useOnTimeline } from "@/shell/on-timeline";
 import { IconAction } from "@/view/icon-action";
 
-import {
-  announcementOf,
-  measureOf,
-  notUploadedOf,
-  outcomeOf,
-  reasonsOf,
-  stateOf,
-} from "./progress-words";
+import { reasonsOf } from "./progress-words";
 import type { Reason } from "./progress-words";
 import type { Progress, Uploads } from "./uploads";
 

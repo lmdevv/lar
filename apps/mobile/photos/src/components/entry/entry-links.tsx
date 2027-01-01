@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,9 +29,13 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 
 import { entryLinkStep, entryPath, parseEntryLink } from "@/lib/entry-link";
 import type { EntryLink } from "@/lib/entry-link";
+import type { Asked } from "@/lib/questions";
 import type { SettledPhase } from "@/lib/session-phase";
 import { useConnection, useConnectionControls } from "@/session/connection";
-import { useSignOut } from "@/session/sign-out";
+import { useSignOut } from "@/session/use-sign-out";
+import { agreedServer } from "@/session/switch-server";
+import { useQuestions } from "@/session/use-questions";
+import { phone } from "@/upload/uploads";
 
 /** A link waiting to open on its server's sign-in screens. */
 interface HeldLink {
@@ -107,27 +112,38 @@ const NAMED = {
   reset: "reset link",
 } as const satisfies Record<EntryLink["kind"], string>;
 
-const askToSwitch = (to: string, from: string, link: EntryLink | null): Promise<boolean> =>
-  new Promise((resolve) => {
-    const leave = `You’ll leave ${displayHost(from)}.`;
+/** Asks to leave the server at `from` for the one at `to`, and says what that loses, if anything. */
+export const askToSwitch = (
+  { agrees }: Asked,
+  {
+    to,
+    from,
+    link,
+    losing,
+  }: {
+    readonly to: string;
+    readonly from: string;
+    readonly link: EntryLink | null;
+    readonly losing: string | null;
+  },
+): Promise<boolean> => {
+  const host = displayHost(to);
+  const why = link === null ? [] : [`This ${NAMED[link.kind]} is for ${host}.`];
+  const lost = losing === null ? [] : [losing];
 
-    Alert.alert(
-      `Switch to ${displayHost(to)}?`,
-      link === null ? leave : `This ${NAMED[link.kind]} is for ${displayHost(to)}. ${leave}`,
-      [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Switch", onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
+  return agrees({
+    title: `Switch to ${host}?`,
+    message: [...why, `You’ll leave ${displayHost(from)}.`, ...lost].join(" "),
+    action: "Switch",
   });
+};
 
 /**
  * Listens for entry links for the whole app, connected or not, and opens them and scanned codes
- * alike. A link for the connected server is ready at once. For another server it asks to switch,
- * and either way it finds the server before anything changes, so a server that doesn't answer
- * leaves the app where it was. A link that names no server opens on the connected one, or on
- * Connect. A link that launches the app comes before the server it would join by itself.
+ * alike. A link for the connected server is ready at once. For another server it asks to switch
+ * (`agreedServer`), and either way it finds the server before anything changes, so a server that
+ * doesn't answer leaves the app where it was. A link that names no server opens on the connected
+ * one, or on Connect. A link that launches the app comes before the server it would join by itself.
  */
 export function EntryLinksProvider({ children }: { readonly children: ReactNode }) {
   const { connection, joining, connect, openFirst } = useConnectionControls();
@@ -139,9 +155,10 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
     setAgreed(null);
   }, []);
 
+  const { stand } = useQuestions();
   const latest = useRef({ connection, joining });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { connection, joining };
   }, [connection, joining]);
 
@@ -169,13 +186,23 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
         return { kind: "ready", apply: keep, connects: false };
       }
 
-      if (from !== null && !(await askToSwitch(address, from.mediaUrl, link))) {
-        return { kind: "cancelled" };
-      }
+      const asked = stand();
+      const { isHere } = asked;
 
-      const result = await discoverServer(address);
+      const result =
+        from === null
+          ? await discoverServer(address)
+          : await agreedServer({
+              from,
+              link,
+              loss: phone.loss,
+              ask: (losing) =>
+                askToSwitch(asked, { to: address, from: from.mediaUrl, link, losing }),
+              find: () => discoverServer(address),
+              isHere,
+            });
 
-      if (latest.current.connection !== from) return { kind: "cancelled" };
+      if (result === null || !isHere()) return { kind: "cancelled" };
 
       if (!result.ok) {
         return {
@@ -194,7 +221,7 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
         connects: true,
       };
     },
-    [connect, setLink],
+    [connect, setLink, stand],
   );
 
   const opener = useMemo<LinkOpener>(
@@ -247,58 +274,35 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
   return <PendingLinkContext value={pending}>{children}</PendingLinkContext>;
 }
 
-const confirm = (
-  title: string,
-  message: string,
-  action: string,
-  onConfirm: () => void,
-  onCancel: () => void,
-) =>
-  Alert.alert(
-    title,
-    message,
-    [
-      { text: "Cancel", style: "cancel", onPress: onCancel },
-      { text: action, onPress: onConfirm },
-    ],
-    { cancelable: true, onDismiss: onCancel },
-  );
-
 /**
  * Asks the signed-in `username` about an invite as `choice` says: to switch to the person it signs
- * in or to someone new, signing them out first, or why it can't open. `settle` is called once,
- * with whether they agreed.
+ * in or to someone new, signing them out first, or why it can't open. Whether they agreed.
  */
-const ask = (
+const ask = async (
+  { agrees }: Asked,
   username: string,
   choice: Exclude<SignedInChoice, { readonly kind: "wait" }>,
-  settle: (agreed: boolean) => void,
-) => {
-  switch (choice.kind) {
-    case "same":
-      Alert.alert("Already signed in", `You’re signed in as ${username}.`);
-      settle(false);
+): Promise<boolean> => {
+  if (choice.kind === "switch") {
+    const losing = await phone.loss();
+    const signsOut = `This signs ${username} out of Lar Photos.`;
 
-      return;
-    case "ended":
-      Alert.alert(choice.expired ? "Invite expired" : "Invite not valid", "Ask for a new invite.");
-      settle(false);
-
-      return;
-    case "failed":
-      Alert.alert("Can’t open invite", describeFailure(choice.cause));
-      settle(false);
-
-      return;
-    case "switch":
-      confirm(
-        choice.to === null ? "Join as someone new?" : `Sign in as ${choice.to}?`,
-        `This signs ${username} out of Lar Photos.`,
-        choice.to === null ? "Continue" : "Sign in",
-        () => settle(true),
-        () => settle(false),
-      );
+    return agrees({
+      title: choice.to === null ? "Join as someone new?" : `Sign in as ${choice.to}?`,
+      message: losing === null ? signsOut : `${signsOut} ${losing}`,
+      action: choice.to === null ? "Continue" : "Sign in",
+    });
   }
+
+  if (choice.kind === "same") {
+    Alert.alert("Already signed in", `You’re signed in as ${username}.`);
+  } else if (choice.kind === "ended") {
+    Alert.alert(choice.expired ? "Invite expired" : "Invite not valid", "Ask for a new invite.");
+  } else {
+    Alert.alert("Can’t open invite", describeFailure(choice.cause));
+  }
+
+  return false;
 };
 
 /**
@@ -319,7 +323,8 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
   // last phase's; a link pushed before then is lost in that move.
   const onEntry = useSegments()[0] === "(entry)";
   const [kept, setKept] = useState<LinkWait<HeldLink> | null>(null);
-  const asked = useRef<HeldLink | null>(null);
+  /** The link that was asked about last, and the person who was. */
+  const asked = useRef<{ readonly about: HeldLink; readonly userId: string } | null>(null);
   const wait = held === null ? null : waitFor(kept, held);
   const step = wait === null ? null : entryLinkStep(phase, wait, mediaUrl, agreed === held);
 
@@ -346,6 +351,33 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
     return () => clearTimeout(timer);
   }, [counting, held]);
 
+  const { confirm } = useQuestions(held, me?.userId);
+
+  const switchPerson = useEffectEvent(
+    (its: HeldLink, username: string, offered: Parameters<typeof ask>[2]) =>
+      confirm(async (on) => {
+        const agrees = await ask(on, username, offered);
+
+        // The link goes on by what is there now, which may be to ask someone else.
+        if (!on.isHere()) return null;
+
+        if (!agrees) {
+          forget(its);
+
+          return null;
+        }
+
+        return () => {
+          agree(its);
+
+          signOut().catch((cause: unknown) => {
+            Alert.alert("Couldn’t sign out", describeFailure(cause));
+            forget(its);
+          });
+        };
+      }),
+  );
+
   useEffect(() => {
     if (held === null || wait === null) return;
     const { link } = held;
@@ -368,24 +400,12 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
           return;
         }
 
-        if (me === null || choice === null || choice.kind === "wait" || asked.current === held) {
-          return;
-        }
+        if (me === null || choice === null || choice.kind === "wait") return;
 
-        asked.current = held;
-        ask(me.username, choice, (yes) => {
-          if (!yes) {
-            forget(held);
+        if (asked.current?.about === held && asked.current.userId === me.userId) return;
 
-            return;
-          }
-
-          agree(held);
-          signOut().catch((cause: unknown) => {
-            Alert.alert("Couldn’t sign out", describeFailure(cause));
-            forget(held);
-          });
-        });
+        asked.current = { about: held, userId: me.userId };
+        void switchPerson(held, me.username, choice);
 
         return;
       case "drop":
@@ -413,7 +433,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
       case null:
         return;
     }
-  }, [held, wait, step, me, choice, mediaUrl, drop, forget, agree, signOut, onEntry]);
+  }, [held, wait, step, me, choice, mediaUrl, drop, forget, onEntry]);
 
   return null;
 }
