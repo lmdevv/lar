@@ -406,15 +406,10 @@ describe("saved answers", () => {
 
           await until(() => me.now().status === "success");
 
-          const signingIn = platform.session.signInWithPassword({
-            username: "grace",
-            password: "secret",
-          });
-
-          await until(() => me.now().status === "loading");
-          await letThrough(adaAnswer);
-          await signingIn;
+          // The server still owes Ada her answer, which holds up nothing of Grace's.
+          await platform.session.signInWithPassword({ username: "grace", password: "secret" });
           await until(() => isLive(me.now()));
+          await letThrough(adaAnswer);
           await until(() => disk.state.removes > 0);
           await pause(1500);
           me.stop();

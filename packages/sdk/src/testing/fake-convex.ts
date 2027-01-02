@@ -7,11 +7,13 @@
  * arguments and `Authorization` header. Unscripted functions answer the way Convex answers an
  * unknown function: a server error.
  *
- * It also speaks enough of the WebSocket sync protocol for `ConvexClient` queries: it accepts a
- * `User` token while its `exp` lies ahead, answers `ModifyQuerySet` additions through the same
- * handlers, and treats a token Convex would no longer accept the way Convex does, by closing the
- * connection without a close frame or an `AuthError`; `rejectAcceptedTokens` sends the `AuthError`
- * instead. Mutations and actions are HTTP-only here.
+ * It also speaks enough of the WebSocket sync protocol for `ConvexClient`: it accepts a `User`
+ * token while its `exp` lies ahead, answers `ModifyQuerySet` additions, mutations, and actions
+ * through the same handlers, and treats a token Convex would no longer accept the way Convex does,
+ * by closing the connection without a close frame or an `AuthError`; `rejectAcceptedTokens` sends
+ * the `AuthError` instead. As in Convex, a call runs as the identity its connection has when it
+ * arrives, and a mutation the client sends again after a reconnect is answered without running
+ * again. `cutSync` drops the sync connections and refuses new ones, as a lost line does.
  */
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -86,6 +88,12 @@ export interface FakeConvex {
    * does a token it cannot verify, such as one signed by another deployment.
    */
   readonly rejectEveryToken: Effect.Effect<void>;
+  /** Drops every sync connection and refuses new ones until `restoreSync`; HTTP goes on. */
+  readonly cutSync: Effect.Effect<void>;
+  /** Accepts sync connections again. */
+  readonly restoreSync: Effect.Effect<void>;
+  /** How many sync connections are open now. */
+  readonly syncConnections: Effect.Effect<number>;
   /** The most queries to `path` that one sync connection has subscribed to at once. */
   readonly peakSubscriptions: (path: string) => Effect.Effect<number>;
 }
@@ -300,7 +308,18 @@ const AddQuery = Schema.Struct({
 
 const RemoveQuery = Schema.Struct({ type: Schema.Literal("Remove"), queryId: Schema.Int });
 
+const SyncCall = Schema.Struct({
+  type: Schema.Literals(["Mutation", "Action"]),
+  requestId: Schema.Int,
+  udfPath: Schema.String,
+  args: Schema.Array(Schema.Json),
+});
+
+type SyncCall = typeof SyncCall.Type;
+
 const SyncMessage = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("Connect"), sessionId: Schema.String }),
+  SyncCall,
   Schema.Struct({
     type: Schema.Literal("Authenticate"),
     tokenType: Schema.String,
@@ -367,6 +386,27 @@ const queryModification = (queryId: number, reply: Reply): Option.Option<Schema.
     Drop: () => Option.none(),
   });
 
+/** What a mutation or action answers `reply` with; none when the connection drops instead. */
+const callAnswer = (reply: Reply): Option.Option<{ readonly [key: string]: Schema.Json }> =>
+  Reply.$match(reply, {
+    Success: ({ value }) => Option.some({ success: true, result: value, logLines: [] }),
+    Failure: ({ code, message }) =>
+      Option.some({
+        success: false,
+        result: message,
+        errorData: { code, message },
+        logLines: [],
+      }),
+    Crash: ({ message }) =>
+      Option.some({
+        success: false,
+        result: `[Request ID: fake] Server Error\nUncaught Error: ${message}`,
+        logLines: [],
+      }),
+    TokenRejected: () => Option.none(),
+    Drop: () => Option.none(),
+  });
+
 /** Starts the fake on a free local port; it stops when the scope closes. */
 export const make: Effect.Effect<FakeConvex, never, Scope.Scope> = Effect.gen(function* () {
   const context = yield* Effect.context();
@@ -377,6 +417,9 @@ export const make: Effect.Effect<FakeConvex, never, Scope.Scope> = Effect.gen(fu
   const syncSockets = new Set<Duplex>();
   const authErrorSenders = new Set<() => void>();
   const peaks = new Map<string, number>();
+  /** The answer of each mutation that ran, by its client and its number there. */
+  const mutations = new Map<string, Promise<Reply>>();
+  const line = { cut: false };
 
   const answer = (request: RecordedRequest): Effect.Effect<Reply> =>
     Option.match(Option.fromNullishOr(handlers.get(request.path)), {
@@ -455,6 +498,7 @@ export const make: Effect.Effect<FakeConvex, never, Scope.Scope> = Effect.gen(fu
     let queue = Promise.resolve();
     let version = { querySet: 0, identity: 0, ts: 0 };
     let token: string | undefined;
+    let client: string | undefined;
     const subscribed = new Map<number, { readonly path: string; readonly args: Schema.Json }>();
 
     const sendAuthError = (): void => {
@@ -512,7 +556,64 @@ export const make: Effect.Effect<FakeConvex, never, Scope.Scope> = Effect.gen(fu
       return queryModification(queryId, await Effect.runPromiseWith(context)(answer(request)));
     };
 
+    const run = (call: SyncCall): Promise<Reply> => {
+      const request: RecordedRequest = {
+        kind: call.type === "Mutation" ? "mutation" : "action",
+        path: call.udfPath,
+        args: call.args[0] ?? null,
+        authorization: token === undefined ? undefined : `Bearer ${token}`,
+      };
+
+      received.push(request);
+
+      return Effect.runPromiseWith(context)(answer(request));
+    };
+
+    const runOnce = (call: SyncCall): Promise<Reply> => {
+      if (call.type === "Action") return run(call);
+      const key = `${client}:${String(call.requestId)}`;
+      const ran = mutations.get(key) ?? run(call);
+
+      mutations.set(key, ran);
+
+      return ran;
+    };
+
+    const answerCall = async (call: SyncCall): Promise<void> => {
+      const answered = callAnswer(await runOnce(call));
+
+      if (Option.isNone(answered)) {
+        socket.destroy();
+
+        return;
+      }
+
+      // The client settles a mutation once its queries have caught up with the mutation's time.
+      const response = {
+        type: `${call.type}Response`,
+        requestId: call.requestId,
+        ts: encodeTs(version.ts + 1),
+        ...answered.value,
+      };
+
+      writeFrame(socket, OPCODE_TEXT, Buffer.from(JSON.stringify(response)));
+      transition(version, []);
+    };
+
     const handle = async (message: SyncMessage): Promise<void> => {
+      if (message.type === "Connect") {
+        client = message.sessionId;
+
+        return;
+      }
+
+      // Without it the server could not tell a mutation sent again from a new one.
+      if (client === undefined) {
+        socket.destroy();
+
+        return;
+      }
+
       if (message.type === "Authenticate") {
         if (message.value !== undefined && rejecting.every) {
           const error = {
@@ -555,6 +656,13 @@ export const make: Effect.Effect<FakeConvex, never, Scope.Scope> = Effect.gen(fu
 
       if (token !== undefined && !accepts(token)) {
         socket.destroy();
+
+        return;
+      }
+
+      if (message.type !== "ModifyQuerySet") {
+        // Later messages don't wait for the call, as in Convex.
+        void answerCall(message).catch(() => socket.destroy());
 
         return;
       }
@@ -625,7 +733,7 @@ export const make: Effect.Effect<FakeConvex, never, Scope.Scope> = Effect.gen(fu
   server.on("upgrade", (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
     const key = incoming.headers["sec-websocket-key"];
 
-    if (incoming.url?.endsWith("/sync") !== true || !Predicate.isString(key)) {
+    if (line.cut || incoming.url?.endsWith("/sync") !== true || !Predicate.isString(key)) {
       socket.destroy();
 
       return;
@@ -694,6 +802,14 @@ export const make: Effect.Effect<FakeConvex, never, Scope.Scope> = Effect.gen(fu
     rejectEveryToken: Effect.sync(() => {
       rejecting.every = true;
     }),
+    cutSync: Effect.sync(() => {
+      line.cut = true;
+      closeSyncConnections();
+    }),
+    restoreSync: Effect.sync(() => {
+      line.cut = false;
+    }),
+    syncConnections: Effect.sync(() => syncSockets.size),
     peakSubscriptions: (path) => Effect.sync(() => peaks.get(path) ?? 0),
   };
 });

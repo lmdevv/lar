@@ -9,7 +9,7 @@ import { UserId } from "@lar-media/contracts/ids";
 import { CORE_SCOPE, type CommandAccess } from "@lar-media/contracts/scopes";
 import { ConvexTransport, ProtocolError } from "@lar-media/sdk/effect";
 import type { CallError } from "@lar-media/sdk/effect";
-import { Context, Effect, Layer, Redacted, Schema } from "effect";
+import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 
 /** The core's answer to `core.auth.sessions.current`, as far as the server reads it. */
 const CurrentSession = Schema.Struct({
@@ -92,7 +92,7 @@ export const callAs = (
     Effect.gen(function* () {
       const context = yield* Layer.build(ConvexTransport.layerHttp(coreUrl));
       const transport = Context.get(context, ConvexTransport.ConvexTransport);
-      yield* transport.setAuth(ConvexTransport.fixedToken(Redacted.value(bearer)));
+      yield* transport.setAuth(ConvexTransport.fixedToken(Redacted.value(bearer)), Option.none());
 
       return yield* transport.call(...request);
     }),

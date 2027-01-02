@@ -176,6 +176,11 @@ writes in the same transaction.
 - **What this guarantees.** Once the core confirms a sign-out, no credential of that session works
   anywhere. Before that, every tab stops using it at its next token. The window left is a request
   already sent with a token checked before the sign-out committed.
+- **A change stays with its session.** A mutation or action the server has not answered when the
+  session ends or another takes over, in this tab or another, fails with `TransportError` and is
+  never sent as the next person; it may have run already. Convex's client would send it again after
+  a reconnect as whoever is signed in by then, so `packages/sdk/src/convex-transport.ts` gives each
+  session a client of its own. Queries and subscriptions go on as the new session.
 - None of this needs a secure context. IndexedDB and `BroadcastChannel` work over plain HTTP on a
   LAN or tailnet address, which installs support. Copying uses `copyText` from
   `@lar-media/ui/lib/secure-context`, which `apps/web` shares. The Playwright suite runs a second time
