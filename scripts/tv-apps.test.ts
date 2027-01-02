@@ -6,6 +6,11 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import mobileMovies from "../apps/mobile/movies/package.json" with { type: "json" };
+import mobileMusic from "../apps/mobile/music/package.json" with { type: "json" };
+import tvMovies from "../apps/tv/movies/package.json" with { type: "json" };
+import tvMusic from "../apps/tv/music/package.json" with { type: "json" };
+
 const script = fileURLToPath(new URL("tv-apps.sh", import.meta.url));
 
 interface Scope {
@@ -138,5 +143,21 @@ describe("tv-apps.sh", { timeout: 30_000 }, () => {
   it("scopes nothing for an empty diff and both apps for --all", () => {
     expect(scope()).toBe(lines({ bundle: [], build: [] }));
     expect(scoped(["--all"])).toBe(lines({ bundle: both, build: both }));
+  });
+});
+
+// Two of react-native-tvos's podspecs ask Node for `react-native`, which finds the iPhone apps' copy.
+// A Release build then looks for that copy's dependency archive, so both must be one version.
+describe("React Native versions", () => {
+  it.each([
+    ["movies", tvMovies, mobileMovies],
+    ["music", tvMusic, mobileMusic],
+  ])("builds %s for Apple TV on the iPhone apps' version", (_app, tv, mobile) => {
+    expect(tv.dependencies["react-native"]).toMatch(
+      new RegExp(
+        `^npm:react-native-tvos@${RegExp.escape(mobile.dependencies["react-native"])}-\\d+$`,
+        "u",
+      ),
+    );
   });
 });
