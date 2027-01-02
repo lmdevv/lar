@@ -54,8 +54,8 @@ const State = Schema.Struct({
       title: Schema.String,
       artistName: Schema.String,
       artistId: ArtistId,
-      artistKey: Schema.NullOr(Schema.String),
-      credits: Schema.NullOr(Schema.Array(Credit)),
+      artistKey: Schema.String,
+      credits: Schema.Array(Credit),
       trackCount: Schema.Finite,
     }),
   ),
@@ -65,7 +65,7 @@ const State = Schema.Struct({
       path: Schema.String,
       albumId: AlbumId,
       artistId: ArtistId,
-      credits: Schema.NullOr(Schema.Array(Credit)),
+      credits: Schema.Array(Credit),
       missing: Schema.Boolean,
     }),
   ),
@@ -166,7 +166,7 @@ const creditsByTitle = (
   Object.fromEntries(
     state.tracks.map((track) => [
       track.path.slice(root.length + 1, -".flac".length),
-      (track.credits ?? []).map((credit) => credit.name),
+      track.credits.map((credit) => credit.name),
     ]),
   );
 
@@ -330,13 +330,13 @@ describe.skipIf(stack === undefined)("music artist credits", { timeout: 240_000 
     const duet = albumOf(state, "Celia Cruz & Johnny Pacheco", "Greatest Hits");
 
     expect(solo.id).not.toBe(duet.id);
-    expect(duet.credits?.map((credit) => credit.name)).toEqual(["Celia Cruz", "Johnny Pacheco"]);
-    expect(albumOf(state, "Mora & JHAYCO", "Collab").credits?.map((one) => one.name)).toEqual([
+    expect(duet.credits.map((credit) => credit.name)).toEqual(["Celia Cruz", "Johnny Pacheco"]);
+    expect(albumOf(state, "Mora & JHAYCO", "Collab").credits.map((one) => one.name)).toEqual([
       "Mora",
       "JHAYCO",
     ]);
     expect(
-      albumOf(state, "Imael Angel, Imael Angel", "BAD TIMES").credits?.map((one) => one.name),
+      albumOf(state, "Imael Angel, Imael Angel", "BAD TIMES").credits.map((one) => one.name),
     ).toEqual(["Imael Angel"]);
 
     // No combined artist is left, and a featured artist is credited without an album.
@@ -427,12 +427,12 @@ describe.skipIf(stack === undefined)("music artist credits", { timeout: 240_000 
       "Sexy Boy": ["Air"],
     });
     expect(
-      albumOf(state, "Earth, Wind & Fire & The Emotions", "Boogie").credits?.map((one) => one.name),
+      albumOf(state, "Earth, Wind & Fire & The Emotions", "Boogie").credits.map((one) => one.name),
     ).toEqual(["Earth, Wind & Fire", "The Emotions"]);
 
     const compilation = albumOf(state, "Various Artists", "Hits");
 
-    expect(compilation.credits?.map((one) => one.name)).toEqual(["Various Artists"]);
+    expect(compilation.credits.map((one) => one.name)).toEqual(["Various Artists"]);
     expect(artistOf(state, "Various Artists")).toMatchObject({ albumCount: 1, trackCount: 0 });
     expect(artistOf(state, "Daft Punk")).toMatchObject({ albumCount: 0, trackCount: 1 });
     expect(await songsOn(admin, artistOf(state, "Various Artists").id)).toEqual([]);
@@ -459,13 +459,64 @@ describe.skipIf(stack === undefined)("music artist credits", { timeout: 240_000 
     const boogie = albumOf(retagged, "Earth, Wind & Fire & The Emotions", "Boogie");
 
     expect(boogie.id).toBe(albumOf(state, "Earth, Wind & Fire & The Emotions", "Boogie").id);
-    expect(boogie.credits?.map((one) => one.name)).toEqual([
+    expect(boogie.credits.map((one) => one.name)).toEqual([
       "Earth, Wind & Fire",
       "The Emotions",
       "Maurice White",
     ]);
     expect(artistOf(retagged, "Maurice White")).toMatchObject({ albumCount: 1, trackCount: 0 });
     await expectExact(stack, libraryId);
+    await finishScan(stack, lease);
+  });
+
+  it("keep a liked song liked when a rescan changes its credits", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "credits-liked", "admin");
+    const { libraryId, lease, root } = await heldScan(stack, admin, "Liked");
+
+    await scan(stack, lease, [song(root, "Duet", "Ana", "Duets")]);
+
+    const trackId = await trackOf(stack, libraryId, `${root}/Duet.flac`);
+
+    await admin.signedIn.client.mutation(api.music.likes.set, { trackId, liked: true });
+    await scan(stack, lease, [
+      song(root, "Duet", "Ana & Bea", "Duets", { artists: ["Ana", "Bea"] }),
+    ]);
+
+    const liked = await admin.signedIn.client.query(api.music.likes.list, {
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+
+    expect(
+      liked.page.map((track) => ({
+        id: track.id,
+        credits: track.credits?.map((credit) => credit.name),
+      })),
+    ).toEqual([{ id: trackId, credits: ["Ana", "Bea"] }]);
+    await finishScan(stack, lease);
+  });
+
+  it("list an artist's albums newest first, however small the pages", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "credits-albums", "admin");
+    const { libraryId, lease, root } = await heldScan(stack, admin, "Discography");
+
+    await scan(stack, lease, [
+      song(root, "Two", "Cleo", "Middle", { year: 2001 }),
+      song(root, "Three", "Cleo", "Last", { year: 2015 }),
+      song(root, "One", "Cleo", "First", { year: 1990 }),
+    ]);
+
+    const { id: artistId } = artistOf(await stateOf(stack, libraryId), "Cleo");
+
+    const albums = await allPages((cursor) =>
+      admin.signedIn.client.query(api.music.artists.albums, {
+        artistId,
+        paginationOpts: { numItems: 1, cursor },
+      }),
+    );
+
+    expect(albums.rows.map((album) => album.title)).toEqual(["Last", "Middle", "First"]);
     await finishScan(stack, lease);
   });
 
@@ -500,7 +551,7 @@ describe.skipIf(stack === undefined)("music artist credits", { timeout: 240_000 
       Solo: ["Calvin Harris"],
     });
     expect(
-      albumOf(split, "Calvin Harris & Clementine Douglas", "Blessings").credits?.map(
+      albumOf(split, "Calvin Harris & Clementine Douglas", "Blessings").credits.map(
         (one) => one.name,
       ),
     ).toEqual(["Calvin Harris", "Clementine Douglas"]);
@@ -802,117 +853,6 @@ describe.skipIf(stack === undefined)("music artist credits", { timeout: 240_000 
       ),
     ).toBe("forbidden");
     expect(await refusal(correct("Nacho", "split"))).toBe("invalid_args");
-    await finishScan(stack, lease);
-  });
-
-  it("adopt rows a release before credits wrote, keeping track and album ids, the same on every rescan", async () => {
-    if (stack === undefined) return;
-    const admin = await member(stack, "credits-migration", "admin");
-    const { libraryId, lease, root } = await heldScan(stack, admin, "Before credits");
-
-    const before = [
-      { file: "Solo", artist: "Mora", album: "Solo" },
-      { file: "Collab", artist: "Mora & JHAYCO", album: "Collab" },
-      { file: "Quimbara", artist: "Celia Cruz & Johnny Pacheco", album: "Celia & Johnny" },
-      { file: "Feature", artist: "Bad Bunny", album: "Collab", albumArtist: "Mora & JHAYCO" },
-      // A tag repeated per artist, which that release read as its first value alone.
-      { file: "Lucky", artist: "Daft Punk", album: "RAM" },
-    ];
-
-    await runFunction(
-      stack,
-      internal.music.creditsProbe.seedBeforeCredits,
-      {
-        libraryId,
-        tracks: before.map(({ file, artist, album, albumArtist }) => {
-          const path = `${root}/${file}.flac`;
-
-          return albumArtist === undefined
-            ? { path, title: file, artist, album }
-            : { path, title: file, artist, album, albumArtist };
-        }),
-      },
-      Schema.Array(TrackId),
-    );
-
-    const old = await stateOf(stack, libraryId);
-    const collabId = await trackOf(stack, libraryId, `${root}/Collab.flac`);
-
-    expect(old.artists.map((artist) => artist.name).toSorted()).toEqual([
-      "Celia Cruz & Johnny Pacheco",
-      "Daft Punk",
-      "Mora",
-      "Mora & JHAYCO",
-    ]);
-    await admin.signedIn.client.mutation(api.music.likes.set, { trackId: collabId, liked: true });
-
-    // Until the scan reaches them, the rows read as that release wrote them.
-    const combinedArtist = artistOf(old, "Mora & JHAYCO").id;
-
-    const page = await admin.signedIn.client.query(api.music.artists.get, {
-      artistId: combinedArtist,
-    });
-
-    expect(page.topTracks.map((track) => track.title)).toEqual(["Collab", "Feature"]);
-    expect(page.topTracks.find((track) => track.title === "Feature")?.credits).toEqual([
-      { artistId: combinedArtist, name: "Bad Bunny" },
-    ]);
-    expect((await songsOn(admin, combinedArtist)).toSorted()).toEqual(["Collab", "Feature"]);
-
-    const oldAlbums = await allPages((cursor) =>
-      admin.signedIn.client.query(api.music.artists.albums, {
-        artistId: combinedArtist,
-        paginationOpts: { numItems: 20, cursor },
-      }),
-    );
-
-    expect(oldAlbums.rows.map((album) => album.title)).toEqual(["Collab"]);
-
-    const tracks = before.map(({ file, artist, album, albumArtist }) =>
-      file === "Lucky"
-        ? song(root, file, "Daft Punk & Pharrell Williams", album, {
-            artists: ["Daft Punk", "Pharrell Williams"],
-          })
-        : song(root, file, artist, album, albumArtist === undefined ? {} : { albumArtist }),
-    );
-
-    await scan(stack, lease, tracks);
-
-    const adopted = await stateOf(stack, libraryId);
-
-    expect(adopted.tracks.map((track) => track.id)).toEqual(old.tracks.map((track) => track.id));
-    expect(adopted.albums.map((album) => album.id)).toEqual(old.albums.map((album) => album.id));
-    expect(creditsByTitle(adopted, root)).toEqual({
-      Solo: ["Mora"],
-      Collab: ["Mora", "JHAYCO"],
-      Quimbara: ["Celia Cruz & Johnny Pacheco"],
-      Feature: ["Bad Bunny"],
-      Lucky: ["Daft Punk", "Pharrell Williams"],
-    });
-    expect(adopted.artists.map((artist) => artist.name).toSorted()).toEqual([
-      "Bad Bunny",
-      "Celia Cruz & Johnny Pacheco",
-      "Daft Punk",
-      "JHAYCO",
-      "Mora",
-      "Pharrell Williams",
-    ]);
-    expect(albumOf(adopted, "Daft Punk & Pharrell Williams", "RAM").credits).toEqual([
-      { artistId: artistOf(adopted, "Daft Punk").id, name: "Daft Punk" },
-      { artistId: artistOf(adopted, "Pharrell Williams").id, name: "Pharrell Williams" },
-    ]);
-    expect(adopted.albums.every((album) => album.artistKey !== null)).toBe(true);
-    await expectExact(stack, libraryId);
-
-    const liked = await admin.signedIn.client.query(api.music.likes.list, {
-      paginationOpts: { numItems: 10, cursor: null },
-    });
-
-    expect(liked.page.map((track) => track.id)).toEqual([collabId]);
-
-    await scan(stack, lease, tracks);
-    expect(await stateOf(stack, libraryId)).toEqual(adopted);
-    await expectExact(stack, libraryId);
     await finishScan(stack, lease);
   });
 });

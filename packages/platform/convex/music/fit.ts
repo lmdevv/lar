@@ -149,8 +149,9 @@ export type TrackText = Pick<
   | "lyricsFiles"
   | "artHash"
   | "folderArt"
-  | "credits"
->;
+> & {
+  credits?: Fields<"tracks">["credits"];
+};
 
 /** A genre or a label within its maximum, or null for none. */
 export const labelWithin = (text: string | null): string | null =>
@@ -216,25 +217,18 @@ export const fitTrack = <Track extends TrackText>(track: Track): Track => {
 };
 
 /** An album's fields within their maximums. */
-export const fitAlbum = (album: Fields<"albums">): Fields<"albums"> => {
-  const fitted = {
-    ...album,
-    title: name(album.title),
-    artistName: name(album.artistName),
-    key: uniqueWithin(album.key, MUSIC_BOUNDS.key),
-    genre: labelWithin(album.genre),
-    format: label(album.format),
-    searchText: searchable(album.searchText),
-    artHash: artHashWithin(album.artHash),
-  };
-
-  if (album.credits !== undefined) fitted.credits = creditsWithin(album.credits);
-
-  if (album.artistKey !== undefined)
-    fitted.artistKey = uniqueWithin(album.artistKey, MUSIC_BOUNDS.key);
-
-  return fitted;
-};
+export const fitAlbum = (album: Fields<"albums">): Fields<"albums"> => ({
+  ...album,
+  title: name(album.title),
+  artistName: name(album.artistName),
+  artistKey: uniqueWithin(album.artistKey, MUSIC_BOUNDS.key),
+  credits: creditsWithin(album.credits),
+  key: uniqueWithin(album.key, MUSIC_BOUNDS.key),
+  genre: labelWithin(album.genre),
+  format: label(album.format),
+  searchText: searchable(album.searchText),
+  artHash: artHashWithin(album.artHash),
+});
 
 /** An artist's fields within their maximums. */
 export const fitArtist = (artist: Fields<"artists">): Fields<"artists"> => {

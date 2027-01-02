@@ -136,6 +136,35 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
 
     expect(artistAlbums.page.map((album) => album.title).toSorted()).toEqual(["Alpha", "Beta"]);
 
+    const artistTracks = await allPages((cursor) =>
+      aiko.signedIn.client.query(api.music.artists.tracks, {
+        artistId: alpha.artistId,
+        paginationOpts: { numItems: 2, cursor },
+      }),
+    );
+
+    expect(artistTracks.rows.map((track) => track.title)).toEqual([
+      "Another Song",
+      "Last Song",
+      "Loud Song",
+      "Middle Song",
+      "Quiet Song",
+    ]);
+
+    const kidArtistTracks = await allPages((cursor) =>
+      kid.signedIn.client.query(api.music.artists.tracks, {
+        artistId: alpha.artistId,
+        paginationOpts: { numItems: 2, cursor },
+      }),
+    );
+
+    expect(kidArtistTracks.rows.map((track) => track.title)).toEqual([
+      "Another Song",
+      "Last Song",
+      "Middle Song",
+      "Quiet Song",
+    ]);
+
     const artists = await allPages((cursor) =>
       aiko.signedIn.client.query(api.music.artists.list, {
         paginationOpts: { numItems: 200, cursor },

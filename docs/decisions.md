@@ -761,9 +761,8 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   links each name to its artist page (`ArtistCredits`), as text inside links and buttons, in phone
   rows, and for guests, who cannot open artist pages; the iOS app shows text in rows and a native
   menu of the artists on controls. Artist pages list `music.artists.tracks`.
-- The tag reader's version (`TAGS_READER_VERSION`) is kept per song, so the first scan after an
-  upgrade reads every file again and adopts rows written before credits, keeping track and album
-  ids.
+- The tag reader's version (`TAGS_READER_VERSION`) is kept per song, so a scan with a newer tag
+  reader reads every file again.
 
 ## Music listening stats and Home shelves
 
@@ -822,7 +821,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     library keeps its share of 30 albums with a song the caller may play, from twice as many it
     reads, so albums the caller may play none of leave their places to others.
   - Every mix has a day-free read, made under one fixed allowance that covers every read it can
-    make at the writer's bounds (3,342 KiB, 183 documents, 212 index ranges), with libraries
+    make at the writer's bounds (3,342 KiB, 183 documents, 200 index ranges), with libraries
     decided by the call's walk, so its songs depend only on the data, the caller, and the mix. An
     artist's is their own songs, then other songs from the first albums of their genre and of
     their years; a genre's or decade's is its first albums, library by library in walk order. It

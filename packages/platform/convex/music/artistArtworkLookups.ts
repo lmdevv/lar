@@ -126,8 +126,8 @@ export interface ArtistLookupContext {
 
 /**
  * Builds the remote lookup target context and SHA-256 revision for `artist`, or null when the
- * artist name is not eligible (`canLookUpArtist`). Reads up to 20 albums and 30 tracks from both
- * credited links and legacy rows (`TARGET_MOST`).
+ * artist name is not eligible (`canLookUpArtist`). Reads up to 20 albums and 30 tracks from its
+ * credit links (`TARGET_MOST`).
  */
 export const lookupTargetOf = async (
   store: MusicStore,
@@ -135,7 +135,7 @@ export const lookupTargetOf = async (
 ): Promise<ArtistLookupContext | null> => {
   if (!canLookUpArtist(artist.name)) return null;
 
-  const [albumLinks, legacyAlbums, trackLinks, legacyTracks] = await Promise.all([
+  const [albumLinks, trackLinks] = await Promise.all([
     store.take(
       "albumArtists",
       (q) =>
@@ -143,26 +143,8 @@ export const lookupTargetOf = async (
       MAX_LOOKUP_ALBUMS,
     ),
     store.take(
-      "albums",
-      (q) =>
-        q
-          .withIndex("by_artist_year", (index) =>
-            index.eq("artistId", artist._id).eq("artistKey", undefined),
-          )
-          .order("desc"),
-      MAX_LOOKUP_ALBUMS,
-    ),
-    store.take(
       "trackArtists",
       (q) => q.withIndex("by_artist_title", (index) => index.eq("artistId", artist._id)),
-      MAX_LOOKUP_TRACKS,
-    ),
-    store.take(
-      "tracks",
-      (q) =>
-        q.withIndex("by_artist", (index) =>
-          index.eq("artistId", artist._id).eq("tagsReader", undefined),
-        ),
       MAX_LOOKUP_TRACKS,
     ),
   ]);
@@ -173,16 +155,12 @@ export const lookupTargetOf = async (
   ]);
 
   const albums = distinctUpTo(
-    [...linkedAlbums, ...legacyAlbums].flatMap((album) =>
-      album !== null && album.trackCount > 0 ? [album.title] : [],
-    ),
+    linkedAlbums.flatMap((album) => (album !== null && album.trackCount > 0 ? [album.title] : [])),
     MAX_LOOKUP_ALBUMS,
   );
 
   const tracks = distinctUpTo(
-    [...linkedTracks, ...legacyTracks].flatMap((track) =>
-      track !== null && !track.missing ? [track.title] : [],
-    ),
+    linkedTracks.flatMap((track) => (track !== null && !track.missing ? [track.title] : [])),
     MAX_LOOKUP_TRACKS,
   );
 
@@ -270,10 +248,8 @@ export const enqueueArtistArtwork = async (
 const TARGET_MOST = sumCost([
   atBound.read("albumArtists", MAX_LOOKUP_ALBUMS),
   repeated(atBound.read("albums"), MAX_LOOKUP_ALBUMS),
-  atBound.read("albums", MAX_LOOKUP_ALBUMS),
   atBound.read("trackArtists", MAX_LOOKUP_TRACKS),
   repeated(atBound.read("tracks"), MAX_LOOKUP_TRACKS),
-  atBound.read("tracks", MAX_LOOKUP_TRACKS),
 ]);
 
 /**

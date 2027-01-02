@@ -127,10 +127,8 @@ export const sameNameArtists = async (
 };
 
 /**
- * Up to `total` songs crediting any of `entries`, an equal share from each: the songs each one's
- * credits link it to (`trackArtists`), then songs a release before artist credits filed under it
- * as their artist, which have no credits to link, as an artist's page reads them. A credit whose
- * song is gone is skipped.
+ * Up to `total` songs crediting any of `entries`, an equal share from each, read through their
+ * credit links (`trackArtists`). A credit whose song is gone is skipped.
  */
 export const songsCrediting = async (
   rows: Rows,
@@ -147,21 +145,9 @@ export const songsCrediting = async (
         each,
       );
 
-      const [linked, before] = await Promise.all([
-        Promise.all(links.map(async (link) => rows.get("tracks", link.trackId))),
-        links.length < each
-          ? rows.take(
-              "tracks",
-              (q) =>
-                q.withIndex("by_artist", (index) =>
-                  index.eq("artistId", entry._id).eq("tagsReader", undefined),
-                ),
-              each - links.length,
-            )
-          : [],
-      ]);
+      const linked = await Promise.all(links.map(async (link) => rows.get("tracks", link.trackId)));
 
-      return [...linked.filter((track) => track !== null), ...before];
+      return linked.filter((track) => track !== null);
     }),
   );
 

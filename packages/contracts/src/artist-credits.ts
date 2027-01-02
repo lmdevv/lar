@@ -260,8 +260,8 @@ export interface CreditedItem<ArtistId> {
   /** The first artist it credits. */
   readonly artistId: ArtistId;
   /**
-   * Every artist it credits, in order. Absent from a song or album the core has not read again
-   * since it kept credits, which credits its one artist under the name it shows.
+   * Every artist it credits, in order. An item without them credits its one artist under the name
+   * it shows.
    */
   readonly credits?: ReadonlyArray<ShownCredit<ArtistId>>;
 }

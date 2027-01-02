@@ -168,10 +168,7 @@ export const knownTrack = v.object({
   lyricsReader: v.number(),
   /** The size of the file's own lyrics as stored, null when it has none. */
   lyricsBytes: nullable(v.number()),
-  /**
-   * The version of the server's tag reader that read the file's tags, 0 for a song stored before
-   * the core kept it, so a newer reader reads the file again.
-   */
+  /** The version of the server's tag reader that read the file's tags, so a newer reader reads the file again. */
   tagsReader: v.number(),
   durationMs: v.number(),
   title: v.string(),

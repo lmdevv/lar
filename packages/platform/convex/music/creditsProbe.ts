@@ -1,20 +1,13 @@
-import { foldSearchText } from "@lar-media/contracts/search-text";
 import { v } from "convex/values";
 
 import type { Id } from "../_generated/dataModel";
-import { internalMutation, internalQuery } from "../_generated/server";
-import { inOrder } from "../core/lib/inOrder";
-import { withLibraryItems } from "../core/scans";
-import { NO_COST, meterFrom } from "./budget";
-import { keyOf, titleKeyOf } from "./fit";
+import { internalQuery } from "../_generated/server";
 import { artistCredit } from "./validators";
-import { musicStore } from "./write";
 
 /**
  * The stack suite's seam into artist credits (ADR 0024, "Artist credits"): a library's credit
- * rows and links as a test compares them, whether rechecks and rewrites are still running, and a
- * seed of rows as the release before credits wrote them, which a scan then adopts. The server
- * never calls it.
+ * rows and links as a test compares them, and whether rechecks and rewrites are still running.
+ * The server never calls it.
  */
 
 /** Rows of each kind `state` reads at most. */
@@ -66,8 +59,8 @@ export const state = internalQuery({
         title: v.string(),
         artistName: v.string(),
         artistId: v.id("artists"),
-        artistKey: v.union(v.string(), v.null()),
-        credits: v.union(v.array(artistCredit), v.null()),
+        artistKey: v.string(),
+        credits: v.array(artistCredit),
         trackCount: v.number(),
       }),
     ),
@@ -77,7 +70,7 @@ export const state = internalQuery({
         path: v.string(),
         albumId: v.id("albums"),
         artistId: v.id("artists"),
-        credits: v.union(v.array(artistCredit), v.null()),
+        credits: v.array(artistCredit),
         missing: v.boolean(),
       }),
     ),
@@ -158,8 +151,8 @@ export const state = internalQuery({
           title: album.title,
           artistName: album.artistName,
           artistId: album.artistId,
-          artistKey: album.artistKey ?? null,
-          credits: album.credits ?? null,
+          artistKey: album.artistKey,
+          credits: album.credits,
           trackCount: album.trackCount,
         }))
         .toSorted((left, right) => left.id.localeCompare(right.id)),
@@ -168,7 +161,7 @@ export const state = internalQuery({
         path: track.path,
         albumId: track.albumId,
         artistId: track.artistId,
-        credits: track.credits ?? null,
+        credits: track.credits,
         missing: track.missing,
       })),
       credits: credits.map((credit) => ({
@@ -181,134 +174,5 @@ export const state = internalQuery({
       trackLinks: byText(trackLinks.flat()),
       albumLinks: byText(albumLinks.flat()),
     };
-  },
-});
-
-const oldTrack = v.object({
-  path: v.string(),
-  title: v.string(),
-  artist: v.string(),
-  albumArtist: v.optional(v.string()),
-  album: v.string(),
-});
-
-/**
- * Writes tracks into a music library as the release before artist credits did: each under one
- * artist, its album artist or else its artist, which its album files under too, with no credits,
- * links, or credit strings, and the counts and totals that release kept. A scan since then adopts
- * them.
- */
-export const seedBeforeCredits = internalMutation({
-  args: { libraryId: v.id("libraries"), tracks: v.array(oldTrack) },
-  returns: v.array(v.id("tracks")),
-  handler: async (ctx, { libraryId, tracks }) => {
-    const store = musicStore(ctx.db, meterFrom(NO_COST));
-
-    const filings = new Map<string, { readonly name: string; readonly albums: Set<string> }>();
-
-    for (const track of tracks) {
-      const name = track.albumArtist ?? track.artist;
-      const filing = filings.get(keyOf(name)) ?? { name, albums: new Set<string>() };
-
-      filing.albums.add(keyOf(track.album));
-      filings.set(keyOf(name), filing);
-    }
-
-    const artistIds = new Map<string, Id<"artists">>();
-
-    await inOrder([...filings], async ([key, filing]) => {
-      const artist = await store.insertArtist({
-        libraryId,
-        name: filing.name,
-        key,
-        albumCount: filing.albums.size,
-        artHash: null,
-        searchText: foldSearchText(filing.name),
-      });
-
-      artistIds.set(key, artist._id);
-    });
-
-    const albumIds = new Map<string, Id<"albums">>();
-
-    return withLibraryItems(ctx, libraryId, async () => {
-      const trackIds = await inOrder(tracks, async (track) => {
-        const filed = track.albumArtist ?? track.artist;
-        const artistId = artistIds.get(keyOf(filed));
-
-        if (artistId === undefined) throw new Error(`No artist for ${filed}`);
-
-        const albumKey = `${keyOf(filed)}\u0000${keyOf(track.album)}`;
-
-        const siblings = tracks.filter(
-          (other) =>
-            `${keyOf(other.albumArtist ?? other.artist)}\u0000${keyOf(other.album)}` === albumKey,
-        );
-
-        const albumId =
-          albumIds.get(albumKey) ??
-          (
-            await store.insertAlbum({
-              libraryId,
-              artistId,
-              artistName: filings.get(keyOf(filed))?.name ?? filed,
-              title: track.album,
-              key: keyOf(track.album),
-              year: null,
-              genre: null,
-              artHash: null,
-              trackCount: siblings.length,
-              durationMs: siblings.length * 1000,
-              format: "FLAC",
-              addedAt: Date.now(),
-              searchText: foldSearchText(`${track.album} ${filed}`),
-            })
-          )._id;
-
-        albumIds.set(albumKey, albumId);
-
-        return store.insertTrack(
-          {
-            libraryId,
-            albumId,
-            artistId,
-            path: track.path,
-            size: 1000,
-            mtimeMs: 0,
-            title: track.title,
-            titleKey: titleKeyOf(track.title),
-            artistName: track.artist,
-            albumTitle: track.album,
-            trackNumber: null,
-            discNumber: null,
-            durationMs: 1000,
-            codec: "flac",
-            lossless: true,
-            bitrate: null,
-            sampleRate: null,
-            bitDepth: null,
-            artHash: null,
-            folderArt: null,
-            lyricsFiles: "",
-            lyricsReader: 1,
-            lyricsBytes: null,
-            lyricsHash: null,
-            lyricsSynced: false,
-            explicit: false,
-            missing: false,
-            searchText: foldSearchText(`${track.title} ${track.artist} ${track.album}`),
-          },
-          [],
-        );
-      });
-
-      await store.moveTotals(libraryId, {
-        albums: albumIds.size,
-        artists: filings.size,
-        durationMs: tracks.length * 1000,
-      });
-
-      return { value: [...trackIds], added: tracks.length, removed: 0 };
-    });
   },
 });

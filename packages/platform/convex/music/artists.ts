@@ -21,7 +21,6 @@ import { NO_COST, meterFrom } from "./budget";
 import { TABLE_BYTES } from "./fit";
 import { trackFacts } from "./items";
 import { libraryPage } from "./merged";
-import { phasedPage } from "./phased";
 import type { LibraryList } from "./merged";
 import {
   ARTIST_ART_ALBUMS,
@@ -39,9 +38,6 @@ const ARTIST_ROW_READS = 2;
 
 /** Links to an artist's songs the top songs read. */
 const TOP_TRACKS_READ = 200;
-
-/** Songs a release before credits filed under an artist that the top songs read. */
-const TOP_TRACKS_BEFORE = 100;
 
 /** Top songs an artist's page shows. */
 const TOP_TRACKS = 10;
@@ -95,7 +91,7 @@ const byName = (db: DatabaseReader): LibraryList<Doc<"artists">, string> => ({
     (artist.albumCount > 0 || (artist.trackCount ?? 0) > 0) && gate.admits(ALBUM_FACTS),
   // The albums an artist's artwork falls back to (`artistArt`).
   shown: ARTIST_ART_READS,
-  rowReads: ARTIST_ROW_READS + 3 * ARTIST_ART_ALBUMS,
+  rowReads: ARTIST_ROW_READS + 2 * ARTIST_ART_ALBUMS,
 });
 
 export const {
@@ -127,22 +123,16 @@ export const {
     const reach = await reachOf(ctx.db, caller);
     const { row: artist, gate } = await requireArtist(ctx.db, reach, artistId);
 
-    const [links, before] = await Promise.all([
-      ctx.db
-        .query("trackArtists")
-        .withIndex("by_artist_title", (q) => q.eq("artistId", artist._id))
-        .take(TOP_TRACKS_READ),
-      ctx.db
-        .query("tracks")
-        .withIndex("by_artist", (q) => q.eq("artistId", artist._id).eq("tagsReader", undefined))
-        .take(TOP_TRACKS_BEFORE),
-    ]);
+    const links = await ctx.db
+      .query("trackArtists")
+      .withIndex("by_artist_title", (q) => q.eq("artistId", artist._id))
+      .take(TOP_TRACKS_READ);
 
     const shows = (track: Doc<"tracks"> | null): track is Doc<"tracks"> =>
       track !== null && !track.missing && gate.admits(trackFacts(track));
 
     const linked = await Promise.all(links.map(async (link) => ctx.db.get(link.trackId)));
-    const candidates = [...linked, ...before].filter(shows);
+    const candidates = linked.filter(shows);
 
     const ranked = await Promise.all(
       candidates.map(async (track) => {
@@ -188,51 +178,27 @@ export const {
     const { row: artist } = await requireArtist(ctx.db, reach, artistId);
     const rows = pageRowsFor(reach, ARTIST_ALBUM_READS, TABLE_BYTES.albums);
 
-    const page = await phasedPage<Doc<"albums">>(
-      paginationOpts,
-      async (options) => {
-        const found = await paginateAtMost(
-          ctx,
-          {
-            table: "albumArtists",
-            index: "by_artist_year",
-            where: [["artistId", artist._id]],
-            order: "desc",
-          },
-          options,
-          rows,
-        );
-
-        const listed = await Promise.all(found.page.map(async (link) => ctx.db.get(link.albumId)));
-
-        return { ...found, page: listed.filter((album) => album !== null) };
+    const found = await paginateAtMost(
+      ctx,
+      {
+        table: "albumArtists",
+        index: "by_artist_year",
+        where: [["artistId", artist._id]],
+        order: "desc",
       },
-      async (options) =>
-        paginateAtMost(
-          ctx,
-          {
-            table: "albums",
-            index: "by_artist_year",
-            where: [
-              ["artistId", artist._id],
-              ["artistKey", undefined],
-            ],
-            order: "desc",
-          },
-          options,
-          rows,
-        ),
+      paginationOpts,
+      rows,
     );
+
+    const listed = (
+      await Promise.all(found.page.map(async (link) => ctx.db.get(link.albumId)))
+    ).filter((album): album is Doc<"albums"> => album !== null && album.trackCount > 0);
 
     const present = catalogPresenter(reach);
 
     return {
-      ...page,
-      page: await Promise.all(
-        page.page
-          .filter((album) => album.trackCount > 0)
-          .map(async (album) => present.album(album)),
-      ),
+      ...found,
+      page: await Promise.all(listed.map(async (album) => present.album(album))),
     };
   },
   tracks: async (ctx, { artistId, paginationOpts }, caller) => {
@@ -240,41 +206,23 @@ export const {
     const { row: artist, gate } = await requireArtist(ctx.db, reach, artistId);
     const rows = pageRowsFor(reach, ARTIST_TRACK_READS, TRACK_ROW_BYTES);
 
-    const page = await phasedPage<Doc<"tracks">>(
-      paginationOpts,
-      async (options) => {
-        const found = await paginateAtMost(
-          ctx,
-          {
-            table: "trackArtists",
-            index: "by_artist_title",
-            where: [["artistId", artist._id]],
-          },
-          options,
-          rows,
-        );
-
-        const listed = await Promise.all(found.page.map(async (link) => ctx.db.get(link.trackId)));
-
-        return { ...found, page: listed.filter((track) => track !== null) };
+    const found = await paginateAtMost(
+      ctx,
+      {
+        table: "trackArtists",
+        index: "by_artist_title",
+        where: [["artistId", artist._id]],
       },
-      async (options) =>
-        paginateAtMost(
-          ctx,
-          {
-            table: "tracks",
-            index: "by_artist",
-            where: [
-              ["artistId", artist._id],
-              ["tagsReader", undefined],
-            ],
-          },
-          options,
-          rows,
-        ),
+      paginationOpts,
+      rows,
     );
 
-    const shown = page.page.filter((track) => !track.missing && gate.admits(trackFacts(track)));
+    const listed = await Promise.all(found.page.map(async (link) => ctx.db.get(link.trackId)));
+
+    const shown = listed.filter(
+      (track): track is Doc<"tracks"> =>
+        track !== null && !track.missing && gate.admits(trackFacts(track)),
+    );
 
     const liked = await likedAmong(
       ctx.db,
@@ -285,7 +233,7 @@ export const {
     const present = musicPresenter();
 
     return {
-      ...page,
+      ...found,
       page: await Promise.all(
         shown.map(async (track) => present.track(track, liked.has(track._id))),
       ),

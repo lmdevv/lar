@@ -27,9 +27,6 @@ export const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.
  * A library's track total is its core item count, and its album, artist, and duration totals are
  * counters in `totals.ts`. LRCLIB's answers are in `lrclibLyrics`. Every write goes through
  * `write.ts`, which keeps each document within its bound in `fit.ts`.
- *
- * Rows a release before artist credits wrote lack the credit fields, which are optional until
- * every install's first scan after it rewrote them (ADR 0012, "a shape change to stored rows").
  */
 export const musicTables = {
   radioStations: defineTable({
@@ -111,11 +108,11 @@ export const musicTables = {
      * The key of `artistName`: one album per library, `artistKey`, `creditsTagged`, and `key`,
      * however the evidence splits the name.
      */
-    artistKey: v.optional(v.string()),
+    artistKey: v.string(),
     /** Every artist the album credits, in order, from its album artist (`artistCredits`). */
-    credits: v.optional(v.array(artistCredit)),
+    credits: v.array(artistCredit),
     /** Whether `credits` are the separate values of its tags, which no evidence changes. */
-    creditsTagged: v.optional(v.boolean()),
+    creditsTagged: v.boolean(),
     title: v.string(),
     /** The title trimmed and lowercased; one album per album artist and key. */
     key: v.string(),
@@ -135,14 +132,10 @@ export const musicTables = {
     tie: v.string(),
   })
     .index("by_library_filing", ["libraryId", "artistKey", "creditsTagged", "key"])
-    /** How a release before artist credits found an album, which its first scan after adopts. */
-    .index("by_library_artist_key", ["libraryId", "artistId", "key"])
     .index("by_library_added", ["libraryId", "addedAt", "tie"])
     /** Every library's albums by when they were added, which the album list pages. */
     .index("by_added", ["addedAt", "tie"])
     .index("by_artist", ["artistId"])
-    /** An artist's albums a release before artist credits wrote, by year (no `artistKey`). */
-    .index("by_artist_year", ["artistId", "artistKey", "year", "tie"])
     /** Autoplay's picks: albums of one genre near a year, then of any genre near it. */
     .index("by_library_genre", ["libraryId", "genre", "year", "tie"])
     .index("by_library_year", ["libraryId", "year", "tie"])
@@ -155,11 +148,11 @@ export const musicTables = {
     /** The track's first credited artist. */
     artistId: v.id("artists"),
     /** Every artist the track credits, in order: its artist, then its title's featured artists. */
-    credits: v.optional(v.array(artistCredit)),
+    credits: v.array(artistCredit),
     /** Whether `credits` are the separate values of its tags, which no evidence changes. */
-    creditsTagged: v.optional(v.boolean()),
-    /** The version of the server's tag reader that read its tags; absent before credits. */
-    tagsReader: v.optional(v.number()),
+    creditsTagged: v.boolean(),
+    /** The version of the server's tag reader that read its tags. */
+    tagsReader: v.number(),
     path: v.string(),
     size: v.number(),
     mtimeMs: v.number(),
@@ -216,8 +209,8 @@ export const musicTables = {
     /** Every library's tracks on disk by title, which the song list pages. */
     .index("by_title", ["missing", "titleKey", "tie"])
     .index("by_album", ["albumId", "discNumber", "trackNumber", "tie"])
-    /** Tracks by first credited artist; with no `tagsReader`, those written before credits. */
-    .index("by_artist", ["artistId", "tagsReader"])
+    /** Tracks by first credited artist. */
+    .index("by_artist", ["artistId"])
     .index("by_album_art", ["albumId", "missing", "artHash"])
     .index("by_artist_art", ["artistId", "missing", "artHash"])
     .index("by_art", ["artHash", "libraryId"])

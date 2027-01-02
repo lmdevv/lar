@@ -25,7 +25,6 @@ import {
   yearAlbums,
 } from "./picking";
 import type { Rows } from "./picking";
-import { creditsOf } from "./present";
 import { getsOf, rowsOf } from "./reads";
 
 /**
@@ -126,12 +125,12 @@ const BASE_OWN_SONGS = 30;
  * two ranges of albums, each looked for in up to `BASE_LIBRARIES` libraries. A genre's or
  * decade's reads one range of albums and their songs, a part of the same. Each read reserves no
  * more than its read leaves of these, so the allowance never refuses one: 3,342 KiB, 183
- * documents, and 212 index ranges, a small part of what a call may read (`CALL_READS`).
+ * documents, and 200 index ranges, a small part of what a call may read (`CALL_READS`).
  */
 const BASE_READS: Reads = [
   rowsOf("artists", ARTIST_ENTRIES),
   rowsOf("trackArtists", BASE_OWN_SONGS, ARTIST_ENTRIES),
-  rowsOf("tracks", BASE_SONGS, BASE_OWN_SONGS + ARTIST_ENTRIES + BASE_ALBUMS),
+  rowsOf("tracks", BASE_SONGS, BASE_OWN_SONGS + BASE_ALBUMS),
   getsOf("albums", 1),
   rowsOf("albums", BASE_ALBUMS, 2 * BASE_LIBRARIES),
 ].reduce(plus);
@@ -927,7 +926,7 @@ const ownSongs = async (
     own: albumsInTurn(shuffled(playable, random)),
     taken,
     read: read.length,
-    byArtist: (track) => creditsOf(track).some((credit) => entryIds.has(credit.artistId)),
+    byArtist: (track) => track.credits.some((credit) => entryIds.has(credit.artistId)),
     // The fill starts from an album of the songs the caller may play, never from one they cannot.
     seed: mostCommonAlbum(playable),
   };
