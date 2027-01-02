@@ -72,6 +72,47 @@ describe("the months a client shows", () => {
     expect(idsIn(showMonths(later, during))).toEqual(["new", "c", "b", "a", "m"]);
   });
 
+  it("keep them out of the months that hold still alone, until each no longer does", () => {
+    const world = worldFrom([JULY, JUNE], [1, 1]);
+
+    const later = edited(world, [
+      { kind: "add", tile: photo({ id: "july", takenAt: Date.UTC(2024, 6, 25) }) },
+      { kind: "add", tile: photo({ id: "june", takenAt: Date.UTC(2024, 5, 25) }) },
+    ]);
+
+    const during = showMonths(
+      { ...later, still: { first: "2024-07", last: "2024-07" } },
+      showMonths(world),
+    );
+
+    expect(idsIn(during)).toEqual(["c", "b", "a", "june", "m"]);
+
+    const then = showMonths({ ...later, still: { first: "2024-06", last: "2024-06" } }, during);
+
+    expect(idsIn(then)).toEqual(["july", "c", "b", "a", "june", "m"]);
+    expect(then.blocks[1]).toBe(during.blocks[1]);
+  });
+
+  it("leave out a month that comes to be between those that hold still, until they don't", () => {
+    const MAY = { month: "2024-05", tiles: [photo({ id: "may", takenAt: Date.UTC(2024, 4, 2) })] };
+    const world = worldFrom([JULY, MAY], [1, 1]);
+    const still = { first: "2024-07", last: "2024-05" };
+    const tile = photo({ id: "new", takenAt: Date.UTC(2024, 5, 25) });
+    const later = edited(world, [{ kind: "add", tile }]);
+    const during = showMonths({ ...later, still }, showMonths(world));
+
+    expect(during.blocks.map(({ month }) => month)).toEqual(["2024-07", "2024-05"]);
+    expect(during.heldOut.map(({ month }) => month)).toEqual(["2024-06"]);
+
+    expect(showMonths({ ...later, still }, during)).toEqual(during);
+
+    expect(showMonths(later, during).blocks.map(({ month }) => month)).toEqual([
+      "2024-07",
+      "2024-06",
+      "2024-05",
+    ]);
+  });
+
   it("leave out a month that has only such photos, and still tell of it", () => {
     const world = worldFrom([JULY, JUNE], [1, 1]);
     const tile = photo({ id: "new", takenAt: Date.UTC(2024, 5, 25) });

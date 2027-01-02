@@ -28,6 +28,18 @@ export interface SavedAnswersFile {
   readonly remove: () => Promise<void>;
 }
 
+/** One saved answer as {@link SaveAnswers.choose} sees it. */
+export interface HeldAnswer {
+  /** The query, by command name. */
+  readonly query: string;
+  /** Its arguments as JSON, in the shape they are sent. */
+  readonly args: string;
+  /** When the server gave it, in epoch milliseconds. */
+  readonly savedAt: number;
+  /** The answer as JSON values, in the shape the server sends. */
+  readonly value: unknown;
+}
+
 /**
  * Which queries' answers the platform client saves, so the next launch shows them before the
  * server answers, and where. Every other query's answer is never saved or shown from the file.
@@ -38,6 +50,14 @@ export interface SaveAnswers {
   readonly release: string;
   /** The queries saved, by command name, such as `movies.titles.home`. */
   readonly queries: ReadonlyArray<string>;
+  /**
+   * Picks the answers worth keeping from all there are, each time one arrives; every one without
+   * it. A query asked with ever new arguments, such as a page of a long list, needs it: past
+   * `maxLength` nothing at all is saved.
+   */
+  readonly choose?:
+    | (<Answer extends HeldAnswer>(answers: ReadonlyArray<Answer>) => ReadonlyArray<Answer>)
+    | undefined;
   /** How long a saved answer may show after it was saved. */
   readonly maxAge: Duration.Input;
   /** The longest file written or read, in characters: past it, nothing is saved. */
@@ -75,6 +95,10 @@ const decodeFile = Schema.decodeUnknownOption(SavedFile);
 const encodeFile = Schema.encodeSync(SavedFile);
 
 const keyOf = (query: string, args: string): string => `${query} ${args}`;
+
+/** Whether two sets of answers hold the very same ones. */
+const isSameAs = (one: ReadonlyMap<string, Saved>, other: ReadonlyMap<string, Saved>): boolean =>
+  one.size === other.size && [...one].every(([key, saved]) => other.get(key) === saved);
 
 interface Found {
   readonly session: string;
@@ -232,6 +256,15 @@ export const layer = (
       const disk = yield* Semaphore.make(1);
       let writeScheduled = false;
 
+      const chosen = (answers: ReadonlyMap<string, Saved>): ReadonlyMap<string, Saved> =>
+        options.choose === undefined
+          ? answers
+          : new Map(
+              options
+                .choose([...answers.values()])
+                .map((answer) => [keyOf(answer.query, answer.args), answer]),
+            );
+
       const expected = (now: number): Expected => ({
         release: options.release,
         server,
@@ -330,7 +363,7 @@ export const layer = (
               ...meanwhile,
             ]);
 
-            return [meanwhile.length > 0, Saving.For({ session, answers })];
+            return [meanwhile.length > 0, Saving.For({ session, answers: chosen(answers) })];
           },
         );
 
@@ -420,13 +453,12 @@ export const layer = (
 
                 if (!isFor(state) || state.session !== identity.value) return [false, state];
 
-                return [
-                  true,
-                  Saving.For({
-                    session: state.session,
-                    answers: new Map(state.answers).set(key, saved),
-                  }),
-                ];
+                const answers = chosen(new Map(state.answers).set(key, saved));
+
+                // The app may choose to keep none of it, as of a page that no launch starts with.
+                if (isSameAs(state.answers, answers)) return [false, state];
+
+                return [true, Saving.For({ session: state.session, answers })];
               },
             );
 

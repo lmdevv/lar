@@ -759,8 +759,15 @@ but neither can sign in to the app: it opens no share link and shows no tiles.
 ### Screens
 
 Two tabs, Photos and Albums, and the person's button in each opens their account: name, server,
-devices, appearance, and sign out. There is no search tab. The tabs hold no pictures: they say there
-are none, or how many there are.
+devices, appearance, and sign out. There is no search tab. Photos is the timeline (ADR 0032, "The
+iOS client"). Albums says there are none, or how many there are.
+
+### Native code
+
+- `modules/url-cache` gives iOS's cache of web answers no room on disk (ADR 0032).
+- The app compiles `expo-image` from source, for the patch in `patches/`: its load holds the view
+  only weakly, so a view that is gone from the screen is freed and cancels its download. The movies
+  and music apps link Expo's prebuilt `expo-image`, which goes on loading for views that are gone.
 
 ### Left out
 

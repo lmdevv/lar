@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { Alert, AppState } from "react-native";
 
 import { appKeychains } from "@/lib/keychains";
-import { SAVED_QUERIES } from "@/lib/saved-queries";
+import { SAVED_QUERIES, chooseSaved } from "@/lib/saved-queries";
 import { DEVICE_FAMILY } from "@/lib/this-device";
 
 const THIS_APP: ThisApp = {
@@ -50,7 +50,8 @@ const useServerRelease = (mediaUrl: string): void => {
 /**
  * The platform client for `connection`, provided to everything below. Its session lives in this
  * app's own keychain group (D48), and every sign-in goes through the media server's sign-in
- * boundary. It saves who is signed in for the next launch to open on at once, and follows the
+ * boundary. It saves who is signed in and
+ * their newest photos for the next launch to open on at once, and follows the
  * server's release, so the app says which side to update when the two disagree.
  */
 export function SdkProvider({
@@ -71,6 +72,7 @@ export function SdkProvider({
       convexUrl: connection.convexUrl,
       release: THIS_APP.version ?? "unknown",
       queries: SAVED_QUERIES,
+      choose: chooseSaved,
       here: { ...appKeychains(), server: connection.mediaUrl },
     }),
   );

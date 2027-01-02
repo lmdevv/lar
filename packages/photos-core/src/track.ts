@@ -5,25 +5,29 @@
  * scroll position, though, so the marks still move a little when a month near the end loads and its
  * height is not the one estimated.
  */
-import { yearOf } from "@lar-media/photos-core/dates";
+import { yearOf } from "./dates";
+import { blockIndexAt, endOf } from "./places";
+import type { MonthStack, Place, StackedMonth } from "./places";
 
-import type { TimelineLayout } from "./layout";
-import { blockIndexAt, endOf } from "./viewport";
-import type { Place } from "./viewport";
+/** The months a track is made for, with how many photos each holds and all of them do. */
+export interface CountedStack extends MonthStack {
+  readonly blocks: ReadonlyArray<StackedMonth & { readonly count: number }>;
+  readonly count: number;
+}
 
 /** The share of the track split evenly between months; photo counts split the rest. */
 const EVEN_SHARE = 0.35;
 
 /** A track over a layout's months. */
 export interface Track {
-  readonly layout: TimelineLayout;
+  readonly layout: CountedStack;
   /** How far along the track each month starts, from 0 to 1, and a last entry of 1. */
   readonly starts: ReadonlyArray<number>;
   /** How far along the page's last scroll position is, which the end of the track stands for. */
   readonly reach: number;
 }
 
-const alongAt = (layout: TimelineLayout, starts: ReadonlyArray<number>, y: number): number => {
+const alongAt = (layout: CountedStack, starts: ReadonlyArray<number>, y: number): number => {
   const index = blockIndexAt(layout, y);
   const block = layout.blocks[index];
 
@@ -36,7 +40,7 @@ const alongAt = (layout: TimelineLayout, starts: ReadonlyArray<number>, y: numbe
 };
 
 /** The track for a page that scrolls to `lastTop` at most. */
-export const trackOf = (layout: TimelineLayout, lastTop: number): Track => {
+export const trackOf = (layout: CountedStack, lastTop: number): Track => {
   const { blocks, count } = layout;
   const starts = [0];
   let along = 0;

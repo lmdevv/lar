@@ -76,6 +76,8 @@ export const savedAnswers = (options: {
   readonly convexUrl: string;
   readonly release: string;
   readonly queries: ReadonlyArray<string>;
+  /** Picks which answers to keep (`SaveAnswers.choose`); all of them without it. */
+  readonly choose?: SaveAnswers["choose"] | undefined;
   readonly here: Here;
 }): SaveAnswers | undefined => {
   const file = fileOn(() => options.cacheFile(savedAnswersFileName(options.convexUrl)));
@@ -90,6 +92,7 @@ export const savedAnswers = (options: {
     file,
     release: options.release,
     queries: options.queries,
+    choose: options.choose,
     maxAge: MAX_AGE,
     maxLength: MAX_LENGTH,
   };

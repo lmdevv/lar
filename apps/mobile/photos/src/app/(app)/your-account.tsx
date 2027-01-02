@@ -74,7 +74,7 @@ export default function YourAccount() {
         accessibilityLabel={`${name}, ${detail}`}
         className="items-center gap-3 pb-2"
       >
-        <Avatar name={name} size="large" />
+        <Avatar name={name} />
         <View className="items-center">
           <Text variant="heading" className="text-center">
             {name}

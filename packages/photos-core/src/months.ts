@@ -1,5 +1,5 @@
 /** Which photos of its months a client shows, wherever it draws them. */
-import { isBefore } from "./tile";
+import { isBefore, isMonthBefore } from "./tile";
 import type { MonthBucket, MonthTiles, Order, Tile } from "./tile";
 
 /** One month as it is shown. */
@@ -21,10 +21,16 @@ export interface ShownMonths {
   readonly order: Order;
   readonly blocks: ReadonlyArray<ShownMonth>;
   /**
-   * Months that take no room because all their photos are gone but some that arrived while the
-   * person is selecting, which stay out until that ends.
+   * Months that take no room, because all their photos are gone but some that arrived while the
+   * month held still, or because they came to be then. They stay out until that ends.
    */
   readonly heldOut: ReadonlyArray<ShownMonth>;
+}
+
+/** Months in a row of a list: from `first` to `last`, both of them too. */
+export interface MonthSpan {
+  readonly first: string;
+  readonly last: string;
 }
 
 /** What months are shown from. */
@@ -38,6 +44,12 @@ export interface MonthsInput {
    * stay out until this ends, so none on the screen makes way for them.
    */
   readonly picking?: boolean;
+  /**
+   * The months that hold still like this though nobody selects, and between which none comes to be.
+   * A grid in which one photo more moves every photo after it names the ones on the screen. Only for
+   * a list whose months the server counts, since those of any other come to be as they load.
+   */
+  readonly still?: MonthSpan | null;
   /** The order of the months and of their tiles; the newest first unless it says otherwise. */
   readonly order?: Order;
 }
@@ -61,6 +73,20 @@ const withoutArrivals = (loaded: MonthTiles, shown: ShownMonth, order: Order): M
     ),
   };
 };
+
+/** Whether a month is one of a span's, or would be between them if there were such a month. */
+export const isInSpan = (order: Order, month: string, { first, last }: MonthSpan): boolean =>
+  !isMonthBefore(order, month, first) && !isMonthBefore(order, last, month);
+
+/** A month that came to be between months that hold still. */
+const heldBack = ({ month, count }: MonthBucket, loaded: MonthTiles | undefined): ShownMonth => ({
+  month,
+  count: 0,
+  tiles: [],
+  done: false,
+  loaded: loaded?.tiles.length ?? 0,
+  from: { loaded, count },
+});
 
 const showMonth = (
   { month, count: counted }: MonthBucket,
@@ -87,7 +113,7 @@ const showMonth = (
  * every month that did not change.
  */
 export const showMonths = (
-  { months, tiles, picking = false, order = "newest" }: MonthsInput,
+  { months, tiles, picking = false, still = null, order = "newest" }: MonthsInput,
   previous: ShownMonths | null = null,
 ): ShownMonths => {
   const before = new Map(
@@ -97,23 +123,35 @@ export const showMonths = (
     ]),
   );
 
+  const isHeld = (month: string): boolean =>
+    previous !== null && still !== null && isInSpan(order, month, still);
+
   const blocks: Array<ShownMonth> = [];
   const heldOut: Array<ShownMonth> = [];
 
   for (const bucket of months) {
     const loaded = tiles.get(bucket.month);
     const had = before.get(bucket.month);
+    const isStill = isHeld(bucket.month);
+    const holds = picking || isStill;
+
+    const isOut = had !== undefined && had.count === 0 && had.from.count > 0;
+    const isNew = isStill && (had === undefined || isOut);
 
     const same =
       had !== undefined &&
       had.from.loaded === loaded &&
       had.from.count === bucket.count &&
-      (picking || had.tiles.length === had.loaded);
+      (holds || (had.tiles.length === had.loaded && !isOut));
 
-    const shown = same ? had : showMonth(bucket, loaded, picking ? had : undefined, order);
+    const shown = same
+      ? had
+      : isNew
+        ? heldBack(bucket, loaded)
+        : showMonth(bucket, loaded, holds ? had : undefined, order);
 
     if (shown.count > 0) blocks.push(shown);
-    else if (shown.loaded > 0) heldOut.push(shown);
+    else if (shown.loaded > 0 || isNew) heldOut.push(shown);
   }
 
   return { order, blocks, heldOut };

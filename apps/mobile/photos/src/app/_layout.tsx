@@ -27,6 +27,7 @@ import { appEvents } from "@/lib/app-events";
 import { applyAppearance } from "@/lib/appearance";
 import { useHeaderOptions } from "@/lib/header";
 import type { SettledPhase } from "@/lib/session-phase";
+import { useForgetPictures } from "@/library/kept-pictures";
 import { useThemeColor } from "@/lib/theme-color";
 import { ConnectionProvider, useConnectionControls } from "@/session/connection";
 import { SdkProvider } from "@/session/sdk-provider";
@@ -77,6 +78,8 @@ function RootStack({ phase }: { readonly phase: SettledPhase["kind"] }) {
   const header = useHeaderOptions();
   const first = FIRST_SCREEN[phase];
   const large = { headerLargeTitleEnabled: useWindowDimensions().width <= LARGE_TITLE_UP_TO };
+
+  useForgetPictures(phase);
 
   return (
     <Stack screenOptions={header}>

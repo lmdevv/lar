@@ -2,11 +2,11 @@ import { describeFailure } from "@lar-media/ui/lib/failure";
 import { pagedStore } from "@lar-media/ui/lib/pages";
 import { describe, expect, it } from "vitest";
 
-import { AlbumId } from "../album";
-import { albumList, openLists } from "../lists";
-import type { ViewName } from "../lists";
-import type { PhotoList } from "../photo-list";
-import { row, rowsFrom, serverOf } from "../testing/live-pages";
+import { AlbumId } from "@lar-media/photos-core/album";
+import { albumList, openLists } from "@lar-media/photos-core/lists";
+import type { ViewName } from "@lar-media/photos-core/lists";
+import type { PhotoList } from "@lar-media/photos-core/photo-list";
+import { row, rowsFrom, serverOf } from "@lar-media/photos-core/testing/live-pages";
 
 const JULY = Date.UTC(2024, 6, 1);
 

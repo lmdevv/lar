@@ -1,3 +1,4 @@
+import { blocksBetween, endOf, placeAt, topOfPlace } from "@lar-media/photos-core/places";
 import {
   after,
   anyOrder,
@@ -19,16 +20,7 @@ import { describe, expect, it } from "vitest";
 
 import { bandHolds, lastTop, nextView } from "./view";
 import type { View } from "./view";
-import {
-  anchorAt,
-  blocksBetween,
-  endOf,
-  findTile,
-  placeAt,
-  topOfPlace,
-  waitsBetween,
-  wantsBetween,
-} from "./viewport";
+import { anchorAt, findTile, waitsBetween, wantsBetween } from "./viewport";
 
 const HEIGHT = 800;
 

@@ -17,7 +17,7 @@ The work lands in parts. Built: the tables, the vault, the timeline, the command
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
 into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
 the web client, a limit on how much room a person's photos may take, Live Photos, and the iPhone and
-iPad app up to signing in, with no photos shown yet (ADR 0020, "The photos iOS app as built").
+iPad app with its timeline ("The iOS client" below, and ADR 0020, "The photos iOS app as built").
 
 ## Decision
 
@@ -467,9 +467,9 @@ unnamed, as do the bytes of an upload that was open. Uploading the file again br
 ### What every client decides alike
 
 `packages/photos-core` holds the rules that draw nothing: the lists and their pages, the months a
-grid shows, the order, dates and words, the pass, the tries for a picture, returns, selection, and
-changes with Undo. The web client uses it, and an iOS app can, so it has no React, no DOM, and
-nothing Hermes lacks. What differs by client comes in from outside: the paged store (`paging.ts`), the
+grid shows, the order, dates and words, the pass, the tries for a picture, returns, selection,
+changes with Undo, the places in a stack of months, and the date scrubber's track. The web client
+and the iOS app use it, so it has no React, no DOM, and nothing Hermes lacks. What differs by client comes in from outside: the paged store (`paging.ts`), the
 words for a failure (`failure.ts`), how a message is shown (`telling.ts`), and how a person's return
 is noticed (`returns.ts`). Where photos go on the screen, and what a pointer, a key, or a dropped
 file does, stays with each client.
@@ -587,6 +587,46 @@ file does, stays with each client.
   before the page says that it can't play here. The button is under the bar, where no message covers
   it and the narrowest phone has room.
   Download saves the still, and More the clip.
+
+### The iOS client
+
+- **The months' counts alone lay the timeline out.** Every tile is square and every month's height
+  follows from its count, so the grid is as high as it will ever be before any photo is loaded, and
+  the date scrubber is right from the start. The app draws only the photos around the screen, and
+  past them months with their names and empty squares, so no stretch is ever blank.
+- **What the person looks at stays where it is** when photos come, go, or load, when a pinch changes
+  how many are in a row, and when the device turns. The photo in sight is the one that is held, or,
+  under a pinch, the one between the fingers. At the very top the newest photo is shown as it comes.
+- **A pinch goes through three steps,** 3, 5, or 8 in a row on a phone. A screen 600 points wide or
+  wider keeps the photos' size at each step instead, so turning an iPad changes how many fit. The
+  phone keeps the step. It is a pinch when both fingers move against one another, and, when they came
+  down together, also when one stays and the other comes to it or goes. A finger that goes past a
+  thumb that rested there before scrolls, as in Apple's Photos, and the scroll goes on under a pinch
+  and after it. iOS's own pinch takes any two fingers whose distance changes, so the app judges them
+  itself.
+- **A tile on the screen with no picture yet shows its blur in the frame it comes in.** The blur is
+  drawn there and then, and a picture that any tile shows is found in memory at once, so the grid is
+  never bare as a pinch changes it. Otherwise both would wait for the disk, one image after the other.
+  Blurs past the screen's edge are drawn off the main thread, so a fling stays smooth.
+- **A drag of the date scrubber asks for photos where it rests,** 120 ms on one place, and a tile
+  that goes by faster than three screens a second shows its blur and asks for no picture. A picture
+  whose tile left the screen is no longer loaded, and the ones on the screen load before those
+  around it.
+- **The phone keeps pictures by photo, version, and rendition,** never by address, since the pass in
+  the address changes every few hours. They take 500 MB at most, with the ones shown longest ago
+  deleted first, and a picture that was not shown for seven days goes too. iOS's image cache does
+  both when the app goes to the background. They are out of the phone's backup.
+- **The pictures kept are one session's.** Signing out, another person signing in, and changing the
+  server delete them all, and no picture is drawn before that is done. A session that ended while the
+  app was closed is dealt with the same way at the next start.
+- **A photo that is no longer shared is not drawn, but its pictures lie on the phone for up to seven
+  days** after they were last shown, until the app next goes to the background. Nothing in the app
+  can ask for them by then: only a photo in a list is drawn.
+- **iOS's own cache of web answers gets no room on disk.** It would keep each picture a second time
+  under its address, with the pass in it, where signing out does not reach. The local module
+  `url-cache` turns it off at launch, since nothing in JavaScript can.
+- **The answers saved for a start without waiting are the months and the newest page,** so the first
+  screen is there before the server answers. They stand in only while the server may still answer.
 
 ### Albums lend photos
 

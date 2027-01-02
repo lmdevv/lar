@@ -99,7 +99,7 @@ function SignInWithInvite({
   return (
     <>
       <View className="items-center gap-3 pt-10 pb-4">
-        <Avatar name={invite.username} size="large" />
+        <Avatar name={invite.username} />
         <Text variant="heading" className="text-center">
           {invite.username}
         </Text>

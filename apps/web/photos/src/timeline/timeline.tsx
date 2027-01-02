@@ -1,3 +1,5 @@
+import { blocksBetween } from "@lar-media/photos-core/places";
+import type { Place } from "@lar-media/photos-core/places";
 import {
   NOTHING,
   isPicking,
@@ -37,15 +39,7 @@ import type { Direction } from "./moves";
 import type { TileActions } from "./photo-tile";
 import { usePress } from "./use-press";
 import { SAME_PLACE, bandHolds, lastTop, nextView } from "./view";
-import {
-  blocksBetween,
-  findTile,
-  rowBottom,
-  rowIndexOf,
-  rowsBetween,
-  wantsBetween,
-} from "./viewport";
-import type { Place } from "./viewport";
+import { findTile, rowBottom, rowIndexOf, rowsBetween, wantsBetween } from "./viewport";
 
 /** How long a drag of the date scrubber rests on a month before its photos load. */
 const REST_MS = 120;

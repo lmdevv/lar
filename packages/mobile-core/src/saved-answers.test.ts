@@ -1,3 +1,4 @@
+import type { SaveAnswers } from "@lar-media/sdk/react";
 import { Brand } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -71,6 +72,8 @@ const fileOf = (saved: ReturnType<typeof savedAnswers>) => {
   return saved.file;
 };
 
+const firstAlone: NonNullable<SaveAnswers["choose"]> = (answers) => answers.slice(0, 1);
+
 describe("savedAnswers", () => {
   it("names each server's file apart, in letters, digits, dots, dashes, and underscores", () => {
     fc.assert(
@@ -108,6 +111,17 @@ describe("savedAnswers", () => {
     await fileOf(savedAnswers(options(cacheFile, "http://cabin.home/convex"))).write("cabin");
 
     expect([...files.values()].toSorted()).toStrictEqual(["cabin", "home"]);
+  });
+
+  it("hands on how the app chooses what to keep", () => {
+    const { cacheFile } = cacheFolder();
+
+    const saved = savedAnswers({
+      ...options(cacheFile, "http://cinema.home/convex"),
+      choose: firstAlone,
+    });
+
+    expect(saved?.choose).toBe(firstAlone);
   });
 
   it("saves nothing and deletes the file once another person took the phone in a sibling app", async () => {

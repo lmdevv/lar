@@ -19,6 +19,7 @@ const TONES = {
   danger: "text-danger",
   onAccent: "text-on-accent",
   overCamera: "text-over-camera",
+  onText: "text-bg",
 } as const;
 
 /** Type already large grows less than what is read, so a title still fits a phone. */

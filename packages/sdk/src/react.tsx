@@ -43,7 +43,7 @@ import type { KeyValueStore } from "./token-storage";
 
 export type { QueryState } from "./query-watch";
 
-export type { SaveAnswers, SavedAnswersFile } from "./platform/saved-answers";
+export type { HeldAnswer, SaveAnswers, SavedAnswersFile } from "./platform/saved-answers";
 
 export {
   ALL_SUBTITLE_LANGUAGES_CODE,

@@ -7,6 +7,8 @@
   --color-on-accent: #ffffff;
   /* Drawn over the camera, in either theme. */
   --color-over-camera: #ffffff;
+  /* Drawn over a photo, in either theme. */
+  --color-over-photo: #ffffff;
 
   --font-sans: "InterTight-Regular";
   --font-sans-medium: "InterTight-Medium";
@@ -47,6 +49,7 @@
     @variant dark {
       --color-bg: #0c0d10;
       --color-surface: #17181d;
+      --color-raised: #26282f;
       --color-hairline: #2c2e35;
       --color-text: #ffffff;
       --color-text-muted: #a3a3a3;
@@ -57,6 +60,7 @@
     @variant light {
       --color-bg: #ffffff;
       --color-surface: #f2f2f7;
+      --color-raised: #ffffff;
       --color-hairline: #e5e5ea;
       --color-text: #111111;
       --color-text-muted: #636366;
