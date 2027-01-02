@@ -334,7 +334,7 @@ async function drive({ base, account, music }, network, { proxy, mac }) {
   let webkitOpened = false;
   let webkitRelay;
   const openWebkit = async () => {
-    if (!runsOnMac) return webkit.launch(proxy ? { proxy: { server: proxy, bypass: "localhost,127.0.0.1" } } : {});
+    if (!runsOnMac) return webkit.launch(proxy ? { proxy: { server: proxy, bypass: "localhost,*.localhost,127.0.0.1" } } : {});
     const wsPath = await mac.start();
     // Playwright connects to an address, so the server's Unix socket gets one here.
     webkitRelay ??= await listen(

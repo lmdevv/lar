@@ -102,5 +102,5 @@ commands, and observable proof.
   going away, Up next, and joining from the iOS app.
 
 Music runs on every side too, at `/music` on the same image. Its map is
-[music/README.md](./music/README.md), with the music library, browsing, playback, search,
-playlists, Connect, and Jams.
+[music/README.md](./music/README.md), with the music library, browsing, playback, internet radio,
+lyrics, audio formats, search, playlists, casting, Connect, and Jams.

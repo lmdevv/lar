@@ -14,9 +14,11 @@ for every app, and each library's first scan runs in the background.
 
 ## How to get to it (user POV)
 
-- Open the server's address. `/` reads `Set up your server.` until an owner exists. Then the
-  account client's Admin, Libraries (`/admin/libraries`) and its `Add a library` form, for every
-  library. `/movies` opens with the same sign-in.
+- Open the server's address (visiting `/movies` or `/music` before setup also sends the browser
+  to `/`). `/` reads `Set up your server.` until an owner exists. After owner creation, empty
+  `/movies` shows `No libraries yet` with `Add library` (and `/music` shows `Nothing to play yet`
+  with `Add a library folder`), leading to the account client's Admin, Libraries
+  (`/admin/libraries`) and its `Add a library` form. `/movies` opens with the same sign-in.
 
 ## Driving it with verify-media
 
@@ -46,8 +48,8 @@ Use an account page, `--app account --page owner`, for each step:
   `printf %s password123 | $S cli -- auth login --server http://localhost:<port>/convex --username lucia`.
   Then `$S cli -- auth libraries list` gives each `libraryId`,
   `$S cli -- auth libraries get --library-id <id>` shows `"scan": {"status": "succeeded", …}`, and
-  `$S cli -- admin jobs list` lists the scans (`movies.scan`) and scrub thumbnails
-  (`movies.trickplay`).
+  `$S cli -- admin jobs list` lists the scans (`movies.scan`), scrub thumbnails
+  (`movies.trickplay`), and segment detection (`movies.segments`).
 - **Movies.** Run `$S browser sign-in --page owner-movies`: it signs in at `/` as `lucia` and
   opens `/movies` with that session, with no second sign-in.
 - **Shortcut.** `$S browser setup --app account --page owner --shows /media/library/Shows
@@ -60,12 +62,14 @@ Use an account page, `--app account --page owner`, for each step:
 
 - A library is private to whoever made it until it's shared, admins included,
   so a new admin sees no library until Lucía shares one. The seed shares them.
-- `up` waits for the first scans' metadata and scrub-thumbnail jobs by reading the media service's
-  log (`core-seed.mjs wait`). The account client's Admin, Jobs and `$S cli -- admin jobs list`
+- `up` waits for the first scans' metadata, segment, and scrub-thumbnail jobs by polling
+  `auth libraries list`/`get` and `admin jobs list`, supplemented by container log `openJobs`
+  (`core-seed.mjs wait`). The account client's Admin, Jobs and `$S cli -- admin jobs list`
   show the same jobs.
 - `Password` needs `--exact`: the field's `Show password` button matches it otherwise.
 - `up --no-setup` leaves the side without a CLI session, so `$S cli` refuses until the `auth
-  login` above, and `ios up` won't start. Run `$S down --side S` and `$S up --side S` to get the
-  seeded baseline back.
+  login` above, and `ios up` won't start. `$S doctor` still reports `skip  CLI` after a manual
+  `auth login`, because it checks the state file that `up`'s own setup writes. Run
+  `$S down --side S` and `$S up --side S` to get the seeded baseline back.
 - The before side's setup screens are main's. Compare them only with the same steps on both
   sides.

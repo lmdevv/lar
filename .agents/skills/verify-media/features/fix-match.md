@@ -18,12 +18,16 @@ they matched, and the CLI's `movies metadata` group edits, matches, and refreshe
 
 ## How to get to it (user POV)
 
-- Movies web: the command menu's `Libraries`, or `/admin/libraries`, then a library. A file that
-  is `Unmatched` has a `Fix match` link, to `/admin/libraries/<library>/match/<title>`.
-- `Manage in account` on those pages opens the account client, which owns a library's name,
-  folders, sharing, and removal.
-- Terminal: `lar movies metadata edit|match|refresh`.
-- iOS movies app: You, `Owner Settings`, `Libraries`, a library, `Unmatched Files`, then a file.
+- Movies web: the command menu's `Libraries`, or `/admin/libraries`, then a library (with
+  `Filter by title or filename` and `Show` radios). An `Unmatched` file has a `Fix match` link,
+  and any matched or manual row's title link opens the same `/admin/libraries/<library>/match/<title>`
+  page (which also offers `Refresh` when a TMDB ID is set).
+- `Manage in account` on those pages (owner/admin only) opens the account client, which owns a
+  library's name, folders, sharing, and removal.
+- Terminal: `lar movies metadata edit|match|refresh`, `lar movies files list|summary`, and
+  `lar call media.metadata.searchCandidates`.
+- iOS movies app: You, `Owner Settings` (owner/admin only), `Libraries`, a library,
+  `Unmatched Files`, then a file (TMDB search and `Use This Match`).
 
 ## Driving it with verify-media
 
@@ -47,20 +51,23 @@ Preconditions:
   `$S browser click --role button --name "Apply match" --exact`. The page goes back to the
   library with the toast `Saved Match probe`; `$S cli -- movies titles get --title-id <id>` prints
   `"name": "Match probe"`, and `/title/<id>` is headed `MATCH PROBE`.
-- **Search.** `$S browser fill --label "Search TMDB" --value Sintel` lists, in the radio group
-  `Matches`, `Sintel (2010)` with its overview and TMDB ID `45745`. Clicking that radio fills the
-  hand-edit fields with `Sintel`, `2010`, and `45745`; `Apply match` goes back to the library with
-  `Unmatched 0`, and the four files read `Matched by hand` under `Sintel (2010)`. Run this last:
-  the Feature Test is no longer unmatched afterwards.
-- **Put it back.** `$S cli -- movies metadata edit --json
-  '{"titleId":"<id>","set":{},"clear":["name"]}'` prints `null`, and the name reads
-  `[movies] Feature Test` again. With flags, `--title-id <id> --set '{"overview":"Probe"}'` sets a
-  field and `--set '{}' --clear overview` clears it.
+- **Put it back.** Clear the hand-edited name *before* running the TMDB rematch (rematching keeps
+  existing overrides): `$S cli -- movies metadata edit --title-id <id> --clear name` prints `null`,
+  and the name reads `[movies] Feature Test` again. With flags,
+  `--title-id <id> --set '{"overview":"Probe"}'` sets a field and `--clear overview` clears it
+  (`--set` is optional when clearing).
 - **Refresh.** `$S cli -- movies metadata refresh --title-id <id>` prints a `jobId`, and
   `$S cli -- admin jobs list` then shows that `movies.metadata` job `succeeded`.
-- **Access.** `$S cli --as aiko -- movies metadata edit --title-id <id> --set '{}' --clear
-  overview` exits 4 with `This needs edit access, and you have view`. As Mateo, who manages the
-  library, the same command prints `null`.
+- **Access.** `$S cli --as aiko -- movies metadata edit --title-id <id> --clear overview` exits 4
+  with `This needs edit access, and you have view`. As Mateo, who manages the library, the same
+  command prints `null`.
+- **Search (run last).** Reopen the Feature Test's `Fix match` link, then run
+  `$S browser fill --label "Search TMDB" --value Sintel`: the radio group `Matches` lists
+  `Sintel (2010)` with its overview and TMDB ID `45745`. Clicking that radio fills the hand-edit
+  fields with `Sintel`, `2010`, and `45745`; `Apply match` toasts `Matching Sintel…` and goes back
+  to the library with `Unmatched 0`, and the four files read `Matched by hand` under
+  `Sintel (2010) · <version>` once the metadata job finishes. Run this last: the Feature Test is
+  no longer unmatched afterwards.
 - **Proof.** `$S browser screenshot --path captures/verify/<run>/after/fix-match/fix-match.png` on
   the Fix match page, and the title's page after the edit.
 
@@ -70,8 +77,8 @@ Preconditions:
   `TMDB=off` in a Compose override, the search status reads `TMDB search isn’t available on this
   server` and `Edit the title, year, or TMDB ID by hand below.`, and a refresh job fails with
   `Metadata provider unavailable: tmdb (disabled)`.
-- `metadata edit` needs `--set` even to clear: pass `--set '{}'` with `--clear`.
-- `Fix match` shows only on unmatched files, and each of a title's files has its own link to the
-  same page. Use `--nth 0`.
+- The `Fix match` link shows only on unmatched files (matched rows open the same page from their
+  title link; missing files have no link), and each of a title's files has its own link. Use `--nth 0`.
 - The page has two `Year` fields, the search's and the hand edit's. Pick one with `--nth`.
-- A title's heading is its name in capitals, as on any title's page.
+- A title without logo artwork uppercases its `<h1>` only when the name is 12 characters or fewer
+  (`MATCH PROBE` is 11); longer names keep their case and titles with logos render an image.

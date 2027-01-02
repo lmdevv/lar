@@ -10,16 +10,17 @@ ignores accents, and shows a top result with the title as tagged. The CLI return
 - `search-accents` matches `doppelganger` to `Doppelgänger` and shows the original title.
 - `search-scope` narrows the results to `Songs`, `Albums`, `Artists`, or `Radio`.
 - `search-command-menu` opens `Command menu` with `ControlOrMeta+k` (or `Open the command menu`) to
-  jump to songs, albums, artists, playlists, or saved stations.
+  jump to songs, albums, artists, playlists, saved or Radio Browser stations, and app screens.
 - `search-cli` returns matches from the terminal.
 
 ## How to get to it (user POV)
 
 - Desktop web: `Search` in the Library sidebar, `/` with focus outside a field, or `Open the
   command menu` (`ControlOrMeta+k`).
-- Phone web: the button `Show sidebar`, then `Search`.
+- Phone web: `Open the command menu` in the top bar, or `Show sidebar`, then `Search`.
 - Terminal: `lar music library search <query>`.
-- iOS app: the search button beside the tab bar.
+- iOS app: the search button beside the tab bar (or `Search` in the iPad sidebar), with `Show`
+  tabs (`All`, `Songs`, `Albums`, `Artists`, `Radio`), `Recently played`, and `Recently searched`.
 
 ## Driving it with verify-media
 
@@ -33,12 +34,16 @@ Preconditions:
   `$S browser --app music wait --role heading --name "Top result"`. Then
   `$S browser --app music text --css "main section" --nth 0` prints `Top result`, `Doppelgänger`, and
   `Song · Doc & Lena Selyanina`.
-- **Scope.** Run `$S browser --app music click --role radio --name Albums --exact --in "radiogroup=Search in"`:
-  only albums stay. `Radio` changes the field to `Search stations` and searches saved stations and
-  Radio Browser ([Internet radio](./radio.md)).
+- **Scope.** First fill an album-matching query such as `Vienna` (`doppelganger` matches only a
+  song, so `Albums` with `doppelganger` shows `Not in your library`), then run
+  `$S browser --app music click --role radio --name Albums --exact --in "radiogroup=Search in"`:
+  only albums stay. `Radio` (omitted for guests; restricted members search only saved stations)
+  changes the field to `Search stations` and searches saved stations and Radio Browser
+  ([Internet radio](./radio.md)).
 - **Command menu.** From `/`, run `$S browser --app music press --key ControlOrMeta+k`, wait for
-  `--role dialog --name "Command menu"`, fill its `--role combobox` with `Vienna`, and press `Enter`
-  to open `Vienna Blue`.
+  `--role dialog --name "Command menu"`, fill its `--role combobox` with `Vienna`, wait for
+  `--in "dialog=Command menu" --role option --name "Vienna Blue" --nth 0` (both the album and its
+  title track match `Vienna Blue`), and press `Enter` to open `Vienna Blue`.
 - **CLI.** Run `$S cli -- music library search doppelganger`. Exit code `0`, and `tracks[0].title` is
   `Doppelgänger` on the album `Vienna Blue`.
 - **Proof.** Run `$S browser --app music screenshot --path captures/verify/<run>/after/music/search/accents.png` and

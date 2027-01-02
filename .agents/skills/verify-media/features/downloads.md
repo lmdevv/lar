@@ -19,11 +19,13 @@ downloads; the CLI keeps the same list for a device it registers as.
 
 ## How to get to it (user POV)
 
-- Movies iOS app: the `Downloads` tab (`/downloads`); a title's `More`, then `Download`
-  (`/title/<id>/actions`); a download's page (`/download/<fileId>`); `Download Settings`
-  (`/download-settings`).
-- Music iOS app: an album's or playlist's `Download` button in its top bar; Settings, `Downloads`
-  (`/settings/downloads`).
+- Movies iOS app: the `Downloads` tab (`/downloads`); a movie's `More`, then `Download`
+  (`/title/<id>/actions`), or an episode's sheet (`/title/<id>/episode/<episodeId>`); a download's
+  page (`/download/<fileId>`); `Download Settings` (`/download-settings`).
+- Music iOS app: Library, `Downloaded` (`/downloaded`, with `All`/`Albums`/`Playlists`/`Songs`
+  chips); an album's or playlist's top-bar `Download` button (or `More actions` sheet); a song's
+  `More actions` sheet (`/song/<id>/actions`); single-download removal (`/download/remove`);
+  Settings, `Downloads` (`/settings/downloads`).
 - Terminal: `lar auth registry enroll <name>`, then `lar auth downloads
   add|list|usage|fetch|remove`; for admins `lar admin downloads set-cap`.
 
@@ -52,9 +54,10 @@ Preconditions:
 - **Settings.** `$S ios open /download-settings`: `Wi-Fi Only`, `Video Quality, Standard`,
   `Storage Used, 62 MB`, and `Remove All Downloads`. `$S ios open /download-settings/quality`
   offers `Standard, Selected` and `High, Larger Files`.
-- **Remove.** On the download's page, `$S ios tap --label "Remove Download"` opens a sheet headed
-  `Remove this download?` with a second `Remove Download` and `Cancel`; `$S ios find "Remove
-  Download"` and `$S ios describe` give the sheet's button's point, for `$S ios tap -x X -y Y`.
+- **Remove.** Return to the download's page (`$S ios open /download/<fileId>`), then
+  `$S ios tap --label "Remove Download"`: a sheet headed `Remove this download?` opens with a
+  second `Remove Download` and `Cancel`; `$S ios find "Remove Download"` and `$S ios describe`
+  give the sheet's button's point, for `$S ios tap -x X -y Y`.
   The Downloads tab then reads `Nothing downloaded yet.`
 - **CLI.** Sign a config of its own in, `printf %s password123 | $S cli --as dlprobe -- auth login
   --server http://localhost:<port>/convex --username lucia`. `$S cli --as dlprobe -- auth downloads
@@ -62,17 +65,19 @@ Preconditions:
   `$S cli --as dlprobe -- auth registry enroll "CLI probe" > <state>/dlprobe.json` registers it and
   prints its `deviceId` beside a device code to keep out of sight. Then, with
   `I='{"kind":"file","id":"<fileId>"}'`: `auth downloads add --item "$I"` prints `null`;
-  `auth downloads list --limit 100` shows it `"state": "available"` with its `quality`, `bytes`,
-  and `label`; `auth downloads usage` prints `bytes`, `"items": 1`, `capBytes`, and `capItems`;
-  `auth downloads fetch --item "$I"` prints the `resource` to fetch; and `auth downloads remove
-  --item "$I"` prints `null`, after which `usage` is back at `"items": 0`.
+  `auth downloads list --limit 100` shows it `"state": "available"` with its `revision`, `quality`,
+  `bytes`, and `label`; `auth downloads usage` prints `bytes`, `"items": 1`, `capBytes`, and
+  `capItems`; `auth downloads fetch --item "$I" > <state>/dlprobe-fetch.json` returns `resource`
+  alongside a signed bearer `ticket` (keep it out of logs and PRs); and
+  `auth downloads remove --item "$I"` prints `null`, after which `usage` is back at `"items": 0`.
 - **Cap.** `$S cli -- admin downloads set-cap --device-id <deviceId> --bytes 1000`, then the same
   `add`: exit 6 with `Downloads on this device take 0 bytes of its 1.0 KB limit, and this one
   needs …; remove some first`. `--json '{"deviceId":"<deviceId>","bytes":null}'` puts the default,
   64 GB, back.
-- **Music.** With `$S ios up --app music`, `$S ios open /settings/downloads` shows `Download
-  quality` (`Lossless, Original file · ~35 MB a song` and `High, AAC · 320 kbps · ~10 MB a song,
-  selected`), `Storage` with `Nothing downloaded` and the free space, and `Remove all downloads`.
+- **Music.** With `$S ios up --app music`, `$S ios open /settings/downloads` shows `Wi-Fi only`,
+  `Download quality` (`Lossless, Original file · ~35 MB a song` and `High, AAC · 320 kbps · ~10 MB
+  a song, selected`), `Storage` with `Nothing downloaded` and the free space, and `Remove all
+  downloads`.
   With Prisma's id from `$S cli -- music albums list`, `$S ios open /album/<albumId>` has the
   button `Download` in the top bar; after `$S ios tap --label Download` it reads `Cancel download,
   <n> of 11 songs downloaded`, then `Downloaded. Remove download`, within a minute.

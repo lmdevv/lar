@@ -1557,8 +1557,8 @@ export const streamRuns = (runs, streamId) =>
   runs.filter((run) => run.args.includes("hls") && run.args.some((arg) => arg.includes(`/${streamId}/`)));
 
 /**
- * The media service's JSON log records for one playback session, and the hardware records that
- * name no session (`HardwareAcceleration.*`).
+ * The media service's JSON log records for one playback session, and the hardware capability
+ * records that name no session (`TranscodeCapabilities.*`).
  */
 export const sessionRecords = (text, sessionId) =>
   String(text)
@@ -1573,7 +1573,8 @@ export const sessionRecords = (text, sessionId) =>
       }
     })
     .filter(
-      (record) => record.annotations?.sessionId === sessionId || String(record.message).startsWith("HardwareAcceleration."),
+      (record) =>
+        record.annotations?.sessionId === sessionId || String(record.message).startsWith("TranscodeCapabilities."),
     );
 
 /** The encoder an output's bytes name, from the SEI text libx264 and libx265 write. */

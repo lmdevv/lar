@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs disposable Lar stacks for verification and drives them. See ../SKILL.md.
 #
-#   verify-media.sh up [--side after|before] [--image IMG] [--library demo|fixtures|DIR] [--hardware none|qsv|vaapi] [--no-music] [--no-setup] [--no-seed]
+#   verify-media.sh up [--side after|before] [--image IMG] [--library demo|fixtures|DIR] [--hardware none|qsv|vaapi] [--guest-door] [--no-music] [--no-setup] [--no-seed]
 #   verify-media.sh doctor [--side S]
 #   verify-media.sh upgrade [--side S] --image IMG
 #   verify-media.sh hardware [--side S] none|qsv|vaapi
@@ -410,7 +410,7 @@ core_seed() {
 
 cmd_up() {
   take_side "$@"
-  local image="" library="" hardware="" setup=1 seed=1 music=1 started=$SECONDS step=$SECONDS
+  local image="" library="" hardware="" guest_door=0 setup=1 seed=1 music=1 started=$SECONDS step=$SECONDS
   [[ "$health_seconds" =~ ^[1-9][0-9]*$ ]] || die "LAR_VERIFY_HEALTH_SECONDS must be a whole number of seconds"
   [[ "$memory_limit" =~ ^(0|[1-9][0-9]*[bkmgBKMG]?)$ ]] || die "LAR_VERIFY_MEMORY must be an amount such as 6g, or 0 for no limit, not $memory_limit"
   set -- "${args[@]}"
@@ -419,6 +419,7 @@ cmd_up() {
       --image) image="${2:?--image needs an image}"; shift 2 ;;
       --library) library="${2:?--library needs demo, fixtures, or a folder}"; shift 2 ;;
       --hardware) hardware="${2:?--hardware needs none, qsv, or vaapi}"; shift 2 ;;
+      --guest-door) guest_door=1; shift ;;
       --no-music) music=0; shift ;;
       --no-setup) setup=0; seed=0; shift ;;
       --no-seed) seed=0; shift ;;
@@ -555,6 +556,10 @@ PUID=$(id -u)
 PGID=$(id -g)
 TZ=UTC
 ENV
+  if ((guest_door)); then
+    printf 'LAR_GUEST_URL=http://guest.localhost:%s\n' "$port" >> "$state/compose.env"
+    write_state guest_url "http://guest.localhost:$port"
+  fi
   [[ -z "$hardware" ]] || set_hardware "$hardware"
   local memory="" label="${worktree//\$/\$\$}"
   [[ "$memory_limit" == 0 ]] || memory="    mem_limit: $memory_limit"
@@ -620,9 +625,10 @@ YAML
   side_state move ready --owner "$$"
   up_claimed=0
   trap - INT TERM HUP EXIT
-  local music_note=""
+  local music_note="" guest_note=""
   music_core && music_note=" music $(music_url),"
-  echo "ready: $(url) in $((SECONDS - started))s (run $run, side $side, project $project, image $image,$music_note library $library, evidence $evidence)"
+  [[ -n "$(read_state guest_url)" ]] && guest_note=" guest $(read_state guest_url),"
+  echo "ready: $(url) in $((SECONDS - started))s (run $run, side $side, project $project, image $image,$music_note$guest_note library $library, evidence $evidence)"
 }
 
 # Music's demo data on the core, through each person's own Lar CLI that the movies seed signed in.
@@ -691,6 +697,7 @@ cmd_doctor() {
   fi
   echo "info  version $(deployed_version 2>/dev/null || echo unknown), image $(read_state image), library $(read_state library)"
   echo "info  HARDWARE_ACCELERATION=$(hardware_setting); the media service reports $(reported_hardware || true); memory limit $(memory_setting)"
+  [[ -z "$(read_state guest_url)" ]] || echo "info  guest door at $(read_state guest_url)"
   if music_core; then
     check "/music is the music client" music_served
     echo "info  music is the image's client at $(music_url), on the core"

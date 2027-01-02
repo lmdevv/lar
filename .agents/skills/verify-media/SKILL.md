@@ -119,6 +119,7 @@ removal itself cannot finish). A warm `up` takes 2 to 3 minutes and ends with
 | `--image IMG`                   | Run another image, such as a release tag, instead of building          |
 | `--library demo\|fixtures\|DIR` | Pick the library. A DIR holds `Movies/`, `Shows/`, and `Music/` (or pass `--no-music`) and must be readable by others (`a+rX`); the fixtures have no music |
 | `--hardware none\|qsv\|vaapi`  | Set `HARDWARE_ACCELERATION`; `qsv` and `vaapi` pass the host's `/dev/dri` through with `compose.qsv.yaml` or `compose.vaapi.yaml`. Without it the side runs the default, `auto`, with no device |
+| `--guest-door`                  | Set `LAR_GUEST_URL=http://guest.localhost:<port>` on the side's chosen port so `/admin/guests` can turn on guest links and internet agents on a distinct host |
 | `--no-music`                    | Run movies alone, without the Music library                            |
 | `--no-seed`                     | Stop after setup: only Lucía and the libraries                         |
 | `--no-setup`                    | Leave fresh servers, to verify first-run setup itself                   |

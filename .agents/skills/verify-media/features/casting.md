@@ -18,11 +18,14 @@ does.
 
 ## How to get to it (user POV)
 
-- Movies web: the player's `Cast` button in the top bar, then `Chromecast` in `Play on`.
-- Music web: the player bar's `Play on another device`, then `Chromecast`.
+- Movies web: the player's `Cast` button in the top bar (or `d` shortcut; `Watch on TV` for a
+  movies guest), then `Chromecast` in `Play on` (Safari also lists `AirPlay` and browsers with
+  Remote Playback list `Other devices`).
+- Music web: the player bar's `Play on another device`, then `Chromecast` (hidden while in a Jam).
 - Another of the person's devices: `Play on another device` lists the casting browser as
   `Casting to <TV>`.
-- iOS: the `AirPlay` button in the movies player and in music's Now Playing.
+- iOS: the `AirPlay` button on the right of the movies player top bar and in music Now Playing's
+  bottom action row (and Live Radio; hidden in a Jam).
 
 ## Driving it with verify-media
 
@@ -49,8 +52,8 @@ Preconditions:
   page's `video` prints `"playing":false`, and `cast-state` shows `"castState":"CONNECTED"` and
   one load whose `contentId` carries `ticket=r1.…` (never `t1.`), with `contentType` `video/mp4`
   and fetches answered 200 or 206. A file the Chromecast cannot play (HEVC, an MKV) loads as
-  `application/x-mpegurl`, and `$S logs | grep Stream.started` shows its `remux` or
-  `transcode-software`.
+  `application/x-mpegurl`, and `$S logs | grep Stream.started` shows its `remux`,
+  `audio-transcode`, `transcode-software`, or hardware `transcode-<domain>`.
 - **End the cast.** `$S browser cast --value disconnect --page tv`: `casting-state` goes, and
   `$S browser video --page tv` prints `"playing":true` from where the TV was.
 - **Cast a song.** Run these, as Aiko on two pages:
@@ -78,15 +81,17 @@ Preconditions:
   `$S browser press --key Escape --page desk`, then
   `$S browser click --in region=Player --role button --name Pause --exact --page desk` leaves
   `cast-state`'s `isPaused` true on the laptop.
-- **Sign out.** Read the last URL in `cast-state`'s `fetches`; `curl -r 0-99` on it answers 206.
+- **Sign out.** Read the last URL in `cast-state`'s `fetches`; `curl -r 0-99` on it answers 206
+  for direct-play movies and MP3 songs (HLS `.m4s` segments ignore `Range` and answer 200).
   End the casting browser's session as the person who casts, here
   `$S cli --as aiko -- auth sessions list` for the `sessionId` named `Chrome on Windows`, then
   `$S cli --as aiko -- auth sessions end --session-id <id>`. The same URL then answers 410 for a
   song, and a refusal for a movie whose stream ended with the session; the laptop's page goes to
   `/` to sign in.
 - **AirPlay.** In the movies iOS app, play a title and show the controls (`$S ios tap -x 400 -y
-  200`): `$S ios describe` lists `AirPlay | Button #AirPlay` in the top bar, beside `Close`, and
-  music's Now Playing has the same button. On a real device a tap opens the system's route picker
+  200`): `$S ios describe` lists `AirPlay` on the right side of the top bar (between the sleep
+  timer and lock controls), and music's Now Playing has `AirPlay` in its bottom action row (hidden
+  while in a Jam). On a real device a tap opens the system's route picker
   over the app, and the music or movie keeps playing until a route is chosen.
 - **Proof.** `$S browser screenshot --page tv --path captures/verify/<run>/after/casting/movies-cast.png`
   while `casting-state` shows, and save each `cast-state` beside it.

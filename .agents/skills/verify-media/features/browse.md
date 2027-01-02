@@ -14,7 +14,8 @@ CLI. Everything shown is limited to the libraries and ratings the person may see
 - `browse-genre` lists a genre's movies and shows at `/genre/<name>`, and filters a grid by a genre
   chip.
 - `browse-collection` lists a collection's titles at `/collection/<id>`.
-- `curate-collection` lets an admin make a collection, order it, pick its artwork, and delete it.
+- `curate-collection` lets someone with `movies:edit` and library edit/manage access make a
+  collection, order it, pick its artwork, and delete it.
 - `browse-person` lists a director's or actor's titles in the library at `/person/<id>`.
 - `search-menu` finds a title from the command menu (`Search`).
 - `search-page` finds titles on `/search`, with `All`, `Movies`, and `Shows` counts.
@@ -26,11 +27,14 @@ CLI. Everything shown is limited to the libraries and ratings the person may see
   `Search` button in the banner.
 - Any poster opens `/title/<id>`. Its `Genres` links open `/genre/<name>`, and its `Directed by`,
   `Written by`, and `Starring` links open `/person/<id>`.
-- Home's `Collections` row, or `See all` beside it for `/collections`, where an admin has `New
-  collection`. A collection's page has `Edit collection`.
+- Home's `Collections` row, or `See all` beside it for `/collections`, where a library editor has
+  `New collection`. A collection's page has `Edit collection`.
 - `/search?q=<words>` directly.
-- Terminal: `lar movies titles search --query <words>`, `lar movies titles list`,
-  `lar movies titles get --title-id <id>`.
+- Movies iOS app: Home, Search (`Explore` and `Popular in Your Library`), Title, Collections
+  (`New Collection` / `Edit Collection`), Genre, and Person.
+- Terminal: `lar movies titles search --query <words>`, `lar movies people search --query <words>`,
+  `lar movies titles list`, `lar movies titles get --title-id <id>`,
+  `lar movies collections list`, and `lar movies extras list`.
 
 ## Driving it with verify-media
 
@@ -47,14 +51,16 @@ Preconditions:
   `$S browser wait --role heading --name Sintel`. The page reads `2010 PG-13 15m 1080p H.264
   AC3 5.1 CC` and has the link `Play` and the button `Add to My List`.
 - **Episodes.** Run `$S browser open /shows`, then `$S browser click --role link --name Caminandes --in main`.
-  The region `Episodes` has `Season 1 3 episodes`, `0 of 3 watched`, and one link per episode,
-  starting `1 Llama Drama`. The page's `Play S1:E1` link starts the first.
-- **Local extras.** With a trailer next to a film, an interview under a show's `Interviews` folder
-  and a featurette under `Season 01/Featurettes`, scan both libraries. Open the movie and show on
-  Web and iOS. Check the trailer under Extras and the featurette under Season 1 extras. Change
-  seasons and check that the featurette remains available with its season label. Stop halfway
-  and compare Continue Watching and the parent's progress. Edit and hide a clip, scan again, then
-  restore it. A viewer sees only visible clips and has no Edit action.
+  The region `Episodes` has the `Season` button (showing `Season 1 3 episodes`), `0 of 3 watched`,
+  and one link per episode, starting `1 Llama Drama`. The page's `Play S1:E1` link starts the first.
+- **Local extras.** Needs a custom writable `--library DIR` rather than the read-only demo library
+  (which ships no extras and only Season 1 on its shows): place a trailer next to a film, an
+  interview under a show's `Interviews` folder, and a featurette under `Season 01/Featurettes` on
+  a 2-season show, then scan both libraries. Open the movie and show on Web and iOS. Check the
+  trailer under Extras and the featurette under Season 1 extras. Change seasons and check that the
+  featurette remains available with its season label. Stop halfway and compare Continue Watching
+  and the parent's progress. Edit and hide a clip (`Edit extra` / `movies extras edit`), scan
+  again, then restore it. A viewer sees only visible clips and has no Edit action.
 - **Genre.** On `/movies`, `$S browser click --role button --name Animation --in main` leaves the
   heading `Movies` with `6 titles` and the chip pressed. On Sintel's page,
   `$S browser click --role link --name Animation --in main` opens `/genre/Animation`: the heading
@@ -87,9 +93,11 @@ Preconditions:
 
 - A grid poster's name carries its year and runtime (`Sintel 2010 · 15m`), and a Home row's
   carries `New` while the title is new. `--name Sintel --exact` matches neither; use a substring.
-- A title's heading is its logo's text, which may be all capitals (`SINTEL`, `CAMINANDES`).
-  Substring names match without regard to case; `--exact` doesn't.
-- Search matches titles, not plots: `llama` finds nothing, `caminandes` finds the show.
+- A title without logo artwork renders an `<h1>` heading (uppercased when 12 characters or fewer,
+  such as `SINTEL` or `CAMINANDES`); substring names match without regard to case, while `--exact`
+  doesn't. A title that carries a logo image renders `<img alt="<name>">` with no `<h1>` heading.
+- Title search matches titles, not plots: `llama` finds nothing, `caminandes` finds the show. The
+  command menu and `lar movies people search` also match people.
 - The command menu also lists actions and pages, so typed words can select an action. Read the
   option under `Titles` before you press `Enter`.
 - A grid's default order, `Recently added`, follows the order the side scanned its files. Pick

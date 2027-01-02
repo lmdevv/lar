@@ -25,19 +25,22 @@ devices, guests, server, and backups. The `lar` CLI's `auth` and `admin` groups 
 - `admin-delete-account` removes a person for good after their username is typed.
 - `admin-kid-limits` changes a member's highest movie age, and what they see follows.
 - `admin-groups` makes a group, adds people to it, and shares a library with it.
-- `admin-library` shares a library, scans it, and shows its folders.
+- `admin-library` shares a library, scans it, shows its folders, and for music libraries links to
+  `Artist credits` (`/admin/libraries/<id>/credits`).
 - `admin-jobs` lists the server's jobs, with a filter for the failed ones.
-- `admin-shared-device` makes a device shared or personal.
-- `admin-guests` turns guest links on and off.
-- `admin-server` shows the media service and database the server runs, and the server's address
-  as a QR code.
+- `admin-shared-device` makes a device shared or personal, and resets a shared device's unlock code.
+- `admin-guests` turns guest links and internet agents on and off when `LAR_GUEST_URL` is set.
+- `admin-server` shows the media service, hardware transcoding, update checks (`Check for updates`),
+  and database the server runs, plus the server's address as a QR code.
 - `admin-backups` backs the database up on demand and lists the backups.
 
 ## How to get to it (user POV)
 
 - `/home` after signing in at `/`, and its `Settings` link. The `Settings` navigation then lists
-  `Settings`, `Devices`, `API keys`, `Agents`, and `Approve a device` under `You`, and for an owner or admin
-  `Users`, `Groups`, `Libraries`, `Jobs`, `Devices`, `Guests`, `Server`, and `Backups` under
+  `Settings` (name, username, password, unlock code, shared devices, and playback preferences),
+  `Devices`, `API keys`, `Agents`, and `Approve a device` under `You`, and for an owner or admin
+  `Users` (including `Make a reset link` for `/reset`), `Groups`, `Libraries` (including
+  `Artist credits` for music libraries), `Jobs`, `Devices`, `Guests`, `Server`, and `Backups` under
   `Admin`.
 - Paths: `/settings`, `/devices`, `/api-keys`, `/agents`, `/device`, `/admin`, `/admin/groups`,
   `/admin/libraries`, `/admin/jobs`, `/admin/devices`, `/admin/guests`, `/admin/server`, and
@@ -79,20 +82,25 @@ Preconditions:
 - **Connect an agent.** Open `/agents`, or click `Connect an agent` on `/api-keys`. The group
   `Agent` holds `Claude Code`, `Codex`, `Executor`, and `Other`, and `Runs on` holds `This
   computer` and `Home or tailnet`. On `This computer` the region `Setup prompt` holds a prompt to paste
-  into the agent (`Copy setup prompt`), and `Manual setup` the lines behind it. On `Home or tailnet` the
-  region `Connect with OAuth` holds the command or the `MCP URL` for a browser sign-in, and `Use an API
-  key instead` the key's lines. For `Executor`, `Runs on` holds `Executor Local`, which signs in the same
-  way, and `Executor Cloud`, whose setup prompt needs a public address: without one the page reads
-  `Executor Cloud needs a public MCP address.` Each line of the
+  into the agent (`Copy setup prompt`), and the collapsed disclosure `Manual setup` holds the lines
+  behind it (click `--text "Manual setup"` to expand it). On `Home or tailnet` the
+  region `Connect with OAuth` holds the `OAuth command` (Claude Code, Codex) or `MCP URL`
+  (Executor Local, Other) for a browser sign-in, and the collapsed disclosure `Use an API key instead`
+  holds the key form and lines (click `--text "Use an API key instead"` to expand it). For
+  `Executor`, `Runs on` holds `Executor Local`, which signs in the same way, and `Executor Cloud`,
+  whose setup prompt needs a public address: without one the page reads
+  `Executor Cloud needs a public MCP address.`, and with one it shows a single `API key` copy field
+  (placing `<guest address>/mcp` inside `Setup prompt`). Each line of the
   list `Setup` is a status named by its label: read one with `$S browser text --page owner --role
-  status --name Add` (or `Sign in`, `Key`, `URL`, `Header`). On `Home or tailnet` the region
-  `Create key` makes the key, and the lines hold it in place of `mk_your_key` until `Done` or a
-  reload. Run a line only against a throwaway agent home, as `env CLAUDE_CONFIG_DIR=<temp> bash -c
-  "$line"` or `env CODEX_HOME=<temp> bash -c "$line"`: in zsh a prefix assignment on `eval` does
-  not reach the child, and the line then edits the real `~/.claude.json`. A key with only `Browse
-  music` gives no `movies_` tools and only the read `music_` tools. For a screenshot, read every
-  line first, then hide the secret in the page, and open `/agents` again before the next key: a
-  secret hidden in the DOM corrupts the lines React renders next.
+  status --name Add` (or `Sign in`, `Run` for `Other` on `This computer`, `Key`, `URL`, `Header`).
+  On `Home or tailnet` the region `Create key` makes the key, and the lines hold it in place of
+  `mk_your_key` until `Done` or a reload. Run a line only against a throwaway agent home, as
+  `env CLAUDE_CONFIG_DIR=<temp> bash -c "$line"` or `env CODEX_HOME=<temp> bash -c "$line"`: in
+  zsh a prefix assignment on `eval` does not reach the child, and the line then edits the real
+  `~/.claude.json`. A key with only `Browse music` gives no `movies_` tools and only the read
+  `music_` tools. For a screenshot, read every line first, then hide the secret in the page, and
+  open `/agents` again before the next key: a secret hidden in the DOM corrupts the lines React
+  renders next.
 - **Approve an agent's sign-in.** An MCP client with `http://localhost:<port>/mcp` and no key opens this
   page by itself. Stand in for one with `curl`: register it with `curl -s -X POST
   http://localhost:<port>/api/oauth/register -H 'content-type: application/json' -d
@@ -130,8 +138,9 @@ Preconditions:
   the link signs Sam in as above. Opened on a page signed in as someone else, it first reads
   `Sign in as sam?` and `This signs <them> out of this browser.`
 - **Sign in with a phone.** On a signed-out page open `/` and click `--role button --name "Sign in
-  with a phone"`: the page shows the image `Code to scan with your phone`, the code
-  `XXXX-XXXX`, and `Expires in 9:59 · localhost:<port>/device`. On Sam's page open
+  with a phone"`: the page shows the image `Code to scan with your phone`, the button
+  `Copy code XXXX-XXXX`, `Expires in <m>:<ss>`, and the region `Manual approval` with the button
+  `Copy approval link` (`localhost:<port>/device`). On Sam's page open
   `/device?code=<code>` and click Approve: the first page lands on `Hi, sam.` within five seconds.
   Deny instead, and it reads `Sign-in denied.` with `Get a new code`.
 - **Suspend and reactivate.** Use a person of your own: `$S browser create-account --page owner
@@ -168,25 +177,30 @@ Preconditions:
   `kind`, `status`, and `message`.
 - **Shared device.** Open `/admin/devices`: each row reads `<device> Personal` with `Make shared`
   and `Remove`. [People and access](./people-and-access.md) makes one shared and opens its picker.
-- **Guests.** Open `/admin/guests`: the switch `Allow guest links`, the field `Guest address`, and
-  under `Everyone's links` the line `Nobody has made a guest link.` Clicking the switch checks it,
-  and clicking it again clears it. Below, the region `Agents` has the switch
-  `Allow agents from the internet`, disabled with `Set LAR_GUEST_URL to allow agents from the
-  internet.` on a side with no guest address.
-  Saved on, it shows `<guest address>/mcp`, and the key form on `/api-keys` and `/agents` gains
-  the switch `From the internet`, off. A key made on `/agents` with it on is made, then switched,
-  and adds the line `Internet URL`, `<guest address>/mcp`, for Executor and Other; when the switch
-  fails, the key shows `Works only at home: switching it to the internet failed.` and no Internet
-  URL. Turning the setting off reads `Agents stop at once, and every key's switch goes off.` before
-  Save, and after Save every key's row switch reads off, also once the setting is on again.
+- **Guests.** Open `/admin/guests`: under `Guest links` the switch `Allow guest links`, under
+  `Agents` the switch `Allow agents from the internet`, and under `Everyone's links` the line
+  `Nobody has made a guest link.` On a default side (no `LAR_GUEST_URL`), both switches are
+  disabled with `Set LAR_GUEST_URL to allow guest links.` and
+  `Set LAR_GUEST_URL to allow agents from the internet.` On a side started with
+  `$S up --guest-door`, `Guest address` shows the read-only address `http://guest.localhost:<port>` and
+  both switches can be toggled and saved. Saved on, `Agents` shows `<guest address>/mcp`, and the
+  key form on `/api-keys` and `/agents` gains the switch `From the internet`, off. A key made on
+  `/agents` (`Home or tailnet`, `Use an API key instead`) with it on is made, then switched, and
+  adds the line `Internet URL`, `<guest address>/mcp`, for `Executor Local` and `Other` (`Executor
+  Cloud` puts it in `Setup prompt`); when the switch fails, the key shows
+  `Works only at home: switching it to the internet failed.` and no Internet URL. Turning the
+  setting off reads `New requests are refused, and every key's switch goes off.` before Save;
+  after Save, each key's row switch is hidden on `/api-keys` until the admin setting is turned on
+  again, when it reappears switched off.
 - **Server.** Open `/admin/server`: `localhost:<port> · media service running`, `Hardware
-  transcoding`, and the terms `Playing now`, `Media service`, and `Database`, each with the side's
-  address and version, then `Server address` with the image `Server address as a QR code` and a
-  copy field holding `http://localhost:<port>`.
+  transcoding`, `Check for updates`, and the terms `Playing now`, `Media service`, and `Database`,
+  each with the side's address and version, then `Server address` with the image
+  `Server address as a QR code` and a copy field holding `http://localhost:<port>`.
 - **Backups.** Open `/admin/backups` and click `--role button --name "Back up now"`. Within a few
   seconds the region `Backups` reads `1 kept` and lists a `Manual` backup named
-  `media-manual-<time>.zip` with a `Restore…` button, and `$S cli -- admin backups list` shows its
-  `fileName` and `sizeBytes`.
+  `media-manual-<time>.zip` with a button showing `Restore…` (accessible name `Restore <time>`, so
+  match `--role button --name Restore`), and `$S cli -- admin backups list` shows its `fileName`
+  and `sizeBytes`.
 - **Proof.** `$S browser screenshot --page owner --path captures/verify/<run>/after/admin/<page>.png`
   on each page, with the CLI's output beside it. Never capture `Key created`, a device code, or an
   invite link: before a screenshot of an invite or sign-in link, blur its copy field and QR code
