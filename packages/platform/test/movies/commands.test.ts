@@ -783,8 +783,7 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
       ["2010", "2000"],
       ["2010", "2000"],
     ]);
-    await patchByHand(stack, "titles", [titleId], { overrides: { year: 2020 } });
-    await runFunction(stack, internal.movies.metadata.indexYearOverrides, {}, Schema.Null);
+    await client.mutation(api.movies.metadata.edit, { titleId, set: { year: 2020 } });
     expect(await years()).toEqual([
       ["2000", "2010"],
       ["2000", "2010"],

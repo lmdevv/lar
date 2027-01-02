@@ -84,14 +84,8 @@ setting this repo reads by a `MEDIA_` name takes `LAR_` in its place, the build'
 `MEDIA_VERSION` argument included. The names the products used before the merge, in the context
 above, stay as they were.
 
-- **Nothing reads an old name.** A Compose install renames its `.env` once
-  (`docs/operations.md`). Until then `compose.yaml` stops `docker compose pull` and `up` with a
-  message naming the rename, so an upgraded install never starts on the defaults. The NixOS
-  module sets its settings itself, so its installs need nothing.
-- **The ticket key ring moves.** Each install's core deployment holds `MEDIA_TICKET_KEYS`. The
-  core's configure step, which every start runs, copies it to `LAR_TICKET_KEYS` when that is unset
-  and then removes it. Tickets issued before the upgrade still verify, and a start that stops
-  between the two steps finishes on the next. No other value persists under a `MEDIA_` name.
+- **Nothing reads an old name.** Lar does not support an upgrade from 0.11 or earlier, so no
+  setting, volume, or ticket key ring under a `MEDIA_` name is looked for.
 
 ## Release checks at run time (amended 2026-12-04)
 

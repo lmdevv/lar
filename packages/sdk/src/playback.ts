@@ -273,9 +273,8 @@ export const stopNow = (playback: Playback): void => {
  *   (`seekStream` at the position held, then `inGeneration`).
  * - `renegotiate`: the stream is gone (a restart, an expired token, or a replaced or stopped
  *   stream); negotiate again.
- * - `renew-token`: the token expired; renew it, then negotiate again.
- * - `new-session`: the playback session ended (signed out, or another device took over); start a
- *   new one.
+ * - `new-session`: the playback session ended (signed out, or another device took over) or the
+ *   ticket expired; start a new one.
  * - `retry-later`: the service is busy or briefly unable to answer; retry after a pause.
  * - `unsupported`: this device cannot play the file in any mode; tell the viewer.
  * - `fail`: anything else; report the error.
@@ -283,7 +282,6 @@ export const stopNow = (playback: Playback): void => {
 export type Recovery =
   | "reload-playlist"
   | "renegotiate"
-  | "renew-token"
   | "new-session"
   | "retry-later"
   | "unsupported"
@@ -294,7 +292,7 @@ export const recoveryFor = (error: PlaybackCallError): Recovery =>
   Match.valueTags(error, {
     StreamGenerationGone: (): Recovery => "reload-playlist",
     StreamNotFound: (): Recovery => "renegotiate",
-    PlaybackTokenInvalid: ({ reason }): Recovery => (reason === "expired" ? "renew-token" : "fail"),
+    PlaybackTokenInvalid: ({ reason }): Recovery => (reason === "expired" ? "new-session" : "fail"),
     PlaybackSessionEnded: (): Recovery => "new-session",
     TranscodeCapacityReached: (): Recovery => "retry-later",
     InsufficientTranscodeSpace: (): Recovery => "retry-later",

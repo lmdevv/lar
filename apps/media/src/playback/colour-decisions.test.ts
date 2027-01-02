@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Struct } from "effect";
 import { castCapabilities } from "@lar-media/contracts/cast";
 import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 
@@ -264,26 +263,6 @@ describe("what each kind of source gets", () => {
         ladder(qsv, dolbyVisionOf(8, compatibility)),
       );
     }
-  });
-
-  it("decides a Dolby Vision stream probed before colours were read as main decided it", () => {
-    // Main's probe stored no colour, record, or RPU flag for any profile.
-    const stored: VideoStream = Struct.omit(hevc10("dolby-vision", COLOURS.hdr10), ["colour"]);
-
-    expect(ladder(qsvWithoutVulkan, stored)).toStrictEqual({
-      "iphone mp4": "direct",
-      "iphone mkv": "copy none",
-      "hdr browser mp4": "encode tonemap.qsv:pq",
-      "hdr browser mkv": "encode tonemap.qsv:pq",
-      "sdr browser mp4": "encode tonemap.qsv:pq",
-    });
-    expect(ladder(cpu, stored)).toStrictEqual({
-      "iphone mp4": "direct",
-      "iphone mkv": "copy none",
-      "hdr browser mp4": "encode tonemap.cpu:pq",
-      "hdr browser mkv": "encode tonemap.cpu:pq",
-      "sdr browser mp4": "encode tonemap.cpu:pq",
-    });
   });
 
   it("refuses Dolby Vision 5 whose first picture has no RPU, everywhere", () => {

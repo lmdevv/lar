@@ -31,7 +31,7 @@
 // otherwise the first frame showing the content. `frames` cuts a small sheet of the frames at the
 // given times, to look closer. `judge` prints, per open, both differences and how far apart they
 // are, whether every open with no hitched mark agrees, the spread per screen and cache state, and
-// the ready check (it reads records.json, or records.ndjson, for each open's screen, cache, and
+// the ready check (it reads records.json for each open's screen, cache, and
 // ready time).
 
 import { execFileSync, spawnSync } from "node:child_process";

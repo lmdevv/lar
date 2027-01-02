@@ -498,7 +498,7 @@ export const personalShelves: Handlers["personal"] = async (ctx, _args, caller) 
   const budget = callBudget(reach);
   const walked = await walkMusicLibraries(ctx.db, reach, budget.part(0.25));
   const sees = viewGates(walked, budgetedGates(ctx.db, reach, "view", budget));
-  const present = catalogPresenter(ctx.db, reach);
+  const present = catalogPresenter(reach);
 
   const hottest = await hottestAlbums(ctx.db, budget, userId, sees);
   const repeat = await onRepeat(ctx.db, budget, userId, sees, now);

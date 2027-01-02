@@ -62,7 +62,6 @@ export class PlaybackRefused extends Schema.TaggedError<
   recovery: Schema.Literals([
     "reload-playlist",
     "renegotiate",
-    "renew-token",
     "new-session",
     "retry-later",
     "unsupported",

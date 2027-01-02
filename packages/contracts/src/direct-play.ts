@@ -28,8 +28,6 @@ export interface DirectPlayVideo {
    * The colour the stream's first picture states, else its container: its transfer characteristic
    * as ffprobe names it (`smpte2084`, `arib-std-b67`, `bt709`), absent when it states none. A Dolby
    * Vision record's base layer is believed only where this agrees with it (`dolbyVisionBase`).
-   * Absent altogether for a stream whose probe reads no colour (probe revision 2's), whose Dolby
-   * Vision plays by revision 2's rule (`playableAs`) until it is scanned again.
    */
   readonly colour?: { readonly transfer?: string | undefined } | undefined;
 }
@@ -162,8 +160,6 @@ export type Delivery = "stored" | "copied";
  *   carries the RPU that says what its samples mean.
  * - Any other profile, id, or codec, or a stream whose configuration was not read, plays as
  *   neither: only a conversion that reads its RPU shows it.
- * - A stream scanned before colours were read (no `colour`) plays as it did then: as stored and
- *   copied for a client that declares Dolby Vision, whatever its profile.
  * An RPU not known (`dolbyVisionRpu` absent) counts as present.
  */
 export const playableAs = (
@@ -174,8 +170,6 @@ export const playableAs = (
   delivery: Delivery,
 ): ReadonlyArray<DynamicRange> => {
   if (video.dynamicRange !== "dolby-vision") return [video.dynamicRange];
-
-  if (video.colour === undefined) return ["dolby-vision"];
 
   if (isProfile5(video)) return video.dolbyVisionRpu === false ? [] : ["dolby-vision"];
 

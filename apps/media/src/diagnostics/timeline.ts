@@ -109,13 +109,7 @@ const STREAM_END_REASONS: Record<StreamEndReason, string> = {
   "session-ended": "the playback session ended",
 };
 
-const RETIRED_END_REASONS = {
-  idle: "no requests for STREAM_IDLE_SECONDS, so the service closed it",
-};
-
-const END_REASON_TEXTS: ReadonlyMap<string, string> = new Map(
-  Object.entries({ ...STREAM_END_REASONS, ...RETIRED_END_REASONS }),
-);
+const END_REASON_TEXTS: ReadonlyMap<string, string> = new Map(Object.entries(STREAM_END_REASONS));
 
 const age = (value: Schema.Json | undefined): string => {
   const ms = number(value);
@@ -637,9 +631,7 @@ const countsOf = (entries: ReadonlyArray<TimelineEntry>): DiagnosticsCounts => (
   slowSegments: countOf(entries, "slow-segment"),
   failedRequests: countOf(entries, "request-failed"),
   playerErrors: countOf(entries, "player-error"),
-  recoveries: entries.filter(
-    (entry) => entry.kind === "recovery" && entry.details["action"] !== "renew-token",
-  ).length,
+  recoveries: countOf(entries, "recovery"),
   slowFragments: countOf(entries, "slow-fragment"),
   droppedFrames: sumOf(entries, "dropped-frames", "dropped"),
 });

@@ -161,11 +161,6 @@ it.effect("ignores a shared logo followed by silence and rejects half-word colli
   }),
 );
 
-it("rejects corrupt words from disk", () => {
-  assert.isFalse(Schema.is(Fingerprint)(window([-1])));
-  assert.isFalse(Schema.is(Fingerprint)(window([0x100000000])));
-});
-
 const tools = MediaTools.layer.pipe(
   Layer.provide(testConfigLayer({ FFMPEG_PATH: process.env["FFMPEG_PATH"] ?? "ffmpeg" })),
   Layer.provideMerge(NodeServices.layer),

@@ -47,8 +47,7 @@ export const VideoStream = Schema.Struct({
   /**
    * The stream's colour: transfer, primaries, matrix, range, chroma siting, and HDR10 static
    * metadata, as the first decoded picture states them, else as the container does. Absent in a
-   * probe stored before colours were read, which the next scan replaces: decisions for such a
-   * stream are the ones made before colours were read.
+   * probe stored before colours were read, which the next scan replaces.
    */
   colour: Schema.optional(VideoColour),
   /**

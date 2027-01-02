@@ -187,7 +187,7 @@ MVCC history and startup RAM (72.6% of `documents` rows on a measured NixOS inst
   (`_scheduled_functions`). `presence.sweep` re-arms in `SWEEP_INTERVAL_MS` (10 s) while any beat
   remains and stops completely once `togetherBeats` is empty.
 - **Hourly backup-restore reconciliation.** Convex zip backups do not preserve `_scheduled_functions`.
-  `releaseExpired`, `presence.sweep`, `wakeDue`, and `explicitTotals.catchUp` remain registered in
+  `releaseExpired`, `presence.sweep`, and `wakeDue` remain registered in
   `crons.ts` at `{ hours: 1 }` solely to heal state after a backup restore or missed schedule.
   Removing idle 10-second and 1-minute ticks eliminates ~98–99.5% of cron MVCC writes; existing
   14-day history ages out naturally over 14 days without shortening retention.

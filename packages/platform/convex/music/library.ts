@@ -211,7 +211,7 @@ export const { home, search, personal, mix } = register({
       return gate?.admits(ALBUM_FACTS) === true;
     });
 
-    const present = catalogPresenter(ctx.db, reach);
+    const present = catalogPresenter(reach);
 
     const artists = await Promise.all(
       recent.artists.map(async (artist) =>
@@ -259,7 +259,7 @@ export const { home, search, personal, mix } = register({
         )
       : new Set<Id<"tracks">>();
 
-    const present = catalogPresenter(ctx.db, reach);
+    const present = catalogPresenter(reach);
 
     return {
       tracks: await Promise.all(

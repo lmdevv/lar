@@ -216,9 +216,6 @@ export const musicTables = {
     /** Every library's tracks on disk by title, which the song list pages. */
     .index("by_title", ["missing", "titleKey", "tie"])
     .index("by_album", ["albumId", "discNumber", "trackNumber", "tie"])
-    .index("by_album_explicit", ["albumId", "explicit", "missing", "explicitCounted"])
-    .index("by_uncounted_credits", ["explicit", "missing", "explicitCreditsCounted", "libraryId"])
-    .index("by_uncounted_explicit", ["explicit", "missing", "explicitCounted", "libraryId"])
     /** Tracks by first credited artist; with no `tagsReader`, those written before credits. */
     .index("by_artist", ["artistId", "tagsReader"])
     .index("by_album_art", ["albumId", "missing", "artHash"])

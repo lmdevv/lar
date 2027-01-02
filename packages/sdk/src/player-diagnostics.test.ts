@@ -137,9 +137,6 @@ const recovery = (reason: string) =>
 
 const received = () => batches.flatMap((batch) => batch.events);
 
-const renewal = (reason: string) =>
-  PlayerObservation.cases.Recovery.make({ action: "renew-token", reason });
-
 const makeElement = () => {
   const listeners = new Set<(event: PlayerEvent) => void>();
 
@@ -279,51 +276,6 @@ describe("playback diagnostics", () => {
         ).toMatchObject([
           ["v1.first.session", [{ reason: "first" }, { reason: "between" }]],
           ["v1.second.session", [{ reason: "second" }]],
-        ]);
-      }),
-    ));
-
-  it("notes a token renewal when it happens, with the new token, in the same session only", () =>
-    onTestClock(
-      Effect.gen(function* () {
-        const player = yield* makeFakePlayer(0);
-        const scope = yield* Scope.make();
-        const before = playbackAt(base, "v1.old.token", "session-1");
-        const renewed = playbackAt(base, "v1.new.token", "session-1");
-        const late = playbackAt(base, "v1.late.token", "session-1");
-        const next = playbackAt(base, "v1.next.session", "session-2");
-        const expiresAt = before.started.tokenExpiresAt;
-        let playing = Option.some(before);
-
-        yield* TestClock.setTime(expiresAt - 240_000);
-
-        const recorder = yield* reportDiagnostics(player, {
-          platform: "web",
-          playback: () => playing,
-          bufferedAheadSeconds: () => 0,
-          frames: () => Option.none(),
-        }).pipe(Scope.provide(scope));
-
-        recorder.record(recovery("old"));
-        yield* TestClock.adjust(10_000);
-        recorder.tokenRenewed(before, renewed);
-        yield* TestClock.adjust(5_000);
-        playing = Option.some(renewed);
-        recorder.record(recovery("renewed"));
-        yield* TestClock.adjust(255_000);
-        recorder.tokenRenewed(renewed, late);
-        recorder.tokenRenewed(late, next);
-        yield* Scope.close(scope, Exit.void);
-
-        expect(
-          batches.flatMap((batch) =>
-            batch.events.map((event) => [Redacted.value(batch.token), event.observation]),
-          ),
-        ).toStrictEqual([
-          ["v1.old.token", recovery("old")],
-          ["v1.new.token", renewal("Renewed the playback token 230 s before it expired")],
-          ["v1.new.token", recovery("renewed")],
-          ["v1.late.token", renewal("Renewed the playback token 30 s after it expired")],
         ]);
       }),
     ));

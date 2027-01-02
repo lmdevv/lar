@@ -399,8 +399,8 @@ layer(serverLayer, { timeout: 30_000 })("log and diagnostics routes", (it) => {
           firstFrameMs: 900,
         }),
         sessionDPlayer(LogEvent.recovery, 7400, {
-          action: "renew-token",
-          reason: "token expiring",
+          action: "renegotiate",
+          reason: "stream gone",
         }),
         sessionDPlayer(LogEvent.driftSampled, 67_300, { samples: 6, medianMs: -12, worstMs: -41 }),
         sessionDPlayer(LogEvent.driftSampled, 127_300, { samples: 6, medianMs: -10, worstMs: -20 }),
@@ -419,7 +419,7 @@ layer(serverLayer, { timeout: 30_000 })("log and diagnostics routes", (it) => {
         current.entries.map((entry) => entry.kind),
         ["stream-started", "player-attached", "startup", "recovery"],
       );
-      assert.strictEqual(current.counts.recoveries, 0);
+      assert.strictEqual(current.counts.recoveries, 1);
       assert.deepStrictEqual(current.drift, {
         status: "measured",
         method: "video-frame-vs-media-clock",

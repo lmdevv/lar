@@ -1118,7 +1118,7 @@ type Core_Libraries_List_Result = {
     readonly name: string;
     readonly kind: "movies" | "music";
     readonly level: "view" | "edit" | "manage";
-    readonly scan?: {
+    readonly scan: {
       readonly jobId: Id<"jobs">;
       readonly status: "queued" | "running" | "succeeded" | "failed" | "canceled";
       readonly done: number | null;
@@ -9187,29 +9187,27 @@ const core_libraries_list = query({
           Schema.Literal("edit"),
           Schema.Literal("manage"),
         ]),
-        scan: Schema.optionalKey(
-          Schema.Union([
-            Schema.Struct({
-              jobId: Schema.String.pipe(Schema.brand("Id<jobs>")),
-              status: Schema.Union([
-                Schema.Literal("queued"),
-                Schema.Literal("running"),
-                Schema.Literal("succeeded"),
-                Schema.Literal("failed"),
-                Schema.Literal("canceled"),
-              ]),
-              done: Schema.Union([Schema.Finite, Schema.Null]),
-              total: Schema.Union([Schema.Finite, Schema.Null]),
-              error: Schema.Union([Schema.String, Schema.Null]),
-              message: Schema.Union([Schema.String, Schema.Null]),
-              startedAt: Schema.Union([Schema.Finite, Schema.Null]),
-              attempt: Schema.Finite,
-              canceling: Schema.Boolean,
-              finishedAt: Schema.Union([Schema.Finite, Schema.Null]),
-            }),
-            Schema.Null,
-          ]),
-        ),
+        scan: Schema.Union([
+          Schema.Struct({
+            jobId: Schema.String.pipe(Schema.brand("Id<jobs>")),
+            status: Schema.Union([
+              Schema.Literal("queued"),
+              Schema.Literal("running"),
+              Schema.Literal("succeeded"),
+              Schema.Literal("failed"),
+              Schema.Literal("canceled"),
+            ]),
+            done: Schema.Union([Schema.Finite, Schema.Null]),
+            total: Schema.Union([Schema.Finite, Schema.Null]),
+            error: Schema.Union([Schema.String, Schema.Null]),
+            message: Schema.Union([Schema.String, Schema.Null]),
+            startedAt: Schema.Union([Schema.Finite, Schema.Null]),
+            attempt: Schema.Finite,
+            canceling: Schema.Boolean,
+            finishedAt: Schema.Union([Schema.Finite, Schema.Null]),
+          }),
+          Schema.Null,
+        ]),
       }),
     ),
     continueCursor: Schema.String,

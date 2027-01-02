@@ -97,11 +97,6 @@ const fragment = (durationMs: number, index?: number): ClientDiagnosticEvent => 
   };
 };
 
-const recovery = (action: "renew-token" | "renegotiate"): ClientDiagnosticEvent => ({
-  ageMs: 0,
-  observation: PlayerObservation.cases.Recovery.make({ action, reason: "token expiring" }),
-});
-
 const recorded = (events: ReadonlyArray<ClientDiagnosticEvent>) =>
   Effect.map(
     recording(
@@ -425,16 +420,26 @@ describe("client diagnostics", () => {
     }),
   );
 
-  it.live("logs a routine token renewal as a recovery that is no warning", () =>
+  it.live("logs a recovery as a warning with its action and reason", () =>
     Effect.gen(function* () {
-      const logged = yield* recorded([recovery("renew-token"), recovery("renegotiate")]);
+      const logged = yield* recorded([
+        {
+          ageMs: 0,
+          observation: PlayerObservation.cases.Recovery.make({
+            action: "renegotiate",
+            reason: "token expiring",
+          }),
+        },
+      ]);
 
       assert.deepStrictEqual(
-        logged.map((entry) => [entry.message, entry.level, entry.annotations["action"]]),
-        [
-          [LogEvent.recovery, "INFO", "renew-token"],
-          [LogEvent.recovery, "WARN", "renegotiate"],
-        ],
+        logged.map(({ message, level, annotations }) => [
+          message,
+          level,
+          annotations["action"],
+          annotations["reason"],
+        ]),
+        [[LogEvent.recovery, "WARN", "renegotiate", "token expiring"]],
       );
       assert.strictEqual(timelineFrom(logged).counts.recoveries, 1);
       assert.strictEqual(sessionsOf(logged)[0]?.warnings, 1);

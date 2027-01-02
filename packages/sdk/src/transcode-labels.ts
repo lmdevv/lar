@@ -71,7 +71,6 @@ const SOURCES: ReadonlyMap<string, string> = new Map([
   ["dolby-vision-8.4", "Dolby Vision 8.4"],
   ["dolby-vision-other", "Dolby Vision"],
   ["dolby-vision-no-record", "Dolby Vision"],
-  ["dolby-vision-unread", "Dolby Vision"],
 ]);
 
 /**

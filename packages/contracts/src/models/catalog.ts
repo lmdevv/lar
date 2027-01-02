@@ -428,8 +428,7 @@ export const MediaVersion = Schema.Struct({
   /**
    * The colour the primary video stream's first picture states: its transfer characteristic as
    * ffprobe names it, such as `smpte2084`, absent when it states none. A Dolby Vision record's base
-   * layer must agree with it. Absent altogether for a file scanned before colours were read, whose
-   * decisions stay the ones made before.
+   * layer must agree with it. Absent altogether for a file scanned before colours were read.
    */
   videoColour: Schema.optionalKey(Schema.Struct({ transfer: Schema.optionalKey(Schema.String) })),
   /** ffmpeg codec name of the default audio track, such as `eac3`. */

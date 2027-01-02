@@ -262,8 +262,8 @@ let
             f"find {' '.join(folders)} -xdev \\( -type d -o -links 1 \\) -execdir chown -h lar-server:lar-server {{}} +"
         )
 
-    # 9999 stands in for a user and group that no longer exist, as after an upgrade from 0.11 or
-    # earlier: NixOS removes that release's service user, and its folders keep its ids.
+    # 9999 stands in for a user and group that no longer exist, as in folders restored from another
+    # host.
     with subtest("folders of another owner refuse the start until the admin runs the chown it names"):
         key = machine.succeed("cat /var/lib/lar/core/secrets/media-service-key")
         machine.succeed("systemctl stop lar-server.service")

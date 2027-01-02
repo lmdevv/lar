@@ -124,9 +124,7 @@ const folders = await media.run("libraries.folders", {});
   `inGeneration` (the generation a seek or a reload names, with its mode, picture, and stages),
   `stop` and `stopNow`, `autoplayCountdown`, `PROGRESS_INTERVAL_MS`, and `recoveryFor`, which maps each
   playback API failure (`@lar-media/contracts/media-playback`) to what the player does next:
-  `reload-playlist`, `renegotiate`, `renew-token`, `new-session`, `retry-later`, `unsupported`,
-  or `fail`. On the core, `renew-token` and `new-session` both mean a new `movies.play.start`,
-  since tickets are never renewed (ADR 0011).
+  `reload-playlist`, `renegotiate`, `new-session`, `retry-later`, `unsupported`, or `fail`.
 - `Downloads.prepare` asks the media service where a download stands.
 - `PlayerDiagnostics` records a player's startup, stalls, and recoveries and reports them.
 - `Versions` orders a title's files (`preferredVersion`) and `MediaLabels` names their facts.

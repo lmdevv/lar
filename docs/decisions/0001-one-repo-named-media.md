@@ -81,7 +81,4 @@ the ones above in stages:
   (`media`, `/app/media`), its state (`/data/server/media`), its key, and its settings file
   (`media.env`).
 - The NixOS module is `services.lar`, with units, user, and folders named `lar-*` (ADR 0029).
-- Nothing reads the old names. An upgraded install takes one-time steps, which
-  `docs/operations.md` ("From 0.11 or earlier") lists: a Compose install copies its data volume
-  into the `lar` project's with `deploy/compose/copy-media-data.sh`, and a NixOS host renames
-  its options and gives its folders to the new user once.
+- Nothing reads the old names, and no upgrade from 0.11 or earlier is supported.

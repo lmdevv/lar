@@ -74,7 +74,6 @@ const recoveryStep = (error: PlaybackCallError): PlaybackStep =>
   Match.value(Playback.recoveryFor(error)).pipe(
     Match.when("reload-playlist", () => PlaybackStep.ReloadPlaylist()),
     Match.when("renegotiate", () => PlaybackStep.Renegotiate({ afterMs: 0 })),
-    Match.when("renew-token", () => PlaybackStep.NewSession()),
     Match.when("new-session", () => PlaybackStep.NewSession()),
     Match.when("retry-later", () => PlaybackStep.Renegotiate({ afterMs: RETRY_LATER_MS })),
     Match.when("unsupported", () => stopWith(PlaybackStop.Unsupported())),

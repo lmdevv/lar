@@ -729,9 +729,6 @@ cmd_cli() {
     case "$1" in
       # Before the slug: it works on bytes, so it would turn the í into two dashes.
       --as) as="${2:?--as needs a person}"; [[ "$as" == [Ll]ucía ]] && as=lucia; as="$(slug "$as")"; shift 2 ;;
-      --app)
-        [[ "${2:-}" == movies ]] || die "cli runs the Lar CLI for both products: run \`cli -- music …\` for music"
-        shift 2 ;;
       --) shift; break ;;
       *) break ;;
     esac

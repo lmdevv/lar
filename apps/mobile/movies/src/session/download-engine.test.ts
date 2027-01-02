@@ -69,19 +69,12 @@ type Started = Awaited<ReturnType<EnginePlatform["movies"]["play"]["start"]>>;
 
 type OfflineReport = Parameters<EnginePlatform["movies"]["play"]["reportOffline"]>[0];
 
-/** An offline report as it reached the core, and when on the core's clock. */
-interface Arrival {
-  readonly report: OfflineReport;
-  readonly at: number;
-}
-
 /**
  * The times the core takes from an offline report, on its own clock: the phone's moved by the
- * clock offset the report carries, or, from an app build that sends its clock as it sent the
- * report instead, by the time since then.
+ * clock offset the report carries.
  */
-const onCoreClock = ({ report, at }: Arrival) => {
-  const skew = report.clockOffsetMs ?? at - (report.sentAt ?? Number.NaN);
+const onCoreClock = (report: OfflineReport) => {
+  const skew = report.clockOffsetMs ?? Number.NaN;
 
   return {
     startedAt: (report.viewing?.startedAt ?? Number.NaN) + skew,
@@ -145,7 +138,7 @@ class FakeCore implements EnginePlatform {
    */
   shutsWithReport = false;
   /** The offline progress that reached it. */
-  readonly reports: Array<Arrival> = [];
+  readonly reports: Array<OfflineReport> = [];
   /** What it answers every remove with once it refuses them for good; null takes them. */
   refusal: Error | null = null;
   /** The revision and quality of the file its download tickets are for. */
@@ -279,7 +272,7 @@ class FakeCore implements EnginePlatform {
         }
 
         return this.#whenOpen(async () => {
-          this.reports.push({ report, at: this.#serverNow() });
+          this.reports.push(report);
 
           if (this.answerMs > 0) await settle(this.answerMs);
 
@@ -353,13 +346,6 @@ const withUnknownPhase = (): string => {
     pendingProgress: [],
   });
 };
-
-/** The index main's app writes for `ids`, ready: its rows carry no `hasFolder` mark. */
-const mainIndex = (ids: ReadonlyArray<FileId>): string =>
-  JSON.stringify({
-    downloads: readyStore(ids).downloads.map(({ hasFolder: _mark, ...row }) => row),
-    pendingProgress: [],
-  });
 
 const listed = (engine: DownloadEngine): ReadonlyArray<string> =>
   engine.getSnapshot().store.downloads.map((download) => `${download.id}:${download.phase}`);
@@ -784,7 +770,7 @@ describe("DownloadEngine", () => {
 
     // The second viewing, recorded while the engine read the core's clock, goes out with the
     // first; both fail.
-    expect(core.reports.map(({ report }) => [report.positionMs, report.viewing])).toStrictEqual([
+    expect(core.reports.map((report) => [report.positionMs, report.viewing])).toStrictEqual([
       [60_000, viewing],
       [90_000, later],
       [60_000, viewing],
@@ -938,7 +924,7 @@ describe("DownloadEngine", () => {
     await vi.advanceTimersByTimeAsync(4_000);
 
     expect(
-      core.reports.map(({ report }) => [report.positionMs, report.viewing?.watchedMs]),
+      core.reports.map((report) => [report.positionMs, report.viewing?.watchedMs]),
     ).toStrictEqual([
       [10_000, 10_000],
       [11_000, 11_000],
@@ -1206,7 +1192,6 @@ describe("DownloadEngine", () => {
 
     const rows = readyStore([dune, arrival]).downloads.map((row) =>
       Object.assign({}, row, {
-        hasFolder: undefined,
         addedAt: row.id === arrival ? Date.now() + 1_000 : row.addedAt,
       }),
     );
@@ -1478,9 +1463,9 @@ describe("DownloadEngine", () => {
     expect(core.calls).toStrictEqual([]);
   });
 
-  it("never brings back a removed download from main's restored index once the core acknowledged it", async () => {
+  it("never brings back a removed download from a restored index once the core acknowledged it", async () => {
     keep([dune, arrival]);
-    writeFileSync(join(root, STORE_FILE), mainIndex([dune, arrival]));
+    writeFileSync(join(root, STORE_FILE), serializeStore(readyStore([dune, arrival])));
     const upgraded = launch();
 
     await follow(upgraded, [dune, arrival]);
@@ -1491,7 +1476,7 @@ describe("DownloadEngine", () => {
     expect(core.listing()).toStrictEqual([dune]);
     expect(names(root)).toStrictEqual([dune, STORE_FILE]);
 
-    writeFileSync(join(root, STORE_FILE), mainIndex([dune, arrival]));
+    writeFileSync(join(root, STORE_FILE), serializeStore(readyStore([dune, arrival])));
     const reopened = launch();
 
     expect(listed(reopened)).toStrictEqual([`${dune}:ready`]);
@@ -1504,9 +1489,9 @@ describe("DownloadEngine", () => {
     expect(listed(launch())).toStrictEqual([`${dune}:ready`]);
   });
 
-  it("never brings back a download removed on a full disk over main's index when the app dies before saving", async () => {
+  it("never brings back a download removed on a full disk when the app dies before saving", async () => {
     keep([dune, arrival]);
-    writeFileSync(join(root, STORE_FILE), mainIndex([dune, arrival]));
+    writeFileSync(join(root, STORE_FILE), serializeStore(readyStore([dune, arrival])));
     const disk = new NodeDisk(root);
 
     disk.full = true;
@@ -1518,7 +1503,9 @@ describe("DownloadEngine", () => {
 
     expect(upgrading.getSnapshot().save).toBe("failed");
     expect(core.listing()).toStrictEqual([dune]);
-    expect(readFileSync(join(root, STORE_FILE), "utf8")).toBe(mainIndex([dune, arrival]));
+    expect(readFileSync(join(root, STORE_FILE), "utf8")).toBe(
+      serializeStore(readyStore([dune, arrival])),
+    );
 
     // The app dies here: the next launch reads what is on disk, and no save is tried again.
     const reopened = launch();
@@ -1533,7 +1520,7 @@ describe("DownloadEngine", () => {
 
   it("drops a row ready to play whose folder is gone, makes it no folder, and frees it on the core", async () => {
     keep([dune]);
-    writeFileSync(join(root, STORE_FILE), mainIndex([dune, arrival]));
+    writeFileSync(join(root, STORE_FILE), serializeStore(readyStore([dune, arrival])));
     const engine = launch();
 
     expect(listed(engine)).toStrictEqual([`${dune}:ready`]);
@@ -1545,7 +1532,7 @@ describe("DownloadEngine", () => {
     expect(names(root)).toStrictEqual([dune, STORE_FILE]);
   });
 
-  it("keeps a queued row from main that never had a folder", async () => {
+  it("keeps a queued row that never had a folder", async () => {
     keep([dune]);
 
     const queued = reduce(
@@ -1553,13 +1540,7 @@ describe("DownloadEngine", () => {
       DownloadEvent.Added({ download: newDownload(arrival), at: 9 }),
     );
 
-    writeFileSync(
-      join(root, STORE_FILE),
-      JSON.stringify({
-        downloads: queued.downloads.map(({ hasFolder: _mark, ...row }) => row),
-        pendingProgress: [],
-      }),
-    );
+    writeFileSync(join(root, STORE_FILE), serializeStore(queued));
     const engine = launch();
 
     await settle();
@@ -1600,7 +1581,7 @@ describe("DownloadEngine", () => {
   it("shows only what plays while the folder cannot be listed, and drops nothing until it can", async () => {
     vi.useFakeTimers();
     keep([dune]);
-    writeFileSync(join(root, STORE_FILE), mainIndex([dune, arrival]));
+    writeFileSync(join(root, STORE_FILE), serializeStore(readyStore([dune, arrival])));
     const disk = new NodeDisk(root);
 
     disk.failLists(1);
@@ -1608,7 +1589,9 @@ describe("DownloadEngine", () => {
 
     expect(engine.getSnapshot().save).toBe("unread");
     expect(listed(engine)).toStrictEqual([`${dune}:ready`]);
-    expect(readFileSync(join(root, STORE_FILE), "utf8")).toBe(mainIndex([dune, arrival]));
+    expect(readFileSync(join(root, STORE_FILE), "utf8")).toBe(
+      serializeStore(readyStore([dune, arrival])),
+    );
 
     await vi.advanceTimersByTimeAsync(30_000);
 

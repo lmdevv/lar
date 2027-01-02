@@ -250,8 +250,6 @@ export interface MusicStore {
   /** Writes every field of a track but its tie, as a scan read the file again. */
   readonly writeTrack: (id: Id<"tracks">, fields: Fields<"tracks">) => Promise<void>;
   readonly setTrackMissing: (id: Id<"tracks">) => Promise<void>;
-  /** Marks an older song accounted for in the explicit totals. */
-  readonly setTrackExplicitCounted: (id: Id<"tracks">) => Promise<void>;
   /** Writes whom a track credits, as its credit strings resolve now. */
   readonly setTrackCredits: (
     id: Id<"tracks">,
@@ -693,8 +691,6 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     },
     writeTrack: (id, fields) => patch("tracks", id, fitTrack(fields)),
     setTrackMissing: (id) => patch("tracks", id, { missing: true }),
-    setTrackExplicitCounted: (id) =>
-      patch("tracks", id, { explicitCounted: true, explicitCreditsCounted: true }),
     setTrackCredits: (id, credits) =>
       patch("tracks", id, { artistId: credits.artistId, credits: creditsWithin(credits.credits) }),
     setTrackLyrics: (id, lyrics) =>

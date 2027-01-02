@@ -174,6 +174,5 @@ An upgrade keeps the state where it is, as at 0.4.0: a host that relied on the o
 belong to an id with no user. The module still re-owns nothing that exists, so
 `lar-server-folders` refuses the start and prints the one `find ... -execdir chown -h` command
 described above, for `lar-server:lar-server`. The admin runs it once, then starts `lar-server`.
-`docs/operations.md` ("From 0.11 or earlier") lists every edit and the command. The default
-transcode folder starts empty at its new path. `nix/vm-test.nix` covers the refusal and the
+The default transcode folder starts empty at its new path. `nix/vm-test.nix` covers the refusal and the
 printed command with folders of an id that has no user.

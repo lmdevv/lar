@@ -49,10 +49,4 @@ describe("firstActiveScan", () => {
     expect(firstActiveScan([library("Old", scan("failed")), library("Empty", null)])).toBeNull();
     expect(firstActiveScan([])).toBeNull();
   });
-
-  it("counts a row its server sent without a scan as not scanning", () => {
-    expect(
-      firstActiveScan([{ libraryId: libraryId("Old"), name: "Old", kind: "music", level: "view" }]),
-    ).toBeNull();
-  });
 });

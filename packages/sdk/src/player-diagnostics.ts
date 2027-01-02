@@ -69,17 +69,6 @@ export const attached = (playback: Playback, engine: PlayerEngine): PlayerObserv
     ...Option.match(audioOf(playback), { onNone: () => ({}), onSome: (audio) => ({ audio }) }),
   });
 
-const tokenRenewal = (before: Playback, now: number): PlayerObservation => {
-  const seconds = Math.round((before.started.tokenExpiresAt - now) / 1000);
-
-  return recovery(
-    "renew-token",
-    seconds >= 0
-      ? `Renewed the playback token ${String(seconds)} s before it expired`
-      : `Renewed the playback token ${String(-seconds)} s after it expired`,
-  );
-};
-
 /**
  * A point a player reaches on the way from the viewer's play intent to the first frame. Each
  * player reports the stages it can see.
@@ -126,11 +115,6 @@ export interface Recorder {
   readonly reached: (stage: StartupStage) => void;
   /** The latest play intent, until the session it started first plays. */
   readonly intentAt: () => Option.Option<number>;
-  /**
-   * The service renewed `before`'s stream as `after` now. Another token in the same session goes
-   * out as a `renew-token` recovery with `after`'s token; anything else is not a renewal.
-   */
-  readonly tokenRenewed: (before: Playback, after: Playback) => void;
   /**
    * Ends a startup or stall in progress as `closed` and samples dropped frames one last time,
    * reading the player now, so a caller can release the player right after. The player is never
@@ -408,19 +392,6 @@ export const reportDiagnostics = Effect.fn("PlayerDiagnostics.report")(function*
 
   const intentAt = (): Option.Option<number> => Option.map(state.trace, (trace) => trace.intentAt);
 
-  const tokenRenewed = (before: Playback, after: Playback): void => {
-    if (
-      after.started.sessionId !== before.started.sessionId ||
-      after.started.token === before.started.token
-    ) {
-      return;
-    }
-
-    const at = clock.currentTimeMillisUnsafe();
-
-    Queue.offerUnsafe(queue, { observation: tokenRenewal(before, at), at, playback: after });
-  };
-
   const positionSeconds = () => Math.max(0, player.positionMs() / 1000);
 
   const where = () => ({
@@ -530,5 +501,5 @@ export const reportDiagnostics = Effect.fn("PlayerDiagnostics.report")(function*
     ),
   );
 
-  return { record: note, intent, reached, intentAt, tokenRenewed, close } satisfies Recorder;
+  return { record: note, intent, reached, intentAt, close } satisfies Recorder;
 });
