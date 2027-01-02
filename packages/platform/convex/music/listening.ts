@@ -20,7 +20,6 @@ import {
 import type { Cost, Meter } from "./budget";
 import { TABLE_BYTES } from "./fit";
 import { addRanks, playRank } from "./heat";
-import { creditsOf } from "./present";
 import { atBound, musicStore } from "./write";
 import type { ListeningFields, ListeningTally, MusicStore } from "./write";
 
@@ -89,7 +88,7 @@ const FORGET_ROWS = 20;
 const subjectsOf = ({ track, albumId }: Listened): ReadonlyArray<Subject> => [
   { table: "trackPlays", id: track._id },
   { table: "albumPlays", id: albumId },
-  ...[...new Set(creditsOf(track).map((credit) => credit.artistId))].map((id): Subject => ({
+  ...[...new Set(track.credits.map((credit) => credit.artistId))].map((id): Subject => ({
     table: "artistPlays",
     id,
   })),

@@ -485,12 +485,12 @@ a file changes. It asks the core to queue a scan. Until now "Left for later unit
 The music port replaced the test seam with music's own rows in `convex/music/`, ported from old
 music's tables of the same names. No client reads them yet; the music commands come next.
 
-| Table         | Holds                                                                                                   | Indexes                                                                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `artists`     | an artist a song or an album credits: name, key, albums and tracks on disk crediting them, artwork      | `by_library_key` (library, key, tie), `by_key`, `by_art`, search                                                                                         |
-| `albums`      | an album: title, key, album artist as tagged and its key, credits, year, genre, artwork, tracks on disk | `by_library_filing`, `by_library_artist_key`, `by_library_added` (library, added, tie), `by_artist`, `by_artist_year`, `by_art`, search                  |
-| `tracks`      | one audio file: path, tags, credits, format, artwork, lyrics fingerprint, `explicit`, `missing`         | `by_library_path`, `by_library_title` (…, tie), `by_album` (…, tie), `by_artist` (artist, tag reader), `by_album_art`, `by_artist_art`, `by_art`, search |
-| `localLyrics` | the lyric sets a track's own files hold, one row per track that has any                                 | `by_track`                                                                                                                                               |
+| Table         | Holds                                                                                                   | Indexes                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `artists`     | an artist a song or an album credits: name, key, albums and tracks on disk crediting them, artwork      | `by_library_key` (library, key, tie), `by_key`, `by_art`, search                                                                    |
+| `albums`      | an album: title, key, album artist as tagged and its key, credits, year, genre, artwork, tracks on disk | `by_library_filing`, `by_library_added` (library, added, tie), `by_artist`, `by_art`, search                                        |
+| `tracks`      | one audio file: path, tags, credits, format, artwork, lyrics fingerprint, `explicit`, `missing`         | `by_library_path`, `by_library_title` (…, tie), `by_album` (…, tie), `by_artist`, `by_album_art`, `by_artist_art`, `by_art`, search |
+| `localLyrics` | the lyric sets a track's own files hold, one row per track that has any                                 | `by_track`                                                                                                                          |
 
 The credit tables (`artistCredits`, `creditParts`, `creditTracks`, `creditOverrides`,
 `trackArtists`, `albumArtists`) are in "Artist credits" below.
@@ -702,10 +702,10 @@ artist's page lists it once.
   `trackCount` tracks on disk that credit them, both settled in the catalog batch's `finish` from
   each album's and track's credits as the call found and left them. Lists and search show an
   artist either counts, and the library's artist total counts those artists. `deleteIfBare`
-  deletes an artist with no count, no link, and no song or album naming them first (or filed under
-  them by a release before credits), so a combined artist goes once nothing credits it, and a
-  featured artist stays while a song credits them. A missing song keeps its credits and links, as
-  its row does, but no artist counts it until its file is back.
+  deletes an artist with no count, no link, and no song or album naming them first, so a combined
+  artist goes once nothing credits it, and a featured artist stays while a song credits them. A
+  missing song keeps its credits and links, as its row does, but no artist counts it until its file
+  is back.
 - **Credit strings as rows.** `artistCredits` holds each credit string a library's tags name: its
   key, first spelling, uses (songs on disk, and albums with a song on disk, naming it whole), and
   resolution (`artists`). A string of one part with uses is the evidence that its name is known.
@@ -758,18 +758,6 @@ artist's page lists it once.
   An artist's page lists `music.artists.tracks` under Songs, the first ten, which are its top
   songs, and the rest on asking: the web page pages them in place, the iOS app on a page of its
   own.
-- **Rows before credits.** Rows a release before credits wrote have no `credits`, `artistKey`,
-  `trackCount`, or `tagsReader`, so the schema keeps those fields optional (ADR 0012, "a shape
-  change to stored rows"). `music/scanner:known` answers such a track's tag reader as 0, so the
-  next scan of any mode reads every file again, and the server queues one on start. Its upserts
-  keep each track's id, and adopt each old album, found by its old artist and key
-  (`by_library_artist_key`), with its id, so history, likes, playlists, queue entries, and
-  downloads keep pointing at the same rows; a combined artist left with no credit goes, releasing
-  its artwork. Until then such rows count, present, and page as they were written: a song credits
-  its one artist under the name it shows, and an artist's pages read the songs and albums filed
-  under them with no tag reader or album artist key (`by_artist`, `by_artist_year`) after their
-  links. A later release, once every install has scanned, makes the fields required and drops
-  those reads and `by_library_artist_key`.
 - **Budget.** The batch's `WRITE_MOST` adds, for one write, each credit string resolved (the song's
   three and its album's), each a row of its own, its parts', and its runs' read at their bound; the
   artists of the song's and album's credits found or made; their links rewritten, once each; the

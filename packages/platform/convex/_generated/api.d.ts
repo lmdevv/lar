@@ -188,7 +188,6 @@ import type * as music_mixes from "../music/mixes.js";
 import type * as music_order from "../music/order.js";
 import type * as music_person from "../music/person.js";
 import type * as music_personal from "../music/personal.js";
-import type * as music_phased from "../music/phased.js";
 import type * as music_picking from "../music/picking.js";
 import type * as music_play from "../music/play.js";
 import type * as music_playback from "../music/playback.js";
@@ -395,7 +394,6 @@ declare const fullApi: ApiFromModules<{
   "music/order": typeof music_order;
   "music/person": typeof music_person;
   "music/personal": typeof music_personal;
-  "music/phased": typeof music_phased;
   "music/picking": typeof music_picking;
   "music/play": typeof music_play;
   "music/playback": typeof music_playback;

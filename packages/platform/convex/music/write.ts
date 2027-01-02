@@ -232,8 +232,9 @@ export interface MusicStore {
   /** Writes whom an album credits, and the album artist, and its key, it files under. */
   readonly setAlbumCredits: (
     id: Id<"albums">,
-    credits: Required<
-      Pick<Fields<"albums">, "artistId" | "artistName" | "artistKey" | "credits" | "creditsTagged">
+    credits: Pick<
+      Fields<"albums">,
+      "artistId" | "artistName" | "artistKey" | "credits" | "creditsTagged"
     >,
   ) => Promise<void>;
   readonly deleteAlbum: (id: Id<"albums">) => Promise<void>;
@@ -253,7 +254,7 @@ export interface MusicStore {
   /** Writes whom a track credits, as its credit strings resolve now. */
   readonly setTrackCredits: (
     id: Id<"tracks">,
-    credits: Required<Pick<Fields<"tracks">, "artistId" | "credits">>,
+    credits: Pick<Fields<"tracks">, "artistId" | "credits">,
   ) => Promise<void>;
   /** Writes what a track keeps about its own lyrics. */
   readonly setTrackLyrics: (

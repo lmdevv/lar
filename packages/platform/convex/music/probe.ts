@@ -266,8 +266,8 @@ export const rows = internalQuery({
     const albumIds = [...new Set(onDisk.map((track) => track.albumId))];
     const albums = await Promise.all(albumIds.map(async (albumId) => ctx.db.get(albumId)));
 
-    const credited = [...onDisk, ...albums.filter((album) => album !== null)].flatMap(
-      (row) => row.credits?.map((credit) => credit.artistId) ?? [row.artistId],
+    const credited = [...onDisk, ...albums.filter((album) => album !== null)].flatMap((row) =>
+      row.credits.map((credit) => credit.artistId),
     );
 
     return {

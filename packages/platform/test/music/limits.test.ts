@@ -572,7 +572,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
         tracks: Schema.Array(
           Schema.Struct({
             path: Schema.String,
-            credits: Schema.NullOr(Schema.Array(Schema.Struct({ name: Schema.String }))),
+            credits: Schema.Array(Schema.Struct({ name: Schema.String })),
           }),
         ),
       }),
@@ -580,7 +580,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
 
     const combinedCredits = credited.tracks
       .filter((track) => track.path.includes("/combined/"))
-      .map((track) => track.credits?.length ?? 0);
+      .map((track) => track.credits.length);
 
     expect(combinedCredits).toEqual(combined.map(() => 10));
     expect((await artistsOf()).toSorted()).toEqual(names.toSorted());

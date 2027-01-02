@@ -301,7 +301,7 @@ describe("scanLibrary", { timeout: LAR_TEST_TIMEOUT }, () => {
     await Effect.runPromise(memory.writes);
     expect((await Effect.runPromise(scanOnce(memory, [root]))).updated).toBe(0);
 
-    // The core answers what a release before the tag reader stored: tag reader 0.
+    // The core answers songs an older tag reader read.
     await Effect.runPromise(memory.olderReader);
 
     const again = await Effect.runPromise(scanOnce(memory, [root]));

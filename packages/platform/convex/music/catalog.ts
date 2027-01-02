@@ -99,31 +99,28 @@ const songSources = (song: SongTags): ReadonlyArray<string> =>
 
 /**
  * The credit strings a stored song names as evidence: none while its file is missing, since its
- * tags are not the library's any more, and none for a row written before credits.
+ * tags are not the library's any more.
  */
 const storedSongSources = (track: Doc<"tracks">): ReadonlyArray<string> =>
-  track.missing || track.credits === undefined
+  track.missing
     ? []
     : songSources({
         artistName: track.artistName,
         title: track.title,
-        tagged: track.creditsTagged === true ? track.credits.map((credit) => credit.name) : null,
+        tagged: track.creditsTagged ? track.credits.map((credit) => credit.name) : null,
       });
 
 /** Whom an album credits and the album artist it shows, as the album's row keeps them. */
-type AlbumCredits = Pick<Doc<"albums">, "artistId" | "artistName" | "credits" | "creditsTagged">;
+type AlbumCredits = Pick<Doc<"albums">, "artistName" | "credits" | "creditsTagged">;
 
 /**
  * The credit strings an album names: its separate values of one part, or its album artist. They
  * are evidence while the album has a track on disk (`finish`).
  */
-const albumSources = (album: AlbumCredits): ReadonlyArray<string> => {
-  if (album.credits === undefined) return [];
-
-  return album.creditsTagged === true
+const albumSources = (album: AlbumCredits): ReadonlyArray<string> =>
+  album.creditsTagged
     ? album.credits.map((credit) => credit.name).filter((name) => !isCombined(name))
     : [album.artistName];
-};
 
 /** `names` but those `others` spell, by key. */
 const without = (names: ReadonlyArray<string>, others: ReadonlyArray<string>) => {
@@ -132,14 +129,10 @@ const without = (names: ReadonlyArray<string>, others: ReadonlyArray<string>) =>
   return names.filter((name) => !keys.has(keyOf(name)));
 };
 
-/**
- * The artists a song or an album credits, in order: as a release before credits wrote it, its
- * one artist.
- */
+/** The artists a song or an album credits, in order. */
 const creditIdsOf = (row: {
-  readonly artistId: Id<"artists">;
-  readonly credits?: ReadonlyArray<ArtistCredit>;
-}): ReadonlyArray<Id<"artists">> => row.credits?.map((credit) => credit.artistId) ?? [row.artistId];
+  readonly credits: ReadonlyArray<ArtistCredit>;
+}): ReadonlyArray<Id<"artists">> => row.credits.map((credit) => credit.artistId);
 
 const sameCredits = (one: ReadonlyArray<ArtistCredit>, other: ReadonlyArray<ArtistCredit>) =>
   one.length === other.length &&
@@ -322,24 +315,21 @@ export const RECREDIT_COST = sumCost([
 ]);
 
 /**
- * The most one write of a batch costs, with every document at its bound: a move onto a path
- * another track holds, with its lyrics row rewritten (two rows read and the new sets walked), a
- * cover change checked, and three albums settled at the call's end (the one it
- * joins, which it may make or adopt from a release before credits, the one it leaves, and the one
- * the other track leaves), two of them perhaps emptied. Its credits add each credit string
- * resolved (its artist, two featured lists, its album artist), the artists of its credits and its
- * album's found or made, its links and its album's rewritten once, each artist of the moved track,
- * of the track it replaces, and of the new credits settled, each artist a link left checked, the
- * credit strings its tags gained and lost and those of the track left missing at the old path
- * settled, and the credit strings its album gains and loses and the two others lose. Every other
- * write costs less.
+ * The most one write of a batch costs, with every document at its bound: a move onto a path another
+ * track holds, with its lyrics row rewritten (two rows read and the new sets walked), a cover
+ * change checked, and three albums settled at the call's end (the one it joins, which it may make,
+ * the one it leaves, and the one the other track leaves), two of them perhaps emptied. Its credits
+ * add each credit string resolved (its artist, two featured lists, its album artist), the artists
+ * of its credits and its album's found or made, its links and its album's rewritten once, each
+ * artist of the moved track, of the track it replaces, and of the new credits settled, each artist
+ * a link left checked, the credit strings its tags gained and lost and those of the track left
+ * missing at the old path settled, and the credit strings its album gains and loses and the two
+ * others lose. Every other write costs less.
  */
 const WRITE_MOST = sumCost([
   atBound.read("tracks"),
   atBound.read("tracks"),
   atBound.read("albums"),
-  atBound.read("artists"),
-  atBound.read("albums", 4),
   atBound.patch("tracks"),
   atBound.read("tracks", 2),
   atBound.patch("albums"),
@@ -426,11 +416,6 @@ interface Filing {
   readonly artistKey: string;
   readonly tagged: ReadonlyArray<string> | null;
   readonly albumKey: string;
-  /**
-   * The keys of the artists a release before credits may have filed the album under: its album
-   * artist as shown, and the first separate value, which that release read alone.
-   */
-  readonly before: ReadonlyArray<string>;
 }
 
 const filingOf = (scanned: ScannedTrack): Filing => {
@@ -446,7 +431,6 @@ const filingOf = (scanned: ScannedTrack): Filing => {
     artistKey: keyOf(albumArtist),
     tagged,
     albumKey: keyOf(scanned.album),
-    before: [...new Set([albumArtist, ...(tagged ?? []).slice(0, 1)].map(keyOf))],
   };
 };
 
@@ -503,8 +487,7 @@ export interface CatalogBatch {
   readonly remove: (track: Doc<"tracks">) => Promise<void>;
   /**
    * Rewrites whom a song credits as its credit strings resolve now; answers whether that changed.
-   * A song whose tags hold separate artist values, or that a release before credits wrote, keeps
-   * its credits.
+   * A song whose tags hold separate artist values keeps its credits.
    */
   readonly recredit: (trackId: Id<"tracks">) => Promise<boolean>;
   /** Rewrites whom an album credits as its album artist resolves now, as `recredit` a song. */
@@ -542,7 +525,6 @@ export const catalogBatch = (
 ): CatalogBatch => {
   const artists = new Map<string, Stored<"artists"> | null>();
   const albums = new Map<string, Stored<"albums"> | null>();
-  const madeArtists = new Set<Id<"artists">>();
   const deltas = new Map<Id<"albums">, AlbumDelta>();
   const explicitDeltas = new Map<Id<"albums">, AlbumDelta>();
   const losing = new Set<Id<"albums">>();
@@ -635,14 +617,14 @@ export const catalogBatch = (
     durationMs += step * track.durationMs;
   };
 
-  /** Only tracks with credits contribute to artist counts. */
+  /** Moves credited artists' track counts for a track on disk. */
   const countTracks = (
     track: Pick<Doc<"tracks">, "explicit" | "explicitCreditsCounted" | "missing" | "credits">,
     step: 1 | -1,
   ): void => {
     if (track.missing) return;
 
-    for (const { artistId } of track.credits ?? []) {
+    for (const { artistId } of track.credits) {
       owe(`artist:${artistId}`, ARTIST_SETTLING);
       const previous = artistTracks.get(artistId);
       artistTracks.set(artistId, {
@@ -694,7 +676,6 @@ export const catalogBatch = (
     });
 
     artists.set(key, created);
-    madeArtists.add(created._id);
 
     return created;
   };
@@ -891,58 +872,23 @@ export const catalogBatch = (
     artists.set(key, { ...existing, artHash });
   };
 
-  /** An album a release before credits filed under the artist keyed `artistKey`. */
-  const albumFiledUnder = async (
-    artistKey: string,
-    albumKey: string,
-  ): Promise<Stored<"albums"> | null> => {
-    const artist = await findArtist(artistKey);
-
-    if (artist === null || madeArtists.has(artist._id)) return null;
-
-    const candidates = await store.take(
-      "albums",
-      (q) =>
-        q.withIndex("by_library_artist_key", (index) =>
-          index.eq("libraryId", libraryId).eq("artistId", artist._id).eq("key", albumKey),
-        ),
-      4,
-    );
-
-    return candidates.find((album) => album.artistKey === undefined) ?? null;
-  };
-
-  /**
-   * An album a release before credits filed as `filing` names it, which its first scan since
-   * adopts; none under an artist the call made.
-   */
-  const albumBeforeCredits = async (
-    filing: Filing,
-    keys: ReadonlyArray<string> = filing.before,
-  ): Promise<Stored<"albums"> | null> => {
-    const [key, ...rest] = keys;
-
-    if (key === undefined) return null;
-
-    return (await albumFiledUnder(key, filing.albumKey)) ?? albumBeforeCredits(filing, rest);
-  };
-
   /** The album a filing names, read once a call. */
   const findAlbum = async (filing: Filing): Promise<Stored<"albums"> | null> => {
     const cacheKey = filingKeyOf(filing);
 
     if (!albums.has(cacheKey)) {
-      const filed = await store.first("albums", (q) =>
-        q.withIndex("by_library_filing", (index) =>
-          index
-            .eq("libraryId", libraryId)
-            .eq("artistKey", filing.artistKey)
-            .eq("creditsTagged", filing.tagged !== null)
-            .eq("key", filing.albumKey),
+      albums.set(
+        cacheKey,
+        await store.first("albums", (q) =>
+          q.withIndex("by_library_filing", (index) =>
+            index
+              .eq("libraryId", libraryId)
+              .eq("artistKey", filing.artistKey)
+              .eq("creditsTagged", filing.tagged !== null)
+              .eq("key", filing.albumKey),
+          ),
         ),
       );
-
-      albums.set(cacheKey, filed ?? (await albumBeforeCredits(filing)));
     }
 
     return albums.get(cacheKey) ?? null;
@@ -958,8 +904,7 @@ export const catalogBatch = (
    * Credits an album as its album artist `artistName`, keyed `artistKey`, names it now: its
    * separate values `tagged`, or the string as it resolves now. Writes the album's credits when
    * they change, and answers the album as it is then, its credits, and whether they changed, so
-   * the caller rewrites its links once (`linkAlbum`). A row a release before credits wrote takes
-   * its album artist key and credits here.
+   * the caller rewrites its links once (`linkAlbum`).
    */
   const creditAlbum = async (
     album: Stored<"albums">,
@@ -989,7 +934,6 @@ export const catalogBatch = (
     };
 
     if (
-      album.credits !== undefined &&
       album.artistName === changes.artistName &&
       album.artistKey === changes.artistKey &&
       album.creditsTagged === changes.creditsTagged &&
@@ -1059,14 +1003,11 @@ export const catalogBatch = (
 
     // Separate album artist values credit the album as the file a scan read last names them,
     // and an album artist string as it resolves now, which may have changed while the album had
-    // no track on disk. A release before credits filed separate values under the first alone.
+    // no track on disk.
     const credited = await creditAlbum(
       found,
       {
-        artistName:
-          found.artistKey === undefined && filing.tagged !== null
-            ? filing.albumArtist
-            : found.artistName,
+        artistName: found.artistName,
         artistKey: filing.artistKey,
         tagged: filing.tagged,
       },
@@ -1128,7 +1069,7 @@ export const catalogBatch = (
     const filedAlbum = await albumFor(scanned, filing, art, except);
     const credits = await creditsOf(names, fields.artistName, art.next);
 
-    const artistsForArt = [...credits.all, ...unlinked(credits.all, filedAlbum.credits ?? [])];
+    const artistsForArt = [...credits.all, ...unlinked(credits.all, filedAlbum.credits)];
 
     await Promise.all(artistsForArt.map((credit) => followArt(credit, art, except)));
 
@@ -1209,7 +1150,7 @@ export const catalogBatch = (
 
     await store.setTrackMissing(track._id);
 
-    if (track.artHash !== null && track.credits !== undefined) {
+    if (track.artHash !== null) {
       await linkTrack(track._id, track.credits, track.titleKey, null, false);
     }
 
@@ -1308,7 +1249,7 @@ export const catalogBatch = (
   const recredit = async (trackId: Id<"tracks">): Promise<boolean> => {
     const track = await store.get("tracks", trackId);
 
-    if (track?.credits === undefined || track.creditsTagged === true) return false;
+    if (track === null || track.creditsTagged) return false;
 
     const names = await songNamesOf({
       artistName: track.artistName,
@@ -1344,13 +1285,13 @@ export const catalogBatch = (
   const recreditAlbum = async (albumId: Id<"albums">): Promise<boolean> => {
     const album = await store.get("albums", albumId);
 
-    if (album?.credits === undefined || album.creditsTagged === true) return false;
+    if (album === null || album.creditsTagged) return false;
 
     const credited = await creditAlbum(
       album,
       {
         artistName: album.artistName,
-        artistKey: album.artistKey ?? keyOf(album.artistName),
+        artistKey: album.artistKey,
         tagged: null,
       },
       album.artHash,
@@ -1374,7 +1315,7 @@ export const catalogBatch = (
       store.first("trackArtists", (q) =>
         q.withIndex("by_artist_title", (index) => index.eq("artistId", artistId)),
       ),
-      // A first credit, or an album or a track a release before credits filed under the artist.
+      // A first credit on an album or a track.
       store.first("albums", (q) =>
         q.withIndex("by_artist", (index) => index.eq("artistId", artistId)),
       ),

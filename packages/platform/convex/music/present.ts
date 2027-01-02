@@ -70,18 +70,9 @@ export interface CatalogPresenter extends MusicPresenter {
   readonly artist: (artist: Doc<"artists">, artHash: string | null) => Promise<ArtistCard>;
 }
 
-/**
- * Whom a song or an album credits, in order; a row a release before credits wrote credits its one
- * artist under the name it shows.
- */
-export const creditsOf = (row: {
-  readonly artistId: Id<"artists">;
-  readonly artistName: string;
-  readonly credits?: ReadonlyArray<ArtistCredit>;
-}): Array<ArtistCredit> =>
-  row.credits?.map(({ artistId, name }) => ({ artistId, name })) ?? [
-    { artistId: row.artistId, name: row.artistName },
-  ];
+/** Whom a song or an album credits, in order. */
+const creditsOf = (credits: ReadonlyArray<ArtistCredit>): Array<ArtistCredit> =>
+  credits.map(({ artistId, name }) => ({ artistId, name }));
 
 /** A presenter for one call. */
 export const musicPresenter = (): MusicPresenter => {
@@ -106,7 +97,7 @@ export const musicPresenter = (): MusicPresenter => {
     title: track.title,
     artist: track.artistName,
     artistId: track.artistId,
-    credits: creditsOf(track),
+    credits: creditsOf(track.credits),
     album: track.albumTitle,
     albumId: track.albumId,
     trackNumber: track.trackNumber,
@@ -137,7 +128,7 @@ export const catalogPresenter = (reach: Reach): CatalogPresenter => {
     title: row.title,
     artist: row.artistName,
     artistId: row.artistId,
-    credits: creditsOf(row),
+    credits: creditsOf(row.credits),
     year: row.year,
     artUrl: await present.art(row.artHash),
     trackCount,
@@ -181,18 +172,17 @@ export const catalogPresenter = (reach: Reach): CatalogPresenter => {
 /** Albums one artist's artwork fallback reads at most: their newest. */
 export const ARTIST_ART_ALBUMS = 4;
 
-/** What an artist's artwork fallback reads: their newest album links, those albums, and older rows. */
+/** What an artist's artwork fallback reads: their newest album links and those albums. */
 export const ARTIST_ART_READS: Reads = plus(
-  plus(rowsOf("albumArtists", ARTIST_ART_ALBUMS), getsOf("albums", ARTIST_ART_ALBUMS)),
-  rowsOf("albums", ARTIST_ART_ALBUMS),
+  rowsOf("albumArtists", ARTIST_ART_ALBUMS),
+  getsOf("albums", ARTIST_ART_ALBUMS),
 );
 
 /**
  * The artwork to show for an artist: their own, or else the newest of the albums on disk crediting
- * them with artwork among the `ARTIST_ART_ALBUMS` newest, and among those a release before credits
- * filed under them. An artist's albums are in the artist's own library, so whoever sees the artist
- * sees them. Reads up to two index ranges and `ARTIST_ART_ALBUMS` albums when the artist has no
- * artwork of their own.
+ * them with artwork among the `ARTIST_ART_ALBUMS` newest. An artist's albums are in the artist's
+ * own library, so whoever sees the artist sees them. Reads up to one index range and
+ * `ARTIST_ART_ALBUMS` albums when the artist has no artwork of their own.
  */
 export const artistArt = async (
   db: DatabaseReader,
@@ -208,16 +198,9 @@ export const artistArt = async (
 
   const credited = await Promise.all(links.map(async (link) => db.get(link.albumId)));
 
-  const legacy = await db
-    .query("albums")
-    .withIndex("by_artist_year", (q) => q.eq("artistId", artist._id).eq("artistKey", undefined))
-    .order("desc")
-    .take(ARTIST_ART_ALBUMS);
-
   return (
-    [...credited, ...legacy].find(
-      (album) => album !== null && album.artHash !== null && album.trackCount > 0,
-    )?.artHash ?? null
+    credited.find((album) => album !== null && album.artHash !== null && album.trackCount > 0)
+      ?.artHash ?? null
   );
 };
 

@@ -143,16 +143,14 @@ export const known = serverMutation({
               lyricsFiles: track.lyricsFiles,
               lyricsReader: track.lyricsReader,
               lyricsBytes: track.lyricsBytes,
-              tagsReader: track.tagsReader ?? 0,
+              tagsReader: track.tagsReader,
               durationMs: track.durationMs,
               title: track.title,
               artist: track.artistName,
               album: track.albumTitle,
               albumArtist: album?.artistName ?? track.artistName,
               albumArtists:
-                album?.creditsTagged === true
-                  ? (album.credits ?? []).map((credit) => credit.name)
-                  : [],
+                album?.creditsTagged === true ? album.credits.map((credit) => credit.name) : [],
             };
           }),
           continueCursor: found.continueCursor,
