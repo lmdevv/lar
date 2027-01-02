@@ -320,10 +320,10 @@ describe("parsing", () => {
     const text = [
       'media-1  | {"message":"Stream.started","annotations":{"sessionId":"s1","mode":"transcode-qsv"}}',
       '{"message":"Stream.started","annotations":{"sessionId":"s2","mode":"direct"}}',
-      '{"message":"HardwareAcceleration.disabled","annotations":{"encoder":"qsv"}}',
+      '{"message":"TranscodeCapabilities.device","annotations":{"domain":"qsv","opened":false}}',
       "not json",
     ].join("\n");
-    assert.deepEqual(sessionRecords(text, "s1").map((record) => record.message), ["Stream.started", "HardwareAcceleration.disabled"]);
+    assert.deepEqual(sessionRecords(text, "s1").map((record) => record.message), ["Stream.started", "TranscodeCapabilities.device"]);
   });
 
   test("tickets never reach the evidence", () => {

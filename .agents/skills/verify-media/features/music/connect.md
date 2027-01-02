@@ -6,11 +6,11 @@ at the same place, and an album's menu plays the album on another device. The li
 
 ## Sub-features
 
-- `connect-picker` lists the person's devices in "Play on": the desktop popover, the phone sheet,
-  and the dialog the `d` key or the command menu opens.
+- `connect-picker` lists the person's devices in "Play on": the player bar's popover (desktop and
+  phone web alike), and the dialog that `d` or the command menu opens when Now Playing is open or
+  no track is loaded.
 - `connect-remote` follows and controls the device that plays: the player bar's band
-  `Playing on <device>`, its `On <device>` badge, the phone mini
-  player, and Now Playing's pill.
+  `Playing on <device>` (desktop and phone web) and its `On <device>` badge on wide desktop screens.
 - `connect-move` moves playback to another device, or back with `This browser`.
 - `connect-load` plays an album on another device from the album's `More actions` menu,
   `Play on`.
@@ -21,16 +21,18 @@ at the same place, and an album's menu plays the album on another device. The li
 
 ## How to get to it (user POV)
 
-- Desktop web: the player bar's speaker button `Play on another device`, the `d` key, or the
-  command menu's `Play on another device…`.
-- Phone web: the mini player, then Now Playing's `Play on another device. Now: <device>` button.
-- An album's `More actions for <album>` menu, then `Play on` and a device.
+- Desktop and phone web: the player bar's speaker button `Play on another device`, the `d` key,
+  or the command menu's `Play on another device…` (opens the popover when a track is loaded and
+  Now Playing is closed, or the `Play on` dialog otherwise).
+- An album's `More actions for <album>` menu (or right-click context menu on web), then `Play on`
+  and a device.
 - Terminal: `lar auth targets list`, `lar auth targets control --device-id <id> --no-playing`
   (`--playing` to play, `--position-ms <ms>` to seek), `lar auth targets load`, and
   `lar auth targets move`.
 - iOS app: Now Playing's device button (`This iPhone`, or `Playing on <device>` while another
-  device plays), the iPad player bar's speaker button, and Settings, `Devices`, each open the
-  `Play on` sheet. An album's `Album actions` sheet has `Play on`.
+  device plays), the iPad player bar's speaker button, and Settings,
+  `Devices, Listen here or hand off`, each open the `Play on` sheet. An album's `Album actions`
+  button (opening the album's actions sheet) has `Play on`.
 
 ## Driving it with verify-media
 
@@ -44,10 +46,12 @@ Preconditions:
 
 - **Play on one.** Open `/albums/<id>` on `aiko-desk`, click
   `--role button --name Play --exact --in main`, and `wait-audio --past 3`.
-- **Follow it on the other.** `$S browser --page aiko-phone open /`. The mini player reads
-  `Open Now Playing: <song>, playing on Chrome on Linux`.
-- **Pause it remotely.** Click the mini player's `Pause` on `aiko-phone`; `$S browser --page
-  aiko-desk audio` prints `"playing":false` within a quarter second. To time it, attach a `pause`
+- **Follow it on the other.** `$S browser --page aiko-phone open /`. The remote band below
+  `region=Player` shows `Playing on Chrome on Linux` (match `--text "Playing on Chrome on Linux"`
+  without `--in region=Player`), and `region=Player` holds the controls for the remote song.
+- **Pause it remotely.** Click `--in region=Player --role button --name Pause --exact` on
+  `aiko-phone`; `$S browser --page aiko-desk audio` prints `"playing":false` within a quarter second.
+  To time it, attach a `pause`
   listener to each element in `window.mediaVerifyMedia`, the set of media elements the page has
   played, on the target with `eval --js`, and record `Date.now()` on the controller just before
   its click: both pages share Chromium's clock.
@@ -86,10 +90,12 @@ Preconditions:
   device`, then the phone, moves it back, and the bar's Pause then pauses the phone. An album's
   `Album actions`, then `Play on`, then `Chrome on Linux` plays the album on the desk. As Sam the
   sheet holds only `This iPhone` (or `This iPad`) and `No other devices right now`.
-- **The phone from the terminal.** With the phone playing, `$S cli -- auth targets control
-  --device-id <phone> --no-playing` turns Now Playing's `Pause` into `Play`, and a web page of the
-  same person shows the band `Playing on <phone>`, whose `Play` starts the phone again. In the
-  phone's `Play on`, the rows read `This iPhone, Playing now` and `Chrome on Linux, Online`.
+- **The phone from the terminal.** With the phone playing (signed in as `aiko`, pass `--as aiko`;
+  omit `--as` when `$S ios up --app music` signed it in as Lucía), `$S cli --as aiko -- auth
+  targets control --device-id <phone> --no-playing` turns Now Playing's `Pause` into `Play`, and a
+  web page of the same person shows the band `Playing on <phone>`, whose `Play` starts the phone
+  again. In the phone's `Play on`, the rows read `This iPhone, Playing now` and `Chrome on Linux,
+  Online`.
 - **A move that never lands.** With the phone playing, close the desk's page (`close-page`) and,
   within 20 seconds, while the core still counts its last report, pick `Chrome on Linux` in the
   phone's `Play on`. The core takes the move and the phone stops, but nothing loads it: the sheet
@@ -116,10 +122,10 @@ Preconditions:
 - A target the browser never let play sound may refuse to start a load; the browser host launches
   Chromium so that it can.
 - An iOS simulator can't press the lock screen, Control Center, or headphones.
-  `scripts/ios-remote-command.m` sends MediaRemote's play, pause, toggle, next, and previous
-  inside the simulator as they do, which agent-device can't. Copy it to the Mac's
-  `~/media-ios/tools/` and build it there with `xcrun -sdk iphonesimulator clang -arch arm64
-  -mios-simulator-version-min=17.0 -fobjc-arc -framework Foundation ios-remote-command.m -o
+  `.agents/skills/verify-media/scripts/ios-remote-command.m` sends MediaRemote's play, pause,
+  toggle, next, and previous inside the simulator as they do, which agent-device can't. Copy it to
+  the Mac's `~/media-ios/tools/` and build it there with `xcrun -sdk iphonesimulator clang -arch
+  arm64 -mios-simulator-version-min=17.0 -fobjc-arc -framework Foundation ios-remote-command.m -o
   ios-remote-command`, then run `xcrun simctl spawn <udid> ~/media-ios/tools/ios-remote-command pause`.
 - In Now Playing, snapshot marks the controls `[covered]` and ref taps don't land: tap by point.
 - A killed app leaves the list about 35 seconds after its last report. iOS suspends a backgrounded

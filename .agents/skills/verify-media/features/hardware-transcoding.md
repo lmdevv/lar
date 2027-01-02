@@ -2,10 +2,12 @@
 
 When a device can't play a file as it is, the media service converts the video for it: it decodes
 the source, deinterlaces, scales, maps HDR to SDR or keeps it for a screen that shows it, burns in
-an image or a text subtitle, and encodes H.264, HEVC, or AV1, on the CPU or on an Intel GPU through
-Quick Sync (`qsv`) or VA-API (`vaapi`). The hardware matrix plays one fixture per stage on each path through the service's own
+an image or a text subtitle, and encodes H.264, HEVC, or AV1, on the CPU, on an Intel GPU through
+Quick Sync (`qsv`) or VA-API (`vaapi`), or on an NVIDIA GPU through NVENC (`nvenc`). The hardware
+matrix plays one fixture per stage on CPU, Quick Sync, and VA-API through the service's own
 playback negotiation, reads the bytes it serves, and records which stage works on which path, with
-the evidence of where it ran.
+the evidence of where it ran (NVIDIA verification is in [Hardware paths and the transcode
+benchmark](../references/hardware-and-bench.md)).
 
 ## Sub-features
 
@@ -27,8 +29,9 @@ the evidence of where it ran.
   size. The CPU maps with zscale and Hable, and refuses Dolby Vision 5
   (`dolby-vision-not-convertible`), which only libplacebo reads. libplacebo's probe fails when
   ffmpeg opens a Vulkan device that is not a GPU's (`software`, `virtual`, or unknown in its
-  verbose log), and reads its picture back in colour: the HDR probe clips are patches, and the
-  grays must stay neutral and in order and each primary its own hue.
+  verbose log), and compares all 8 colour patches of its HDR probe clips (including one middle
+  gray) in 8-bit BT.709 R'G'B' against the per-build reference tables (`EXPECTED` in
+  `probe-clips.ts`) within 4 codes per channel.
 - Where libplacebo keeps up: it must sustain 2.5 times the source's frame rate at the output's
   height (the rate a variable-rate file peaks at; 60 for an unknown rate), by the Arc A380's
   figures, the lower of ffmpeg 7.1 and 9. Every card is held to the Arc's figures, measured on no
@@ -75,13 +78,15 @@ the evidence of where it ran.
 
 - The web and iOS players: play a title the device can't play as it is. The web player's `Stream
   info` names the mode (`Transcode`) and where each stage ran (`Stages`).
-- Terminal: `lar movies stream <title> [--version N] [--max-height N] [--burn-subtitle e3]` prints
-  the negotiated mode, the stages (`stages: Decode · QSV, Subtitle · CPU → QSV, Encode · QSV`), the
-  subtitle tracks with the one burned in marked, and any change of the chain.
+- Terminal: `lar movies stream <title> [--version N] [--client desktop|hdr|sdr|hevc-hdr|h264]
+  [--max-height N] [--burn-subtitle e3] [--human]` prints the negotiated mode, and with `--human`
+  prints the stages (`stages: Decode · QSV, Subtitle · CPU → QSV, Encode · QSV`), the
+  subtitle tracks with the one burned in marked, and any change of the chain (JSON is the default).
   `lar admin server status` prints the ffmpeg build, the devices, and every capability with its
   status, evidence, and quarantine.
-- The owner: `HARDWARE_ACCELERATION` (`auto`, `none`, `qsv`, `vaapi`) with
-  `deploy/compose/compose.qsv.yaml` or `compose.vaapi.yaml`, which pass `/dev/dri` through, or the
+- The owner: `HARDWARE_ACCELERATION` (`auto`, `none`, `qsv`, `vaapi`, `nvenc`) with
+  `deploy/compose/compose.qsv.yaml`, `compose.vaapi.yaml`, or `compose.nvenc.yaml` (`CUDA_DEVICE`
+  for NVIDIA), which pass the GPU through, or the
   NixOS module's setting. `/api/health` reports the encoder in use as `hardwareAcceleration`; the
   admin Server page shows the GPU and how many capabilities are verified, unsupported, and
   quarantined.
@@ -267,9 +272,11 @@ Preconditions:
     `-init_hw_device vulkan=vk:0 -filter_hw_device vk`, since libplacebo picks no CPU device itself)
     and read the patches back with
     `node colour-patches.mjs read`.
-- `hdr-metadata` fails a stream or first picture that carries any side data but the encoder's own
-  unregistered SEI (`SDR_SIDE_DATA`): mastering display, content light level, HDR10+, Dolby Vision,
-  an ambient viewing environment, or a kind not met yet; `sdr-tags` also wants limited range; `source-tags`
+- `hdr-metadata` fails a stream or first picture that carries any side data outside the SDR
+  allowlist (`SDR_SIDE_DATA`, which permits 14 encoder and picture kinds such as unregistered SEI,
+  CPB properties, display matrix, captions, and timecodes): mastering display, content light level,
+  HDR10+, Dolby Vision, HDR Vivid, an ambient viewing environment, an ICC profile, or a kind not
+  met yet; `sdr-tags` also wants limited range; `source-tags`
   wants an SDR source's transfer, primaries, matrix, and range carried.
 - A `keep-hdr` row's checks: `hdr-kept`, the stage, wants a 10-bit output tagged in the source's
   own transfer (PQ or HLG), primaries, matrix, and range; `hdr-static` wants HDR10's mastering

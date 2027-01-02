@@ -1,9 +1,10 @@
 # Audio formats
 
 A listener plays a song in any audio format the music scanner accepts: FLAC, MP3, AAC and ALAC in
-MP4, AAC in ADTS, Vorbis, Opus, and FLAC in Ogg, PCM in WAV and AIFF, and WMA. Each song shows its
-codec and length, plays with real audio, and Now Playing counts its time down. A browser gets FLAC
-or AAC from the server for a song it can't play as stored.
+MP4, AAC in ADTS, Vorbis, Opus, and FLAC in Ogg, PCM in WAV and AIFF, and WMA. Each song reports
+its codec and length in the CLI (and in the `FORMAT` column of `Songs`, `Liked songs`, and
+playlists on wide desktop screens), plays with real audio, and Now Playing counts its time down. A
+browser gets FLAC or AAC from the server for a song it can't play as stored.
 
 ## Sub-features
 
@@ -43,7 +44,7 @@ Preconditions:
   no length, audio that doesn't advance 3 seconds, `−0:00` remaining while it plays, or a gapless
   stream that failed so that HTML audio asked for the song again.
 - **One by hand.** With `Open Now Playing` on a song, the `Now Playing` dialog shows two times
-  beside the seek bar, such as `0:03` and `−0:26`.
+  below the seek bar, such as `0:03` and `−0:26`.
 - **Proof.** The check writes its rows to
   `captures/verify/<run>/<side>/music/formats/formats.tsv` and a Now Playing screenshot per format
   beside them, such as `04-alac.m4a.png`.

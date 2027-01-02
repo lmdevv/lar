@@ -556,6 +556,46 @@ describe("a side", () => {
     assert.equal(withSide('echo "$(movies_url) $(convex_url) $owner"').stdout, "http://localhost:4100/movies http://localhost:4100/convex lucia\n");
   });
 
+  test("writes LAR_GUEST_URL on guest.localhost only when up runs with --guest-door", () => {
+    const runUp = (extraArgs) => {
+      const bin = join(scratch, `guest-door-${extraArgs.length}-${process.pid}`);
+      const library = join(scratch, `guest-door-lib-${extraArgs.length}-${process.pid}`);
+      mkdirSync(join(library, "Movies"), { recursive: true });
+      mkdirSync(bin, { recursive: true });
+      const envOut = join(bin, "compose.env.out");
+      writeFileSync(
+        join(bin, "docker"),
+        `#!/usr/bin/env bash
+case "$*" in
+  "ps -aq "*) exit 0 ;;
+  "image inspect -f {{.Id}} "*) echo "sha256:fake" ;;
+  "compose "*)
+    for a in "$@"; do
+      if [[ "$prev" == "--env-file" ]]; then cp "$a" ${JSON.stringify(envOut)}; fi
+      prev="$a"
+    done
+    exit 1
+    ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const runName = `guest-door-${extraArgs.length}-${process.pid}`;
+      spawnSync(helper, ["up", "--image", "media:x", "--library", library, "--no-music", "--no-setup", ...extraArgs], {
+        env: { ...standInEnv(bin, env), LAR_VERIFY_RUN: runName },
+        encoding: "utf8",
+      });
+      return existsSync(envOut) ? readFileSync(envOut, "utf8") : "";
+    };
+    const withoutFlag = runUp([]);
+    assert.match(withoutFlag, /^LAR_BASE_URL=http:\/\/localhost:\d+$/m);
+    assert.doesNotMatch(withoutFlag, /^LAR_GUEST_URL=/m);
+    const withFlag = runUp(["--guest-door"]);
+    const port = /^LAR_PORT=(\d+)$/m.exec(withFlag)?.[1];
+    assert.ok(port, "compose.env records the chosen port");
+    assert.match(withFlag, new RegExp(`^LAR_GUEST_URL=http://guest\\.localhost:${port}$`, "m"));
+  });
+
   test("serves music at /music on the image when it holds the music client, and nowhere else", () => {
     const urls = 'echo "$(music_url)"; music_core && echo core';
     assert.equal(withSide(`write_state music_core 1; ${urls}`).stdout, "http://localhost:4100/music\ncore\n");

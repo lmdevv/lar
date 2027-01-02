@@ -23,16 +23,22 @@ included, lands in their listening log once it ends, with the time heard and how
 ## How to get to it (user POV)
 
 - Desktop web: `Albums` in the Library sidebar, an album, then its `Play` button or Enter
-  (Shift+Enter shuffles). Settings → Playback lists every key.
-- Phone web: the button `Show sidebar`, `Albums`, an album, then `Play`. The mini player opens Now Playing.
-- The player bar's `Play`/`Pause`, `Next`, and `Open Now Playing` buttons, or the keys Space, `]`,
-  and `f`. The bar shows no file format; the `FORMAT` column of `Songs` and a playlist's table, and
-  a song's `File info`, do.
-- The player bar's `Sleep timer`, in Now Playing on a phone.
+  (Shift+Enter shuffles). `Settings → Playback` sets streaming quality (`Lossless`/`High`/
+  `Data saver`) and lists every key.
+- Phone web: the button `Show sidebar`, `Albums`, an album, then `Play`. The unified player bar
+  (`region=Player`) holds `Open Now Playing`, transport controls, `Queue`, `Sleep timer`, and
+  `Play on another device`.
+- The player bar's `Play`/`Pause`, `Previous`/`Next`, `Seek`, `Shuffle`, `Repeat`, `Volume`, and
+  `Open Now Playing` buttons, or the keys Space, `[`, `]`, `s`, and `f`. The bar shows no file
+  format; the `FORMAT` column of `Songs`, `Liked songs`, and playlists (at wide desktop `xl`
+  widths), and a song's `File info`, do.
+- `Sleep timer` in the player bar (desktop and phone alike, icon-only) and in Now Playing (as a
+  pill showing the countdown when active); on iOS, in Now Playing's `More` sheet.
 - Terminal: `lar music sleep get`, `lar music sleep set timed --minutes 20`, and `lar music sleep cancel`.
-- Terminal: `lar music queue get`, `lar music queue list`, `lar music history list`, and
-  `lar music history listens`; for owners and admins, `lar diagnostics sessions` and
-  `lar diagnostics playback <playback-id>`.
+- Terminal: `lar music queue get`, `lar music queue list`, `lar music history list`,
+  `lar music history listens`, `lar diagnostics sessions`, and
+  `lar diagnostics playback <playback-id>` (members see their own sessions; owners and admins see
+  everyone's).
 - iOS app: the Library tab, an album, then `Play`.
 
 ## Driving it with verify-media
@@ -57,9 +63,10 @@ Preconditions:
   the field `Custom minutes` with `Set`, `End of song`, and `End of album`. Click `End of song`: the
   button is pressed, `$S cli -- music sleep get` prints `"mode": "song"`, and the player pauses when the
   song ends (`$S browser --app music audio` prints `"playing":false`) and starts no other. `$S cli --
-  music sleep set timed --minutes 20` shows on the open page as the time left, `19:59`. The timer
-  belongs to the person, so it follows the music to another device ([Connect](./connect.md)). Turn it
-  off with `$S cli -- music sleep cancel`.
+  music sleep set timed --minutes 20` marks the player bar's `Sleep timer` button `[pressed]`
+  (icon-only) and shows the countdown (`19:59` / `20:00`) inside the `Sleep timer` popover and on
+  Now Playing's `Sleep timer` pill button. The timer belongs to the person, so it follows the music
+  to another device ([Connect](./connect.md)). Turn it off with `$S cli -- music sleep cancel`.
 - **CLI.** `$S cli -- music queue get` shows `"count": 7` and the entry playing as `current`,
   and `$S cli -- music queue list` lists the album's songs, the one whose `itemId` is `current`
   being `Doppelgänger`. `$S cli -- music history list` doesn't list `Wanderer`, skipped after a
@@ -85,7 +92,8 @@ Preconditions:
   bar, and the recovery each fault should show.
 - **Phone and Now Playing.** Run `$S browser --app music sign-in --page music-phone --device "iPhone 15" --dark`
   and `$S browser --app music open /albums --page music-phone`, then the album and play steps
-  with `--page music-phone`. The mini player is the button `Open Now Playing: <song>`. Then
+  with `--page music-phone`. The phone player bar (`region=Player`) holds the button
+  `Open Now Playing` (beside the song title button and transport controls). Run
   `$S browser --app music click --page music-phone --role button --name "Open Now Playing"` and
   `$S browser --app music wait --page music-phone --role dialog --name "Now Playing"`.
 - **iOS.** Run `$S ios up --app music`, which signs in as Lucía, or, in a T3 thread,

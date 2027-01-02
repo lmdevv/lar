@@ -18,7 +18,7 @@ whether guests may add songs and play, pause, skip, and seek.
   add; it plays next for everyone. With adding off it is refused with `The host turned off adding
   songs in this Jam`.
 - `jam-reorder` moves a queued song in the queue panel (drag, or the handle's arrow keys): the
-  host any song, a guest their own.
+  host any song, a guest their own while `People can add songs` is on.
 - `jam-gapless` moves every page on to the next song at once, without a gap, at the session's
   song end.
 - `jam-control` refuses a guest's pause or skip, without the host's switch, with `The host
@@ -28,16 +28,19 @@ whether guests may add songs and play, pause, skip, and seek.
 - `jam-leave` leaves (`Leave Jam`) or ends (`End Jam`) from the Jam panel; the person's own music
   is back where they left it.
 - `jam-connect` keeps Connect off a page in a Jam: "Play on" lists only `This browser` and the
-  `Jam` button, and a Connect pause or load of the page changes nothing.
+  `Jam` button, Connect `load` is ignored by the page, and `auth targets control` routes play/pause
+  to the Jam (refusing a guest without control with exit 4, and rejecting seeks).
 
 ## How to get to it (user POV)
 
-- The queue panel's, Now Playing's, and "Play on"'s `Start a Jam` button (`Jam` while in one).
+- The queue panel's, Now Playing's Queue view's, and "Play on"'s `Start a Jam` button (`Jam` while
+  in one).
 - The Jam band above the main column, while in a Jam or waiting for one: `Manage` (host), `Open`,
   or `Back to your music`.
 - A Jam link: `/music/jam#<link>` in the browser; `music://jam/<link>` in the iOS app, or Settings,
   `Join a Jam`, to paste one.
 - On iOS, open Now Playing, tap `More`, then choose `Start a Jam` or `Your Jam`.
+- Terminal: `lar auth together create|get|join|queue|add|remove|reorder|control|admit|block|configure|leave`.
 
 ## Driving it with verify-media
 
@@ -47,10 +50,11 @@ Preconditions:
 - Each person is a music page of their own: `$S browser sign-in --app music --page aiko-music
   --username aiko`, and the same for `mateo` and `kids`.
 
-- **Start.** As Lucía open an album, play its first song (double-click its row), open the queue
-  (`click --role button --name Queue --exact`), and click `--role button --name "Start a Jam"`
-  in `--in complementary=Queue`, then the panel's `Start a Jam`. The panel turns to `Your Jam`;
-  read the link with `attr --testid jam-link --attr value`, and press `Escape`.
+- **Start.** As Lucía open an album, play it (`click --role button --name Play --exact --in main
+  --nth 0`), open the queue (`click --role button --name Queue --exact`), and click `--role button
+  --name "Start a Jam"` in `--in complementary=Queue`, then the panel's `Start a Jam`. The panel
+  turns to `Your Jam`; read the full URL with `attr --testid jam-link --attr value` (take the
+  `mt_…` token after `#` for `<link>`), and press `Escape`.
 - **Join.** `$S browser open "/jam#<link>" --page aiko-music`, then `wait-audio --page aiko-music
   --advance 5`. The band reads `lucia's Jam`; Lucía's panel lists `aiko`.
 - **In step.** Read both pages' playing element, the one in `window.mediaVerifyMedia` that isn't
@@ -77,18 +81,25 @@ Preconditions:
   `--library DIR` whose `Music` holds one.
 - **Connect.** As Aiko in the Jam press `d`: the list shows `This browser` and `Jam` only. Read her
   page's device from `$S cli --as aiko -- auth targets list`, then send `auth targets control
-  --device-id <id> --no-playing`: the page plays on in step (`wait-audio --advance 2`).
+  --device-id <id> --no-playing`: because Aiko is a guest without playback control, it exits 4
+  (`The host has not let guests control playback`) and the page plays on in step (`wait-audio
+  --advance 2`). For the host (or a guest with control), `--no-playing` pauses the Jam for
+  everyone, while `--position-ms` fails with conflict (`Seek from the Jam player`).
 - **iOS.** With the music app up (`$S ios up --app music`) as Lucía, start the Jam as another
   person on the web, such as Aiko, and run `$S ios open /jam/<link>` with the part of the link
-  after `#`. The app opens the Jam's page, headed `aiko's Jam` with `In this Jam`, the mini player
-  reads `Now playing: <the Jam's song>`, and the host's band reads `Your Jam · 2 people`.
-- **Leave and end.** As Aiko click `Open` in the band, then `Leave Jam`: her band goes and her
-  page stops playing the Jam's song. As Lucía click `Manage`, then `End Jam`: her player bar is
-  back on her own song, and the others' bands read `The Jam ended` with `Back to your music`.
+  after `#`. The app opens the Jam's page, headed `aiko's Jam` with `In this Jam`, and the host's
+  band reads `Your Jam · 2 people`. Tap `Back` to return to the tabs and see the mini player read
+  `Now playing: <the Jam's song>, <artist>` (covered while `/jam` is open).
+- **Leave and end.** As Aiko click `--role button --name Open --exact` in the band, then
+  `Leave Jam`: her band goes and her page stops playing the Jam's song. As Lucía click `Manage`,
+  then `End Jam`: her player bar is back on her own song, and the others' bands read `The Jam ended`
+  with `Back to your music`.
 
 ## Gotchas
 
 - `Move <title>` needs `--exact`: `Remove <title> from the queue` holds the same words.
+- `Open` in the Jam band needs `--exact`: `Open the command menu` and `Open Now Playing` also match
+  `Open`.
 - A page that already shows a Jam link's page, such as `This Jam is locked`, doesn't load it again
   on a second `open` of the same link. Open `/` first, then the link.
 - A person holds one place per domain: joining another music Jam leaves the current one.

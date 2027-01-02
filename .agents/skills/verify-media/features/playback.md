@@ -42,9 +42,10 @@ progress offers to resume where the person stopped.
 - The player at `/watch/<id>`: `Pause`/`Play`, `Back 10 seconds`, `Forward 10 seconds`, the `Seek`
   slider, `Audio, subtitles, and quality`, `Watch together`, `Full screen`, and `Back to details`.
 - The keys, with focus outside a field: Space or `k`, `j` and `l` for 10 seconds, the arrows for 5
-  seconds and volume, `f`, `m`, `v` speed, `c` tracks, Shift+C subtitles, `g` and `h` subtitle delay,
-  `b` chapters, `e` episodes, `s` skip or sleep timer, `u` undo a skip, Shift+S sleep timer, `x`
-  segments, `w` watch together, `d` cast, `i` stream info, and Escape to leave.
+  seconds and volume, `f`, `p` picture-in-picture, `m`, `v` speed, `c` tracks, Shift+C subtitles,
+  `g` and `h` subtitle delay, `b` chapters, `e` episodes, `Control+]` next episode or playlist
+  item, `s` skip or sleep timer, `u` undo a skip, Shift+S sleep timer, `x` segments, `w` watch
+  together, `d` cast, `i` stream info, and Escape (opens `"Leave playback?"`).
 - `/playlists`, from the `Playlists` link on My List, and in the iOS app under You.
 - A title page's `Find subtitles`, and a show page's `Review segments`, for people who may edit it.
 - Terminal: `lar movies playlists list`, `lar movies playlists items <playlist-id>`,
@@ -113,15 +114,19 @@ Preconditions:
   00:20`. Aiko, who only views, has no `Edit segments`.
 - **Credits.** In Sintel, `$S browser press --key b` and click `Chapter 08 12:24`. At 12:27 the region
   `Credits` offers `Watch credits`.
-- **Subtitles and their look.** `$S browser press --key c`, then click `--in radiogroup=Subtitles
-  --role radio --name English`. Under `Subtitle delay`, `Earlier`, `Later`, and `Reset` turn on.
-  `Appearance` lists `Size`, `Color`, and `Backdrop`; pick `Yellow` with a cue on screen and screenshot
-  the player, then `Back to tracks`. The look is the person's, on every device.
+- **Subtitles and their look.** `$S browser press --key c` opens the dialog
+  `Audio, subtitles, and quality`; click `--in radiogroup=Subtitles --role radio --name English`.
+  Under `Subtitle delay`, `Earlier` and `Later` turn on (`Reset` stays disabled until the delay
+  moves off `0.0`). `Appearance` lists `Size`, `Color`, and `Backdrop`; pick `Yellow` with a cue
+  on screen and screenshot the player, then `Back to tracks`. The look is the person's, on every
+  device.
 - **Burn in.** In the same dialog click `Burn subtitles into video`. The player starts a stream with
   the video transcoded (`$S logs | grep Stream.started` shows `transcode` in its `mode`), the button is
-  pressed, and the delay reads `Burned into the video. Appearance and delay are fixed.` Click it again
-  to go back. An image subtitle, such as the DVD one of the Feature Test's `Multi-Audio and Subtitles`
-  version, is burned in without asking, and the button reads `Burned · Image`.
+  pressed, and the delay group carries the screen-reader note `Burned into the video. Appearance
+  and delay are fixed.` Click `Burn subtitles into video` again to go back. An image subtitle, such
+  as the DVD one of the Feature Test's `Multi-Audio and Subtitles` version, is burned in without
+  asking: its desktop icon button's accessible name is
+  `Burned into video · required for image subtitles` (the mobile sheet chip shows `Burned · Image`).
 - **Find subtitles.** On Sintel's page click `Find subtitles`. The dialog has the field `Language` and
   quick picks; click `--in "dialog=Find subtitles" --role button --name English --exact`, and within
   seconds it lists rows such as `sintel_en English Add`. Click one to save it: `$S cli -- movies files
@@ -201,15 +206,15 @@ Preconditions:
   `<video> intercepts pointer events`.
 - `wait-video` reads the page's own media elements. `"elements":0` means the page has no player:
   it's still on the title page, or `Play` was a link that hasn't loaded.
-- A `Continue watching` card for a movie with progress can open on `Welcome back, <username>`
-  instead of playing. Pick `Resume from …` or `Start from beginning` first. The title page's
-  `Resume <time>` link plays at once.
+- Both a `Continue watching` card and the title page's `Resume <time>` link open
+  `Welcome back, <username>` whenever progress is 10 seconds or more. Pick `Resume from …` or
+  `Start from beginning` first (`Play from start` passes `start=0` and plays at once).
 - The first HLS request runs ffmpeg; Caminandes takes a few seconds before `currentTime` moves.
   Give `wait-video` a timeout of a minute or more.
-- `HardwareAcceleration.unavailable` warnings in `$S logs` are expected on a host without a GPU;
-  the service falls back to `transcode-software`.
+- `TranscodeCapabilities.device` (`opened: false`) or `TranscodeCapabilities.refused` records in
+  `$S logs` are expected on a host without a supported GPU; the service falls back to
+  `transcode-software`.
 - Playback changes the person's progress, so later recipes see
   `Resume` on that title.
 - On iOS, the Continue Watching cards past the screen edge can't be tapped until the row is swiped
-  (`$S ios swipe 350 729 80 729`), and the posters in `Recently Added` and the Search rows have no
-  accessibility labels, so reach a title through Home's featured title or Continue Watching.
+  (`$S ios swipe 350 729 80 729`).

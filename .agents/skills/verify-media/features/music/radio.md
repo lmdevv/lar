@@ -23,10 +23,10 @@ the queue back when asked. A station is private until its owner shares it with t
 - Desktop web: `Radio` in the Library sidebar, or the keys `g r`. On a phone the sidebar opens from
   the button `Show sidebar`.
 - Search, with `Radio` picked under `Search in`, which `Find stations` on the Radio page opens.
-- The command menu, which lists saved stations beside songs.
+- The command menu, which searches saved stations and Radio Browser directory hits beside songs.
 - iOS app: `Radio` under Library, and Search.
-- Terminal: `lar music radio list`, `lar music radio recent`, `lar music radio play <station-id>`, and
-  `lar music radio create --name <text> --url <text>`.
+- Terminal: `lar music radio list|get|recent|play|create|update|share|favorite|remove|test`, and
+  `lar call media.radioDirectory.search`.
 
 ## Driving it with verify-media
 
@@ -43,30 +43,38 @@ Preconditions:
   `Save <station>`, with the country, codec, and bitrate.
 - **Preview and save.** Run `$S browser --app music click --role button --name "Preview Radio Swiss
   Jazz (AAC 192)"` and `$S browser --app music wait-audio --advance 3`. The region `Player` reads
-  `Live Preview`, and has `Save preview`, `Pause`, `Return to queue`, `Sleep timer`, and `Full
-  screen`, with no seek slider. Click `Save preview`, or the row's `Save <station>`:
-  `$S cli -- music radio list` lists the station with `"shared": false`.
+  `Live` (plus `Preview` on viewports 640px and wider), and has `Save preview`, `Pause`,
+  `Return to queue`, `Sleep timer`, and `Full screen`, with no seek slider. Click `Save preview`,
+  or the row's `Save <station>`: `$S cli -- music radio list` lists the station with
+  `"shared": false`. Saving a playing preview immediately switches the player to the saved station
+  and keeps playing live, so click `Return to queue` (or `Pause`) if you want the station stopped
+  before checking `Play <station>` on `/radio`.
 - **The Radio page.** Run `$S browser --app music click --role link --name Radio --exact --in navigation=Library`.
   The region `Your stations` holds the choices `All stations`, `Favorites`, and `Recent`, the button
-  `Show list` (then `Show covers`), and for each station `Play <station>`, `Favorite <station>`, and
+  `Show list` (then `Show covers`), and for each station `Play <station>` (or `Pause <station>`
+  with `Playing` if still live from saving a preview), `Favorite <station>`, and
   `More actions for <station>`, with `Private` under its name. Favorite it and pick `Favorites`: it
   stays, and the CLI's list shows `"favorite": true`.
-- **Play.** Click `Play <station>` and run `$S browser --app music wait-audio --advance 3`. The row
-  reads `Playing Live` with the song the station reports, and `$S cli -- music radio recent` lists the
-  station first.
+- **Play.** If stopped, click `Play <station>` and run `$S browser --app music wait-audio --advance 3`.
+  The row reads `Playing` with `Pause <station>` and the song the station reports, and
+  `$S cli -- music radio recent` lists the station first.
 - **Now Playing.** Click `--role button --name "Open Radio Now Playing"`. The dialog `Radio Now
-  Playing` has the song as its heading, `Pause`, `Return to queue`, `Sleep timer`, and the group `Radio
-  volume`. `Exit full screen` or Escape closes it.
+  Playing` has the song as its heading (or the station's name when no ICY title is reported),
+  `Pause`, `Return to queue`, `Sleep timer`, and the group `Radio volume`. `Exit full screen` or
+  Escape closes it.
 - **Return to the queue.** With a queue behind it, click `--in region=Player --role button --name
-  "Return to queue"`: the station stops and the song the queue held is back, paused, with its seek
-  slider.
-- **Add by address.** Click `--in main --role button --name "Add station" --nth 0`. The dialog `Add
-  station` has the fields `Station name` and `Stream URL` (an HTTP or HTTPS stream, or an M3U or PLS
-  playlist) and `Add artwork`; `Save station` stays disabled until both are filled. `More actions for
-  <station>`, then `Edit station`, opens the same fields.
+  "Return to queue"` (or press `Shift+Q`): the station stops and the song the queue held is back,
+  paused, with its seek slider.
+- **Add by address.** Click `--in main --role button --name "Add station"`. The dialog `Add
+  station` has the fields `Station name` and `Stream URL` (an HTTP or HTTPS stream, or an M3U, PLS,
+  or ASX playlist) and the file-input label `Add artwork`; `Save station` stays disabled until both
+  fields are filled. `More actions for <station>`, then `Edit station`, keeps `Stream URL` optional
+  (leave blank to keep the current stream) and offers `Change artwork` / `Remove artwork` when
+  artwork is set.
 - **Share.** `More actions for <station>`, then `Household access`, opens `Share <station>` with
-  `Household can listen` and `Household can edit and remove`. Click the first: `$S cli --as aiko --
-  music radio list` then lists the station with `"shared": true` and `"canEdit": false`.
+  `Household can listen` and `Household can edit and remove` (plus `Make private` once shared).
+  Click `Household can listen`: `$S cli --as aiko -- music radio list` then lists the station with
+  `"shared": true` and `"canEdit": false`.
 - **Restricted people.** The kid's account hides explicit music (`hideExplicitMusic`): `$S cli --as
   kids -- music radio list` prints an empty `page` even after the share, and `$S cli --as kids --
   music radio create --name x --url https://example.com/x.mp3` exits 4 with `Only unrestricted
@@ -89,7 +97,10 @@ Preconditions:
 - `audio` prints `"source":"none"` for a station, and no requests. Judge it by its seconds.
 - A preview is not a play: it joins neither `Recent` nor the listening history until it is saved.
 - A station can be off the air or slow. Try another before you call it a bug.
-- Shortcuts for a station differ from a song's: `t` opens the sleep timer, `m` mutes it, and Shift+S
-  saves a preview.
+- Shortcuts for a station differ from a song's: `t` opens the sleep timer, `m` mutes it, Shift+S
+  saves a preview, and Shift+Q returns to the queue.
+- Radio is unavailable to guests (on the web, `/music/radio` returns `404` on the guest door and
+  redirects to `/music/guest` on the household origin) and cannot be tuned while in a Jam or
+  casting.
 - A screenshot holds a station's name and logo, which belong to the station. Pick a public broadcaster
   for evidence on a PR.

@@ -26,13 +26,18 @@ may pause and seek or add to Up next.
 
 ## How to get to it (user POV)
 
-- The player's `Watch together` button (the people icon), or `Watch together` in the command
-  menu. In a session the button opens and closes the `Watching together` panel.
+- The player's `Watch together` button (the people icon), the `w` shortcut, or `Watch together` in
+  the command menu. In a session the button opens and closes the `Watching together` panel.
 - A session link: `/movies/together#<link>` in the browser, `movies://together/<link>` on iOS.
-- The command menu anywhere in the app: `Return to session`, `Leave session` or `End session`,
-  and `Join session` for a pasted link.
-- A title's page: `Add to Up next`, while in a session that lets the person add.
-- iOS: the player's More menu, `Watch Together` or `Group Session`.
+- The command menu anywhere in the app: `Return to session` (or `Show the session you asked to
+  join` while waiting for approval), `Copy session link` (in the player), `Leave session` or
+  `End session`, and `Join session` for a pasted link.
+- Web title page: `Add to Up next`, while in a session that lets the person add (web-only; movies
+  iOS has no title-page `Add to Up next`).
+- iOS: the player's More menu, `Watch Together` (starts and opens the Share sheet directly, with no
+  `Start session` dialog) or `Group Session` (`Watching Together` panel with `Let In`, `Turn Away`,
+  `Share Link`, `Leave Session`, `End Session`).
+- Terminal: `lar auth together create|get|join|queue|add|remove|reorder|control|admit|block|configure|leave`.
 
 ## Driving it with verify-media
 
@@ -62,10 +67,14 @@ Preconditions:
   and a guest's `Pause` then pauses the host's video too.
 - **Next episode.** Start a session on `Caminandes` episode 1 (90 seconds long), join as Aiko, and
   as Lucía press `ArrowRight` until `video` reads about 79 seconds: both pages show the region
-  `Next episode` with `S1:E2`, `Gran Dillama`, and a `Starts in` timer, and move to episode 2
+  `Next episode` with `S1:E2` and `Gran Dillama` (guests without control see a visible
+  `role="timer"` `Starts in …` line; the host and guests with control see `Play next` and
+  `Watch credits`/`Close`, with `Starts in …` in a hidden description), and both move to episode 2
   together (`url` carries the same `episodeId` on both).
-- **Host away.** `close-page --page main` for 40 seconds: Aiko sees the heading `lucia left the
-  session`, the buttons `Keep watching on my own` and `Leave session`, and a paused video. Sign
+- **Host away.** `close-page --page main` and wait for the away notice
+  (`$S browser wait --page aiko --role heading --name "lucia left the session" --timeout 50000`,
+  since the 30-second timeout runs on a 10-second sweep): Aiko sees `lucia left the session`, the
+  buttons `Keep watching on my own` and `Leave session`, and a paused video. Sign
   Lucía in again (`$S browser sign-in`), open `/together`, which goes back to the player, and
   click `Play`: Aiko's video plays on.
 - **Kid.** Start a session on `Big Buck Bunny` and join as `kids`. As Lucía open Sintel's page
