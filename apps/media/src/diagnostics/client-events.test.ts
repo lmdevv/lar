@@ -551,12 +551,52 @@ describe("client diagnostics", () => {
           ],
         );
 
-        const added = ["audioCodec", "negotiatedMs", "firstFrameMs", "index", "worstMs"];
+        const added = [
+          "audioCodec",
+          "deviceModel",
+          "negotiatedMs",
+          "firstFrameMs",
+          "index",
+          "worstMs",
+        ];
 
         assert.isTrue(
           logged.every((entry) => added.every((key) => !(key in entry.annotations))),
           JSON.stringify(logged.map((entry) => entry.annotations)),
         );
       }),
+  );
+
+  it.live("logs deviceModel on Player.attached and includes it in the timeline summary", () =>
+    Effect.gen(function* () {
+      const request: ClientDiagnosticsRequest = {
+        token: Redacted.make(signTestToken({ fid: "file_1", sid: "session_test" })),
+        platform: "tvos",
+        events: [
+          {
+            ageMs: 0,
+            observation: PlayerObservation.cases.Attached.make({
+              mode: "transcode-nvenc",
+              engine: "avplayer",
+              audio: { codec: "aac", channels: 2, language: "eng" },
+              deviceModel: "AppleTV5,3",
+            }),
+          },
+        ],
+      };
+
+      const { logged } = yield* recording(
+        Effect.flatMap(ClientDiagnostics.Service, (recorder) => recorder.record(request)),
+      );
+
+      assert.strictEqual(logged[0]?.annotations["deviceModel"], "AppleTV5,3");
+      const entry = timelineFrom(logged).entries[0];
+
+      assert.strictEqual(
+        entry?.summary,
+        "Player attached: avplayer on tvos (AppleTV5,3), transcode-nvenc; audio aac 2 ch, eng",
+      );
+      assert.strictEqual(entry?.details["deviceModel"], "AppleTV5,3");
+    }),
   );
 });

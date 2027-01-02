@@ -2,7 +2,12 @@ import { createServer, request } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
-import { MOVIES_ROUTES, MUSIC_ROUTES } from "@lar-media/contracts/app-routes";
+import {
+  MOVIES_ROUTES,
+  MUSIC_ROUTES,
+  TV_MOVIES_ROUTES,
+  TV_MUSIC_ROUTES,
+} from "@lar-media/contracts/app-routes";
 import {
   AppEventsRequest,
   AppRoute,
@@ -463,10 +468,31 @@ layer(serverLayer, { timeout: 30_000 })("app events", (it) => {
       }),
   );
 
-  it.effect("refuse an error report that names another app's route", () =>
+  it.effect("refuse an error report that names another app's or another platform's route", () =>
     Effect.gen(function* () {
       const token = Option.some(`member-${unique()}`);
       const moviesRoute = MOVIES_ROUTES.find((route) => !MUSIC_ROUTES.some((own) => own === route));
+
+      const tvMoviesOnly = TV_MOVIES_ROUTES.find(
+        (route) => !MOVIES_ROUTES.some((own) => own === route),
+      );
+
+      const iosMoviesOnly = MOVIES_ROUTES.find(
+        (route) => !TV_MOVIES_ROUTES.some((own) => own === route),
+      );
+
+      const tvMusicOnly = TV_MUSIC_ROUTES.find(
+        (route) => !MUSIC_ROUTES.some((own) => own === route),
+      );
+
+      const iosMusicOnly = MUSIC_ROUTES.find(
+        (route) => !TV_MUSIC_ROUTES.some((own) => own === route),
+      );
+
+      assert.isDefined(tvMoviesOnly);
+      assert.isDefined(iosMoviesOnly);
+      assert.isDefined(tvMusicOnly);
+      assert.isDefined(iosMusicOnly);
 
       const foreign = yield* post(
         "/api/app-events",
@@ -476,8 +502,50 @@ layer(serverLayer, { timeout: 30_000 })("app events", (it) => {
 
       const own = yield* post("/api/app-events", token, batch([errorEvent()]));
 
+      const iosWithTvMoviesRoute = yield* post("/api/app-events", token, {
+        ...batch([errorEvent({ route: tvMoviesOnly })]),
+        platform: "ios",
+        app: "movies",
+      });
+
+      const tvWithIosMoviesRoute = yield* post("/api/app-events", token, {
+        ...batch([errorEvent({ route: iosMoviesOnly })]),
+        platform: "tvos",
+        app: "movies",
+      });
+
+      const iosWithTvMusicRoute = yield* post("/api/app-events", token, {
+        ...batch([errorEvent({ route: tvMusicOnly })]),
+        platform: "ios",
+        app: "music",
+      });
+
+      const tvWithIosMusicRoute = yield* post("/api/app-events", token, {
+        ...batch([errorEvent({ route: iosMusicOnly })]),
+        platform: "tvos",
+        app: "music",
+      });
+
+      const tvMoviesOwn = yield* post("/api/app-events", token, {
+        ...batch([errorEvent({ route: tvMoviesOnly })]),
+        platform: "tvos",
+        app: "movies",
+      });
+
+      const tvMusicOwn = yield* post("/api/app-events", token, {
+        ...batch([errorEvent({ route: tvMusicOnly })]),
+        platform: "tvos",
+        app: "music",
+      });
+
       assert.strictEqual(foreign.status, 400);
       assert.strictEqual(own.status, 204);
+      assert.strictEqual(iosWithTvMoviesRoute.status, 400);
+      assert.strictEqual(tvWithIosMoviesRoute.status, 400);
+      assert.strictEqual(iosWithTvMusicRoute.status, 400);
+      assert.strictEqual(tvWithIosMusicRoute.status, 400);
+      assert.strictEqual(tvMoviesOwn.status, 204);
+      assert.strictEqual(tvMusicOwn.status, 204);
     }),
   );
 

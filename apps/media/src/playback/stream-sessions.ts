@@ -24,6 +24,7 @@ import {
   Deferred,
   Duration,
   Effect,
+  Equal,
   Exit,
   Fiber,
   FileSystem,
@@ -82,7 +83,7 @@ import { sourceScope, type SourceScope } from "./capability-inventory.ts";
 import * as TranscodeCapabilities from "./transcode-capabilities.ts";
 import { hlsCommand } from "./transcode-command.ts";
 import type { RunFiles } from "./video-render.ts";
-import { deliveredVideo, reasonOf, summaryOf } from "./transcode-diagnostics.ts";
+import { deliveredVideo, reasonOf, sourceVideo, summaryOf } from "./transcode-diagnostics.ts";
 import {
   advance,
   Diagnosis,
@@ -1198,15 +1199,20 @@ const make = Effect.gen(function* () {
 
   /**
    * Puts `next` in place of the stream's video plan, records why, and reports a change of mode
-   * (from a GPU to software, say); a replacement that stays on its GPU keeps its mode.
+   * (from a GPU to software, say) or of the picture delivered. A replacement that stays on its GPU
+   * keeps its mode, and may still change the picture: from HEVC to H.264, or from HDR to SDR.
    */
   const replaceVideo = Effect.fnUntraced(function* (
     session: Session,
     next: VideoPlan,
     change: Omit<PipelineChange, "at">,
   ) {
-    const from = modeOf(yield* Ref.get(session.video), session.audio);
+    const previous = yield* Ref.get(session.video);
+    const from = modeOf(previous, session.audio);
     const to = modeOf(next, session.audio);
+    const source = session.file.probe.video;
+    const delivered = source === undefined ? undefined : deliveredVideo(previous, source);
+    const outputVideo = source === undefined ? undefined : deliveredVideo(next, source);
     const at = yield* Clock.currentTimeMillis;
 
     yield* Ref.set(session.video, next);
@@ -1225,7 +1231,7 @@ const make = Effect.gen(function* () {
       }),
     );
 
-    if (from !== to) {
+    if (from !== to || !Equal.equals(delivered, outputVideo)) {
       yield* reporter.report(
         PlaybackReporter.PlaybackEvent.cases.ModeChanged.make({
           sessionId: session.sessionId,
@@ -1234,7 +1240,8 @@ const make = Effect.gen(function* () {
           streamId: session.streamId,
           from,
           to,
-          reason: "hardware-unavailable",
+          reason: from === to ? "encoder-unavailable" : "hardware-unavailable",
+          outputVideo,
         }),
       );
     }
@@ -2355,6 +2362,7 @@ const make = Effect.gen(function* () {
 
     const video = yield* Ref.get(session.video);
     const mode = modeOf(video, session.audio);
+    const source = file.probe.video;
 
     yield* reporter.report(
       PlaybackReporter.PlaybackEvent.cases.ModeChosen.make({
@@ -2363,6 +2371,8 @@ const make = Effect.gen(function* () {
         fileId: grant.fileId,
         streamId,
         mode,
+        sourceVideo: source === undefined ? undefined : sourceVideo(source),
+        outputVideo: source === undefined ? undefined : deliveredVideo(video, source),
       }),
     );
 

@@ -307,6 +307,49 @@ describe("music diagnostics", () => {
     ).toBe(true);
   });
 
+  it("takes Apple hardware model identifiers on Attached and refuses any other text", () => {
+    for (const deviceModel of ["AppleTV5,3", "AppleTV14,1", "iPhone15,2", "iPad13,16"]) {
+      expect(
+        Result.isSuccess(
+          one(
+            JSON.stringify({
+              _tag: "Attached",
+              mode: "transcode-nvenc",
+              engine: "avplayer",
+              deviceModel,
+            }),
+          ),
+        ),
+        deviceModel,
+      ).toBe(true);
+    }
+
+    for (const deviceModel of [
+      "",
+      "x86_64",
+      "arm64",
+      "Simulator",
+      "AppleTV5,3 extra",
+      "Mac15,3",
+      "iPhone15,2\n",
+      "Living Room TV",
+    ]) {
+      expect(
+        Result.isFailure(
+          one(
+            JSON.stringify({
+              _tag: "Attached",
+              mode: "remux",
+              engine: "avplayer",
+              deviceModel,
+            }),
+          ),
+        ),
+        deviceModel,
+      ).toBe(true);
+    }
+  });
+
   it("names the app whose playback a timeline shows", () => {
     const timeline = {
       sessionId: PLAYBACK,

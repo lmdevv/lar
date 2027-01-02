@@ -410,20 +410,24 @@ during a stream, first on the GPU without it and then in software.
   `DEBUG` under its session, outside the budget and not counted as a failed request.
   Every HLS segment logs how long it took, split into waiting for the encoder, reading the disk,
   and writing to the network: `MediaRoutes.slow_segment` at `WARN` from one second,
-  `MediaRoutes.segment` at `DEBUG` below. Stream starts, encoder restarts, mode changes, and ends
-  (with the reason, such as `idle`) log at `INFO`.
-- The web and iOS players report how long each session took to start, their stalls, errors,
-  dropped frames (web only), hls.js segment load times, and recoveries to
-  `POST /api/playback/diagnostics` with their playback's ticket, in batches the service validates
-  and limits: each session 300 events at once, then 2 a second; each account 400 at once, then 8 a
-  second, so four screens of one family account can each report every hls.js segment load. A
-  refused batch, and a refused diagnostics read, answers `429` with `Retry-After`. They land in the same log as `Player.*` records. An event's
-  stream counts as its `streamId` only when the stream is the ticket's playback's own (or ended in
-  the last ten minutes); otherwise it is kept as `claimedStreamId`, which `--stream-id` does not
-  match. `lar diagnostics playback <session-id>` builds a session's timeline from both sides;
-  admins read any session and other accounts only their own, a few times a minute. Audio/video drift is not measured:
-  no player reports it.
-- The music web app, its guest page, and the iOS music app report each start of a song they stream
+  `MediaRoutes.segment` at `DEBUG` below. Stream starts (with the source video's codec, dimensions,
+  and dynamic range, and the encoded output's when transcoded), encoder restarts, mode changes, and
+  ends (with the reason, such as `idle`) log at `INFO`.
+- The web, iOS, and Apple TV players report how long each session took to start, their stalls,
+  errors, dropped frames (web only), hls.js segment load times, recoveries, and on Apple devices
+  their hardware identifier (`deviceModel`, such as `AppleTV5,3` or `iPhone15,2`) on
+  `Player.attached` to `POST /api/playback/diagnostics` with their playback's ticket, in batches the
+  service validates and limits: each session 300 events at once, then 2 a second; each account 400
+  at once, then 8 a second, so four screens of one family account can each report every hls.js
+  segment load. A refused batch, and a refused diagnostics read, answers `429` with `Retry-After`.
+  They land in the same log as `Player.*` records. An event's stream counts as its `streamId` only
+  when the stream is the ticket's playback's own (or ended in the last ten minutes); otherwise it
+  is kept as `claimedStreamId`, which `--stream-id` does not match.
+  `lar diagnostics playback <session-id>` builds a session's timeline from both sides; admins read
+  any session and other accounts only their own, a few times a minute. Audio/video drift is not
+  measured: no player reports it.
+- The music web app, its guest page, and the iOS and Apple TV music apps report each start of a
+  song they stream
   to the same route, with that song's ticket: how long it took from the ask to play it to the first
   sound, and how much of it the ticket took; each stall after it played, with its length; the
   engine's errors (`mse`, `html-audio`, `avplayer`, or `cast`, with the kind and a detail stripped
@@ -551,12 +555,15 @@ during a stream, first on the GPU without it and then in software.
 - The iOS apps report each cold launch, each open of a movies title or a music album, artist, or
   playlist, and each unexpected error (a crashed screen, an uncaught error, an unhandled rejection)
   to `POST /api/app-events` with the signed-in account's token, in batches logged as `App.launched`,
-  `App.screenOpened`, and `Client.error` with the app, its release, and `bundle` (`embedded` for a
-  release build, `dev-server` for JavaScript from Metro). A batch holds only numbers and members of
-  sets fixed in the code, and the service refuses any other value or field, so no text the app
-  read reaches the log: an error names its class from a fixed list (JavaScript's own types, the
-  SDK's tagged errors, or `Other`), the route pattern from the app's route list, and each stack
-  frame as `{ source, line, column }`. A launch runs from the process start the kernel records to
+  `App.screenOpened`, and `Client.error` with the platform (`ios` or `tvos`), the app, its release,
+  and `bundle` (`embedded` for a release build, `dev-server` for JavaScript from Metro). The Apple
+  TV apps report unexpected errors to the same route (no launch or screen-open timings) and keep
+  fatal crash reports in the app's own keychain until the next launch sends them. A batch holds
+  only numbers and members of sets fixed in the code, and the service refuses any other value or
+  field, so no text the app read reaches the log: an error names its class from a fixed list
+  (JavaScript's own types, the SDK's tagged errors, or `Other`), the route pattern from that
+  platform and app's route list, and each stack frame as `{ source, line, column }`. A launch runs
+  from the process start the kernel records to
   the display refresh that first showed Home, an open from the touch that ended the press to the
   refresh that first showed the screen's content; `hitched` marks a refresh that came after one the
   app missed, when the frame may have shown a refresh or more later.

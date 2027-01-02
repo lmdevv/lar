@@ -2,9 +2,15 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import vm from "node:vm";
 
-import { MOVIES_ROUTES, MUSIC_ROUTES } from "@lar-media/contracts/app-routes";
+import {
+  MOVIES_ROUTES,
+  MUSIC_ROUTES,
+  TV_MOVIES_ROUTES,
+  TV_MUSIC_ROUTES,
+} from "@lar-media/contracts/app-routes";
 import {
   AppEvent,
+  ApplePlatform,
   IosAppName,
   AppRelease,
   AppEventsRequest,
@@ -19,6 +25,8 @@ import {
   MusicRoute,
   OpenCache,
   TimedScreen,
+  TvMoviesRoute,
+  TvMusicRoute,
 } from "@lar-media/contracts/diagnostics";
 import { RateLimited, commandError } from "@lar-media/contracts/errors";
 import { TransportError } from "@lar-media/sdk/effect";
@@ -35,6 +43,7 @@ import {
   MAX_PROCESS_AGE_MS,
   OPEN_WAIT_MS,
   createAppEvents,
+  keychainCrashFile,
   reportUncaught,
   touchTime,
 } from "./app-events";
@@ -45,6 +54,8 @@ import type {
   Owner,
   SendAppEvents,
 } from "./app-events";
+import { memoryKeychain } from "./keychain";
+import type { Keychain } from "./keychain";
 
 /** The monotonic clock at the start of each test, as `CACurrentMediaTime` reads after boot. */
 const BOOTED = 86_400_000;
@@ -126,6 +137,7 @@ const device = (file: File = emptyFile()) => {
 
   const open = (overrides: Partial<AppEventsOptions> = {}) =>
     createAppEvents({
+      platform: "ios",
       app: "music",
       release: "0.9.0",
       development: false,
@@ -1269,6 +1281,8 @@ describe("what goes out", () => {
     ...FrameSource.literals,
     ...MoviesRoute.literals,
     ...MusicRoute.literals,
+    ...TvMoviesRoute.literals,
+    ...TvMusicRoute.literals,
   ]);
 
   const isRelease = Schema.is(AppRelease);
@@ -1295,6 +1309,8 @@ describe("what goes out", () => {
       "native",
       ...MOVIES_ROUTES,
       ...MUSIC_ROUTES,
+      ...TV_MOVIES_ROUTES,
+      ...TV_MUSIC_ROUTES,
       ...ErrorClass.literals,
     ),
   );
@@ -1424,11 +1440,12 @@ describe("what goes out", () => {
   it("never sends a string outside its fixed set, whatever the app reads or throws", async () => {
     await fc.assert(
       fc.property(
+        fc.constantFrom(...ApplePlatform.literals),
         fc.constantFrom(...IosAppName.literals),
         fc.array(action, { minLength: 1, maxLength: 12 }),
-        async (app, actions) => {
+        async (platform, app, actions) => {
           const phone = device();
-          const events = phone.open({ app });
+          const events = phone.open({ platform, app });
           const server = recordingSender();
 
           events.attach(LUCIA, server.send);
@@ -1462,7 +1479,7 @@ describe("what goes out", () => {
           await settled();
 
           // Fatal reports wait in the crash file for a later launch.
-          const later = phone.open({ app, processStartedAt: null });
+          const later = phone.open({ platform, app, processStartedAt: null });
 
           later.attach(LUCIA, server.send);
           later.landed("elsewhere");
@@ -1485,5 +1502,96 @@ describe("what goes out", () => {
       ),
       { numRuns: 300 },
     );
+  });
+});
+
+describe("tvOS app events and keychain crash storage", () => {
+  it("sends platform tvos and validates routes against the platform and app's own table", async () => {
+    const tv = device();
+    const movies = tv.open({ platform: "tvos", app: "movies", processStartedAt: null });
+    const server = recordingSender();
+
+    movies.attach(LUCIA, server.send);
+    movies.landed("elsewhere");
+    movies.routeChanged("/(tabs)/my-list");
+    movies.caught(new TypeError("boom"), "render", false);
+    // An iPhone-only movies route is not a TV movies route and must become unknown.
+    movies.routeChanged("/title/[titleId]/about");
+    movies.caught(new RangeError("foreign"), "uncaught", false);
+
+    tv.advance(FLUSH_DELAY_MS);
+    await settled();
+
+    expect(server.requests).toHaveLength(1);
+    expect(server.requests[0]?.platform).toBe("tvos");
+    expect(server.requests[0]?.app).toBe("movies");
+
+    const routes = server
+      .events()
+      .filter(AppEvent.guards.ErrorCaught)
+      .map((event) => event.route);
+
+    expect(routes).toEqual(["/(tabs)/my-list", "unknown"]);
+  });
+
+  it("persists fatal crashes in the app's keychain and sends them on the next launch after landed('elsewhere')", async () => {
+    const keychain = memoryKeychain();
+    const crashes = keychainCrashFile(() => keychain);
+    const first = device();
+    const app1 = first.open({ platform: "tvos", app: "music", processStartedAt: null, crashes });
+    const firstServer = recordingSender();
+
+    app1.attach(LUCIA, firstServer.send);
+    app1.landed("elsewhere");
+    app1.routeChanged("/detail/[kind]/[id]");
+    app1.caught(new Error("fatal crash"), "uncaught", true);
+
+    // Fatal crashes are saved synchronously and not sent in the dying process.
+    expect(firstServer.requests).toHaveLength(0);
+    expect(crashes.read()).not.toBeNull();
+
+    // Next launch: landed("elsewhere") schedules the crash read, then sends under platform "tvos".
+    const second = device();
+    const app2 = second.open({ platform: "tvos", app: "music", processStartedAt: null, crashes });
+    const secondServer = recordingSender();
+
+    app2.attach(LUCIA, secondServer.send);
+    app2.landed("elsewhere");
+    second.advance(CRASH_READ_DELAY_MS + FLUSH_DELAY_MS);
+    await settled();
+
+    expect(secondServer.requests).toHaveLength(1);
+    expect(secondServer.requests[0]?.platform).toBe("tvos");
+    expect(secondServer.requests[0]?.app).toBe("music");
+
+    const sent = secondServer.events().find(AppEvent.guards.ErrorCaught);
+
+    expect(sent?.fatal).toBe(true);
+    expect(sent?.route).toBe("/detail/[kind]/[id]");
+  });
+
+  it("never throws from keychainCrashFile when opening, reading, or writing the keychain fails", () => {
+    const broken: Keychain = {
+      read: () => {
+        throw new Error("keychain locked");
+      },
+      write: () => {
+        throw new Error("keychain full");
+      },
+      writeDurably: () => {
+        throw new Error("keychain full");
+      },
+    };
+
+    const brokenStore = keychainCrashFile(() => broken);
+
+    const brokenFactory = keychainCrashFile(() => {
+      throw new Error("no keychain");
+    });
+
+    expect(brokenStore.read()).toBeNull();
+    expect(() => brokenStore.write("[]")).not.toThrow();
+    expect(brokenFactory.read()).toBeNull();
+    expect(() => brokenFactory.write("[]")).not.toThrow();
   });
 });

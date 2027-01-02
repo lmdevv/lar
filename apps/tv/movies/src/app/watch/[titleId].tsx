@@ -198,6 +198,7 @@ function Player({
       hdrScreen: hdr,
       platform: "tvos",
       tv4k,
+      deviceModel: Device.modelId,
     });
 
     controllerRef.current?.dispose();

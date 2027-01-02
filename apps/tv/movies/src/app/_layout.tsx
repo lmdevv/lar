@@ -1,13 +1,15 @@
+import { useErrorRoute } from "@lar-media/mobile-core/app-events-react";
 import { displayHost } from "@lar-media/mobile-core/server";
 import { MOVIES_TV_THEME, TvThemeProvider } from "@lar-media/tv-ui/theme";
 import { useTvFonts } from "@lar-media/tv-ui/fonts";
 import { TvLoading, TvMessage, TvScreen } from "@lar-media/tv-ui/layout";
 import { useSlowLoad } from "@lar-media/tv-ui/session-phase";
-import { DarkTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, Stack, ThemeProvider, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { appEvents } from "@/lib/app-events";
 import { TvSessionProvider, useTvSession } from "@/session/tv-session";
 
 void SplashScreen.preventAutoHideAsync();
@@ -119,6 +121,13 @@ function RootNavigator() {
   );
 }
 
+/** Names the route pattern on screen, such as `/title/[titleId]`, in error reports. */
+function ErrorRoute() {
+  useErrorRoute(appEvents, `/${useSegments().join("/")}`);
+
+  return null;
+}
+
 /** Root layout for Lar Movies on Apple TV. */
 export default function RootLayout() {
   const fontsReady = useTvFonts();
@@ -127,6 +136,7 @@ export default function RootLayout() {
 
   return (
     <TvThemeProvider theme={MOVIES_TV_THEME}>
+      <ErrorRoute />
       <ThemeProvider value={DarkTheme}>
         <TvSessionProvider>
           <RootNavigator />

@@ -30,6 +30,7 @@ import {
   APP_ROUTE,
   AppEvent,
   type AppEventsRequest,
+  type ApplePlatform,
   type IosAppName,
   AppRelease,
   type AppRoute,
@@ -80,6 +81,8 @@ import {
   answeredRequestOf,
 } from "@lar-media/sdk/effect";
 import { Cause, Option, Predicate, Schema } from "effect";
+
+import type { Keychain } from "./keychain";
 
 /** Sends one batch as the owner's session, as `MediaServer.reportAppEvents` does. */
 export type SendAppEvents = (request: AppEventsRequest) => Promise<"sent" | "signed-out">;
@@ -135,8 +138,32 @@ export interface OpenClaim {
   readonly cache: OpenCache;
 }
 
+const CRASHES_KEY = "lar.app-events.crashes";
+
+/**
+ * Keeps saved fatal error reports in `keychain`'s own group (for platforms without a writable
+ * documents directory, such as tvOS). Neither call throws into the error handler.
+ */
+export const keychainCrashFile = (keychain: () => Keychain, key = CRASHES_KEY): CrashFile => ({
+  read: () => {
+    try {
+      return keychain().read(key);
+    } catch {
+      return null;
+    }
+  },
+  write: (contents) => {
+    try {
+      keychain().write(key, contents);
+    } catch {
+      // A report that can't be written is lost; the app may be ending, so nothing else can run.
+    }
+  },
+});
+
 /** What the app runs on: its clocks, timers, and crash file. */
 export interface AppEventsOptions {
+  readonly platform: ApplePlatform;
   readonly app: IosAppName;
   /** The app's version, such as `0.9.0`; a version the server does not read goes out as `0.0.0`. */
   readonly release: string;
@@ -549,7 +576,7 @@ export const createAppEvents = (options: AppEventsOptions): AppEvents => {
   const admits = repeatGate();
   const release = isRelease(options.release) ? options.release : "0.0.0";
   const bundle = bundleOriginOf(scriptUrl);
-  const isRoute = Schema.is(APP_ROUTE[options.app]);
+  const isRoute = Schema.is(APP_ROUTE[options.platform][options.app]);
 
   let owner = Option.none<Owner>();
   let sender = Option.none<{ readonly owner: Owner; readonly send: SendAppEvents }>();
@@ -705,7 +732,7 @@ export const createAppEvents = (options: AppEventsOptions): AppEvents => {
     try {
       sent =
         (await send({
-          platform: "ios",
+          platform: options.platform,
           app: options.app,
           release,
           bundle,

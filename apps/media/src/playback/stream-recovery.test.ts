@@ -11,6 +11,7 @@ import {
   SeekResponse,
 } from "@lar-media/contracts/media-playback";
 
+import { LogEvent } from "../diagnostics/log-events.ts";
 import * as LibraryScanner from "../library/library-scanner.ts";
 import { capabilityOf, sourceScope } from "./capability-inventory.ts";
 import { PROBE_CLIPS } from "./probe-clips.ts";
@@ -1205,6 +1206,14 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.strictEqual(film.video.codec, "hevc", "still HEVC after the replacement");
           assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 3)), 200);
 
+          const server = yield* MediaTestServer.Service;
+
+          // The replacement was reported before the negotiation answered with its generation.
+          assert.isFalse(
+            server.logged().some((entry) => entry.message === LogEvent.modeChanged),
+            "the mode and the picture stayed the same",
+          );
+
           const runs = yield* runsOf(toneMapFailsUnderHevc, film.streamId ?? "");
           const [first = [], replacement = []] = runs;
 
@@ -1243,6 +1252,15 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
             generation: 2,
             reason: "reproduced",
             excluded: ["encode.qsv.hevc"],
+          });
+
+          const [changed] = yield* awaitLogged(LogEvent.modeChanged, film.streamId ?? "");
+
+          assert.deepInclude(changed?.annotations, {
+            from: "transcode-qsv",
+            to: "transcode-qsv",
+            reason: "encoder-unavailable",
+            outputVideo: film.video,
           });
 
           const runs = yield* runsOf(hevcEncoderFails, film.streamId ?? "");
@@ -1627,6 +1645,15 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.deepStrictEqual(film.transcode?.stages.at(-1)?.insteadOf, {
             impl: "encode.cpu.hevc:10/crf/pq",
             reason: "excluded",
+          });
+
+          const [changed] = yield* awaitLogged(LogEvent.modeChanged, film.streamId ?? "");
+
+          assert.deepInclude(changed?.annotations, {
+            from: "transcode-software",
+            to: "transcode-software",
+            reason: "encoder-unavailable",
+            outputVideo: film.video,
           });
           assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 1)), 200);
 

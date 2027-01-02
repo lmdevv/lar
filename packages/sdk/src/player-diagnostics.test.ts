@@ -1075,4 +1075,30 @@ describe("player observations", () => {
       PlayerObservation.cases.Attached.make({ mode: "remux", engine: "html-video" }),
     );
   });
+
+  it("includes a recognized Apple device model on Attached and drops null or unrecognized ones", () => {
+    expect(attached(withAudio(undefined), "avplayer", "AppleTV5,3")).toStrictEqual(
+      PlayerObservation.cases.Attached.make({
+        mode: "remux",
+        engine: "avplayer",
+        deviceModel: "AppleTV5,3",
+      }),
+    );
+    expect(attached(withAudio(undefined), "avplayer", "iPhone15,2")).toStrictEqual(
+      PlayerObservation.cases.Attached.make({
+        mode: "remux",
+        engine: "avplayer",
+        deviceModel: "iPhone15,2",
+      }),
+    );
+
+    for (const ignored of [undefined, null, "", "x86_64", "Simulator", "Living Room TV"]) {
+      const obs = attached(withAudio(undefined), "avplayer", ignored);
+
+      expect(obs).toStrictEqual(
+        PlayerObservation.cases.Attached.make({ mode: "remux", engine: "avplayer" }),
+      );
+      expect("deviceModel" in obs).toBe(false);
+    }
+  });
 });

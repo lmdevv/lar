@@ -436,6 +436,8 @@ export interface ControllerEnvironment {
   readonly utcOffsetMinutes: (at: number) => number;
   /** Where the player reports what happened to each start of a song it streams. */
   readonly reports: PlaybackReports;
+  /** Apple hardware identifier (such as `AppleTV5,3` or `iPhone15,2`) when known; omitted on web. */
+  readonly deviceModel?: string | null | undefined;
   /**
    * Runs `run` once after `ms` and answers how to cancel it, with `setTimeout` by default. A stall's
    * first line waits on it.
@@ -2859,7 +2861,7 @@ export class PlaybackController {
 
       if (resolved.origin === "stream") {
         this.#ticketAnswered();
-        this.#tell(() => attached(resolved.profile, this.#engine.name));
+        this.#tell(() => attached(resolved.profile, this.#engine.name, this.#env.deviceModel));
 
         if (renewing !== null) {
           this.#tell(() =>
