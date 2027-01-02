@@ -4,7 +4,7 @@ import { register } from "../../commands/music/queue";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
-import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import type { MutationCtx } from "../_generated/server";
 import { fail } from "../core/lib/errors";
 import { paginateAtMost } from "../core/lib/paginate";
 import { reachOf } from "../core/permissions/grants";
@@ -86,7 +86,6 @@ const TOP_UP_COST = cost(
 
 /** A person's queue, read once per command, with the store and deciders it writes through. */
 interface Session {
-  readonly db: DatabaseReader;
   readonly ctx: Pick<MutationCtx, "db" | "scheduler">;
   readonly store: MusicStore;
   readonly reach: Reach;
@@ -102,7 +101,6 @@ const open = async (
   const store = musicStore(ctx.db, personMeter(reach));
 
   const session: Session = {
-    db: ctx.db,
     ctx,
     store,
     reach,
@@ -318,8 +316,8 @@ const slotAfter = (
 
 /**
  * Inserts entries for `tracks` at `play` in play order and at `list` in the order before shuffle,
- * renumbering first when a slot is too narrow, and answers their ids in order. `place` reads the
- * entries around the slots each time it runs, so after a renumber it finds them at their new keys.
+ * and answers their ids in order. Callers insert at the end or widen a narrow slot first (`widen`),
+ * so both gaps fit.
  */
 const insertAt = async (
   session: Session,
@@ -327,21 +325,12 @@ const insertAt = async (
   trackIds: ReadonlyArray<Id<"tracks">>,
   autoplay: boolean,
   place: Place,
-  renumberedOnce = false,
 ): Promise<ReadonlyArray<Id<"playQueueEntries">>> => {
   const slots = await place();
   const plays = ordersBetween(slots.play.before, slots.play.after, trackIds.length);
   const lists = ordersBetween(slots.list.before, slots.list.after, trackIds.length);
 
-  if (plays === null || lists === null) {
-    // Renumbering leaves a whole step between neighbours, so a slot `place` reads again after it
-    // always fits; one still too narrow is a defect in `place`.
-    if (renumberedOnce) throw new Error("A queue slot stayed too narrow after renumbering");
-
-    await renumber(session, queue);
-
-    return insertAt(session, queue, trackIds, autoplay, place, true);
-  }
+  if (plays === null || lists === null) throw new Error("A queue slot was too narrow to insert");
 
   return Promise.all(
     trackIds.map(async (trackId, index) =>
@@ -385,7 +374,7 @@ const toppedUp = async (
   const played = entries.filter((entry) => playsBefore(entry, current) && !keep.has(entry._id));
 
   const picked = await autoplaySongs(
-    session.db,
+    session.ctx.db,
     session.store,
     session.reach,
     session.decider,
@@ -474,7 +463,7 @@ const purgeBefore = async (session: Session, generation: number): Promise<void> 
   });
 };
 
-/** Deletes the entries after the current one in play order, as `withoutUpcoming` chooses. */
+/** Deletes the entries after the current one in play order that `which` selects. */
 const deleteUpcoming = async (
   session: Session,
   queue: Queue,

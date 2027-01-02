@@ -18,7 +18,7 @@ import {
   SharedDevicesSection,
   UnlockCodeSection,
 } from "@/screens/people/settings";
-import type { SettingsChange } from "@/screens/people/settings";
+import type { PasswordChange, SettingsChange } from "@/screens/people/settings";
 import { useMe } from "@/session/me";
 
 export const Route = createFileRoute("/_you/settings")({
@@ -86,11 +86,9 @@ function SettingsPage() {
     await accounts.me.rename({ username });
   });
 
-  const password = useAction(
-    async (change: { readonly currentPassword: string; readonly newPassword: string }) => {
-      await accounts.me.changePassword(change);
-    },
-  );
+  const password = useAction(async (change: PasswordChange) => {
+    await accounts.me.changePassword(change);
+  });
 
   const code = useAction(async (next: string | null) => {
     await devices.unlockCodes.set({ code: next });

@@ -17,7 +17,6 @@ import { Effect, Redacted, Schema } from "effect";
 import { marker, sameRuntime } from "./markers.ts";
 import { allPages, makeSourceHttp, type SourceHttp } from "./source-http.ts";
 import type {
-  MigrationSourcePlugin,
   ProviderIds,
   SourceCollection,
   SourceItem,
@@ -253,7 +252,8 @@ interface Listing {
   readonly items: ReadonlyArray<Metadata>;
 }
 
-const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
+/** Opens a Plex source session with connect-time DNS validation. */
+export const open = Effect.fn("Plex.open")(function* (target: SourceTarget) {
   const url = yield* validateSourceUrl("plex", target.url, target.blockedOrigins);
 
   if (target.credentials.kind !== "token") {
@@ -520,10 +520,4 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
   };
 
   return session;
-});
-
-/** The Plex plugin with connect-time DNS validation. */
-export const make: Effect.Effect<MigrationSourcePlugin> = Effect.succeed({
-  source: "plex",
-  open: (target) => openSession(target).pipe(Effect.withSpan("Plex.open")),
 });

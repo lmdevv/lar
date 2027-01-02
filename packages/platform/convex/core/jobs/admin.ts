@@ -32,7 +32,8 @@ const jobView = v.object({
 
 type JobView = Infer<typeof jobView>;
 
-const errorOf = (job: Doc<"jobs">): string | null => {
+/** The job's error message: `lastError` while queued, `error` when failed, else null. */
+export const errorOf = (job: Doc<"jobs">): string | null => {
   if (job.status === "queued") return job.lastError;
 
   return job.status === "failed" ? job.error : null;

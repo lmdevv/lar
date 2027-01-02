@@ -7,7 +7,7 @@
  * allows. Values are the Main tier's, from the HEVC specification's Table A.8 and the AV1
  * specification's Annex A.3; HEVC's bitrate and buffer use the VCL factor, the stricter one.
  */
-import type { OutputCodec } from "./video-ops.ts";
+import { UNKNOWN_FRAME_RATE, type OutputCodec, type Size } from "./video-ops.ts";
 
 /** What one level allows. */
 export interface Level {
@@ -119,14 +119,6 @@ const LEVELS: Readonly<Partial<Record<OutputCodec, ReadonlyArray<Level>>>> = {
  * as 536x232); AV1 codes the picture's own size.
  */
 const CODED_BLOCK: Readonly<Partial<Record<OutputCodec, number>>> = { hevc: 8, av1: 1 };
-
-/** The frame rate a source whose rate ffprobe could not read is held to. */
-const UNKNOWN_FRAME_RATE = 60;
-
-interface Size {
-  readonly width: number;
-  readonly height: number;
-}
 
 /** The highest level of `codec` at or under `declared`; none when no level is that low. */
 const levelAtMost = (codec: OutputCodec, declared: number): Level | undefined =>

@@ -54,7 +54,6 @@ interface IdbTransaction extends IdbEvents<"complete" | "abort"> {
 }
 
 interface IdbDatabase extends IdbEvents<"versionchange"> {
-  readonly objectStoreNames: { contains(name: string): boolean };
   transaction(store: string, mode: "readonly" | "readwrite"): IdbTransaction;
   createObjectStore(name: string): void;
   close(): void;
@@ -108,9 +107,7 @@ const opened = (factory: IdbFactory, name: string): Promise<IdbDatabase> =>
     }, OPEN_TIMEOUT_MS);
 
     request.addEventListener("upgradeneeded", () => {
-      if (!request.result.objectStoreNames.contains(STORE)) {
-        request.result.createObjectStore(STORE);
-      }
+      request.result.createObjectStore(STORE);
     });
 
     request.addEventListener("success", () => {

@@ -5,7 +5,7 @@ import { cn } from "@lar-media/ui/lib/utils";
 import { useRef, useState } from "react";
 import type { ReactElement, Ref } from "react";
 
-import { KeyHint } from "./key-hint";
+import { OptionalKeyHint } from "./key-hint";
 import type { KeyHintSpec } from "./key-hint";
 import { SpriteThumbnail } from "./sprite-thumbnail";
 import type { SpriteTile } from "./sprite-thumbnail";
@@ -123,13 +123,9 @@ export function ChapterPopover({
         if (opened) current.current?.scrollIntoView({ block: "nearest" });
       }}
     >
-      {hint === undefined ? (
-        popoverTrigger
-      ) : (
-        <KeyHint {...hint} container={container} disabled={isOpen}>
-          {popoverTrigger}
-        </KeyHint>
-      )}
+      <OptionalKeyHint hint={hint} container={container} disabled={isOpen}>
+        {popoverTrigger}
+      </OptionalKeyHint>
       <Popover.Portal container={container}>
         <Popover.Positioner
           side="top"

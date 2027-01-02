@@ -1,4 +1,5 @@
 import { createPlatform } from "@lar-media/sdk/promise";
+import { PlatformClientProvider } from "@lar-media/sdk/react";
 import { ErrorReporting } from "@lar-media/ui/components/error-reporting";
 import type { WebApp } from "@lar-media/ui/components/error-reporting";
 import { Spinner } from "@lar-media/ui/components/spinner";
@@ -16,7 +17,6 @@ import packageJson from "../package.json" with { type: "json" };
 import { MEDIA_BASE_URL, PLATFORM_URL, SIGN_IN_URL } from "./env";
 import { parseSearch, stringifySearch } from "./lib/search-params";
 import { routeTree } from "./routeTree.gen";
-import { MoviesSession } from "./session/session";
 
 reloadOnStaleChunk();
 
@@ -50,9 +50,9 @@ const router = createRouter({
   context: { platform },
   Wrap: function Providers({ children }: { readonly children: ReactNode }) {
     return (
-      <MoviesSession platform={platform}>
+      <PlatformClientProvider platform={platform}>
         <ErrorReporting app={app}>{children}</ErrorReporting>
-      </MoviesSession>
+      </PlatformClientProvider>
     );
   },
 });
@@ -69,11 +69,10 @@ if (!rootElement) {
   throw new Error("Root element not found");
 }
 
-if (!rootElement.innerHTML) {
-  const root = ReactDOM.createRoot(rootElement);
-  root.render(
-    <StrictMode>
-      <RouterProvider router={router} />
-    </StrictMode>,
-  );
-}
+const root = ReactDOM.createRoot(rootElement);
+
+root.render(
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+);

@@ -6,7 +6,8 @@ const { channelLabel, codecLabel, hdrLabel, resolutionLabel } = MediaLabels;
 
 const displayNames = new Intl.DisplayNames(["en"], { type: "language" });
 
-const languageName = (code: string | null): string | null => {
+/** The English name for a language tag, or null when missing, `und`, or unknown. */
+export const knownLanguageName = (code: string | null): string | null => {
   if (code === null || code === "" || code === "und") return null;
 
   try {
@@ -23,7 +24,7 @@ export const audioTrackLabel = (
   track: Pick<AudioStream, "language" | "title" | "channels">,
   position: number,
 ): string => {
-  const name = languageName(track.language) ?? track.title ?? `Track ${position + 1}`;
+  const name = knownLanguageName(track.language) ?? track.title ?? `Track ${position + 1}`;
 
   return [name, channelLabel(track.channels)].filter((part) => part !== null).join(" ");
 };
@@ -43,7 +44,9 @@ export const subtitleTrackLabel = (
   >,
   position: number,
 ): string => {
-  const name = languageName(track.language ?? null) ?? track.title ?? `Subtitles ${position + 1}`;
+  const name =
+    knownLanguageName(track.language ?? null) ?? track.title ?? `Subtitles ${position + 1}`;
+
   const base = track.hearingImpaired ? `${name} CC` : name;
 
   const flags = [track.forced ? "Forced" : null, pictureFormat(track.kind, track.codec)].filter(
@@ -146,7 +149,7 @@ export const versionBadges = (version: MediaVersion): ReadonlyArray<string> =>
 export const trackSummary = (file: MediaFile): string | null => {
   const audio = file.probe.audio.map((track) =>
     [
-      languageName(track.language) ?? track.title,
+      knownLanguageName(track.language) ?? track.title,
       codecLabel(track.codec),
       channelLabel(track.channels),
     ]
@@ -156,12 +159,12 @@ export const trackSummary = (file: MediaFile): string | null => {
 
   const subtitles = [
     ...file.probe.subtitles.map((track) => {
-      const name = languageName(track.language) ?? track.title;
+      const name = knownLanguageName(track.language) ?? track.title;
       const format = pictureFormat(track.kind, track.codec);
 
       return name === null || format === null ? name : `${name} (${format})`;
     }),
-    ...file.externalSubtitles.map((track) => languageName(track.language)),
+    ...file.externalSubtitles.map((track) => knownLanguageName(track.language)),
   ].filter((name): name is string => name !== null && name !== "");
 
   const parts = [audio.join(", "), [...new Set(subtitles)].join(", ")].filter(

@@ -73,12 +73,6 @@ const WOVEN = [
   "+ildct+ilme",
 ];
 
-const PQ =
-  "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc";
-
-const HLG =
-  "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc";
-
 /**
  * HDR10 static metadata, carried in the stream so decoded frames hold it: VA-API's tone map
  * refuses frames without mastering display metadata.
@@ -116,6 +110,22 @@ const libx265 = (pixelFormat: string, params = "log-level=error"): ReadonlyArray
   params,
 ];
 
+const hdrClip = (
+  transfer: "smpte2084" | "arib-std-b67",
+  params?: string,
+): ReadonlyArray<string> => [
+  ...PATCHES,
+  "-vf",
+  `format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc`,
+  ...libx265("yuv420p10le", params),
+  "-color_primaries",
+  "bt2020",
+  "-color_trc",
+  transfer,
+  "-colorspace",
+  "bt2020nc",
+];
+
 /** Every clip, by name. */
 export const PROBE_CLIPS: Readonly<Record<ClipName, ProbeClip>> = {
   "h264-8": {
@@ -141,50 +151,17 @@ export const PROBE_CLIPS: Readonly<Record<ClipName, ProbeClip>> = {
   "hevc-pq": {
     source: { ...sdr("hevc", "yuv420p10le", 10), colour: hdr("pq", "present") },
     needs: "encoder:libx265",
-    args: [
-      ...PATCHES,
-      "-vf",
-      PQ,
-      ...libx265("yuv420p10le", HDR10_X265),
-      "-color_primaries",
-      "bt2020",
-      "-color_trc",
-      "smpte2084",
-      "-colorspace",
-      "bt2020nc",
-    ],
+    args: hdrClip("smpte2084", HDR10_X265),
   },
   "hevc-pq-bare": {
     source: { ...sdr("hevc", "yuv420p10le", 10), colour: hdr("pq", "absent") },
     needs: "encoder:libx265",
-    args: [
-      ...PATCHES,
-      "-vf",
-      PQ,
-      ...libx265("yuv420p10le"),
-      "-color_primaries",
-      "bt2020",
-      "-color_trc",
-      "smpte2084",
-      "-colorspace",
-      "bt2020nc",
-    ],
+    args: hdrClip("smpte2084"),
   },
   "hevc-hlg": {
     source: { ...sdr("hevc", "yuv420p10le", 10), colour: hdr("hlg", "absent") },
     needs: "encoder:libx265",
-    args: [
-      ...PATCHES,
-      "-vf",
-      HLG,
-      ...libx265("yuv420p10le"),
-      "-color_primaries",
-      "bt2020",
-      "-color_trc",
-      "arib-std-b67",
-      "-colorspace",
-      "bt2020nc",
-    ],
+    args: hdrClip("arib-std-b67"),
   },
   "av1-8": {
     source: sdr("av1", "yuv420p", 8),

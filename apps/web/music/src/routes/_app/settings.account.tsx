@@ -10,18 +10,11 @@ import { SettingsHeader } from "@/components/settings/settings-ui";
 import { useAction } from "@/lib/action";
 import { ACCOUNT_SETTINGS } from "@/lib/account-links";
 import { initial } from "@/lib/format";
+import { ROLE_LABELS } from "@/lib/permissions";
 import { nameOf, useMe } from "@/lib/platform";
-import type { Me } from "@/lib/platform";
 import { useSignOut } from "@/session/session";
 
 export const Route = createFileRoute("/_app/settings/account")({ component: AccountSettings });
-
-const ROLE_LABELS: Readonly<Record<Me["role"], string>> = {
-  owner: "Owner",
-  admin: "Admin",
-  member: "Member",
-  guest: "Guest",
-};
 
 /**
  * The account settings the music client keeps: the name you go by, and signing out, which ends

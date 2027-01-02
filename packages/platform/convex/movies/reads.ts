@@ -11,23 +11,11 @@ export interface Reads {
   readonly bytes: number;
 }
 
-/** The most bytes a row of a small table can take, as Convex measures it. */
-const SMALL_BYTES = DOCUMENT_BYTES.small;
-
-/** The most bytes a title, an episode, a person, or a collection takes: what its writers keep. */
-const TITLE_BYTES = DOCUMENT_BYTES.titles;
-
-const EPISODE_BYTES = DOCUMENT_BYTES.episodes;
-
-const PERSON_BYTES = DOCUMENT_BYTES.people;
-
-const COLLECTION_BYTES = DOCUMENT_BYTES.collections;
-
 /** Reads of `documents` small rows, as most of the movies reads are. */
 export const readsOf = (
   ranges: number,
   documents: number,
-  bytes = documents * SMALL_BYTES,
+  bytes = documents * DOCUMENT_BYTES.small,
 ): Reads => ({ ranges, documents, bytes });
 
 /** Two costs paid one after the other. */
@@ -54,28 +42,29 @@ export const GET: Reads = readsOf(1, 1);
 export const queryOf = (documents: number): Reads => readsOf(1, documents);
 
 /** One `db.get` of a title. */
-export const TITLE_GET: Reads = readsOf(1, 1, TITLE_BYTES);
+export const TITLE_GET: Reads = readsOf(1, 1, DOCUMENT_BYTES.titles);
 
 /** One `db.get` of an episode. */
-export const EPISODE_GET: Reads = readsOf(1, 1, EPISODE_BYTES);
+export const EPISODE_GET: Reads = readsOf(1, 1, DOCUMENT_BYTES.episodes);
 
 /** Indexed queries, `ranges` of them, that return at most `count` titles in all. */
 export const titlesOf = (count: number, ranges = 1): Reads =>
-  readsOf(ranges, count, count * TITLE_BYTES);
+  readsOf(ranges, count, count * DOCUMENT_BYTES.titles);
 
 /** Indexed queries, `ranges` of them, that return at most `count` episodes in all. */
 export const episodesOf = (count: number, ranges = 1): Reads =>
-  readsOf(ranges, count, count * EPISODE_BYTES);
+  readsOf(ranges, count, count * DOCUMENT_BYTES.episodes);
 
 /** One indexed query that returns at most `count` credits. */
 export const creditRowsOf = (count: number): Reads =>
   readsOf(1, count, count * DOCUMENT_BYTES.credits);
 
 /** One search that returns at most `count` people. */
-export const peopleOf = (count: number): Reads => readsOf(1, count, count * PERSON_BYTES);
+export const peopleOf = (count: number): Reads => readsOf(1, count, count * DOCUMENT_BYTES.people);
 
 /** One indexed query that returns at most `count` collections. */
-export const collectionsOf = (count: number): Reads => readsOf(1, count, count * COLLECTION_BYTES);
+export const collectionsOf = (count: number): Reads =>
+  readsOf(1, count, count * DOCUMENT_BYTES.collections);
 
 /**
  * What deciding one library for the principal of `reach` reads the first time: the library, and
@@ -202,4 +191,4 @@ export const settleRead = (
 
 /** How many titles a single read can reserve for now, within what is left of `budget`. */
 export const titlesAffordable = (budget: ReadBudget): number =>
-  Math.max(0, Math.floor(budget.left().bytes / TITLE_BYTES));
+  Math.max(0, Math.floor(budget.left().bytes / DOCUMENT_BYTES.titles));

@@ -24,6 +24,7 @@ import type {
 } from "@lar-media/mobile-core/accounts";
 import type { Paged } from "@lar-media/mobile-core/pages";
 import {
+  retryOf,
   useHousehold,
   useLibraryGrants,
   useMemberships,
@@ -64,12 +65,6 @@ interface LibraryRow {
   readonly library: Library;
   readonly saved: Saved;
 }
-
-const retryOf = <Row,>(list: Paged<Row>): (() => void) | null => {
-  if (list.status === "failed") return list.retry;
-
-  return list.status === "ready" && list.next.kind === "failed" ? list.next.retry : null;
-};
 
 const savedOf = (
   list: Paged<LibraryGrant> | undefined,

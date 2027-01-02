@@ -5,12 +5,12 @@ import {
   LibraryDetailSkeleton,
   preloadLibraryDetail,
 } from "@/components/admin/library-detail";
-import { parseLibraryId } from "@/components/admin/route-params";
+import { asLibraryId } from "@/components/admin/route-params";
 import { ScopeGate } from "@/components/admin/scope-gate";
 
 export const Route = createFileRoute("/_app/admin/libraries/$libraryId/")({
   params: {
-    parse: (raw) => ({ libraryId: parseLibraryId(raw.libraryId) }),
+    parse: (raw) => ({ libraryId: asLibraryId(raw.libraryId) }),
     stringify: (params) => ({ libraryId: params.libraryId }),
   },
   head: () => ({ meta: [{ title: "Library · Lar Movies" }] }),

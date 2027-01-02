@@ -1,8 +1,7 @@
 /**
  * How a song is looked up on LRCLIB, shared by the core, which decides which songs to look up and
- * which answer is current, and the server, which matches LRCLIB's search results. Ported from old
- * music's `normalizeLyricsTag`, `canLookUp`, and `lookupKeyOf`; plain TypeScript, so the core's
- * Convex functions import it too.
+ * which answer is current, and the server, which matches LRCLIB's search results. Plain TypeScript,
+ * so the core's Convex functions import it too.
  */
 import { foldSearchText } from "./search-text";
 

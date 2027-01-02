@@ -9,7 +9,7 @@ import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState } from 
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 
 import { Dialog, DialogContent } from "./dialog";
-import { KeyHint } from "./key-hint";
+import { OptionalKeyHint } from "./key-hint";
 import type { KeyHintSpec } from "./key-hint";
 
 /** One choice in a column, such as an audio track or a version of the film. */
@@ -515,13 +515,9 @@ export function TrackPopover({
 
   return (
     <Popover.Root open={isOpen} onOpenChange={changeOpen}>
-      {hint === undefined ? (
-        popoverTrigger
-      ) : (
-        <KeyHint {...hint} container={container} disabled={isOpen}>
-          {popoverTrigger}
-        </KeyHint>
-      )}
+      <OptionalKeyHint hint={hint} container={container} disabled={isOpen}>
+        {popoverTrigger}
+      </OptionalKeyHint>
       <Popover.Portal container={container}>
         <Popover.Positioner
           side="top"

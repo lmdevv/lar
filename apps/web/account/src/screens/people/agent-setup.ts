@@ -1,6 +1,6 @@
 /**
  * The lines Connect an agent prints for each agent and each way it reaches Lar, as one table filled
- * with this server's address, the person, and the key made on the page. The docs site's
+ * with this server's address and the key made on the page. The docs site's
  * Connect an agent page gives the same lines with its example address, and a test holds the two
  * together.
  */

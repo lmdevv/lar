@@ -1,9 +1,9 @@
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+
 /** The synced subtitle appearance settings (`core.settings.get`). */
-export interface SubtitleStyle {
-  readonly size: "small" | "medium" | "large";
-  readonly color: "white" | "yellow";
-  readonly backdrop: "none" | "shadow" | "box";
-}
+export type SubtitleStyle = Awaited<
+  ReturnType<PlatformSdk["core"]["settings"]["get"]>
+>["user"]["subtitleStyle"];
 
 /** The default subtitle appearance, matching the core's `subtitleStyle` default. */
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
@@ -19,15 +19,9 @@ export interface SubtitleStyleAttributes {
   readonly "data-subtitle-backdrop": SubtitleStyle["backdrop"];
 }
 
-/** Maps `style` (or the default when absent) to data attributes for subtitle appearance styling. */
-export const subtitleStyleAttributes = (
-  style: SubtitleStyle | null | undefined,
-): SubtitleStyleAttributes => {
-  const resolved = style ?? DEFAULT_SUBTITLE_STYLE;
-
-  return {
-    "data-subtitle-size": resolved.size,
-    "data-subtitle-color": resolved.color,
-    "data-subtitle-backdrop": resolved.backdrop,
-  };
-};
+/** Maps `style` to data attributes for subtitle appearance styling. */
+export const subtitleStyleAttributes = (style: SubtitleStyle): SubtitleStyleAttributes => ({
+  "data-subtitle-size": style.size,
+  "data-subtitle-color": style.color,
+  "data-subtitle-backdrop": style.backdrop,
+});

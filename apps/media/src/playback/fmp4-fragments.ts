@@ -50,10 +50,12 @@ export interface FragmentSpan {
   readonly frameRate: number | undefined;
 }
 
-const viewOf = (bytes: Uint8Array): DataView =>
+/** A DataView over `bytes`' own slice of its underlying buffer. */
+export const viewOf = (bytes: Uint8Array): DataView =>
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-interface Box {
+/** An ISO BMFF box located inside a byte buffer. */
+export interface Box {
   readonly type: string;
   /** Offset of the box's payload, after its header. */
   readonly body: number;
@@ -85,7 +87,8 @@ const headerAt = (bytes: Uint8Array, offset: number, limit: number): Box | undef
   return size32 < 8 ? undefined : { type, body: offset + 8, end: offset + size32 };
 };
 
-const boxesIn = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<Box> => {
+/** Direct child boxes inside `bytes[start..end]`, stopping at the first truncated box. */
+export const boxesIn = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<Box> => {
   const boxes: Array<Box> = [];
 
   for (let box = headerAt(bytes, start, end); box !== undefined && box.end <= end;) {
@@ -96,7 +99,8 @@ const boxesIn = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<B
   return boxes;
 };
 
-const childOf = (bytes: Uint8Array, parent: Box, type: string): Box | undefined =>
+/** The first direct child box of `parent` with four-character code `type`, if any. */
+export const childOf = (bytes: Uint8Array, parent: Box, type: string): Box | undefined =>
   boxesIn(bytes, parent.body, parent.end).find((box) => box.type === type);
 
 const childrenOf = (bytes: Uint8Array, parent: Box, type: string): ReadonlyArray<Box> =>

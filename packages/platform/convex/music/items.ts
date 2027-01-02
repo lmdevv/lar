@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import type { LibraryReader, SourceLoader } from "../core/downloadSources";
+import type { PlacedItem } from "../core/permissions/items";
 import type { ContentFacts } from "../core/permissions/policy";
 import { lyricsRevisionOf } from "./lyricsRevision";
 
@@ -18,12 +19,6 @@ export const trackFacts = (track: Pick<Doc<"tracks">, "explicit">): ContentFacts
  * is decided on its own facts when it plays, so the explicit filter hides only the explicit ones.
  */
 const ALBUM_FACTS: ContentFacts = { domain: "music", explicit: false };
-
-/** An item's library and the facts restrictions read about it. */
-export interface PlacedItem {
-  readonly library: Doc<"libraries">;
-  readonly facts: ContentFacts;
-}
 
 const inMusic = async (
   libraryOf: LibraryReader,

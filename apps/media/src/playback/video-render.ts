@@ -88,7 +88,7 @@ const GRAPH_SPECIAL = /[\\'[\],;\s]/gu;
  * semicolons, backslashes, spaces, and newlines in a path or a style reach the filter as they are.
  * Plain values, digits and words, come out unchanged.
  */
-const filterValue = (value: string): string =>
+export const filterValue = (value: string): string =>
   escaped(escaped(value, OPTION_SPECIAL), GRAPH_SPECIAL);
 
 /** A named option as `key=value`, or nothing when its value is a file the run does not name. */
@@ -203,22 +203,13 @@ const namesOf = (step: Step, prefix: "decoder:" | "encoder:"): ReadonlyArray<str
 const onVulkan = (steps: ReadonlyArray<Step>): boolean =>
   steps.some((step) => rowOf(step.impl)?.transfers?.device === "vulkan");
 
-/**
- * The GPU domain `steps` run on and its render node: the first step that runs on one, or the first
- * frame held in one.
- */
+/** The GPU domain `steps` run on and its render node: the first step that runs on one. */
 const domainOf = (
   steps: ReadonlyArray<Step>,
 ): { readonly domain: GpuDomain; readonly device: string } | undefined => {
   for (const step of steps) {
     if (step.on !== "cpu" && step.device !== undefined)
       return { domain: step.on, device: step.device };
-
-    for (const frame of [step.input, step.output]) {
-      if (frame.memory !== "cpu" && frame.device !== undefined) {
-        return { domain: frame.memory, device: frame.device };
-      }
-    }
   }
 
   return undefined;

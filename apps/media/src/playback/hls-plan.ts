@@ -118,9 +118,6 @@ export const segmentAt = (plan: SegmentPlan, seconds: number): number => {
   return low;
 };
 
-const segmentDuration = (plan: SegmentPlan, index: number): number =>
-  (plan.starts[index + 1] ?? plan.end) - (plan.starts[index] ?? plan.end);
-
 /**
  * How far a fragment's start may sit from the planned start it was cut at: the keyframe index
  * and the muxer round the same keyframe's time a millisecond or so apart.
@@ -204,7 +201,7 @@ export interface PlaylistUris {
 
 /** Renders a complete VOD media playlist for fMP4 segments. */
 export const renderPlaylist = (plan: SegmentPlan, uris: PlaylistUris): string => {
-  const durations = plan.starts.map((_, index) => segmentDuration(plan, index));
+  const durations = plan.starts.map((start, index) => (plan.starts[index + 1] ?? plan.end) - start);
   const target = Math.max(1, Math.ceil(Math.max(...durations)));
 
   const lines = [

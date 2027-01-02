@@ -22,6 +22,7 @@ import {
   Notice,
   PagedList,
   Section,
+  SwitchRow,
   formatTime,
 } from "./parts";
 import type { AgentsStatus, GuestLink, GuestStatus, GuestVisit } from "./types";
@@ -233,7 +234,6 @@ export function GuestSettingsView({
   readonly onEnabled: (enabled: boolean) => void;
   readonly onSave: () => void;
 }) {
-  const switchId = useId();
   const turningOff = saved.enabled && !enabled;
 
   return (
@@ -245,17 +245,12 @@ export function GuestSettingsView({
           onSave();
         }}
       >
-        <div className="flex items-center justify-between gap-4">
-          <label htmlFor={switchId} className="font-sans text-label/label text-text">
-            Allow guest links
-          </label>
-          <Switch
-            id={switchId}
-            checked={enabled}
-            disabled={saved.address === null && !enabled}
-            onCheckedChange={onEnabled}
-          />
-        </div>
+        <SwitchRow
+          label="Allow guest links"
+          checked={enabled}
+          disabled={saved.address === null && !enabled}
+          onChange={onEnabled}
+        />
         {saved.address === null ? (
           <Muted>Set LAR_GUEST_URL to allow guest links.</Muted>
         ) : (

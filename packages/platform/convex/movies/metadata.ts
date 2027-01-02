@@ -11,13 +11,14 @@ import type { JobCtx } from "../core/jobs/store";
 import { fail } from "../core/lib/errors";
 import { paginate } from "../core/lib/paginate";
 import { serverMutation, serverQuery } from "../core/lib/serverFacing";
+import { MOVIE_AGE_MAX } from "../core/restrictions";
 import {
   BOUNDS,
-  boundedCollection,
   boundedCredit,
   boundedDigest,
   boundedEpisode,
   boundedTitle,
+  sourceKeyWithin,
 } from "./bounds";
 import { registerWithArtworkTickets } from "./artwork";
 import { budgetFor, whileBudget, work } from "./budget";
@@ -356,7 +357,7 @@ export const applyCollection = serverMutation({
   returns: leaseAnswer(v.null()),
   handler: (ctx, { lease: held, titleId, collection: sent, hash: sentHash }) =>
     withMetadataLease(ctx, held, async (job) => {
-      const collection = sent === null ? null : boundedCollection(sent);
+      const collection = sent === null ? null : sourceKeyWithin(sent);
       const hash = boundedDigest(sentHash);
 
       const title = await titleOf(ctx.db, titleId);
@@ -426,9 +427,6 @@ export const applyCollection = serverMutation({
     }),
 });
 
-/** The oldest minimum viewer age a rating may ask for (ADR 0005). */
-const AGE_RATING_MAX = 21;
-
 type Overrides = NonNullable<Doc<"titles">["overrides"]>;
 
 const OVERRIDE_BOUNDS: ReadonlyArray<{
@@ -450,8 +448,8 @@ const OVERRIDE_BOUNDS: ReadonlyArray<{
   {
     broken: ({ ageRating }) =>
       ageRating !== undefined &&
-      (!Number.isInteger(ageRating) || ageRating < 0 || ageRating > AGE_RATING_MAX),
-    message: `Age ratings run from 0 to ${AGE_RATING_MAX}`,
+      (!Number.isInteger(ageRating) || ageRating < 0 || ageRating > MOVIE_AGE_MAX),
+    message: `Age ratings run from 0 to ${MOVIE_AGE_MAX}`,
   },
 ];
 

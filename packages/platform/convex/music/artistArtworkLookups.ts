@@ -1,4 +1,5 @@
 import { artistLookupKeyOf, canLookUpArtist } from "@lar-media/contracts/artist-artwork";
+import { distinctNames } from "@lar-media/contracts/artist-credits";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
@@ -90,32 +91,6 @@ export const artistArtworkSettingsOf = async (
   };
 };
 
-/** Whether remote artist artwork lookups are enabled: on unless an admin turned them off. */
-export const remoteArtistArtworkOn = async (db: DatabaseReader): Promise<boolean> =>
-  (await artistArtworkSettingsOf(db)).remote;
-
-const distinctUpTo = (values: ReadonlyArray<string>, limit: number): Array<string> => {
-  const seen = new Set<string>();
-  const kept: Array<string> = [];
-
-  for (const raw of values) {
-    const trimmed = raw.trim();
-
-    if (trimmed.length === 0) continue;
-
-    const key = trimmed.toLowerCase();
-
-    if (!seen.has(key)) {
-      seen.add(key);
-      kept.push(trimmed);
-
-      if (kept.length >= limit) break;
-    }
-  }
-
-  return kept;
-};
-
 /** Catalog context and deterministic revision computed for one artist. */
 export interface ArtistLookupContext {
   readonly artistName: string;
@@ -154,15 +129,13 @@ export const lookupTargetOf = async (
     Promise.all(trackLinks.map(async (link) => store.get("tracks", link.trackId))),
   ]);
 
-  const albums = distinctUpTo(
+  const albums = distinctNames(
     linkedAlbums.flatMap((album) => (album !== null && album.trackCount > 0 ? [album.title] : [])),
-    MAX_LOOKUP_ALBUMS,
-  );
+  ).slice(0, MAX_LOOKUP_ALBUMS);
 
-  const tracks = distinctUpTo(
+  const tracks = distinctNames(
     linkedTracks.flatMap((track) => (track !== null && !track.missing ? [track.title] : [])),
-    MAX_LOOKUP_TRACKS,
-  );
+  ).slice(0, MAX_LOOKUP_TRACKS);
 
   const revision = await sha256Hex(artistLookupKeyOf(artist.name, albums, tracks));
 
@@ -368,7 +341,7 @@ export const discover = internalMutation({
   handler: async (ctx, { userId, cursor }) => {
     const user = await ctx.db.get(userId);
 
-    if (user === null || !(await remoteArtistArtworkOn(ctx.db))) return null;
+    if (user === null || !(await artistArtworkSettingsOf(ctx.db)).remote) return null;
 
     const principal = principalOf(user);
 

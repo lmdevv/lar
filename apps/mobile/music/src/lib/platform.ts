@@ -44,9 +44,6 @@ export const useQueryState = <Args, Result>(
   return useSyncExternalStore(watch.subscribe, watch.getSnapshot, watch.getSnapshot);
 };
 
-const asError = (cause: unknown): Error =>
-  cause instanceof Error ? cause : new Error(String(cause));
-
 /**
  * Follows a platform query: its result, or `undefined` while it loads. Pass `"skip"` to wait. A
  * failure throws to the route's error boundary after the SDK's own retries of network failures.
@@ -57,7 +54,7 @@ export const useRead = <Args, Result>(
 ): Result | undefined => {
   const state = useQueryState(query, args);
 
-  if (state.status === "error") throw asError(state.error);
+  if (state.status === "error") throw state.error;
 
   return state.status === "success" ? state.data : undefined;
 };
@@ -72,7 +69,7 @@ export const useReadAnswer = <Args, Result>(
 ): { readonly data: Result | undefined; readonly saved: boolean } => {
   const state = useQueryState(query, args);
 
-  if (state.status === "error") throw asError(state.error);
+  if (state.status === "error") throw state.error;
 
   return state.status === "success"
     ? { data: state.data, saved: state.saved === true }
@@ -81,7 +78,7 @@ export const useReadAnswer = <Args, Result>(
 
 /** A query's result, its failure as an `Error`, or `undefined` while it loads. */
 export const settledOf = <Result>(state: QueryState<Result>): Result | Error | undefined => {
-  if (state.status === "error") return asError(state.error);
+  if (state.status === "error") return state.error;
 
   return state.status === "success" ? state.data : undefined;
 };

@@ -1,5 +1,4 @@
 import type { CommandPage } from "@lar-media/ui/lib/command-menu";
-import { useMemo } from "react";
 
 import { useAdminCommands } from "./admin";
 import { useBrowseCommands } from "./browse";
@@ -27,18 +26,16 @@ export const useCommandRoot = (context: CommandContext): CommandPage => {
   const migration = useMigrationCommands(context);
   const together = useTogetherCommands(context);
 
-  return useMemo((): CommandPage => {
-    const { groups, fallback } = mergeContributions([
-      playback,
-      together,
-      browse,
-      navigation,
-      library,
-      admin,
-      migration,
-      preferences,
-    ]);
+  const { groups, fallback } = mergeContributions([
+    playback,
+    together,
+    browse,
+    navigation,
+    library,
+    admin,
+    migration,
+    preferences,
+  ]);
 
-    return { id: "root", placeholder: "Search or jump to…", groups, fallback: () => fallback };
-  }, [playback, together, browse, navigation, preferences, library, admin, migration]);
+  return { id: "root", placeholder: "Search or jump to…", groups, fallback: () => fallback };
 };

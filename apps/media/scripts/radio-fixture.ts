@@ -1,17 +1,16 @@
-import { once } from "node:events";
-import { createServer } from "node:http";
+import type { RequestListener } from "node:http";
 
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { NotFound } from "@lar-media/contracts/errors";
 import type { DirectoryStation } from "@lar-media/contracts/models/radio-directory";
-import { Effect, Layer, Option, Predicate, Stream } from "effect";
+import { Effect, Layer, Option, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as CoreWiring from "../src/core/core-wiring.ts";
 import * as Outbound from "../src/http/outbound.ts";
 import * as MediaConfig from "../src/media-config.ts";
 import * as Source from "../src/music/radio/source.ts";
-import { localUpstream } from "../src/music/radio/testing.ts";
+import { localUpstream, serveStation } from "../src/music/radio/testing.ts";
 import * as Catalog from "../src/music/radio-directory/catalog.ts";
 import * as Directory from "../src/music/radio-directory/provider.ts";
 import * as Observability from "../src/observability.ts";
@@ -96,31 +95,41 @@ const tone = Effect.fnUntraced(function* (ffmpeg: string) {
   return audio;
 });
 
-const startStation = async (audio: Buffer) => {
+const station = (audio: Buffer): RequestListener => {
   const metadata = Buffer.alloc(1 + 2 * 16);
   metadata[0] = 2;
   metadata.write("StreamTitle='Night Lights';", 1);
   const block = Buffer.concat([audio, metadata]);
 
-  const server = createServer((request, response) => {
+  return (request, response) => {
     if (request.url === "/logo.png") {
       const logo = Buffer.from(
         "iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAUUlEQVR42mMQCWsYEMQwavGoxYPP4j3/n8PRqMVD22JcFoxaTKKDRrLF1LJg0FmMJj5q8ajFoxaPWjxaSYxEi4d+02e0XT1yLR7tH49aTAABAFjqDRmUBWwKAAAAAElFTkSuQmCC",
         "base64",
       );
 
-      return response.writeHead(200, { "content-type": "image/png" }).end(logo);
+      response.writeHead(200, { "content-type": "image/png" }).end(logo);
+
+      return;
     }
 
-    if (request.url === "/aurora.m3u")
-      return response.writeHead(200, { "content-type": "audio/x-mpegurl" }).end("#EXTM3U\n/live\n");
+    if (request.url === "/aurora.m3u") {
+      response.writeHead(200, { "content-type": "audio/x-mpegurl" }).end("#EXTM3U\n/live\n");
 
-    if (request.url === "/aurora.pls")
-      return response
-        .writeHead(200, { "content-type": "audio/x-scpls" })
-        .end("[playlist]\nFile1=/live\n");
+      return;
+    }
 
-    if (request.url !== "/live") return response.writeHead(404).end();
+    if (request.url === "/aurora.pls") {
+      response.writeHead(200, { "content-type": "audio/x-scpls" }).end("[playlist]\nFile1=/live\n");
+
+      return;
+    }
+
+    if (request.url !== "/live") {
+      response.writeHead(404).end();
+
+      return;
+    }
 
     const icy = request.headers["icy-metadata"] === "1";
 
@@ -130,16 +139,11 @@ const startStation = async (audio: Buffer) => {
     send();
     const timer = setInterval(send, 600);
 
-    return response.on("close", () => clearInterval(timer));
-  });
-
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-
-  return server;
+    response.on("close", () => clearInterval(timer));
+  };
 };
 
-const upstream = (port: number) =>
+const upstream = (base: string) =>
   Layer.effect(
     Source.Service,
     Effect.map(Source.Service, (source) => ({
@@ -156,7 +160,7 @@ const upstream = (port: number) =>
         )
           return Effect.fail(new Source.RadioError({ reason: "blocked" }));
 
-        return source.open(`${origin}:${String(port)}${new URL(url).pathname}`, mode);
+        return source.open(`${base}${new URL(url).pathname}`, mode);
       },
     })),
   ).pipe(Layer.provide(localUpstream));
@@ -165,19 +169,7 @@ Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* MediaConfig.Service;
     const audio = yield* tone(config.ffmpegPath);
-
-    const station = yield* Effect.acquireRelease(
-      Effect.promise(() => startStation(audio)),
-      (server) =>
-        Effect.sync(() => {
-          server.close();
-          server.closeAllConnections();
-        }),
-    );
-
-    const address = station.address();
-
-    if (address === null || Predicate.isString(address)) return yield* Effect.die("Expected TCP");
+    const base = yield* serveStation(station(audio));
 
     return CoreWiring.layer(
       {
@@ -185,7 +177,7 @@ Layer.unwrap(
         serviceKey: Option.getOrThrow(config.mediaServiceApiKey),
         ticketKeys: Option.getOrThrow(config.mediaTicketKeys),
       },
-      Layer.merge(directory, upstream(address.port)),
+      Layer.merge(directory, upstream(base)),
     );
   }),
 ).pipe(

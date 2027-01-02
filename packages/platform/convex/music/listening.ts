@@ -479,17 +479,14 @@ export const forget = internalMutation({
   },
 });
 
-/** Listening stats rows of one song `clearTrackStats` deletes at most. */
-export const TRACK_STATS_ROWS = FORGET_ROWS;
-
 /** What `clearTrackStats` costs at most. */
 export const TRACK_STATS_COST: Cost = sumCost([
-  atBound.read("trackPlays", TRACK_STATS_ROWS),
-  repeated(atBound.delete("trackPlays"), TRACK_STATS_ROWS),
+  atBound.read("trackPlays", FORGET_ROWS),
+  repeated(atBound.delete("trackPlays"), FORGET_ROWS),
 ]);
 
 /**
- * Deletes up to `TRACK_STATS_ROWS` of every person's listening stats rows of a song, which a
+ * Deletes up to `FORGET_ROWS` of every person's listening stats rows of a song, which a
  * purge does before it deletes the song; answers whether all are gone.
  */
 export const clearTrackStats = async (store: MusicStore, trackId: Id<"tracks">): Promise<boolean> =>

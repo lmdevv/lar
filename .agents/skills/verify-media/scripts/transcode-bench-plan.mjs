@@ -189,9 +189,7 @@ export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, 
           if (Date.now() > settleBy) return { failed: `probes did not settle: ${keys.join(", ")}` };
           yield* Effect.sleep(Duration.millis(SETTLE_POLL_MS));
         }
-        // libplacebo's tone map refused by its own probe (not by the Vulkan device check, which names
-        // a GPU the host lacks) is ffmpeg failing here where the server's does not: the row fails,
-        // not measures the chain the service falls back to.
+        // Else the row would measure the chain the service falls back to.
         const settled = yield* capabilities.inventory;
         const refused = placeboRefused(
           [...service.pipeline.candidateKeys(source, intent, snapshot).keys()].map((key) => service.inventory.capabilityOf(settled, key, scope)),

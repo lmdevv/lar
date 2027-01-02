@@ -20,7 +20,7 @@ import { ReorderHandle, useReorder } from "@/components/library/reorder";
 import type { Reorder } from "@/components/library/reorder";
 import { TrackMenu } from "@/components/playlists/track-menu";
 import { useUi } from "@/components/shell/ui-state";
-import { toastFailure, useAction } from "@/lib/action";
+import { useAction } from "@/lib/action";
 import { formatDuration } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { asQueueItemId } from "@/lib/models";
@@ -315,12 +315,7 @@ function OwnUpcoming({
     ids,
     current?.itemId ?? null,
     async (itemId, afterItemId) => {
-      try {
-        await move(afterItemId === null ? { itemId } : { itemId, afterItemId });
-      } catch (cause) {
-        toastFailure(cause);
-        throw cause;
-      }
+      await move(afterItemId === null ? { itemId } : { itemId, afterItemId });
     },
   );
 
@@ -416,12 +411,7 @@ function JamUpcoming({
     upcoming.map((entry) => entry.key),
     frontOf(entries, upcoming[0]?.key ?? null),
     async (entryId, afterEntryId) => {
-      try {
-        await move(entryId, afterEntryId);
-      } catch (cause) {
-        toastFailure(cause);
-        throw cause;
-      }
+      await move(entryId, afterEntryId);
     },
   );
 

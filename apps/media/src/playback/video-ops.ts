@@ -168,9 +168,9 @@ export interface SourceVideo extends Omit<Frame, "memory" | "device" | "mixedPoo
   /** ffprobe's codec name, such as `h264` or `mpeg2video`. */
   readonly codec: string;
   /**
-   * The colour to encode the source in where no row reads the RPU its own colour needs: for Dolby
-   * Vision RPUs with no record over pictures that state no transfer, the SDR main reads them as;
-   * none for any other source.
+   * The colour to encode the source in where no row reads the RPU its own colour needs: SDR for
+   * Dolby Vision RPUs with no record over pictures that state no transfer; none for any other
+   * source.
    */
   readonly withoutRpu?: Colour | undefined;
 }
@@ -466,7 +466,7 @@ export interface OpImpl<T extends OpName = OpName> {
 const KEEPS_UP = 2.5;
 
 /** The frame rate a source whose rate is unknown is held to, as levels hold it. */
-const UNKNOWN_FRAME_RATE = 60;
+export const UNKNOWN_FRAME_RATE = 60;
 
 /**
  * Whether `row` keeps up (`KEEPS_UP`) with a source of `frameRate` at an output `height` lines
@@ -592,17 +592,12 @@ const DYNAMIC_HDR_METADATA = ["DYNAMIC_HDR_PLUS", "DYNAMIC_HDR_VIVID"] as const;
 const DOLBY_VISION_METADATA = ["DOVI_METADATA", "DOVI_RPU_BUFFER"] as const;
 
 /**
- * The side data an SDR stream must not keep, from the frame side data types both builds' `sidedata`
- * filter knows (PANSCAN, A53_CC, STEREO3D, MATRIXENCODING, DOWNMIX_INFO, REPLAYGAIN, DISPLAYMATRIX,
- * AFD, MOTION_VECTORS, SKIP_SAMPLES, AUDIO_SERVICE_TYPE, MASTERING_DISPLAY_METADATA, GOP_TIMECODE,
- * SPHERICAL, CONTENT_LIGHT_LEVEL, ICC_PROFILE, S12M_TIMECODE, DYNAMIC_HDR_PLUS, REGIONS_OF_INTEREST,
- * VIDEO_ENC_PARAMS, SEI_UNREGISTERED, FILM_GRAIN_PARAMS, DETECTION_BBOXES, DOVI_RPU_BUFFER,
- * DOVI_METADATA, DYNAMIC_HDR_VIVID, AMBIENT_VIEWING_ENVIRONMENT, VIDEO_HINT, in ffmpeg 7.1 and 9):
- * every one that describes HDR, the source's colour, or how it was meant to be viewed. HDR10's
- * mastering display and content light levels, the dynamic metadata, Dolby Vision's RPU, the
- * ambient viewing environment an iPhone's HLG carries, and an ICC profile of the source's colour.
- * ffmpeg passes each on from the source's frames, and encoders and muxers write them into the
- * stream, so an SDR stream would claim what it no longer is.
+ * The side data an SDR stream must not keep: of every type both builds' `sidedata` filter knows
+ * (ffmpeg 7.1 and 9), those that describe HDR, the source's colour, or how it was meant to be
+ * viewed. HDR10's mastering display and content light levels, the dynamic metadata, Dolby Vision's
+ * RPU, the ambient viewing environment an iPhone's HLG carries, and an ICC profile of the source's
+ * colour. ffmpeg passes each on from the source's frames, and encoders and muxers write them into
+ * the stream, so an SDR stream would claim what it no longer is.
  */
 const HDR_METADATA = [
   "MASTERING_DISPLAY_METADATA",

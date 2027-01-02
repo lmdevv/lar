@@ -208,19 +208,8 @@ const readBounded = <E>(body: Stream.Stream<Uint8Array, E>, limit: number) =>
   });
 
 /** True when `url` is Deezer's blank artist silhouette placeholder rather than a real photo. */
-const isDeezerPlaceholderUrl = (url: string): boolean => {
-  const trimmed = url.trim();
-
-  if (trimmed.length === 0) return true;
-
-  return (
-    trimmed.includes(DEEZER_PLACEHOLDER_HASH) ||
-    DEEZER_EMPTY_HASH.test(trimmed) ||
-    DEEZER_UNHASHED.test(trimmed)
-  );
-};
-
-// Provider response schemas.
+const isDeezerPlaceholderUrl = (url: string): boolean =>
+  url.includes(DEEZER_PLACEHOLDER_HASH) || DEEZER_EMPTY_HASH.test(url) || DEEZER_UNHASHED.test(url);
 
 const DeezerError = Schema.optionalKey(Schema.Struct({ code: Schema.Finite }));
 

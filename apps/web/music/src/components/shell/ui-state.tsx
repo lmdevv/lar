@@ -1,12 +1,5 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { readStorage, writeStorage } from "@lar-media/ui/lib/browser-storage";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import { chooseSurface } from "@/components/player/play-on";
@@ -19,21 +12,10 @@ import type { NowPlayingState, NowPlayingView } from "./views";
 
 const SIDEBAR_STORAGE_KEY = "lar-music:sidebar";
 
-const readSidebarOpen = (): boolean => {
-  try {
-    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) !== "collapsed";
-  } catch {
-    return true;
-  }
-};
+const readSidebarOpen = (): boolean => readStorage(SIDEBAR_STORAGE_KEY) !== "collapsed";
 
-const writeSidebarOpen = (open: boolean): void => {
-  try {
-    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, open ? "expanded" : "collapsed");
-  } catch {
-    return;
-  }
-};
+const writeSidebarOpen = (open: boolean): void =>
+  writeStorage(SIDEBAR_STORAGE_KEY, open ? "expanded" : "collapsed");
 
 export interface UiState {
   readonly nowPlaying: NowPlayingView | null;
@@ -117,20 +99,14 @@ export function UiStateProvider({ children }: { readonly children: ReactNode }) 
 
   const openQueue = useCallback(() => changeQueue(false), [changeQueue]);
 
-  const surface = useRef({ playOnPopoverMounted, nowPlayingOpen: nowPlaying !== null });
-
-  useLayoutEffect(() => {
-    surface.current = { playOnPopoverMounted, nowPlayingOpen: nowPlaying !== null };
-  }, [playOnPopoverMounted, nowPlaying]);
-
   const openPlayOn = useCallback(() => {
     setPlayOn(
       chooseSurface({
-        popoverMounted: surface.current.playOnPopoverMounted,
-        nowPlayingOpen: surface.current.nowPlayingOpen,
+        popoverMounted: playOnPopoverMounted,
+        nowPlayingOpen: nowPlaying !== null,
       }),
     );
-  }, []);
+  }, [playOnPopoverMounted, nowPlaying]);
 
   const closePlayOn = useCallback(() => setPlayOn(null), []);
 

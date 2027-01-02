@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import type { LibraryReader, SourceLoader } from "../core/downloadSources";
+import type { PlacedItem } from "../core/permissions/items";
 import { ratingOf } from "../core/permissions/policy";
 import type { ContentFacts } from "../core/permissions/policy";
 
@@ -13,12 +14,6 @@ export const titleFacts = (title: Doc<"titles">): ContentFacts => ({
   domain: "movies",
   rating: ratingOf(title.overrides?.ageRating ?? title.ageRating),
 });
-
-/** An item's library and the facts restrictions read about it. */
-export interface PlacedItem {
-  readonly library: Doc<"libraries">;
-  readonly facts: ContentFacts;
-}
 
 const placedTitle = async (
   db: DatabaseReader,

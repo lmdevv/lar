@@ -210,23 +210,8 @@ describe("browserListens", () => {
 
     const deferredLocks: ListenLocks = {
       request: async (name, options, callback) => {
-        if (options.ifAvailable === true) {
-          if (activeLocks.has(name)) {
-            await callback(null);
-
-            return;
-          }
-
-          await new Promise<void>((resolve) => {
-            pendingGrants.push(resolve);
-          });
-          activeLocks.add(name);
-
-          try {
-            await callback({ name });
-          } finally {
-            activeLocks.delete(name);
-          }
+        if (options.ifAvailable === true && activeLocks.has(name)) {
+          await callback(null);
 
           return;
         }
@@ -373,7 +358,7 @@ describe("browserListens without Web Locks, as on plain http", () => {
     expect(await takeLeft(fourth, fourthStore, 2)).toStrictEqual([]);
   });
 
-  it("closes the BroadcastChannel and holds no slot after close()", async () => {
+  it("closes the BroadcastChannel on close()", async () => {
     const channel = new BroadcastChannel("music.listens.v1.close-test");
 
     channels.push(channel);
@@ -387,10 +372,9 @@ describe("browserListens without Web Locks, as on plain http", () => {
     const post: (message: { readonly kind: "asking" }) => void = channel.postMessage.bind(channel);
 
     expect(() => post({ kind: "asking" })).toThrow();
-    expect(await tabs.hold("slot-2")).toBe(false);
   });
 
-  it("closes the underlying tabs when browserListens.close() runs or storage is unavailable", async () => {
+  it("closes the underlying tabs when browserListens.close() runs", async () => {
     const storage = new MemoryStorage();
     const first = openTab();
     const firstStore = browserListens(storage, first.tabs, "ana");
@@ -402,19 +386,6 @@ describe("browserListens without Web Locks, as on plain http", () => {
     expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([
       listenTo("a"),
     ]);
-
-    let closed = false;
-
-    const tracked: OpenTabs = {
-      hold: () => Promise.resolve(true),
-      takeClosed: () => Promise.resolve(),
-      close: () => {
-        closed = true;
-      },
-    };
-
-    browserListens(null, tracked, "ana");
-    expect(closed).toBe(true);
   });
 
   it("aborts an in-flight roll call on close() and leaves saved listens in storage", async () => {

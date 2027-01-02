@@ -198,39 +198,30 @@ const resolveInGroup = (
 };
 
 const formatOf = (tokens: ParsedTokens, command: string): Effect.Effect<Format, UsageError> => {
-  const table =
-    booleanFlag(tokens, "human") || Option.contains(stringFlag(tokens, "format"), "table");
+  const format = stringFlag(tokens, "format");
+  const json = booleanFlag(tokens, "json") || Option.contains(format, "json");
+  const table = booleanFlag(tokens, "human") || Option.contains(format, "table");
 
-  if (booleanFlag(tokens, "json")) {
-    return table
-      ? Effect.fail(
-          new UsageError({
-            message: "--json asks for JSON and --human or --format table for tables: pass one",
-            command,
-          }),
-        )
-      : Effect.succeed("json");
+  if (json && table) {
+    return Effect.fail(
+      new UsageError({
+        message:
+          "--json or --format json asks for JSON and --human or --format table for tables: pass one",
+        command,
+      }),
+    );
   }
 
-  if (table) {
-    return Option.contains(stringFlag(tokens, "format"), "json")
-      ? Effect.fail(
-          new UsageError({
-            message: "--json or --format json asks for JSON and --human for tables: pass one",
-            command,
-          }),
-        )
-      : Effect.succeed("table");
-  }
+  if (json) return Effect.succeed("json");
 
-  return Option.match(stringFlag(tokens, "format"), {
+  if (table) return Effect.succeed("table");
+
+  return Option.match(format, {
     onNone: () => Effect.succeed<Format>("json"),
-    onSome: (format) =>
-      format === "json" || format === "table"
-        ? Effect.succeed<Format>(format)
-        : Effect.fail(
-            new UsageError({ message: `--format must be json or table, got "${format}"`, command }),
-          ),
+    onSome: (given) =>
+      Effect.fail(
+        new UsageError({ message: `--format must be json or table, got "${given}"`, command }),
+      ),
   });
 };
 
@@ -509,7 +500,7 @@ export const runCli = (argv: ReadonlyArray<string>): Effect.Effect<number, never
       const check = yield* releaseCheck;
 
       const code = yield* program(argv).pipe(
-        Effect.provideService(ServerReleaseRead, check.read),
+        Effect.provideService(ServerReleaseRead, check),
         Effect.as<number>(ExitCode.ok),
         Effect.catch((error) => Effect.as(reportError(error, format), exitCodeOf(error))),
       );

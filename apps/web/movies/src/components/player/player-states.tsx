@@ -180,7 +180,7 @@ export function PlaybackStopped({
   readonly title: string;
   readonly description: string;
   readonly onBack: () => void;
-  /** A second action, such as Report to admin or Try again. */
+  /** A second action, such as Show missing files or Try again. */
   readonly secondary?: { readonly label: string; readonly onClick: () => void } | undefined;
 }) {
   return (

@@ -14,7 +14,7 @@ type RefOf<T extends ItemType> = Extract<DomainItem["ref"], { readonly type: T }
 type IdOf = { readonly [T in ItemType]: RefOf<T>["id"] };
 
 /** An item's library, and the facts restrictions read about it. */
-interface Placed {
+export interface PlacedItem {
   readonly library: Doc<"libraries">;
   readonly facts: ContentFacts;
 }
@@ -22,7 +22,7 @@ interface Placed {
 /** How one item type is placed: a loader, and the most documents it reads. */
 interface Loader<T extends ItemType> {
   readonly reads: number;
-  readonly load: (db: DatabaseReader, id: IdOf[T]) => Promise<Placed | null>;
+  readonly load: (db: DatabaseReader, id: IdOf[T]) => Promise<PlacedItem | null>;
 }
 
 /**
@@ -47,7 +47,7 @@ export const ITEM_READS = Math.max(...Object.values(loaders).map((loader) => loa
 const placeOf = <T extends ItemType>(
   db: DatabaseReader,
   ref: { readonly type: T; readonly id: IdOf[T] },
-): Promise<Placed | null> => loaders[ref.type].load(db, ref.id);
+): Promise<PlacedItem | null> => loaders[ref.type].load(db, ref.id);
 
 const contentFor = (
   db: DatabaseReader,

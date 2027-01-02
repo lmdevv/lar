@@ -355,6 +355,11 @@ function ProgressLine({
   );
 }
 
+type ScrubberDetails = Pick<
+  ComponentProps<typeof Scrubber>,
+  "describe" | "chapters" | "segments" | "trim" | "preview" | "onPreviewStart"
+>;
+
 /** The scrubber, or a room guest's progress line, and the time left: what follows the position. */
 function PositionRow({
   position,
@@ -370,12 +375,7 @@ function PositionRow({
   readonly locked: boolean;
   readonly onSeek: (seconds: number) => void;
   readonly onSeekCommit?: ((seconds: number) => void) | undefined;
-  readonly scrub?:
-    | Pick<
-        ComponentProps<typeof Scrubber>,
-        "describe" | "chapters" | "segments" | "trim" | "preview" | "onPreviewStart"
-      >
-    | undefined;
+  readonly scrub?: ScrubberDetails | undefined;
   readonly rowRef?: Ref<HTMLDivElement> | undefined;
 }) {
   const seconds = useLiveValue(position, (value) => value);
@@ -810,10 +810,7 @@ export function PlayerControls({
   readonly speed?: ReactNode;
   readonly chapterList?: ReactNode;
   readonly episodes?: ReactNode;
-  readonly scrub?: Pick<
-    ComponentProps<typeof Scrubber>,
-    "describe" | "chapters" | "segments" | "trim" | "preview" | "onPreviewStart"
-  >;
+  readonly scrub?: ScrubberDetails;
   readonly locked?: string | undefined;
   readonly roomActive?: boolean;
   readonly hotkeys?: PlayerControlHotkeys | undefined;

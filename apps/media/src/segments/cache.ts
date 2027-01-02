@@ -4,13 +4,11 @@ import { Effect, FileSystem, Option, Path, Schema } from "effect";
 
 import { JobFailed } from "../core/core-jobs.ts";
 import * as MediaConfig from "../media-config.ts";
-import type { Fingerprint } from "./audio.ts";
+import { Fingerprint, MAX_WORDS } from "./audio.ts";
 
 // The windows depend on the cut and the extraction algorithm, never on edits to skip markers.
 // Version 2 stores Chromaprint words packed as base64 little-endian uint32 bytes for fast reads.
 const VERSION = 2;
-
-const MAX_WORDS = Math.ceil(600_000 / ((1365 * 1000) / 11_025));
 
 const Revision = Schema.Struct({
   fileId: Schema.NonEmptyString,
@@ -24,12 +22,10 @@ interface Cut extends Revision {
   readonly durationMs: number;
 }
 
-const Interval = Schema.Struct({ startMs: Schema.Natural, endMs: Schema.Natural });
-
 const PackedFingerprint = Schema.Struct({
   startMs: Schema.Natural,
   valuesB64: Schema.String,
-  silence: Schema.Array(Interval),
+  silence: Fingerprint.fields.silence,
 });
 
 const PackedSamples = Schema.Struct({
@@ -109,8 +105,7 @@ const cachePath = Effect.gen(function* () {
   return { directory, filename: path.join(directory, "fingerprints.sqlite") };
 });
 
-// Open only for a bounded read or write with WAL and a busy timeout so concurrent workers never
-// block ffmpeg or collide on SQLite locks.
+// Open only for a bounded read or write.
 const query = Effect.fnUntraced(function* <A>(run: (db: DatabaseSync) => A) {
   const fs = yield* FileSystem.FileSystem;
   const { directory, filename } = yield* cachePath;
@@ -121,10 +116,7 @@ const query = Effect.fnUntraced(function* <A>(run: (db: DatabaseSync) => A) {
     try: () => {
       using db = new DatabaseSync(filename);
 
-      db.exec(`PRAGMA journal_mode = WAL;
-        PRAGMA synchronous = NORMAL;
-        PRAGMA busy_timeout = 5000;
-        CREATE TABLE IF NOT EXISTS fingerprints (
+      db.exec(`CREATE TABLE IF NOT EXISTS fingerprints (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           fileId TEXT NOT NULL UNIQUE,
           sizeBytes INTEGER NOT NULL,

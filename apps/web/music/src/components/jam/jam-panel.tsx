@@ -2,6 +2,7 @@ import { useHasTrack } from "@lar-media/player/react";
 import { fullName, hostName, shownName, useMusicSession } from "@lar-media/player/session-react";
 import type { JoinedSession, SessionSettings } from "@lar-media/player/session-react";
 import { QrCode } from "@lar-media/ui/components/qr-code";
+import { copyText } from "@lar-media/ui/lib/secure-context";
 import { CopyIcon, UsersRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -74,25 +75,14 @@ function StartJam() {
   );
 }
 
-const copyText = async (text: string): Promise<boolean> => {
-  if (!window.isSecureContext) return false;
-
-  try {
-    await navigator.clipboard.writeText(text);
-
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 function ShareJam({ jam }: { readonly jam: JoinedSession }) {
   const link = jamUrl(jam.link);
 
-  const copy = async () => {
-    if (await copyText(link)) toast.success("Link copied");
-    else toast("Jam link", { description: link });
-  };
+  const copy = () =>
+    copyText(link).then(
+      () => toast.success("Link copied"),
+      () => toast("Jam link", { description: link }),
+    );
 
   return (
     <Section title="Invite">

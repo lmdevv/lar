@@ -20,6 +20,7 @@ import {
   Effect,
   Equivalence,
   Layer,
+  Match,
   Option,
   Queue,
   Result,
@@ -385,35 +386,6 @@ const reference = <Kind extends FunctionKind>(
 ): FunctionReference<Kind, "public", WireArgs, Value> =>
   makeFunctionReference<Kind, WireArgs, Value>(path);
 
-interface OneShotClient {
-  readonly query: (
-    query: FunctionReference<"query", "public", WireArgs, Value>,
-    args: WireArgs,
-  ) => Promise<Value>;
-  readonly mutation: (
-    mutation: FunctionReference<"mutation", "public", WireArgs, Value>,
-    args: WireArgs,
-  ) => Promise<Value>;
-  readonly action: (
-    action: FunctionReference<"action", "public", WireArgs, Value>,
-    args: WireArgs,
-  ) => Promise<Value>;
-}
-
-/** Runs the function at `path` once on `client`, as the `kind` of function it is. */
-const callByKind = (
-  client: OneShotClient,
-  kind: FunctionKind,
-  path: FunctionPath,
-  args: WireArgs,
-): Promise<Value> => {
-  if (kind === "query") return client.query(reference("query", path), args);
-
-  if (kind === "mutation") return client.mutation(reference("mutation", path), args);
-
-  return client.action(reference("action", path), args);
-};
-
 /**
  * The first result of the query at `path`, read through `subscribe`. A Convex WebSocket client
  * keeps a query until it is answered or unsubscribed, and sends it again each time it reconnects,
@@ -426,12 +398,6 @@ const queryOnce = (
   signal: AbortSignal,
 ): Promise<Value> =>
   new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(toError(signal.reason));
-
-      return;
-    }
-
     const done = new AbortController();
     let unsubscribe: Unsubscribe | undefined;
 
@@ -807,9 +773,12 @@ const webSocketAdapter = (client: ConvexClient): ClientAdapter => {
 
   return {
     call: heldCall(fetchers, (kind, path, args, signal) =>
-      kind === "query"
-        ? queryOnce(subscribe, path, args, signal)
-        : callByKind(client, kind, path, args),
+      Match.value(kind).pipe(
+        Match.when("query", () => queryOnce(subscribe, path, args, signal)),
+        Match.when("mutation", () => client.mutation(reference("mutation", path), args)),
+        Match.when("action", () => client.action(reference("action", path), args)),
+        Match.exhaustive,
+      ),
     ),
     subscribe,
     setAuth: (source) =>

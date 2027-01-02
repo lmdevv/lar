@@ -286,8 +286,6 @@ export class SessionPresence implements ServerTime {
     if (sessionId === null) return;
 
     const beat = (): void => {
-      if (this.#beating !== sessionId) return;
-
       this.#beat();
       this.#stop = this.#timers.after(HEARTBEAT_MS, beat);
     };
@@ -912,23 +910,14 @@ export class SessionPlayback<T extends Track = Track> {
   }
 
   /**
-   * Tells the core, as the host, that the playing entry of `decided` finished, against the clock it
+   * Tells the core, as the host, that the playing entry of `view` finished, against the clock it
    * played under; the core moves the session on once its own clock agrees, deciding on its queue
    * as it is then (`core.together.ended`). Said once per clock: a newer clock says it again. One
    * the core refused, or that did not reach it, is tried again after `RETRY_MS` against the newest
    * view, if that has ended by then.
    */
-  async #sayEnded(decided: SessionFollow<T>): Promise<void> {
-    const view = this.#view;
-
-    const unchanged =
-      view !== null &&
-      endable(view) !== null &&
-      view.sessionId === decided.sessionId &&
-      view.playing.key === decided.playing.key &&
-      view.clock.revision === decided.clock.revision;
-
-    if (!unchanged || this.#movingOn === view.clock.revision) return;
+  async #sayEnded(view: SessionFollow<T>): Promise<void> {
+    if (endable(view) === null || this.#movingOn === view.clock.revision) return;
 
     const { revision } = view.clock;
 

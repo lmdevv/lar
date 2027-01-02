@@ -96,18 +96,6 @@ export const camelCaseKeys = (json: Schema.Json): Schema.Json => {
 
 const decodeJsonText = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json));
 
-const queryString = (params: QueryParams): string => {
-  const query = new URLSearchParams();
-
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) query.set(key, String(value));
-  }
-
-  const text = query.toString();
-
-  return text === "" ? "" : `?${text}`;
-};
-
 /** Builds the boundary over a Node HTTP client with connect-time DNS validation. */
 export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOptions) {
   const resolveHost = yield* SourceHostLookup;
@@ -213,7 +201,8 @@ export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOp
 
   const get: SourceHttp["get"] = (operation, path, params, schema) =>
     Effect.gen(function* () {
-      const request = HttpClientRequest.get(`${options.baseUrl}${path}${queryString(params)}`).pipe(
+      const request = HttpClientRequest.get(`${options.baseUrl}${path}`).pipe(
+        HttpClientRequest.setUrlParams(params),
         HttpClientRequest.acceptJson,
         HttpClientRequest.setHeaders(options.headers),
       );

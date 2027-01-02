@@ -12,16 +12,12 @@ export interface OmdbOptions {
   readonly apiKey: Option.Option<Redacted.Redacted>;
   /** `https://www.omdbapi.com` in production. */
   readonly apiBaseUrl: string;
-  readonly cacheMaxAge: Duration.Duration;
-  readonly timeout: Duration.Duration;
 }
 
-/** Production OMDb with a one-day cache. */
+/** Production OMDb endpoint. */
 export const defaultOptions = (apiKey: Option.Option<Redacted.Redacted>): OmdbOptions => ({
   apiKey,
   apiBaseUrl: "https://www.omdbapi.com",
-  cacheMaxAge: Duration.days(1),
-  timeout: Duration.seconds(10),
 });
 
 /** Looks up scores by IMDb ID. */
@@ -121,7 +117,7 @@ const make = Effect.fn("Omdb.make")(function* (options: OmdbOptions) {
   const pausedUntil = yield* Ref.make(0);
 
   const fetchBody = Effect.fn("Omdb.fetch")(function* (key: string, imdbId: string) {
-    const cached = yield* cache.read(NAMESPACE, imdbId, options.cacheMaxAge);
+    const cached = yield* cache.read(NAMESPACE, imdbId, Duration.days(1));
 
     if (Option.isSome(cached)) return cached.value;
     const now = yield* Clock.currentTimeMillis;
@@ -138,7 +134,7 @@ const make = Effect.fn("Omdb.make")(function* (options: OmdbOptions) {
       .pipe(
         // The URL carries the key, so no client span records it.
         Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-        Effect.timeout(options.timeout),
+        Effect.timeout(Duration.seconds(10)),
       );
 
     if (response.status < 200 || response.status >= 300) {

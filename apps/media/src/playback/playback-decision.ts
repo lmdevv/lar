@@ -399,13 +399,6 @@ const dolbyVisionCopyOf = (video: VideoStream, client: ClientCapabilities): Dolb
 };
 
 /**
- * What an encode of `video` for `client` asks for: the client's targets (`outputTargets`), the
- * source's own HDR first where the table keeps it and the client shows it, each SDR target
- * tone-mapped from an HDR source, within the client's size and the viewer's cap, the CPU within
- * 1920x1080. A subtitle to draw in stays in the intent: no row draws one on HDR frames, so its
- * chain maps to SDR. Undefined when the client plays nothing the transcoder encodes to.
- */
-/**
  * The HDR an encode of `video` may keep (`keptRange`); none for a source whose frame rate the probe
  * could not read, which plays as SDR from its media playlist: Apple's players refuse an HDR
  * variant that states no `FRAME-RATE` (HLS authoring specification 9.15), and there is no rate to
@@ -414,6 +407,13 @@ const dolbyVisionCopyOf = (video: VideoStream, client: ClientCapabilities): Dolb
 const keepableRange = (video: VideoStream) =>
   video.frameRate === undefined ? undefined : keptRange(video);
 
+/**
+ * What an encode of `video` for `client` asks for: the client's targets (`outputTargets`), the
+ * source's own HDR first where the table keeps it and the client shows it, each SDR target
+ * tone-mapped from an HDR source, within the client's size and the viewer's cap, the CPU within
+ * 1920x1080. A subtitle to draw in stays in the intent: no row draws one on HDR frames, so its
+ * chain maps to SDR. Undefined when the client plays nothing the transcoder encodes to.
+ */
 export const encodeIntent = (
   probe: MediaProbe,
   video: VideoStream,

@@ -14,7 +14,8 @@ import { useTask } from "@/components/owner/use-task";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
-import { CREDENTIAL_LABELS, isRunning } from "@/lib/migration";
+import { CREDENTIAL_LABELS } from "@/lib/migration";
+import { isActive } from "@/lib/scans";
 
 /** How many of the newest imports the screen looks through for one still running. */
 const RECENT_RUNS = 10;
@@ -42,7 +43,10 @@ export default function ImportLibrary() {
 
   const preview = usePreview();
   const [failure, setFailure] = useState<MigrationSourceFailure | null>(null);
-  const active = runs.status === "success" ? runs.data.page.find(isRunning) : undefined;
+
+  const active =
+    runs.status === "success" ? runs.data.page.find((run) => isActive(run.job)) : undefined;
+
   const activeId = active?.importId;
 
   useEffect(() => {

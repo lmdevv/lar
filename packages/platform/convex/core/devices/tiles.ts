@@ -15,7 +15,7 @@ import { markRedeemed, redeemable } from "./approvals";
 import type { Redeemed } from "./approvals";
 import {
   LISTED_MAX,
-  listedSlotCount,
+  listedPeople,
   occupyTile,
   requireOpen,
   requireTile,
@@ -110,7 +110,7 @@ export const { setListed, setLock } = register({
 
     if ((person.sharedDevices === true) === listed) return null;
 
-    if (listed && (await listedSlotCount(ctx.db)) >= LISTED_MAX) {
+    if (listed && (await listedPeople(ctx.db)).length >= LISTED_MAX) {
       return fail("conflict", `Shared devices list at most ${LISTED_MAX} people`);
     }
 

@@ -9,10 +9,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@lar-media/ui/components/dropdown-menu";
-import { KeyHint } from "@lar-media/ui/components/key-hint";
+import { OptionalKeyHint } from "@lar-media/ui/components/key-hint";
 import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { keepsShortcutsProps } from "@lar-media/ui/lib/focus-policy";
-import { useState } from "react";
 import type { ReactElement } from "react";
 
 import { PLAYBACK_SPEEDS, formatSpeed, parsePlaybackSpeed } from "@/playback/speed";
@@ -48,25 +47,13 @@ export function SpeedMenu({
   readonly rate: number;
   readonly onSelect: (speed: PlaybackSpeed) => void;
 }) {
-  const [internalOpen, setInternalOpen] = useState(false);
-  const isOpen = open ?? internalOpen;
-
-  const changeOpen = (next: boolean): void => {
-    if (open === undefined) setInternalOpen(next);
-    onOpenChange?.(next);
-  };
-
   const menuTrigger = <DropdownMenuTrigger render={trigger} />;
 
   return (
-    <DropdownMenu open={isOpen} onOpenChange={changeOpen}>
-      {hint === undefined ? (
-        menuTrigger
-      ) : (
-        <KeyHint {...hint} container={container} disabled={isOpen}>
-          {menuTrigger}
-        </KeyHint>
-      )}
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <OptionalKeyHint hint={hint} container={container} disabled={open}>
+        {menuTrigger}
+      </OptionalKeyHint>
       <DropdownMenuContent
         {...keepsShortcutsProps}
         container={container}

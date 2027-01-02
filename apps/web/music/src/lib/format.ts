@@ -77,12 +77,9 @@ export const formatQuality = (
 
 const dates = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
-/** A short calendar date such as `2 Oct`. */
-const formatDate = (ms: number): string => dates.format(ms);
-
 /** `just now`, `5 min ago`, `3 h ago`, `Yesterday`, or a short date for anything older. */
-export const formatAgo = (ms: number, now: number = Date.now()): string => {
-  const elapsed = now - ms;
+export const formatAgo = (ms: number): string => {
+  const elapsed = Date.now() - ms;
 
   if (elapsed < MINUTE) return "just now";
 
@@ -94,7 +91,7 @@ export const formatAgo = (ms: number, now: number = Date.now()): string => {
 
   if (elapsed < 7 * DAY) return `${Math.floor(elapsed / DAY)} days ago`;
 
-  return formatDate(ms);
+  return dates.format(ms);
 };
 
 /** `Good morning`, `Good afternoon`, or `Good evening` for the local hour. */

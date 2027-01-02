@@ -118,6 +118,15 @@ const planned = (
   return result.success.pipeline;
 };
 
+const renderPlain = (pipeline: VideoPipeline) =>
+  renderVideo(pipeline, {
+    input: 0,
+    stream: 0,
+    trimPicture: undefined,
+    trimSubtitle: undefined,
+    files: {},
+  });
+
 const Source = Schema.Struct({
   codec: Schema.Literals(["h264", "hevc", "av1", "vp9", "mpeg2video", "mpeg4"]),
   layout: Schema.Literals(["yuv420p", "yuvj420p", "yuv420p10le", "yuv422p10le", "yuv420p12le"]),
@@ -300,13 +309,7 @@ describe("planVideo", () => {
         `encode.${binding.domain}.h264`,
       ]);
 
-      const rendered = renderVideo(pipeline, {
-        input: 0,
-        stream: 0,
-        trimPicture: undefined,
-        trimSubtitle: undefined,
-        files: {},
-      });
+      const rendered = renderPlain(pipeline);
 
       assert.strictEqual(
         rendered.graph?.text,
@@ -388,7 +391,7 @@ describe("planVideo", () => {
     );
   });
 
-  it("keeps the whole chain on Quick Sync when the device verified it, as today", () => {
+  it("keeps the whole chain on Quick Sync when the device verified it", () => {
     const video = source();
     const intent = intentFor(video);
 
@@ -446,7 +449,7 @@ describe("planVideo", () => {
         `encode.${on}.h264`,
       ]);
       // A device or build without the GPU overlay loses only that key: the subtitle is drawn on the
-      // CPU between a download and an upload, as before.
+      // CPU between a download and an upload.
       assert.deepStrictEqual(
         impls(
           planned(
@@ -637,14 +640,6 @@ describe("planVideo", () => {
     const dynamic =
       "sidedata=mode=delete:type=DYNAMIC_HDR_PLUS,sidedata=mode=delete:type=DYNAMIC_HDR_VIVID";
 
-    const options = {
-      input: 0,
-      stream: 0,
-      trimPicture: undefined,
-      trimSubtitle: undefined,
-      files: {},
-    };
-
     for (const domain of [QSV, VAAPI]) {
       const keys = everyKey(video, intent, [domain]);
 
@@ -658,7 +653,7 @@ describe("planVideo", () => {
       for (const [index, [impl, map]] of order.entries()) {
         const excluded = order.slice(0, index).map(([earlier]) => ImplId(earlier));
         const pipeline = planned(video, intent, snapshot([domain], keys, excluded));
-        const text = renderVideo(pipeline, options).graph?.text ?? "";
+        const text = renderPlain(pipeline).graph?.text ?? "";
 
         assert.include(impls(pipeline), impl);
         assert.include(text, map, impl);
@@ -932,13 +927,7 @@ describe("probes", () => {
 
     if (probe === undefined || Result.isFailure(probe)) throw new Error("no probe of decode.qsv");
 
-    const rendered = renderVideo(probe.success.pipeline, {
-      input: 0,
-      stream: 0,
-      trimPicture: undefined,
-      trimSubtitle: undefined,
-      files: {},
-    });
+    const rendered = renderPlain(probe.success.pipeline);
 
     assert.deepStrictEqual(rendered.input, [
       "-init_hw_device",
@@ -1039,15 +1028,6 @@ describe("probes", () => {
   });
 });
 
-const renderNvidia = (pipeline: VideoPipeline) =>
-  renderVideo(pipeline, {
-    input: 0,
-    stream: 0,
-    trimPicture: undefined,
-    trimSubtitle: undefined,
-    files: {},
-  });
-
 const planNvidia = (
   video: SourceVideo,
   overrides: Partial<VideoIntent> = {},
@@ -1071,7 +1051,7 @@ const pq = source({
 describe("NVIDIA video", () => {
   it("pins decode and subtitle upload to the same device and preserves deinterlaced timing", () => {
     const video = source({ scan: "interlaced" });
-    const rendered = renderNvidia(planNvidia(video, { burn: Op.BurnImage({ subtitle }) }));
+    const rendered = renderPlain(planNvidia(video, { burn: Op.BurnImage({ subtitle }) }));
 
     assert.deepStrictEqual(rendered.input, [
       "-init_hw_device",
@@ -1113,7 +1093,7 @@ describe("NVIDIA video", () => {
       "encode.nvenc.h264",
     ]);
     assert.include(
-      renderNvidia(hybrid).graph?.text ?? "",
+      renderPlain(hybrid).graph?.text ?? "",
       "format=p010le,hwupload_cuda=device=2,scale_cuda=",
     );
     const partial = planNvidia(ten, {}, ["decode.nvenc", "scale.nvenc"]);
@@ -1124,26 +1104,26 @@ describe("NVIDIA video", () => {
       "move.cpu>nvenc",
       "encode.nvenc.h264",
     ]);
-    assert.include(renderNvidia(partial).graph?.text ?? "", "format=nv12,hwupload_cuda=device=2");
+    assert.include(renderPlain(partial).graph?.text ?? "", "format=nv12,hwupload_cuda=device=2");
   });
 
   it("keeps 4K Dolby Vision on the GPU, using staged Vulkan only if both device paths fail", () => {
     const dv = { ...pq, colour: DOLBY_VISION_IPT };
-    const direct = renderNvidia(planNvidia(dv, { frameRate: 60 }));
+    const direct = renderPlain(planNvidia(dv, { frameRate: 60 }));
 
     assert.include(direct.input, "vulkan=vk@cu");
     assert.include(direct.graph?.text ?? "", "hwmap=derive_device=vulkan:mode=read+direct");
     assert.include(direct.graph?.text ?? "", "tonemapping=bt.2390");
     assert.include(direct.graph?.text ?? "", "apply_dolbyvision=1");
     assert.include(direct.graph?.text ?? "", "hwmap=derive_device=cuda:mode=read+direct");
-    const copy = renderNvidia(planNvidia(dv, {}, ["tonemap.nvenc.map"]));
+    const copy = renderPlain(planNvidia(dv, {}, ["tonemap.nvenc.map"]));
 
     assert.include(copy.graph?.text ?? "", "hwupload=derive_device=vulkan");
     assert.notInclude(copy.graph?.text ?? "", "hwdownload");
     const staged = planNvidia(dv, {}, ["tonemap.nvenc.map", "tonemap.nvenc.transfer"]);
 
     assert.include(impls(staged), "tonemap.nvenc.placebo");
-    assert.include(renderNvidia(staged).graph?.text ?? "", "hwdownload,format=p010le");
+    assert.include(renderPlain(staged).graph?.text ?? "", "hwdownload,format=p010le");
   });
 
   it("names AV1 level 3.0 explicitly because FFmpeg reads the index 4 as level 4.0", () => {
@@ -1155,7 +1135,7 @@ describe("NVIDIA video", () => {
       maxBitrate: 1_000_000,
     });
 
-    assert.include(renderNvidia(pipeline).output.join(" "), "-level 3.0");
+    assert.include(renderPlain(pipeline).output.join(" "), "-level 3.0");
   });
 
   it("renders capped VBR and forced IDRs for each encoder and keeps HEVC Main 10 in the Main tier", () => {
@@ -1165,7 +1145,7 @@ describe("NVIDIA video", () => {
         maxBitrate: 1_000_000,
       });
 
-      const { graph, output } = renderNvidia(pipeline);
+      const { graph, output } = renderPlain(pipeline);
 
       assert.strictEqual(output[1], `${target.codec}_nvenc`);
       assert.include(output.join(" "), "-b:v 1000000 -maxrate 1000000 -bufsize 2000000");

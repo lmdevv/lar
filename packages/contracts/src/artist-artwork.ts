@@ -66,11 +66,7 @@ export const resolveArtistAvatar = (artist: ArtistAvatarInput): ArtistAvatar => 
 };
 
 /** Artist fields needed to resolve detail hero presentation. */
-export interface ArtistHeroInput {
-  readonly id: string;
-  readonly name: string;
-  readonly artUrl: string | null;
-  readonly portraitUrl?: string | null;
+export interface ArtistHeroInput extends ArtistAvatarInput {
   readonly coverUrl?: string | null;
 }
 

@@ -14,7 +14,6 @@ import {
   artistArtworkSettingsOf,
   discoverMore,
   enqueueArtistArtwork,
-  remoteArtistArtworkOn,
   startBackfill,
 } from "./artistArtworkLookups";
 import { NO_COST, meterFrom } from "./budget";
@@ -334,7 +333,7 @@ export const {
   backfillArtwork: async (ctx, _args, caller) => {
     requireServer(caller, "configureArtistArtwork");
 
-    if (!(await remoteArtistArtworkOn(ctx.db))) {
+    if (!(await artistArtworkSettingsOf(ctx.db)).remote) {
       return fail(
         "conflict",
         "Remote artist artwork lookups are off. Turn them on with music.artists.configureArtwork first",

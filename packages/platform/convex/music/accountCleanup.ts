@@ -1,9 +1,10 @@
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { inOrder } from "../core/lib/inOrder";
 import { deleteGrantsBatch } from "../core/permissions/grants";
 import { NO_COST, meterFrom } from "./budget";
 import { musicStore } from "./write";
+import type { MusicTable, Select } from "./write";
 
 const PURGE_BATCH = 100;
 
@@ -159,130 +160,78 @@ export const purgeUserMusicBatch = async (
     return { cleaned: grants.cleaned + child.cleaned, done: false };
   }
 
+  const draining =
+    <Table extends MusicTable>(
+      table: Table,
+      select: Select<Table>,
+      remove: (row: Doc<Table>) => Promise<void>,
+    ) =>
+    async (limit: number): Promise<number> => {
+      const rows = await store.take(table, select, limit);
+
+      await Promise.all(rows.map(remove));
+
+      return rows.length;
+    };
+
   // Ordered strictly so `plays` drains completely before listening stats (`trackPlays`,
   // `albumPlays`, `artistPlays`).
   const batches: ReadonlyArray<(limit: number) => Promise<number>> = [
-    async (limit) => {
-      const rows = await store.take(
-        "radioFavorites",
-        (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteFavorite(row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "radioRecentStations",
-        (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteRecentStation(row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "musicSleepTimers",
-        (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteTimer(row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "playQueues",
-        (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteQueue(row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "playQueueEntries",
-        (q) => q.withIndex("by_queue_order", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteQueueEntry(row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "likes",
-        (q) => q.withIndex("by_user_liked", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteLike(row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "plays",
-        (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deletePlay(row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "trackPlays",
-        (q) => q.withIndex("by_user_track", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteListening("trackPlays", row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "albumPlays",
-        (q) => q.withIndex("by_user_album", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteListening("albumPlays", row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "artistPlays",
-        (q) => q.withIndex("by_user_artist", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteListening("artistPlays", row._id)));
-
-      return rows.length;
-    },
-    async (limit) => {
-      const rows = await store.take(
-        "listens",
-        (q) => q.withIndex("by_user_started", (index) => index.eq("userId", userId)),
-        limit,
-      );
-
-      await Promise.all(rows.map((row) => store.deleteListen(row._id)));
-
-      return rows.length;
-    },
+    draining(
+      "radioFavorites",
+      (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
+      (row) => store.deleteFavorite(row._id),
+    ),
+    draining(
+      "radioRecentStations",
+      (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
+      (row) => store.deleteRecentStation(row._id),
+    ),
+    draining(
+      "musicSleepTimers",
+      (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
+      (row) => store.deleteTimer(row._id),
+    ),
+    draining(
+      "playQueues",
+      (q) => q.withIndex("by_user", (index) => index.eq("userId", userId)),
+      (row) => store.deleteQueue(row._id),
+    ),
+    draining(
+      "playQueueEntries",
+      (q) => q.withIndex("by_queue_order", (index) => index.eq("userId", userId)),
+      (row) => store.deleteQueueEntry(row._id),
+    ),
+    draining(
+      "likes",
+      (q) => q.withIndex("by_user_liked", (index) => index.eq("userId", userId)),
+      (row) => store.deleteLike(row._id),
+    ),
+    draining(
+      "plays",
+      (q) => q.withIndex("by_user_played", (index) => index.eq("userId", userId)),
+      (row) => store.deletePlay(row._id),
+    ),
+    draining(
+      "trackPlays",
+      (q) => q.withIndex("by_user_track", (index) => index.eq("userId", userId)),
+      (row) => store.deleteListening("trackPlays", row._id),
+    ),
+    draining(
+      "albumPlays",
+      (q) => q.withIndex("by_user_album", (index) => index.eq("userId", userId)),
+      (row) => store.deleteListening("albumPlays", row._id),
+    ),
+    draining(
+      "artistPlays",
+      (q) => q.withIndex("by_user_artist", (index) => index.eq("userId", userId)),
+      (row) => store.deleteListening("artistPlays", row._id),
+    ),
+    draining(
+      "listens",
+      (q) => q.withIndex("by_user_started", (index) => index.eq("userId", userId)),
+      (row) => store.deleteListen(row._id),
+    ),
   ];
 
   const state = { cleaned: 0, remaining: PURGE_BATCH, done: true };

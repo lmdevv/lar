@@ -36,11 +36,10 @@ const NAME = /^media-(\d{12,})-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3}
 const compactTime = (time: number): string =>
   new Date(time).toISOString().replaceAll(/[-:.]/gu, "");
 
-const timeOf = (parts: ReadonlyArray<string | undefined>): Option.Option<number> => {
+const timeOf = (parts: ReadonlyArray<string | undefined>): number => {
   const [year, month, day, hours, minutes, seconds, millis] = parts.map(Number);
-  const time = Date.UTC(year ?? 0, (month ?? 1) - 1, day, hours, minutes, seconds, millis);
 
-  return Number.isNaN(time) ? Option.none() : Option.some(time);
+  return Date.UTC(year ?? 0, (month ?? 1) - 1, day, hours, minutes, seconds, millis);
 };
 
 /** The name of the file at `sequence` whose records start at `startsAt`. */
@@ -53,10 +52,7 @@ export const orderOf = (name: string): Option.Option<FileOrder> => {
 
   if (match === null) return Option.none();
 
-  return Option.map(timeOf(match.slice(2, 9)), (startsAt) => ({
-    sequence: Number(match[1]),
-    startsAt,
-  }));
+  return Option.some({ sequence: Number(match[1]), startsAt: timeOf(match.slice(2, 9)) });
 };
 
 /** The sequence a new file takes after `files`: one past the largest. */

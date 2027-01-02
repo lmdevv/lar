@@ -11,6 +11,7 @@ import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
+import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Predicate, Schema } from "effect";
@@ -19,15 +20,15 @@ import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import { artworkUrl } from "@/lib/artwork";
+import type { TitleDetail, TitleId } from "@/lib/catalog";
 
 import { useAction } from "./action";
 import { editFor, overridesFor, parseYear, planFor } from "./match-plan";
 import type { HandEdit } from "./match-plan";
-import { formatRuntime, qualityLabel, titleWithYear } from "./media-quality";
+import { qualityLabel, titleWithYear } from "./media-quality";
 import { useMediaServer } from "@lar-media/ui/components/error-reporting";
 import { Poster } from "./poster";
-import type { LibraryId, TitleId } from "./route-params";
-import type { TitleDetail } from "./types";
+import type { LibraryId } from "./route-params";
 
 const SEARCH_DELAY_MS = 400;
 
@@ -361,7 +362,7 @@ function CurrentMatch({ title }: { readonly title: TitleDetail }) {
       </div>
       {best === undefined ? null : (
         <span className="font-mono text-caption/caption text-text-muted">
-          File runs {formatRuntime(best.durationMs)} · {qualityLabel(best)}
+          File runs {formatTimecode(best.durationMs / 1000)} · {qualityLabel(best)}
         </span>
       )}
     </section>

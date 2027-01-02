@@ -44,7 +44,6 @@ export const scanCount = (
 ): { readonly label: string; readonly fraction: number } | null => {
   const { done, total } = scan;
 
-  // The core keeps no file count for a finished scan, only for one that runs.
   if (scan.status === "succeeded") {
     return total === null
       ? { label: "Complete", fraction: 1 }

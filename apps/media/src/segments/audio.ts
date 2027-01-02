@@ -18,7 +18,8 @@ const HEAD_MS = 600_000;
 
 const TAIL_MS = 300_000;
 
-const MAX_WORDS = Math.ceil(HEAD_MS / STEP_MS);
+/** Maximum Chromaprint words in one bounded window. */
+export const MAX_WORDS = Math.ceil(HEAD_MS / STEP_MS);
 
 const MAX_SILENCES = Math.ceil(HEAD_MS / 350);
 

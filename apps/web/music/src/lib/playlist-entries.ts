@@ -1,18 +1,11 @@
-import { Brand } from "effect";
-
-import type { AlbumId, ArtistId, PlaylistEntry, Track, TrackId } from "@/lib/models";
+import { asAlbumId, asArtistId, asTrackId } from "@/lib/models";
+import type { PlaylistEntry, Track } from "@/lib/models";
 
 /** What a playlist row says in place of a song in a library you can't read. */
 const WITHHELD_TITLE = "A song you can't play";
 
 /** What a playlist row says under {@link WITHHELD_TITLE}, in place of the artist. */
 const WITHHELD_ARTIST = "In a library that isn't shared with you";
-
-const standInTrack = Brand.nominal<TrackId>();
-
-const standInArtist = Brand.nominal<ArtistId>();
-
-const standInAlbum = Brand.nominal<AlbumId>();
 
 /**
  * The song a playlist row shows. The server sends nothing about a song in a library you can't
@@ -21,12 +14,12 @@ const standInAlbum = Brand.nominal<AlbumId>();
  */
 export const entryTrack = (entry: PlaylistEntry): Track =>
   entry.track ?? {
-    id: standInTrack(`withheld-${entry.itemId}`),
+    id: asTrackId(`withheld-${entry.itemId}`),
     title: WITHHELD_TITLE,
     artist: WITHHELD_ARTIST,
-    artistId: standInArtist(`withheld-${entry.itemId}`),
+    artistId: asArtistId(`withheld-${entry.itemId}`),
     album: "",
-    albumId: standInAlbum(`withheld-${entry.itemId}`),
+    albumId: asAlbumId(`withheld-${entry.itemId}`),
     trackNumber: null,
     discNumber: null,
     durationMs: entry.durationMs,

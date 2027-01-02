@@ -29,7 +29,7 @@ const remote = (url: string | undefined) =>
   url === undefined ? undefined : ImageRef.cases.Remote.make({ url });
 
 /** How a metadata provider's failure ends a job: retried only when the request may work later. */
-const providerFailure = Match.type<MetadataPlugin.MetadataError>().pipe(
+export const providerFailure = Match.type<MetadataPlugin.MetadataError>().pipe(
   Match.tagsExhaustive({
     MetadataProviderUnavailable: (error) => new JobFailed({ message: error.message, retry: false }),
     MetadataRequestFailed: (error) => new JobFailed({ message: error.message, retry: true }),

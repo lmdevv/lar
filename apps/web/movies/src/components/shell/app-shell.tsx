@@ -68,19 +68,10 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
       },
     },
     { hotkey: HOTKEYS["search.open"], callback: unlessYielding(() => openMenu()) },
-    { hotkey: HOTKEYS["go.home"], callback: unlessYielding(() => void navigate({ to: "/" })) },
-    {
-      hotkey: HOTKEYS["go.movies"],
-      callback: unlessYielding(() => void navigate({ to: "/movies" })),
-    },
-    {
-      hotkey: HOTKEYS["go.shows"],
-      callback: unlessYielding(() => void navigate({ to: "/shows" })),
-    },
-    {
-      hotkey: HOTKEYS["go.my-list"],
-      callback: unlessYielding(() => void navigate({ to: "/my-list" })),
-    },
+    ...SECTIONS.map(({ to, shortcut }) => ({
+      hotkey: HOTKEYS[shortcut],
+      callback: unlessYielding(() => void navigate({ to })),
+    })),
     {
       hotkey: HOTKEYS["go.settings"],
       callback: unlessYielding(() => void navigate({ to: "/settings" })),

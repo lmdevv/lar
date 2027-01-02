@@ -109,6 +109,17 @@ const decodeBody = Schema.decodeUnknownOption(LyricsBody);
 
 const encodeCopy = Schema.encodeSync(CopyRow);
 
+const copyRow = (copy: StoredCopy) =>
+  encodeCopy({
+    track_id: copy.track.id,
+    rev: copy.rev,
+    profile: copy.profile,
+    file: copy.file,
+    bytes: copy.bytes,
+    art_hash: copy.artHash,
+    track: copy.track,
+  });
+
 const encodePin = Schema.encodeSync(PinRow);
 
 const encodeLyrics = Schema.encodeSync(LyricsRow);
@@ -276,15 +287,7 @@ export const commitVault = async (db: VaultDatabase, change: VaultChange): Promi
         await tx.runAsync("DELETE FROM pins WHERE pin_id = ?", [pinId]);
       }),
     PutCopy: ({ copy }) => {
-      const row = encodeCopy({
-        track_id: copy.track.id,
-        rev: copy.rev,
-        profile: copy.profile,
-        file: copy.file,
-        bytes: copy.bytes,
-        art_hash: copy.artHash,
-        track: copy.track,
-      });
+      const row = copyRow(copy);
 
       return db.runAsync(
         "INSERT OR REPLACE INTO copies (track_id, rev, profile, file, bytes, art_hash, track) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -292,15 +295,7 @@ export const commitVault = async (db: VaultDatabase, change: VaultChange): Promi
       );
     },
     UpdateCopy: ({ copy }) => {
-      const row = encodeCopy({
-        track_id: copy.track.id,
-        rev: copy.rev,
-        profile: copy.profile,
-        file: copy.file,
-        bytes: copy.bytes,
-        art_hash: copy.artHash,
-        track: copy.track,
-      });
+      const row = copyRow(copy);
 
       return db.runAsync(
         "UPDATE copies SET rev = ?, profile = ?, bytes = ?, art_hash = ?, track = ? WHERE track_id = ? AND file = ?",

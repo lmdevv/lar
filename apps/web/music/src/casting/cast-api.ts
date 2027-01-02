@@ -51,7 +51,7 @@ export interface CastSession {
 }
 
 /** `cast.framework.CastContext`: the page's link to the Cast dialog and the current session. */
-export interface CastContext {
+interface CastContext {
   setOptions(options: {
     readonly receiverApplicationId: string;
     readonly autoJoinPolicy: string;

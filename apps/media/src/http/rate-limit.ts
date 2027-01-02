@@ -12,7 +12,8 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as MediaConfig from "../media-config.ts";
 import { doorOf } from "./doors.ts";
 
-interface Budget {
+/** Token-bucket capacity and refill rate for {@link makeLimiter}. */
+export interface Budget {
   readonly burst: number;
   readonly perSecond: number;
 }
@@ -24,11 +25,6 @@ const BUDGETS: ReadonlyArray<readonly [prefix: string, budget: Budget]> = [
 ];
 
 const MAX_BUCKETS = 10_000;
-
-interface Bucket {
-  readonly tokens: number;
-  readonly updatedAt: number;
-}
 
 /**
  * Token buckets by key, refilled lazily. At `maxBuckets` the least recently used bucket is
@@ -60,7 +56,7 @@ const makeBucketStore = <B>(maxBuckets: number) => {
 };
 
 export const makeLimiter = (maxBuckets = MAX_BUCKETS) => {
-  const buckets = makeBucketStore<Bucket>(maxBuckets);
+  const buckets = makeBucketStore<AddressBucket>(maxBuckets);
 
   return (
     keyed: ReadonlyArray<readonly [key: string, budget: Budget]>,

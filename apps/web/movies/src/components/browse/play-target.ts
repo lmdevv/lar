@@ -10,13 +10,14 @@ import { episodeCode, progressFraction } from "@/lib/format";
 export interface PlayTarget {
   /** `Play`, `Resume`, `Resume S2:E4`, or `Play S1:E1`. */
   readonly label: string;
-  readonly resuming: boolean;
   /** The episode to play, for shows. */
   readonly episodeId: EpisodeId | undefined;
-  /** Fraction watched of what the button resumes, when it resumes. */
-  readonly fraction: number | null;
-  /** Where it resumes, in milliseconds. */
-  readonly positionMs: number | null;
+  /** Progress of what the button resumes, when it resumes; null when starting or watched. */
+  readonly resume: {
+    readonly fraction: number;
+    readonly positionMs: number;
+    readonly durationMs: number;
+  } | null;
 }
 
 interface WatchLinkSearch {
@@ -45,42 +46,36 @@ export const watchSearch = (
   return search;
 };
 
+const resumeOf = (progress: TitleDetail["progress"]): PlayTarget["resume"] => {
+  if (progress === null || progress.watched) return null;
+
+  const fraction = progressFraction(progress);
+
+  return fraction === null
+    ? null
+    : { fraction, positionMs: progress.positionMs, durationMs: progress.durationMs };
+};
+
 /** The main play action of a title page or billboard. */
 export const playTarget = (
   title: Pick<TitleDetail, "kind" | "progress" | "nextEpisode">,
 ): PlayTarget => {
   if (title.kind === "movie") {
-    const fraction = title.progress?.watched === true ? null : progressFraction(title.progress);
+    const resume = resumeOf(title.progress);
 
-    return {
-      label: fraction === null ? "Play" : "Resume",
-      resuming: fraction !== null,
-      episodeId: undefined,
-      fraction,
-      positionMs: fraction === null ? null : (title.progress?.positionMs ?? null),
-    };
+    return { label: resume === null ? "Play" : "Resume", episodeId: undefined, resume };
   }
 
   const next = title.nextEpisode;
 
-  if (next === null) {
-    return {
-      label: "Play",
-      resuming: false,
-      episodeId: undefined,
-      fraction: null,
-      positionMs: null,
-    };
-  }
+  if (next === null) return { label: "Play", episodeId: undefined, resume: null };
 
-  const fraction = next.progress?.watched === true ? null : progressFraction(next.progress);
+  const resume = resumeOf(next.progress);
 
   return {
-    label: `${fraction === null ? "Play" : "Resume"} ${episodeCode(next)}`,
-    resuming: fraction !== null,
+    label: `${resume === null ? "Play" : "Resume"} ${episodeCode(next)}`,
     episodeId: next.id,
-    fraction,
-    positionMs: fraction === null ? null : (next.progress?.positionMs ?? null),
+    resume,
   };
 };
 

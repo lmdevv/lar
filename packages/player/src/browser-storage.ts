@@ -149,8 +149,6 @@ export const answeringTabs = (channel: BroadcastChannel): OpenTabs => {
   const broadcast: (message: RollCall) => void = channel.postMessage.bind(channel);
 
   const onMessage = ({ data }: MessageEvent): void => {
-    if (isClosed()) return;
-
     const message = Option.getOrNull(decodeRollCall(data));
 
     if (message?.kind === "asking" && own !== null) broadcast({ kind: "open", slot: own });
@@ -162,7 +160,6 @@ export const answeringTabs = (channel: BroadcastChannel): OpenTabs => {
 
   return {
     hold: (slot) => {
-      if (isClosed()) return Promise.resolve(false);
       own = slot;
 
       return Promise.resolve(true);
@@ -189,8 +186,6 @@ export const answeringTabs = (channel: BroadcastChannel): OpenTabs => {
       if (isClosed()) return;
 
       for (const slot of slots) {
-        if (isClosed()) return;
-
         if (!open.has(slot)) take(slot);
       }
     },
@@ -322,13 +317,7 @@ export const browserListens = (
   tabs: OpenTabs | null,
   person: string,
 ): ListenStore => {
-  if (storage === null) {
-    tabs?.close();
-
-    return memoryListens();
-  }
-
-  if (tabs === null) return memoryListens();
+  if (storage === null || tabs === null) return memoryListens();
 
   const prefix = `${LISTENS_KEY}:${person}:`;
   const own = `${prefix}${randomUuid()}`;
@@ -347,7 +336,6 @@ export const browserListens = (
 
   return {
     takeLeft: async () => {
-      if (isClosed()) return [];
       const acquired = await holding;
 
       if (isClosed() || !acquired) return [];
@@ -357,7 +345,6 @@ export const browserListens = (
       await tabs.takeClosed(
         keysStarting(storage, prefix).filter((key) => key !== own),
         (key) => {
-          if (isClosed()) return;
           taken.push(...read(key));
           // Kept in this tab's slot before the closed tab's goes, so a close now loses none.
           write(own, taken);

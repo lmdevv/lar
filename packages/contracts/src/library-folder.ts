@@ -1,6 +1,6 @@
 /**
- * The one way a library folder is written down, shared by the web app (before saving) and Convex
- * (when storing and comparing roots), so the two can't drift apart.
+ * The one way a library folder is written down, shared by the iOS movies app, the media service,
+ * and Convex (when storing and comparing roots), so they can't drift apart.
  */
 
 /**

@@ -1,7 +1,6 @@
 import { Button } from "@lar-media/ui/components/button";
 import { Checkbox } from "@lar-media/ui/components/checkbox";
-import { Switch } from "@lar-media/ui/components/switch";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { usePlatform } from "@lar-media/sdk/react";
 
@@ -9,7 +8,7 @@ import type { UserId } from "@/session/platform-types";
 
 import { useActions } from "./action";
 import type { Paged } from "@lar-media/ui/lib/pages";
-import { Muted, SelectField } from "./parts";
+import { Muted, SelectField, SwitchRow } from "./parts";
 import type { Choice } from "./parts";
 import type { Library, LibraryId, Restrictions } from "./types";
 
@@ -133,16 +132,20 @@ export function KidLimitsView({
         }
         className="max-w-80"
       />
-      <SwitchRow
-        label="Hide unrated movies"
-        checked={draft.hideUnrated}
-        onChange={(hideUnrated) => onChange({ ...draft, hideUnrated })}
-      />
-      <SwitchRow
-        label="Hide explicit music"
-        checked={draft.hideExplicitMusic}
-        onChange={(hideExplicitMusic) => onChange({ ...draft, hideExplicitMusic })}
-      />
+      <div className="flex max-w-80 flex-col gap-4">
+        <SwitchRow
+          label="Hide unrated movies"
+          checked={draft.hideUnrated}
+          disabled={false}
+          onChange={(hideUnrated) => onChange({ ...draft, hideUnrated })}
+        />
+        <SwitchRow
+          label="Hide explicit music"
+          checked={draft.hideExplicitMusic}
+          disabled={false}
+          onChange={(hideExplicitMusic) => onChange({ ...draft, hideExplicitMusic })}
+        />
+      </div>
       <SelectField
         label="Libraries"
         value={chosen === null ? "every" : "chosen"}
@@ -167,27 +170,6 @@ export function KidLimitsView({
           </Button>
         )}
       </div>
-    </div>
-  );
-}
-
-function SwitchRow({
-  label,
-  checked,
-  onChange,
-}: {
-  readonly label: string;
-  readonly checked: boolean;
-  readonly onChange: (checked: boolean) => void;
-}) {
-  const id = useId();
-
-  return (
-    <div className="flex max-w-80 items-center justify-between gap-4">
-      <label htmlFor={id} className="font-sans text-label/label text-text">
-        {label}
-      </label>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }

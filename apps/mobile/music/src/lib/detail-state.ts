@@ -21,8 +21,8 @@ export const unavailableFrom = (
 ): Unavailable => {
   if (isFailure(error, "NotFound") || isFailure(error, "Forbidden")) return { kind: "unavailable" };
 
-  // The core's own reason for a refusal; the screen's line for anything else, such as a dropped
-  // connection, whose message was never meant for people.
+  // `describeFailure` words every tagged failure, a dropped connection included; the screen's line
+  // is for a plain `Error`, such as `pageFailure`'s.
   return Predicate.hasProperty(error, "_tag")
     ? { kind: "failed", message: describeFailure(error) }
     : { kind: "failed", message: fallback };

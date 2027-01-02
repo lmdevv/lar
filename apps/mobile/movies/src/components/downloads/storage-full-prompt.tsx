@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { downloadHref } from "@/lib/routes";
 import { useDownloads } from "@/session/downloads";
 
-/** Watches the downloads and opens H21 for one that just ran out of space. */
+/** Watches the downloads and opens its storage-full page for one that just ran out of space. */
 export function StorageFullPrompt() {
   const { snapshot } = useDownloads();
   const seen = useRef<ReadonlySet<string> | null>(null);

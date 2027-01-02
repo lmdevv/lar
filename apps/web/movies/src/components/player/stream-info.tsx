@@ -101,8 +101,7 @@ const streamInfoRows = (
 ): ReadonlyArray<Row> => {
   const source = file.probe.video[0];
 
-  const copiedVideo =
-    stream.mode === "direct" || stream.mode === "remux" || stream.mode === "audio-transcode";
+  const copiedVideo = rungOf(stream.mode) !== "transcode";
 
   const sourceVideo =
     source === undefined

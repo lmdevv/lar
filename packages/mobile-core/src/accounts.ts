@@ -270,7 +270,8 @@ export type GrantedLibrary = Extract<
 
 /**
  * The save of a person's page. `role` and each of `libraries` hold the person's change and the
- * value the field had when they made it; `liveRole` and `liveDirect` are the core's values now.
+ * value the field had when they made it; `liveRole` and each library's `live` are the core's
+ * values now.
  * Only fields the person changed are written, so saving library access never writes back a role
  * another admin changed meanwhile. A library whose grant can no longer be changed here, or whose
  * access is not loaded, is left alone.

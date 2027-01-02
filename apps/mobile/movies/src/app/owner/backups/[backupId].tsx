@@ -3,7 +3,7 @@ import { Option, Schema } from "effect";
 import { useLocalSearchParams } from "expo-router";
 import { RotateCcw } from "lucide-react-native";
 
-import { useTask } from "@/components/owner/use-task";
+import { ConfirmSheet } from "@/components/settings/confirm-sheet";
 import { Sheet, useSheetExit } from "@/components/title/sheet";
 import { Button } from "@/components/ui/button";
 import { useMediaServer } from "@/session/media-server";
@@ -24,29 +24,19 @@ function NoSuchBackup() {
 function ConfirmRestore({ backupId }: { readonly backupId: BackupId }) {
   const media = useMediaServer();
   const signOut = useSignOut();
-  const exit = useSheetExit();
-
-  const confirm = useTask(async () => {
-    await media.run("backups.restore", { backupId });
-    await signOut();
-  });
 
   return (
-    <Sheet
+    <ConfirmSheet
       title="Restore this backup?"
-      subtitle="The library database will be replaced. Everyone will need to sign in again."
-      error={confirm.error}
-      exit={exit}
-    >
-      <Button
-        label="Restore Backup"
-        variant="destructive"
-        icon={RotateCcw}
-        busy={confirm.busy}
-        onPress={() => void confirm.run()}
-      />
-      <Button label="Cancel" variant="plain" onPress={exit.close} />
-    </Sheet>
+      description="The library database will be replaced. Everyone will need to sign in again."
+      action="Restore Backup"
+      icon={RotateCcw}
+      closesItself
+      onConfirm={async () => {
+        await media.run("backups.restore", { backupId });
+        await signOut();
+      }}
+    />
   );
 }
 

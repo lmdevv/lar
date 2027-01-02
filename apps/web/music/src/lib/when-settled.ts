@@ -8,7 +8,6 @@ const FIRST_INPUT = ["pointerdown", "keydown", "touchstart"] as const;
  * without competing with the first screen's own requests. Returns a function that cancels it.
  */
 export const whenSettled = (work: () => void): (() => void) => {
-  let done = false;
   let timer: number | undefined;
 
   const startTimer = () => {
@@ -16,7 +15,6 @@ export const whenSettled = (work: () => void): (() => void) => {
   };
 
   const cancel = () => {
-    done = true;
     window.clearTimeout(timer);
     window.removeEventListener("load", startTimer);
 
@@ -24,8 +22,6 @@ export const whenSettled = (work: () => void): (() => void) => {
   };
 
   function run() {
-    if (done) return;
-
     cancel();
     work();
   }

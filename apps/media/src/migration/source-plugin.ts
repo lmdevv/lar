@@ -7,7 +7,7 @@ import type { MigrationCredentials } from "@lar-media/contracts/models/migration
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 import type { SourceFailureReason } from "@lar-media/contracts/models/migration";
-import { Context, Effect, Match, Schema, type Scope } from "effect";
+import { Context, Effect, Match, Schema } from "effect";
 import { HttpClient, type HttpClientError } from "effect/http";
 
 const SourcePermissions = Schema.Struct({
@@ -240,13 +240,6 @@ export interface SourceTarget {
   readonly credentials: MigrationCredentials;
   /** Internal origins (such as `CONVEX_URL`) this connection may not target. */
   readonly blockedOrigins?: ReadonlyArray<string> | undefined;
-}
-
-/** A migration-source plugin. */
-export interface MigrationSourcePlugin {
-  readonly source: MigrationSource;
-  /** Checks the server, signs in, and reads its users and libraries. */
-  readonly open: (target: SourceTarget) => Effect.Effect<SourceSession, SourceError, Scope.Scope>;
 }
 
 /** A resolved IP address and family for a migration-source host. */

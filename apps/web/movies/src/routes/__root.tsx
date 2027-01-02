@@ -6,10 +6,10 @@ import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import type { HotkeysProviderOptions } from "@tanstack/react-hotkeys";
 import { HeadContent, Outlet, createRootRouteWithContext } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
+import { ThemeProvider } from "next-themes";
 
 import { MoviesAccess } from "@/session/access";
 import { ThemeColor } from "@/components/theme-color";
-import { ThemeProvider } from "@/components/theme-provider";
 
 import "../index.css";
 

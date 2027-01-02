@@ -11,7 +11,7 @@ import { issuePersonalTicket, issueShareableTicket } from "./tickets";
 
 const issuedTicket = v.object({ ticket: v.string(), expiresAt: v.number() });
 
-/** Issues a personal ticket for a session a stack test signed in, as a domain command will. */
+/** Issues a personal ticket for a session a stack test signed in, as domain commands do. */
 export const issuePersonal = internalMutation({
   args: {
     sessionId: v.id("authSessions"),
@@ -51,7 +51,7 @@ export const play = internalMutation({
   },
 });
 
-/** Issues the shareable ticket for one artwork, as a presentation query will. */
+/** Issues the shareable ticket for one artwork, as presentation queries do. */
 export const issueShareable = internalQuery({
   args: { artworkId: v.string() },
   returns: issuedTicket,

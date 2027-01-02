@@ -352,20 +352,17 @@ export function CopyField({
   );
 }
 
-/** Copies a selectable value and confirms success on the button. */
-export function CopyButton({
-  value,
-  label,
-  caption = "Copy",
-}: {
-  readonly value: string;
-  readonly label: string;
-  readonly caption?: string;
-}) {
-  const [copiedAt, setCopiedAt] = useState<number | null>(null);
-  const copied = copiedAt !== null;
+/** Clipboard copy state and trigger returned by {@link useCopyFeedback}. */
+export interface CopyFeedback {
+  readonly copied: boolean;
+  readonly copy: (value: string) => Promise<void>;
+}
 
-  const copy = async (): Promise<void> => {
+/** Copies a value to the clipboard, briefly flags `copied`, and toasts `failure` if copying fails. */
+export const useCopyFeedback = (failure: string): CopyFeedback => {
+  const [copiedAt, setCopiedAt] = useState<number | null>(null);
+
+  const copy = async (value: string): Promise<void> => {
     try {
       await copyText(value);
 
@@ -377,15 +374,30 @@ export function CopyButton({
         COPIED_MS,
       );
     } catch {
-      toast.error("Couldn't copy. Select it and copy it yourself.");
+      toast.error(failure);
     }
   };
+
+  return { copied: copiedAt !== null, copy };
+};
+
+/** Copies a selectable value and confirms success on the button. */
+export function CopyButton({
+  value,
+  label,
+  caption = "Copy",
+}: {
+  readonly value: string;
+  readonly label: string;
+  readonly caption?: string;
+}) {
+  const { copied, copy } = useCopyFeedback("Couldn't copy. Select it and copy it yourself.");
 
   return (
     <button
       type="button"
       aria-label={`${copied ? "Copied" : "Copy"} ${label}`}
-      onClick={() => void copy()}
+      onClick={() => void copy(value)}
       className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-2.5 font-sans text-label/label font-semibold text-on-accent transition-colors hover:bg-accent-pressed"
     >
       {copied ? (

@@ -37,7 +37,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as CoreCallers from "../core/core-callers.ts";
 import { makeCallerBudget } from "../http/caller-budget.ts";
-import { bearerOf, bodyDecoder, failureResponse } from "../http/command-routes.ts";
+import { bearerOf, bodyDecoder, bodyRefusal, failureResponse } from "../http/command-routes.ts";
 import { makeLimiter } from "../http/rate-limit.ts";
 import { LogEvent } from "./log-events.ts";
 
@@ -53,25 +53,6 @@ const SUPPRESSED_REPORT_INTERVAL = Duration.seconds(30);
 const decodeRequest = bodyDecoder(DeviceEventsRequest, "Invalid device events", {
   onExcessProperty: "error",
 });
-
-const refuseBody = (status: 411 | 413, message: string) =>
-  Option.some(
-    HttpServerResponse.jsonUnsafe(
-      { code: status === 411 ? "length_required" : "too_large", message },
-      { status, headers: { "cache-control": "no-store" } },
-    ),
-  );
-
-/** Why `request`'s body is refused before it is read, or none when its declared length fits. */
-const bodyRefusal = (request: HttpServerRequest.HttpServerRequest) => {
-  if (request.headers["transfer-encoding"] !== undefined) {
-    return refuseBody(411, "Send the batch with a Content-Length");
-  }
-
-  return Number(request.headers["content-length"] ?? "0") <= MAX_DEVICE_EVENTS_BYTES
-    ? Option.none()
-    : refuseBody(413, "The batch is too large");
-};
 
 /** The person and device a batch comes from, as the core names its session. */
 interface Reporter {
@@ -210,7 +191,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | CoreCaller
 
         if (Option.isSome(attempt)) return yield* refuse(null, 1, attempt.value);
 
-        const refusal = bodyRefusal(request);
+        const refusal = bodyRefusal(request, MAX_DEVICE_EVENTS_BYTES);
 
         if (Option.isSome(refusal)) return refusal.value;
 

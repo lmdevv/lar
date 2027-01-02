@@ -2,12 +2,6 @@ import { MUSIC_TABLE_NAMES } from "../../../../packages/platform/convex/music/ta
 import { singleWriterRule } from "./single-writer.ts";
 
 /**
- * The music tables, the catalog's and what each person keeps of it, which no module outside
- * `music/` writes either.
- */
-export const MUSIC_TABLES: ReadonlySet<string> = new Set(MUSIC_TABLE_NAMES);
-
-/**
  * Route every insert, patch, replace, and delete of a music table through the music store in
  * `music/write.ts`, which fits each document within its bound and charges the call's meter for
  * each read and write (`single-writer.ts`). `music/catalog.ts` reaches the database only through
@@ -16,7 +10,7 @@ export const MUSIC_TABLES: ReadonlySet<string> = new Set(MUSIC_TABLE_NAMES);
 export const musicWriterRule = singleWriterRule({
   dir: "packages/platform/convex/music/",
   writer: "packages/platform/convex/music/write.ts",
-  tables: MUSIC_TABLES,
+  tables: new Set(MUSIC_TABLE_NAMES),
   coreInserts: new Set(["libraries", "grants"]),
   writes: new Set(["insert", "patch", "replace", "delete"]),
   description:

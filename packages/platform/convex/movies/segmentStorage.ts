@@ -7,8 +7,6 @@ import type { MediaSegment } from "@lar-media/contracts/segments";
 
 import type { Doc } from "../_generated/dataModel";
 import type { DatabaseWriter } from "../_generated/server";
-import { fail } from "../core/lib/errors";
-import { BOUNDS } from "./bounds";
 import { replaceMediaFile } from "./write";
 
 type File = Doc<"mediaFiles">;
@@ -185,7 +183,7 @@ export const writeImportedSegments = (
   return replaceMediaFile(db, file, resolvedFile({ ...fields, importedSegments }, file));
 };
 
-/** Apply an editor's entire correction set or reject it if any manual interval cannot survive. */
+/** Apply a validated editor correction set to `file`. */
 export const writeManualSegments = (
   db: DatabaseWriter,
   file: File,
@@ -204,14 +202,6 @@ export const writeManualSegments = (
     },
     file,
   );
-
-  if (
-    suppressed.length > BOUNDS.suppressedSegments ||
-    (fields.segments ?? []).filter((segment) => segment.source === "manual").length !==
-      candidates.length
-  ) {
-    return fail("invalid_args", "Check segment limits, time ranges and overlaps");
-  }
 
   return replaceMediaFile(db, file, fields);
 };

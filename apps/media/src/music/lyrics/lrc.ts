@@ -35,8 +35,6 @@ const stampMs = (minutes: string, seconds: string, fraction: string | undefined)
   return Number(minutes) * 60_000 + Number(seconds) * 1000 + fractionMs;
 };
 
-const looksLikeLrc = (text: string): boolean => STAMPED_LINE.test(text);
-
 const MAX_LINE_WORDS = 500;
 
 /** An A2 line's text split at its `<stamp>`s: text before the first, then each stamp's text. */
@@ -333,4 +331,4 @@ export const parseLyricsText = (
   text: string,
   lang: Lang | null,
 ): Result.Result<Arr.NonEmptyReadonlyArray<ParsedLyricSet>, LyricsParseError> =>
-  looksLikeLrc(text) ? parseLrc(text, lang) : Result.map(plainBody(text), mainSet(lang));
+  STAMPED_LINE.test(text) ? parseLrc(text, lang) : Result.map(plainBody(text), mainSet(lang));

@@ -1,18 +1,11 @@
+import type { CallError } from "@lar-media/sdk/effect";
 import { Predicate } from "effect";
 import { toast } from "sonner";
 
 import { serverReleaseDiffers } from "./server-release";
 
 /** The tag of an expected command failure, such as `Unauthenticated` or `Expired`. */
-export type FailureTag =
-  | "Unauthenticated"
-  | "Forbidden"
-  | "NotFound"
-  | "Conflict"
-  | "Expired"
-  | "RateLimited"
-  | "InvalidArgs"
-  | "Internal";
+export type FailureTag = Exclude<CallError["_tag"], "TransportError" | "ProtocolError">;
 
 /** Whether `cause` is the expected command failure tagged `tag`. */
 export const isFailure = (cause: unknown, tag: FailureTag): boolean =>

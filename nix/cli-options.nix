@@ -16,7 +16,7 @@
     convexUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "http://nas.tailnet.ts.net:3210";
+      example = "http://nas.tailnet.ts.net:8080/convex";
       description = ''
         The server's core URL, set as `LAR_CORE_URL`, so `lar auth login` needs no
         `--server`. A profile saved for another server stays unused while it is set.

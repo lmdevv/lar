@@ -9,12 +9,7 @@ import { oauthApproveStep } from "./oauth-approve-step";
 import type { OAuthLookup } from "./oauth-approve-step";
 
 const lookupData = (fields: Partial<OAuthLookup> = {}): OAuthLookup => ({
-  requestId: "req123",
-  clientName: "Executor",
-  redirectUri: "http://127.0.0.1:41234/api/oauth/callback",
-  redirectOrigin: "http://127.0.0.1:41234",
-  resource: "http://nas.tailnet.ts.net:8080/mcp",
-  requestedScopes: ["mcp"],
+  ...pendingRequest(),
   state: "pending",
   ...fields,
 });
@@ -64,16 +59,7 @@ describe("oauthApproveStep", () => {
   it("shows invalid when request id is missing, not found, or ended", () => {
     expect(
       oauthApproveStep({
-        requestId: undefined,
-        lookup: { status: "loading" },
-        answer: { kind: "idle" },
-        username,
-      }),
-    ).toMatchObject({ kind: "invalid", title: "Missing authorization request." });
-
-    expect(
-      oauthApproveStep({
-        requestId: "   ",
+        requestId: "",
         lookup: { status: "loading" },
         answer: { kind: "idle" },
         username,

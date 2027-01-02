@@ -3,6 +3,7 @@ import { GripVerticalIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent, KeyboardEvent } from "react";
 
+import { toastFailure } from "@/lib/action";
 import {
   afterIdFor,
   dragPositions,
@@ -43,10 +44,10 @@ export interface Reorder {
 
 /**
  * Reorders the entries `ids`, calling `onMove` with the entry and the one it should now follow
- * (`anchor` at the top). The list itself comes back from the server's live query. A drag follows
- * its entries, not their indexes, so it survives the list changing under it; it ends only if the
- * dragged entry leaves. `rowProps` and `moveBy` stay the same functions, so rows memoized on them
- * only re-render for their drop line.
+ * (`anchor` at the top) and toasting if a move fails. The list itself comes back from the server's
+ * live query. A drag follows its entries, not their indexes, so it survives the list changing
+ * under it; it ends only if the dragged entry leaves. `rowProps` and `moveBy` stay the same
+ * functions, so rows memoized on them only re-render for their drop line.
  */
 export const useReorder = <Id extends string>(
   ids: ReadonlyArray<Id>,
@@ -108,7 +109,8 @@ export const useReorder = <Id extends string>(
         ...(base === current ? [current] : expected.current),
         moveItem(base, from, target),
       ];
-      report(id, afterIdFor(base, from, target, top)).catch(() => {
+      report(id, afterIdFor(base, from, target, top)).catch((cause: unknown) => {
+        toastFailure(cause);
         expected.current = [];
       });
     };

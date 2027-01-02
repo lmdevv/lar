@@ -18,12 +18,8 @@
   it with `curl -sL`: the asset redirects to a signed S3 URL that answers `HEAD` with 403 and `GET`
   with 200.
 - `compare-shots.sh [--crop-top N] BEFORE_DIR AFTER_DIR [GLOB]` compares same-named screenshots
-  below the status bar and prints `same` (no pixel moved by more than 2 of 255) or the largest
-  change: the check that a change left the iPhone alone. Without `--crop-top`, it crops only exact
-  Apple iPhone portrait and iPad simulator pixel sizes and compares other sizes (including desktop
-  and mobile `--full` web shots) whole; pass `--crop-top 0` to compare any screenshot whole even if
-  it matches an exact simulator size. Two sizes are a difference. It exits 1 when any pair differs,
-  can't be read, or is missing from AFTER, and when it compared nothing.
+  below the status bar and exits 1 on any difference; its header lists the simulator sizes and
+  `--crop-top`.
 - `contact-sheet.sh OUT.png COLUMNS WIDTH FILE...` tiles screenshots, such as an `ios matrix`, into
   one captioned image for a review or a PR.
 - `app-timings.mjs` and `app-timings-truth.mjs` are `ios timings`' arithmetic and its check against a
@@ -32,46 +28,24 @@
 - `core-seed.mjs` creates the movies [demo data](./demo-data.md) after setup and checks what each
   person sees, and its `wait` waits for the first scans. `music-core-seed.mjs` makes music's. `up`
   calls both.
-- `$S lyrics-probe [--side S]` makes `/media/lyrics-probe` inside the side's container and prints
-  that path: two 40-second songs cut from a demo song, `Timed Probe` with a timed `.lrc` beside it
-  and `Plain Probe` with a plain `.txt`. The demo songs have no lyrics, so add this folder as a Music
-  library to verify them ([Lyrics](../features/music/lyrics.md)).
-- `$S formats-probe [--side S]` writes the Formats album, one 30-second song per audio format the
-  music scanner accepts, into the side's fixtures folder and prints `/media/verify-fixtures/formats`
-  to add as a Music library. `$S formats-check [--side S]` then reads each song from the CLI's
-  search and plays it in the music web app in a tab of its own (`formats-check.mjs`), prints a row
-  per format, and exits 1 when any row fails ([Audio formats](../features/music/formats.md)). Both
-  read the table in `apps/media/src/music/testing/audio-formats.ts` that music's tests read.
+- `$S lyrics-probe [--side S]` and `$S formats-probe [--side S]` / `$S formats-check [--side S]`
+  build and check songs for [Lyrics](../features/music/lyrics.md) and
+  [Audio formats](../features/music/formats.md).
 - `transcode-bench*.mjs` and `hardware-matrix*.mjs` are the benchmark and the matrix, and
   `apple-check.swift` is what `apple-check` compiles and runs on the Mac
   ([Hardware paths and the transcode benchmark](./hardware-and-bench.md)).
 - `check-skill.mjs` checks this skill's own files (see [Tests](#tests)).
 - `check-network.mjs [--trials N] [--image IMG]` proves the [network view](#network-view) on this
-  host, with no stack. It runs one browser host on the host network and one isolated, stops a bridge
-  container of its own (`media-verify-netcheck-<pid>`, default image `ghcr.io/lmdevv/lar:main`) while
-  each has requests waiting, and prints what each lost. It exits 0 when the isolated host lost none
-  and the host-network one lost some, 1 when the isolated one lost any or failed, and 2 when the
-  control lost none, which proves nothing. The container can fail requests in other browsers on this
-  host, so run it only to check the isolation.
+  host, with no stack; its container can fail requests in other browsers here, so run it only to
+  check the isolation.
 
 ## Launch details
 
-`up` runs these steps in order and prints how long each took:
-
-1. Build `media:verify-<run>` from `deploy/image/Dockerfile`, or pull `ghcr.io/lmdevv/lar:main` for
-   `before`.
-2. Mount `/media/library` read-only from `deploy/demo-library/image` (pulled once per machine; see
-   [Demo data](./demo-data.md)) and mount the side's `fixtures` at `/media/verify-fixtures`.
-3. Start Compose and wait up to `LAR_VERIFY_HEALTH_SECONDS` (default 360 s) for `/api/health` to
-   report `"backend":"connected"`. On timeout or container exit, print the last log lines, whether
-   the URL ever answered, and `ip route get` for the container's bridge IP (a `tailscale0` or VPN
-   route blocks host access), then remove the side.
-4. Start the browser host and run first-run setup in `/` (`lucia` / `password123`, `Movies`,
-   `Shows`, and with music `Music`; 21-minute step limit).
-5. Sign Lucía's CLI in and wait until every library is scanned and no scan, metadata, or
-   scrub-thumbnail job is pending or running (`core-seed.mjs wait`). Non-transient CLI errors fail
-   immediately; queued retries do not hold the wait.
-6. Seed the demo people, grants, watching, playlists, and likes, and verify each person's view.
+`up` prints how long each step took. On a failed health wait it also prints whether the URL ever
+answered, and a `tailscale0` or VPN route to the container's bridge IP blocks host access. First-run
+setup has a 21-minute step limit. The scan wait ends when every library is scanned and no scan,
+metadata, or scrub-thumbnail job is pending or running, fails immediately on a non-transient CLI
+error, and does not wait for queued retries.
 
 ## Page options
 
@@ -137,15 +111,8 @@ the place of the real ones, whatever the shell's startup files do to `PATH`, so 
 container or a PR. One suite in `browser-engine.test.mjs` does drive the real WebKit on the Mac; it
 is skipped, saying why, when the Mac doesn't answer.
 
-The second checks the docs, and `check-skill.test.mjs` runs it too:
-
-- Each feature file has the four H2 sections of the feature entry contract, in order, `Preconditions:`
-  opens its driving section, and its folder's README lists it.
-- No feature file goes around the app: container control and the core's admin key are banned there.
-- Each `lar` command a feature file cites is one the CLI has, with flags it takes, read from the
-  command list the CLI is generated from.
-- Each `$S` command any of the files cites is in the helper's usage.
-- Each relative link leads to a file, and to a heading in it.
+The second checks the docs (sections, banned admin shortcuts, `lar` and `$S` commands, and links;
+its header lists each rule), and `check-skill.test.mjs` runs it too.
 
 CI's checks job and the pre-commit hook run it on every change, so renaming a CLI command that a
 feature file cites fails there until the file follows.

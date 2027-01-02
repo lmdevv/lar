@@ -142,7 +142,7 @@ export interface ConnectView {
   readonly leading: boolean;
   /** This client's device; null until the core says, or for a session on no device. */
   readonly deviceId: string | null;
-  /** The listener's other own devices that are online, newest report first. */
+  /** The listener's other own devices that are online, by name. */
   readonly devices: ReadonlyArray<Device>;
   /** The device whose music the player follows while nothing plays here; null otherwise. */
   readonly remote: Device | null;

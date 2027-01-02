@@ -3,7 +3,6 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import type { CommandItem } from "@lar-media/ui/lib/command-menu";
 import { toastFailure } from "@lar-media/ui/lib/failure";
 import { CircleXIcon, DownloadIcon, LoaderIcon } from "lucide-react";
-import { useMemo } from "react";
 
 import { formatPercent } from "@/components/admin/format";
 import { PHASE_LABELS, importFraction } from "@/components/migration/migration-model";
@@ -31,69 +30,67 @@ export const useMigrationCommands = (context: CommandContext): CommandContributi
     ...orSkip(admin ? { paginationOpts: { numItems: RECENT_IMPORTS, cursor: null } } : null),
   );
 
-  return useMemo((): CommandContribution => {
-    if (!admin) return { groups: [] };
+  if (!admin) return { groups: [] };
 
-    const running =
-      runs.status === "success" ? runs.data.page.filter((run) => isActive(run.job)) : [];
+  const running =
+    runs.status === "success" ? runs.data.page.filter((run) => isActive(run.job)) : [];
 
-    const open: CommandItem = {
-      kind: "action",
-      id: "go:/admin/migration",
-      title: "Import from Jellyfin or Plex",
-      keywords: ["migration", "migrate", "jellyfin", "plex", "import", "admin"],
-      leading: { kind: "icon", icon: DownloadIcon },
-      perform: () => navigate({ to: "/admin/migration" }),
-    };
+  const open: CommandItem = {
+    kind: "action",
+    id: "go:/admin/migration",
+    title: "Import from Jellyfin or Plex",
+    keywords: ["migration", "migrate", "jellyfin", "plex", "import", "admin"],
+    leading: { kind: "icon", icon: DownloadIcon },
+    perform: () => navigate({ to: "/admin/migration" }),
+  };
 
-    const progress = running.map((run): CommandItem => {
-      const fraction = importFraction(run);
-
-      return {
-        kind: "action",
-        id: `migration-job:${run.job.jobId}`,
-        title: `Importing from ${SOURCE_NAMES[run.source]}`,
-        detail: `${formatPercent(fraction)} · ${PHASE_LABELS[run.phase]}`,
-        keywords: ["migration", "import", "job"],
-        leading: { kind: "icon", icon: LoaderIcon },
-        progress: fraction,
-        perform: () => navigate({ to: "/admin/migration", search: { run: run.importId } }),
-      };
-    });
-
-    const cancelable = running.filter((run) => !run.job.canceling);
-
-    const stop: ReadonlyArray<CommandItem> =
-      cancelable.length === 0
-        ? []
-        : [
-            {
-              kind: "action",
-              id: "migration:cancel",
-              title: "Cancel import",
-              keywords: ["stop", "migration", "jellyfin", "plex"],
-              leading: { kind: "icon", icon: CircleXIcon },
-              perform: async () => {
-                try {
-                  const answers = await Promise.all(
-                    cancelable.map((run) =>
-                      cancel({ importId: run.importId, attempt: run.job.attempt }),
-                    ),
-                  );
-
-                  reportMovedOn(answers, "import");
-                } catch (cause) {
-                  toastFailure(cause);
-                }
-              },
-            },
-          ];
+  const progress = running.map((run): CommandItem => {
+    const fraction = importFraction(run);
 
     return {
-      groups: [
-        { id: "go", label: "Go to", items: [open] },
-        { id: "actions", label: "Actions", items: [...progress, ...stop] },
-      ],
+      kind: "action",
+      id: `migration-job:${run.job.jobId}`,
+      title: `Importing from ${SOURCE_NAMES[run.source]}`,
+      detail: `${formatPercent(fraction)} · ${PHASE_LABELS[run.phase]}`,
+      keywords: ["migration", "import", "job"],
+      leading: { kind: "icon", icon: LoaderIcon },
+      progress: fraction,
+      perform: () => navigate({ to: "/admin/migration", search: { run: run.importId } }),
     };
-  }, [admin, runs, navigate, cancel]);
+  });
+
+  const cancelable = running.filter((run) => !run.job.canceling);
+
+  const stop: ReadonlyArray<CommandItem> =
+    cancelable.length === 0
+      ? []
+      : [
+          {
+            kind: "action",
+            id: "migration:cancel",
+            title: "Cancel import",
+            keywords: ["stop", "migration", "jellyfin", "plex"],
+            leading: { kind: "icon", icon: CircleXIcon },
+            perform: async () => {
+              try {
+                const answers = await Promise.all(
+                  cancelable.map((run) =>
+                    cancel({ importId: run.importId, attempt: run.job.attempt }),
+                  ),
+                );
+
+                reportMovedOn(answers, "import");
+              } catch (cause) {
+                toastFailure(cause);
+              }
+            },
+          },
+        ];
+
+  return {
+    groups: [
+      { id: "go", label: "Go to", items: [open] },
+      { id: "actions", label: "Actions", items: [...progress, ...stop] },
+    ],
+  };
 };

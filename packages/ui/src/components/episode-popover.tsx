@@ -5,7 +5,7 @@ import { useCallback, useRef } from "react";
 import type { KeyboardEvent, ReactElement, Ref } from "react";
 
 import { Chip } from "./chip";
-import { KeyHint } from "./key-hint";
+import { OptionalKeyHint } from "./key-hint";
 import type { KeyHintSpec } from "./key-hint";
 import { ProgressBar } from "./progress-bar";
 
@@ -218,7 +218,7 @@ function EpisodeList<Id extends string>({
 /**
  * The {@link EpisodeList} in a popover above the player's Episodes button. It opens with focus on
  * the episode playing; Escape or a click outside closes it without changing playback, and focus
- * returns to the button.
+ * returns to the button only when the keyboard opened it.
  *
  * @param trigger - The button that opens it.
  * @param container - Where it renders; pass the player's overlay layer so it shows in full screen.
@@ -263,13 +263,9 @@ export function EpisodePopover<Id extends string>({
         if (!next) onClosed?.();
       }}
     >
-      {hint === undefined ? (
-        popoverTrigger
-      ) : (
-        <KeyHint {...hint} container={container} disabled={open}>
-          {popoverTrigger}
-        </KeyHint>
-      )}
+      <OptionalKeyHint hint={hint} container={container} disabled={open}>
+        {popoverTrigger}
+      </OptionalKeyHint>
       <Popover.Portal container={container}>
         <Popover.Positioner
           side="top"

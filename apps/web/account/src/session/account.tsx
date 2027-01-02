@@ -27,7 +27,7 @@ const Context = createContext<AccountContext | null>(null);
 const useAccountContext = (): AccountContext => {
   const context = use(Context);
 
-  if (context === null) throw new Error("useAccount must be used inside AccountProvider");
+  if (context === null) throw new Error("useAccountContext must be used inside AccountProvider");
 
   return context;
 };

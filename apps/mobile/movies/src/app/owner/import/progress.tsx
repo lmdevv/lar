@@ -3,7 +3,6 @@ import { SOURCE_NAMES } from "@lar-media/contracts/migration-plan";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import {
-  Bookmark,
   Check,
   Folder,
   FolderSearch,
@@ -11,22 +10,21 @@ import {
   House,
   Library as LibraryIcon,
   Pencil,
-  Play,
   RotateCcw,
-  Users,
   X,
 } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 
+import { IMPORT_COUNT_ICONS } from "@/components/owner/import-icons";
 import { InlineState, Meter, OwnerScreen, QueryView } from "@/components/owner/parts";
 import { Button } from "@/components/ui/button";
 import { ListRow } from "@/components/ui/list-row";
-import { doneRows, importFraction, isRunning, phaseRows } from "@/lib/migration";
-import type { CountRow } from "@/lib/migration";
+import { doneRows, importFraction, phaseRows } from "@/lib/migration";
 import { asImportId } from "@/lib/owner";
 import type { ImportId, ImportRun } from "@/lib/owner";
 import { formatPercent } from "@/lib/owner-format";
-import { useFinishSetup } from "@/session/finish-setup";
+import { isActive } from "@/lib/scans";
+import { useFirstRun } from "@/session/first-run";
 import { useSessionPhase } from "@/session/session-phase";
 
 const PHASE_ICONS: Readonly<Record<ImportPhase, LucideIcon>> = {
@@ -38,21 +36,12 @@ const PHASE_ICONS: Readonly<Record<ImportPhase, LucideIcon>> = {
   done: Check,
 };
 
-const DONE_ICONS: Readonly<Record<CountRow["key"], LucideIcon>> = {
-  libraries: Folder,
-  users: Users,
-  watched: History,
-  inProgress: Play,
-  favorites: Bookmark,
-  collections: LibraryIcon,
-};
-
 const useGoHome = () => {
   const phase = useSessionPhase();
-  const finishSetup = useFinishSetup();
+  const { end } = useFirstRun();
 
   return () => {
-    if (phase.kind === "setup") void finishSetup();
+    if (phase.kind === "setup") end();
     else router.dismissTo("/");
   };
 };
@@ -88,7 +77,12 @@ function Complete({ run }: { readonly run: ImportRun }) {
     <>
       <InlineState icon={Check} title="Import Complete" />
       {doneRows(run).map((row) => (
-        <ListRow key={row.key} icon={DONE_ICONS[row.key]} title={row.title} detail={row.detail} />
+        <ListRow
+          key={row.key}
+          icon={IMPORT_COUNT_ICONS[row.key]}
+          title={row.title}
+          detail={row.detail}
+        />
       ))}
       <Button label="Browse Library" icon={House} onPress={goHome} />
     </>
@@ -121,7 +115,7 @@ const useLeaveImport = () => {
 function RunView({ run }: { readonly run: ImportRun }) {
   if (run.job.status === "succeeded") return <Complete run={run} />;
 
-  return isRunning(run) ? <Importing run={run} /> : <Stopped run={run} />;
+  return isActive(run.job) ? <Importing run={run} /> : <Stopped run={run} />;
 }
 
 function RunProgress({ importId }: { readonly importId: ImportId }) {

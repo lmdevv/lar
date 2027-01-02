@@ -1,14 +1,6 @@
 import { router } from "expo-router";
-import {
-  Bookmark,
-  Folder,
-  History,
-  Library as LibraryIcon,
-  Play,
-  Users,
-} from "lucide-react-native";
-import type { LucideIcon } from "lucide-react-native";
 
+import { IMPORT_COUNT_ICONS } from "@/components/owner/import-icons";
 import { useImportState, useReview } from "@/components/owner/import-state";
 import type { Preview } from "@/components/owner/import-state";
 import { OwnerScreen } from "@/components/owner/parts";
@@ -20,15 +12,6 @@ import { mappingsFor, reviewRows } from "@/lib/migration";
 import type { CountRow } from "@/lib/migration";
 import { countOf } from "@/lib/owner-format";
 import { useMediaServer } from "@/session/media-server";
-
-const ICONS: Readonly<Record<CountRow["key"], LucideIcon>> = {
-  libraries: Folder,
-  users: Users,
-  watched: History,
-  inProgress: Play,
-  favorites: Bookmark,
-  collections: LibraryIcon,
-};
 
 const OPENS: Partial<Record<CountRow["key"], "/owner/import/libraries" | "/owner/import/users">> = {
   libraries: "/owner/import/libraries",
@@ -75,7 +58,7 @@ function ReviewList({ preview }: { readonly preview: Preview }) {
         return (
           <ListRow
             key={row.key}
-            icon={ICONS[row.key]}
+            icon={IMPORT_COUNT_ICONS[row.key]}
             title={row.title}
             detail={row.detail}
             onPress={opens === undefined ? undefined : () => router.push(opens)}

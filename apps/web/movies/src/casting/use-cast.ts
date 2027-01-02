@@ -5,6 +5,7 @@
  * page where the TV was. Leaving the player stops the TV but keeps the device connected, so the
  * next episode, or the next title opened, casts again by itself.
  */
+import { useCastState } from "@lar-media/ui/lib/use-cast-state";
 import { Result } from "effect";
 import {
   useCallback,
@@ -18,25 +19,12 @@ import { toast } from "sonner";
 
 import type { PlaybackController } from "@/playback/playback-controller";
 
-import type { CastContext } from "./cast-api";
 import type { RemoteState } from "./cast-player";
 import { CastPlayback } from "./cast-playback";
 import type { CastFailure } from "./cast-playback";
 import type { CastItem } from "./cast-profile";
 import { loadCastSdk } from "./cast-sdk";
 import type { CastSdk } from "./cast-sdk";
-
-/** The SDK's cast states. */
-type CastState = "NO_DEVICES_AVAILABLE" | "NOT_CONNECTED" | "CONNECTING" | "CONNECTED";
-
-const CAST_STATES: ReadonlySet<string> = new Set([
-  "NO_DEVICES_AVAILABLE",
-  "NOT_CONNECTED",
-  "CONNECTING",
-  "CONNECTED",
-]);
-
-const isCastState = (state: string): state is CastState => CAST_STATES.has(state);
 
 const FAILURES: Readonly<Record<CastFailure, string>> = {
   unsupported: "This can't play on that device",
@@ -61,29 +49,6 @@ export interface Chromecast {
 }
 
 const NONE = (): (() => void) => () => undefined;
-
-/** The cast state of `context`, following its changes. */
-const useCastState = (sdk: CastSdk | null, context: CastContext | null): CastState => {
-  const subscribe = useCallback(
-    (onChange: () => void) => {
-      if (sdk === null || context === null) return () => undefined;
-      const type = sdk.framework.CastContextEventType.CAST_STATE_CHANGED;
-
-      context.addEventListener(type, onChange);
-
-      return () => context.removeEventListener(type, onChange);
-    },
-    [sdk, context],
-  );
-
-  const read = (): CastState => {
-    const state = context?.getCastState() ?? "NO_DEVICES_AVAILABLE";
-
-    return isCastState(state) ? state : "NO_DEVICES_AVAILABLE";
-  };
-
-  return useSyncExternalStore(sdk === null ? NONE : subscribe, read, read);
-};
 
 /**
  * Chromecast for `controller`'s session. Casting starts once the controller has played (`ready`),

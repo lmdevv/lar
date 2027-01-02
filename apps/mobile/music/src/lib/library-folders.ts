@@ -1,3 +1,5 @@
+import { nameFromFolder } from "./libraries";
+
 /** A folder to add as a library. */
 interface NewFolder {
   readonly name: string;
@@ -8,9 +10,6 @@ interface NewFolder {
 export type FoldersResult =
   | { readonly ok: true; readonly folders: ReadonlyArray<NewFolder> }
   | { readonly ok: false; readonly index: number; readonly message: string };
-
-const folderName = (path: string): string =>
-  path.split("/").findLast((part) => part.length > 0) ?? "Music";
 
 /** Parses the typed folders, in order. */
 export const parseFolders = (texts: ReadonlyArray<string>): FoldersResult => {
@@ -33,7 +32,7 @@ export const parseFolders = (texts: ReadonlyArray<string>): FoldersResult => {
       return { ok: false, index, message: "This folder is already on the list." };
     }
 
-    folders.push({ name: folderName(path), path });
+    folders.push({ name: nameFromFolder(path), path });
   }
 
   return { ok: true, folders };

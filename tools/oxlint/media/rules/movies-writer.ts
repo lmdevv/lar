@@ -1,9 +1,6 @@
 import { MOVIES_TABLE_NAMES } from "../../../../packages/platform/convex/movies/tables.ts";
 import { singleWriterRule } from "./single-writer.ts";
 
-/** The movies tables, which no module outside `movies/` writes either. */
-export const MOVIES_TABLES: ReadonlySet<string> = new Set(MOVIES_TABLE_NAMES);
-
 /**
  * Route every insert, patch, and replace of a movies table through `movies/write.ts`, which fits
  * each document within the bound the reads reserve for it (`single-writer.ts`).
@@ -11,7 +8,7 @@ export const MOVIES_TABLES: ReadonlySet<string> = new Set(MOVIES_TABLE_NAMES);
 export const moviesWriterRule = singleWriterRule({
   dir: "packages/platform/convex/movies/",
   writer: "packages/platform/convex/movies/write.ts",
-  tables: MOVIES_TABLES,
+  tables: new Set(MOVIES_TABLE_NAMES),
   coreInserts: new Set(["libraries", "grants"]),
   writes: new Set(["insert", "patch", "replace"]),
   description: "Require movies-table writes to go through packages/platform/convex/movies/write.ts.",

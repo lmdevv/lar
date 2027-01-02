@@ -2,12 +2,11 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
+import { nameOf } from "./single-writer.ts";
+
 const SHARED_MODULE = "apps/media/src/http/public-address.ts";
 
 const NET_MODULES: ReadonlySet<string> = new Set(["net", "node:net"]);
-
-const importedName = (specifier: ESTree.ImportSpecifier): string =>
-  specifier.imported.type === "Identifier" ? specifier.imported.name : String(specifier.imported.value);
 
 /** Keep the media service's one list of addresses it may dial in `apps/media/src/http/public-address.ts`. */
 export const singleAddressPolicyRule = defineRule({
@@ -33,7 +32,7 @@ export const singleAddressPolicyRule = defineRule({
 
         for (const specifier of node.specifiers) {
           if (specifier.type !== "ImportSpecifier") namespaces.add(specifier.local.name);
-          else if (importedName(specifier) === "BlockList") classes.add(specifier.local.name);
+          else if (nameOf(specifier.imported, false) === "BlockList") classes.add(specifier.local.name);
         }
       },
       NewExpression(node) {

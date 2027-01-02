@@ -109,6 +109,21 @@ describe("parseNfo", () => {
     );
   });
 
+  it("reads names in a child element, and drops an empty one after a slash", () => {
+    const parsed = parseNfo(
+      `<movie>
+  <title>Alien</title>
+  <genre><name>Horror</name></genre>
+  <genre>Comedy / </genre>
+  <director>Ridley Scott / </director>
+</movie>`,
+      "movie",
+    );
+
+    expect(parsed?.genres).toStrictEqual(["Horror", "Comedy"]);
+    expect(parsed?.directors).toStrictEqual(["Ridley Scott"]);
+  });
+
   it("reads cast, crew, scores, the set, keywords, and the trailer", () => {
     const nfo = `<movie>
   <title>Alien</title>

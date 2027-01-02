@@ -5,11 +5,9 @@ import { sha256Hex } from "../core/lib/sha256";
 
 import type {
   externalIds,
-  scannedCollection,
   scannedCredit,
   scannedEpisode,
   scannedItem,
-  scannedPersonDetails,
   scannedTitle,
   trailer,
 } from "./validators";
@@ -265,15 +263,3 @@ export const boundedCredit = (credit: ScannedCredit): ScannedCredit => ({
   ...credit,
   person: idsWithin(credit.person),
 });
-
-type ScannedPersonDetails = Infer<typeof scannedPersonDetails>;
-
-export const boundedPersonDetails = (details: ScannedPersonDetails): ScannedPersonDetails =>
-  idsWithin(details);
-
-type ScannedCollection = Infer<typeof scannedCollection>;
-
-export const boundedCollection = (collection: ScannedCollection): ScannedCollection =>
-  collection.sourceKey.length <= BOUNDS.sourceKey
-    ? collection
-    : { ...collection, sourceKey: uniqueWithin(collection.sourceKey, BOUNDS.sourceKey) };

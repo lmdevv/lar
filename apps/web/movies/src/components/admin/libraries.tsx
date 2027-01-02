@@ -15,10 +15,11 @@ import { useMe } from "@/session/session";
 
 import { useAction } from "./action";
 import { formatCount, formatPercent, plural } from "./format";
-import { isActive, lastScanLabel, scanFraction } from "./scan";
+import { isActive, lastScanLabel } from "./scan";
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";
 import { librariesPage } from "@/lib/libraries";
 import { reportMovedOn } from "@/lib/canceled";
+import { scanProgress } from "@/lib/scan-progress";
 
 import { PagedView, ShowMore } from "./paged-view";
 import { allows } from "./scope-gate";
@@ -176,7 +177,7 @@ function LibraryRow({ library, now }: { readonly library: Library; readonly now:
   );
 
   const running = scan?.status === "running" ? scan : null;
-  const fraction = running === null ? null : scanFraction(running);
+  const fraction = running === null ? null : scanProgress(running, now).fraction;
 
   return (
     <tbody className={cn("flex flex-col rounded-control", active && "bg-surface-raised/55")}>

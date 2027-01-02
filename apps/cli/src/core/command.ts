@@ -2,7 +2,11 @@ import type { ParseArgsOptionsConfig } from "node:util";
 
 import type { Does } from "@lar-media/contracts/command";
 import type { ToolReach } from "@lar-media/contracts/command-access";
-import type { ListedFile, ListedMediaCommand } from "@lar-media/contracts/media-commands";
+import type {
+  ListedFile,
+  ListedMediaCommand,
+  ListedSecret,
+} from "@lar-media/contracts/media-commands";
 import type { Command, CommandKind } from "@lar-media/tools/command";
 import { argsJsonSchema, mediaCommand as mediaTool } from "@lar-media/tools/command";
 import { Config, Effect, Match, Option, Redacted, Schema } from "effect";
@@ -20,7 +24,7 @@ import {
   withoutFields,
 } from "../flags";
 import type { Invocation, ShortcutCommand } from "../invocation";
-import { secretGiven, stringFlag, usage } from "../invocation";
+import { readSecret, stringFlag, usage } from "../invocation";
 import type { coreGroups } from "../generated/groups";
 
 /** Two columns of help, the left padded to one width up to 48 characters. */
@@ -86,17 +90,11 @@ export type CoreGroup = (typeof coreGroups)[number];
 /** Where a listed command belongs: a core group, or `media` for the media service's commands. */
 export type ListedGroup = CoreGroup | "media";
 
-interface Secret {
-  readonly field: string;
-  readonly variable: string;
+interface Secret extends ListedSecret {
   /** Null clears the field and reveals nothing, so it may come in `--json`. */
   readonly clearable?: true;
   /** Left out when its variable does not give it. */
   readonly optional?: true;
-  /** It may also come piped on stdin, by the rule `@lar-media/commands` writes into each command. */
-  readonly stdin?: true;
-  /** Its value is one JSON value, such as an object, parsed before the arguments decode. */
-  readonly json?: true;
 }
 
 /** Where a core command sits in the CLI, which the generator writes beside its name. */
@@ -217,16 +215,6 @@ const pageOf = Effect.fn("Core.page")(function* (invocation: Invocation, given: 
   return paginationOpts;
 });
 
-const required = (
-  invocation: Invocation,
-  secret: Secret,
-  given: Option.Option<Redacted.Redacted>,
-  missing: string,
-): Effect.Effect<Option.Option<Redacted.Redacted>, UsageError> =>
-  Option.isSome(given) || secret.optional === true
-    ? Effect.succeed(given)
-    : Effect.fail(usage(invocation, missing));
-
 const stdinSecret = (command: ListedCommand): Secret | undefined =>
   command.secrets.find((secret) => secret.stdin === true);
 
@@ -236,16 +224,7 @@ const secretOf = (
   fromStdin: "allowed" | "never",
 ): Effect.Effect<Option.Option<Redacted.Redacted>, UsageError | ConfigFileError> =>
   fromStdin === "allowed"
-    ? Effect.flatMap(secretGiven(invocation, secret.variable, secret.field), (given) =>
-        required(
-          invocation,
-          secret,
-          given,
-          process.stdin.isTTY
-            ? `Pipe the ${secret.field} on stdin or set ${secret.variable}`
-            : `The ${secret.field} on stdin is empty`,
-        ),
-      )
+    ? Effect.asSome(readSecret(invocation, secret.variable, secret.field))
     : Config.option(Config.Redacted(secret.variable)).pipe(
         Effect.orElseSucceed(() => Option.none<Redacted.Redacted>()),
         Effect.filterOrFail(
@@ -256,8 +235,9 @@ const secretOf = (
             }),
           () => usage(invocation, `${secret.variable} is set but empty`),
         ),
-        Effect.flatMap((given) =>
-          required(invocation, secret, given, `Set ${secret.variable} to the ${secret.field}`),
+        Effect.filterOrFail(
+          (given) => Option.isSome(given) || secret.optional === true,
+          () => usage(invocation, `Set ${secret.variable} to the ${secret.field}`),
         ),
       );
 

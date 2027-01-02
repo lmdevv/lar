@@ -1,7 +1,7 @@
 /**
  * Whether the admin lets agents reach `/mcp` from the internet, at the guest address (ADR 0030), as
- * the core last said. `/mcp` answers 404 at the guest door while this is false, as it did before the
- * setting existed. It only decides that 404: every request at the guest door also asks the core
+ * the core last said. `/mcp` answers 404 at the guest door while this is false. It only decides
+ * that 404: every request at the guest door also asks the core
  * whether its key may be used from the internet now (`KeySession.holds`), so a request the watch
  * has not caught up with yet is refused by the core instead.
  */

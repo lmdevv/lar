@@ -57,33 +57,25 @@ const scrub = (text: string, secrets: ReadonlyArray<string>): string =>
     .toSorted((left, right) => right.length - left.length)
     .reduce((scrubbed, secret) => scrubbed.replaceAll(secret, "<redacted>"), text);
 
-/** The deployment the CLI administers, and the setting that names each part when it is absent. */
-interface Target {
-  readonly url: Option.Option<string>;
-  readonly adminKey: Option.Option<Redacted.Redacted>;
-  readonly backendDir: Option.Option<string>;
-  readonly names: { readonly url: string; readonly adminKey: string; readonly backendDir: string };
-}
-
-const makeFor = (target: Target): Interface => {
+const make = (config: MediaConfig.Interface): Interface => {
   const missing = [
-    ...(Option.isNone(target.adminKey) ? [target.names.adminKey] : []),
-    ...(Option.isNone(target.backendDir) ? [target.names.backendDir] : []),
-    ...(Option.isNone(target.url) ? [target.names.url] : []),
+    ...(Option.isNone(config.convexAdminKey) ? ["CONVEX_SELF_HOSTED_ADMIN_KEY"] : []),
+    ...(Option.isNone(config.convexBackendDir) ? ["CONVEX_BACKEND_DIR"] : []),
+    ...(Option.isNone(config.convexUrl) ? ["CONVEX_URL"] : []),
   ];
 
   const invoke = Effect.fn("ConvexCli.invoke")(
     function* (operation: Operation, args: ReadonlyArray<string>) {
       if (
-        Option.isNone(target.adminKey) ||
-        Option.isNone(target.backendDir) ||
-        Option.isNone(target.url)
+        Option.isNone(config.convexAdminKey) ||
+        Option.isNone(config.convexBackendDir) ||
+        Option.isNone(config.convexUrl)
       ) {
         return yield* new ConvexCliUnavailable({ missing });
       }
 
-      const backendDir = target.backendDir.value;
-      const adminKey = Redacted.value(target.adminKey.value);
+      const backendDir = config.convexBackendDir.value;
+      const adminKey = Redacted.value(config.convexAdminKey.value);
       const secrets = [adminKey, ...args.filter((arg) => arg.startsWith("/")), backendDir];
 
       const failed = (exitCode: number | null, output: string, cause: unknown) =>
@@ -96,7 +88,7 @@ const makeFor = (target: Target): Interface => {
         {
           cwd: backendDir,
           env: {
-            CONVEX_SELF_HOSTED_URL: target.url.value,
+            CONVEX_SELF_HOSTED_URL: config.convexUrl.value,
             CONVEX_SELF_HOSTED_ADMIN_KEY: adminKey,
           },
           stderrTail: OUTPUT_TAIL,
@@ -139,16 +131,5 @@ const makeFor = (target: Target): Interface => {
 /** The CLI as a Node child process of the server, for the core's deployment. */
 export const layer: Layer.Layer<Service, never, MediaConfig.Service> = Layer.effect(
   Service,
-  Effect.map(MediaConfig.Service, (config) =>
-    makeFor({
-      url: config.convexUrl,
-      adminKey: config.convexAdminKey,
-      backendDir: config.convexBackendDir,
-      names: {
-        url: "CONVEX_URL",
-        adminKey: "CONVEX_SELF_HOSTED_ADMIN_KEY",
-        backendDir: "CONVEX_BACKEND_DIR",
-      },
-    }),
-  ),
+  Effect.map(MediaConfig.Service, make),
 );

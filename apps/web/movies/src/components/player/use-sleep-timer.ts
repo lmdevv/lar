@@ -9,7 +9,7 @@ import {
 } from "@lar-media/contracts/sleep-timer";
 import type { SleepChoice, SleepReading } from "@lar-media/contracts/sleep-timer";
 import { EpochMillis } from "@lar-media/contracts/units";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** A sleep timer kept above the player, so it outlives each episode's player. */
 export interface SleepTimerControl {
@@ -84,15 +84,12 @@ export function useSleepTimer(): SleepTimerControl {
     });
   }, []);
 
-  return useMemo(
-    () => ({
-      timer: view.timer,
-      leftMs: sleepTimeLeftMs(view.timer, view.reading, view.now),
-      volume: sleepVolume(view.timer, view.now),
-      set,
-      cancel,
-      report,
-    }),
-    [view, set, cancel, report],
-  );
+  return {
+    timer: view.timer,
+    leftMs: sleepTimeLeftMs(view.timer, view.reading, view.now),
+    volume: sleepVolume(view.timer, view.now),
+    set,
+    cancel,
+    report,
+  };
 }

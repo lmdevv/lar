@@ -48,8 +48,8 @@ export const hdrLabel = (hdr: HdrFormat): string | null =>
   );
 
 /**
- * A Dolby Vision stream's profile as players name it: `5`, `7`, or for profile 8 its base layer's
- * compatibility after a dot, `8.1` (HDR10), `8.2` (SDR), `8.4` (HLG).
+ * A Dolby Vision stream's profile as players name it: `5`, `7`, or for profiles 8 and 10 its base
+ * layer's compatibility after a dot, `8.1` (HDR10), `8.2` (SDR), `8.4` (HLG).
  */
 export const dolbyVisionProfile = (config: {
   readonly profile: number;
@@ -67,6 +67,7 @@ const CODECS: ReadonlyMap<string, string> = new Map([
   ["av1", "AV1"],
   ["vp9", "VP9"],
   ["mpeg2video", "MPEG-2"],
+  ["mpeg4", "MPEG-4"],
 ]);
 
 /** `H.264`, `HEVC`, or the codec name upper-cased, such as `EAC3`. */

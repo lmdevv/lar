@@ -1,4 +1,4 @@
-import { YOUTUBE_KEY_PATTERN } from "@lar-media/contracts/models/catalog";
+import { ShowStatus, YOUTUBE_KEY_PATTERN } from "@lar-media/contracts/models/catalog";
 import { Schema } from "effect";
 
 import { childrenNamed, childText, parseXml, type XmlElement } from "./xml.ts";
@@ -12,18 +12,6 @@ export const ExternalIds = Schema.Struct({
 
 /** Provider IDs found in local metadata. */
 export interface ExternalIds extends Schema.Schema.Type<typeof ExternalIds> {}
-
-/** Whether a show still airs; `ShowStatus` in contracts. */
-export const ShowStatus = Schema.Literals([
-  "returning",
-  "ended",
-  "canceled",
-  "in-production",
-  "planned",
-]);
-
-/** Whether a show still airs. */
-export type ShowStatus = typeof ShowStatus.Type;
 
 const STATUSES: ReadonlyMap<string, ShowStatus> = new Map([
   ["returning series", "returning"],
@@ -171,12 +159,6 @@ const decimal = (text: string | undefined): number | undefined => {
 const isoDate = (text: string | undefined): string | undefined =>
   text !== undefined && /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : undefined;
 
-const texts = (element: XmlElement, name: string): ReadonlyArray<string> =>
-  childrenNamed(element, name)
-    .flatMap((child) => child.text.split(" / "))
-    .map((text) => text.trim())
-    .filter((text) => text !== "");
-
 const ratingOf = (element: XmlElement): number | undefined => {
   const ratings = childrenNamed(element, "ratings").flatMap((group) =>
     childrenNamed(group, "rating"),
@@ -252,10 +234,10 @@ const siteRatingsOf = (element: XmlElement): SiteRatings => {
   };
 };
 
-/** A `<director>` or `<credits>` entry: plain text, or a `<name>` child as Emby writes it. */
+/** Repeated NFO text entries: plain text (split on `" / "`), or a `<name>` child as Emby writes it. */
 const namesOf = (element: XmlElement, name: string): ReadonlyArray<string> =>
   childrenNamed(element, name)
-    .map((child) => childText(child, "name") ?? child.text.trim())
+    .map((child) => childText(child, "name") ?? child.text)
     .flatMap((text) => text.split(" / "))
     .map((text) => text.trim())
     .filter((text) => text !== "");
@@ -341,10 +323,10 @@ const fromElement = (kind: NfoKind, element: XmlElement): LocalMetadata => {
     contentRating: childText(element, "mpaa") ?? childText(element, "certification"),
     rating: ratingOf(element),
     ratings: siteRatingsOf(element),
-    genres: texts(element, "genre"),
-    studios: texts(element, "studio"),
-    countries: texts(element, "country"),
-    tags: texts(element, "tag"),
+    genres: namesOf(element, "genre"),
+    studios: namesOf(element, "studio"),
+    countries: namesOf(element, "country"),
+    tags: namesOf(element, "tag"),
     ids: idsOf(element),
     season: integer(childText(element, "season")),
     episode: integer(childText(element, "episode")),

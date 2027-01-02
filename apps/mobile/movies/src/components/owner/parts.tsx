@@ -93,11 +93,6 @@ function FailedToLoad({
   );
 }
 
-/** A query that failed: what went wrong and Try Again. */
-function LoadFailure({ error, retry }: { readonly error: unknown; readonly retry: () => void }) {
-  return <FailedToLoad message={describeFailure(error)} retry={retry} />;
-}
-
 /** Renders a query's rows once it loads, a spinner before, and a failure with Try Again. */
 export function QueryView<A>({
   query,
@@ -108,7 +103,9 @@ export function QueryView<A>({
 }) {
   if (query.status === "loading") return <Loading />;
 
-  if (query.status === "error") return <LoadFailure error={query.error} retry={query.retry} />;
+  if (query.status === "error") {
+    return <FailedToLoad message={describeFailure(query.error)} retry={query.retry} />;
+  }
 
   return children(query.data);
 }
@@ -150,7 +147,7 @@ export function PagedView<Row>({
   );
 }
 
-/** A large count such as `42 of 186` or `68%` over the red progress track (I06, J03). */
+/** A large count such as `42 of 186` or `68%` over the red progress track. */
 export function Meter({
   label,
   value,

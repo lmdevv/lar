@@ -46,7 +46,7 @@ export const thumbnailsReady = async (ctx: JobCtx, file: Doc<"mediaFiles">): Pro
   if (job?.status !== "queued") await queueSegmentAnalysis(ctx, file);
 };
 
-/** Enqueue once per input revision. An explicit seed asks for another comparison with cached peers. */
+/** Enqueue once per input revision; `rematch` queues again, for a peer whose credits a match just found. */
 export const queueSegmentAnalysis = async (
   ctx: JobCtx,
   file: Doc<"mediaFiles">,

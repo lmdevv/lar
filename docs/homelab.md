@@ -295,17 +295,5 @@ new machine: `docs/operations.md`.
 
 ## Upgrading
 
-Compose: keep the checkout and the image on the same release, since `compose.yaml` passes the
-settings that release's image reads.
-
-```sh
-cd lar && git fetch --tags && git checkout v0.15.0
-# in deploy/compose/.env: LAR_IMAGE=ghcr.io/lmdevv/lar:0.15.0
-cd deploy/compose && docker compose pull && docker compose up -d
-```
-
-For the edge, `git pull` on `main` with `LAR_IMAGE=ghcr.io/lmdevv/lar:main`.
-
-NixOS: `nix flake update lar && nixos-rebuild switch` (or move the pinned tag). Both back up
-before the new version deploys its functions; `docs/operations.md` ("Upgrading") covers rolling
-back.
+`docs/operations.md` ("Upgrading") covers Compose and NixOS upgrades, pre-deploy backups, and
+rolling back.

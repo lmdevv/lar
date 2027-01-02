@@ -112,11 +112,9 @@ export const finalizeSegments = Effect.fn("Segments.finalizeSegments")(function*
 ) {
   let matches = new Map<string, MediaSegment[]>();
 
-  if (signals.audio !== undefined && target.episode && file.probe.audio.length > 0) {
+  if (signals.audio !== undefined) {
     // The job supplies one file per other episode, prioritizing seeds. Never open a peer's path.
-    const peerList = peers.slice(0, 20);
-
-    const cached = yield* loadFingerprints(peerList).pipe(
+    const cached = yield* loadFingerprints(peers).pipe(
       Effect.catchTag("JobFailed", (error) =>
         Effect.logWarning(error.message).pipe(Effect.as(undefined)),
       ),
@@ -124,7 +122,7 @@ export const finalizeSegments = Effect.fn("Segments.finalizeSegments")(function*
 
     if (cached !== undefined) {
       cached.set(target.fileId, signals.audio);
-      const episodes = [target, ...peerList];
+      const episodes = [target, ...peers];
 
       matches = yield* matchSeason(
         episodes.map(({ fileId, durationMs, seed, segments }) =>

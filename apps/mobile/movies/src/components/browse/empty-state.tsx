@@ -12,8 +12,8 @@ export interface EmptyStateProps {
   readonly description?: string;
   readonly action?: ReactNode;
   /**
-   * `page` fills a screen of its own (C12, C20); `results` sits in Search's padded results, closer
-   * under the title (E04).
+   * `page` fills a screen of its own; `results` sits in Search's padded results, closer under the
+   * title.
    */
   readonly placement?: "page" | "results";
 }

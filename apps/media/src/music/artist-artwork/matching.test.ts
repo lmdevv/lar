@@ -31,7 +31,6 @@ describe("isExactArtistNameMatch", () => {
 describe("pickDisambiguatedCandidate", () => {
   it("picks the candidate corroborated by album and track overlap over same-name collisions", () => {
     const library = {
-      artistName: "Phoenix",
       albums: ["Wolfgang Amadeus Phoenix (Deluxe Edition)", "Bankrupt!"],
       tracks: ["1901", "Lisztomania (Explicit)"],
     };
@@ -55,7 +54,6 @@ describe("pickDisambiguatedCandidate", () => {
 
   it("rejects uncorroborated name-only matches when the library has real titles", () => {
     const library = {
-      artistName: "Nirvana",
       albums: ["Nevermind"],
       tracks: ["Smells Like Teen Spirit"],
     };
@@ -72,7 +70,6 @@ describe("pickDisambiguatedCandidate", () => {
 
   it("ignores Unknown Album when scoring and rejects ambiguous top-score ties", () => {
     const library = {
-      artistName: "Echo",
       albums: ["Unknown Album", "Signals"],
       tracks: ["Pulse"],
     };
@@ -85,7 +82,6 @@ describe("pickDisambiguatedCandidate", () => {
 
   it("accepts a single unambiguous exact-name match only when the library has no catalog titles", () => {
     const emptyLibrary = {
-      artistName: "Boards of Canada",
       albums: ["Unknown Album"],
       tracks: [],
     };

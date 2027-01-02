@@ -292,8 +292,6 @@ const purgeLeftovers = async (
 
 export const { enroll, list, setMode, remove } = register({
   enroll: async (ctx, { name, device }) => {
-    requireDeviceName(name);
-
     const stored = device?.trim();
     const parsed = stored === undefined ? null : parseSecret(DEVICE_PREFIX, stored);
 

@@ -28,33 +28,9 @@
  * and keeps only the fields it reads, with long strings cut (`function-log-page.ts`), so the
  * memory it holds stays the same however large the page, and every entry still gets its line.
  *
- * A page that holds the whole buffer may have lost calls the follower never read, a cursor file it
- * cannot read leaves it starting after the newest call, as a first start does, and so does a
- * cursor ahead of the clock and of every call the backend holds, which the backend would log no
- * call after until its clock passed it. The follower checks the newest call before following a
- * cursor ahead of the clock. `Core.calls_missed` says so, naming the span the lost calls fell in (`reason`, `since`, `until`)
- * since the log does not number its entries. The first is written at once and the rest at most
- * once a minute, each counting the spans it covers (`spans`) and their total length (`gapMs`). A
- * backend that restarted forgets every call, so calls it made after the last read and before it
- * stopped are lost without a line.
- *
- * Budgets hold back repeats and give failures, refusals, slow calls, and signed-out calls each
- * their own share (`makeCallBudget`); every minute `Core.calls_suppressed` counts what they held
- * back of the first three, by function or by outcome, and `Core.signed_out_calls_suppressed` the
- * last, by outcome, each line at the level of the one outcome it counts. A log or function list
- * the follower cannot read, because the backend is down, refuses the key, or has no such route,
- * logs `Core.log_unreadable` once, naming which (`source`), and is asked again with backoff, up to
- * a minute apart, and `Core.log_resumed` once both answer, so it can come that long after the
- * backend answers again. A refused key stays refused until the service restarts with the right
- * one, since it reads its settings once, and the restarted service writes no `Core.log_resumed`,
- * since it never found the log unreadable. A hard kill loses the counts held since the last
- * minute's report, which a stop writes.
- *
- * Nothing stops the follower without a line. A loop that ends, for any reason, or that finishes no
- * read of the backend for `STALL_LIMIT`, logs `Core.log_stalled` with its `reason` (`stopped` or
- * `no_read`), and starts again a minute later from the cursor it holds, so at most one such line
- * comes a minute; the log counts as unreadable until a read succeeds, which writes
- * `Core.log_resumed`.
+ * What it writes about itself, `Core.calls_missed`, `Core.calls_suppressed`,
+ * `Core.log_unreadable`, `Core.log_resumed`, and `Core.log_stalled`, is in `docs/operations.md`;
+ * `Missed`, `makeCallBudget`, and `supervised` hold the rules.
  */
 import {
   Clock,

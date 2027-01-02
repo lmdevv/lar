@@ -6,8 +6,6 @@ import { phoneFor } from "./phone";
 
 export { SignInGate, useSigningIn };
 
-export type { SignIns };
-
 /** The sign-ins for the connected server. */
 export const useSignIn = (): SignIns => {
   const { mediaUrl } = useServer();

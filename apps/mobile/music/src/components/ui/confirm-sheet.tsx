@@ -1,7 +1,7 @@
-import { describeFailure } from "@lar-media/mobile-core/failure";
 import { router } from "expo-router";
-import { useState } from "react";
 import { View } from "react-native";
+
+import { useAction } from "@/components/settings/use-action";
 
 import { Button } from "./button";
 import { SheetLayout } from "./sheet-layout";
@@ -34,23 +34,7 @@ export function ConfirmSheet({
   tone = "destructive",
   onConfirm,
 }: ConfirmSheetProps) {
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  const confirm = async () => {
-    setPending(true);
-    setFailure(null);
-
-    try {
-      await onConfirm();
-    } catch (cause) {
-      setFailure(
-        cause instanceof Error ? describeFailure(cause) : "Something went wrong. Try again.",
-      );
-    } finally {
-      setPending(false);
-    }
-  };
+  const { pending, failure, run } = useAction();
 
   return (
     <SheetLayout
@@ -63,7 +47,7 @@ export function ConfirmSheet({
             pendingLabel={pendingLabel}
             pending={pending}
             variant={tone}
-            onPress={() => void confirm()}
+            onPress={() => run(onConfirm)}
           />
           <Button label={cancelLabel} variant="secondary" onPress={() => router.back()} />
         </>

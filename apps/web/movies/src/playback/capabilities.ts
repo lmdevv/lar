@@ -44,7 +44,7 @@ type AudioCodecSupport = ClientCapabilities["audioCodecs"][number];
 
 const MAX_SIZE = { width: 3840, height: 2160 } as const;
 
-/** H.264 at level 5.1, 5.0, and 4.1, as `avc1` strings and ffprobe levels. */
+/** H.264 at level 5.1, 5.0, 4.1, and 3.0, as `avc1` strings and ffprobe levels. */
 const H264_LEVELS: ReadonlyArray<readonly [string, number]> = [
   ["avc1.640033", 51],
   ["avc1.640032", 50],

@@ -4,11 +4,10 @@
 // through their own CLI. Fails when anyone sees other albums than the demo data.
 //
 //   music-core-seed.mjs --state <side dir> --cli <lar.js>
-import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { cliEnv, grantArgs } from "./core-seed.mjs";
+import { createCli, grantArgs } from "./core-seed.mjs";
 
 /** The demo library's albums under Music. */
 const ALBUMS = 5;
@@ -66,24 +65,7 @@ async function main() {
     strict: true,
     options: { state: { type: "string" }, cli: { type: "string" } },
   });
-  const run = (handle, args) =>
-    new Promise((resolve) => {
-      execFile("node", [flags.cli, ...args], { encoding: "utf8", env: cliEnv(flags.state, handle) }, (error, stdout, stderr) => {
-        if (!error) {
-          resolve({ status: 0, stdout, stderr });
-          return;
-        }
-        resolve({ status: typeof error.code === "number" ? error.code : 1, stdout, stderr: stderr || error.message });
-      });
-    });
-  const media = async (handle, ...args) => {
-    const result = await run(handle, args);
-    if (result.status !== 0) {
-      throw new Error(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
-    }
-    return JSON.parse(result.stdout || "null");
-  };
-  const json = (handle, args, value) => media(handle, ...args, "--json", JSON.stringify(value));
+  const { media, json } = createCli(flags.cli, flags.state);
   const fail = (message) => {
     throw new Error(`music seed check failed: ${message}`);
   };

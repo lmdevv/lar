@@ -6,6 +6,7 @@
  * records its own span with the request path only.
  */
 import { ageRatingFromCertification } from "@lar-media/contracts/content-rating";
+import type { CreditKind, TitleKind } from "@lar-media/contracts/models/catalog";
 import { Duration, Effect, identity, Layer, Option, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { RateLimiter } from "effect/persistence";
@@ -17,7 +18,6 @@ import {
   guardHosts,
   MetadataProviderUnavailable,
   MetadataRequestFailed,
-  type CreditKind,
   type PluginManifest,
   type ProviderCollection,
   type ProviderCredit,
@@ -27,7 +27,6 @@ import {
   type ProviderSeason,
   type ProviderTitle,
   Service,
-  type TitleKind,
   type TitleMatch,
   type TitleQuery,
 } from "./metadata-plugin.ts";
@@ -40,26 +39,15 @@ export interface TmdbOptions {
   readonly apiBaseUrl: string;
   /** Image root used to build poster, backdrop, and still URLs. */
   readonly imageBaseUrl: string;
-  /** Response language, such as `en-US`. */
-  readonly language: string;
-  readonly cacheMaxAge: Duration.Duration;
-  /** How long one request may take, including retries after `429`. */
-  readonly timeout: Duration.Duration;
-  /** Request budget per second, shared by every TMDB request of this process. */
-  readonly requestsPerSecond: number;
   /** Longest one request may take, from sending it to reading its body. */
   readonly requestTimeout: Duration.Duration;
 }
 
-/** Production TMDB endpoints with a one-week cache and a conservative request budget. */
+/** Production TMDB endpoints and request timeout. */
 export const defaultOptions = (apiKey: Option.Option<Redacted.Redacted>): TmdbOptions => ({
   apiKey,
   apiBaseUrl: "https://api.themoviedb.org/3",
   imageBaseUrl: "https://image.tmdb.org/t/p",
-  language: "en-US",
-  cacheMaxAge: Duration.days(7),
-  timeout: Duration.seconds(20),
-  requestsPerSecond: 20,
   requestTimeout: Duration.seconds(15),
 });
 
@@ -107,8 +95,6 @@ const Videos = Schema.Struct({
   ),
 });
 
-const Countries = Schema.Array(Schema.Struct({ name: Schema.String }));
-
 const CastMember = Schema.Struct({
   id: Schema.Int,
   name: Schema.String,
@@ -144,7 +130,7 @@ const MovieDetails = Schema.Struct({
   vote_average: nullable(Schema.Finite),
   vote_count: nullable(Schema.Int),
   original_language: nullable(Schema.String),
-  production_countries: Schema.optionalKey(Countries),
+  production_countries: Schema.optionalKey(NamedList),
   poster_path: nullable(Schema.String),
   backdrop_path: nullable(Schema.String),
   belongs_to_collection: nullable(
@@ -189,7 +175,7 @@ const ShowDetails = Schema.Struct({
   vote_average: nullable(Schema.Finite),
   vote_count: nullable(Schema.Int),
   original_language: nullable(Schema.String),
-  production_countries: Schema.optionalKey(Countries),
+  production_countries: Schema.optionalKey(NamedList),
   status: nullable(Schema.String),
   poster_path: nullable(Schema.String),
   backdrop_path: nullable(Schema.String),
@@ -456,7 +442,7 @@ const make = Effect.fn("Tmdb.make")(function* (options: TmdbOptions) {
     HttpClient.withRateLimiter({
       limiter: yield* RateLimiter.RateLimiter,
       key: PROVIDER,
-      limit: options.requestsPerSecond,
+      limit: 20,
       window: "1 second",
       algorithm: "token-bucket",
       times: 3,
@@ -481,14 +467,14 @@ const make = Effect.fn("Tmdb.make")(function* (options: TmdbOptions) {
       }
 
       const key = Redacted.value(options.apiKey.value);
-      const query = new URLSearchParams({ ...params, language: options.language });
+      const query = new URLSearchParams({ ...params, language: "en-US" });
       query.sort();
       const cacheKey = `${path}?${query.toString()}`;
 
       const failed = (status: number | null, detail: string) =>
         new MetadataRequestFailed({ provider: PROVIDER, operation, status, detail });
 
-      const cached = yield* cache.read(PROVIDER, cacheKey, options.cacheMaxAge);
+      const cached = yield* cache.read(PROVIDER, cacheKey, Duration.days(7));
 
       const body = Option.isSome(cached)
         ? cached.value
@@ -506,9 +492,7 @@ const make = Effect.fn("Tmdb.make")(function* (options: TmdbOptions) {
 
             const response = yield* client.execute(outgoing).pipe(
               Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-              Effect.timeout(options.timeout),
               Effect.catchTags({
-                TimeoutError: () => Effect.fail(failed(null, "timed out")),
                 HttpClientError: (error) =>
                   Effect.fail(
                     failed(

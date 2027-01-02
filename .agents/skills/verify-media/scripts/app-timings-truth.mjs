@@ -62,37 +62,6 @@ export const parseActions = (text) =>
       return { ms: Number(ms), kind, detail };
     });
 
-/** The frames of `video` from `from` to `to` seconds, each its time and its grey pixels. */
-const framesBetween = (video, from, to) => {
-  const decoded = spawnSync(
-    "ffmpeg",
-    [
-      "-hide_banner",
-      "-copyts",
-      "-ss",
-      String(Math.max(0, from)),
-      "-to",
-      String(to),
-      "-i",
-      video,
-      "-vf",
-      `scale=${String(WIDTH)}:${String(HEIGHT)},format=gray,showinfo`,
-      "-fps_mode",
-      "passthrough",
-      "-f",
-      "rawvideo",
-      "-",
-    ],
-    { maxBuffer: 1 << 30 },
-  );
-  const times = [...decoded.stderr.toString().matchAll(/pts_time:([\d.]+)/gu)].map((match) =>
-    Number(match[1]),
-  );
-  const size = WIDTH * HEIGHT;
-
-  return times.map((t, index) => ({ t, pixels: decoded.stdout.subarray(index * size, (index + 1) * size) }));
-};
-
 /** The frames of `video` from `from` to `to` seconds, each its time and its grey pixels, at a size. */
 const framesSized = (video, from, to, width, height) => {
   const decoded = spawnSync(
@@ -325,7 +294,7 @@ const settle = (dir) => {
   const at = (action) => (action.ms - recordStart) / 1000;
   const lag = recordingLag(
     actions.filter((action) => action.kind === "press").map(at),
-    (from, to) => framesBetween(video, from, to),
+    (from, to) => framesSized(video, from, to, WIDTH, HEIGHT),
   );
   const lines = [
     `# the recording runs ${lag.toFixed(3)} s behind the stamps`,
@@ -387,7 +356,7 @@ const sheets = (dir) => {
     const span = { launch: [-0.5, 14], press: [-0.3, 1.5] }[action.kind];
 
     if (span === undefined) return;
-    const frames = storyboard(framesBetween(video, at + span[0], at + span[1]), 50);
+    const frames = storyboard(framesSized(video, at + span[0], at + span[1], WIDTH, HEIGHT), 50);
     const name = `${String(number).padStart(3, "0")}-${action.kind}-${action.detail.split("|")[0].replaceAll(/[^\w]+/gu, "-")}`;
 
     sheet(video, frames.map((frame) => frame.t), join(out, `${name}.png`));

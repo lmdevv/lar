@@ -2,24 +2,19 @@ import { Button } from "@lar-media/ui/components/button";
 import { QrCode } from "@lar-media/ui/components/qr-code";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { FieldError } from "@lar-media/ui/components/text-field";
-import { copyText } from "@lar-media/ui/lib/secure-context";
 import { useNow } from "@lar-media/ui/lib/use-now";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { Match, Predicate } from "effect";
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useEffect, useEffectEvent, useState } from "react";
 
+import { useCopyFeedback } from "@/components/admin/parts";
 import { AuthPage, Lede, PageTitle } from "@/components/auth-page";
 import { SharedDeviceError, useAccountActions } from "@/session/account";
 import type { PhoneCode } from "@/session/account";
 
 import { failureLine } from "./entry/submission";
-
-const COPIED_MS = 2000;
-
-type CopyState = "idle" | "copied";
 
 /** Each step of signing this browser in with a phone that approves its code. */
 export type PhoneStep =
@@ -60,42 +55,6 @@ export const expiresIn = (expiresAt: number, now: number): string => {
   const seconds = Math.max(0, Math.floor((expiresAt - now) / 1000));
 
   return `Expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-};
-
-/** Copies text to the clipboard and briefly confirms success, clearing its timer on unmount. */
-const useCopyFeedback = () => {
-  const [state, setState] = useState<CopyState>("idle");
-  const timer = useRef<number | null>(null);
-  const active = useRef(true);
-
-  useEffect(() => {
-    active.current = true;
-
-    return () => {
-      active.current = false;
-
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    };
-  }, []);
-
-  const copy = async (value: string): Promise<void> => {
-    try {
-      await copyText(value);
-
-      if (!active.current) return;
-
-      if (timer.current !== null) window.clearTimeout(timer.current);
-      setState("copied");
-      timer.current = window.setTimeout(() => {
-        timer.current = null;
-        setState("idle");
-      }, COPIED_MS);
-    } catch {
-      if (active.current) toast.error("Couldn't copy to the clipboard.");
-    }
-  };
-
-  return { state, copy };
 };
 
 /** Starts a phone sign-in on mount and follows it; leaving the page stops it. */
@@ -244,10 +203,10 @@ function Waiting({
   readonly now: number;
 }) {
   const link = approvalLink(origin, code.userCode);
-  const codeCopy = useCopyFeedback();
-  const linkCopy = useCopyFeedback();
-  const codeCopied = codeCopy.state === "copied";
-  const linkCopied = linkCopy.state === "copied";
+  const codeCopy = useCopyFeedback("Couldn't copy to the clipboard.");
+  const linkCopy = useCopyFeedback("Couldn't copy to the clipboard.");
+  const codeCopied = codeCopy.copied;
+  const linkCopied = linkCopy.copied;
 
   return (
     <>

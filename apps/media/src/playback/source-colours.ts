@@ -359,8 +359,8 @@ export const sourceColour = (video: VideoStream): Colour => ({
 });
 
 /**
- * The colour `video` is encoded in where no libplacebo reads its RPU: for `dolby-vision-no-record`,
- * the SDR main reads it as; none for any other kind, whose colour has no second reading.
+ * The colour `video` is encoded in where no libplacebo reads its RPU: SDR for
+ * `dolby-vision-no-record`, and none for any other kind, whose colour has no second reading.
  */
 export const colourWithoutRpu = (video: VideoStream): Colour | undefined =>
   kindOf(video) === "dolby-vision-no-record"

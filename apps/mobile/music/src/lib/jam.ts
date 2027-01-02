@@ -55,7 +55,5 @@ export const nameList = (names: ReadonlyArray<string>): string => {
 
   if (names.length === 3) return `${first}, ${second} & ${third}`;
 
-  const others = names.length - 2;
-
-  return `${first}, ${second} & ${String(others)} ${others === 1 ? "other" : "others"}`;
+  return `${first}, ${second} & ${String(names.length - 2)} others`;
 };

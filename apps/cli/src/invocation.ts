@@ -91,7 +91,7 @@ export const requirePositional = (
  * A blank variable is a usage error and never falls through to stdin: an inherited pipe that
  * never closes would wait forever.
  */
-export const secretGiven = Effect.fn("Cli.secretGiven")(function* (
+const secretGiven = Effect.fn("Cli.secretGiven")(function* (
   invocation: Invocation,
   variable: string,
   what: string,

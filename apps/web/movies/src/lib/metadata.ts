@@ -1,6 +1,7 @@
 import { YOUTUBE_KEY_PATTERN } from "@lar-media/contracts/models/catalog";
 
 import type { Credit, CreditKind, ExternalIds, Ratings, TitleKind } from "./catalog";
+import { knownLanguageName } from "./media-facts";
 
 /** One site's score, ready to draw. */
 export interface Score {
@@ -185,16 +186,8 @@ export const yearsBetween = (from: string, to: string): number | null => {
   return Number(toYear) - Number(fromYear) - (beforeBirthday ? 1 : 0);
 };
 
-const languages = new Intl.DisplayNames(["en"], { type: "language" });
-
 /** `English` for `en`; the code itself when the browser does not know it. */
-export const languageName = (code: string): string => {
-  try {
-    return languages.of(code) ?? code;
-  } catch {
-    return code;
-  }
-};
+export const languageName = (code: string): string => knownLanguageName(code) ?? code;
 
 /** The privacy-enhanced YouTube player for a trailer; the only frame the CSP allows. */
 export const trailerEmbedUrl = (key: string): string | undefined =>

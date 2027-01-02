@@ -56,14 +56,6 @@ const groupMembers = (pgid) =>
     .filter((found) => found !== null && Number(found[2]) === pgid && !found[4].startsWith("Z"))
     .map((found) => ({ pid: Number(found[1]), pgid: Number(found[2]), sid: Number(found[3]), args: found[5] }));
 
-const linuxStart = (startedAt) => {
-  if (process.platform !== "linux" || startedAt === null) return null;
-  const slash = startedAt.indexOf("/");
-  if (slash < 0) return null;
-  const tick = Number(startedAt.slice(slash + 1));
-  return Number.isFinite(tick) ? { boot: startedAt.slice(0, slash), tick } : null;
-};
-
 /**
  * Whether anything of the record's group still runs. A group outlives its leader, and the kernel
  * gives the leader's pid to nobody while it does. A surviving member either runs the recorded
@@ -75,15 +67,11 @@ const groupRuns = (record) => {
   if (startOf(record.pid) !== null) return false;
   const members = groupMembers(record.pgid);
   if (members.some((member) => member.args.includes(record.cmdMatch))) return true;
-  const leader = linuxStart(record.startedAt);
-  if (leader !== null && leader.boot === bootId()) {
-    return members.some((member) => {
-      if (member.sid !== record.pgid) return false;
-      const memberStart = linuxStart(startOf(member.pid));
-      return memberStart !== null && memberStart.boot === leader.boot && memberStart.tick >= leader.tick;
-    });
-  }
-  return false;
+  const [boot, tick] = (record.startedAt ?? "").split("/");
+  if (process.platform !== "linux" || boot !== bootId()) return false;
+  return members.some(
+    ({ pid, sid }) => sid === record.pgid && Number(startOf(pid)?.split("/")[1]) >= Number(tick),
+  );
 };
 
 const signal = (target, name) => {

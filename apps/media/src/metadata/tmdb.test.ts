@@ -263,7 +263,6 @@ const tmdbOptions = (baseUrl: string, apiKey: string): Tmdb.TmdbOptions => ({
   ...Tmdb.defaultOptions(Option.some(Redacted.make(apiKey))),
   apiBaseUrl: baseUrl,
   imageBaseUrl: "https://images.example/t/p",
-  cacheMaxAge: Duration.days(1),
   requestTimeout: Duration.millis(500),
 });
 
@@ -281,31 +280,22 @@ const pluginLayer = (apiKey: string) =>
     }).pipe(Effect.orDie),
   );
 
-const omdbLayer = Layer.unwrap(
-  Effect.gen(function* () {
-    const server = yield* FixtureServer;
-    const fs = yield* FileSystem.FileSystem;
-    const dataDir = yield* fs.makeTempDirectoryScoped({ prefix: "media-omdb-" });
+const omdbLayer = (apiKey: string) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const server = yield* FixtureServer;
+      const fs = yield* FileSystem.FileSystem;
+      const dataDir = yield* fs.makeTempDirectoryScoped({ prefix: "media-omdb-" });
 
-    return Omdb.layerWithOptions({
-      ...Omdb.defaultOptions(Option.some(Redacted.make(OMDB_KEY))),
-      apiBaseUrl: server.baseUrl.replace(/\/3$/u, ""),
-    }).pipe(Layer.provide(DiskCache.layer), Layer.provide(testConfigLayer({ DATA_DIR: dataDir })));
-  }).pipe(Effect.orDie),
-);
-
-const refusedOmdbLayer = Layer.unwrap(
-  Effect.gen(function* () {
-    const server = yield* FixtureServer;
-    const fs = yield* FileSystem.FileSystem;
-    const dataDir = yield* fs.makeTempDirectoryScoped({ prefix: "media-omdb-refused-" });
-
-    return Omdb.layerWithOptions({
-      ...Omdb.defaultOptions(Option.some(Redacted.make("wrong-key"))),
-      apiBaseUrl: server.baseUrl.replace(/\/3$/u, ""),
-    }).pipe(Layer.provide(DiskCache.layer), Layer.provide(testConfigLayer({ DATA_DIR: dataDir })));
-  }).pipe(Effect.orDie),
-);
+      return Omdb.layerWithOptions({
+        ...Omdb.defaultOptions(Option.some(Redacted.make(apiKey))),
+        apiBaseUrl: server.baseUrl.replace(/\/3$/u, ""),
+      }).pipe(
+        Layer.provide(DiskCache.layer),
+        Layer.provide(testConfigLayer({ DATA_DIR: dataDir })),
+      );
+    }).pipe(Effect.orDie),
+  );
 
 const nfo = (kind: LocalMetadata["kind"], fields: Partial<LocalMetadata> = {}): LocalMetadata => ({
   kind,
@@ -574,7 +564,7 @@ describe("TMDB plugin", () => {
         }),
       );
 
-      it.layer(refusedOmdbLayer)((withRefused) => {
+      it.layer(omdbLayer("wrong-key"))((withRefused) => {
         withRefused.effect("stops asking OMDb for an hour once it refuses the key", () =>
           Effect.gen(function* () {
             const server = yield* FixtureServer;
@@ -594,7 +584,7 @@ describe("TMDB plugin", () => {
         );
       });
 
-      it.layer(Layer.provide(MetadataResolver.layer, omdbLayer))((withResolver) => {
+      it.layer(Layer.provide(MetadataResolver.layer, omdbLayer(OMDB_KEY)))((withResolver) => {
         withResolver.effect("merges a movie: NFO first, then OMDb scores, then TMDB", () =>
           Effect.gen(function* () {
             const resolver = yield* MetadataResolver.Service;
@@ -764,10 +754,7 @@ describe("TMDB plugin", () => {
 
               const recovered = yield* resolver.title(input);
 
-              assert.deepStrictEqual(recovered.outcome, {
-                status: "matched",
-                providerId: "500001",
-              });
+              assert.deepStrictEqual(recovered.outcome, { status: "matched" });
               assert.strictEqual(recovered.providerId, "500001");
               assert.strictEqual(recovered.metadata.plot, "Codecs collide.");
 

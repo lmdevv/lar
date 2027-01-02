@@ -243,8 +243,6 @@ const devicesOf = async (
 
 export const { issue, list, revoke } = register({
   issue: async (ctx, { name, grant }) => {
-    requireDeviceName(name);
-
     const stored = grant?.trim() ?? null;
     const parsed = stored === null ? null : parseSecret(GRANT_PREFIX, stored);
     const secret = randomSecret(32);
