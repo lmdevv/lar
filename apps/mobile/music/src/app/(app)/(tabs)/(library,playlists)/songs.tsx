@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { songsArriveSorted, sortSongs } from "@/lib/browse-view";
-import { countOf } from "@/lib/format";
+import { countOf } from "@lar-media/music-core/format";
 import { LIBRARY_HOME, readPages } from "@/lib/details";
 import { useMusic, useRead } from "@/lib/platform";
 import { useNowPlaying } from "@/player";

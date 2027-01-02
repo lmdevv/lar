@@ -1,4 +1,4 @@
-import type { AlbumCard as Album } from "@/lib/models";
+import type { AlbumCard as Album } from "@lar-media/music-core/models";
 import { router } from "expo-router";
 import { Ellipsis, Library } from "lucide-react-native";
 import { View } from "react-native";

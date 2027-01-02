@@ -1,4 +1,4 @@
-import { foldSearchText } from "./search-text";
+import { foldSearchText } from "@lar-media/music-core/search-text";
 
 interface StationMatches<Saved, Entry> {
   readonly library: ReadonlyArray<Saved>;

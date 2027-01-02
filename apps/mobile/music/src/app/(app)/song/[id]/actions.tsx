@@ -27,7 +27,7 @@ import { Icon } from "@/components/ui/icon";
 import { Row, RowChevron } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
-import { creditText } from "@/lib/credits";
+import { creditText } from "@lar-media/music-core/credits";
 import { isInJam, jamEntryLabel } from "@/lib/jam";
 import { songActionKeys } from "@/lib/row-actions";
 import type { SongActionKey } from "@/lib/row-actions";

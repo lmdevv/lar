@@ -1,0 +1,6 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "modules": ["RemoteCommandsModule", "AudioRouteModule"]
+  }
+}

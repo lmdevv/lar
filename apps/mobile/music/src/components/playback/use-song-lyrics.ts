@@ -1,4 +1,4 @@
-import type { TrackId } from "@/lib/models";
+import type { TrackId } from "@lar-media/music-core/models";
 import { lyricsAnswer, lyricsOffer } from "@lar-media/player/lyrics";
 import type { LyricsAnswer, LyricsOffer, TrackLyrics } from "@lar-media/player/lyrics";
 import { usePlatform } from "@lar-media/sdk/react";

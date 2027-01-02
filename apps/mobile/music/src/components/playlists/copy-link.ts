@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 
-import { asAlbumId, asPlaylistId, asTrackId } from "@/lib/models";
+import { asAlbumId, asPlaylistId, asTrackId } from "@lar-media/music-core/models";
 import { useMusic } from "@/lib/platform";
 import { useServer } from "@/session/connection";
 

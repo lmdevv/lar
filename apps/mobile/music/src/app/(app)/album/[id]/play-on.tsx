@@ -9,8 +9,8 @@ import { Row, RowChevron } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { useAlbumDetail } from "@/lib/details";
-import { AlbumId } from "@/lib/ids";
-import type { AlbumDetail } from "@/lib/models";
+import { AlbumId } from "@lar-media/music-core/ids";
+import type { AlbumDetail } from "@lar-media/music-core/models";
 import { useThemeColor } from "@/lib/theme-color";
 import { useDevices } from "@/player";
 

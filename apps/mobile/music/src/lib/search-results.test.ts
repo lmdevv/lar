@@ -1,9 +1,9 @@
-import type { SearchResults } from "@/lib/models";
+import type { SearchResults } from "@lar-media/music-core/models";
 import { describe, expect, it } from "vitest";
 
 import { foundNothing, searchRows, topResult } from "./search-results";
 import type { SearchRow } from "./search-results";
-import { albumOf, artistOf, trackOf } from "./test-fixtures";
+import { albumOf, artistOf, trackOf } from "@lar-media/music-core/test-fixtures";
 
 const massive: SearchResults = {
   tracks: ["Unfinished Sympathy", "Teardrop", "Angel", "Safe from Harm", "Karmacoma"].map((title) =>

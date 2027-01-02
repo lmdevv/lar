@@ -1,6 +1,6 @@
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 
-import { countOf } from "./format";
+import { countOf } from "@lar-media/music-core/format";
 import { ago, dayOf } from "./when";
 
 export type Job = Awaited<ReturnType<PlatformSdk["core"]["jobs"]["list"]>>["page"][number];

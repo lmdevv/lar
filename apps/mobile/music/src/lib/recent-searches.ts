@@ -2,7 +2,7 @@ import { Option, Schema, Struct } from "effect";
 
 import { AlbumId, ArtistId, TrackCredits, TrackId } from "@/downloads/sync/models";
 
-import type { AlbumCard, ArtistCard, Track } from "./models";
+import type { AlbumCard, ArtistCard, Track } from "@lar-media/music-core/models";
 
 const ArtUrl = Schema.NullOr(Schema.String);
 

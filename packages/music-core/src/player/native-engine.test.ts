@@ -458,6 +458,29 @@ describe("NativeEngine", () => {
     transcoding.resolve();
   });
 
+  it("stays paused on a seek after a pause that came while a live seek was opening", async () => {
+    const { engine, media, output } = await setup();
+    const transcoding = deferred();
+    media.state.finished = transcoding.promise;
+    const loaded = engine.load(media.source("a"), 0, true);
+    output(0).ready(true);
+    await loaded;
+
+    engine.seek(60_000);
+    await eventually(() => output(1));
+    engine.pause();
+    output(1).ready(true);
+    await settled();
+
+    engine.seek(90_000);
+    await eventually(() => output(2));
+    output(2).ready(true);
+    await settled();
+
+    expect(engine.samplePlayback()).toEqual({ positionMs: 90_000, playing: false });
+    transcoding.resolve();
+  });
+
   it("once the song is finished, seeks in a live stream by opening the file and seeking there", async () => {
     const { engine, media, output } = await setup();
     const song = media.source("a");
@@ -474,6 +497,25 @@ describe("NativeEngine", () => {
     await eventually(() =>
       expect(output(1)).toMatchObject({ positionMs: 90_000, wantsPlay: true }),
     );
+  });
+
+  it("lands on the latest of two seeks made as a live stream turns into the finished file", async () => {
+    const { engine, media, output } = await setup();
+    const loaded = engine.load(media.source("a"), 0, true);
+    output(0).ready(true);
+    await loaded;
+    await eventually(() => expect(media.state.finishedAsks).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    engine.seek(75_000);
+    await eventually(() => output(1));
+    output(1).holdSeeks = true;
+    output(1).ready(false);
+    await settled();
+    engine.seek(90_000);
+    await output(1).landSeeksNewestFirst();
+
+    expect(output(1)).toMatchObject({ positionMs: 90_000, wantsPlay: true });
   });
 
   it("starts a live song part-way from the offset when playback moves here mid-song", async () => {
@@ -538,6 +580,24 @@ describe("NativeEngine", () => {
     expect(events).toContainEqual({ type: "advanced", key: "b" });
     expect(lastTime(events)).toBe(0);
     expect(types(events)).not.toContain("ended");
+  });
+
+  it("starts the next song on a new player when its preload failed", async () => {
+    const { engine, media, output, events } = await setup();
+    const loaded = engine.load(media.source("a"), 0, true);
+    output(0).ready(false);
+    await loaded;
+    engine.preload(media.source("b"));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
+    output(1).fail("The network connection was lost.");
+
+    output(0).finish();
+
+    expect(output(1).released).toBe(true);
+    expect(output(1).wantsPlay).toBe(false);
+    expect(output(2).url).toBe(media.source("b").url);
+    expect(output(2).wantsPlay).toBe(true);
+    expect(events).toContainEqual({ type: "advanced", key: "b" });
   });
 
   it("reports the end when nothing is preloaded", async () => {

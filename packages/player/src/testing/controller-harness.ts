@@ -106,9 +106,15 @@ type FakeEngine = PlayerEngine & {
 /**
  * An engine that plays at once: it answers each call with the events a real one would send, and
  * keeps a preload across loads of other sources, as both real engines do. A `held` one keeps its
- * `playing` and `paused` events until `answer`.
+ * `playing` and `paused` events until `answer`. A load the `buffering` gate holds buffers, and still
+ * does once it resolves, as a stream that opened before enough of it arrived to play.
  */
-const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): FakeEngine => {
+const instantEngine = (
+  kind: EngineKind,
+  record: EngineRecord,
+  held = false,
+  buffering: Gate | null = null,
+): FakeEngine => {
   const listeners = new Set<(event: EngineEvent) => void>();
   let paused = true;
   let positionMs = 0;
@@ -184,6 +190,14 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
 
       if (record.broken.has(source.url)) {
         emit({ type: "error", reason: "decode", message: "Cannot decode" });
+
+        return;
+      }
+
+      if (buffering?.holding === true) {
+        paused = !autoplay;
+        deliver({ type: "waiting" });
+        await buffering.pass(source.url);
 
         return;
       }
@@ -446,7 +460,7 @@ export const setup = (
   /**
    * Hold `music.queue.play` (keyed `play`), `music.tracks.get`, `music.play.start`,
    * `music.queue.jump` and `music.play.report`, keyed by their id, and `music.play.end`, keyed by
-   * the songs it sends joined by commas.
+   * the songs it sends joined by commas. `load` holds the engine's loads, keyed by their URL.
    */
   const gates = {
     play: new Gate(),
@@ -455,6 +469,7 @@ export const setup = (
     jump: new Gate(),
     report: new Gate(),
     end: new Gate(),
+    load: new Gate(),
   };
 
   const engines: Array<FakeEngine> = [];
@@ -714,7 +729,7 @@ export const setup = (
     {
       mse: options.mse === true ? { flac: true, changeType: true } : null,
       create: (kind) => {
-        const engine = instantEngine(kind, record, options.heldPlayState === true);
+        const engine = instantEngine(kind, record, options.heldPlayState === true, gates.load);
 
         engines.push(engine);
 

@@ -3,7 +3,7 @@ import type { Paged, PagedQuery, PageOpts } from "@lar-media/mobile-core/pages";
 import { useMemo } from "react";
 
 import { distinctTracks } from "@/lib/artists";
-import type { AlbumCard, ArtistCard, ArtistId, Track } from "@/lib/models";
+import type { AlbumCard, ArtistCard, ArtistId, Track } from "@lar-media/music-core/models";
 import { useMusic } from "@/lib/platform";
 
 type ChainStatus =

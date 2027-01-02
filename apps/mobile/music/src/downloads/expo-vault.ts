@@ -3,7 +3,7 @@ import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from "expo-crypt
 import { Directory, File, Paths } from "expo-file-system";
 import { openDatabaseAsync } from "expo-sqlite";
 
-import type { UserId } from "@/lib/models";
+import type { UserId } from "@lar-media/music-core/models";
 
 import type { VaultStore } from "./sync/vault";
 import { commitVault, loadVault, prepareVault, readLyrics } from "./vault-rows";

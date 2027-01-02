@@ -1,6 +1,6 @@
-import type { AlbumDetail } from "./models";
+import type { AlbumDetail } from "@lar-media/music-core/models";
 
-import { countOf } from "./format";
+import { countOf } from "@lar-media/music-core/format";
 
 /** `1991 · TRIP-HOP · 9 SONGS · 45 MIN`, leaving out what the album doesn't know. */
 export const albumMeta = (detail: Pick<AlbumDetail, "album" | "genre" | "durationMs" | "tracks">) =>

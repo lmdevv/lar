@@ -4,7 +4,7 @@ import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 import type { DetailState } from "./detail-state";
 import { preloadAlbum, preloadArtist, preloadPlaylist } from "./details";
-import type { AlbumCard, ArtistCard, ArtistId, Playlist } from "./models";
+import type { AlbumCard, ArtistCard, ArtistId, Playlist } from "@lar-media/music-core/models";
 
 /** What an album's row or card draws, and so what its page can draw before its answer. */
 export type AlbumLine = Pick<AlbumCard, "id" | "title" | "artist" | "credits" | "artUrl" | "year">;

@@ -5,23 +5,10 @@
  * playlist reads.
  */
 import { MusicStreamProfile } from "@lar-media/contracts/music-playback";
+import { AlbumId, ArtistId, PlaylistId, TrackId } from "@lar-media/music-core/ids";
 import { Schema } from "effect";
 
-export const TrackId = Schema.String.pipe(Schema.brand("Id<tracks>"));
-
-export type TrackId = typeof TrackId.Type;
-
-export const AlbumId = Schema.String.pipe(Schema.brand("Id<albums>"));
-
-export type AlbumId = typeof AlbumId.Type;
-
-export const ArtistId = Schema.String.pipe(Schema.brand("Id<artists>"));
-
-export type ArtistId = typeof ArtistId.Type;
-
-export const PlaylistId = Schema.String.pipe(Schema.brand("Id<playlists>"));
-
-export type PlaylistId = typeof PlaylistId.Type;
+export { AlbumId, ArtistId, PlaylistId, TrackId };
 
 /** A download's key on this phone: its target's kind and id, such as `album:<id>`. */
 export const DownloadPinId = Schema.String.pipe(Schema.brand("DownloadPinId"));

@@ -1,4 +1,4 @@
-import type { TrackId } from "@/lib/models";
+import type { TrackId } from "@lar-media/music-core/models";
 import { Play, Plus, Shuffle } from "lucide-react-native";
 import { View } from "react-native";
 

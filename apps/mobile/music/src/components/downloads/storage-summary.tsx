@@ -1,7 +1,7 @@
 import { View } from "react-native";
 
 import { Text } from "@/components/ui/text";
-import { formatBytes } from "@/lib/format";
+import { formatBytes } from "@lar-media/music-core/format";
 
 /** `line` beside `bytes`, over `note`; no size while nothing takes space. */
 export function StorageSummary({

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "./entry-link";
 import type { EntryLinkStep } from "./entry-link";
-import type { Me } from "./models";
+import type { Me } from "@lar-media/music-core/models";
 import { sessionPhase, settle } from "./session-phase";
 import type { PhaseInputs, SettledPhase } from "./session-phase";
 

@@ -8,8 +8,8 @@ import type { SourceResolver } from "@lar-media/player/source-resolver";
 import { Result } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Track } from "@/lib/models";
-import { trackOf } from "@/lib/test-fixtures";
+import type { Track } from "../models";
+import { trackOf } from "../test-fixtures";
 
 import { FakeOutput } from "./fake-output";
 import { NativeEngine } from "./native-engine";

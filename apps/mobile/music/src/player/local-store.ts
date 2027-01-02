@@ -2,9 +2,9 @@ import type { Keychain } from "@lar-media/mobile-core/keychain";
 import { keychainKey } from "@lar-media/mobile-core/records";
 import { Option, Schema } from "effect";
 
-import type { Track } from "../lib/models";
-import { seedLocal } from "./local-queue";
-import type { LocalQueue } from "./local-queue";
+import type { Track } from "@lar-media/music-core/models";
+import { seedLocal } from "@lar-media/music-core/player/local-queue";
+import type { LocalQueue } from "@lar-media/music-core/player/local-queue";
 
 /** Offline plays this phone keeps for later at most, the newest. */
 const OFFLINE_PLAYS_KEPT = 2000;

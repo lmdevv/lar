@@ -7,7 +7,7 @@ import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
 import { librariesSummary } from "@/lib/libraries";
 import { hostOf } from "@/lib/links";
-import type { Me } from "@/lib/models";
+import type { Me } from "@lar-media/music-core/models";
 import { openInvites, peopleSummary } from "@/lib/people";
 import { useConnection } from "@/session/connection";
 

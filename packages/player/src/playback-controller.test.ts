@@ -334,6 +334,52 @@ describe("PlaybackController", () => {
     expect(run.controller.getSnapshot().engineStatus).toBe("paused");
   });
 
+  it.each([
+    { presses: 1, plays: false },
+    { presses: 2, plays: true },
+  ])(
+    "starts the first queue as Play/Pause left it after $presses presses during its write",
+    async ({ presses, plays }) => {
+      const run = setup({ playCurrent: "1" });
+
+      run.controller.sync(queueOf([], null));
+      run.gates.play.holding = true;
+      const started = run.controller.playTracks(["a", "b"], 0);
+      await settle();
+
+      await run.controller.togglePlay();
+
+      if (presses === 2) await run.controller.togglePlay();
+
+      run.gates.play.release("play");
+      await started;
+      run.controller.sync(queueOf([one, two], "1"));
+      await settle();
+
+      expect(run.engine().samplePlayback().playing).toBe(plays);
+    },
+  );
+
+  it("keeps a new queue's first song paused when the listener pauses it as it buffers", async () => {
+    const run = setup({ playCurrent: "1" });
+
+    run.gates.load.holding = true;
+    await run.controller.playTracks(["a", "b"], 0);
+    await settle();
+
+    expect(run.controller.getSnapshot().engineStatus).toBe("buffering");
+
+    await run.controller.togglePlay();
+
+    const url = run.record.loads.at(-1)?.url ?? "";
+
+    run.gates.load.release(url);
+    await settle();
+
+    expect(run.engine().samplePlayback().playing).toBe(false);
+    expect(run.controller.getSnapshot().engineStatus).toBe("paused");
+  });
+
   it("starts a new queue's first song on its way here where the listener seeks", async () => {
     const run = setup({ playCurrent: "1" });
 

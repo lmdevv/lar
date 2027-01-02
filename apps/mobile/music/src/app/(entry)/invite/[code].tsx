@@ -22,7 +22,7 @@ import { Page } from "@/components/ui/page";
 import { Text } from "@/components/ui/text";
 import { accountFailureLine, passwordProblem } from "@/lib/account-form";
 import { linkState } from "@/lib/link-state";
-import type { Answer } from "@/lib/models";
+import type { Answer } from "@lar-media/music-core/models";
 import { useReadSettled } from "@/lib/platform";
 import { useConnection } from "@/session/connection";
 import { useSignIn } from "@/session/sign-in";

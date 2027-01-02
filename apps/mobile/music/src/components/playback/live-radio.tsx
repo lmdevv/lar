@@ -36,7 +36,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { stationColors } from "@/lib/art-tint";
 import { useMusic, useQueryState } from "@/lib/platform";
-import { clock } from "@/lib/playback-format";
+import { clock } from "@lar-media/music-core/playback-format";
 import { useThemeColor } from "@/lib/theme-color";
 import { useRadioReturn } from "@/player";
 import { AirPlayButton } from "@/player/audio-route";

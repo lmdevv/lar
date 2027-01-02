@@ -1,5 +1,5 @@
-import { AlbumId } from "@/lib/ids";
-import type { AlbumDetail } from "@/lib/models";
+import { AlbumId } from "@lar-media/music-core/ids";
+import type { AlbumDetail } from "@lar-media/music-core/models";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { useAlbumDetail } from "@/lib/details";
 import { Option, Schema } from "effect";
@@ -17,8 +17,8 @@ import { useCloseAfter } from "@/components/playlists/use-close-after";
 import { Row, RowCheck, RowChevron } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
-import { creditText } from "@/lib/credits";
-import { countOf } from "@/lib/format";
+import { creditText } from "@lar-media/music-core/credits";
+import { countOf } from "@lar-media/music-core/format";
 import { ALBUM_ACTION_KEYS, albumActionReady } from "@/lib/row-actions";
 import type { AlbumActionKey } from "@/lib/row-actions";
 

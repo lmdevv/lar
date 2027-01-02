@@ -15,7 +15,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Page } from "@/components/ui/page";
 import { Row } from "@/components/ui/row";
 import { ScanCode } from "@/components/ui/scan-code";
-import type { InviteId } from "@/lib/ids";
+import type { InviteId } from "@lar-media/music-core/ids";
 import { invitedAs, inviteTitle, signsInAs } from "@/lib/people";
 import { until } from "@/lib/when";
 

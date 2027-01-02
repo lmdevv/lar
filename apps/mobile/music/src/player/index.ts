@@ -12,4 +12,8 @@ export {
   useSong,
 } from "./provider";
 
-export type { NowPlaying, QueueItem, RemoteDevice } from "./player-state";
+export type {
+  NowPlaying,
+  QueueItem,
+  RemoteDevice,
+} from "@lar-media/music-core/player/player-state";

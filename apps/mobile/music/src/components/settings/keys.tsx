@@ -14,10 +14,10 @@ import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
 import { Text } from "@/components/ui/text";
-import { ApiKeyId } from "@/lib/ids";
-import type { Row as RowOf } from "@/lib/models";
+import { ApiKeyId } from "@lar-media/music-core/ids";
+import type { Row as RowOf } from "@lar-media/music-core/models";
 import { useCore } from "@/lib/platform";
-import { isBlank } from "@/lib/text";
+import { isBlank } from "@lar-media/music-core/text";
 import { ago } from "@/lib/when";
 import { useMe } from "@/session/me";
 

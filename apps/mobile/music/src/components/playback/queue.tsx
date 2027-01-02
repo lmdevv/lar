@@ -7,7 +7,7 @@ import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { REPEAT_LABELS } from "@/lib/playback-format";
+import { REPEAT_LABELS } from "@lar-media/music-core/playback-format";
 import { usePlayer, usePlayerActions } from "@/player";
 import type { QueueItem } from "@/player";
 

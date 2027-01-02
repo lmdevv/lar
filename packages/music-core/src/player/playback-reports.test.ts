@@ -9,7 +9,7 @@ import { ticketSources } from "@lar-media/player/source-resolver";
 import { Redacted } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { trackOf } from "@/lib/test-fixtures";
+import { trackOf } from "../test-fixtures";
 
 import { FakeOutput } from "./fake-output";
 import { NativeEngine } from "./native-engine";

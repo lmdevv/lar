@@ -12,7 +12,7 @@ import type {
   HistoryEntry,
   PlaylistDetail,
   PlaylistId,
-} from "./models";
+} from "@lar-media/music-core/models";
 import { rowsRead } from "./detail-state";
 import { useMusic, useQueryState, useReadSettled } from "./platform";
 

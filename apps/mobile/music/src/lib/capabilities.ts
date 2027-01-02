@@ -1,4 +1,4 @@
-import type { Me } from "./models";
+import type { Me } from "@lar-media/music-core/models";
 
 /**
  * What the signed-in person may do, from the core's role and the scopes this session holds

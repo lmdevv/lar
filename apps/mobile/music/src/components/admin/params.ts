@@ -1,4 +1,4 @@
-import { InviteId, JobId, LibraryId, UserId } from "@/lib/ids";
+import { InviteId, JobId, LibraryId, UserId } from "@lar-media/music-core/ids";
 import { Option, Schema } from "effect";
 import { useLocalSearchParams } from "expo-router";
 

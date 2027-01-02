@@ -84,7 +84,9 @@ final class AudioRoutePickerView: ExpoView, AVRoutePickerViewDelegate {
     super.init(appContext: appContext)
     clipsToBounds = true
     picker.delegate = self
+    #if !os(tvOS)
     picker.prioritizesVideoDevices = false
+    #endif
     addSubview(picker)
   }
 

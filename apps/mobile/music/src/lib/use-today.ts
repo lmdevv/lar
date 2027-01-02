@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
-import { dayClock } from "./day-clock";
+import { dayClock } from "@lar-media/music-core/day-clock";
 
 const clock = dayClock(() => Date.now());
 

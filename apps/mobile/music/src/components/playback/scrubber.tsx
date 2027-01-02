@@ -3,7 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { Text } from "@/components/ui/text";
-import { clock, progressOf, remainingClock } from "@/lib/playback-format";
+import { clock, progressOf, remainingClock } from "@lar-media/music-core/playback-format";
 import { usePlaybackPosition, usePlayerActions } from "@/player";
 
 import { Slider } from "./slider";

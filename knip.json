@@ -29,6 +29,7 @@
       "project": ["src/**/*.{ts,tsx,css}"]
     },
     "packages/movies-core": {},
+    "packages/music-core": {},
     "packages/platform": {
       "entry": ["commands/refs.ts"],
       "typescript": {

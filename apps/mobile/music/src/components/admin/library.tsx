@@ -12,7 +12,7 @@ import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
 import type { LibraryView } from "@/lib/first-scan";
-import type { LibraryId } from "@/lib/ids";
+import type { LibraryId } from "@lar-media/music-core/ids";
 import { REACHES, reachCallout } from "@/lib/libraries";
 import type { LibraryReach } from "@/lib/libraries";
 import { joinNames } from "@/lib/people";

@@ -1,5 +1,5 @@
-import { nameOf } from "@/lib/models";
-import type { Me } from "@/lib/models";
+import { nameOf } from "@lar-media/music-core/models";
+import type { Me } from "@lar-media/music-core/models";
 
 import { useSessionPhase } from "./session-phase";
 

@@ -1,5 +1,5 @@
-import type { TrackId } from "@/lib/models";
-import type { AlbumCard, ArtistCard, Track } from "@/lib/models";
+import type { TrackId } from "@lar-media/music-core/models";
+import type { AlbumCard, ArtistCard, Track } from "@lar-media/music-core/models";
 import { FlashList } from "@shopify/flash-list";
 import type { FlashListRef } from "@shopify/flash-list";
 import { Stack, router, useFocusEffect, useNavigation } from "expo-router";
@@ -32,8 +32,8 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
 import type { SectionAction } from "@/components/ui/section-header";
 import { artistSummary } from "@/lib/artists";
-import { creditText } from "@/lib/credits";
-import { distinctSongs } from "@/lib/history";
+import { creditText } from "@lar-media/music-core/credits";
+import { distinctSongs } from "@lar-media/music-core/history";
 import { recentAlbum, recentArtist, recentKey, recentTrack } from "@/lib/recent-searches";
 import type { RecentItem } from "@/lib/recent-searches";
 import { SEARCH_FILTERS, foundNothing, searchRows } from "@/lib/search-results";

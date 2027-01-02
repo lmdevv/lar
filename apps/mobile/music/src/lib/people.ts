@@ -7,7 +7,7 @@ import type {
 } from "@lar-media/mobile-core/accounts";
 
 import type { Callout } from "./callout";
-import { countOf } from "./format";
+import { countOf } from "@lar-media/music-core/format";
 import { until } from "./when";
 
 export const personName = (person: {

@@ -5,7 +5,21 @@
  */
 import { Schema } from "effect";
 
-export { AlbumId, ArtistId, PlaylistId, TrackId } from "@/downloads/sync/models";
+export const TrackId = Schema.String.pipe(Schema.brand("Id<tracks>"));
+
+export type TrackId = typeof TrackId.Type;
+
+export const AlbumId = Schema.String.pipe(Schema.brand("Id<albums>"));
+
+export type AlbumId = typeof AlbumId.Type;
+
+export const ArtistId = Schema.String.pipe(Schema.brand("Id<artists>"));
+
+export type ArtistId = typeof ArtistId.Type;
+
+export const PlaylistId = Schema.String.pipe(Schema.brand("Id<playlists>"));
+
+export type PlaylistId = typeof PlaylistId.Type;
 
 export const UserId = Schema.String.pipe(Schema.brand("Id<users>"));
 

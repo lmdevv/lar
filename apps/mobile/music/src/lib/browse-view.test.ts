@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_VIEW, decodeView, encodeView, sortAlbums, sortSongs } from "./browse-view";
-import { albumOf, trackOf } from "./test-fixtures";
+import { albumOf, trackOf } from "@lar-media/music-core/test-fixtures";
 
 describe("decodeView", () => {
   it("round-trips a stored view", () => {

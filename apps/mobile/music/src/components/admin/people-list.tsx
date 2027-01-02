@@ -7,7 +7,7 @@ import { Page } from "@/components/ui/page";
 import { Row, RowChevron } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
-import type { Me } from "@/lib/models";
+import type { Me } from "@lar-media/music-core/models";
 import { inviteLine, inviteTitle, openInvites, personLine, personName } from "@/lib/people";
 
 import { useNow } from "@/components/settings/use-now";

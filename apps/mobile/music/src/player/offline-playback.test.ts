@@ -7,14 +7,19 @@ import type { PlayStart } from "@lar-media/player/source-resolver";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DownloadedCopies } from "@/downloads";
-import type { Track } from "@/lib/models";
-import { trackOf } from "@/lib/test-fixtures";
+import type { Track } from "@lar-media/music-core/models";
+import { trackOf } from "@lar-media/music-core/test-fixtures";
 
-import { canSwitchToOfflineQueue, jumpLocal, playingView, seedLocal } from "./local-queue";
-import type { LocalQueue } from "./local-queue";
+import {
+  canSwitchToOfflineQueue,
+  jumpLocal,
+  playingView,
+  seedLocal,
+} from "@lar-media/music-core/player/local-queue";
+import type { LocalQueue } from "@lar-media/music-core/player/local-queue";
 import { boundedSources, phoneSources } from "./phone-sources";
-import { instantEngine, settle } from "./test-engine";
-import type { Load } from "./test-engine";
+import { instantEngine, settle } from "@lar-media/music-core/player/test-engine";
+import type { Load } from "@lar-media/music-core/player/test-engine";
 
 /** A media server nothing answers on: its health check fails at once. */
 const UNREACHABLE_MEDIA = "http://127.0.0.1:9";

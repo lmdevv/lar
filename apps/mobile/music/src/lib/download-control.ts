@@ -3,7 +3,7 @@ import type { DownloadStatus, DownloadUsage } from "@/downloads/sync";
 import { Match } from "effect";
 
 import type { DeviceFamily } from "./device-family";
-import { countOf, formatBytes } from "./format";
+import { countOf, formatBytes } from "@lar-media/music-core/format";
 
 /** What the ring draws. */
 export type DownloadRing =

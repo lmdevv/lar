@@ -7,7 +7,7 @@ import { TrackRow } from "@/components/browse/rows";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { useHistory } from "@/lib/details";
-import { historyRows } from "@/lib/history";
+import { historyRows } from "@lar-media/music-core/history";
 import { useToday } from "@/lib/use-today";
 import { useNowPlaying } from "@/player";
 

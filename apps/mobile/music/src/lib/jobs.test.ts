@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { JobId, LibraryId } from "./ids";
+import { JobId, LibraryId } from "@lar-media/music-core/ids";
 import {
   jobEta,
   jobLine,

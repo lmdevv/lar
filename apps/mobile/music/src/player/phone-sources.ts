@@ -3,7 +3,7 @@ import type { SourceResolver } from "@lar-media/player/source-resolver";
 import { Option, Result } from "effect";
 
 import type { DownloadedCopies } from "../downloads";
-import { withDeadline } from "./deadline";
+import { withDeadline } from "@lar-media/music-core/player/deadline";
 
 /** Why a song without a copy can't play while the phone plays its own queue. */
 export const NOT_DOWNLOADED = "This song isn’t downloaded";

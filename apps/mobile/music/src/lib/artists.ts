@@ -2,9 +2,9 @@
  * How the app sums up an artist and lists the songs crediting them (ADR 0024, "Artist credits"):
  * their own songs, and the ones they share or only feature on.
  */
-import { creditText, creditsOthers } from "./credits";
-import { countOf } from "./format";
-import type { AlbumCard, ArtistCard, ArtistId, Track, TrackId } from "./models";
+import { creditText, creditsOthers } from "@lar-media/music-core/credits";
+import { countOf } from "@lar-media/music-core/format";
+import type { AlbumCard, ArtistCard, ArtistId, Track, TrackId } from "@lar-media/music-core/models";
 
 /** How many top songs `music.artists.get` answers: an artist's first songs by title. */
 export const TOP_SONGS = 10;

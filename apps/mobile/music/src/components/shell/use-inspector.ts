@@ -1,4 +1,4 @@
-import type { TrackId } from "@/lib/models";
+import type { TrackId } from "@lar-media/music-core/models";
 import type { LyricsAnswer, LyricsOffer } from "@lar-media/player/lyrics";
 import { useNavigationState } from "expo-router/react-navigation";
 import { useState } from "react";

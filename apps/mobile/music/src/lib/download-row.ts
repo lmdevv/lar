@@ -2,7 +2,7 @@ import type { DownloadStatus } from "@/downloads/sync";
 import { Match } from "effect";
 
 import type { DeviceFamily } from "./device-family";
-import { formatBytes } from "./format";
+import { formatBytes } from "@lar-media/music-core/format";
 
 /** What pressing a row does. */
 type DownloadRowAction = "download" | "retry" | "remove" | "none";

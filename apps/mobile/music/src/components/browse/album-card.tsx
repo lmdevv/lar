@@ -2,7 +2,7 @@ import { Pressable, View } from "react-native";
 
 import { Artwork } from "@/components/ui/artwork";
 import { Text } from "@/components/ui/text";
-import { creditText } from "@/lib/credits";
+import { creditText } from "@lar-media/music-core/credits";
 import type { CardAlbum } from "@/lib/offline-library";
 
 import { moreAction, openAlbumActions, usePageRow } from "./rows";

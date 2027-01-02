@@ -2,7 +2,7 @@ import { router } from "expo-router";
 
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { SheetLayout } from "@/components/ui/sheet-layout";
-import type { LibraryId } from "@/lib/ids";
+import type { LibraryId } from "@lar-media/music-core/ids";
 import { useCore } from "@/lib/platform";
 
 import { useLibrary } from "./data";
