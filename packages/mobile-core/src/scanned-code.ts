@@ -5,6 +5,8 @@
  * Parsed with patterns rather than `URL`, whose query support React Native only partly implements.
  */
 import { normalizeServerUrl } from "./server";
+import { parseTvSetupLink } from "./tv-setup-link";
+import type { TvSetupLink } from "./tv-setup-link";
 
 /** Characters in a device user code, such as `HD5R5GTL` without its dash. */
 export const USER_CODE_LENGTH = 8;
@@ -22,6 +24,8 @@ export const formatUserCode = (text: string): string | null => {
 /** What a scanned QR code holds. */
 export type ScannedCode<Invite> =
   | { readonly kind: "invite"; readonly invite: Invite }
+  /** An Apple TV's local setup QR link (`movies://set-up-tv?...` or `music://set-up-tv?...`). */
+  | { readonly kind: "tv"; readonly tv: TvSetupLink }
   /**
    * A device's sign-in code, from the device's approval link or bare. `server` is the server the
    * link names, null for a bare code.
@@ -74,6 +78,10 @@ export const readScannedCode = <Invite>(
   const invite = parseInvite(text);
 
   if (invite !== null) return { kind: "invite", invite };
+
+  const tv = parseTvSetupLink(text);
+
+  if (tv !== null) return { kind: "tv", tv };
 
   const device = deviceCode(text);
 

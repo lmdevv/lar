@@ -1,6 +1,10 @@
+import { Buffer } from "node:buffer";
+
 import { describe, expect, it } from "vitest";
 
 import { formatUserCode, readScannedCode } from "./scanned-code";
+
+const TV_KEY = Buffer.alloc(32, 7).toString("base64url");
 
 /** An app's invite parser: the code after `/invite#`. */
 const inviteCode = (text: string): string | null =>
@@ -53,6 +57,23 @@ describe("readScannedCode", () => {
     expect(read("https://cinema.home/device?code=SHORT")).toEqual({ kind: "unknown" });
     expect(read("https://cinema.home/device?code=HD5R-5GTL-ZZ")).toEqual({ kind: "unknown" });
     expect(read("https://cinema.home/device?code=%E0")).toEqual({ kind: "unknown" });
+  });
+
+  it("reads an Apple TV setup link for either movies or music and refuses invalid ones", () => {
+    expect(read(`movies://set-up-tv?hosts=192.168.1.5&port=53211&key=${TV_KEY}`)).toEqual({
+      kind: "tv",
+      tv: { hosts: ["192.168.1.5"], port: 53211, key: TV_KEY },
+    });
+    expect(read(`music://set-up-tv?hosts=10.0.0.4,172.16.0.9&port=8443&key=${TV_KEY}`)).toEqual({
+      kind: "tv",
+      tv: { hosts: ["10.0.0.4", "172.16.0.9"], port: 8443, key: TV_KEY },
+    });
+    expect(read(`movies://set-up-tv?hosts=8.8.8.8&port=53211&key=${TV_KEY}`)).toEqual({
+      kind: "unknown",
+    });
+    expect(read("movies://set-up-tv?hosts=192.168.1.5&port=53211&key=short")).toEqual({
+      kind: "unknown",
+    });
   });
 
   it("reads a server's address", () => {

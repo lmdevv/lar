@@ -74,6 +74,7 @@ export const MOVIES_ROUTES = [
   "/person/[personId]",
   "/playlists",
   "/scan-qr-code",
+  "/set-up-tv",
   "/settings",
   "/settings/about",
   "/settings/appearance",
@@ -211,5 +212,6 @@ export const MUSIC_ROUTES = [
   "/+not-found",
   "/_sitemap",
   "/scan-qr-code",
+  "/set-up-tv",
   "/unreachable",
 ] as const;

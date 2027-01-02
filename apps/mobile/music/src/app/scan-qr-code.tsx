@@ -1,5 +1,6 @@
 import { useQrScanner } from "@lar-media/mobile-core/scan-action";
 import type { ScanSession } from "@lar-media/mobile-core/scan-action";
+import { tvSetupRouteParams } from "@lar-media/mobile-core/tv-setup-link";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -52,6 +53,9 @@ export default function ScanQrCode() {
     session,
     onAccepted: () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    },
+    onSetUpTv: (tv) => {
+      router.replace({ pathname: "/set-up-tv", params: tvSetupRouteParams(tv) });
     },
     onApprove: (userCode) => {
       leave();

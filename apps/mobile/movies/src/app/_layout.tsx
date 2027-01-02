@@ -124,6 +124,7 @@ function RootStack({ phase }: { readonly phase: SessionPhase["kind"] | "offline"
         }
       >
         <Stack.Screen name="scan-qr-code" />
+        <Stack.Screen name="set-up-tv" />
       </Stack.Protected>
       <Stack.Protected guard={phase === "createOwner"}>
         <Stack.Screen name="create-owner" options={{ animation: "fade" }} />

@@ -1,6 +1,6 @@
 {
   "platforms": ["apple"],
   "apple": {
-    "modules": ["VaultFilesModule", "NetworkCostModule"]
+    "modules": ["VaultFilesModule", "NetworkCostModule", "LocalLinkModule"]
   }
 }

@@ -21,6 +21,7 @@
     "./nav": "./src/nav.tsx",
     "./remote": "./src/remote.ts",
     "./session-phase": "./src/session-phase.ts",
+    "./tv-setup": "./src/tv-setup.tsx",
     "./connect-screen": "./src/screens/connect.tsx",
     "./device-code-screen": "./src/screens/device-code.tsx",
     "./settings-screen": "./src/screens/settings.tsx",

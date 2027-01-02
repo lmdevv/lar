@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 import { describe, expect, it } from "vitest";
 
 import { approvalLink } from "./device-code";
@@ -6,6 +8,8 @@ import type { ScanPlace } from "./scan-action";
 import { readScannedCode } from "./scanned-code";
 
 const HOME = "https://cinema.home";
+
+const TV_KEY = Buffer.alloc(32, 9).toString("base64url");
 
 const WELCOME: ScanPlace = { server: null, session: "signedOut" };
 
@@ -58,6 +62,32 @@ describe("scanAction", () => {
       message: "This device is signing in to other.home.",
     });
     expect(scan("HD5R-5GTL", LIMITED)).toEqual({
+      kind: "say",
+      message: "Sign in with your password to approve devices.",
+    });
+  });
+
+  it("opens TV setup only when signed in with approval access", () => {
+    const tvLink = `movies://set-up-tv?hosts=192.168.1.5&port=53211&key=${TV_KEY}`;
+    const musicTvLink = `music://set-up-tv?hosts=10.0.0.7&port=51234&key=${TV_KEY}`;
+
+    expect(scan(tvLink, SIGNED_IN)).toEqual({
+      kind: "setUpTv",
+      tv: { hosts: ["192.168.1.5"], port: 53211, key: TV_KEY },
+    });
+    expect(scan(musicTvLink, SIGNED_IN)).toEqual({
+      kind: "setUpTv",
+      tv: { hosts: ["10.0.0.7"], port: 51234, key: TV_KEY },
+    });
+    expect(scan(tvLink, WELCOME)).toEqual({
+      kind: "say",
+      message: "Sign in first to set up your Apple TV.",
+    });
+    expect(scan(tvLink, SIGNED_OUT)).toEqual({
+      kind: "say",
+      message: "Sign in first to set up your Apple TV.",
+    });
+    expect(scan(tvLink, LIMITED)).toEqual({
       kind: "say",
       message: "Sign in with your password to approve devices.",
     });

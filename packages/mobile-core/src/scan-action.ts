@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { readScannedCode } from "./scanned-code";
 import type { ScannedCode } from "./scanned-code";
 import { displayHost, sameServer } from "./server";
+import type { TvSetupLink } from "./tv-setup-link";
 
 export type ScanSession = "signedOut" | "approves" | "cannotApprove";
 
@@ -16,6 +17,7 @@ export interface ScanPlace {
 
 export type ScanAction<Invite> =
   | { readonly kind: "openInvite"; readonly invite: Invite }
+  | { readonly kind: "setUpTv"; readonly tv: TvSetupLink }
   | { readonly kind: "approve"; readonly userCode: string }
   | { readonly kind: "connect"; readonly server: string }
   | { readonly kind: "say"; readonly message: string };
@@ -28,6 +30,14 @@ export const scanAction = <Invite>(
   place: ScanPlace,
 ): ScanAction<Invite> => {
   if (scanned.kind === "invite") return { kind: "openInvite", invite: scanned.invite };
+
+  if (scanned.kind === "tv") {
+    if (place.session === "signedOut") return say("Sign in first to set up your Apple TV.");
+
+    return place.session === "approves"
+      ? { kind: "setUpTv", tv: scanned.tv }
+      : say("Sign in with your password to approve devices.");
+  }
 
   if (scanned.kind === "server") {
     return place.server !== null && sameServer(scanned.server, place.server)
@@ -62,6 +72,7 @@ export interface QrScannerOptions<Invite> {
   readonly server: string | null;
   readonly session: ScanSession;
   readonly onAccepted?: () => void;
+  readonly onSetUpTv: (tv: TvSetupLink) => void;
   readonly onApprove: (userCode: string) => void;
   readonly onOpenInvite: (invite: Invite) => Promise<QrScanOutcome>;
   readonly onConnect: (server: string) => Promise<QrScanOutcome>;
@@ -102,6 +113,12 @@ export const useQrScanner = <Invite>(options: QrScannerOptions<Invite>) => {
 
     setMessage(null);
     options.onAccepted?.();
+
+    if (action.kind === "setUpTv") {
+      options.onSetUpTv(action.tv);
+
+      return;
+    }
 
     if (action.kind === "approve") {
       options.onApprove(action.userCode);
