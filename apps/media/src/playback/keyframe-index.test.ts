@@ -13,20 +13,6 @@ import * as KeyframeIndex from "./keyframe-index.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
-const indexLayer = Layer.unwrap(
-  Effect.gen(function* () {
-    const workspace = yield* FixtureWorkspace.Service;
-    const path = yield* Path.Path;
-    const config = testConfigLayer({ DATA_DIR: path.join(workspace.root, "data") });
-
-    return KeyframeIndex.layer.pipe(
-      Layer.provideMerge(DiskCache.layer),
-      Layer.provideMerge(MediaTools.layer),
-      Layer.provide(config),
-    );
-  }),
-).pipe(Layer.provideMerge(FixtureWorkspace.layer), Layer.provideMerge(NodeServices.layer));
-
 /** The files whose walks `heldChunks` holds, beside `late.mkv`; a test releases its own. */
 const heldWalks = new Set<string>();
 
@@ -92,7 +78,7 @@ const resolved = Effect.fn(function* (file: string, fileId: string) {
 });
 
 describe.skipIf(!hasFfmpeg)("KeyframeIndex", () => {
-  layer(indexLayer, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
+  layer(heldIndexLayer, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     it.effect("reads Matroska Cues, scans other containers, and caches both", () =>
       Effect.gen(function* () {
         const { library } = yield* FixtureWorkspace.Service;
@@ -196,9 +182,7 @@ describe.skipIf(!hasFfmpeg)("KeyframeIndex", () => {
         }),
       60_000,
     );
-  });
 
-  layer(heldIndexLayer, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     /**
      * A video-only trim of an open-GOP film, named `name` in `folder`: a finished walk of its
      * first group says it hides its leading pictures. Its keyframe is coded losslessly, so the

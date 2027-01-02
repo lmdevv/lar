@@ -132,6 +132,14 @@ const pileUp = async (
 const refreshWith = (core: CoreStack, refreshToken: string) =>
   new ConvexHttpClient(core.url, { logger: false }).action(api.auth.signIn, { refreshToken });
 
+const tokensFrom = async (core: CoreStack, refreshToken: string) =>
+  (await refreshWith(core, refreshToken)).tokens;
+
+const rotate = async (core: CoreStack, refreshToken: string, times: number): Promise<string> =>
+  times === 0
+    ? refreshToken
+    : rotate(core, (await tokensFrom(core, refreshToken))?.refreshToken ?? "", times - 1);
+
 describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_000 }, () => {
   it("refuses a call with no session", async () => {
     if (stack === undefined) return;
@@ -159,12 +167,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
 
     await signedIn.client.action(api.auth.signOut, {});
 
-    const refreshed = await new ConvexHttpClient(stack.url, { logger: false }).action(
-      api.auth.signIn,
-      { refreshToken: signedIn.refreshToken },
-    );
-
-    expect(refreshed.tokens).toBeNull();
+    expect(await refreshWith(stack, signedIn.refreshToken)).toEqual({ tokens: null });
   });
 
   it("refuses refresh as soon as a user's session generation ends, before its purge", async () => {
@@ -219,14 +222,13 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     if (stack === undefined) return;
     const signedIn = await signInAs(stack, await createPerson(stack));
     const anonymous = () => new ConvexHttpClient(stack.url, { logger: false });
-    const refresh = (refreshToken: string) => anonymous().action(api.auth.signIn, { refreshToken });
 
-    const first = await refresh(signedIn.refreshToken);
-    const second = await refresh(first.tokens?.refreshToken ?? "");
+    const first = await refreshWith(stack, signedIn.refreshToken);
+    const second = await refreshWith(stack, first.tokens?.refreshToken ?? "");
 
     await outlastReuseWindow(stack, signedIn.refreshToken);
 
-    const late = await refresh(signedIn.refreshToken);
+    const late = await refreshWith(stack, signedIn.refreshToken);
     const issued = new ConvexHttpClient(stack.url, { logger: false });
 
     issued.setAuth(second.tokens?.token ?? "");
@@ -244,7 +246,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
       }),
     ).toStrictEqual({ confirmed: true });
     expect(await refusal(issued.query(api.core.auth.sessions.current, {}))).toBe("unauthenticated");
-    expect((await refresh(second.tokens?.refreshToken ?? "")).tokens).toBeNull();
+    expect((await refreshWith(stack, second.tokens?.refreshToken ?? "")).tokens).toBeNull();
     expect(
       await anonymous().mutation(api.core.auth.sessions.revoke, {
         refreshToken: signedIn.refreshToken,
@@ -282,13 +284,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     expect(await refusal(laptop.client.query(api.core.auth.sessions.current, {}))).toBe(
       "unauthenticated",
     );
-
-    const refreshed = await new ConvexHttpClient(stack.url, { logger: false }).action(
-      api.auth.signIn,
-      { refreshToken: laptop.refreshToken },
-    );
-
-    expect(refreshed.tokens).toBeNull();
+    expect(await refreshWith(stack, laptop.refreshToken)).toEqual({ tokens: null });
     expect(await phone.client.query(api.core.auth.sessions.current, {})).toMatchObject({
       username: person.username,
     });
@@ -399,12 +395,9 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const signedIn = await signInAs(stack, await createPerson(stack));
     const r0 = signedIn.refreshToken;
 
-    const tokensFrom = async (refreshToken: string) =>
-      (await refreshWith(stack, refreshToken)).tokens;
-
-    const r1 = (await tokensFrom(r0))?.refreshToken ?? "";
-    const r2 = (await tokensFrom(r1))?.refreshToken ?? "";
-    const r3 = await tokensFrom(r0);
+    const r1 = (await tokensFrom(stack, r0))?.refreshToken ?? "";
+    const r2 = (await tokensFrom(stack, r1))?.refreshToken ?? "";
+    const r3 = await tokensFrom(stack, r0);
 
     expect([r1, r2, r3?.refreshToken].every((token) => token !== undefined && token !== "")).toBe(
       true,
@@ -412,9 +405,9 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
 
     await outlastReuseWindow(stack, r0);
 
-    expect(await tokensFrom(r1)).toBeNull();
-    expect(await tokensFrom(r3?.refreshToken ?? "")).not.toBeNull();
-    expect(await tokensFrom(r2)).toBeNull();
+    expect(await tokensFrom(stack, r1)).toBeNull();
+    expect(await tokensFrom(stack, r3?.refreshToken ?? "")).not.toBeNull();
+    expect(await tokensFrom(stack, r2)).toBeNull();
 
     const onBranch = new ConvexHttpClient(stack.url, { logger: false });
 
@@ -429,18 +422,10 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
     const r0 = signedIn.refreshToken;
 
-    const tokensFrom = async (refreshToken: string) =>
-      (await refreshWith(stack, refreshToken)).tokens;
-
-    const rotate = async (refreshToken: string, times: number): Promise<string> =>
-      times === 0
-        ? refreshToken
-        : rotate((await tokensFrom(refreshToken))?.refreshToken ?? "", times - 1);
-
-    const r1 = (await tokensFrom(r0))?.refreshToken ?? "";
-    const r2 = (await tokensFrom(r1))?.refreshToken ?? "";
-    const r3 = (await tokensFrom(r0))?.refreshToken ?? "";
-    const head = await rotate(r3, 4);
+    const r1 = (await tokensFrom(stack, r0))?.refreshToken ?? "";
+    const r2 = (await tokensFrom(stack, r1))?.refreshToken ?? "";
+    const r3 = (await tokensFrom(stack, r0))?.refreshToken ?? "";
+    const head = await rotate(stack, r3, 4);
 
     expect([r1, r2, r3, head].every((token) => token !== "")).toBe(true);
 
@@ -462,8 +447,8 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
 
     await outlastReuseWindow(stack, r0);
 
-    expect(await tokensFrom(r3)).toBeNull();
-    expect((await tokensFrom(r1))?.refreshToken).toBe(r2);
+    expect(await tokensFrom(stack, r3)).toBeNull();
+    expect((await tokensFrom(stack, r1))?.refreshToken).toBe(r2);
   }, 90_000);
 
   it("hands an in-window retry its active child, however many newer tokens a reuse invalidated", async () => {
@@ -471,28 +456,20 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const signedIn = await signInAs(stack, await createPerson(stack));
     const r0 = signedIn.refreshToken;
 
-    const tokensFrom = async (refreshToken: string) =>
-      (await refreshWith(stack, refreshToken)).tokens;
-
-    const rotate = async (refreshToken: string, times: number): Promise<string> =>
-      times === 0
-        ? refreshToken
-        : rotate((await tokensFrom(refreshToken))?.refreshToken ?? "", times - 1);
-
-    const r1 = (await tokensFrom(r0))?.refreshToken ?? "";
-    const r2 = (await tokensFrom(r1))?.refreshToken ?? "";
-    const branch = (await tokensFrom(r0))?.refreshToken ?? "";
-    const head = (await tokensFrom(branch))?.refreshToken ?? "";
+    const r1 = (await tokensFrom(stack, r0))?.refreshToken ?? "";
+    const r2 = (await tokensFrom(stack, r1))?.refreshToken ?? "";
+    const branch = (await tokensFrom(stack, r0))?.refreshToken ?? "";
+    const head = (await tokensFrom(stack, branch))?.refreshToken ?? "";
 
     await outlastReuseWindow(stack, r0);
 
     const r2UsedAt = Date.now();
-    const sibling = (await tokensFrom(r2))?.refreshToken ?? "";
+    const sibling = (await tokensFrom(stack, r2))?.refreshToken ?? "";
 
-    expect(await rotate(head, 64)).not.toBe("");
-    expect(await tokensFrom(branch)).toBeNull();
+    expect(await rotate(stack, head, 64)).not.toBe("");
+    expect(await tokensFrom(stack, branch)).toBeNull();
     expect(Date.now() - r2UsedAt).toBeLessThan(REUSE_WINDOW_MS - 1000);
-    expect((await tokensFrom(r2))?.refreshToken).toBe(sibling);
+    expect((await tokensFrom(stack, r2))?.refreshToken).toBe(sibling);
   }, 90_000);
 
   it("answers every retry as the library does in a session of 5,000 tokens", async () => {

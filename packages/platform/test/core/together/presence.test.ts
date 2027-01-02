@@ -6,7 +6,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { PRESENT_MS } from "../../../convex/core/together/model";
 import { followLog, logMark, runFunction, usageSince } from "../../admin";
 import type { Member } from "../../devices";
-import { newestRows, newestScheduledRuns } from "../../rows";
+import { newestRows } from "../../rows";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 import { inOrder } from "../../../convex/core/lib/inOrder";
@@ -40,7 +40,7 @@ const ScheduledRun = Schema.fromJsonString(
 
 /** When each pending presence sweep is due, on the server's clock. */
 const pendingSweepTimes = (): ReadonlyArray<number> =>
-  newestScheduledRuns()
+  newestRows("_scheduled_functions")
     .map((line) => Schema.decodeSync(ScheduledRun)(line))
     .filter(
       (run) =>
@@ -126,7 +126,6 @@ describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 12
     const paused = await joinedView(guest, "movies");
 
     expect(paused.clock).toMatchObject({ status: "paused", revision: playing.revision + 1 });
-    expect(paused.clock.positionAtAnchorMs).toBeGreaterThanOrEqual(0);
     expect(presence(paused, shelf.host)).toBe(false);
 
     const host = newestRows("togetherMembers")

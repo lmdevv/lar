@@ -9,6 +9,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { member } from "../devices";
 import type { Member } from "../devices";
+import { allPages } from "../pages";
 import { share } from "../probe";
 import { runServer } from "../service";
 import type { CoreStack } from "../stack-env";
@@ -281,16 +282,11 @@ export const seasonOf = async (
   client: ConvexHttpClient,
   titleId: Id<"titles">,
   seasonNumber: number,
-  cursor: string | null = null,
-  episodes: ReadonlyArray<SeasonEpisode> = [],
-): Promise<ReadonlyArray<SeasonEpisode>> => {
-  const page = await client.query(api.movies.titles.episodes, {
-    titleId,
-    seasonNumber,
-    paginationOpts: { numItems: 100, cursor },
-  });
-
-  const next = [...episodes, ...page.page];
-
-  return page.isDone ? next : seasonOf(client, titleId, seasonNumber, page.continueCursor, next);
-};
+): Promise<ReadonlyArray<SeasonEpisode>> =>
+  (
+    await allPages(
+      (paginationOpts) =>
+        client.query(api.movies.titles.episodes, { titleId, seasonNumber, paginationOpts }),
+      100,
+    )
+  ).flatMap((page) => page.page);

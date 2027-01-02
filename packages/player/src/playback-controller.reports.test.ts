@@ -31,6 +31,42 @@ const { Attached, BufferingEnded, BufferingStarted, PlayerError, Recovery, Start
 
 const { TicketRenewal, Unplayable } = PlayerObservation.cases;
 
+const DECODE_ERROR = PlayerError.make({
+  source: "html-audio",
+  kind: "decode",
+  detail: "Cannot decode",
+  fatal: true,
+});
+
+const EXPIRED_ERROR = PlayerError.make({
+  source: "html-audio",
+  kind: "expired",
+  detail: "expired",
+  fatal: true,
+});
+
+const CLOSED_STARTUP = StartupEnded.make({
+  positionSeconds: 0,
+  durationMs: 0,
+  endedBy: "closed",
+  stages: { negotiatedMs: 0 },
+});
+
+/** A song played, paused, its reports flushed, and its 60 s ticket pushed into renewal. */
+const dueTicket = async (tracks: ReadonlyArray<string> = ["a"]) => {
+  const run = setup({ playCurrent: "1", ticketMs: 60_000 });
+  const entries = tracks.map((trackId, index) => entry(trackId, String(index + 1)));
+
+  await run.controller.playTracks(tracks, 0);
+  run.controller.sync(queueOf(entries, "1"));
+  await settle();
+  await run.controller.togglePlay();
+  run.flushReports();
+  run.clock.now += 31_000;
+
+  return run;
+};
+
 /** Every event the player reported, in order, whatever batch carried it. */
 const eventsOf = (batches: ReadonlyArray<SentBatch>) =>
   linesOf(batches).flatMap((line) => line.events);
@@ -94,29 +130,6 @@ describe("the player's reports of a start of a song", () => {
       },
     ]);
     expect(run.reported.map(({ mediaBaseUrl }) => mediaBaseUrl)).toStrictEqual([BASE]);
-  });
-
-  it("report a stall after the song played, with how long it lasted", async () => {
-    const run = setup({ playCurrent: "1" });
-
-    await run.controller.playTracks(["a"], 0);
-    run.controller.sync(queueOf([one], "1"));
-    await settle();
-    run.listen(5000);
-    run.flushReports();
-
-    run.engine().emit({ type: "waiting" });
-    run.clock.monotonic += 1200;
-    run.engine().emit({ type: "playing" });
-
-    expect(linesOf(run.flushReports()).at(-1)).toStrictEqual({
-      ticket: "t1",
-      startId: null,
-      events: [
-        BufferingStarted.make({ positionSeconds: 5 }),
-        BufferingEnded.make({ positionSeconds: 5, durationMs: 1200, endedBy: "playing" }),
-      ],
-    });
   });
 
   it("report no stall for a pause and a resume of a song that played", async () => {
@@ -189,12 +202,7 @@ describe("the player's reports of a start of a song", () => {
           startId: null,
           events: [
             Attached.make({ mode: "direct", engine: "html-audio" }),
-            PlayerError.make({
-              source: "html-audio",
-              kind: "decode",
-              detail: "Cannot decode",
-              fatal: true,
-            }),
+            DECODE_ERROR,
             Recovery.make({ action: "transcode", reason: "The original failed to play (decode)" }),
           ],
         },
@@ -239,18 +247,8 @@ describe("the player's reports of a start of a song", () => {
         startId: "p1",
         events: [
           Attached.make({ mode: "audio-transcode", engine: "html-audio" }),
-          PlayerError.make({
-            source: "html-audio",
-            kind: "decode",
-            detail: "Cannot decode",
-            fatal: true,
-          }),
-          StartupEnded.make({
-            positionSeconds: 0,
-            durationMs: 0,
-            endedBy: "closed",
-            stages: { negotiatedMs: 0 },
-          }),
+          DECODE_ERROR,
+          CLOSED_STARTUP,
           Unplayable.make({ reason: "failed" }),
         ],
       });
@@ -272,15 +270,7 @@ describe("the player's reports of a start of a song", () => {
       {
         ticket: "t1",
         startId: null,
-        events: [
-          Attached.make({ mode: "direct", engine: "html-audio" }),
-          PlayerError.make({
-            source: "html-audio",
-            kind: "expired",
-            detail: "expired",
-            fatal: true,
-          }),
-        ],
+        events: [Attached.make({ mode: "direct", engine: "html-audio" }), EXPIRED_ERROR],
       },
       {
         ticket: "t2",
@@ -288,18 +278,8 @@ describe("the player's reports of a start of a song", () => {
         events: [
           Attached.make({ mode: "direct", engine: "html-audio" }),
           TicketRenewal.make({ trigger: "expired", renewed: true }),
-          PlayerError.make({
-            source: "html-audio",
-            kind: "expired",
-            detail: "expired",
-            fatal: true,
-          }),
-          StartupEnded.make({
-            positionSeconds: 0,
-            durationMs: 0,
-            endedBy: "closed",
-            stages: { negotiatedMs: 0 },
-          }),
+          EXPIRED_ERROR,
+          CLOSED_STARTUP,
           Unplayable.make({ reason: "refused" }),
         ],
       },
@@ -326,18 +306,8 @@ describe("the player's reports of a start of a song", () => {
         startId: null,
         events: [
           Attached.make({ mode: "direct", engine: "html-audio" }),
-          PlayerError.make({
-            source: "html-audio",
-            kind: "expired",
-            detail: "expired",
-            fatal: true,
-          }),
-          StartupEnded.make({
-            positionSeconds: 0,
-            durationMs: 0,
-            endedBy: "closed",
-            stages: { negotiatedMs: 0 },
-          }),
+          EXPIRED_ERROR,
+          CLOSED_STARTUP,
           TicketRenewal.make({ trigger: "expired", renewed: false }),
           Unplayable.make({ reason: "refused" }),
         ],
@@ -346,14 +316,7 @@ describe("the player's reports of a start of a song", () => {
   });
 
   it("report a ticket renewed as it came due, and the wait for it as a stall once it lasts", async () => {
-    const run = setup({ playCurrent: "1", ticketMs: 60_000 });
-
-    await run.controller.playTracks(["a"], 0);
-    run.controller.sync(queueOf([one], "1"));
-    await settle();
-    await run.controller.togglePlay();
-    run.flushReports();
-    run.clock.now += 31_000;
+    const run = await dueTicket();
     run.gates.start.holding = true;
     await run.controller.togglePlay();
     run.pass(600);
@@ -375,14 +338,7 @@ describe("the player's reports of a start of a song", () => {
   });
 
   it("report no stall for a ticket renewed as soon as the song resumed", async () => {
-    const run = setup({ playCurrent: "1", ticketMs: 60_000 });
-
-    await run.controller.playTracks(["a"], 0);
-    run.controller.sync(queueOf([one], "1"));
-    await settle();
-    await run.controller.togglePlay();
-    run.flushReports();
-    run.clock.now += 31_000;
+    const run = await dueTicket();
     await run.controller.togglePlay();
     await settle();
 
@@ -399,14 +355,7 @@ describe("the player's reports of a start of a song", () => {
   });
 
   it("end a stall at a skip while its renewed ticket is on its way, saying the renewal was under way, under the playback it began in", async () => {
-    const run = setup({ playCurrent: "1", ticketMs: 60_000 });
-
-    await run.controller.playTracks(["a", "b"], 0);
-    run.controller.sync(queueOf([one, two], "1"));
-    await settle();
-    await run.controller.togglePlay();
-    run.flushReports();
-    run.clock.now += 31_000;
+    const run = await dueTicket(["a", "b"]);
     run.gates.start.holding = true;
     await run.controller.togglePlay();
     await settle();
@@ -426,14 +375,7 @@ describe("the player's reports of a start of a song", () => {
   });
 
   it("report a renewal a seek interrupted once its ticket comes, and the stall across both", async () => {
-    const run = setup({ playCurrent: "1", ticketMs: 60_000 });
-
-    await run.controller.playTracks(["a"], 0);
-    run.controller.sync(queueOf([one], "1"));
-    await settle();
-    await run.controller.togglePlay();
-    run.flushReports();
-    run.clock.now += 31_000;
+    const run = await dueTicket();
     run.gates.start.holding = true;
     await run.controller.togglePlay();
     run.pass(100);

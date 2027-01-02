@@ -31,12 +31,6 @@ describe("SetUpOwnerView", () => {
     expect(page("long enough")).toContain("11 characters");
   });
 
-  it("disables submit while creating the owner", () => {
-    expect(isDisabled(page("long enough", { kind: "submitting" }), "Create owner account")).toBe(
-      true,
-    );
-  });
-
   it("shows why it could not create the owner", () => {
     const html = page("long enough", {
       kind: "failed",

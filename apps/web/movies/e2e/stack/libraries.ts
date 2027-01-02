@@ -63,6 +63,25 @@ export const titlesByName = async (
   return new Map(page.page.map((title) => [title.name, title.id]));
 };
 
+/** Looks up scanned title ids by name across `libraryIds`, throwing if a name was not scanned. */
+export const scannedTitles = async (
+  platform: PlatformSdk,
+  libraryIds: ReadonlyArray<LibraryId>,
+): Promise<(name: string) => TitleId> => {
+  const scanned = await Promise.all(libraryIds.map((id) => titlesByName(platform, id)));
+  const titles = new Map<string, TitleId>();
+
+  for (const byName of scanned) byName.forEach((id, name) => titles.set(name, id));
+
+  return (name: string): TitleId => {
+    const id = titles.get(name);
+
+    if (id === undefined) throw new Error(`${name} was not scanned`);
+
+    return id;
+  };
+};
+
 /**
  * Deletes every library `platform` manages whose folders lie under `folder`, as a suite cleans up
  * what it or an import made there.

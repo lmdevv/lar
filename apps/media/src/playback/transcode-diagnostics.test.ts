@@ -27,6 +27,39 @@ import { SDR_BT709 } from "../testing/colours.ts";
 
 const AT = 1_760_000_000_000;
 
+const stagesOf = (
+  source: SourceVideo,
+  domain: "vaapi" | "qsv",
+  frameRate: number,
+  burn: Burn | undefined,
+  excluded: ReadonlyArray<string>,
+) => {
+  const intent: VideoIntent = {
+    targets: [sdrTarget("h264")],
+    frameRate,
+    bounds: { width: 1920, height: 1080 },
+    cpuEncodeBounds: { width: 1920, height: 1080 },
+    maxBitrate: undefined,
+    burn,
+  };
+
+  const bound: CapabilitySnapshot = {
+    domains: [{ domain, device: "/dev/dri/renderD128" }],
+    verified: new Set(),
+    excluded: new Set(),
+  };
+
+  const planned = planVideo(source, intent, {
+    ...bound,
+    verified: new Set(candidateKeys(source, intent, bound).keys()),
+    excluded: new Set(excluded.map((id) => ImplId(id))),
+  });
+
+  if (Result.isFailure(planned)) throw new Error(JSON.stringify(planned.failure));
+
+  return summaryOf(VideoPlan.Encode({ intent, ...planned.success }), [], 1, undefined).stages;
+};
+
 /** What the report says of a Quick Sync device whose driver line names `userDriver`. */
 const reportedDriver = (userDriver: string): string | null | undefined =>
   transcodingReport(
@@ -193,49 +226,23 @@ describe("the stage summary", () => {
       height: 576,
     };
 
-    const intent: VideoIntent = {
-      targets: [sdrTarget("h264")],
-      frameRate: 25,
-      bounds: { width: 1920, height: 1080 },
-      cpuEncodeBounds: { width: 1920, height: 1080 },
-      maxBitrate: undefined,
-      burn: undefined,
-    };
-
-    const bound: CapabilitySnapshot = {
-      domains: [{ domain: "vaapi", device: "/dev/dri/renderD128" }],
-      verified: new Set(),
-      excluded: new Set(),
-    };
-
-    const verified = new Set(candidateKeys(source, intent, bound).keys());
-
-    const stagesWith = (excluded: ReadonlyArray<string>) => {
-      const planned = planVideo(source, intent, {
-        ...bound,
-        verified,
-        excluded: new Set(excluded.map((id) => ImplId(id))),
-      });
-
-      if (Result.isFailure(planned)) throw new Error(JSON.stringify(planned.failure));
-
-      return summaryOf(VideoPlan.Encode({ intent, ...planned.success }), [], 1, undefined).stages;
-    };
-
-    assert.deepStrictEqual(stagesWith([]).slice(0, 2), [
+    assert.deepStrictEqual(stagesOf(source, "vaapi", 25, undefined, []).slice(0, 2), [
       { op: "decode", domain: "vaapi", impl: "decode.vaapi" },
       { op: "deinterlace", domain: "vaapi", impl: "deinterlace.vaapi" },
     ]);
-    assert.deepStrictEqual(stagesWith(["deinterlace.vaapi"]).slice(1, 4), [
-      { op: "move", domain: "vaapi", impl: "move.vaapi>cpu", move: { from: "vaapi", to: "cpu" } },
-      {
-        op: "deinterlace",
-        domain: "cpu",
-        impl: "deinterlace.cpu",
-        insteadOf: { impl: "deinterlace.vaapi", reason: "excluded" },
-      },
-      { op: "move", domain: "vaapi", impl: "move.cpu>vaapi", move: { from: "cpu", to: "vaapi" } },
-    ]);
+    assert.deepStrictEqual(
+      stagesOf(source, "vaapi", 25, undefined, ["deinterlace.vaapi"]).slice(1, 4),
+      [
+        { op: "move", domain: "vaapi", impl: "move.vaapi>cpu", move: { from: "vaapi", to: "cpu" } },
+        {
+          op: "deinterlace",
+          domain: "cpu",
+          impl: "deinterlace.cpu",
+          insteadOf: { impl: "deinterlace.vaapi", reason: "excluded" },
+        },
+        { op: "move", domain: "vaapi", impl: "move.cpu>vaapi", move: { from: "cpu", to: "vaapi" } },
+      ],
+    );
   });
 
   it("names a subtitle stage, prepared on the CPU and drawn on the GPU, or drawn on the CPU, and the GPU row a CPU stage stands in for", () => {
@@ -271,40 +278,13 @@ describe("the stage summary", () => {
       subtitle: { codec: "ass", style: "styled", storage: { width: 1920, height: 1080 } },
     });
 
-    const stagesOf = (burn: Burn, excluded: ReadonlyArray<string>) => {
-      const intent: VideoIntent = {
-        targets: [sdrTarget("h264")],
-        frameRate: 24,
-        bounds: { width: 1920, height: 1080 },
-        cpuEncodeBounds: { width: 1920, height: 1080 },
-        maxBitrate: undefined,
-        burn,
-      };
-
-      const bound: CapabilitySnapshot = {
-        domains: [{ domain: "qsv", device: "/dev/dri/renderD128" }],
-        verified: new Set(),
-        excluded: new Set(),
-      };
-
-      const planned = planVideo(source, intent, {
-        ...bound,
-        verified: new Set(candidateKeys(source, intent, bound).keys()),
-        excluded: new Set(excluded.map((id) => ImplId(id))),
-      });
-
-      if (Result.isFailure(planned)) throw new Error(JSON.stringify(planned.failure));
-
-      return summaryOf(VideoPlan.Encode({ intent, ...planned.success }), [], 1, undefined).stages;
-    };
-
-    assert.deepStrictEqual(stagesOf(image, [])[2], {
+    assert.deepStrictEqual(stagesOf(source, "qsv", 24, image, [])[2], {
       op: "burn-image",
       domain: "qsv",
       impl: "burn-image.qsv",
       move: { from: "cpu", to: "qsv" },
     });
-    assert.deepStrictEqual(stagesOf(image, ["burn-image.qsv"]).slice(2, 5), [
+    assert.deepStrictEqual(stagesOf(source, "qsv", 24, image, ["burn-image.qsv"]).slice(2, 5), [
       { op: "move", domain: "qsv", impl: "move.qsv>cpu", move: { from: "qsv", to: "cpu" } },
       {
         op: "burn-image",
@@ -314,7 +294,7 @@ describe("the stage summary", () => {
       },
       { op: "move", domain: "qsv", impl: "move.cpu>qsv", move: { from: "cpu", to: "qsv" } },
     ]);
-    assert.deepStrictEqual(stagesOf(text, [])[3], {
+    assert.deepStrictEqual(stagesOf(source, "qsv", 24, text, [])[3], {
       op: "burn-text",
       domain: "cpu",
       impl: "burn-text.cpu",

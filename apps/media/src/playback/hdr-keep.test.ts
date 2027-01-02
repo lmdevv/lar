@@ -74,25 +74,27 @@ interface Fixture {
   readonly name: string;
   readonly file: string;
   readonly kind: "hdr10" | "hlg";
-  readonly transfer: string;
   readonly graph: string;
-  readonly params: string;
   /** What the file is written with beyond its codecs and colour tags. */
   readonly output: ReadonlyArray<string>;
   /** The rate its encode runs at, which the variant states, to three places. */
   readonly frameRate: string;
 }
 
-const HDR10_PARAMS =
-  "log-level=error:keyint=48:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400";
+const HDR_FORMAT = {
+  hdr10: {
+    transfer: "smpte2084",
+    params:
+      "log-level=error:keyint=48:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400",
+  },
+  hlg: { transfer: "arib-std-b67", params: "log-level=error:keyint=48" },
+} as const;
 
 const HDR10: Fixture = {
   name: "HDR10",
   file: "hdr10.mkv",
   kind: "hdr10",
-  transfer: "smpte2084",
   graph: `${picture("24")},${TO_PQ}`,
-  params: HDR10_PARAMS,
   output: [],
   frameRate: "24.000",
 };
@@ -101,9 +103,7 @@ const HLG: Fixture = {
   name: "HLG",
   file: "hlg.mkv",
   kind: "hlg",
-  transfer: "arib-std-b67",
   graph: `${picture("24")},${TO_HLG}`,
-  params: "log-level=error:keyint=48",
   output: [],
   frameRate: "24.000",
 };
@@ -120,9 +120,7 @@ const RETIMED: ReadonlyArray<Fixture> = [
     name: "HLG timed as an iPhone records",
     file: "hlg-iphone.mov",
     kind: "hlg",
-    transfer: "arib-std-b67",
     graph: `${picture("30000/1001", ["setpts=N*1000.5/30000/TB"])},${TO_HLG}`,
-    params: "log-level=error:keyint=48",
     output: ["-fps_mode", "passthrough", "-video_track_timescale", "30000"],
     frameRate: "29.970",
   },
@@ -132,9 +130,7 @@ const RETIMED: ReadonlyArray<Fixture> = [
     name: "HDR10 at a Matroska average",
     file: "hdr10-average.mkv",
     kind: "hdr10",
-    transfer: "smpte2084",
     graph: `${picture("20000/667")},${TO_PQ}`,
-    params: HDR10_PARAMS,
     output: [],
     frameRate: "29.985",
   },
@@ -165,15 +161,8 @@ const hdrScreen = (h264: boolean): ClientCapabilities => ({
 });
 
 /** The same device on an SDR screen. */
-const sdrScreen = (h264: boolean): ClientCapabilities => ({
-  containers: [],
-  videoCodecs: hdrScreen(h264).videoCodecs,
-  audioCodecs: [{ codec: "aac" }],
-  maxWidth: 1920,
-  maxHeight: 1080,
-  hls: true,
-  mse: false,
-});
+const sdrScreen = (h264: boolean): ClientCapabilities =>
+  Struct.omit(hdrScreen(h264), ["hdrScreen"]);
 
 /** The cap every stream here is played at, so each must encode: 640x360 to 480x270. */
 const CAP = { maxHeight: 270 } as const;
@@ -206,11 +195,11 @@ const added = Effect.fn("HdrKeep.added")(function* (fixture: Fixture) {
       "-preset",
       "ultrafast",
       "-x265-params",
-      fixture.params,
+      HDR_FORMAT[fixture.kind].params,
       "-color_primaries",
       "bt2020",
       "-color_trc",
-      fixture.transfer,
+      HDR_FORMAT[fixture.kind].transfer,
       "-colorspace",
       "bt2020nc",
       "-c:a",
@@ -505,7 +494,11 @@ const keeps = Effect.fn("HdrKeep.keeps")(function* (
 
   assert.deepStrictEqual(output.format, ["hevc", "Main 10", "yuv420p10le"], at);
   assert.strictEqual(output.frameRate, fixture.frameRate, `${at}: the rate the stream runs at`);
-  assert.deepStrictEqual(output.tags, [fixture.transfer, "bt2020", "bt2020nc", "tv"], at);
+  assert.deepStrictEqual(
+    output.tags,
+    [HDR_FORMAT[fixture.kind].transfer, "bt2020", "bt2020nc", "tv"],
+    at,
+  );
   assert.deepStrictEqual(output.mastering, source.mastering, `${at}: mastering display`);
   assert.deepStrictEqual(output.light, source.light, `${at}: content light level`);
   assert.lengthOf(output.mastering, fixture.kind === "hdr10" ? 1 : 0, at);

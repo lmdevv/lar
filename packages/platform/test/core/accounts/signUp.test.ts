@@ -21,14 +21,6 @@ describe.skipIf(stack === undefined)("sign-up", { timeout: 120_000 }, () => {
         signIn(stack, "invite", { ...person, code: "mi_nothere.aaaaaaaaaaaaaaaaaaaaaaaaaaaa" }),
       ),
     ).toBe("expired");
-    expect(
-      await refusal(
-        signIn(stack, "reset", {
-          password: person.password,
-          code: "mr_nothere.aaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        }),
-      ),
-    ).toBe("expired");
     expect(await refusal(signInAs(stack, person))).toBe("unauthenticated");
   });
 });

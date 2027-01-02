@@ -166,15 +166,12 @@ const Probed = Schema.fromJsonString(
 );
 
 /**
- * Writes `name` in the sources library from `picture` and a tone of `seconds`, once, starting
- * `offset` seconds in, and scans it.
+ * Writes `name` under the suite's output-codecs library with `args` (minus the quiet flags and
+ * trailing output path) if missing, scans it incrementally, and returns its file id.
  */
-const addFile = Effect.fn("OutputCodecs.addFile")(function* (
+const writeSource = Effect.fn("OutputCodecs.writeSource")(function* (
   name: string,
-  picture: string,
-  seconds: number,
-  keyframeEvery: number,
-  offset = 0,
+  args: ReadonlyArray<string>,
 ) {
   const workspace = yield* FixtureWorkspace.Service;
   const tools = yield* MediaTools.Service;
@@ -186,39 +183,46 @@ const addFile = Effect.fn("OutputCodecs.addFile")(function* (
 
   if (!(yield* fs.exists(file))) {
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* tools.ffmpeg([
-      "-hide_banner",
-      "-nostdin",
-      "-v",
-      "error",
-      "-y",
-      "-f",
-      "lavfi",
-      "-i",
-      picture,
-      "-f",
-      "lavfi",
-      "-i",
-      `sine=frequency=440:sample_rate=48000:duration=${String(seconds)}`,
-      "-map",
-      "0:v",
-      "-map",
-      "1:a",
-      "-c:v",
-      "mpeg2video",
-      "-g",
-      String(keyframeEvery),
-      "-c:a",
-      "aac",
-      ...(offset === 0 ? [] : ["-output_ts_offset", String(offset)]),
-      file,
-    ]);
+    yield* tools.ffmpeg(["-hide_banner", "-nostdin", "-v", "error", "-y", ...args, file]);
   }
 
   yield* scanner.scan({ libraryId: SOURCES, root, mode: "incremental" });
 
   return MemoryLibrary.fileIdOf(SOURCES, name);
 }, Effect.orDie);
+
+/**
+ * Writes `name` in the sources library from `picture` and a tone of `seconds`, once, starting
+ * `offset` seconds in, and scans it.
+ */
+const addFile = (
+  name: string,
+  picture: string,
+  seconds: number,
+  keyframeEvery: number,
+  offset = 0,
+) =>
+  writeSource(name, [
+    "-f",
+    "lavfi",
+    "-i",
+    picture,
+    "-f",
+    "lavfi",
+    "-i",
+    `sine=frequency=440:sample_rate=48000:duration=${String(seconds)}`,
+    "-map",
+    "0:v",
+    "-map",
+    "1:a",
+    "-c:v",
+    "mpeg2video",
+    "-g",
+    String(keyframeEvery),
+    "-c:a",
+    "aac",
+    ...(offset === 0 ? [] : ["-output_ts_offset", String(offset)]),
+  ]);
 
 const addSource = addFile(SOURCE_FILE, PICTURE, SOURCE_SECONDS, 12);
 
@@ -289,49 +293,26 @@ type Played = (typeof PLAYED)[number];
  */
 const VFR_FILE = "Phone Clip (2016)/Phone Clip (2016).mp4";
 
-const addVfrSource = Effect.gen(function* () {
-  const workspace = yield* FixtureWorkspace.Service;
-  const tools = yield* MediaTools.Service;
-  const scanner = yield* LibraryScanner.Service;
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const root = path.join(workspace.root, "output-codecs");
-  const file = path.join(root, VFR_FILE);
-
-  if (!(yield* fs.exists(file))) {
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* tools.ffmpeg([
-      "-hide_banner",
-      "-nostdin",
-      "-v",
-      "error",
-      "-y",
-      "-f",
-      "lavfi",
-      "-i",
-      "testsrc2=s=640x360:r=60:duration=4",
-      "-f",
-      "lavfi",
-      "-i",
-      "testsrc2=s=640x360:r=15:duration=12",
-      "-filter_complex",
-      "[0:v][1:v]concat=n=2:v=1:a=0[v]",
-      "-map",
-      "[v]",
-      "-fps_mode",
-      "vfr",
-      "-c:v",
-      "libx264",
-      "-preset",
-      "ultrafast",
-      file,
-    ]);
-  }
-
-  yield* scanner.scan({ libraryId: SOURCES, root, mode: "incremental" });
-
-  return MemoryLibrary.fileIdOf(SOURCES, VFR_FILE);
-}).pipe(Effect.orDie);
+const addVfrSource = writeSource(VFR_FILE, [
+  "-f",
+  "lavfi",
+  "-i",
+  "testsrc2=s=640x360:r=60:duration=4",
+  "-f",
+  "lavfi",
+  "-i",
+  "testsrc2=s=640x360:r=15:duration=12",
+  "-filter_complex",
+  "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+  "-map",
+  "[v]",
+  "-fps_mode",
+  "vfr",
+  "-c:v",
+  "libx264",
+  "-preset",
+  "ultrafast",
+]);
 
 /**
  * Six seconds of 640x360 H.264 at 24 fps in MP4, whose track counts time in 1/12288 s: each frame
@@ -339,99 +320,53 @@ const addVfrSource = Effect.gen(function* () {
  */
 const MP4_FILE = "Mp4 Clip (2017)/Mp4 Clip (2017).mp4";
 
-const addMp4Source = Effect.gen(function* () {
-  const workspace = yield* FixtureWorkspace.Service;
-  const tools = yield* MediaTools.Service;
-  const scanner = yield* LibraryScanner.Service;
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const root = path.join(workspace.root, "output-codecs");
-  const file = path.join(root, MP4_FILE);
-
-  if (!(yield* fs.exists(file))) {
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* tools.ffmpeg([
-      "-hide_banner",
-      "-nostdin",
-      "-v",
-      "error",
-      "-y",
-      "-f",
-      "lavfi",
-      "-i",
-      "testsrc2=s=640x360:r=24:duration=6",
-      "-c:v",
-      "libx264",
-      "-preset",
-      "ultrafast",
-      file,
-    ]);
-  }
-
-  yield* scanner.scan({ libraryId: SOURCES, root, mode: "incremental" });
-
-  return MemoryLibrary.fileIdOf(SOURCES, MP4_FILE);
-}).pipe(Effect.orDie);
+const addMp4Source = writeSource(MP4_FILE, [
+  "-f",
+  "lavfi",
+  "-i",
+  "testsrc2=s=640x360:r=24:duration=6",
+  "-c:v",
+  "libx264",
+  "-preset",
+  "ultrafast",
+]);
 
 /** Six seconds of HEVC Main 10 in HDR10, with mastering display and content light levels. */
 const HDR_FILE = "Pq Ten (2014)/Pq Ten (2014).mkv";
 
-const addHdrSource = Effect.gen(function* () {
-  const workspace = yield* FixtureWorkspace.Service;
-  const tools = yield* MediaTools.Service;
-  const scanner = yield* LibraryScanner.Service;
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const root = path.join(workspace.root, "output-codecs");
-  const file = path.join(root, HDR_FILE);
-
-  if (!(yield* fs.exists(file))) {
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* tools.ffmpeg([
-      "-hide_banner",
-      "-nostdin",
-      "-v",
-      "error",
-      "-y",
-      "-f",
-      "lavfi",
-      "-i",
-      "testsrc2=s=640x360:r=24:duration=6",
-      "-f",
-      "lavfi",
-      "-i",
-      "sine=frequency=440:sample_rate=48000:duration=6",
-      "-map",
-      "0:v",
-      "-map",
-      "1:a",
-      "-vf",
-      "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
-      "-c:v",
-      "libx265",
-      "-preset",
-      "ultrafast",
-      "-x265-params",
-      [
-        "log-level=error",
-        "keyint=48",
-        "colorprim=bt2020",
-        "transfer=smpte2084",
-        "colormatrix=bt2020nc",
-        "master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)",
-        "max-cll=1000,400",
-        "hdr10=1",
-      ].join(":"),
-      "-c:a",
-      "aac",
-      file,
-    ]);
-  }
-
-  yield* scanner.scan({ libraryId: SOURCES, root, mode: "incremental" });
-
-  return MemoryLibrary.fileIdOf(SOURCES, HDR_FILE);
-}).pipe(Effect.orDie);
+const addHdrSource = writeSource(HDR_FILE, [
+  "-f",
+  "lavfi",
+  "-i",
+  "testsrc2=s=640x360:r=24:duration=6",
+  "-f",
+  "lavfi",
+  "-i",
+  "sine=frequency=440:sample_rate=48000:duration=6",
+  "-map",
+  "0:v",
+  "-map",
+  "1:a",
+  "-vf",
+  "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
+  "-c:v",
+  "libx265",
+  "-preset",
+  "ultrafast",
+  "-x265-params",
+  [
+    "log-level=error",
+    "keyint=48",
+    "colorprim=bt2020",
+    "transfer=smpte2084",
+    "colormatrix=bt2020nc",
+    "master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)",
+    "max-cll=1000,400",
+    "hdr10=1",
+  ].join(":"),
+  "-c:a",
+  "aac",
+]);
 
 const fetched = (url: string) =>
   HttpClient.get(url).pipe(
@@ -692,6 +627,37 @@ const checkSegments = Effect.fn("OutputCodecs.checkSegments")(function* (
 });
 
 /**
+ * Negotiates `capabilities` for `fileId` under `sid` and registers a finalizer that stops the
+ * stream however the scope ends, so a failed check leaves no encoder slot held.
+ */
+const negotiatedStream = Effect.fn("OutputCodecs.negotiatedStream")(function* (
+  fileId: MediaFileId,
+  sid: string,
+  capabilities: ClientCapabilities,
+) {
+  const server = yield* MediaTestServer.Service;
+  const token = signTestToken({ fid: fileId, sid });
+  const local = (url: string) => url.replace(/^https?:\/\/[^/]+/u, server.baseUrl);
+
+  const negotiated = yield* decodeNegotiation(
+    yield* posted(`${server.baseUrl}/api/playback/negotiate`, { token, capabilities }),
+  ).pipe(Effect.orDie);
+
+  yield* Effect.addFinalizer(() =>
+    Effect.asVoid(
+      Effect.exit(
+        posted(`${server.baseUrl}/api/playback/stop`, {
+          token,
+          streamId: negotiated.streamId ?? "",
+        }),
+      ),
+    ),
+  );
+
+  return { negotiated, token, local };
+});
+
+/**
  * Negotiates `expected.client` for `played`, checks the codec the answer names and where the
  * encode runs, then every segment from the start, and after a seek every segment from there.
  */
@@ -703,70 +669,51 @@ const plays = Effect.fn("OutputCodecs.plays")(function* (
   const server = yield* MediaTestServer.Service;
   const fileId: MediaFileId = yield* played.file;
 
-  const token = signTestToken({
-    fid: fileId,
-    sid: `output-${path}-${expected.codec}-${played.key}`,
-  });
+  const { negotiated, token, local } = yield* negotiatedStream(
+    fileId,
+    `output-${path}-${expected.codec}-${played.key}`,
+    expected.client,
+  );
 
-  const local = (url: string) => url.replace(/^https?:\/\/[^/]+/u, server.baseUrl);
+  assert.strictEqual(
+    negotiated.mode,
+    path === "cpu" ? "transcode-software" : `transcode-${path}`,
+    expected.name,
+  );
+  assert.strictEqual(negotiated.video.codec, expected.codec, expected.name);
+  assert.deepInclude(
+    negotiated.transcode?.stages.at(-1),
+    { op: "encode", domain: path },
+    expected.name,
+  );
 
-  const negotiated = yield* decodeNegotiation(
-    yield* posted(`${server.baseUrl}/api/playback/negotiate`, {
+  yield* checkSegments(
+    local(negotiated.url),
+    0,
+    expected,
+    played.frame,
+    played.origin,
+    played.late,
+  );
+
+  const sought = yield* decodeSeek(
+    yield* posted(`${server.baseUrl}/api/playback/seek`, {
       token,
-      capabilities: expected.client,
+      streamId: negotiated.streamId ?? "",
+      positionSeconds: played.seekTo,
     }),
   ).pipe(Effect.orDie);
 
-  // The stream is stopped however its checks end, so a failed case leaves no encoder slot held for
-  // the cases after it.
-  const stop = Effect.exit(
-    posted(`${server.baseUrl}/api/playback/stop`, {
-      token,
-      streamId: negotiated.streamId ?? "",
-    }),
+  assert.strictEqual(sought.video.codec, expected.codec, `${expected.name}, after a seek`);
+  yield* checkSegments(
+    local(sought.playlistUrl),
+    played.seekTo,
+    expected,
+    played.frame,
+    played.origin,
+    played.late,
   );
-
-  yield* Effect.gen(function* () {
-    assert.strictEqual(
-      negotiated.mode,
-      path === "cpu" ? "transcode-software" : `transcode-${path}`,
-      expected.name,
-    );
-    assert.strictEqual(negotiated.video.codec, expected.codec, expected.name);
-    assert.deepInclude(
-      negotiated.transcode?.stages.at(-1),
-      { op: "encode", domain: path },
-      expected.name,
-    );
-
-    yield* checkSegments(
-      local(negotiated.url),
-      0,
-      expected,
-      played.frame,
-      played.origin,
-      played.late,
-    );
-
-    const sought = yield* decodeSeek(
-      yield* posted(`${server.baseUrl}/api/playback/seek`, {
-        token,
-        streamId: negotiated.streamId ?? "",
-        positionSeconds: played.seekTo,
-      }),
-    ).pipe(Effect.orDie);
-
-    assert.strictEqual(sought.video.codec, expected.codec, `${expected.name}, after a seek`);
-    yield* checkSegments(
-      local(sought.playlistUrl),
-      played.seekTo,
-      expected,
-      played.frame,
-      played.origin,
-      played.late,
-    );
-  }).pipe(Effect.ensuring(stop));
-});
+}, Effect.scoped);
 
 /**
  * Downloads a short source at the standard quality for `expected.client` from a server on `path` and
@@ -851,29 +798,13 @@ const endsWhereListed = Effect.fn("OutputCodecs.endsWhereListed")(function* (
   path: "cpu" | "qsv" | "vaapi",
   source: TimedSource,
 ) {
-  const server = yield* MediaTestServer.Service;
   const fileId: MediaFileId = yield* source.file;
   const name = `${expected.name}, from ${source.name}`;
 
-  const token = signTestToken({
-    fid: fileId,
-    sid: `timed-${path}-${expected.codec}-${source.key}`,
-  });
-
-  const local = (url: string) => url.replace(/^https?:\/\/[^/]+/u, server.baseUrl);
-
-  const negotiated = yield* decodeNegotiation(
-    yield* posted(`${server.baseUrl}/api/playback/negotiate`, {
-      token,
-      capabilities: client(expected.client.videoCodecs, SCALED),
-    }),
-  ).pipe(Effect.orDie);
-
-  // A stream left running holds its encoder slot, so a failed check must not starve the next case.
-  yield* Effect.addFinalizer(() =>
-    Effect.asVoid(
-      posted(`${server.baseUrl}/api/playback/stop`, { token, streamId: negotiated.streamId ?? "" }),
-    ),
+  const { negotiated, local } = yield* negotiatedStream(
+    fileId,
+    `timed-${path}-${expected.codec}-${source.key}`,
+    client(expected.client.videoCodecs, SCALED),
   );
 
   assert.strictEqual(negotiated.video.codec, expected.codec, name);
@@ -960,26 +891,15 @@ const holdsLevel = Effect.fn("OutputCodecs.holdsLevel")(function* (
   expected: LevelCase,
   path: "cpu" | "qsv" | "vaapi",
 ) {
-  const server = yield* MediaTestServer.Service;
   const fileId: MediaFileId = yield* LEVEL_SOURCES[expected.source];
   const name = levelName(expected);
   const limits = levelOf(expected.codec, expected.declared);
 
-  const token = signTestToken({
-    fid: fileId,
-    sid: `level-${path}-${expected.codec}-${String(expected.declared)}-${expected.source}`,
-  });
-
-  const local = (url: string) => url.replace(/^https?:\/\/[^/]+/u, server.baseUrl);
-
-  const negotiated = yield* decodeNegotiation(
-    yield* posted(`${server.baseUrl}/api/playback/negotiate`, {
-      token,
-      capabilities: client([
-        { codec: expected.codec, profiles: ["Main"], maxLevel: expected.declared },
-      ]),
-    }),
-  ).pipe(Effect.orDie);
+  const { negotiated, local } = yield* negotiatedStream(
+    fileId,
+    `level-${path}-${expected.codec}-${String(expected.declared)}-${expected.source}`,
+    client([{ codec: expected.codec, profiles: ["Main"], maxLevel: expected.declared }]),
+  );
 
   assert.strictEqual(
     negotiated.mode,
@@ -1018,12 +938,7 @@ const holdsLevel = Effect.fn("OutputCodecs.holdsLevel")(function* (
       `${at}: luma samples in its fastest second, ${String(pictures)} pictures`,
     );
   }
-
-  yield* posted(`${server.baseUrl}/api/playback/stop`, {
-    token,
-    streamId: negotiated.streamId ?? "",
-  });
-});
+}, Effect.scoped);
 
 /**
  * Negotiates `expected.client`, which plays SDR alone, for the HDR10 source on `path`, and reads
@@ -1034,17 +949,13 @@ const mapsToSdr = Effect.fn("OutputCodecs.mapsToSdr")(function* (
   expected: Case,
   path: "cpu" | "qsv" | "vaapi",
 ) {
-  const server = yield* MediaTestServer.Service;
   const fileId: MediaFileId = yield* addHdrSource;
-  const token = signTestToken({ fid: fileId, sid: `sdr-${path}-${expected.codec}` });
-  const local = (url: string) => url.replace(/^https?:\/\/[^/]+/u, server.baseUrl);
 
-  const negotiated = yield* decodeNegotiation(
-    yield* posted(`${server.baseUrl}/api/playback/negotiate`, {
-      token,
-      capabilities: expected.client,
-    }),
-  ).pipe(Effect.orDie);
+  const { negotiated, local } = yield* negotiatedStream(
+    fileId,
+    `sdr-${path}-${expected.codec}`,
+    expected.client,
+  );
 
   assert.strictEqual(negotiated.video.codec, expected.codec, expected.name);
   assert.strictEqual(negotiated.video.dynamicRange, "sdr", expected.name);
@@ -1078,12 +989,7 @@ const mapsToSdr = Effect.fn("OutputCodecs.mapsToSdr")(function* (
       at,
     );
   }
-
-  yield* posted(`${server.baseUrl}/api/playback/stop`, {
-    token,
-    streamId: negotiated.streamId ?? "",
-  });
-});
+}, Effect.scoped);
 
 /**
  * Each CPU encoder on the scene-cut source, and SVT-AV1, whose live options they need, on the slow

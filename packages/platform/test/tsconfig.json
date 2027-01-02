@@ -1,5 +1,5 @@
 {
   "extends": "@lar-media/config/tsconfig.base.json",
-  "compilerOptions": { "lib": ["ES2023", "dom"], "types": ["node"] },
+  "compilerOptions": { "lib": ["ES2024", "dom"], "types": ["node"] },
   "include": ["./**/*.ts"]
 }

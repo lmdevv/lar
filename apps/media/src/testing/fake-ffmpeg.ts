@@ -316,8 +316,7 @@ const qsv =
     behavior.qsvFailsAfterFirstFragmentBefore !== undefined);
 const failsLater = qsv && behavior.qsvFailsAfterSeconds !== undefined;
 
-// Listings name the GPU components the stand-in plays, whatever the real build has. It plays no
-// Vulkan device, so they never name libplacebo, whose rows need one, though the build has it.
+// Listings name the GPU components the stand-in plays, whatever the real build has.
 const emulated = {
   "-hwaccels": "qsv\\nvaapi\\n",
   "-filters": [

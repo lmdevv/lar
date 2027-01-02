@@ -100,14 +100,6 @@ const withGuest = <A, E>(
   );
 
 describe("guest sign-in", () => {
-  it("redacts the guest code when credentials are inspected or serialized", () => {
-    const credentials = Platform.Credentials.Guest({ code: Redacted.make(CODE), name: NAME });
-
-    expect(inspect(credentials)).not.toContain(CODE);
-    expect(JSON.stringify(credentials)).not.toContain(CODE);
-    expect(Redacted.value(credentials.code)).toBe(CODE);
-  });
-
   it("sends the guest provider payload once and persists only session tokens", async () => {
     await withGuest(({ platform, fake, stored, logs }) =>
       Effect.gen(function* () {

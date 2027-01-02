@@ -1,4 +1,3 @@
-import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../../convex/_generated/api";
@@ -8,40 +7,15 @@ import { logMark, usageSince } from "../../admin";
 import { member } from "../../devices";
 import type { Member } from "../../devices";
 import { claimJob, moviesLibrary } from "../../movies/catalog";
-import type { Lease } from "../../movies/catalog";
 import { inOrder } from "../../../convex/core/lib/inOrder";
 import { seedLibraries, share, shareThroughEveryGroup } from "../../probe";
-import { runServer } from "../../service";
 import { coreStackFromEnvFile } from "../../stack-env";
-import type { CoreStack } from "../../stack-env";
-import { retrying } from "../jobs/driver";
+import { worker } from "../jobs/driver";
 
 const stack = coreStackFromEnvFile();
 
 /** The largest page a client asks the library list for: the music apps and the CLI ask for 100. */
 const CLIENT_PAGE_MAX = 100;
-
-const Answer = Schema.Struct({ outcome: Schema.String });
-
-const report = (core: CoreStack, lease: Lease, done: number, total: number, message: string) =>
-  retrying(() =>
-    runServer(
-      core,
-      api.core.jobs.worker.report,
-      { lease, leaseMs: 60_000, message, progress: { done, total } },
-      Answer,
-    ),
-  );
-
-const fail = (core: CoreStack, lease: Lease, error: string) =>
-  retrying(() =>
-    runServer(
-      core,
-      api.core.jobs.worker.finish,
-      { lease, end: { outcome: "failed", error, retry: false } },
-      Answer,
-    ),
-  );
 
 const listPage = async (who: Member, numItems: number) =>
   who.signedIn.client.query(api.core.libraries.list, {
@@ -87,7 +61,11 @@ describe.skipIf(stack === undefined)("the library list's scans", { timeout: 600_
 
     const lease = await claimJob(stack, "movies.scan", scanJobId);
 
-    await report(stack, lease, 1, 4, "probing");
+    await worker(stack, "list-scans").report(lease, {
+      leaseMs: 60_000,
+      message: "probing",
+      progress: { done: 1, total: 4 },
+    });
 
     const running = {
       admin: await both(admin, libraryId),
@@ -113,7 +91,11 @@ describe.skipIf(stack === undefined)("the library list's scans", { timeout: 600_
 
     for (const seen of Object.values(running)) expect(seen.listed).toEqual(seen.got);
 
-    await fail(stack, lease, "The folder went away");
+    await worker(stack, "list-scans").finish(lease, {
+      outcome: "failed",
+      error: "The folder went away",
+      retry: false,
+    });
 
     const failed = {
       admin: await both(admin, libraryId),

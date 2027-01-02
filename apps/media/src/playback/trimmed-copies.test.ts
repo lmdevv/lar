@@ -119,7 +119,7 @@ interface Cut {
 
 /**
  * `name` in the trims library, copied from the `kind` source with `cut` as `-c copy` writes a
- * trim, once, and scanned.
+ * trim, and scanned.
  */
 const added = Effect.fn("TrimmedCopies.added")(function* (name: string, kind: Kind, cut: Cut) {
   const workspace = yield* FixtureWorkspace.Service;
@@ -130,23 +130,20 @@ const added = Effect.fn("TrimmedCopies.added")(function* (name: string, kind: Ki
   const root = path.join(workspace.root, "trims");
   const library = path.join(root, "library");
   const file = path.join(library, name);
+  const source = yield* sourceOf(root, kind);
 
-  if (!(yield* fs.exists(file))) {
-    const source = yield* sourceOf(root, kind);
-
-    yield* fs.makeDirectory(library, { recursive: true });
-    yield* tools.ffmpeg([
-      ...QUIET,
-      ...(cut.from === undefined ? [] : ["-ss", cut.from]),
-      "-i",
-      source,
-      ...(cut.length === undefined ? [] : ["-t", cut.length]),
-      ...(cut.videoOnly === true ? ["-map", "0:v"] : []),
-      "-c",
-      "copy",
-      file,
-    ]);
-  }
+  yield* fs.makeDirectory(library, { recursive: true });
+  yield* tools.ffmpeg([
+    ...QUIET,
+    ...(cut.from === undefined ? [] : ["-ss", cut.from]),
+    "-i",
+    source,
+    ...(cut.length === undefined ? [] : ["-t", cut.length]),
+    ...(cut.videoOnly === true ? ["-map", "0:v"] : []),
+    "-c",
+    "copy",
+    file,
+  ]);
 
   yield* scanner.scan({ libraryId: TRIMS, root: library, mode: "incremental" });
 

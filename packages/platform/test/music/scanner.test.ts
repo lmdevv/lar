@@ -12,6 +12,7 @@ import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
 import {
   Written,
+  artInUse,
   catalogRowsOf,
   claimScan,
   finishScan,
@@ -284,14 +285,7 @@ describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () =
       albums: 1,
       artists: 1,
     });
-    expect(
-      await runServer(
-        stack,
-        api.music.art.inUse,
-        { hashes: [ART_A, ART_B, ART_C] },
-        Schema.Struct({ inUse: Schema.Array(Schema.String) }),
-      ),
-    ).toEqual({ inUse: [ART_B] });
+    expect(await artInUse(stack, [ART_A, ART_B, ART_C])).toEqual([ART_B]);
 
     await finishScan(stack, lease);
   });
@@ -311,15 +305,7 @@ describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () =
 
     if (one === undefined || two === undefined) throw new Error("two tracks");
 
-    const used = async () =>
-      (
-        await runServer(
-          stack,
-          api.music.art.inUse,
-          { hashes: [original, replacement] },
-          Schema.Struct({ inUse: Schema.Array(Schema.String) }),
-        )
-      ).inUse;
+    const used = () => artInUse(stack, [original, replacement]);
 
     await upsertAll(stack, lease, [
       { ...one, artHash: original },
@@ -379,15 +365,7 @@ describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () =
       { ...two, artHash: ART_B },
     ]);
 
-    const used = async () =>
-      (
-        await runServer(
-          stack,
-          api.music.art.inUse,
-          { hashes: [ART_A, ART_B, ART_C] },
-          Schema.Struct({ inUse: Schema.Array(Schema.String) }),
-        )
-      ).inUse;
+    const used = () => artInUse(stack, [ART_A, ART_B, ART_C]);
 
     expect(await used()).toEqual([ART_A, ART_B]);
 

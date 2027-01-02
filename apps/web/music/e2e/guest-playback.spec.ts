@@ -8,7 +8,7 @@ import { FIRST_SONG, SECOND_SONG, startMediaService, writeMusicLibrary } from ".
 import type { MediaService } from "./media-service";
 import {
   NO_STACK,
-  addHouseholdLibrary,
+  addManagedLibrary,
   createPerson,
   reachableStack,
   setGuestAddress,
@@ -48,7 +48,7 @@ test.beforeAll(async () => {
   folder = library.root;
   title = library.album;
   media = await startMediaService(stack, folder);
-  await addHouseholdLibrary(stack, folder);
+  await addManagedLibrary(stack, folder);
   person = await createPerson(stack, "guest-listener-host", "admin");
   host = await signInClient(stack, person);
   policy = await host.core.guests.status();
@@ -485,20 +485,7 @@ test.describe("a maker's guest links", () => {
       await setGuestAddress(stack, "http://guests.example.test");
       await platform.core.guests.configure({ enabled: true });
 
-      const albums = await platform.music.albums.list({
-        paginationOpts: { numItems: 100, cursor: null },
-      });
-
-      const shared = albums.page.find((row) => row.title === title);
-
-      if (shared === undefined) throw new Error("fixture album missing");
-
-      const tracks = await platform.music.albums.tracks({
-        albumId: shared.id,
-        paginationOpts: { numItems: 100, cursor: null },
-      });
-
-      const track = tracks.page[0];
+      const track = songs[0];
 
       if (track === undefined) throw new Error("fixture song missing");
 

@@ -1,4 +1,5 @@
-import type { SignInProvider } from "@lar-media/contracts/sign-in";
+import { loadPassKeys, PASS_PARAM } from "@lar-media/contracts/sign-in";
+import type { PassDoor, SignInProvider } from "@lar-media/contracts/sign-in";
 import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
 import type { Value } from "convex/values";
@@ -8,6 +9,7 @@ import type { AssignableRole } from "../commands/scopes";
 import { api, internal } from "../convex/_generated/api";
 import { runFunction } from "./admin";
 import type { CoreStack } from "./stack-env";
+import { deploymentTicketKeysText } from "./ticket-keys";
 
 /** A person's credentials. */
 export interface Person {
@@ -79,9 +81,6 @@ const clientWith = (stack: CoreStack, token: string): ConvexHttpClient => {
   return client;
 };
 
-/** The sign-in providers of the core. */
-export type Provider = SignInProvider;
-
 const Refusal = Schema.Struct({ code: Schema.String, message: Schema.String });
 
 const decodeAnswer = Schema.decodeUnknownSync(
@@ -111,7 +110,7 @@ export const newClientAddress = (): string => {
  */
 export const postSignIn = async (
   stack: CoreStack,
-  provider: Provider,
+  provider: SignInProvider,
   params: Readonly<Record<string, Value>>,
   address: string = newClientAddress(),
 ): Promise<{ readonly status: number; readonly text: string }> => {
@@ -130,7 +129,7 @@ export const postSignIn = async (
  */
 export const signIn = async (
   stack: CoreStack,
-  provider: Provider,
+  provider: SignInProvider,
   params: Readonly<Record<string, Value>>,
 ): Promise<SignedIn> => {
   const answer = decodeAnswer((await postSignIn(stack, provider, params)).text);
@@ -143,6 +142,44 @@ export const signIn = async (
 /** Signs `person` in with their password. */
 export const signInAs = (stack: CoreStack, person: Person): Promise<SignedIn> =>
   signIn(stack, "password", { username: person.username, password: person.password });
+
+const EMPTY_TOKENS = { token: "", refreshToken: "" };
+
+/**
+ * Sends a sign-in straight to `auth:signIn` with a pass the server signed for `door`, as `/mcp`
+ * redeems a key for the client that sent it there. Answers the session it opened.
+ */
+export const signInAt = async (
+  core: CoreStack,
+  door: PassDoor,
+  provider: SignInProvider,
+  params: Readonly<Record<string, string>>,
+): Promise<SignedIn> => {
+  const loaded = await loadPassKeys(deploymentTicketKeysText());
+
+  if (!loaded.ok) throw new Error(`Unusable keys: ${loaded.error.problem}`);
+
+  const pass = await loaded.value.sign({
+    provider,
+    params,
+    address: newClientAddress(),
+    door,
+    now: Date.now(),
+  });
+
+  const { tokens } = await new ConvexHttpClient(core.url, { logger: false }).action(
+    api.auth.signIn,
+    { provider, params: { ...params, [PASS_PARAM]: pass } },
+  );
+
+  const { token, refreshToken } = tokens ?? EMPTY_TOKENS;
+
+  return { client: clientWith(core, token), token, refreshToken };
+};
+
+/** The current session as `core.auth.sessions.current` answers it. */
+export const whoIs = (signedIn: SignedIn) =>
+  signedIn.client.query(api.core.auth.sessions.current, {});
 
 /**
  * Resets the stack's owner password through the host mutation and signs in as them. Safe across
@@ -169,8 +206,6 @@ export const claimOwner = async (
 
 const ErrorData = Schema.Struct({ code: Schema.String });
 
-const RefusalData = Schema.Struct({ code: Schema.String, message: Schema.String });
-
 /** The `code` a call was refused with, or `"accepted"` when it was not refused. */
 export const refusal = async (call: Promise<unknown>): Promise<string> =>
   call.then(
@@ -187,7 +222,7 @@ export const failureOf = async (
   try {
     await call;
   } catch (cause) {
-    if (cause instanceof ConvexError) return Schema.decodeUnknownSync(RefusalData)(cause.data);
+    if (cause instanceof ConvexError) return Schema.decodeUnknownSync(Refusal)(cause.data);
 
     throw cause;
   }

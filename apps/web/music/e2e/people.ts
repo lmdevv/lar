@@ -145,7 +145,7 @@ export interface ManagedLibrary {
 type Scan = Awaited<ReturnType<PlatformSdk["core"]["libraries"]["get"]>>["scan"];
 
 /** A scan's status, with the worker's error after it when the scan failed. */
-export const scanResult = (scan: Scan): string | undefined =>
+const scanResult = (scan: Scan): string | undefined =>
   scan?.status === "failed" ? `failed: ${scan.error ?? "no error given"}` : scan?.status;
 
 /**
@@ -182,12 +182,4 @@ export const addManagedLibrary = async (
   } finally {
     await platform.dispose();
   }
-};
-
-/**
- * Adds a music library over `folder` that the whole household may use, as an admin, and resolves
- * once its first scan finished.
- */
-export const addHouseholdLibrary = async (stack: StackEnv, folder: string): Promise<void> => {
-  await addManagedLibrary(stack, folder);
 };

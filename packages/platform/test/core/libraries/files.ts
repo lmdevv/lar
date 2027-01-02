@@ -2,6 +2,8 @@ import { lstat, mkdir, mkdtemp, opendir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { afterAll } from "vitest";
+
 /** A regular file as a scan reports it. */
 export interface ScannedFile {
   readonly path: string;
@@ -85,3 +87,20 @@ export const removeFiles = async (root: string, files: ReadonlyArray<string>): P
 /** Deletes a folder `makeTree` made, with everything in it. */
 export const removeTree = (root: string): Promise<void> =>
   rm(root, { recursive: true, force: true });
+
+/** Makes temporary folders through `makeTree` and deletes them all in `afterAll`. */
+export const trees = (): ((files: ReadonlyArray<string>) => Promise<string>) => {
+  const roots: Array<string> = [];
+
+  afterAll(async () => {
+    await Promise.all(roots.map((root) => removeTree(root)));
+  });
+
+  return async (files) => {
+    const root = await makeTree(files);
+
+    roots.push(root);
+
+    return root;
+  };
+};

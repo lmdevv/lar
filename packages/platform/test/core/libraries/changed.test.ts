@@ -1,12 +1,12 @@
 import { Schema } from "effect";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { api, internal } from "../../../convex/_generated/api";
+import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { inOrder } from "../../../convex/core/lib/inOrder";
-import { runFunction } from "../../admin";
 import { member } from "../../devices";
 import type { Member } from "../../devices";
+import { cancelQueued, setFoldersQuietly } from "../../movies/catalog";
 import { seedLibraries, seedLibrary } from "../../probe";
 import { runServer, runServerAs } from "../../service";
 import { refusal, unique } from "../../sign-in";
@@ -29,30 +29,11 @@ const scanOf = async (manager: Member, libraryId: Id<"libraries">) => {
   return library.scan === null ? null : { jobId: library.scan.jobId, status: library.scan.status };
 };
 
-const moveTo = (core: CoreStack, libraryId: Id<"libraries">, folder: string) =>
-  runFunction(
-    core,
-    internal.movies.probe.setFolders,
-    { libraryId, folders: [folder] },
-    Schema.Null,
-  );
-
-/** Cancels every queued movies scan, so the scans these tests queued leave the queue as it was. */
-const cancelQueuedScans = async (core: CoreStack): Promise<void> => {
-  const { more } = await runFunction(
-    core,
-    internal.movies.probe.cancelQueued,
-    { kind: "movies.scan" },
-    Schema.Struct({ more: Schema.Boolean }),
-  );
-
-  if (more) await cancelQueuedScans(core);
-};
-
 const movies = (name: string) => ({ name, kind: "movies" as const, items: [] });
 
+// Cancel queued movies scans so the scans these tests queued leave the queue as it was.
 afterAll(async () => {
-  if (stack !== undefined) await cancelQueuedScans(stack);
+  if (stack !== undefined) await cancelQueued(stack, "movies.scan");
 });
 
 describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_000 }, () => {
@@ -62,7 +43,7 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
     const { libraryId } = await seedLibrary(stack, manager, movies("Films"));
     const folder = `/changed-${unique()}/films`;
 
-    await moveTo(stack, libraryId, folder);
+    await setFoldersQuietly(stack, libraryId, [folder]);
 
     expect(await scanOf(manager, libraryId)).toBeNull();
     expect(await changed(stack, `${folder}/Heat (1995)/Heat.mkv`)).toEqual({ queued: 1 });
@@ -79,16 +60,17 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
 
   it("queue one more scan once a running scan a change joined stops", async () => {
     if (stack === undefined) return;
-    await cancelQueuedScans(stack);
+    await cancelQueued(stack, "movies.scan");
     const manager = await member(stack, "changed-running", "admin");
     const { libraryId } = await seedLibrary(stack, manager, movies("Running"));
     const folder = `/changed-${unique()}/running`;
 
-    await moveTo(stack, libraryId, folder);
+    await setFoldersQuietly(stack, libraryId, [folder]);
     expect(await changed(stack, `${folder}/Heat.mkv`)).toEqual({ queued: 1 });
 
     const first = await scanOf(manager, libraryId);
-    const claimed = await scanCalls(stack, `changed-${unique()}`).claim("movies");
+    const scanner = scanCalls(stack, `changed-${unique()}`);
+    const claimed = await scanner.claim("movies");
 
     if (first === null || claimed.outcome !== "claimed") throw new Error("No scan to claim");
     expect(claimed.lease.jobId).toBe(first.jobId);
@@ -96,12 +78,7 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
     expect(await changed(stack, `${folder}/Ronin.mkv`)).toEqual({ queued: 1 });
     expect(await scanOf(manager, libraryId)).toEqual({ jobId: first.jobId, status: "running" });
 
-    await runServer(
-      stack,
-      api.core.jobs.worker.finish,
-      { lease: claimed.lease, end: { outcome: "succeeded" } },
-      Schema.Unknown,
-    );
+    await scanner.finish(claimed.lease);
 
     const next = await scanOf(manager, libraryId);
 
@@ -120,9 +97,9 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
     const music = await seedLibrary(stack, manager, { name: "M", kind: "music", items: [] });
 
     await inOrder(films, async ({ libraryId }) =>
-      moveTo(stack, libraryId, `${root}/films-${libraryId}`),
+      setFoldersQuietly(stack, libraryId, [`${root}/films-${libraryId}`]),
     );
-    await moveTo(stack, music.libraryId, `${root}/music`);
+    await setFoldersQuietly(stack, music.libraryId, [`${root}/music`]);
 
     expect(await changed(stack, root)).toEqual({ queued: 3 });
     expect(await changed(stack, `${root}/`)).toEqual({ queued: 3 });
@@ -157,7 +134,9 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
       Array.from({ length: 65 }, (_, n) => movies(`Shelf ${n}`)),
     );
 
-    await inOrder(many, async ({ libraryId }) => moveTo(stack, libraryId, `${root}/${libraryId}`));
+    await inOrder(many, async ({ libraryId }) =>
+      setFoldersQuietly(stack, libraryId, [`${root}/${libraryId}`]),
+    );
 
     expect(await changed(stack, root)).toEqual({ queued: 64 });
 

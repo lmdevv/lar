@@ -28,6 +28,24 @@ import * as FakeConvex from "./testing/fake-convex";
 import { issuedOf, jwtIssuedAt, Reply } from "./testing/fake-convex";
 import * as TokenStorage from "./token-storage";
 
+const onConnection = <A, E, LE>(
+  layer: (url: string) => Layer.Layer<ConvexTransport.ConvexTransport, LE>,
+  body: (
+    connection: ConvexTransport.Interface,
+    fake: FakeConvex.FakeConvex,
+  ) => Effect.Effect<A, E, Scope.Scope>,
+): Promise<A> =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fake = yield* FakeConvex.make;
+        const context = yield* Layer.build(layer(fake.url));
+
+        return yield* body(Context.get(context, ConvexTransport.ConvexTransport), fake);
+      }),
+    ),
+  );
+
 const decodeSetupStatus = Schema.decodeUnknownEffect(
   Schema.Struct({ hasLibraries: Schema.Boolean }),
 );
@@ -161,124 +179,106 @@ describe.concurrent("layerWebSocket", () => {
   }, 15_000);
 
   it("comes back when a new token source arrives while Convex waits to reauthenticate", async () => {
-    const answer = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fake = yield* FakeConvex.make;
+    const answer = await onConnection(ConvexTransport.layerWebSocket, (connection, fake) =>
+      Effect.gen(function* () {
+        yield* fake.reply("account:viewer", Reply.Success({ value: "signed in" }));
+        const signedIn = jwtIssuedAt(Date.now(), 3600, "user|session-1");
+        const refreshed = jwtIssuedAt(Date.now(), 3600, "user|session-1-refreshed");
+        let asked = 0;
 
-          yield* fake.reply("account:viewer", Reply.Success({ value: "signed in" }));
-          const context = yield* Layer.build(ConvexTransport.layerWebSocket(fake.url));
-          const connection = Context.get(context, ConvexTransport.ConvexTransport);
-          const signedIn = jwtIssuedAt(Date.now(), 3600, "user|session-1");
-          const refreshed = jwtIssuedAt(Date.now(), 3600, "user|session-1-refreshed");
-          let asked = 0;
+        // The first refresh works; later ones keep failing, handing back the token they have.
+        yield* connection.setAuth(() => {
+          asked += 1;
 
-          // The first refresh works; later ones keep failing, handing back the token they have.
-          yield* connection.setAuth(() => {
-            asked += 1;
+          return Promise.resolve(issuedOf(asked === 1 ? signedIn : refreshed));
+        });
+        yield* connection.call("query", "account:viewer", { ask: 1 });
+        yield* Effect.sleep(Duration.millis(300));
 
-            return Promise.resolve(issuedOf(asked === 1 ? signedIn : refreshed));
-          });
-          yield* connection.call("query", "account:viewer", { ask: 1 });
-          yield* Effect.sleep(Duration.millis(300));
+        // Convex stops the socket and asks for a new token, which does not come.
+        yield* fake.rejectAcceptedTokens;
+        yield* Effect.sleep(Duration.millis(300));
 
-          // Convex stops the socket and asks for a new token, which does not come.
-          yield* fake.rejectAcceptedTokens;
-          yield* Effect.sleep(Duration.millis(300));
+        // Signing in again, as the media service's probe does.
+        const second = jwtIssuedAt(Date.now(), 3600, "user|session-2");
 
-          // Signing in again, as the media service's probe does.
-          const second = jwtIssuedAt(Date.now(), 3600, "user|session-2");
+        yield* connection.setAuth(ConvexTransport.fixedToken(second));
 
-          yield* connection.setAuth(ConvexTransport.fixedToken(second));
-
-          return yield* connection
-            .call("query", "account:viewer", { ask: 2 })
-            .pipe(Effect.timeout(Duration.seconds(5)));
-        }),
-      ),
+        return yield* connection
+          .call("query", "account:viewer", { ask: 2 })
+          .pipe(Effect.timeout(Duration.seconds(5)));
+      }),
     );
 
     expect(answer).toBe("signed in");
   }, 20_000);
 
   it("drops a query from the connection once its caller stops waiting", async () => {
-    const peak = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fake = yield* FakeConvex.make;
+    const peak = await onConnection(ConvexTransport.layerWebSocket, (connection, fake) =>
+      Effect.gen(function* () {
+        // The connection drops before any answer, so every query the client holds is sent again.
+        yield* fake.reply("account:viewer", Reply.Drop());
 
-          // The connection drops before any answer, so every query the client holds is sent again.
-          yield* fake.reply("account:viewer", Reply.Drop());
-          const context = yield* Layer.build(ConvexTransport.layerWebSocket(fake.url));
-          const connection = Context.get(context, ConvexTransport.ConvexTransport);
+        for (let ask = 0; ask < 5; ask += 1) {
+          yield* connection
+            .call("query", "account:viewer", { ask })
+            .pipe(Effect.timeoutOption(Duration.millis(300)));
+        }
 
-          for (let ask = 0; ask < 5; ask += 1) {
-            yield* connection
-              .call("query", "account:viewer", { ask })
-              .pipe(Effect.timeoutOption(Duration.millis(300)));
-          }
+        yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
 
-          yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
+        expect(
+          yield* connection
+            .call("query", "account:viewer", { ask: "last" })
+            .pipe(Effect.timeout(Duration.seconds(10))),
+        ).toBe("answered");
 
-          expect(
-            yield* connection
-              .call("query", "account:viewer", { ask: "last" })
-              .pipe(Effect.timeout(Duration.seconds(10))),
-          ).toBe("answered");
-
-          return yield* fake.peakSubscriptions("account:viewer");
-        }),
-      ),
+        return yield* fake.peakSubscriptions("account:viewer");
+      }),
     );
 
     expect(peak).toBe(1);
   }, 20_000);
 
   it("hands a second subscriber to a query and its arguments the first one's subscription and answer", async () => {
-    const seen = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fake = yield* FakeConvex.make;
+    const seen = await onConnection(ConvexTransport.layerWebSocket, (connection, fake) =>
+      Effect.gen(function* () {
+        yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
+        const first = yield* Deferred.make<Value>();
 
-          yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
-          const context = yield* Layer.build(ConvexTransport.layerWebSocket(fake.url));
-          const connection = Context.get(context, ConvexTransport.ConvexTransport);
-          const first = yield* Deferred.make<Value>();
+        // The first subscriber stays subscribed, as a held query does, for the rest of the test.
+        yield* connection.subscribe("account:viewer", { ask: 1 }).pipe(
+          Stream.runForEach((value) => Deferred.succeed(first, value)),
+          Effect.forkScoped,
+        );
 
-          // The first subscriber stays subscribed, as a held query does, for the rest of the test.
-          yield* connection.subscribe("account:viewer", { ask: 1 }).pipe(
-            Stream.runForEach((value) => Deferred.succeed(first, value)),
-            Effect.forkScoped,
-          );
+        const answered = yield* Deferred.await(first);
 
-          const answered = yield* Deferred.await(first);
+        const second = yield* connection
+          .subscribe("account:viewer", { ask: 1 })
+          .pipe(Stream.runHead, Effect.timeout(Duration.seconds(5)));
 
-          const second = yield* connection
-            .subscribe("account:viewer", { ask: 1 })
-            .pipe(Stream.runHead, Effect.timeout(Duration.seconds(5)));
+        const shared = {
+          asked: (yield* fake.requestsTo("account:viewer")).length,
+          peak: yield* fake.peakSubscriptions("account:viewer"),
+        };
 
-          const shared = {
+        // Other arguments are another query, so it takes a subscription of its own.
+        const other = yield* connection
+          .subscribe("account:viewer", { ask: 2 })
+          .pipe(Stream.runHead, Effect.timeout(Duration.seconds(5)));
+
+        return {
+          answered,
+          second,
+          shared,
+          other,
+          apart: {
             asked: (yield* fake.requestsTo("account:viewer")).length,
             peak: yield* fake.peakSubscriptions("account:viewer"),
-          };
-
-          // Other arguments are another query, so it takes a subscription of its own.
-          const other = yield* connection
-            .subscribe("account:viewer", { ask: 2 })
-            .pipe(Stream.runHead, Effect.timeout(Duration.seconds(5)));
-
-          return {
-            answered,
-            second,
-            shared,
-            other,
-            apart: {
-              asked: (yield* fake.requestsTo("account:viewer")).length,
-              peak: yield* fake.peakSubscriptions("account:viewer"),
-            },
-          };
-        }),
-      ),
+          },
+        };
+      }),
     );
 
     expect(seen).toEqual({
@@ -419,71 +419,63 @@ const tokenSent = (sent: ConvexTransport.SentWith): string | undefined =>
   });
 
 describe("the HTTP connection", () => {
-  // Main kept this order through ConvexHttpClient's own mutation queue, so this passes there; it
-  // guards the transport's queue, which also reads each mutation's token as it leaves.
   it("sends mutations in order across a token change, each with the token read as it leaves", async () => {
-    const outcome = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fake = yield* FakeConvex.make;
+    const outcome = await onConnection(ConvexTransport.layerHttp, (transport, fake) =>
+      Effect.gen(function* () {
+        const arrivals = yield* Queue.unbounded<{
+          readonly authorization: string | undefined;
+          readonly answer: Deferred.Deferred<FakeConvex.Reply>;
+        }>();
 
-          const arrivals = yield* Queue.unbounded<{
-            readonly authorization: string | undefined;
-            readonly answer: Deferred.Deferred<FakeConvex.Reply>;
-          }>();
+        yield* fake.handle("test:write", (request) =>
+          Effect.gen(function* () {
+            const reply = yield* Deferred.make<FakeConvex.Reply>();
 
-          yield* fake.handle("test:write", (request) =>
-            Effect.gen(function* () {
-              const reply = yield* Deferred.make<FakeConvex.Reply>();
+            yield* Queue.offer(arrivals, { authorization: request.authorization, answer: reply });
 
-              yield* Queue.offer(arrivals, { authorization: request.authorization, answer: reply });
+            return yield* Deferred.await(reply);
+          }),
+        );
 
-              return yield* Deferred.await(reply);
-            }),
-          );
+        const token = { current: "first" };
+        const attached: Array<string | undefined> = [];
 
-          const context = yield* Layer.build(ConvexTransport.layerHttp(fake.url));
-          const transport = Context.get(context, ConvexTransport.ConvexTransport);
-          const token = { current: "first" };
-          const attached: Array<string | undefined> = [];
+        yield* transport.setAuth(() => Promise.resolve(issuedOf(token.current)));
 
-          yield* transport.setAuth(() => Promise.resolve(issuedOf(token.current)));
+        const first = yield* Effect.forkChild(
+          transport.call("mutation", "test:write", { n: 1 }, (sent) => {
+            attached.push(tokenSent(sent));
+          }),
+        );
 
-          const first = yield* Effect.forkChild(
-            transport.call("mutation", "test:write", { n: 1 }, (sent) => {
-              attached.push(tokenSent(sent));
-            }),
-          );
+        const held = yield* Queue.take(arrivals);
 
-          const held = yield* Queue.take(arrivals);
+        token.current = "second";
 
-          token.current = "second";
+        const second = yield* Effect.forkChild(
+          transport.call("mutation", "test:write", { n: 2 }, (sent) => {
+            attached.push(tokenSent(sent));
+          }),
+        );
 
-          const second = yield* Effect.forkChild(
-            transport.call("mutation", "test:write", { n: 2 }, (sent) => {
-              attached.push(tokenSent(sent));
-            }),
-          );
+        const overtook = yield* Queue.take(arrivals).pipe(
+          Effect.timeoutOption(Duration.millis(200)),
+        );
 
-          const overtook = yield* Queue.take(arrivals).pipe(
-            Effect.timeoutOption(Duration.millis(200)),
-          );
+        yield* Deferred.succeed(held.answer, Reply.Success({ value: null }));
 
-          yield* Deferred.succeed(held.answer, Reply.Success({ value: null }));
+        const next = Option.isSome(overtook) ? overtook.value : yield* Queue.take(arrivals);
 
-          const next = Option.isSome(overtook) ? overtook.value : yield* Queue.take(arrivals);
+        yield* Deferred.succeed(next.answer, Reply.Success({ value: null }));
+        yield* Fiber.join(first);
+        yield* Fiber.join(second);
 
-          yield* Deferred.succeed(next.answer, Reply.Success({ value: null }));
-          yield* Fiber.join(first);
-          yield* Fiber.join(second);
-
-          return {
-            overtook: Option.isSome(overtook),
-            bearers: [held.authorization, next.authorization],
-            attached,
-          };
-        }),
-      ),
+        return {
+          overtook: Option.isSome(overtook),
+          bearers: [held.authorization, next.authorization],
+          attached,
+        };
+      }),
     );
 
     expect(outcome).toStrictEqual({
@@ -500,65 +492,59 @@ describe("the WebSocket connection", () => {
     const t2 = jwtIssuedAt(Date.now(), 5400, "ada|session-a");
     const t3 = jwtIssuedAt(Date.now(), 7200, "ada|session-a");
 
-    const outcome = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fake = yield* FakeConvex.make;
+    const outcome = await onConnection(ConvexTransport.layerWebSocket, (transport, fake) =>
+      Effect.gen(function* () {
+        yield* fake.reply("test:warm", Reply.Success({ value: null }));
+        yield* fake.reply("test:queued", Reply.Success({ value: null }));
+        const renewing = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const fetched = { count: 0 };
+        const services = yield* Effect.context();
 
-          yield* fake.reply("test:warm", Reply.Success({ value: null }));
-          yield* fake.reply("test:queued", Reply.Success({ value: null }));
-          const context = yield* Layer.build(ConvexTransport.layerWebSocket(fake.url));
-          const transport = Context.get(context, ConvexTransport.ConvexTransport);
-          const renewing = yield* Deferred.make<void>();
-          const release = yield* Deferred.make<void>();
-          const fetched = { count: 0 };
-          const services = yield* Effect.context();
+        // The third token, fetched as the connection reauthenticates, waits until released.
+        yield* transport.setAuth(() => {
+          fetched.count += 1;
+          const generation = fetched.count;
+          const token = [t1, t2][generation - 1] ?? t3;
+          const issued = { token, session: Option.some("ada|session-a"), generation };
 
-          // The third token, fetched as the connection reauthenticates, waits until released.
-          yield* transport.setAuth(() => {
-            fetched.count += 1;
-            const generation = fetched.count;
-            const token = [t1, t2][generation - 1] ?? t3;
-            const issued = { token, session: Option.some("ada|session-a"), generation };
+          return generation < 3
+            ? Promise.resolve(issued)
+            : Effect.runPromiseWith(services)(
+                Deferred.succeed(renewing, undefined).pipe(
+                  Effect.andThen(Deferred.await(release)),
+                  Effect.as(issued),
+                ),
+              );
+        });
+        yield* fake.acceptedTokens.pipe(
+          Effect.repeat({
+            until: (accepted) => accepted.includes(t2),
+            schedule: Schedule.spaced("5 millis"),
+          }),
+          Effect.timeout(Duration.seconds(5)),
+        );
+        yield* transport.call("query", "test:warm", {});
+        yield* fake.rejectAcceptedTokens;
+        yield* Deferred.await(renewing);
 
-            return generation < 3
-              ? Promise.resolve(issued)
-              : Effect.runPromiseWith(services)(
-                  Deferred.succeed(renewing, undefined).pipe(
-                    Effect.andThen(Deferred.await(release)),
-                    Effect.as(issued),
-                  ),
-                );
-          });
-          yield* fake.acceptedTokens.pipe(
-            Effect.repeat({
-              until: (accepted) => accepted.includes(t2),
-              schedule: Schedule.spaced("5 millis"),
-            }),
-            Effect.timeout(Duration.seconds(5)),
-          );
-          yield* transport.call("query", "test:warm", {});
-          yield* fake.rejectAcceptedTokens;
-          yield* Deferred.await(renewing);
+        const attached: Array<string | undefined> = [];
 
-          const attached: Array<string | undefined> = [];
+        const query = yield* Effect.forkChild(
+          transport.call("query", "test:queued", {}, (sent) => {
+            attached.push(tokenSent(sent));
+          }),
+        );
 
-          const query = yield* Effect.forkChild(
-            transport.call("query", "test:queued", {}, (sent) => {
-              attached.push(tokenSent(sent));
-            }),
-          );
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(query);
 
-          yield* Effect.yieldNow;
-          yield* Deferred.succeed(release, undefined);
-          yield* Fiber.join(query);
-
-          return {
-            attached,
-            sent: (yield* fake.requestsTo("test:queued")).map((request) => request.authorization),
-          };
-        }),
-      ),
+        return {
+          attached,
+          sent: (yield* fake.requestsTo("test:queued")).map((request) => request.authorization),
+        };
+      }),
     );
 
     // The call left while the connection was fetching a token and went out with the next one.
@@ -568,39 +554,33 @@ describe("the WebSocket connection", () => {
 
 describe("connection", () => {
   it("tells when the socket opens and when it drops", async () => {
-    const seen = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fake = yield* FakeConvex.make;
+    const seen = await onConnection(ConvexTransport.layerWebSocket, (connection, fake) =>
+      Effect.gen(function* () {
+        yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
+        const states = yield* Queue.unbounded<ConvexTransport.ConnectionState>();
 
-          yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
-          const context = yield* Layer.build(ConvexTransport.layerWebSocket(fake.url));
-          const connection = Context.get(context, ConvexTransport.ConvexTransport);
-          const states = yield* Queue.unbounded<ConvexTransport.ConnectionState>();
+        yield* connection.connection.pipe(
+          Stream.runForEach((state) => Queue.offer(states, state)),
+          Effect.forkScoped,
+        );
 
-          yield* connection.connection.pipe(
-            Stream.runForEach((state) => Queue.offer(states, state)),
-            Effect.forkScoped,
+        const until = (connected: boolean) =>
+          Queue.take(states).pipe(
+            Effect.repeat({ until: (state) => state.connected === connected }),
+            Effect.timeout(Duration.seconds(10)),
           );
 
-          const until = (connected: boolean) =>
-            Queue.take(states).pipe(
-              Effect.repeat({ until: (state) => state.connected === connected }),
-              Effect.timeout(Duration.seconds(10)),
-            );
+        yield* connection.call("query", "account:viewer", { ask: 1 });
+        const opened = yield* until(true);
 
-          yield* connection.call("query", "account:viewer", { ask: 1 });
-          const opened = yield* until(true);
+        yield* fake.reply("account:viewer", Reply.Drop());
+        yield* connection
+          .call("query", "account:viewer", { ask: 2 })
+          .pipe(Effect.timeoutOption(Duration.millis(500)));
+        const dropped = yield* until(false);
 
-          yield* fake.reply("account:viewer", Reply.Drop());
-          yield* connection
-            .call("query", "account:viewer", { ask: 2 })
-            .pipe(Effect.timeoutOption(Duration.millis(500)));
-          const dropped = yield* until(false);
-
-          return { opened, dropped };
-        }),
-      ),
+        return { opened, dropped };
+      }),
     );
 
     expect(seen).toEqual({
@@ -610,23 +590,17 @@ describe("connection", () => {
   }, 20_000);
 
   it("reports nothing for a connection that opens per request", async () => {
-    const heard = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fake = yield* FakeConvex.make;
+    const heard = await onConnection(ConvexTransport.layerHttp, (connection, fake) =>
+      Effect.gen(function* () {
+        yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
 
-          yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
-          const context = yield* Layer.build(ConvexTransport.layerHttp(fake.url));
-          const connection = Context.get(context, ConvexTransport.ConvexTransport);
+        yield* connection.call("query", "account:viewer", {});
 
-          yield* connection.call("query", "account:viewer", {});
-
-          return yield* connection.connection.pipe(
-            Stream.runCollect,
-            Effect.timeoutOption(Duration.millis(300)),
-          );
-        }),
-      ),
+        return yield* connection.connection.pipe(
+          Stream.runCollect,
+          Effect.timeoutOption(Duration.millis(300)),
+        );
+      }),
     );
 
     expect(Option.isNone(heard)).toBe(true);

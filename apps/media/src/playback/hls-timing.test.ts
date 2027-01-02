@@ -63,13 +63,13 @@ const runnable = {
 
 const AAC_FRAME = 1024 / 48_000;
 
+/** As in `transcode-command.ts`: how far past a run's start copied audio must run on. */
+const AUDIO_END_MARGIN = 0.5;
+
 /**
  * How early a later run's audio may start: an AAC run opens with its priming frame and up to a
  * frame of silence that puts it on the grid; a copied AC-3 frame lasts 32 ms.
  */
-/** As in `transcode-command.ts`: how far past a run's start copied audio must run on. */
-const AUDIO_END_MARGIN = 0.5;
-
 const AUDIO_START_LIMIT = 2 * AAC_FRAME + 0.001;
 
 /** An encoder pads its last frame out to 1024 samples: up to 23.2 ms at 44.1 kHz. */

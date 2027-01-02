@@ -7,6 +7,7 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { logMark, usageSince } from "../admin";
 import type { CallUsage } from "../admin";
+import { READS_MAX, WRITES_MAX } from "../call-limits";
 import { member } from "../devices";
 import { openTitle, visibleTitles } from "../probe";
 import { runServer } from "../service";
@@ -35,11 +36,6 @@ import { episodeFile, movieFile, scannedTitle } from "./scanned";
 import type { ScannedItem } from "./scanned";
 
 const stack = coreStackFromEnvFile();
-
-/** Convex's per-call limits (ADR 0013). */
-const READS_MAX = 32_000;
-
-const WRITES_MAX = 16_000;
 
 /** The most genres a title keeps. */
 const GENRES_HARD_MAX = 256;

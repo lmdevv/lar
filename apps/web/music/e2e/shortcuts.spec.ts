@@ -8,7 +8,7 @@ import type { Locator, Page } from "@playwright/test";
 import { audioSeconds, watchMedia } from "./audio";
 import { startMediaService, writeSongs } from "./media-service";
 import type { MediaService } from "./media-service";
-import { NO_STACK, addHouseholdLibrary, createPerson, reachableStack, signIn } from "./people";
+import { NO_STACK, addManagedLibrary, createPerson, reachableStack, signIn } from "./people";
 import type { Person } from "./people";
 
 const stack = await reachableStack();
@@ -59,7 +59,7 @@ test.beforeAll(async () => {
     "[00:00.50]First line\n[00:40.00]Second line\n[01:20.00]Third line\n",
   );
   media = await startMediaService(stack, root);
-  await addHouseholdLibrary(stack, root);
+  await addManagedLibrary(stack, root);
   person = await createPerson(stack, "keys", "member");
 });
 

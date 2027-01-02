@@ -6,6 +6,7 @@ import type { VideoColour } from "@lar-media/contracts/models/catalog";
 
 import type { MediaProbe, VideoStream } from "../media/media-probe.ts";
 import { verifiedFor } from "../testing/capability-snapshots.ts";
+import { hdrBrowser, iphone, sdrBrowser } from "../testing/colour-clients.ts";
 import {
   AudioPlan,
   decidePlayback,
@@ -90,50 +91,6 @@ const file = (container: MediaProbe["container"], video: VideoStream): MediaProb
   subtitles: [],
   chapters: [],
 });
-
-/** An iPhone, as its app declares it: HEVC with HDR10, HLG, and Dolby Vision, in MP4 or HLS. */
-const iphone: ClientCapabilities = {
-  containers: ["mp4", "mov"],
-  videoCodecs: [
-    { codec: "h264", maxLevel: 52, maxBitDepth: 8 },
-    {
-      codec: "hevc",
-      profiles: ["Main", "Main 10"],
-      maxBitDepth: 10,
-      dynamicRanges: ["hdr10", "hlg", "dolby-vision"],
-    },
-  ],
-  audioCodecs: [{ codec: "aac" }],
-  maxWidth: 3840,
-  maxHeight: 2160,
-  hls: true,
-  mse: false,
-};
-
-/** A browser on an HDR display, as the web app declares it: HDR10 and HLG, no Dolby Vision. */
-const hdrBrowser: ClientCapabilities = {
-  containers: ["mp4"],
-  videoCodecs: [
-    { codec: "h264", maxBitDepth: 8 },
-    { codec: "hevc", maxBitDepth: 10, dynamicRanges: ["hdr10", "hlg"] },
-  ],
-  audioCodecs: [{ codec: "aac" }],
-  maxWidth: 3840,
-  maxHeight: 2160,
-  hls: false,
-  mse: true,
-};
-
-/** A browser on an SDR display: H.264 alone. */
-const sdrBrowser: ClientCapabilities = {
-  containers: ["mp4"],
-  videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
-  audioCodecs: [{ codec: "aac" }],
-  maxWidth: 3840,
-  maxHeight: 2160,
-  hls: false,
-  mse: true,
-};
 
 const deciding =
   (domains: ReadonlyArray<GpuDomain>, refused: (key: CapabilityKey) => boolean = () => false) =>
@@ -311,9 +268,9 @@ describe("what each kind of source gets", () => {
     );
   });
 
-  it("plays RPUs with no configuration record as main plays the range their pictures state", () => {
+  it("plays RPUs with no configuration record as the range their pictures state", () => {
     // A plain `-c copy` to MP4 or MPEG-TS drops the record: nothing claims Dolby Vision, so each
-    // client gets what main gives the picture, HDR10 and HLG copied as they are.
+    // client gets the picture's declared range, HDR10 and HLG copied as they are.
     for (const [range, colour, map] of [
       ["hdr10", COLOURS.hdr10, "pq"],
       ["hlg", COLOURS.hlg, "hlg"],
@@ -325,8 +282,8 @@ describe("what each kind of source gets", () => {
       expect(sdrDelivery(cpu, recordless), range).toBe(`encode tonemap.cpu:${map}`);
     }
 
-    // Over pictures that state no transfer (profile 5's IPT-PQ-c2), it plays and copies as the SDR
-    // main reads it; an encode reads the RPU where libplacebo is proven, else is main's.
+    // Over pictures that state no transfer (profile 5's IPT-PQ-c2), it plays and copies as SDR;
+    // an encode reads the RPU where libplacebo is proven, else encodes as SDR.
     const ipt = hevc10("sdr", COLOURS.ipt, { dolbyVisionRpu: true });
 
     expect(ladder(qsv, ipt)).toStrictEqual({

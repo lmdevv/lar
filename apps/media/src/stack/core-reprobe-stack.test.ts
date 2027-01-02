@@ -16,10 +16,9 @@ import {
 import type { Person } from "../testing/core-stack.ts";
 import { ffmpegAvailable, generateFixtureLibrary } from "../testing/fixture-library.ts";
 import type { FixtureLibrary } from "../testing/fixture-library.ts";
+import { scanNow as runScanNow } from "./scan-now.ts";
 
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
-
-const ScanEnd = Schema.Struct({ status: Schema.String, message: Schema.NullOr(Schema.String) });
 
 const Files = Schema.Array(Schema.Struct({ fileId: Schema.String, path: Schema.String }));
 
@@ -37,25 +36,7 @@ const library = (): Platform.Id<"libraries"> =>
   Option.getOrThrowWith(libraryId, () => new Error("The fixture library was not created"));
 
 /** Asks for an incremental scan as the library's admin and waits until a scan it asked for ends. */
-const scanNow = async (): Promise<typeof ScanEnd.Type> => {
-  const queued = await run(
-    admin.platform.core.libraries.scan({ libraryId: library(), mode: "incremental" }),
-  );
-
-  const job = await eventually(
-    "the scan to end",
-    async () => {
-      const found = await runHost("core/jobs/admin:get", { jobId: queued.jobId }, ScanEnd);
-
-      return found.status === "succeeded" || found.status === "failed"
-        ? Option.some(found)
-        : Option.none();
-    },
-    120_000,
-  );
-
-  return queued.created ? job : scanNow();
-};
+const scanNow = () => runScanNow(admin.platform, library(), "incremental");
 
 /** Every title of the library with its files, as its admin reads them. */
 const titles = async () => {

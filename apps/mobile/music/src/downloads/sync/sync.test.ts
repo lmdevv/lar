@@ -190,17 +190,20 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const settled = (done: (snapshot: DownloadsSnapshot) => boolean): Promise<DownloadsSnapshot> =>
+const settled = (
+  done: (snapshot: DownloadsSnapshot) => boolean,
+  target: DownloadSync = sync,
+): Promise<DownloadsSnapshot> =>
   new Promise((resolve) => {
     const check = () => {
-      const snapshot = sync.getSnapshot();
+      const snapshot = target.getSnapshot();
 
       if (!done(snapshot)) return;
       stop();
       resolve(snapshot);
     };
 
-    const stop = sync.subscribe(check);
+    const stop = target.subscribe(check);
     check();
   });
 
@@ -208,22 +211,37 @@ const settled = (done: (snapshot: DownloadsSnapshot) => boolean): Promise<Downlo
 const eventually = (check: () => void | Promise<void>): Promise<void> =>
   vi.waitFor(check, { interval: 1 });
 
-const manifestOf = (tracks: ReadonlyArray<OfflineTrack>): DownloadManifest => ({
-  pin: {
-    id: pinIdOf(ALBUM),
-    target: ALBUM,
-    createdAt: 1,
-    available: true,
-    ...DETAILS,
-    artHash: null,
+const manifestOf = (
+  tracks: ReadonlyArray<OfflineTrack>,
+  options?: {
+    readonly target?: DownloadManifest["pin"]["target"];
+    readonly title?: string;
+    readonly artHash?: string | null;
+    readonly state?: DownloadManifest["entries"][number]["state"];
   },
-  entries: tracks.map((track) => ({
-    track,
-    rev: core.kept.get(track.id) ?? UNKNOWN_REVISION,
-    artHash: null,
-    state: "fetchable",
-  })),
-});
+): DownloadManifest => {
+  const target = options?.target ?? ALBUM;
+  const artHash = options?.artHash ?? null;
+  const state = options?.state ?? "fetchable";
+
+  return {
+    pin: {
+      id: pinIdOf(target),
+      target,
+      createdAt: 1,
+      available: true,
+      ...DETAILS,
+      title: options?.title ?? DETAILS.title,
+      artHash: null,
+    },
+    entries: tracks.map((track) => ({
+      track,
+      rev: core.kept.get(track.id) ?? UNKNOWN_REVISION,
+      artHash,
+      state,
+    })),
+  };
+};
 
 const COVER = "/music/art/cover1";
 
@@ -271,28 +289,6 @@ describe("cancelling a collection download", () => {
     expect(sync.localCopy(finished.id)).not.toBeNull();
     expect(sync.localCopy(waiting.id)).toBeNull();
   });
-});
-
-/** The album with its one song and that song's cover, under `title`. */
-const withCover = (track: OfflineTrack, title: string): DownloadManifest => ({
-  pin: {
-    id: pinIdOf(ALBUM),
-    target: ALBUM,
-    createdAt: 1,
-    available: true,
-    title,
-    subtitle: DETAILS.subtitle,
-    artUrl: null,
-    artHash: null,
-  },
-  entries: [
-    {
-      track,
-      rev: core.kept.get(track.id) ?? UNKNOWN_REVISION,
-      artHash: "cover1",
-      state: "fetchable",
-    },
-  ],
 });
 
 describe("DownloadSync in Low Power Mode", () => {
@@ -343,7 +339,10 @@ describe("DownloadSync with Wi-Fi only", () => {
     sync.setMetered(true);
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
-    sync.offerManifest(pinIdOf(ALBUM), withCover(one, "Blue Lines"));
+    sync.offerManifest(
+      pinIdOf(ALBUM),
+      manifestOf([one], { title: "Blue Lines", artHash: "cover1" }),
+    );
     const waiting = await settled((snapshot) => snapshot.tracks.get(one.id) === "queued");
     await new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -436,19 +435,6 @@ const asked = (snapshot: DownloadsSnapshot) =>
 
 const at = (rev: string) => LyricsRevision.make(rev);
 
-/** The album holding `tracks` as songs the core hasn't said it keeps: kept here, nothing fetched. */
-const heldManifest = (tracks: ReadonlyArray<OfflineTrack>): DownloadManifest => ({
-  pin: {
-    id: pinIdOf(ALBUM),
-    target: ALBUM,
-    createdAt: 1,
-    available: true,
-    ...DETAILS,
-    artHash: null,
-  },
-  entries: tracks.map((track) => ({ track, rev: UNKNOWN_REVISION, artHash: null, state: "held" })),
-});
-
 describe("DownloadSync's lyrics questions", () => {
   it("asks only about songs the server's lyrics revision moved past, and keeps a late answer behind", async () => {
     const one = song("t1", "Safe from Harm");
@@ -501,7 +487,7 @@ describe("DownloadSync's lyrics question objects", () => {
 
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
-    sync.offerManifest(pinIdOf(ALBUM), heldManifest(tracks));
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf(tracks, { state: "held" }));
     sync.offerKept(new Map(tracks.map((track) => [track.id, at("s1")])));
     const before = await settled((snapshot) => asked(snapshot).length === tracks.length);
     const [first, ...others] = before.lyricsQuestions;
@@ -528,7 +514,7 @@ describe("DownloadSync's lyrics questions while the server is away", () => {
 
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
-    sync.offerManifest(pinIdOf(ALBUM), heldManifest([one]));
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf([one], { state: "held" }));
     sync.offerKept(new Map([[one.id, at("s1")]]));
     await settled(behind);
 
@@ -551,7 +537,7 @@ describe("DownloadSync's lyrics questions as each snapshot is published", () => 
     const held = gate();
 
     vault.pinGate = held;
-    sync.offerManifest(pinIdOf(ALBUM), heldManifest([one, two]));
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf([one, two], { state: "held" }));
     await eventually(() => {
       expect(held.waiting).toBe(true);
     });
@@ -562,7 +548,7 @@ describe("DownloadSync's lyrics questions as each snapshot is published", () => 
   it("withdraws its questions the moment the gate closes, while a plan waits on the vault", async () => {
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
-    sync.offerManifest(pinIdOf(ALBUM), heldManifest([one]));
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf([one], { state: "held" }));
     sync.offerKept(new Map([[one.id, at("s1")]]));
     await settled((snapshot) => asked(snapshot).length === 1);
     const held = await holdAPlan();
@@ -597,7 +583,7 @@ describe("DownloadSync's lyrics questions as each snapshot is published", () => 
   it("publishes no question once stopped, though a plan running then ends after", async () => {
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
-    sync.offerManifest(pinIdOf(ALBUM), heldManifest([one]));
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf([one], { state: "held" }));
     const held = await holdAPlan();
 
     sync.offerKept(new Map([[one.id, at("s1")]]));
@@ -620,19 +606,6 @@ describe("DownloadSync's lyrics questions from the state each snapshot is publis
   const two = song("t2", "One Love");
   const TWO = { kind: "track", id: two.id } as const;
 
-  const trackManifest = (title: string): DownloadManifest => ({
-    pin: {
-      id: pinIdOf(TWO),
-      target: TWO,
-      createdAt: 1,
-      available: true,
-      ...DETAILS,
-      title,
-      artHash: null,
-    },
-    entries: [{ track: two, rev: UNKNOWN_REVISION, artHash: null, state: "held" }],
-  });
-
   /**
    * Keeps `one` in the album with lyrics behind at s1, and `two` in a download of its own, then
    * holds a plan on that second download's pin save and closes the gate.
@@ -641,8 +614,11 @@ describe("DownloadSync's lyrics questions from the state each snapshot is publis
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
     await sync.request(TWO, DETAILS);
-    sync.offerManifest(pinIdOf(ALBUM), heldManifest([one]));
-    sync.offerManifest(pinIdOf(TWO), trackManifest("One Love"));
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf([one], { state: "held" }));
+    sync.offerManifest(
+      pinIdOf(TWO),
+      manifestOf([two], { target: TWO, title: "One Love", state: "held" }),
+    );
     sync.offerKept(new Map([[one.id, at("s1")]]));
     await settled((snapshot) => asked(snapshot).length === 1);
     await settled(() => vault.view.pins.get(pinIdOf(TWO))?.members.length === 1);
@@ -650,7 +626,10 @@ describe("DownloadSync's lyrics questions from the state each snapshot is publis
     const held = gate();
 
     vault.pinGate = held;
-    sync.offerManifest(pinIdOf(TWO), trackManifest("One Love, retitled"));
+    sync.offerManifest(
+      pinIdOf(TWO),
+      manifestOf([two], { target: TWO, title: "One Love, retitled", state: "held" }),
+    );
     await eventually(() => {
       expect(held.waiting).toBe(true);
     });
@@ -703,32 +682,18 @@ describe("DownloadSync's lyrics retries", () => {
       const pending = song("t1", "Safe from Harm");
       const done = song("t2", "One Love");
 
-      const settledOn = (check: (snapshot: DownloadsSnapshot) => boolean) =>
-        new Promise<DownloadsSnapshot>((resolve) => {
-          const look = () => {
-            if (!check(retrying.getSnapshot())) return;
-
-            stop();
-            resolve(retrying.getSnapshot());
-          };
-
-          const stop = retrying.subscribe(look);
-
-          look();
-        });
-
       retrying.start();
       retrying.setOnline(true);
-      await settledOn((snapshot) => snapshot.ready);
+      await settled((snapshot) => snapshot.ready, retrying);
       await retrying.request(ALBUM, DETAILS);
-      retrying.offerManifest(pinIdOf(ALBUM), heldManifest([pending, done]));
+      retrying.offerManifest(pinIdOf(ALBUM), manifestOf([pending, done], { state: "held" }));
       retrying.offerKept(
         new Map([
           [pending.id, at("s1")],
           [done.id, at("s1")],
         ]),
       );
-      await settledOn((snapshot) => asked(snapshot).length === 2);
+      await settled((snapshot) => asked(snapshot).length === 2, retrying);
 
       // Both revisions move together, as one change on the server does.
       retrying.offerKept(
@@ -737,7 +702,11 @@ describe("DownloadSync's lyrics retries", () => {
           [done.id, at("s2")],
         ]),
       );
-      const both = await settledOn((snapshot) => asked(snapshot).every(({ rev }) => rev === "s2"));
+
+      const both = await settled(
+        (snapshot) => asked(snapshot).every(({ rev }) => rev === "s2"),
+        retrying,
+      );
 
       expect(asked(both)).toEqual([
         { trackId: pending.id, rev: "s2" },
@@ -751,7 +720,7 @@ describe("DownloadSync's lyrics retries", () => {
         ],
         [{ trackId: pending.id, rev: at("s2") }],
       );
-      await settledOn((snapshot) => snapshot.lyricsQuestions.length === 0);
+      await settled((snapshot) => snapshot.lyricsQuestions.length === 0, retrying);
 
       // Nothing else asks it before the minute is up, however often the sync plans.
       retrying.offerKept(
@@ -766,7 +735,7 @@ describe("DownloadSync's lyrics retries", () => {
 
       await vi.advanceTimersByTimeAsync(1);
 
-      expect(asked(await settledOn((snapshot) => asked(snapshot).length === 1))).toEqual([
+      expect(asked(await settled((snapshot) => asked(snapshot).length === 1, retrying))).toEqual([
         { trackId: pending.id, rev: "s2" },
       ]);
 
@@ -951,13 +920,19 @@ describe("DownloadSync over the core", () => {
     vault.artGate = landing;
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
-    sync.offerManifest(pinIdOf(ALBUM), withCover(one, DETAILS.title));
+    sync.offerManifest(
+      pinIdOf(ALBUM),
+      manifestOf([one], { title: DETAILS.title, artHash: "cover1" }),
+    );
     await eventually(() => {
       expect(landing.waiting).toBe(true);
     });
     // That plan's own save waits until the cover has landed.
     vault.pinGate = saving;
-    sync.offerManifest(pinIdOf(ALBUM), withCover(one, "Blue Lines (Remastered)"));
+    sync.offerManifest(
+      pinIdOf(ALBUM),
+      manifestOf([one], { title: "Blue Lines (Remastered)", artHash: "cover1" }),
+    );
     await eventually(() => {
       expect(saving.waiting).toBe(true);
     });

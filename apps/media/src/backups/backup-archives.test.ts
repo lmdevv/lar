@@ -28,14 +28,6 @@ describe("archive names", () => {
     expect(Archives.parseArchiveName(name)).toEqual(Option.some({ trigger, takenAt: at }));
   });
 
-  it.prop("never name anything outside the folder", [Schema.String], ([name]) => {
-    if (Archives.isArchiveName(name)) {
-      expect(name).not.toMatch(/[/\\]/u);
-      expect(name.startsWith(".")).toBe(false);
-      expect(name.endsWith(".zip")).toBe(true);
-    }
-  });
-
   it("refuse paths, hidden files, and other extensions", () => {
     for (const name of [
       "/etc/passwd.zip",

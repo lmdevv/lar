@@ -458,62 +458,79 @@ const settles = async (check: () => boolean, tries = 200): Promise<void> => {
   return settles(check, tries - 1);
 };
 
+const handedOver = async (
+  answers: Parameters<typeof castMediaService>[0],
+  start: () => Promise<CoreStart> = () => Promise.resolve(coreStart),
+) => {
+  const service = await castMediaService(answers);
+  const element = new TestElement();
+  const streams = recordingAttacher();
+
+  const controller = new PlaybackController(
+    {
+      play: {
+        start,
+        report: () => Promise.resolve({ applied: true, watched: false }),
+      },
+      mediaBaseUrl: service.base,
+      sendDiagnostics: () => Promise.resolve(),
+    },
+    element,
+    capabilities,
+    streams,
+    {
+      titleId,
+      episodeId: null,
+      fileId: null,
+      start: StartChoice.Beginning(),
+      quality: "1080p",
+      session: () => false,
+    },
+  );
+
+  await controller.start();
+  await settles(() => streams.urls.length === 1);
+  controller.selectSubtitle("e5");
+
+  const { sdk, session, loads } = fakeCastEnvironment();
+
+  return { service, streams, controller, sdk, session, loads };
+};
+
+const startCast = async (world: Awaited<ReturnType<typeof handedOver>>) => {
+  const lost: Array<string> = [];
+  const sessionEnd = new AbortController();
+
+  const started = await CastPlayback.start(
+    world.sdk,
+    world.session,
+    world.controller,
+    { title: "Harbour Lights", episode: null, imageUrl: null },
+    (message) => {
+      lost.push(message);
+    },
+    () => undefined,
+    sessionEnd.signal,
+  );
+
+  if (Result.isFailure(started)) {
+    throw new Error(`Expected cast start to succeed, got ${started.failure}`);
+  }
+
+  return { cast: started.success, lost, sessionEnd };
+};
+
 describe("CastPlayback manual subtitle burn-in", () => {
   it("reloads the Chromecast receiver with and without burnInSubtitle when toggled during casting", async () => {
-    const service = await castMediaService((base) => [
+    const world = await handedOver((base) => [
       streamFor(base, "local"),
       streamFor(base, "cast-vtt"),
       streamFor(base, "cast-burn", "e5"),
       streamFor(base, "cast-unburn"),
     ]);
 
-    const element = new TestElement();
-    const streams = recordingAttacher();
-
-    const controller = new PlaybackController(
-      {
-        play: {
-          start: () => Promise.resolve(coreStart),
-          report: () => Promise.resolve({ applied: true, watched: false }),
-        },
-        mediaBaseUrl: service.base,
-        sendDiagnostics: () => Promise.resolve(),
-      },
-      element,
-      capabilities,
-      streams,
-      {
-        titleId,
-        episodeId: null,
-        fileId: null,
-        start: StartChoice.Beginning(),
-        quality: "1080p",
-        session: () => false,
-      },
-    );
-
-    await controller.start();
-    await settles(() => streams.urls.length === 1);
-    controller.selectSubtitle("e5");
-
-    const { sdk, session, loads } = fakeCastEnvironment();
-    const sessionEnd = new AbortController();
-
-    const started = await CastPlayback.start(
-      sdk,
-      session,
-      controller,
-      { title: "Harbour Lights", episode: null, imageUrl: null },
-      () => undefined,
-      () => undefined,
-      sessionEnd.signal,
-    );
-
-    if (Result.isFailure(started)) {
-      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
-    }
-
-    const cast = started.success;
+    const { service, streams, controller, loads } = world;
+    const { cast, sessionEnd } = await startCast(world);
 
     expect(loads).toHaveLength(1);
     expect(service.negotiations[1]?.burnInSubtitle).toBeUndefined();
@@ -548,7 +565,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
   });
 
   it("keeps the cast alive, reverts burn-in, and reports subtitleBurnError when burn or unburn is refused", async () => {
-    const service = await castMediaService((base) => [
+    const world = await handedOver((base) => [
       streamFor(base, "local"),
       streamFor(base, "cast-vtt"),
       { unsupported: new UnsupportedPlayback({ reason: "no-transcode-target" }) },
@@ -557,56 +574,8 @@ describe("CastPlayback manual subtitle burn-in", () => {
       { refused: new TranscodeCapacityReached({ limit: 2 }) },
     ]);
 
-    const element = new TestElement();
-    const streams = recordingAttacher();
-
-    const controller = new PlaybackController(
-      {
-        play: {
-          start: () => Promise.resolve(coreStart),
-          report: () => Promise.resolve({ applied: true, watched: false }),
-        },
-        mediaBaseUrl: service.base,
-        sendDiagnostics: () => Promise.resolve(),
-      },
-      element,
-      capabilities,
-      streams,
-      {
-        titleId,
-        episodeId: null,
-        fileId: null,
-        start: StartChoice.Beginning(),
-        quality: "1080p",
-        session: () => false,
-      },
-    );
-
-    await controller.start();
-    await settles(() => streams.urls.length === 1);
-    controller.selectSubtitle("e5");
-
-    const { sdk, session, loads } = fakeCastEnvironment();
-    const lost: Array<string> = [];
-    const sessionEnd = new AbortController();
-
-    const started = await CastPlayback.start(
-      sdk,
-      session,
-      controller,
-      { title: "Harbour Lights", episode: null, imageUrl: null },
-      (message) => {
-        lost.push(message);
-      },
-      () => undefined,
-      sessionEnd.signal,
-    );
-
-    if (Result.isFailure(started)) {
-      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
-    }
-
-    const cast = started.success;
+    const { controller, loads } = world;
+    const { cast, lost, sessionEnd } = await startCast(world);
 
     // UnsupportedPlayback refusal on manual burn-in keeps the cast alive and reverts the toggle.
     expect(controller.setSubtitleBurnIn(true)).toBe(true);
@@ -651,63 +620,15 @@ describe("CastPlayback manual subtitle burn-in", () => {
   });
 
   it("preserves refusal rollback across a transient retry without ending the cast", async () => {
-    const service = await castMediaService((base) => [
+    const world = await handedOver((base) => [
       streamFor(base, "local"),
       streamFor(base, "cast-vtt"),
       { unavailable: new FileResolverUnavailable({ cause: "try again" }) },
       { unsupported: new UnsupportedPlayback({ reason: "no-transcode-target" }) },
     ]);
 
-    const element = new TestElement();
-    const streams = recordingAttacher();
-
-    const controller = new PlaybackController(
-      {
-        play: {
-          start: () => Promise.resolve(coreStart),
-          report: () => Promise.resolve({ applied: true, watched: false }),
-        },
-        mediaBaseUrl: service.base,
-        sendDiagnostics: () => Promise.resolve(),
-      },
-      element,
-      capabilities,
-      streams,
-      {
-        titleId,
-        episodeId: null,
-        fileId: null,
-        start: StartChoice.Beginning(),
-        quality: "1080p",
-        session: () => false,
-      },
-    );
-
-    await controller.start();
-    await settles(() => streams.urls.length === 1);
-    controller.selectSubtitle("e5");
-
-    const { sdk, session, loads } = fakeCastEnvironment();
-    const lost: Array<string> = [];
-    const sessionEnd = new AbortController();
-
-    const started = await CastPlayback.start(
-      sdk,
-      session,
-      controller,
-      { title: "Harbour Lights", episode: null, imageUrl: null },
-      (message) => {
-        lost.push(message);
-      },
-      () => undefined,
-      sessionEnd.signal,
-    );
-
-    if (Result.isFailure(started)) {
-      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
-    }
-
-    const cast = started.success;
+    const { service, controller, loads } = world;
+    const { cast, lost, sessionEnd } = await startCast(world);
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
@@ -734,7 +655,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
   });
 
   it("keeps a queued 720p choice when an earlier burn-in reload is refused and retains queued unburn errors across receiver acks", async () => {
-    const service = await castMediaService((base) => [
+    const world = await handedOver((base) => [
       streamFor(base, "local"),
       streamFor(base, "cast-1080"),
       { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 80 },
@@ -743,36 +664,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
       { refused: new TranscodeCapacityReached({ limit: 2 }) },
     ]);
 
-    const element = new TestElement();
-    const streams = recordingAttacher();
-
-    const controller = new PlaybackController(
-      {
-        play: {
-          start: () => Promise.resolve(coreStart),
-          report: () => Promise.resolve({ applied: true, watched: false }),
-        },
-        mediaBaseUrl: service.base,
-        sendDiagnostics: () => Promise.resolve(),
-      },
-      element,
-      capabilities,
-      streams,
-      {
-        titleId,
-        episodeId: null,
-        fileId: null,
-        start: StartChoice.Beginning(),
-        quality: "1080p",
-        session: () => false,
-      },
-    );
-
-    await controller.start();
-    await settles(() => streams.urls.length === 1);
-    controller.selectSubtitle("e5");
-
-    const { sdk, session, loads } = fakeCastEnvironment();
+    const { service, controller, session, loads } = world;
     const pendingBurnLoads: Array<() => void> = [];
     const baseLoadMedia = session.loadMedia.bind(session);
 
@@ -788,26 +680,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
       return baseLoadMedia(request);
     };
 
-    const lost: Array<string> = [];
-    const sessionEnd = new AbortController();
-
-    const started = await CastPlayback.start(
-      sdk,
-      session,
-      controller,
-      { title: "Harbour Lights", episode: null, imageUrl: null },
-      (message) => {
-        lost.push(message);
-      },
-      () => undefined,
-      sessionEnd.signal,
-    );
-
-    if (Result.isFailure(started)) {
-      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
-    }
-
-    const cast = started.success;
+    const { cast, lost, sessionEnd } = await startCast(world);
 
     // Burn ON is refused while 720p is queued: burn reverts, but 720p still loads on the receiver.
     expect(controller.setSubtitleBurnIn(true)).toBe(true);
@@ -845,7 +718,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
   });
 
   it("retains pending retry burn error across a mid-retry quality change and clears receiver tracks on Off refusal", async () => {
-    const service = await castMediaService((base) => [
+    const world = await handedOver((base) => [
       streamFor(base, "local"),
       streamFor(base, "cast-vtt"),
       { unavailable: new FileResolverUnavailable({ cause: "try again" }) },
@@ -854,36 +727,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
       { refused: new TranscodeCapacityReached({ limit: 2 }) },
     ]);
 
-    const element = new TestElement();
-    const streams = recordingAttacher();
-
-    const controller = new PlaybackController(
-      {
-        play: {
-          start: () => Promise.resolve(coreStart),
-          report: () => Promise.resolve({ applied: true, watched: false }),
-        },
-        mediaBaseUrl: service.base,
-        sendDiagnostics: () => Promise.resolve(),
-      },
-      element,
-      capabilities,
-      streams,
-      {
-        titleId,
-        episodeId: null,
-        fileId: null,
-        start: StartChoice.Beginning(),
-        quality: "1080p",
-        session: () => false,
-      },
-    );
-
-    await controller.start();
-    await settles(() => streams.urls.length === 1);
-    controller.selectSubtitle("e5");
-
-    const { sdk, session } = fakeCastEnvironment();
+    const { service, controller, session } = world;
     const trackEdits: Array<ReadonlyArray<number>> = [];
 
     session.getMediaSession = () => ({
@@ -894,26 +738,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
       },
     });
 
-    const lost: Array<string> = [];
-    const sessionEnd = new AbortController();
-
-    const started = await CastPlayback.start(
-      sdk,
-      session,
-      controller,
-      { title: "Harbour Lights", episode: null, imageUrl: null },
-      (message) => {
-        lost.push(message);
-      },
-      () => undefined,
-      sessionEnd.signal,
-    );
-
-    if (Result.isFailure(started)) {
-      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
-    }
-
-    const cast = started.success;
+    const { cast, lost, sessionEnd } = await startCast(world);
 
     // Burn ON hits transient error and schedules retry; changing quality during retry keeps the burn error when refused.
     expect(controller.setSubtitleBurnIn(true)).toBe(true);
@@ -950,7 +775,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
   });
 
   it("preserves burn-in rollback across a failed seek during retry and reconciles Off selected while loadMedia is in flight", async () => {
-    const service = await castMediaService((base) => [
+    const world = await handedOver((base) => [
       streamFor(base, "local"),
       streamFor(base, "cast-vtt"),
       { unavailable: new FileResolverUnavailable({ cause: "try again" }) },
@@ -961,36 +786,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
       streamFor(base, "cast-unburn"),
     ]);
 
-    const element = new TestElement();
-    const streams = recordingAttacher();
-
-    const controller = new PlaybackController(
-      {
-        play: {
-          start: () => Promise.resolve(coreStart),
-          report: () => Promise.resolve({ applied: true, watched: false }),
-        },
-        mediaBaseUrl: service.base,
-        sendDiagnostics: () => Promise.resolve(),
-      },
-      element,
-      capabilities,
-      streams,
-      {
-        titleId,
-        episodeId: null,
-        fileId: null,
-        start: StartChoice.Beginning(),
-        quality: "1080p",
-        session: () => false,
-      },
-    );
-
-    await controller.start();
-    await settles(() => streams.urls.length === 1);
-    controller.selectSubtitle("e5");
-
-    const { sdk, session, loads } = fakeCastEnvironment();
+    const { service, controller, session, loads } = world;
     const trackEdits: Array<ReadonlyArray<number>> = [];
     let mediaAvailable = true;
 
@@ -1023,26 +819,7 @@ describe("CastPlayback manual subtitle burn-in", () => {
       return baseLoadMedia(request);
     };
 
-    const lost: Array<string> = [];
-    const sessionEnd = new AbortController();
-
-    const started = await CastPlayback.start(
-      sdk,
-      session,
-      controller,
-      { title: "Harbour Lights", episode: null, imageUrl: null },
-      (message) => {
-        lost.push(message);
-      },
-      () => undefined,
-      sessionEnd.signal,
-    );
-
-    if (Result.isFailure(started)) {
-      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
-    }
-
-    const cast = started.success;
+    const { cast, lost, sessionEnd } = await startCast(world);
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
@@ -1102,75 +879,31 @@ describe("CastPlayback manual subtitle burn-in", () => {
   });
 
   it("supersedes a burn-in reload queued during startHandedOff so capacity refusal keeps subtitleBurnError", async () => {
-    const service = await castMediaService((base) => [
-      streamFor(base, "local"),
-      streamFor(base, "cast-vtt"),
-      { expired: new PlaybackTokenInvalid({ reason: "expired", message: "Ticket expired" }) },
-      { refused: new TranscodeCapacityReached({ limit: 2 }) },
-    ]);
-
-    const element = new TestElement();
-    const streams = recordingAttacher();
     let starts = 0;
     const pendingStarts: Array<() => void> = [];
 
-    const controller = new PlaybackController(
-      {
-        play: {
-          start: () => {
-            starts += 1;
+    const world = await handedOver(
+      (base) => [
+        streamFor(base, "local"),
+        streamFor(base, "cast-vtt"),
+        { expired: new PlaybackTokenInvalid({ reason: "expired", message: "Ticket expired" }) },
+        { refused: new TranscodeCapacityReached({ limit: 2 }) },
+      ],
+      () => {
+        starts += 1;
 
-            if (starts === 2) {
-              return new Promise<CoreStart>((resolve) => {
-                pendingStarts.push(() => resolve(coreStart));
-              });
-            }
+        if (starts === 2) {
+          return new Promise<CoreStart>((resolve) => {
+            pendingStarts.push(() => resolve(coreStart));
+          });
+        }
 
-            return Promise.resolve(coreStart);
-          },
-          report: () => Promise.resolve({ applied: true, watched: false }),
-        },
-        mediaBaseUrl: service.base,
-        sendDiagnostics: () => Promise.resolve(),
-      },
-      element,
-      capabilities,
-      streams,
-      {
-        titleId,
-        episodeId: null,
-        fileId: null,
-        start: StartChoice.Beginning(),
-        quality: "1080p",
-        session: () => false,
+        return Promise.resolve(coreStart);
       },
     );
 
-    await controller.start();
-    await settles(() => streams.urls.length === 1);
-    controller.selectSubtitle("e5");
-
-    const { sdk, session } = fakeCastEnvironment();
-    const lost: Array<string> = [];
-    const sessionEnd = new AbortController();
-
-    const started = await CastPlayback.start(
-      sdk,
-      session,
-      controller,
-      { title: "Harbour Lights", episode: null, imageUrl: null },
-      (message) => {
-        lost.push(message);
-      },
-      () => undefined,
-      sessionEnd.signal,
-    );
-
-    if (Result.isFailure(started)) {
-      throw new Error(`Expected cast start to succeed, got ${started.failure}`);
-    }
-
-    const cast = started.success;
+    const { service, controller } = world;
+    const { cast, lost, sessionEnd } = await startCast(world);
 
     // Trigger a quality reload whose ticket expired -> enters startHandedOff().
     controller.selectQuality("720p");

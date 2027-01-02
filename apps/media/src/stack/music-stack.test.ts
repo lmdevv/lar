@@ -25,6 +25,7 @@ import {
 } from "../testing/core-stack.ts";
 import type { CoreServer, Person } from "../testing/core-stack.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
+import { scanNow as runScanNow } from "./scan-now.ts";
 
 let scope: Scope.Closeable;
 
@@ -46,37 +47,10 @@ const library = (): Platform.Id<"libraries"> =>
 
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
 
-const ScanEnd = Schema.Struct({ status: Schema.String, message: Schema.NullOr(Schema.String) });
-
-type ScanEnd = typeof ScanEnd.Type;
-
-const ended = (jobId: string): Promise<ScanEnd> =>
-  eventually(
-    "the scan to end",
-    async () => {
-      const job = await runHost("core/jobs/admin:get", { jobId }, ScanEnd);
-
-      return job.status === "succeeded" || job.status === "failed"
-        ? Option.some(job)
-        : Option.none();
-    },
-    120_000,
-  );
-
 const Issued = Schema.Struct({ ticket: Schema.String, expiresAt: Schema.Finite });
 
 /** Asks for a scan of the music library and waits for its own scan to end. */
-const scanNow = async (mode?: "full"): Promise<ScanEnd> => {
-  const queued = await run(
-    admin.platform.core.libraries.scan(
-      mode === undefined ? { libraryId: library() } : { libraryId: library(), mode },
-    ),
-  );
-
-  const job = await ended(queued.jobId);
-
-  return queued.created ? job : scanNow(mode);
-};
+const scanNow = (mode?: "full") => runScanNow(admin.platform, library(), mode);
 
 const tracksOf = (platform: Platform.Interface) =>
   run(platform.music.tracks.list({ paginationOpts: { numItems: 50, cursor: null } })).then(

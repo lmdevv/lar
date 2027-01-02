@@ -5,6 +5,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { member } from "../../devices";
 import type { Member } from "../../devices";
 import { guestOf } from "../../guests";
+import { allPages } from "../../pages";
 import { movie, seedLibrary } from "../../probe";
 import type { Session } from "../../probe";
 import { refusal, signIn, unique } from "../../sign-in";
@@ -24,16 +25,14 @@ const readPage = (signedIn: SignedIn, cursor: string | null) =>
 type Row = Awaited<ReturnType<typeof readPage>>["page"][number];
 
 /** Every row of the directory as `signedIn` sees it, page after page. */
-const everyone = async (
-  signedIn: SignedIn,
-  cursor: string | null = null,
-  seen: ReadonlyArray<Row> = [],
-): Promise<ReadonlyArray<Row>> => {
-  const page = await readPage(signedIn, cursor);
-  const rows = [...seen, ...page.page];
-
-  return page.isDone ? rows : everyone(signedIn, page.continueCursor, rows);
-};
+const everyone = async (signedIn: SignedIn): Promise<ReadonlyArray<Row>> =>
+  (
+    await allPages(
+      (paginationOpts) =>
+        signedIn.client.query(api.core.accounts.directory.list, { paginationOpts }),
+      PAGE_ROWS,
+    )
+  ).flatMap((page) => page.page);
 
 const rowOf = (rows: ReadonlyArray<Row>, userId: Id<"users">): Row | undefined =>
   rows.find((row) => row.userId === userId);

@@ -41,7 +41,7 @@ const VIDEO_PROBE = {
   ],
 };
 
-/** A title as a scan reads it, unmatched, with `fields` over the defaults. */
+/** An unmatched title as a scan reads it, with no metadata but its name and age rating. */
 export const scannedTitle = (
   kind: ScannedTitle["kind"],
   matchKey: string,

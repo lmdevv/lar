@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 
-import { ConvexHttpClient } from "convex/browser";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { GRANT_SESSIONS_MAX } from "../../../convex/core/sessions";
 import { inOrder } from "../../../convex/core/lib/inOrder";
-import { enroll, member, picker } from "../../devices";
+import { anonymous, enroll, member, picker } from "../../devices";
 import type { Member } from "../../devices";
 import { newestRows } from "../../rows";
 import { failureOf, refusal, signIn, signInAs } from "../../sign-in";
@@ -60,6 +59,29 @@ const app = async (core: CoreStack, userId: Id<"users">, grant: string, name: st
   const device = await enroll(signedIn, name);
 
   return { signedIn, device };
+};
+
+/** An API-key session and a device-code TV session for `who`, both scoped to `account`. */
+const nonPasswordSessions = async (core: CoreStack, who: Member) => {
+  const { key } = await who.signedIn.client.action(api.core.auth.apiKeys.create, {
+    name: "script",
+    scopes: ["account"],
+  });
+
+  const keyed = await signIn(core, "apiKey", { key });
+
+  const started = await anonymous(core).action(api.core.auth.deviceCodes.start, {
+    clientName: "TV",
+  });
+
+  await who.signedIn.client.mutation(api.core.auth.deviceCodes.approve, {
+    userCode: started.userCode,
+    scopes: ["account"],
+  });
+
+  const tv = await signIn(core, "deviceCode", { deviceCode: started.deviceCode });
+
+  return { keyed, tv };
 };
 
 describe.skipIf(stack === undefined)("device grants", { timeout: 180_000 }, () => {
@@ -197,25 +219,7 @@ describe.skipIf(stack === undefined)("device grants", { timeout: 180_000 }, () =
     const { who, issued } = await phone(stack, "issuer");
     const bo = await member(stack, "bo");
     const minted = await exchange(stack, who.userId, issued.grant);
-
-    const { key } = await who.signedIn.client.action(api.core.auth.apiKeys.create, {
-      name: "script",
-      scopes: ["account"],
-    });
-
-    const keyed = await signIn(stack, "apiKey", { key });
-    const anonymous = new ConvexHttpClient(stack.url, { logger: false });
-
-    const started = await anonymous.action(api.core.auth.deviceCodes.start, {
-      clientName: "TV",
-    });
-
-    await who.signedIn.client.mutation(api.core.auth.deviceCodes.approve, {
-      userCode: started.userCode,
-      scopes: ["account"],
-    });
-
-    const tv = await signIn(stack, "deviceCode", { deviceCode: started.deviceCode });
+    const { keyed, tv } = await nonPasswordSessions(stack, who);
 
     expect(await failureOf(issue(minted))).toEqual({
       code: "forbidden",
@@ -297,25 +301,7 @@ describe.skipIf(stack === undefined)("device grants", { timeout: 180_000 }, () =
     const music = await app(stack, aiko.who.userId, aiko.issued.grant, "Music on phone");
     const mateo = await phone(stack, "mateo");
     const minted = await exchange(stack, mateo.who.userId, mateo.issued.grant);
-
-    const { key } = await mateo.who.signedIn.client.action(api.core.auth.apiKeys.create, {
-      name: "script",
-      scopes: ["account"],
-    });
-
-    const keyed = await signIn(stack, "apiKey", { key });
-    const anonymous = new ConvexHttpClient(stack.url, { logger: false });
-
-    const started = await anonymous.action(api.core.auth.deviceCodes.start, {
-      clientName: "TV",
-    });
-
-    await mateo.who.signedIn.client.mutation(api.core.auth.deviceCodes.approve, {
-      userCode: started.userCode,
-      scopes: ["account"],
-    });
-
-    const tv = await signIn(stack, "deviceCode", { deviceCode: started.deviceCode });
+    const { keyed, tv } = await nonPasswordSessions(stack, mateo.who);
 
     const answers = await inOrder([minted, keyed, tv], async (signedIn) =>
       refusal(issue(signedIn, "Phone", aiko.issued.grant)),

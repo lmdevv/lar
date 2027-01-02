@@ -5,13 +5,11 @@ import { DISPLAY_NAME_MAX, GIVEN_NAME_MAX } from "../../../convex/core/lib/names
 import { PASSWORD_MAX } from "../../../convex/core/lib/passwords";
 import { enroll, member, picker } from "../../devices";
 import { allPages } from "../../pages";
-import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { createPerson, refusal, signIn, signInAs, unique, whoIs } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
-
-const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessions.current, {});
 
 describe.skipIf(stack === undefined)("your own account", { timeout: 120_000 }, () => {
   it("takes a new username and keeps your id, sessions, and keys", async () => {

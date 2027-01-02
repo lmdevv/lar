@@ -13,7 +13,7 @@ import { isReceiverCredential } from "@lar-media/contracts/cast";
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 
-import { audioSeconds, watchMedia } from "./audio";
+import { audioSeconds, startAlbumSong, watchMedia } from "./audio";
 import {
   advanceReceiver,
   castFake,
@@ -25,7 +25,7 @@ import {
 } from "./cast-fake";
 import { FIRST_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
-import { NO_STACK, addHouseholdLibrary, createPerson, reachableStack, signIn } from "./people";
+import { NO_STACK, addManagedLibrary, createPerson, reachableStack, signIn } from "./people";
 import type { Person } from "./people";
 
 const run = promisify(execFile);
@@ -97,7 +97,7 @@ test.beforeAll(async () => {
 
   album = library.album;
   media = await startMediaService(stack, library.root);
-  await addHouseholdLibrary(stack, library.root);
+  await addManagedLibrary(stack, library.root);
   person = await createPerson(stack, "aiko", "member");
 });
 
@@ -125,13 +125,7 @@ const openBrowser = async (
 };
 
 const playSong = async (page: Page, title: string): Promise<void> => {
-  await page.goto("/music/albums");
-  await page.getByRole("link", { name: album }).first().click();
-  await expect(page.getByRole("heading", { name: album })).toBeVisible();
-  await page
-    .getByRole("main")
-    .getByRole("row", { name: new RegExp(title, "u") })
-    .dblclick();
+  await startAlbumSong(page, album, title);
   await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(1);
 };
 

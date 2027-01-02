@@ -8,6 +8,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { patchByHand, runFunction } from "../admin";
 import { member } from "../devices";
 import type { Member } from "../devices";
+import { allPages } from "../pages";
 import { runServer, runServerAs } from "../service";
 import { refusal, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -109,22 +110,14 @@ const sync = async (
   return next.isDone ? pages : sync(core, archives, next.continueCursor, pages + 1, listedAt);
 };
 
-const listAll = async (
-  admin: Member,
-  numItems = 1000,
-  cursor: string | null = null,
-  seen: ReadonlyArray<{ readonly fileName: string; readonly trigger: string }> = [],
-  pages = 0,
-): Promise<{ readonly rows: typeof seen; readonly pages: number }> => {
-  const page = await admin.signedIn.client.query(api.core.server.backups.list, {
-    paginationOpts: { numItems, cursor },
-  });
+const listAll = async (admin: Member, numItems = 1000) => {
+  const pages = await allPages(
+    (paginationOpts) =>
+      admin.signedIn.client.query(api.core.server.backups.list, { paginationOpts }),
+    numItems,
+  );
 
-  const rows = [...seen, ...page.page];
-
-  return page.isDone
-    ? { rows, pages: pages + 1 }
-    : listAll(admin, numItems, page.continueCursor, rows, pages + 1);
+  return { rows: pages.flatMap((page) => page.page), pages: pages.length };
 };
 
 const archive = (fileName: string, takenAt: number): Archive => ({

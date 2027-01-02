@@ -4,6 +4,7 @@
  */
 import { join } from "node:path";
 
+import { assert } from "@effect/vitest";
 import { Duration, Effect, FileSystem, Result } from "effect";
 
 import * as MediaTools from "../media/media-tools.ts";
@@ -149,4 +150,74 @@ export const brightBox = (
   }
 
   return box;
+};
+
+/** Writes a film in `folder` from a lavfi `picture` and the subtitle `input` brings, as `name`. */
+export const film = Effect.fn(function* (
+  folder: string,
+  name: string,
+  picture: string,
+  input: ReadonlyArray<string>,
+  codecs: ReadonlyArray<string>,
+) {
+  const tools = yield* MediaTools.Service;
+  const output = join(folder, name);
+
+  yield* tools.ffmpeg([
+    "-hide_banner",
+    "-nostdin",
+    "-v",
+    "error",
+    "-y",
+    "-f",
+    "lavfi",
+    "-i",
+    picture,
+    ...input,
+    "-map",
+    "0:v",
+    "-map",
+    "1:s",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "ultrafast",
+    "-pix_fmt",
+    "yuv420p",
+    ...codecs,
+    output,
+  ]);
+
+  return output;
+});
+
+/** x264 options that hold a picture at a constant 40 Mbit/s with filler, however flat it is. */
+export const FILLED = [
+  "-b:v",
+  "40M",
+  "-minrate",
+  "40M",
+  "-maxrate",
+  "40M",
+  "-bufsize",
+  "40M",
+  "-x264-params",
+  "nal-hrd=cbr",
+  "-g",
+  "24",
+] as const;
+
+/** Asserts `box` is within `slack` samples of `expected` on every side. */
+export const near = (
+  box: readonly [number, number, number, number] | undefined,
+  expected: readonly [number, number, number, number] | undefined,
+  name: string,
+  slack = 2,
+) => {
+  assert.isDefined(box, `${name}: nothing drawn`);
+  assert.isDefined(expected, `${name}: nothing to compare with`);
+
+  for (const [index, side] of ["left", "top", "right", "bottom"].entries()) {
+    assert.closeTo(box[index] ?? 0, expected[index] ?? 0, slack, `${name}: ${side}`);
+  }
 };

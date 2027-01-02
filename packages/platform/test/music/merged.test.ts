@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { api } from "../../convex/_generated/api";
 import { logMark, usageSince } from "../admin";
-import type { CallUsage } from "../admin";
+import { withinLimits } from "../call-limits";
 import { member, sharedAdmin } from "../devices";
 import { seedLibraries, share, shareThroughEveryGroup } from "../probe";
 import type { MusicLibrary } from "../probe";
@@ -25,16 +25,6 @@ const SONGS = 6;
 const PAGE = 9;
 
 const pad = (n: number): string => String(n).padStart(4, "0");
-
-const withinLimits = (usage: ReadonlyArray<CallUsage>): boolean =>
-  usage.length > 0 &&
-  usage.every(
-    (call) =>
-      call.committed &&
-      call.reads < 32_000 &&
-      call.bytes < 16 * 1024 * 1024 &&
-      call.writes < 16_000,
-  );
 
 /** Every page of a list from the start, calling `between` after each, and every page read. */
 const pagesWith = async <Row>(

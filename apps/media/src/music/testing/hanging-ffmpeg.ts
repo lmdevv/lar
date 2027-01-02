@@ -1,6 +1,7 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { writeScript } from "./music-songs.ts";
 import { isRunning } from "./recording-ffmpeg.ts";
 
 /**
@@ -22,20 +23,14 @@ export const ffmpegHangingOnName = async (
   const runs = join(dir, "runs");
 
   await mkdir(runs);
-  await writeFile(
-    path,
-    [
-      "#!/bin/sh",
-      `: > '${runs}'/$$`,
-      `case "$*" in`,
-      `  *hang*) exec sleep 600 ;;`,
-      `  *slow*) exec ffmpeg -re "$@" ;;`,
-      `esac`,
-      `exec ffmpeg "$@"`,
-      "",
-    ].join("\n"),
-    { mode: 0o755 },
-  );
+  await writeScript(path, [
+    `: > '${runs}'/$$`,
+    `case "$*" in`,
+    `  *hang*) exec sleep 600 ;;`,
+    `  *slow*) exec ffmpeg -re "$@" ;;`,
+    `esac`,
+    `exec ffmpeg "$@"`,
+  ]);
 
   return {
     path,
@@ -65,23 +60,17 @@ export const ffmpegHeldOpen = async (
   const written = join(dir, "written");
   const released = join(dir, "released");
 
-  await writeFile(
-    path,
-    [
-      "#!/bin/sh",
-      `case "$*" in`,
-      `  *held*) ;;`,
-      `  *) exec ffmpeg "$@" ;;`,
-      `esac`,
-      `ffmpeg "$@"`,
-      `status=$?`,
-      `: > '${written}'`,
-      `while [ ! -e '${released}' ]; do sleep 0.05; done`,
-      `exit $status`,
-      "",
-    ].join("\n"),
-    { mode: 0o755 },
-  );
+  await writeScript(path, [
+    `case "$*" in`,
+    `  *held*) ;;`,
+    `  *) exec ffmpeg "$@" ;;`,
+    `esac`,
+    `ffmpeg "$@"`,
+    `status=$?`,
+    `: > '${written}'`,
+    `while [ ! -e '${released}' ]; do sleep 0.05; done`,
+    `exit $status`,
+  ]);
 
   return { path, written, release: () => writeFile(released, "") };
 };

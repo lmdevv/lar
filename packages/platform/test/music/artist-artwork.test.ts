@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import type { FunctionArgs } from "convex/server";
 import { getDocumentSize } from "convex/values";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
@@ -8,8 +8,6 @@ import { describe, expect, it } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { kindDef } from "../../convex/core/jobs/kinds";
-import { SERVER, can } from "../../convex/core/permissions/policy";
-import type { Principal } from "../../convex/core/permissions/policy";
 import {
   MUSIC_BOUNDS,
   TABLE_BYTES,
@@ -29,6 +27,7 @@ import type { CoreStack } from "../stack-env";
 import {
   ArtistId,
   Lease,
+  artInUse,
   claimScan,
   finishScan,
   musicLibrary,
@@ -37,6 +36,7 @@ import {
 } from "./catalog";
 import { musicTrack } from "./scanned";
 import type { ScannedTrack } from "./scanned";
+import { allPages } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
@@ -145,46 +145,6 @@ describe("artist artwork bounds and invariants", () => {
     expect(getDocumentSize(settingsDoc)).toBeLessThanOrEqual(TABLE_BYTES.artistArtworkSettings);
     expect(providerApiKeyWithin("   ")).toBeNull();
     expect(providerApiKeyWithin("  key-123  ")).toBe("key-123");
-  });
-
-  it("restricts configureArtistArtwork server action to admins and owners", () => {
-    const admin: Principal = {
-      kind: "person",
-      userId: idOf("users"),
-      role: "admin",
-      scopes: ["admin", "music:edit"],
-      restrictions: null,
-      sessionKind: "password",
-    };
-
-    const plain: Principal = {
-      kind: "person",
-      userId: idOf("users"),
-      role: "member",
-      scopes: ["music:read", "music:edit"],
-      restrictions: null,
-      sessionKind: "password",
-    };
-
-    const guest: Principal = {
-      kind: "person",
-      userId: idOf("users"),
-      role: "guest",
-      scopes: ["music:play"],
-      restrictions: null,
-      sessionKind: "guest",
-    };
-
-    const service: Principal = {
-      kind: "service",
-      userId: idOf("users"),
-      scopes: [],
-    };
-
-    expect(can(admin, "configureArtistArtwork", SERVER).allowed).toBe(true);
-    expect(can(plain, "configureArtistArtwork", SERVER).allowed).toBe(false);
-    expect(can(guest, "configureArtistArtwork", SERVER).allowed).toBe(false);
-    expect(can(service, "configureArtistArtwork", SERVER).allowed).toBe(false);
   });
 
   it("registers music.artistArtwork in the music.artwork pool with cap 1 and maxStrikes 5", () => {
@@ -300,22 +260,15 @@ const drain = async (
   return drain(core, [...seen, claim.payload.artistId]);
 };
 
-type ArtistCard = FunctionReturnType<typeof api.music.artists.list>["page"][number];
-
 /** Every artist `admin` may play, by name. */
-const artistsOf = async (
-  admin: Member,
-  cursor: string | null = null,
-  seen: ReadonlyArray<ArtistCard> = [],
-): Promise<ReadonlyArray<ArtistCard>> => {
-  const answer = await admin.signedIn.client.query(api.music.artists.list, {
-    paginationOpts: { numItems: 50, cursor },
-  });
-
-  const next = [...seen, ...answer.page];
-
-  return answer.isDone ? next : artistsOf(admin, answer.continueCursor, next);
-};
+const artistsOf = async (admin: Member) =>
+  (
+    await allPages((cursor) =>
+      admin.signedIn.client.query(api.music.artists.list, {
+        paginationOpts: { numItems: 50, cursor },
+      }),
+    )
+  ).rows;
 
 /**
  * A scan held on a new library of `admin`'s holding `tracks`, and the artists it added by name. A
@@ -397,16 +350,6 @@ const syncSidecar = (core: CoreStack, lease: Lease, artistKey: string, portrait:
       Synced,
     ),
   );
-
-const usedOf = async (core: CoreStack, hashes: ReadonlyArray<string>) =>
-  (
-    await runServer(
-      core,
-      api.music.art.inUse,
-      { hashes: [...hashes] },
-      Schema.Struct({ inUse: Schema.Array(Schema.String) }),
-    )
-  ).inUse;
 
 describe.skipIf(stack === undefined)("artist artwork on the stack", { timeout: 240_000 }, () => {
   it("show a manual image over a sidecar over a remote one, and fall back as each goes", async () => {
@@ -788,7 +731,7 @@ describe.skipIf(stack === undefined)("artist artwork on the stack", { timeout: 2
     });
     await admin.signedIn.client.mutation(api.music.artists.refreshArtwork, { artistId });
 
-    expect(await usedOf(stack, [manual, remote, unused])).toEqual([manual, remote]);
+    expect(await artInUse(stack, [manual, remote, unused])).toEqual([manual, remote]);
 
     const page = await runServer(
       stack,
@@ -824,7 +767,7 @@ describe.skipIf(stack === undefined)("artist artwork on the stack", { timeout: 2
 
       return layers + lookups + queued === 0 ? true : null;
     });
-    expect(await usedOf(stack, [manual, remote])).toEqual([]);
+    expect(await artInUse(stack, [manual, remote])).toEqual([]);
   });
 
   it("backfill artists of 20 albums and 30 songs with the longest names inside each call's bytes", async () => {

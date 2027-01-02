@@ -36,8 +36,6 @@ const SCAN_TIMEOUT_MS = 60_000;
 
 const run = Date.now().toString(36);
 
-const mod = process.platform === "darwin" ? "Meta" : "Control";
-
 const ALIEN = `<?xml version="1.0" encoding="UTF-8"?>
 <movie>
   <title>Alien Fixture</title>
@@ -488,7 +486,7 @@ test("a show's episodes list air dates, scores, and guest stars", async ({ page 
 test("the command menu finds people", async ({ page }) => {
   await page.goto(moviesPath("/"));
   await expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible();
-  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox").fill("Weaver");
 
   const person = page.getByRole("option", { name: /Sigourney Weaver/u });
@@ -554,7 +552,7 @@ test("a title page's actions run from the keyboard and show their keys on hover 
   await page.keyboard.press("l");
   await expect(inList).toHaveAttribute("aria-pressed", "true");
 
-  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.press("l");
   await expect(page.getByRole("combobox")).toHaveValue("l");
   await page.keyboard.press("Escape");

@@ -5,7 +5,7 @@ import { inOrder } from "../../convex/core/lib/inOrder";
 import { rankOf } from "../../convex/music/heat";
 import { seededRandom } from "../../convex/music/picking";
 import { logMark, patchByHand, usageSince } from "../admin";
-import type { CallUsage } from "../admin";
+import { withinLimits } from "../call-limits";
 import { eventually } from "../core/jobs/driver";
 import { member } from "../devices";
 import type { Member } from "../devices";
@@ -32,23 +32,6 @@ import {
 import type { Ago, StatsRow } from "./stats";
 
 const stack = coreStackFromEnvFile();
-
-/** Convex's per-call limits (ADR 0013). */
-const READS_MAX = 32_000;
-
-const READ_BYTES_MAX = 16 * 1024 * 1024;
-
-const WRITES_MAX = 16_000;
-
-const withinLimits = (usage: ReadonlyArray<CallUsage>): boolean =>
-  usage.length > 0 &&
-  usage.every(
-    (call) =>
-      call.committed &&
-      call.reads < READS_MAX &&
-      call.bytes < READ_BYTES_MAX &&
-      call.writes < WRITES_MAX,
-  );
 
 const countOf = (rows: ReadonlyArray<StatsRow>, id: string): number | undefined =>
   rows.find((row) => row.id === id)?.count;

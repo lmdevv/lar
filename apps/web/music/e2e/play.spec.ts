@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { audioSeconds, watchMedia } from "./audio";
+import { audioSeconds, startAlbumSong, watchMedia } from "./audio";
 import { FIRST_SONG, SECOND_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
 import {
   NO_STACK,
-  addHouseholdLibrary,
+  addManagedLibrary,
   createPerson,
   reachableStack,
   signIn,
@@ -30,7 +30,7 @@ test.beforeAll(async () => {
 
   album = library.album;
   media = await startMediaService(stack, folder);
-  await addHouseholdLibrary(stack, folder);
+  await addManagedLibrary(stack, folder);
 });
 
 test.afterAll(async () => {
@@ -163,12 +163,7 @@ test("cancelling a sleep fade restores volume, and end of song holds the next so
   await watchMedia(page);
   const person = await createPerson(stack, "sleeper", "member");
   await signIn(page, person);
-  await page.goto("/music/albums");
-  await page.getByRole("link", { name: album }).first().click();
-  await page
-    .getByRole("main")
-    .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-    .dblclick();
+  await startAlbumSong(page, album, FIRST_SONG);
   await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0);
   const trigger = page.getByRole("button", { name: "Sleep timer" });
 
@@ -211,12 +206,7 @@ test("end of album plays through the next song and stops before repeat", async (
   }
 
   await signIn(page, person);
-  await page.goto("/music/albums");
-  await page.getByRole("link", { name: album }).first().click();
-  await page
-    .getByRole("main")
-    .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-    .dblclick();
+  await startAlbumSong(page, album, FIRST_SONG);
   await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0);
   const trigger = page.getByRole("button", { name: "Sleep timer" });
   await trigger.click();

@@ -16,7 +16,7 @@ import { movieFile, scannedTitle } from "../../movies/scanned";
 import { runServer } from "../../service";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
-import { Lease, freshRun, retrying, worker } from "./driver";
+import { Lease, cancel, enqueue, freshRun, retrying, worker } from "./driver";
 
 const stack = coreStackFromEnvFile();
 
@@ -33,9 +33,6 @@ const backdate = (core: CoreStack, jobId: Id<"jobs">, ago = WEEK_MS + 60_000) =>
     { jobId, finishedAt: Date.now() - ago },
     Schema.Null,
   );
-
-const cancel = (core: CoreStack, jobId: Id<"jobs">) =>
-  runFunction(core, internal.core.jobs.admin.cancel, { jobId }, Canceled);
 
 /** Runs the sweep until it says nothing is left, as its own scheduling would. */
 const sweepAll = async (core: CoreStack, calls = 0): Promise<number> => {
@@ -72,12 +69,7 @@ describe.skipIf(stack === undefined)("the sweep of finished jobs", { timeout: 18
     if (stack === undefined) return;
     const admin = await member(stack, "sweep-admin", "admin");
 
-    const [oldProbe, oldProbeToo, recentProbe] = await runFunction(
-      stack,
-      internal.core.jobs.probe.enqueue,
-      { kind: "probe.capped", run: freshRun("sweep"), count: 3 },
-      Schema.Array(JobId),
-    );
+    const [oldProbe, oldProbeToo, recentProbe] = await enqueue(stack, "probe.capped", 3);
 
     if (oldProbe === undefined || oldProbeToo === undefined || recentProbe === undefined) {
       throw new Error("enqueued too few jobs");
@@ -114,12 +106,7 @@ describe.skipIf(stack === undefined)("the sweep of finished jobs", { timeout: 18
 
     const workerId = freshRun("sweep-page");
 
-    const jobIds = await runFunction(
-      stack,
-      internal.core.jobs.probe.enqueue,
-      { kind: "probe.wide", run: workerId, count: SWEEP_JOBS_MAX },
-      Schema.Array(JobId),
-    );
+    const jobIds = await enqueue(stack, "probe.wide", SWEEP_JOBS_MAX);
 
     const leases = await runFunction(
       stack,

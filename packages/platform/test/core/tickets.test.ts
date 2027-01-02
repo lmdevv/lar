@@ -12,7 +12,7 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { SESSION_MS } from "../../convex/core/sessions";
 import { runFunction } from "../admin";
-import { createPerson, signIn, signInAs } from "../sign-in";
+import { createPerson, refusal, signIn, signInAs } from "../sign-in";
 import type { SignedIn } from "../sign-in";
 import { runServer } from "../service";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -30,8 +30,6 @@ const SessionStatus = Schema.Union([
   Schema.Struct({ state: Schema.Literal("ended") }),
 ]);
 
-const ErrorCode = /"code":"(?<code>\w+)"/u;
-
 const sessionStatus = (core: CoreStack, userId: string, sessionId: string) =>
   runServer(core, api.core.tickets.sessionStatus, { userId, sessionId }, SessionStatus);
 
@@ -42,14 +40,6 @@ const coreSessions =
 
     return status.state === "live" && status.endsAt > Date.now() ? "live" : "ended";
   };
-
-const adminRefusal = async (call: Promise<unknown>): Promise<string> =>
-  call.then(
-    () => "accepted",
-    (cause: unknown) =>
-      (cause instanceof Error ? ErrorCode.exec(cause.message)?.groups?.["code"] : undefined) ??
-      `failed: ${String(cause)}`,
-  );
 
 const currentSession = (signedIn: SignedIn) =>
   signedIn.client.query(api.core.auth.sessions.current, {});
@@ -176,11 +166,11 @@ describe.skipIf(stack === undefined)("tickets on a live core", { timeout: 120_00
     expect(issued.expiresAt - admission.claims.issuedAt).toBeLessThanOrEqual(
       PERSONAL_TICKET_MAX_MS,
     );
-    expect(await adminRefusal(issuePlay(stack, sessionId, 999))).toBe("invalid_args");
+    expect(await refusal(issuePlay(stack, sessionId, 999))).toBe("invalid_args");
 
     await signedIn.client.action(api.auth.signOut, {});
 
-    expect(await adminRefusal(issuePlay(stack, sessionId))).toBe("unauthenticated");
+    expect(await refusal(issuePlay(stack, sessionId))).toBe("unauthenticated");
   });
 
   it("gives the same artwork URL in one bucket, naming no one", async () => {

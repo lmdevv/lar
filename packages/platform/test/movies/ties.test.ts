@@ -10,7 +10,7 @@ import { logMark, runFunction, usageSince } from "../admin";
 import { member } from "../devices";
 import type { Member } from "../devices";
 import { movie, seedLibrary } from "../probe";
-import { importRows, importRowsAt, newestRows } from "../rows";
+import { importRows, newestRows } from "../rows";
 import { unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
@@ -74,7 +74,7 @@ const tiedCollections = (
   titleId: Id<"titles">,
   time: number,
 ): ReadonlyArray<{ readonly _id: Id<"collections">; readonly tie: string }> => {
-  importRowsAt(
+  importRows(
     "collections",
     ties.map((tie) => ({
       name,
@@ -319,7 +319,7 @@ describe.skipIf(stack === undefined)("movies rows tied on time", { timeout: 600_
     const addedAt = Date.now() + 1_000_000;
     const time = sharedTime();
 
-    importRowsAt(
+    importRows(
       "titles",
       Array.from({ length: 5 }, () => ({
         ...importedTitle(libraryId, name, addedAt, []),
@@ -352,7 +352,7 @@ describe.skipIf(stack === undefined)("movies rows tied on time", { timeout: 600_
     const addedAt = Date.now() + 2_000_000;
     const time = sharedTime();
 
-    importRowsAt(
+    importRows(
       "titles",
       Array.from({ length: 1000 }, (_, n) => ({
         ...importedTitle(libraryId, `Tied genre ${label} ${n}`, addedAt, [genre]),
@@ -390,7 +390,7 @@ describe.skipIf(stack === undefined)("movies rows tied on time", { timeout: 600_
     const time = sharedTime();
 
     // Each person's one visible credit comes last in tie order, after 1,000 hidden ones.
-    importRowsAt(
+    importRows(
       "credits",
       people.flatMap((personId) =>
         Array.from({ length: 1001 }, (_, order) => ({

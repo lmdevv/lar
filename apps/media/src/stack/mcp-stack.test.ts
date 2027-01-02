@@ -35,17 +35,26 @@ const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise
 
 const SCOPES = ["admin", "music:read", "music:edit"] as const;
 
-/** A key `admin` makes for an agent, named `name`, as `lar keys create` makes one. */
-const keyFor = (name: string) =>
-  run(admin.platform.core.auth.apiKeys.create({ name, scopes: [...SCOPES] }));
+/** A key `person` makes for an agent, named `name`, as `lar keys create` makes one. */
+const keyFor = (person: Person, name: string) =>
+  run(person.platform.core.auth.apiKeys.create({ name, scopes: [...SCOPES] }));
 
-/** The live sessions of the admin's key named `name`, by the core's own list. */
-const keySessions = async (name: string): Promise<number> => {
+/** The live sessions of `person`'s key named `name`, by the core's own list. */
+const keySessions = async (person: Person, name: string): Promise<number> => {
   const { page } = await run(
-    admin.platform.core.auth.sessions.list({ paginationOpts: { numItems: 200, cursor: null } }),
+    person.platform.core.auth.sessions.list({ paginationOpts: { numItems: 200, cursor: null } }),
   );
 
   return page.filter((session) => session.kind === "apiKey" && session.name === name).length;
+};
+
+/** The row of `person`'s API key `keyId`, or undefined if absent. */
+const keyRow = async (person: Person, keyId: string) => {
+  const { page } = await run(
+    person.platform.core.auth.apiKeys.list({ paginationOpts: { numItems: 200, cursor: null } }),
+  );
+
+  return page.find((key) => key.keyId === keyId);
 };
 
 const connect = async (baseUrl: string, key: string): Promise<Client> => {
@@ -116,10 +125,10 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
 
   it("serves a key's tools as one core session across many calls and MCP sessions", async () => {
     const name = `agent-${crypto.randomUUID().slice(0, 8)}`;
-    const { key, keyId } = await keyFor(name);
+    const { key, keyId } = await keyFor(admin, name);
     const argument = `stack-${crypto.randomUUID()}`;
 
-    expect(await keySessions(name)).toBe(0);
+    expect(await keySessions(admin, name)).toBe(0);
 
     const first = await connect(server.baseUrl, key);
     const clients = [first, ...(await Promise.all([2, 3].map(() => connect(server.baseUrl, key))))];
@@ -151,7 +160,7 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
     const logs = await call(first, "media_diagnostics_logs", { limit: 1000 });
 
     expect(logs.isError, logs.text).toBe(false);
-    expect(await keySessions(name)).toBe(1);
+    expect(await keySessions(admin, name)).toBe(1);
 
     const secret = key.split(".")[1] ?? key;
 
@@ -162,14 +171,14 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
 
     await run(admin.platform.core.auth.apiKeys.revoke({ keyId }));
     await expect(first.listTools()).rejects.toMatchObject({ code: 401 });
-    expect(await keySessions(name)).toBe(0);
+    expect(await keySessions(admin, name)).toBe(0);
 
     await Promise.all(clients.map((client) => client.close()));
   }, 120_000);
 
   it("ends the key's core session when the server stops", async () => {
     const name = `agent-${crypto.randomUUID().slice(0, 8)}`;
-    const { key } = await keyFor(name);
+    const { key } = await keyFor(admin, name);
     const own = await run(Scope.make());
 
     const stopping = await startCoreServer(own, {
@@ -187,11 +196,11 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
         })
       ).isError,
     ).toBe(false);
-    expect(await keySessions(name)).toBe(1);
+    expect(await keySessions(admin, name)).toBe(1);
 
     await run(Scope.close(own, Exit.void));
 
-    expect(await keySessions(name)).toBe(0);
+    expect(await keySessions(admin, name)).toBe(0);
   }, 120_000);
 
   it("connects an OAuth MCP client end to end against the real core, rotates tokens, and revokes on a warm session", async () => {
@@ -413,37 +422,10 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
       return (internet ? status === 401 : status === 404) ? Option.some(status) : Option.none();
     });
 
-  const lastUsedOf = async (keyId: string) => {
-    const { page } = await run(
-      owner.platform.core.auth.apiKeys.list({ paginationOpts: { numItems: 200, cursor: null } }),
-    );
-
-    return page.find((key) => key.keyId === keyId)?.lastUsedAt;
-  };
-
-  const sessionsOf = async (name: string): Promise<number> => {
-    const { page } = await run(
-      owner.platform.core.auth.sessions.list({ paginationOpts: { numItems: 200, cursor: null } }),
-    );
-
-    return page.filter((session) => session.kind === "apiKey" && session.name === name).length;
-  };
-
-  const keyNamed = (name: string) =>
-    run(owner.platform.core.auth.apiKeys.create({ name, scopes: [...SCOPES] }));
-
   const switchKey = (
     keyId: Parameters<Person["platform"]["core"]["auth"]["apiKeys"]["setInternet"]>[0]["keyId"],
     internet: boolean,
   ) => run(owner.platform.core.auth.apiKeys.setInternet({ keyId, internet }));
-
-  const switchShows = async (keyId: string) => {
-    const { page } = await run(
-      owner.platform.core.auth.apiKeys.list({ paginationOpts: { numItems: 200, cursor: null } }),
-    );
-
-    return page.find((key) => key.keyId === keyId)?.internet;
-  };
 
   beforeAll(async () => {
     guestScope = await run(Scope.make());
@@ -472,10 +454,10 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
 
   it("answers 404 until an admin lets agents in, then serves a switched-on key: a read, an add, a delete", async () => {
     const name = `internet-${crypto.randomUUID().slice(0, 8)}`;
-    const { key, keyId } = await keyNamed(name);
+    const { key, keyId } = await keyFor(owner, name);
 
     expect((await opening(guest, `Bearer ${key}`)).status).toBe(404);
-    expect(await sessionsOf(name)).toBe(0);
+    expect(await keySessions(owner, name)).toBe(0);
 
     await allowAgents(true);
     await doorShows(true);
@@ -496,8 +478,8 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
     const { playlistId } = Schema.decodeSync(Created)(created.text);
 
     expect((await call(client, "music_playlists_remove", { playlistId })).isError).toBe(false);
-    expect(await sessionsOf(name)).toBe(1);
-    expect(await lastUsedOf(keyId)).not.toBeNull();
+    expect(await keySessions(owner, name)).toBe(1);
+    expect((await keyRow(owner, keyId))?.lastUsedAt).not.toBeNull();
 
     await client.close();
     await run(owner.platform.core.auth.apiKeys.revoke({ keyId }));
@@ -508,7 +490,7 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
     await doorShows(true);
 
     const name = `plain-${crypto.randomUUID().slice(0, 8)}`;
-    const { key, keyId } = await keyNamed(name);
+    const { key, keyId } = await keyFor(owner, name);
 
     const madeUp = await refusalOf(
       await opening(guest, `Bearer mk_${"x".repeat(8)}.${"y".repeat(24)}`),
@@ -516,8 +498,8 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
 
     expect(madeUp.status).toBe(401);
     expect(await refusalOf(await opening(guest, `Bearer ${key}`))).toEqual(madeUp);
-    expect(await sessionsOf(name)).toBe(0);
-    expect(await lastUsedOf(keyId)).toBeNull();
+    expect(await keySessions(owner, name)).toBe(0);
+    expect((await keyRow(owner, keyId))?.lastUsedAt).toBeNull();
 
     // An entry the household's address opened serves the household alone.
     const atHome = await connect(household, key);
@@ -530,7 +512,7 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
       ).isError,
     ).toBe(false);
     expect(await refusalOf(await opening(guest, `Bearer ${key}`))).toEqual(madeUp);
-    expect(await sessionsOf(name)).toBe(1);
+    expect(await keySessions(owner, name)).toBe(1);
 
     await atHome.close();
     await run(owner.platform.core.auth.apiKeys.revoke({ keyId }));
@@ -541,7 +523,7 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
     await doorShows(true);
 
     const name = `switched-${crypto.randomUUID().slice(0, 8)}`;
-    const { key, keyId } = await keyNamed(name);
+    const { key, keyId } = await keyFor(owner, name);
 
     await switchKey(keyId, true);
     const atGuest = await connect(guest, key);
@@ -549,13 +531,13 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
     const listing = { paginationOpts: { numItems: 1, cursor: null } };
 
     expect((await call(atGuest, "music_playlists_list", listing)).isError).toBe(false);
-    expect(await sessionsOf(name)).toBe(2);
+    expect(await keySessions(owner, name)).toBe(2);
 
     await switchKey(keyId, false);
 
     await expect(atGuest.listTools()).rejects.toMatchObject({ code: 401 });
     expect((await call(atHome, "music_playlists_list", listing)).isError).toBe(false);
-    expect(await sessionsOf(name)).toBe(1);
+    expect(await keySessions(owner, name)).toBe(1);
 
     await switchKey(keyId, true);
     const again = await connect(guest, key);
@@ -575,7 +557,7 @@ describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => 
     // Off ended the key's switch: on again, the key stays off until its owner switches it again.
     await allowAgents(true);
     await doorShows(true);
-    expect(await switchShows(keyId)).toBe(false);
+    expect((await keyRow(owner, keyId))?.internet).toBe(false);
     expect((await opening(guest, `Bearer ${key}`)).status).toBe(401);
     await switchKey(keyId, true);
     expect((await opening(guest, `Bearer ${key}`)).status).toBe(200);

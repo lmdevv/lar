@@ -5,7 +5,7 @@ import { assert, describe, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer } from "effect";
 
 import * as MediaTools from "../media/media-tools.ts";
-import { brightBox, burnedFrame, burnPlan } from "../testing/burn-in-runs.ts";
+import { brightBox, burnedFrame, burnPlan, FILLED, film, near } from "../testing/burn-in-runs.ts";
 import { qsvUsable, vaapiUsable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 
@@ -23,60 +23,6 @@ const HD = { width: 1280, height: 720 } as const;
 
 /** The GPU paths this machine has. */
 const domains = [...(hasQsv ? ["qsv" as const] : []), ...(hasVaapi ? ["vaapi" as const] : [])];
-
-/** Writes a film in `folder` from a lavfi `picture` and the subtitle `input` brings, as `name`. */
-const film = Effect.fn(function* (
-  folder: string,
-  name: string,
-  picture: string,
-  input: ReadonlyArray<string>,
-  codecs: ReadonlyArray<string>,
-) {
-  const tools = yield* MediaTools.Service;
-  const output = join(folder, name);
-
-  yield* tools.ffmpeg([
-    "-hide_banner",
-    "-nostdin",
-    "-v",
-    "error",
-    "-y",
-    "-f",
-    "lavfi",
-    "-i",
-    picture,
-    ...input,
-    "-map",
-    "0:v",
-    "-map",
-    "1:s",
-    "-c:v",
-    "libx264",
-    "-preset",
-    "ultrafast",
-    "-pix_fmt",
-    "yuv420p",
-    ...codecs,
-    output,
-  ]);
-
-  return output;
-});
-
-/** Asserts `box` is within `slack` samples of `expected` on every side. */
-const near = (
-  box: readonly [number, number, number, number] | undefined,
-  expected: readonly [number, number, number, number] | undefined,
-  name: string,
-  slack = 2,
-) => {
-  assert.isDefined(box, `${name}: nothing drawn`);
-  assert.isDefined(expected, `${name}: nothing to compare with`);
-
-  for (const [index, side] of ["left", "top", "right", "bottom"].entries()) {
-    assert.closeTo(box[index] ?? 0, expected[index] ?? 0, slack, `${name}: ${side}`);
-  }
-};
 
 /** How many samples of row `y` the bar's left edge, near `x`, spends between its gray and white. */
 const edgeWidth = (gray: Uint8Array, width: number, x: number, y: number): number => {
@@ -115,22 +61,7 @@ describe.runIf(domains.length > 0)("image subtitles burned in on this machine's 
               `${sup}.mkv`,
               "color=c=gray:s=3840x2160:r=24:d=9",
               ["-itsoffset", "6", "-i", join(FIXTURES, sup)],
-              [
-                "-b:v",
-                "40M",
-                "-minrate",
-                "40M",
-                "-maxrate",
-                "40M",
-                "-bufsize",
-                "40M",
-                "-x264-params",
-                "nal-hrd=cbr",
-                "-g",
-                "24",
-                "-c:s",
-                "copy",
-              ],
+              [...FILLED, "-c:s", "copy"],
             );
 
             for (const domain of domains) {

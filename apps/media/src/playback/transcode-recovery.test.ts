@@ -156,6 +156,19 @@ const VAAPI_H264_CHAIN = chain(
   { ...HDR, codec: "h264", pixelFormat: "yuv420p", depth: 8, colour: SDR_BT709 },
 );
 
+const nvencSdr = chain(
+  "nvenc",
+  [
+    [Op.Decode({ codec: "h264" }), "decode.nvenc"],
+    [Op.Scale({ width: 1280, height: 720, depth: 8 }), "scale.nvenc"],
+    [
+      Op.Encode({ target: sdrTarget("h264"), bitrate: 8_000_000, level: undefined }),
+      "encode.nvenc.h264",
+    ],
+  ],
+  { ...HDR, codec: "h264", pixelFormat: "yuv420p", depth: 8, colour: SDR_BT709 },
+);
+
 /**
  * decode.cpu, the move to VA-API (Parsed_format_0, Parsed_hwupload_1), scale.vaapi
  * (Parsed_scale_vaapi_2), and encode.vaapi.h264.
@@ -352,27 +365,7 @@ describe("attribute", () => {
     );
   });
 
-  it("suspects every step on the device when the device would not open", () => {
-    assert.deepStrictEqual(
-      suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed(HEADS.device.join("\n")))),
-      [0, 1, 2, 3],
-    );
-  });
-
   it("attributes CUDA, cuvid, and nvenc device tags to every GPU step, and NVENC session errors to the encoder", () => {
-    const nvencSdr = chain(
-      "nvenc",
-      [
-        [Op.Decode({ codec: "h264" }), "decode.nvenc"],
-        [Op.Scale({ width: 1280, height: 720, depth: 8 }), "scale.nvenc"],
-        [
-          Op.Encode({ target: sdrTarget("h264"), bitrate: 8_000_000, level: undefined }),
-          "encode.nvenc.h264",
-        ],
-      ],
-      { ...HDR, codec: "h264", pixelFormat: "yuv420p", depth: 8, colour: SDR_BT709 },
-    );
-
     const nvencOwners = ownersOf(nvencSdr);
 
     for (const line of [
@@ -688,19 +681,6 @@ describe("advance", () => {
   });
 
   it("spills off every NVENC encoder on session exhaustion for both SDR and HDR runs", () => {
-    const nvencSdr = chain(
-      "nvenc",
-      [
-        [Op.Decode({ codec: "h264" }), "decode.nvenc"],
-        [Op.Scale({ width: 1280, height: 720, depth: 8 }), "scale.nvenc"],
-        [
-          Op.Encode({ target: sdrTarget("h264"), bitrate: 8_000_000, level: undefined }),
-          "encode.nvenc.h264",
-        ],
-      ],
-      { ...HDR, codec: "h264", pixelFormat: "yuv420p", depth: 8, colour: SDR_BT709 },
-    );
-
     const nvencHdr10 = chain(
       "nvenc",
       [

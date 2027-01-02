@@ -10,6 +10,7 @@ import {
   load,
   move,
   paused,
+  personalDevice,
   plantDevices,
   playing,
   report,
@@ -19,13 +20,12 @@ import {
   targets,
 } from "../../connect";
 import type { Shelf } from "../../connect";
-import { enroll, listings, member, openTile, sharedAdmin, sharedDevice } from "../../devices";
+import { listings, member, openTile, sharedAdmin, sharedDevice } from "../../devices";
 import type { Member } from "../../devices";
 import { guestsOn, makeLink, openLink } from "../../guests";
 import { sessionOf } from "../../probe";
 import { importRows, newestRows } from "../../rows";
 import { failureOf, refusal, signInAs } from "../../sign-in";
-import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 
@@ -34,12 +34,6 @@ const stack = coreStackFromEnvFile();
 const listed = listings();
 
 const MOVE_SLACK_MS = 1_000;
-
-const personalDevice = async (signedIn: SignedIn, name: string) => {
-  const device = await enroll(signedIn, name);
-
-  return { ...device, signedIn };
-};
 
 const connectRowsOf = (deviceId: string): ReadonlyArray<string> =>
   [...newestRows("connectPlayers"), ...newestRows("connectRequests")].filter((row) =>
@@ -212,7 +206,7 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
     expect(await requested(phone.signedIn)).toBeNull();
   });
 
-  it("refuses a load onto a device that is offline or that it cannot name", async () => {
+  it("refuses a load onto an offline device, and one from a negative position", async () => {
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko");
     const laptop = await personalDevice(await signInAs(stack, aiko.person), "Laptop");

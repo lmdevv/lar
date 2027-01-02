@@ -7,6 +7,8 @@
  */
 import { createHash } from "node:crypto";
 
+import type { Schema } from "effect";
+
 /** One request as the catalog reads it. */
 export interface CatalogRequest {
   readonly path: string;
@@ -41,16 +43,7 @@ export const catalogAnswer = (title: string): CatalogAnswer => {
 const recordId = (title: string): number =>
   (createHash("sha256").update(title).digest().readUInt32BE(0) % 9_000_000) + 1;
 
-/** A value as JSON carries it. */
-type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | ReadonlyArray<Json>
-  | { readonly [key: string]: Json };
-
-const json = (status: number, value: Json): CatalogReply => ({
+const json = (status: number, value: Schema.Json): CatalogReply => ({
   status,
   body: JSON.stringify(value),
 });

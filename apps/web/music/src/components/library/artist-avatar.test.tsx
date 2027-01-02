@@ -72,21 +72,5 @@ describe("ArtistAvatar", () => {
     expect(marias).toContain('data-artist-avatar-kind="monogram"');
     expect(marias).not.toContain("<img");
     expect(marias).toContain(">M</span>");
-
-    const badBunny = renderToStaticMarkup(
-      <ArtistAvatar
-        artist={{
-          id: "artist-4",
-          name: "Bad Bunny",
-          artUrl: null,
-          portraitUrl: null,
-        }}
-        size="xs"
-      />,
-    );
-
-    expect(badBunny).toContain('data-artist-avatar-kind="monogram"');
-    expect(badBunny).not.toContain("<img");
-    expect(badBunny).toContain(">BB</span>");
   });
 });

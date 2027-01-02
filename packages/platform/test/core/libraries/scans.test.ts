@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { Schema } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -12,24 +12,12 @@ import { runServer } from "../../service";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 import { eventually } from "../jobs/driver";
-import { makeTree, removeFiles, removeTree, walk, writeFiles } from "./files";
+import { removeFiles, trees, walk, writeFiles } from "./files";
 import { claimScanOf, scanCalls, scanLibrary } from "./scanner";
 
 const stack = coreStackFromEnvFile();
 
-const roots: Array<string> = [];
-
-const tree = async (files: ReadonlyArray<string>): Promise<string> => {
-  const root = await makeTree(files);
-
-  roots.push(root);
-
-  return root;
-};
-
-afterAll(async () => {
-  await Promise.all(roots.map(removeTree));
-});
+const tree = trees();
 
 const admin = async (core: CoreStack): Promise<SignedIn["client"]> =>
   (await signInAs(core, await createPerson(core, "admin", "admin"))).client;

@@ -10,7 +10,8 @@ import { coreReportOf, resolveImportUsers, suggestUser } from "./core-imports.ts
 import { planMigration } from "./planner.ts";
 import type { ResolvedUser } from "./planner.ts";
 import { SourceAuthFailed, SourceUnreachable } from "./source-plugin.ts";
-import type { SourceItem, SourceItemState } from "./source-plugin.ts";
+import type { SourceItemState } from "./source-plugin.ts";
+import { sourceItem } from "./testing/source-items.ts";
 
 const LUCIA = UserId.make("lucia");
 
@@ -32,18 +33,6 @@ const sourceUser = (
   isAdmin: false,
   suggestion,
   history: "full",
-});
-
-const item = (itemId: string, path: string): SourceItem => ({
-  itemId,
-  kind: "movie",
-  name: itemId,
-  paths: [path],
-  ids: { tmdb: null, imdb: null, tvdb: null },
-  seriesId: null,
-  seasonNumber: null,
-  episodeNumber: null,
-  overrides: {},
 });
 
 const state = (itemId: string): SourceItemState => ({
@@ -135,7 +124,10 @@ describe("the importer's flow on the core", () => {
           access: { kind: "everyone" },
         },
       ],
-      items: [item("heat", "/data/films/Heat.mkv"), item("party", "/data/home/Party.mkv")],
+      items: [
+        sourceItem("heat", "movie", ["/data/films/Heat.mkv"]),
+        sourceItem("party", "movie", ["/data/home/Party.mkv"]),
+      ],
       collections: [],
       users,
       states: new Map([["u1", [state("heat"), state("party")]]]),

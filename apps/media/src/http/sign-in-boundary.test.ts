@@ -118,32 +118,32 @@ const atGuestAddress: Addresses = {
   guestUrl: Option.some(Schema.decodeSync(MediaConfig.GuestUrl)("http://127.0.0.1")),
 };
 
+const served = (options: SignInBoundary.Options) => {
+  const server = HttpRouter.serve(SignInBoundary.layer(options), {
+    disableLogger: true,
+    disableListenLog: true,
+  }).pipe(
+    Layer.provide(Layer.mergeAll(SignInPasses.layer(Redacted.make(RING)), signInBudgetLayer)),
+    Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
+  );
+
+  return Layer.effect(
+    Boundary,
+    HttpServer.addressFormattedWith((baseUrl) =>
+      Effect.succeed(Boundary.of({ url: `${baseUrl}${SIGN_IN_PATH}` })),
+    ),
+  ).pipe(Layer.provideMerge(server));
+};
+
 const boundaryLayerAt = (addresses: Addresses) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const core = yield* FakeCore;
 
-      const boundary = SignInBoundary.layer({
+      return served({
         coreUrl: core.url,
         atGuestDoor: (host) => doorOf(host, addresses).kind === "guest",
       });
-
-      const server = HttpRouter.serve(boundary, {
-        disableLogger: true,
-        disableListenLog: true,
-      }).pipe(
-        Layer.provide(Layer.mergeAll(SignInPasses.layer(Redacted.make(RING)), signInBudgetLayer)),
-        Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
-      );
-
-      const found = Layer.effect(
-        Boundary,
-        HttpServer.addressFormattedWith((baseUrl) =>
-          Effect.succeed(Boundary.of({ url: `${baseUrl}${SIGN_IN_PATH}` })),
-        ),
-      );
-
-      return found.pipe(Layer.provideMerge(server));
     }).pipe(Effect.orDie),
   ).pipe(
     Layer.provideMerge(fakeCoreLayer),
@@ -420,24 +420,7 @@ describe("the sign-in boundary", () => {
   });
 
   layer(
-    Layer.effect(
-      Boundary,
-      HttpServer.addressFormattedWith((baseUrl) =>
-        Effect.succeed(Boundary.of({ url: `${baseUrl}${SIGN_IN_PATH}` })),
-      ),
-    ).pipe(
-      Layer.provideMerge(
-        HttpRouter.serve(
-          SignInBoundary.layer({ coreUrl: "http://127.0.0.1:9", atGuestDoor: () => false }),
-          {
-            disableLogger: true,
-            disableListenLog: true,
-          },
-        ).pipe(
-          Layer.provide(Layer.mergeAll(SignInPasses.layer(Redacted.make(RING)), signInBudgetLayer)),
-          Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
-        ),
-      ),
+    served({ coreUrl: "http://127.0.0.1:9", atGuestDoor: () => false }).pipe(
       Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)),
       Layer.orDie,
     ),

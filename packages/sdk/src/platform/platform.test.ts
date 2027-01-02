@@ -1,5 +1,4 @@
-import { Brand, Context, Deferred, Effect, Layer, Predicate, Redacted, Schedule } from "effect";
-import type { Scope } from "effect";
+import { Brand, Deferred, Effect, Predicate, Redacted, Schedule } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { Forbidden, Unauthenticated } from "@lar-media/contracts/errors";
@@ -7,7 +6,7 @@ import { Forbidden, Unauthenticated } from "@lar-media/contracts/errors";
 import { TransportError } from "../sdk-errors";
 import * as FakeConvex from "../testing/fake-convex";
 import { jwtExpiringAt, jwtIssuedAt, Reply } from "../testing/fake-convex";
-import * as TokenStorage from "../token-storage";
+import { withPlatform } from "../testing/with-platform";
 import * as Platform from "./platform";
 import { createPlatform } from "./promise";
 import type { Id } from "./command";
@@ -18,29 +17,17 @@ const signedIn = Reply.Success({ value: { tokens: { token: TOKEN, refreshToken: 
 
 const SERVER = { name: "Lar", version: "0.2.0", hasOwner: true };
 
-const withPlatform = <A, E>(
-  body: (
-    platform: Platform.Interface,
-    fake: FakeConvex.FakeConvex,
-  ) => Effect.Effect<A, E, Scope.Scope>,
-): Promise<A> =>
-  Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const fake = yield* FakeConvex.make;
-
-        const context = yield* Layer.build(
-          Platform.layer({
-            url: fake.url,
-            connection: "http",
-            storage: TokenStorage.layerMemory,
-            signIn: Platform.SignInRoute.Boundary({ url: fake.signInUrl }),
-          }),
-        );
-
-        return yield* body(Context.get(context, Platform.Platform), fake);
-      }),
-    ),
+const startDeviceCode = (fake: FakeConvex.FakeConvex) =>
+  fake.reply(
+    "core/auth/deviceCodes:start",
+    Reply.Success({
+      value: {
+        deviceCode: "dc_1.secret",
+        userCode: "BCDF-GHJK",
+        expiresAt: Date.now() + 600_000,
+        intervalSeconds: 0,
+      },
+    }),
   );
 
 const refusedAfterSignIn = (refresh: Reply) =>
@@ -339,17 +326,7 @@ describe("Platform", () => {
       Effect.gen(function* () {
         let polls = 0;
 
-        yield* fake.reply(
-          "core/auth/deviceCodes:start",
-          Reply.Success({
-            value: {
-              deviceCode: "dc_1.secret",
-              userCode: "BCDF-GHJK",
-              expiresAt: Date.now() + 600_000,
-              intervalSeconds: 0,
-            },
-          }),
-        );
+        yield* startDeviceCode(fake);
         yield* fake.handle("auth:signIn", () => {
           polls += 1;
 
@@ -383,55 +360,26 @@ describe("Platform", () => {
     });
   });
 
-  it("stops waiting for a device once its code is denied", async () => {
-    const refusal = await withPlatform((platform, fake) =>
-      Effect.gen(function* () {
-        yield* fake.reply(
-          "core/auth/deviceCodes:start",
-          Reply.Success({
-            value: {
-              deviceCode: "dc_1.secret",
-              userCode: "BCDF-GHJK",
-              expiresAt: Date.now() + 600_000,
-              intervalSeconds: 0,
-            },
-          }),
-        );
-        yield* fake.reply("auth:signIn", Reply.Failure({ code: "denied", message: "Denied" }));
+  it.each([
+    { code: "denied", message: "Denied", state: "denied" },
+    { code: "expired", message: "Expired", state: "expired" },
+  ] as const)(
+    "ends the wait when the server says the device code is $state",
+    async ({ code, message, state }) => {
+      const refusal = await withPlatform((platform, fake) =>
+        Effect.gen(function* () {
+          yield* startDeviceCode(fake);
+          yield* fake.reply("auth:signIn", Reply.Failure({ code, message }));
 
-        const pending = yield* platform.session.startDeviceSignIn("Lar CLI");
+          const pending = yield* platform.session.startDeviceSignIn("Lar CLI");
 
-        return yield* Effect.flip(pending.complete);
-      }),
-    );
+          return yield* Effect.flip(pending.complete);
+        }),
+      );
 
-    expect(refusal).toMatchObject({ _tag: "DeviceSignInRefused", state: "denied" });
-  });
-
-  it("ends the wait when the server says the device code expired", async () => {
-    const refusal = await withPlatform((platform, fake) =>
-      Effect.gen(function* () {
-        yield* fake.reply(
-          "core/auth/deviceCodes:start",
-          Reply.Success({
-            value: {
-              deviceCode: "dc_1.secret",
-              userCode: "BCDF-GHJK",
-              expiresAt: 0,
-              intervalSeconds: 0,
-            },
-          }),
-        );
-        yield* fake.reply("auth:signIn", Reply.Failure({ code: "expired", message: "Expired" }));
-
-        const pending = yield* platform.session.startDeviceSignIn("Lar CLI");
-
-        return yield* Effect.flip(pending.complete);
-      }),
-    );
-
-    expect(refusal).toMatchObject({ _tag: "DeviceSignInRefused", state: "expired" });
-  });
+      expect(refusal).toMatchObject({ _tag: "DeviceSignInRefused", state });
+    },
+  );
 });
 
 describe("createPlatform", () => {
@@ -443,17 +391,7 @@ describe("createPlatform", () => {
         Effect.gen(function* () {
           const fake = yield* FakeConvex.make;
 
-          yield* fake.reply(
-            "core/auth/deviceCodes:start",
-            Reply.Success({
-              value: {
-                deviceCode: "dc_1.secret",
-                userCode: "BCDF-GHJK",
-                expiresAt: Date.now() + 600_000,
-                intervalSeconds: 0,
-              },
-            }),
-          );
+          yield* startDeviceCode(fake);
           yield* fake.reply("auth:signIn", Reply.Failure({ code: "pending", message: "Waiting" }));
 
           const platform = yield* Effect.acquireRelease(

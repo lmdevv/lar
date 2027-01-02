@@ -4,7 +4,7 @@ import type { PlaybackMode } from "@lar-media/contracts/models/playback";
 import { expect, test } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
-import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
+import { createLibrary, removeLibrary, scannedTitles } from "../stack/libraries";
 import type { TitleId } from "../stack/libraries";
 import { buildMediaService, startMediaService } from "../stack/media-service";
 import type { MediaService } from "../stack/media-service";
@@ -194,10 +194,7 @@ export const openPlayerStage = async (
     ),
   );
 
-  const scanned = await Promise.all(ids.map((id) => titlesByName(platform, id)));
-  const titles = new Map<string, TitleId>();
-
-  for (const byName of scanned) byName.forEach((id, name) => titles.set(name, id));
+  const titleId = await scannedTitles(platform, ids);
 
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -205,14 +202,6 @@ export const openPlayerStage = async (
   const firstFrames: Array<{ readonly mode: string; readonly ms: number }> = [];
 
   await signIn(page, owner.person);
-
-  const titleId = (name: string): TitleId => {
-    const id = titles.get(name);
-
-    if (id === undefined) throw new Error(`${name} was not scanned`);
-
-    return id;
-  };
 
   return {
     media,

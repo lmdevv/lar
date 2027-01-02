@@ -13,7 +13,7 @@ import { devices, expect, test } from "@playwright/test";
 import { Option, Schema } from "effect";
 import type { BrowserContext, Page, Request } from "@playwright/test";
 
-import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
+import { createLibrary, removeLibrary, scannedTitles } from "../stack/libraries";
 import type { LibraryId, TitleId } from "../stack/libraries";
 import { buildMediaService, startMediaService } from "../stack/media-service";
 import type { MediaService } from "../stack/media-service";
@@ -131,15 +131,7 @@ let context: BrowserContext;
 
 let page: Page;
 
-const titles = new Map<string, TitleId>();
-
-const titleId = (name: string): TitleId => {
-  const id = titles.get(name);
-
-  if (id === undefined) throw new Error(`${name} was not scanned`);
-
-  return id;
-};
+let titleId: (name: string) => TitleId;
 
 /** The active playback mode shown in stream info: `Direct`, `Remux`, or `Transcode`. */
 const activeRung = (target: Page) => target.getByRole("status", { name: "Playback mode" });
@@ -314,7 +306,7 @@ test.beforeAll(async ({ browser }) => {
   owner = await signInClient(stack, await createPerson(stack, "admin"));
   libraryId = await createLibrary(owner.platform, { name: `Casting ${run}`, folders: [films] });
 
-  (await titlesByName(owner.platform, libraryId)).forEach((id, name) => titles.set(name, id));
+  titleId = await scannedTitles(owner.platform, [libraryId]);
 
   context = await browser.newContext();
   page = await context.newPage();

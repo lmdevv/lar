@@ -388,12 +388,8 @@ describe("CastEngine", () => {
 
   it("tells a refused credential from a song the receiver could not play", async () => {
     const run = castSetup();
-    const loading = run.engine.load(source(STREAM), 0, true);
 
-    run.lends[0]?.settle(CREDENTIAL);
-    await settled();
-    run.loads[0]?.answer.settle(undefined);
-    await loading;
+    await landSong(run);
 
     run.media.idleReason = "ERROR";
     run.change("playerState", "IDLE");
@@ -411,12 +407,8 @@ describe("CastEngine", () => {
 
   it("toggles the receiver once per change of mind, and seeks it at once", async () => {
     const run = castSetup();
-    const loading = run.engine.load(source(STREAM), 0, false);
 
-    run.lends[0]?.settle(CREDENTIAL);
-    await settled();
-    run.loads[0]?.answer.settle(undefined);
-    await loading;
+    await landSong(run, false);
 
     await run.engine.play();
     await run.engine.play();
@@ -437,12 +429,8 @@ describe("CastEngine", () => {
 
   it("reads the receiver's answer to a seek back to the start as that seek, not a disconnect", async () => {
     const run = castSetup();
-    const loading = run.engine.load(source(STREAM), 0, false);
 
-    run.lends[0]?.settle(CREDENTIAL);
-    await settled();
-    run.loads[0]?.answer.settle(undefined);
-    await loading;
+    await landSong(run, false);
     run.change("isPaused", false);
     run.change("currentTime", 30);
 

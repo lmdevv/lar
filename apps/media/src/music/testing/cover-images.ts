@@ -186,19 +186,8 @@ export const fidelity = (copy: Rgba, reference: Rgba) => {
 };
 
 /** `jpeg` with a segment of `marker` holding `payload` right after its start of image. */
-export const withSegment = (jpeg: Uint8Array, marker: number, payload: Uint8Array): Uint8Array => {
-  const length = Buffer.alloc(2);
-
-  length.writeUInt16BE(payload.length + 2);
-
-  return Buffer.concat([
-    jpeg.subarray(0, 2),
-    Buffer.from([0xff, marker]),
-    length,
-    payload,
-    jpeg.subarray(2),
-  ]);
-};
+export const withSegment = (jpeg: Uint8Array, marker: number, payload: Uint8Array): Uint8Array =>
+  Buffer.concat([jpeg.subarray(0, 2), jpegSegment(marker, payload), jpeg.subarray(2)]);
 
 /** A JPEG segment of `marker` holding `payload`. */
 export const jpegSegment = (marker: number, payload: Uint8Array): Uint8Array => {

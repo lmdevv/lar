@@ -3,47 +3,20 @@ import { assert, describe, it } from "@effect/vitest";
 import { Context, Duration, Effect, Layer, Redacted, Schedule, Schema } from "effect";
 
 import * as CoreSession from "../core/core-session.ts";
-import { stackPasses } from "../testing/core-stack.ts";
-import { findCoreStack } from "../testing/stack-processes.ts";
-
-const core = findCoreStack();
-
-const HostAnswer = Schema.fromJsonString(
-  Schema.Struct({ status: Schema.Literal("success"), value: Schema.Unknown }),
-);
+import { core, runHost, stackPasses } from "../testing/core-stack.ts";
 
 const Issued = Schema.Struct({ key: Schema.String });
 
-const runHost = <A>(
-  path: string,
-  args: Readonly<Record<string, string>>,
-  result: Schema.Decoder<A>,
-): Effect.Effect<A> =>
-  Effect.promise(async () => {
-    const response = await fetch(`${core?.url ?? ""}/api/function`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Convex ${core?.adminKey ?? ""}`,
-      },
-      body: JSON.stringify({ path, args, format: "json" }),
-    });
-
-    return response.text();
-  }).pipe(
-    Effect.flatMap(Schema.decodeEffect(HostAnswer)),
-    Effect.flatMap(({ value }) => Schema.decodeUnknownEffect(result)(value)),
-    Effect.orDie,
-  );
-
-const createService = runHost(
-  "core/accounts/host:createService",
-  { name: `media server ${crypto.randomUUID()}` },
-  Schema.String,
+const createService = Effect.promise(() =>
+  runHost(
+    "core/accounts/host:createService",
+    { name: `media server ${crypto.randomUUID()}` },
+    Schema.String,
+  ),
 );
 
 const issueKey = (serviceId: string) =>
-  runHost("core/auth/apiKeys:issueServiceKey", { serviceId }, Issued).pipe(
+  Effect.promise(() => runHost("core/auth/apiKeys:issueServiceKey", { serviceId }, Issued)).pipe(
     Effect.map(({ key }) => Redacted.make(key)),
   );
 

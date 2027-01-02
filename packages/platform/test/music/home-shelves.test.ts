@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { Restrictions } from "../../commands/access";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { inOrder } from "../../convex/core/lib/inOrder";
 import { patchByHand } from "../admin";
-import { member, sharedAdmin } from "../devices";
+import { member } from "../devices";
 import type { Member } from "../devices";
 import { guestOf } from "../guests";
 import { seedLibraries, share, unshare } from "../probe";
@@ -15,18 +14,11 @@ import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
 import { claimScan, finishScan, musicLibrary, trackIdsAt, upsertAll } from "./catalog";
 import { musicTrack } from "./scanned";
-import { albumsByTitle, allPages, at, musicShelf, onAlbum, trackAt } from "./shelf";
+import { albumsByTitle, allPages, at, filterExplicit, musicShelf, onAlbum, trackAt } from "./shelf";
 import type { Shelf } from "./shelf";
 import { addedAgo, catalogOf, dayOf, days, playedAgo, playsOf } from "./stats";
 
 const stack = coreStackFromEnvFile();
-
-const EXPLICIT_FILTER: Restrictions = {
-  maxMovieAge: null,
-  hideUnrated: false,
-  hideExplicitMusic: true,
-  libraries: null,
-};
 
 const shelvesOf = (who: Member) => who.signedIn.client.query(api.music.library.personal, {});
 
@@ -49,16 +41,6 @@ const named = (shelf: Shelf, songs: ReadonlyArray<Song>, name: string): Id<"trac
     shelf,
     songs.findIndex((song) => song.name === name),
   );
-
-/** Turns the explicit filter on for `who`, as the shared admin. */
-const filterExplicit = async (core: CoreStack, who: Member): Promise<void> => {
-  const admin = await sharedAdmin(core);
-
-  await admin.signedIn.client.mutation(api.core.restrictions.set, {
-    userId: who.userId,
-    restrictions: EXPLICIT_FILTER,
-  });
-};
 
 /** `count` songs by `artist` of `genre` and `year`, five to an album. */
 const songsBy = (artist: string, genre: string, year: number, count: number): ReadonlyArray<Song> =>
@@ -694,28 +676,14 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     // The artist's songs aiko sees are Jazz from 1980; the same name has more songs, all on one
     // Metal album from 2010, in a library aiko does not see.
     const seen: ReadonlyArray<Song> = [
-      ...Array.from({ length: 3 }, (_, n) => ({
-        name: `Twin ${n}`,
-        explicit: false,
-        album: "Twin jazz",
-        artist: "Twin",
-        genre: "Jazz",
-        year: 1980,
-      })),
+      ...cleanAlbum("Twin", "Twin jazz", "Jazz", 1980, 3),
       ...songsBy("Sax", "Jazz", 1980, 10),
       ...songsBy("Horn", "Jazz", 1981, 10),
       ...songsBy("Riff", "Metal", 2010, 10),
       ...songsBy("Shred", "Metal", 2010, 10),
     ];
 
-    const hidden: ReadonlyArray<Song> = Array.from({ length: 10 }, (_, n) => ({
-      name: `Twin hidden ${n}`,
-      explicit: false,
-      album: "Twin metal",
-      artist: "Twin",
-      genre: "Metal",
-      year: 2010,
-    }));
+    const hidden: ReadonlyArray<Song> = cleanAlbum("Twin", "Twin metal", "Metal", 2010, 10);
 
     const shelf = await musicShelf(stack, [aiko], seen);
 
@@ -902,14 +870,7 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     // by 20 other artists, all Swing from 1960.
     const songs: ReadonlyArray<Song> = [
       ...tens("Quad", "Swing", 1960, 40),
-      ...Array.from({ length: 9 }, (_, n) => ({
-        name: `Solo ${n}`,
-        explicit: false,
-        album: "Solo album",
-        artist: "Solo",
-        genre: "Swing",
-        year: 1960,
-      })),
+      ...cleanAlbum("Solo", "Solo album", "Swing", 1960, 9),
       ...Array.from({ length: 20 }, (_, n) => songsBy(`Band ${n}`, "Swing", 1960, 5)).flat(),
     ];
 

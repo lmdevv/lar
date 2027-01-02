@@ -8,6 +8,7 @@ import { type ClientCapabilities, NegotiateResponse } from "@lar-media/contracts
 import * as LibraryScanner from "../library/library-scanner.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
 import * as MediaTools from "../media/media-tools.ts";
+import { hdrBrowser, iphone, sdrBrowser } from "../testing/colour-clients.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
@@ -75,25 +76,6 @@ const FIXTURES = {
   },
 } as const satisfies Record<string, Fixture>;
 
-/** An iPhone, as its app declares it: HEVC with HDR10, HLG, and Dolby Vision, MP4 and HLS. */
-const iphone: ClientCapabilities = {
-  containers: ["mp4", "mov"],
-  videoCodecs: [
-    { codec: "h264", maxLevel: 52, maxBitDepth: 8 },
-    {
-      codec: "hevc",
-      profiles: ["Main", "Main 10"],
-      maxBitDepth: 10,
-      dynamicRanges: ["hdr10", "hlg", "dolby-vision"],
-    },
-  ],
-  audioCodecs: [{ codec: "aac" }],
-  maxWidth: 3840,
-  maxHeight: 2160,
-  hls: true,
-  mse: false,
-};
-
 /** A client that takes HLS alone, so an MP4 reaches it copied, never as stored: HEVC in `ranges`. */
 const hlsOnly = (
   ranges: NonNullable<ClientCapabilities["videoCodecs"][number]["dynamicRanges"]>,
@@ -109,31 +91,6 @@ const hlsOnly = (
   hls: true,
   mse: false,
 });
-
-/** A browser on an HDR display: HEVC with HDR10 and HLG, no Dolby Vision. */
-const hdrBrowser: ClientCapabilities = {
-  containers: ["mp4"],
-  videoCodecs: [
-    { codec: "h264", maxBitDepth: 8 },
-    { codec: "hevc", maxBitDepth: 10, dynamicRanges: ["hdr10", "hlg"] },
-  ],
-  audioCodecs: [{ codec: "aac" }],
-  maxWidth: 3840,
-  maxHeight: 2160,
-  hls: false,
-  mse: true,
-};
-
-/** A browser on an SDR display: H.264 alone. */
-const sdrBrowser: ClientCapabilities = {
-  containers: ["mp4"],
-  videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
-  audioCodecs: [{ codec: "aac" }],
-  maxWidth: 3840,
-  maxHeight: 2160,
-  hls: false,
-  mse: true,
-};
 
 /** The raw HEVC fixtures share, before any RPU, by the base layer and shape it is coded in. */
 const encodes = new Map<string, Uint8Array>();
@@ -590,7 +547,7 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
       );
 
       it.effect(
-        "plays and copies RPUs with no configuration record as main does the range their pictures state",
+        "plays and copies RPUs with no configuration record by the range their pictures state",
         () =>
           Effect.gen(function* () {
             const iphoneHls = hlsOnly(["hdr10", "hlg", "dolby-vision"]);

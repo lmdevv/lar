@@ -2,11 +2,11 @@ import { makeFunctionReference } from "convex/server";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { DomainItem, Restrictions } from "../../commands/access";
+import type { DomainItem } from "../../commands/access";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { runFunction } from "../admin";
-import { enroll, member, sharedAdmin } from "../devices";
+import { enroll, keptStates, member, sharedAdmin } from "../devices";
 import type { Member } from "../devices";
 import { movie, seedLibrary, share, show, song, unshare } from "../probe";
 import type { SeededMoviesLibrary } from "../probe";
@@ -15,17 +15,11 @@ import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
 import { claimJob, finishJob, markMissing, upsert } from "./catalog";
 import { movieFile, scannedTitle } from "./scanned";
+import { NONE } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
 const Issued = Schema.Struct({ ticket: Schema.String, expiresAt: Schema.Finite });
-
-const NONE: Restrictions = {
-  maxMovieAge: null,
-  hideUnrated: false,
-  hideExplicitMusic: false,
-  libraries: null,
-};
 
 const title = (id: Id<"titles">): DomainItem => ({ domain: "movies", ref: { type: "title", id } });
 
@@ -204,18 +198,11 @@ describe.skipIf(stack === undefined)("movies items", { timeout: 120_000 }, () =>
       item: { kind: "file", id: kept },
     });
 
-    const stateOf = async () =>
-      (
-        await aiko.signedIn.client.query(api.core.downloads.list, {
-          paginationOpts: { numItems: 10, cursor: null },
-        })
-      ).page.map((entry) => (entry.state === "expired" ? `expired:${entry.because}` : entry.state));
-
-    expect(await stateOf()).toEqual(["available"]);
+    expect(await keptStates(aiko)).toEqual(["available"]);
 
     await unshare(manager, films.libraryId, { kind: "user", userId: aiko.userId });
 
-    expect(await stateOf()).toEqual(["expired:access"]);
+    expect(await keptStates(aiko)).toEqual(["expired:access"]);
   });
 
   it("show a kept file gone while a scan finds it missing, and available once it returns", async () => {
@@ -238,12 +225,7 @@ describe.skipIf(stack === undefined)("movies items", { timeout: 120_000 }, () =>
       item: { kind: "file", id: kept },
     });
 
-    const stateOf = async () =>
-      (
-        await aiko.signedIn.client.query(api.core.downloads.list, {
-          paginationOpts: { numItems: 10, cursor: null },
-        })
-      ).page.map((entry) => entry.state);
+    const stateOf = () => keptStates(aiko);
 
     const Files = Schema.Array(Schema.Struct({ fileId: Schema.String, path: Schema.String }));
 

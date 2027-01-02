@@ -3,8 +3,6 @@
  * Every tab opens its own connection to one fake-indexeddb database, so transactions serialize
  * across tabs as they do in a browser. A tab hears of another tab's commit only when `deliver`
  * runs, the way a `BroadcastChannel` message arrives as a later task, unless delivery is `at once`.
- * `fill` makes writes fail as a full store does, rolling their transaction back, and `break` makes
- * every transaction fail, as when the browser loses its connection to IndexedDB.
  */
 import { openIndexedDb } from "@lar-media/sdk/promise";
 import type { Channel, SharedStore } from "@lar-media/sdk/promise";

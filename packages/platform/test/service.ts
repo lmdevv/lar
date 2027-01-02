@@ -23,7 +23,7 @@ type ServerCallable = FunctionReference<"query" | "mutation">;
  * Signs a new service principal in with a fresh key holding `media-service`, as the media server
  * does: the only caller server functions accept.
  */
-const signInService = async (stack: CoreStack): Promise<SignedIn> => {
+export const signInService = async (stack: CoreStack): Promise<SignedIn> => {
   const serviceId = await runFunction(
     stack,
     internal.core.accounts.host.createService,

@@ -50,6 +50,11 @@ const waitForExit = (
     });
   });
 
+const gate = (slotDir: string, slots: string, ...rest: ReadonlyArray<string>) =>
+  spawnSync(script, ["--slot-dir", slotDir, "--slots", slots, "--min-free-mb", "0", ...rest], {
+    encoding: "utf8",
+  });
+
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
@@ -87,22 +92,7 @@ describe("with-compute-slot.sh", { timeout: 20_000 }, () => {
       await Promise.all([waitForFile(readyA), waitForFile(readyB)]);
 
       // A third caller sees both slots busy and fails immediately with EX_TEMPFAIL (75).
-      const busy = spawnSync(
-        script,
-        [
-          "--slot-dir",
-          slotDir,
-          "--slots",
-          "2",
-          "--min-free-mb",
-          "0",
-          "--no-wait",
-          "--",
-          "echo",
-          "should-not-run",
-        ],
-        { encoding: "utf8" },
-      );
+      const busy = gate(slotDir, "2", "--no-wait", "--", "echo", "should-not-run");
 
       expect(busy.status).toBe(75);
       expect(busy.stdout).toBe("");
@@ -173,22 +163,7 @@ describe("with-compute-slot.sh", { timeout: 20_000 }, () => {
     expect(rejected.stderr).toContain("MemAvailable");
 
     // No slot lock was left behind or held during the failed check.
-    const next = spawnSync(
-      script,
-      [
-        "--slot-dir",
-        slotDir,
-        "--slots",
-        "1",
-        "--min-free-mb",
-        "0",
-        "--no-wait",
-        "--",
-        "echo",
-        "free",
-      ],
-      { encoding: "utf8" },
-    );
+    const next = gate(slotDir, "1", "--no-wait", "--", "echo", "free");
 
     expect(next.status).toBe(0);
     expect(next.stdout.trim()).toBe("free");
@@ -224,22 +199,7 @@ describe("with-compute-slot.sh", { timeout: 20_000 }, () => {
       await waitForFile(gotTermPath);
 
       // While the child is still shutting down after SIGTERM, the slot remains held.
-      const duringShutdown = spawnSync(
-        script,
-        [
-          "--slot-dir",
-          slotDir,
-          "--slots",
-          "1",
-          "--min-free-mb",
-          "0",
-          "--no-wait",
-          "--",
-          "echo",
-          "too-early",
-        ],
-        { encoding: "utf8" },
-      );
+      const duringShutdown = gate(slotDir, "1", "--no-wait", "--", "echo", "too-early");
 
       expect(duringShutdown.status).toBe(75);
       expect(duringShutdown.stdout).toBe("");
@@ -249,22 +209,7 @@ describe("with-compute-slot.sh", { timeout: 20_000 }, () => {
       expect(existsSync(cleanedPath)).toBe(true);
 
       // Once the child has exited, the slot is free again.
-      const afterExit = spawnSync(
-        script,
-        [
-          "--slot-dir",
-          slotDir,
-          "--slots",
-          "1",
-          "--min-free-mb",
-          "0",
-          "--no-wait",
-          "--",
-          "echo",
-          "free",
-        ],
-        { encoding: "utf8" },
-      );
+      const afterExit = gate(slotDir, "1", "--no-wait", "--", "echo", "free");
 
       expect(afterExit.status).toBe(0);
       expect(afterExit.stdout.trim()).toBe("free");

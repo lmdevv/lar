@@ -15,6 +15,7 @@ import * as MemoryLibrary from "../library/memory-library.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
+import { local } from "../testing/local-url.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 
@@ -62,12 +63,6 @@ const decodeBitRate = Schema.decodeEffect(
     Schema.Struct({ format: Schema.Struct({ bit_rate: Schema.FiniteFromString }) }),
   ),
 );
-
-const local = (baseUrl: string, url: string): string => {
-  const parsed = new URL(url);
-
-  return `${baseUrl}${parsed.pathname}${parsed.search}`;
-};
 
 /** Negotiates `fileId` in playback session `sid`, on Auto when `connection` is given. */
 const negotiated = Effect.fn(function* (

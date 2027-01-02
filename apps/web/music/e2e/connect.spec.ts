@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page, WebSocketRoute } from "@playwright/test";
 
-import { audioSeconds, pausedAt, watchMedia } from "./audio";
+import { audioSeconds, pausedAt, startAlbumSong, watchMedia } from "./audio";
 import { FIRST_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
 import {
   NO_STACK,
-  addHouseholdLibrary,
+  addManagedLibrary,
   createPerson,
   reachableStack,
   signIn,
@@ -38,7 +38,7 @@ test.beforeAll(async () => {
 
   album = library.album;
   media = await startMediaService(stack, library.root);
-  await addHouseholdLibrary(stack, library.root);
+  await addManagedLibrary(stack, library.root);
 });
 
 test.afterAll(async () => {
@@ -67,13 +67,7 @@ const openBrowser = async (
 };
 
 const playFirstSong = async (page: Page): Promise<void> => {
-  await page.goto("/music/albums");
-  await page.getByRole("link", { name: album }).first().click();
-  await expect(page.getByRole("heading", { name: album })).toBeVisible();
-  await page
-    .getByRole("main")
-    .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-    .dblclick();
+  await startAlbumSong(page, album, FIRST_SONG);
   await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(1);
 };
 

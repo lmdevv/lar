@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { audioSeconds, watchMedia } from "./audio";
+import { audioSeconds, startAlbumSong, watchMedia } from "./audio";
 import { FIRST_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
-import { NO_STACK, addHouseholdLibrary, createPerson, reachableStack, signIn } from "./people";
+import { NO_STACK, addManagedLibrary, createPerson, reachableStack, signIn } from "./people";
 import type { Person } from "./people";
 
 const stack = await reachableStack();
@@ -27,7 +27,7 @@ test.beforeAll(async () => {
 
   album = library.album;
   media = await startMediaService(stack, library.root);
-  await addHouseholdLibrary(stack, library.root);
+  await addManagedLibrary(stack, library.root);
   person = await createPerson(stack, "focus", "member");
 });
 
@@ -50,12 +50,7 @@ const playFirstSong = async (page: Page): Promise<Locator> => {
 
   await watchMedia(page);
   await signIn(page, person);
-  await page.goto("/music/albums");
-  await page.getByRole("link", { name: album }).first().click();
-  await page
-    .getByRole("main")
-    .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-    .dblclick();
+  await startAlbumSong(page, album, FIRST_SONG);
 
   const player = page.getByRole("region", { name: "Player" });
 
@@ -68,8 +63,6 @@ const playFirstSong = async (page: Page): Promise<Locator> => {
 test("Space pauses after Now Playing, opened from the song title, closes with Escape", async ({
   page,
 }) => {
-  if (stack === null) return;
-
   const player = await playFirstSong(page);
   const nowPlaying = page.getByRole("dialog", { name: "Now Playing" });
 
@@ -96,8 +89,6 @@ test("Space pauses after Now Playing, opened from the song title, closes with Es
 });
 
 test("Space plays and pauses, and presses nothing, while a button has focus", async ({ page }) => {
-  if (stack === null) return;
-
   const player = await playFirstSong(page);
   const nowPlaying = page.getByRole("dialog", { name: "Now Playing" });
 
@@ -115,8 +106,6 @@ test("Space plays and pauses, and presses nothing, while a button has focus", as
 test("a clicked button keeps no focus; Tab rings the next one and Enter presses it", async ({
   page,
 }) => {
-  if (stack === null) return;
-
   const player = await playFirstSong(page);
 
   await player.getByRole("button", { name: "Previous", exact: true }).click();
@@ -134,8 +123,6 @@ test("a clicked button keeps no focus; Tab rings the next one and Enter presses 
 test("a clicked heart that stops its click keeps no focus, so Enter does not like it again", async ({
   page,
 }) => {
-  if (stack === null) return;
-
   const player = await playFirstSong(page);
 
   // The heart stops its click from reaching the page, as the track list's play buttons do.
@@ -153,8 +140,6 @@ test("a clicked heart that stops its click keeps no focus, so Enter does not lik
 test("Play on returns focus to its button after a keyboard open, and to nothing after a click", async ({
   page,
 }) => {
-  if (stack === null) return;
-
   const player = await playFirstSong(page);
   const trigger = player.getByRole("button", { name: "Play on another device" });
   const popover = page.getByRole("dialog").filter({ hasText: "Play on" });
@@ -174,8 +159,6 @@ test("Play on returns focus to its button after a keyboard open, and to nothing 
 });
 
 test("D closes Play on wherever focus sits in it, and opens it", async ({ page }) => {
-  if (stack === null) return;
-
   const player = await playFirstSong(page);
   const popover = page.getByRole("dialog").filter({ hasText: "Play on" });
 

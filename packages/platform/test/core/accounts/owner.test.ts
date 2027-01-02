@@ -6,13 +6,10 @@ import { roleScopes } from "../../../commands/scopes";
 import { api, internal } from "../../../convex/_generated/api";
 import { inOrder } from "../../../convex/core/lib/inOrder";
 import { runFunction } from "../../admin";
-import { claimOwner, createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
-import type { SignedIn } from "../../sign-in";
+import { claimOwner, createPerson, refusal, signIn, signInAs, unique, whoIs } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
-
-const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessions.current, {});
 
 describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
   it("is made exactly once, however many setups race", async () => {
@@ -318,7 +315,6 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
     expect(ownerPlaylist.access).toBe("owner");
     expect(ownerPlaylist.owner?.id).toBe(ownerId);
 
-    // Clean up the test library.
     await owner.client.mutation(api.core.libraries.remove, { libraryId });
   });
 });

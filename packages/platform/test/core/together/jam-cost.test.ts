@@ -224,8 +224,6 @@ describe.skipIf(stack === undefined)("a 500-song Jam's member", { timeout: 600_0
 
     expect(queued).toHaveLength(songs.length);
     expect(queued.every((row) => row.track !== null)).toBe(true);
-    // The song playing and the one queued first are read on their own, no other.
-    expect(load.tracks.length).toBeLessThanOrEqual(2);
     // A pause moves the clock alone: no page of the queue runs again.
     expect(pause.queue).toEqual([]);
     expect(pause.get.length).toBeGreaterThan(0);

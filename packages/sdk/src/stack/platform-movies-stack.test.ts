@@ -8,6 +8,7 @@ import { createPlatform } from "../platform/promise";
 import {
   createPlatformPerson,
   setPlatformGuestAddress,
+  signedInPlatform,
   stackSignIn,
 } from "../testing/platform-people";
 import { ownClientFetch } from "../testing/own-client";
@@ -66,29 +67,7 @@ const seedMovies = async (
   return library?.titles.map((title) => title.titleId) ?? [];
 };
 
-const signedInAs = (person: PlatformPerson) =>
-  Effect.gen(function* () {
-    const platform = Context.get(
-      yield* Layer.build(
-        Platform.layer({
-          url,
-          connection: "http",
-          storage: TokenStorage.layerMemory,
-          signIn: stackSignIn(stackOrEmpty),
-        }),
-      ),
-      Platform.Platform,
-    );
-
-    yield* platform.session.signIn(
-      Platform.Credentials.Password({
-        username: person.username,
-        password: Redacted.make(person.password),
-      }),
-    );
-
-    return platform;
-  });
+const signedInAs = (person: PlatformPerson) => signedInPlatform(stackOrEmpty, person);
 
 interface Listed {
   readonly id: Platform.Id<"titles">;

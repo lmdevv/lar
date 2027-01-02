@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { ConvexError } from "convex/values";
 import { Schema } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -11,24 +11,12 @@ import { createPerson, refusal, signInAs } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
-import { makeTree, removeTree } from "./files";
+import { trees } from "./files";
 import { claimScanOf, scanCalls, scanLibrary } from "./scanner";
 
 const stack = coreStackFromEnvFile();
 
-const roots: Array<string> = [];
-
-const tree = async (files: ReadonlyArray<string>): Promise<string> => {
-  const root = await makeTree(files);
-
-  roots.push(root);
-
-  return root;
-};
-
-afterAll(async () => {
-  await Promise.all(roots.map(removeTree));
-});
+const tree = trees();
 
 interface Person {
   readonly client: SignedIn["client"];

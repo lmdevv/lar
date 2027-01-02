@@ -1,15 +1,13 @@
-import { ConvexHttpClient } from "convex/browser";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../../convex/_generated/api";
-import { claimOwner, createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { anonymous } from "../../devices";
+import { claimOwner, createPerson, refusal, signIn, signInAs, unique, whoIs } from "../../sign-in";
 import type { Person, SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
-
-const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessions.current, {});
 
 const signInAdmin = async (core: CoreStack): Promise<SignedIn> =>
   signInAs(core, await createPerson(core, "admin", "admin"));
@@ -21,8 +19,6 @@ const linkFor = async (admin: SignedIn, person: SignedIn) =>
 
 const redeem = (core: CoreStack, code: string) =>
   signIn(core, "reset", { code, password: `password-${unique()}` });
-
-const anonymous = (core: CoreStack) => new ConvexHttpClient(core.url, { logger: false });
 
 describe.skipIf(stack === undefined)("reset links", { timeout: 120_000 }, () => {
   it("set a new password once, ending every session and key the person had", async () => {

@@ -35,13 +35,13 @@ interface Grant {
   readonly secret: string;
 }
 
+const refused = () => new Unauthenticated({ message: "refused" });
+
 /**
  * The core's side of signing in, kept in memory with the rules ADR 0006 states: a password session
  * issues; a stored grant of the caller's is confirmed, another person's is revoked first (D64);
  * an exchange needs a live grant of that person; each app's device keeps its code.
  */
-const refused = () => new Unauthenticated({ message: "refused" });
-
 const fakeCore = () => {
   const passwords = new Map<string, { readonly userId: UserId; readonly password: string }>([
     ["aiko", { userId: asUserId("u_aiko"), password: "aiko-password" }],
@@ -299,7 +299,7 @@ describe("signInWithPassword", () => {
     expect(readPhoneAccount(shared)?.server).toBe(SERVER);
   });
 
-  it("keeps the phone untouched when the password is refused", async () => {
+  it("leaves no grant or person when the password is refused", async () => {
     const core = fakeCore();
     const phone = phoneWith(memoryKeychain());
 
@@ -538,14 +538,11 @@ const snapshotting = () => {
 };
 
 const restored = (values: Map<string, string>): Keychain => {
-  const copy = new Map(values);
+  const keychain = memoryKeychain();
 
-  const write = (key: string, value: string | null): void => {
-    if (value === null) copy.delete(key);
-    else copy.set(key, value);
-  };
+  for (const [key, value] of values) keychain.write(key, value);
 
-  return { read: (key) => copy.get(key) ?? null, write, writeDurably: write };
+  return keychain;
 };
 
 /**

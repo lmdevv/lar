@@ -203,6 +203,45 @@ fi
     assert.deepEqual(JSON.parse(run.stdout.trim()), { alive: [] });
   });
 
+  const stopHostDuringWebkit = async (name, slowBin, marker, ms, phase) => {
+    const server = createServer((request, response) => response.writeHead(200).end("ok"));
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = server.address().port;
+    try {
+      for (const network of isolatable ? ["host", "isolated"] : ["host"]) {
+        const state = join(scratch, `${name}-${network}`);
+        mkdirSync(state, { recursive: true });
+        rmSync(marker, { force: true });
+        const env = { ...standInEnv(slowBin), CHROMIUM_PATH: chromium(), MAC_HOST: "slow-mac", LAR_VERIFY_BROWSER_NETWORK: network, LAR_VERIFY_WEBKIT: "mac" };
+        const host = spawn("node", [browserJs, "serve", "--state", state, "--base", `http://localhost:${port}/movies/`, "--account", `http://localhost:${port}`], {
+          env,
+          stdio: ["ignore", "ignore", "pipe"],
+        });
+        const hostDone = new Promise((resolve) => host.once("exit", (code, signal) => resolve({ code, signal })));
+        for (let tries = 0; !existsSync(join(state, "browser.sock")); tries += 1) {
+          assert.ok(tries < 200 && host.exitCode === null);
+          await sleep(50);
+        }
+        const cmd = spawn("node", [browserJs, "--state", state, "--engine", "webkit", "open", "/"], { env, stdio: "ignore" });
+        try {
+          for (let tries = 0; !existsSync(marker); tries += 1) {
+            assert.ok(tries < 200);
+            await sleep(50);
+          }
+          host.kill("SIGTERM");
+          const result = await Promise.race([hostDone, sleep(ms).then(() => ({ timeout: true }))]);
+          assert.equal(result.timeout, undefined, `${network} browser host must not stall on SIGTERM during ${phase}`);
+          assert.equal(result.code, 0, `${network} exit`);
+        } finally {
+          cmd.kill("SIGKILL");
+          if (host.exitCode === null) host.kill("SIGKILL");
+        }
+      }
+    } finally {
+      server.close();
+    }
+  };
+
   test("SIGTERM stops the browser host promptly while Mac WebKit start is in flight", async () => {
     const slowBin = join(scratch, "slow-wk-bin");
     mkdirSync(slowBin, { recursive: true });
@@ -219,42 +258,7 @@ exit 0
 `,
       { mode: 0o755 },
     );
-    const server = createServer((request, response) => response.writeHead(200).end("ok"));
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = server.address().port;
-    try {
-      for (const network of isolatable ? ["host", "isolated"] : ["host"]) {
-        const state = join(scratch, `slow-wk-${network}`);
-        mkdirSync(state, { recursive: true });
-        rmSync(sshStarted, { force: true });
-        const env = { ...standInEnv(slowBin), CHROMIUM_PATH: chromium(), MAC_HOST: "slow-mac", LAR_VERIFY_BROWSER_NETWORK: network, LAR_VERIFY_WEBKIT: "mac" };
-        const host = spawn("node", [browserJs, "serve", "--state", state, "--base", `http://localhost:${port}/movies/`, "--account", `http://localhost:${port}`], {
-          env,
-          stdio: ["ignore", "ignore", "pipe"],
-        });
-        const hostDone = new Promise((resolve) => host.once("exit", (code, signal) => resolve({ code, signal })));
-        for (let tries = 0; !existsSync(join(state, "browser.sock")); tries += 1) {
-          assert.ok(tries < 200 && host.exitCode === null);
-          await sleep(50);
-        }
-        const cmd = spawn("node", [browserJs, "--state", state, "--engine", "webkit", "open", "/"], { env, stdio: "ignore" });
-        try {
-          for (let tries = 0; !existsSync(sshStarted); tries += 1) {
-            assert.ok(tries < 200);
-            await sleep(50);
-          }
-          host.kill("SIGTERM");
-          const result = await Promise.race([hostDone, sleep(5_000).then(() => ({ timeout: true }))]);
-          assert.equal(result.timeout, undefined, `${network} browser host must not stall on SIGTERM during WebKit start`);
-          assert.equal(result.code, 0, `${network} exit`);
-        } finally {
-          cmd.kill("SIGKILL");
-          if (host.exitCode === null) host.kill("SIGKILL");
-        }
-      }
-    } finally {
-      server.close();
-    }
+    await stopHostDuringWebkit("slow-wk", slowBin, sshStarted, 5_000, "WebKit start");
   });
 
   test("SIGTERM stops the browser host promptly while Mac WebKit forward falls back to reaches()", async () => {
@@ -272,42 +276,7 @@ exit 0
 `,
       { mode: 0o755 },
     );
-    const server = createServer((request, response) => response.writeHead(200).end("ok"));
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = server.address().port;
-    try {
-      for (const network of isolatable ? ["host", "isolated"] : ["host"]) {
-        const state = join(scratch, `slow-reaches-${network}`);
-        mkdirSync(state, { recursive: true });
-        rmSync(reachesStarted, { force: true });
-        const env = { ...standInEnv(reachesBin), CHROMIUM_PATH: chromium(), MAC_HOST: "slow-mac", LAR_VERIFY_BROWSER_NETWORK: network, LAR_VERIFY_WEBKIT: "mac" };
-        const host = spawn("node", [browserJs, "serve", "--state", state, "--base", `http://localhost:${port}/movies/`, "--account", `http://localhost:${port}`], {
-          env,
-          stdio: ["ignore", "ignore", "pipe"],
-        });
-        const hostDone = new Promise((resolve) => host.once("exit", (code, signal) => resolve({ code, signal })));
-        for (let tries = 0; !existsSync(join(state, "browser.sock")); tries += 1) {
-          assert.ok(tries < 200 && host.exitCode === null);
-          await sleep(50);
-        }
-        const cmd = spawn("node", [browserJs, "--state", state, "--engine", "webkit", "open", "/"], { env, stdio: "ignore" });
-        try {
-          for (let tries = 0; !existsSync(reachesStarted); tries += 1) {
-            assert.ok(tries < 200);
-            await sleep(50);
-          }
-          host.kill("SIGTERM");
-          const result = await Promise.race([hostDone, sleep(4_000).then(() => ({ timeout: true }))]);
-          assert.equal(result.timeout, undefined, `${network} browser host must not stall on SIGTERM during reaches()`);
-          assert.equal(result.code, 0, `${network} exit`);
-        } finally {
-          cmd.kill("SIGKILL");
-          if (host.exitCode === null) host.kill("SIGKILL");
-        }
-      }
-    } finally {
-      server.close();
-    }
+    await stopHostDuringWebkit("slow-reaches", reachesBin, reachesStarted, 4_000, "reaches()");
   });
 });
 

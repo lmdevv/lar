@@ -9,7 +9,7 @@ import { logMark, runFunction, usageSince } from "../admin";
 import { retrying } from "../core/jobs/driver";
 import { member, sharedAdmin } from "../devices";
 import type { Member } from "../devices";
-import { importGrants, seedLibraries } from "../probe";
+import { importGrants, joinEveryGroup, seedLibraries } from "../probe";
 import { importRows } from "../rows";
 import { unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -99,21 +99,7 @@ const seedMovies = async (
 
 /** Puts `who` in 16 groups, the most a person may be in, so each library check reads 18 grants. */
 const inEveryGroup = async (core: CoreStack, who: Member): Promise<void> => {
-  const admin = await sharedAdmin(core);
-
-  await inOrder(
-    Array.from({ length: 16 }, (_, n) => n),
-    async (n) => {
-      const { groupId } = await admin.signedIn.client.mutation(api.core.permissions.groups.create, {
-        name: `budget-${unique()}-${n}`,
-      });
-
-      await admin.signedIn.client.mutation(api.core.permissions.groups.addMember, {
-        groupId,
-        userId: who.userId,
-      });
-    },
-  );
+  await joinEveryGroup(await sharedAdmin(core), who);
 };
 
 /** The documents each committed call of `callable` since `mark` read, at least `calls` of them. */

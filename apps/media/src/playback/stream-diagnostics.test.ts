@@ -28,6 +28,7 @@ import { Milliseconds } from "@lar-media/contracts/units";
 import { Playback } from "@lar-media/sdk/effect";
 
 import * as CoreSession from "../core/core-session.ts";
+import { local } from "../testing/local-url.ts";
 import * as CoreStatus from "../core/core-status.ts";
 import * as LibraryScanner from "../library/library-scanner.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
@@ -318,13 +319,6 @@ const startedWith = (token: string, mediaBaseUrl: string): StartedPlayback =>
     mediaBaseUrl,
     resumePositionMs: 0,
   });
-
-/** `url`, which names the service's public address, on the test server. */
-const local = (baseUrl: string, url: string): string => {
-  const parsed = new URL(url);
-
-  return `${baseUrl}${parsed.pathname}${parsed.search}`;
-};
 
 const segmentOf = (playlist: string, index: number): string => {
   const url = new URL(playlist);
