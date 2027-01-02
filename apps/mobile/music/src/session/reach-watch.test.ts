@@ -418,7 +418,7 @@ describe("reachWatch's table", () => {
 
   it("sets the check its table names for the row any history leaves it in", async () => {
     await fc.assert(
-      fc.asyncProperty(history, async (events) => {
+      fc.property(history, async (events) => {
         vi.clearAllTimers();
         const { socket, learned, needed } = rowAfter(events);
         const { server, close } = await watchAfter(events);
@@ -432,7 +432,7 @@ describe("reachWatch's table", () => {
 
   it("finds a server gone within seconds while needed, once the socket closes or a request to it fails", async () => {
     await fc.assert(
-      fc.asyncProperty(history, fc.boolean(), async (events, requestFails) => {
+      fc.property(history, fc.boolean(), async (events, requestFails) => {
         vi.clearAllTimers();
         const { watch, answering, close } = await watchAfter(events);
 
@@ -453,7 +453,7 @@ describe("reachWatch's table", () => {
 
   it("finds the server back within a recheck of its first answer while needed", async () => {
     await fc.assert(
-      fc.asyncProperty(history, async (events) => {
+      fc.property(history, async (events) => {
         vi.clearAllTimers();
         const { watch, answering, close } = await watchAfter(events);
 

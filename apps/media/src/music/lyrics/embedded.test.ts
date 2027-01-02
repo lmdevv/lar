@@ -70,6 +70,14 @@ const frame = (id: string, body: ReadonlyArray<Uint8Array>): Uint8Array => {
   return concat([encoder.encode(id), syncsafe(content.length), Uint8Array.of(0, 0), content]);
 };
 
+const txxx = (description: string, text: string) =>
+  frame("TXXX", [
+    Uint8Array.of(3),
+    encoder.encode(description),
+    Uint8Array.of(0),
+    encoder.encode(text),
+  ]);
+
 const uslt = (language: string, text: string) =>
   frame("USLT", [
     Uint8Array.of(3),
@@ -287,11 +295,11 @@ describe("embeddedLyrics", { timeout: LAR_TEST_TIMEOUT }, () => {
       }),
     ));
 
-  it("reads lyrics ffmpeg writes to ID3 TXXX frames", () =>
+  it("reads lyrics from ID3 TXXX frames", () =>
     runScoped(
       Effect.gen(function* () {
         const dir = yield* temporaryDirectory("lyrics");
-        const path = yield* encode(dir, "txxx.mp3", "libmp3lame", ["lyrics-eng=Plain words"]);
+        const path = yield* mp3WithFrames(dir, [txxx("lyrics-eng", "Plain words")]);
 
         expect(yield* lyricsOf(path)).toEqual([
           {
@@ -346,12 +354,7 @@ describe("embeddedLyrics", { timeout: LAR_TEST_TIMEOUT }, () => {
 
 const commonOnly = (lyrics: Array<ILyricsTag>, native: IAudioMetadata["native"] = {}) =>
   embeddedLyrics({
-    common: {
-      track: { no: null, of: null },
-      disk: { no: null, of: null },
-      movementIndex: { no: null, of: null },
-      lyrics,
-    },
+    common: { lyrics },
     native,
   });
 

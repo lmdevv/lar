@@ -40,12 +40,12 @@ describe("device code", () => {
     });
   });
 
-  it("keeps up to eight code characters as typed, shown with the dash", () => {
+  it("keeps up to eight code characters as typed, shown with the dash", async () => {
     expect(codeLetters(" hd5r-5gtl ")).toBe("HD5R5GTL");
     expect(codeLetters("hd5r 5gtl xyz")).toBe("HD5R5GTL");
     expect(shownCode("HD5")).toBe("HD5");
     expect(shownCode("HD5R5G")).toBe("HD5R-5G");
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string(), (typed) => {
         const letters = codeLetters(typed);
 

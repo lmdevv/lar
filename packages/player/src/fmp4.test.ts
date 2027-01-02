@@ -78,8 +78,8 @@ const ftyp = box("ftyp", encoder.encode("isom"), u32(512));
 const moofHeader = box("moof", new Uint8Array(16));
 
 describe("readHeader", () => {
-  it("reads the codec, the init segment, and absolute fragment offsets", () => {
-    fc.assert(
+  it("reads the codec, the init segment, and absolute fragment offsets", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(["fLaC", "flac"] as const, ["mp4a", "aac"] as const),
         fc.integer({ min: 8000, max: 192_000 }),

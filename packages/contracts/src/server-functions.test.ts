@@ -84,8 +84,8 @@ const decodesWith = (status: string, reason: string): boolean =>
   );
 
 describe("ServerReport", () => {
-  it("comes back over the wire as it went, with its transcoding report", () => {
-    fc.assert(
+  it("comes back over the wire as it went, with its transcoding report", async () => {
+    await fc.assert(
       fc.property(report, (value) => {
         expect(overTheWire(ServerReport, value)).toEqual(value);
       }),

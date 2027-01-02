@@ -41,7 +41,7 @@ describe("mixSongs", () => {
 
   it("plays the songs in the order the mix gave them", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.uniqueArray(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 50 }),
         async (ids) => {
           const songs = await mixSongs(answering(ids.map(asTrackId)).read, mix, Date.now());

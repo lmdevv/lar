@@ -11,8 +11,8 @@ describe("similarity", () => {
     expect(similarity("Shōgun", "shogun")).toBe(1);
   });
 
-  it("is symmetric and bounded", () => {
-    fc.assert(
+  it("is symmetric and bounded", async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), (a, b) => {
         const score = similarity(a, b);
 

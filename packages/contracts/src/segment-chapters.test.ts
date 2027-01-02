@@ -64,13 +64,13 @@ describe("named chapters", () => {
     expect(classifyChapters(chapters, duration)).toEqual([]);
   });
 
-  it("leaves footage after a credit roll playable even without a named scene", () => {
+  it("leaves footage after a credit roll playable even without a named scene", async () => {
     const credits = chapter("End credits", 1_250_000, 1_400_000);
 
     expect(classifyChapters([credits], duration)).toMatchObject([{ final: false }]);
     expect(classifyChapters([credits], credits.endMs + 500)).toMatchObject([{ final: true }]);
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 100_000 }), (tail) => {
         const after = chapter(null, credits.endMs, credits.endMs + tail);
 

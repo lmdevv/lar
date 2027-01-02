@@ -20,8 +20,8 @@ describe("coverSizeFor", () => {
     expect(coverSizeFor(143.6)).toBe(144);
   });
 
-  it("asks for a copy at least 1.75 times a cell with no copy of its size, so the second scaling is harmless", () => {
-    fc.assert(
+  it("asks for a copy at least 1.75 times a cell with no copy of its size, so the second scaling is harmless", async () => {
+    await fc.assert(
       fc.property(fc.double({ min: 0, max: 731, noNaN: true }), (pixels) => {
         fc.pre(COVER_SIZES.every((size) => size !== Math.round(pixels)));
         const size = coverSizeFor(pixels);
@@ -37,8 +37,8 @@ describe("coverSizeFor", () => {
     expect([44 * 3, 175 * 3].map(coverSizeFor)).toEqual([336, 960]);
   });
 
-  it("asks for the original when no copy is the cell's size or 1.75 times it", () => {
-    fc.assert(
+  it("asks for the original when no copy is the cell's size or 1.75 times it", async () => {
+    await fc.assert(
       fc.property(fc.double({ min: 732, max: 1e6, noNaN: true }), (pixels) => {
         fc.pre(COVER_SIZES.every((size) => size !== Math.round(pixels)));
         expect(coverSizeFor(pixels)).toBeUndefined();

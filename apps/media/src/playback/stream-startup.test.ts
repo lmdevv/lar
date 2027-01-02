@@ -206,7 +206,7 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
 
   layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     it.effect(
-      "starts each copied fragment where the previous one ends, even when the last frame's duration overshoots",
+      "starts each copied fragment where the previous one ends, even when the last frame's own duration would overshoot",
       () =>
         Effect.gen(function* () {
           const workspace = yield* FixtureWorkspace.Service;
@@ -246,7 +246,8 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
             steady,
           ]);
           // The frame before the keyframe at 383/24 s moves to 3 ms before it, so it keeps its
-          // 41 ms duration and the fragment it ends seems to run 38 ms past that keyframe.
+          // 41 ms duration. ffmpeg 7.1 to 9.0 let the fragment it ends run 38 ms past that
+          // keyframe, and 9.1 ends it there.
           yield* tools.ffmpeg([
             "-hide_banner",
             "-nostdin",
@@ -297,9 +298,9 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
           assert.isTrue(
             spans.some(
               (span) =>
-                span !== undefined && span.start < 12.1 && (span.end ?? 0) > LATE_KEYFRAME + 0.03,
+                span !== undefined && span.start < 12.1 && (span.end ?? 0) > LATE_KEYFRAME - 0.001,
             ),
-            "the fragment before the late keyframe claims to run past it",
+            "the fragment before the late keyframe reaches it",
           );
 
           // A fragment whose first frame is presented a tick before it is decoded starts that tick

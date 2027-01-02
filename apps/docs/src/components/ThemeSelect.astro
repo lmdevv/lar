@@ -77,7 +77,11 @@
       const button = this.querySelector("button");
 
       button?.addEventListener("click", (event) => {
-        choose(nextThemeChoice(parseThemeChoice(document.documentElement.dataset["themeChoice"] ?? null)));
+        choose(
+          nextThemeChoice(
+            parseThemeChoice(document.documentElement.dataset["themeChoice"] ?? null),
+          ),
+        );
 
         // A click made with the keyboard carries no click count, and keeps its focus.
         if (event.detail > 0) button.blur();

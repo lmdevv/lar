@@ -234,8 +234,8 @@ const runOf = (
 });
 
 describe("the keyframes a run forces", () => {
-  it("key no run's second frame, from the start or started at a segment, whatever picture its seek keeps first", () => {
-    fc.assert(
+  it("key no run's second frame, from the start or started at a segment, whatever picture its seek keeps first", async () => {
+    await fc.assert(
       fc.property(
         source,
         fc.uniqueArray(fc.integer({ min: 1, max: 44 }), { minLength: 1, maxLength: 6 }),

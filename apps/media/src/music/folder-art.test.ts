@@ -55,10 +55,10 @@ describe("folderArtLookup", () => {
     expect(folderArtLookup([])("CD1")).toBeUndefined();
   });
 
-  it("finds a folder's own artwork whatever order the walk listed it in", () => {
+  it("finds a folder's own artwork whatever order the walk listed it in", async () => {
     const names = ["cover.jpg", "folder.jpg", "front.jpg"];
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.shuffledSubarray(names, { minLength: 1 }), (present) => {
         const expected = names.find((name) => present.includes(name));
 

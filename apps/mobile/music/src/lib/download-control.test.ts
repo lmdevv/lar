@@ -149,8 +149,8 @@ describe("downloadControl", () => {
     );
   });
 
-  it("fills the ring by songs finished, from empty to full", () => {
-    fc.assert(
+  it("fills the ring by songs finished, from empty to full", async () => {
+    await fc.assert(
       fc.property(fc.nat(500), fc.nat(500), (a, b) => {
         const [done, total] = a <= b ? [a, b] : [b, a];
         const { ring } = downloadControl({ kind: "downloading", done, total }, true, "iPhone");

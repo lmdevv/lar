@@ -63,8 +63,8 @@ describe("sessionNext", () => {
     ).toBe("next");
   });
 
-  it("does nothing before the credits", () => {
-    fc.assert(
+  it("does nothing before the credits", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: credits - 1 }), fc.boolean(), (position, hosting) => {
         expect(sessionNext(input({ clock: at(position), hosting }))).toStrictEqual({
           countdown: null,
@@ -137,8 +137,8 @@ describe("sessionNext", () => {
     expect(sessionNext({ ...film, clock: at(DURATION_MS, "paused") }).step).toBeNull();
   });
 
-  it("leaves the steps to the host", () => {
-    fc.assert(
+  it("leaves the steps to the host", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: credits, max: DURATION_MS + 60_000 }), (position) => {
         expect(
           sessionNext(input({ clock: at(position), hosting: false, headKey: MOVIE, queued: true }))

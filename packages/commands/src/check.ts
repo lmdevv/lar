@@ -280,6 +280,8 @@ const parseWire = (name: string, at: string, validator: GenericValidator): Parse
           any: (): Parsed<Wire> => refuse({ reason: "any-validator", name, at }),
           commitTs: (): Parsed<Wire> =>
             refuse({ reason: "unsupported-validator", name, at, kind: "commitTs" }),
+          function: (): Parsed<Wire> =>
+            refuse({ reason: "unsupported-validator", name, at, kind: "function" }),
         }),
       );
 

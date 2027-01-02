@@ -141,11 +141,13 @@ describe.skipIf(stack === undefined)("core limits", { timeout: 120_000 }, () => 
     expect(Math.max(...reads)).toBeLessThanOrEqual(PAGE_ROWS_MAX);
   });
 
-  it.each([1, 2, 10])("splits a pinned page with a row budget of %i", async (rows) => {
+  it.each([1, 2, 3, 10])("splits a pinned page with a row budget of %i", async (rows) => {
     if (stack === undefined) return;
 
     const group = freshGroup("pinned");
     const probe = internal.core.limitsProbe;
+    // Convex names a split cursor only after it read three rows, so a smaller budget still reads three.
+    const most = Math.max(rows, 3);
 
     await runFunction(stack, probe.seed, { group, from: 0, rows: 50 }, Schema.Null);
 
@@ -173,7 +175,7 @@ describe.skipIf(stack === undefined)("core limits", { timeout: 120_000 }, () => 
         Page,
       );
 
-      expect(page.page.length).toBeLessThanOrEqual(rows);
+      expect(page.page.length).toBeLessThanOrEqual(most);
 
       if (page.pageStatus !== "SplitRequired") return page.page.map(({ position }) => position);
 
@@ -190,10 +192,8 @@ describe.skipIf(stack === undefined)("core limits", { timeout: 120_000 }, () => 
 
     const usage = await usageSince(stack, mark, probe.page, 1);
 
-    // Convex charges the read that detects overflow. The smallest caps need a one-row split probe.
-    const maxReads = rows <= 2 ? rows + 2 : rows + 1;
-
-    expect(Math.max(...usage.map((call) => call.reads))).toBeLessThanOrEqual(maxReads);
+    // Convex charges the read that detects overflow.
+    expect(Math.max(...usage.map((call) => call.reads))).toBeLessThanOrEqual(most + 1);
   });
 
   // Convex fails a call whose read limits are not whole numbers of at least 1; the core bounds a

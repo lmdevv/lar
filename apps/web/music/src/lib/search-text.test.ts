@@ -26,16 +26,16 @@ describe("foldSearchText", () => {
     expect(foldSearchText("हिन्दी")).toBe("हिन्दी");
   });
 
-  it("leaves lowercase ASCII unchanged", () => {
-    fc.assert(
+  it("leaves lowercase ASCII unchanged", async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z0-9 .,'&!?()-]*$/u), (text) => {
         expect(foldSearchText(text)).toBe(text);
       }),
     );
   });
 
-  it("is idempotent, so folded stored text and a folded query agree", () => {
-    fc.assert(
+  it("is idempotent, so folded stored text and a folded query agree", async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: "grapheme" }), (text) => {
         const folded = foldSearchText(text);
 
@@ -44,16 +44,16 @@ describe("foldSearchText", () => {
     );
   });
 
-  it("folds composed and decomposed spellings of the same text alike", () => {
-    fc.assert(
+  it("folds composed and decomposed spellings of the same text alike", async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: "grapheme" }), (text) => {
         expect(foldSearchText(text.normalize("NFD"))).toBe(foldSearchText(text.normalize("NFC")));
       }),
     );
   });
 
-  it("never leaves an accent mark behind", () => {
-    fc.assert(
+  it("never leaves an accent mark behind", async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: "grapheme" }), (text) => {
         expect(foldSearchText(text)).not.toMatch(/[\u0300-\u036F]/u);
       }),

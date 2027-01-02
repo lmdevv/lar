@@ -12,8 +12,8 @@ describe("clampSubtitleDelay", () => {
     expect(clampSubtitleDelay(Number.NaN)).toBe(0);
   });
 
-  it("always lands on a step within the range, and stays there", () => {
-    fc.assert(
+  it("always lands on a step within the range, and stays there", async () => {
+    await fc.assert(
       fc.property(fc.double({ min: -1e6, max: 1e6, noNaN: true }), (ms) => {
         const delay = clampSubtitleDelay(ms);
 

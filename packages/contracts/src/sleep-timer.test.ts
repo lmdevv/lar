@@ -88,8 +88,8 @@ describe("a timer of minutes", () => {
     expect(sleepLetsScreenOff(slept)).toBe(true);
   });
 
-  it("lands in the fade or asleep when the clock jumps past its end, never counting", () => {
-    fc.assert(
+  it("lands in the fade or asleep when the clock jumps past its end, never counting", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 24 * 60 }),
         fc.integer({ min: 0, max: 3 * SLEEP_FADE_MS }),
@@ -112,8 +112,8 @@ describe("a timer of minutes", () => {
     );
   });
 
-  it("never shows more time left after a step", () => {
-    fc.assert(
+  it("never shows more time left after a step", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 3 }), steps, (minutes, run) => {
         let now = at(0);
         let stepped = setSleepTimer({ kind: "after", minutes }, now);
@@ -204,8 +204,8 @@ describe("after the timer paused playback", () => {
 });
 
 describe("the volume during a fade", () => {
-  it("stays between 0 and 1 and never rises", () => {
-    fc.assert(
+  it("stays between 0 and 1 and never rises", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: SLEEP_FADE_MS }),
         fc.integer({ min: -SLEEP_FADE_MS, max: 3 * SLEEP_FADE_MS }),

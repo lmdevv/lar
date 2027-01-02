@@ -518,7 +518,8 @@ let
       fi
 
       log "deploying the core's functions ($version)"
-      lar-core-convex deploy --yes --codegen disable --typecheck disable
+      # Nobody is here to confirm an index on a large table, which Convex asks for without this flag.
+      lar-core-convex deploy --yes --skip-large-indexes-check --codegen disable --typecheck disable
       log "configuring the core deployment"
       lar-core-configure
       printf '%s\n' "$version" >"$data/version"

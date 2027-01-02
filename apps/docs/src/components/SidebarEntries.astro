@@ -19,24 +19,22 @@ const idOf = (label: string): string =>
 ---
 
 <ul>
-  {
-    entries.map((entry) => (
-      <li>
-        {entry.type === "link" ? (
-          <a href={entry.href} aria-current={entry.isCurrent ? "page" : undefined} {...entry.attrs}>
+  {entries.map((entry) => (
+    <li>
+      {entry.type === "link" ? (
+        <a href={entry.href} aria-current={entry.isCurrent ? "page" : undefined} {...entry.attrs}>
+          {entry.label}
+        </a>
+      ) : (
+        <div class="group" role="group" aria-labelledby={idOf(entry.label)}>
+          <p class="label" id={idOf(entry.label)}>
             {entry.label}
-          </a>
-        ) : (
-          <div class="group" role="group" aria-labelledby={idOf(entry.label)}>
-            <p class="label" id={idOf(entry.label)}>
-              {entry.label}
-            </p>
-            <Astro.self entries={entry.entries} />
-          </div>
-        )}
-      </li>
-    ))
-  }
+          </p>
+          <Astro.self entries={entry.entries} />
+        </div>
+      )}
+    </li>
+  ))}
 </ul>
 
 <style>

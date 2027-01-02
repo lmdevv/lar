@@ -79,7 +79,7 @@ describe("measureClockOffset", () => {
       .map(([roundTripMs, out]) => ({ outMs: out % (roundTripMs + 1), roundTripMs }));
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.integer({ min: -86_400_000, max: 86_400_000 }),
         fc.integer({ min: 0, max: 120_000 }),
         trip,

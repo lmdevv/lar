@@ -26,18 +26,27 @@ const LIT = [
 ---
 
 <lar-cube-field>
-  <svg class="cube-field" aria-hidden="true" width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
+  <svg
+    class="cube-field"
+    aria-hidden="true"
+    width={WIDTH}
+    height={HEIGHT}
+    viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+  >
     <defs>
-      <pattern id="cube-field" width={TILE_WIDTH} height={TILE_HEIGHT} patternUnits="userSpaceOnUse">
-        {
-          TILE_CUBES.map((cube) => (
-            <>
-              <polygon points={topFace(cube)} class="top" />
-              <polygon points={rightFace(cube)} class="right" />
-              <polygon points={leftFace(cube)} class="left" />
-            </>
-          ))
-        }
+      <pattern
+        id="cube-field"
+        width={TILE_WIDTH}
+        height={TILE_HEIGHT}
+        patternUnits="userSpaceOnUse"
+      >
+        {TILE_CUBES.map((cube) => (
+          <>
+            <polygon points={topFace(cube)} class="top" />
+            <polygon points={rightFace(cube)} class="right" />
+            <polygon points={leftFace(cube)} class="left" />
+          </>
+        ))}
       </pattern>
       <linearGradient id="cube-field-across" x1="0" x2="1">
         <stop offset="0" class="ground" stop-opacity="1"></stop>
@@ -51,7 +60,9 @@ const LIT = [
       </linearGradient>
     </defs>
     <rect width={WIDTH} height={HEIGHT} fill="url(#cube-field)"></rect>
-    {LIT.map((cube, index) => <polygon points={topFace(cube)} class="lit" style={`--order: ${index}`} />)}
+    {LIT.map((cube, index) => (
+      <polygon points={topFace(cube)} class="lit" style={`--order: ${index}`} />
+    ))}
     <g data-lights></g>
     <rect width={WIDTH} height={HEIGHT} fill="url(#cube-field-across)"></rect>
     <rect width={WIDTH} height={HEIGHT} fill="url(#cube-field-down)"></rect>
@@ -104,7 +115,11 @@ const LIT = [
         lights.append(top);
 
         const fade = top.animate(
-          [{ opacity: 0 }, { opacity: timing.peak, offset: timing.riseMs / duration }, { opacity: 0 }],
+          [
+            { opacity: 0 },
+            { opacity: timing.peak, offset: timing.riseMs / duration },
+            { opacity: 0 },
+          ],
           { duration, easing: "ease-out" },
         );
 

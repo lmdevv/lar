@@ -53,6 +53,12 @@ const body = JSON.stringify([
   { name: "Invalid" },
 ]);
 
+/** Waits, in real time, until the nightly download sleeps until `hours` after the epoch. */
+const nightlySleepsUntil = (hours: number) =>
+  TestClock.testClockWith((clock) =>
+    Effect.sync(() => clock.stateUnsafe().sleeps.some(([at]) => at === hours * 3_600_000)),
+  ).pipe(Effect.repeat({ until: (asleep) => asleep }), Effect.asVoid);
+
 const setup = Effect.fnUntraced(function* (answer: () => Response | Effect.Effect<Response>) {
   yield* TestClock.setTime(0);
   const fs = yield* FileSystem.FileSystem;
@@ -187,6 +193,7 @@ describe("Radio Browser", () => {
               assert.strictEqual((yield* directory.resolve(jazz.stationuuid)).name, "Radio Jazz");
 
               answer = () => new Response(null, { status: 304 });
+              yield* nightlySleepsUntil(27);
               yield* TestClock.adjust("24 hours");
               yield* Queue.take(sent);
               assert.strictEqual(requests.length, 2);
@@ -215,12 +222,14 @@ describe("Radio Browser", () => {
         assert.instanceOf(yield* directory.search({}).pipe(Effect.flip), Internal);
 
         answer = valid;
+        yield* nightlySleepsUntil(27);
         yield* TestClock.adjust("24 hours");
         yield* Queue.take(sent);
         assert.strictEqual(requests.length, 3);
         assert.strictEqual((yield* directory.resolve(jazz.stationuuid)).name, "Radio Jazz");
 
         answer = () => new Response(JSON.stringify([{ ...jazz, name: "New Jazz" }]));
+        yield* nightlySleepsUntil(51);
         yield* TestClock.adjust("24 hours");
         yield* Queue.take(sent);
         assert.strictEqual(requests.length, 4);

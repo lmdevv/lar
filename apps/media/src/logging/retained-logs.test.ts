@@ -420,7 +420,11 @@ layer(NodeServices.layer)("retained log writer", (it) => {
 
       const live = yield* PubSub.takeAll(snapshot.live);
 
-      assert.deepStrictEqual(live, ['{"n":1}']);
+      // The background flush may already have said that a line was dropped.
+      assert.deepStrictEqual(
+        live.filter((line) => !line.includes('"RetainedLogs.dropped"')),
+        ['{"n":1}'],
+      );
     }).pipe(Effect.scoped),
   );
 });

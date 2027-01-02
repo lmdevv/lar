@@ -1,8 +1,8 @@
 diff --git a/dist/cjs/router.cjs b/dist/cjs/router.cjs
-index 68b6ef850a1e1cd10d492dff39b8542adcc372db..0738db0a59245adfc6860cbfc1ebe308a9be39fc 100644
+index 1f4aa95..73b518a 100644
 --- a/dist/cjs/router.cjs
 +++ b/dist/cjs/router.cjs
-@@ -341,8 +341,9 @@ var RouterCore = class {
+@@ -346,8 +346,9 @@ var RouterCore = class {
  				if (this.rewrite) {
  					const url = new URL(fullPath, this.origin);
  					const origin = url.origin;
@@ -14,10 +14,10 @@ index 68b6ef850a1e1cd10d492dff39b8542adcc372db..0738db0a59245adfc6860cbfc1ebe308
  						publicHref = rewrittenUrl.href;
  						external = true;
 diff --git a/dist/esm/router.js b/dist/esm/router.js
-index a31886020d1dfff3c10ee27fea6ae781e6211f9a..fad1d54eccecceec68ce6a1a5d22a72f4f59a080 100644
+index 0441805..a240b9b 100644
 --- a/dist/esm/router.js
 +++ b/dist/esm/router.js
-@@ -341,8 +341,9 @@ var RouterCore = class {
+@@ -346,8 +346,9 @@ var RouterCore = class {
  				if (this.rewrite) {
  					const url = new URL(fullPath, this.origin);
  					const origin = url.origin;
@@ -29,10 +29,10 @@ index a31886020d1dfff3c10ee27fea6ae781e6211f9a..fad1d54eccecceec68ce6a1a5d22a72f
  						publicHref = rewrittenUrl.href;
  						external = true;
 diff --git a/src/router.ts b/src/router.ts
-index ab3fe231949431818eea8c5acaa89a66b9c5c31c..8cef7562f9e0b33724261881dd16529af61c31b9 100644
+index 74a030a..a037f8a 100644
 --- a/src/router.ts
 +++ b/src/router.ts
-@@ -2143,8 +2143,9 @@ export class RouterCore<
+@@ -2163,8 +2163,9 @@ export class RouterCore<
          // With rewrite, we need to construct URL to apply the rewrite
          const url = new URL(fullPath, this.origin)
          const origin = url.origin

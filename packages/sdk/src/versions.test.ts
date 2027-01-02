@@ -117,8 +117,8 @@ describe("versions", () => {
     expect(choiceInBrowser("hdr")).toEqual(Option.some("hdr"));
   });
 
-  it("always picks one of the versions, the last played if any, else the best that plays directly", () => {
-    fc.assert(
+  it("always picks one of the versions, the last played if any, else the best that plays directly", async () => {
+    await fc.assert(
       fc.property(versions, (list) => {
         const chosen = Option.getOrUndefined(preferredVersion(list, CHROMIUM));
 

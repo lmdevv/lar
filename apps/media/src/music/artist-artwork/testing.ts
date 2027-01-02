@@ -166,9 +166,17 @@ const guarded = GuardedClient.guardedLookup((host, _options, done) => {
 
 const loopback = GuardedClient.layerWith((host, options, done) =>
   guarded(host, options, (error) => {
-    if (error !== null) return done(error, "");
+    if (error !== null) {
+      done(error, "");
 
-    if (options.all === true) return done(null, [{ address: "127.0.0.1", family: 4 }]);
+      return;
+    }
+
+    if (options.all === true) {
+      done(null, [{ address: "127.0.0.1", family: 4 }]);
+
+      return;
+    }
 
     done(null, "127.0.0.1", 4);
   }),

@@ -52,8 +52,8 @@ const video = { codec: "h264", width: 1920, height: 1080, dynamicRange: "sdr" } 
 const STREAM_ID = "stream-0123456789abcde";
 
 describe("TranscodeSummary", () => {
-  it("comes back over the wire as it went, moves and changes included", () => {
-    fc.assert(
+  it("comes back over the wire as it went, moves and changes included", async () => {
+    await fc.assert(
       fc.property(summary, (value) => {
         expect(overTheWire(TranscodeSummary, value)).toEqual(value);
       }),
@@ -125,8 +125,8 @@ describe("reasons", () => {
 });
 
 describe("the responses that name a generation", () => {
-  it("carry the generation's summary, mode, and picture on a seek, and come back as they went", () => {
-    fc.assert(
+  it("carry the generation's summary, mode, and picture on a seek, and come back as they went", async () => {
+    await fc.assert(
       fc.property(summary, fc.integer({ min: 1, max: 1000 }), (transcode, generation) => {
         const seek = Schema.decodeSync(SeekResponse)({
           streamId: STREAM_ID,

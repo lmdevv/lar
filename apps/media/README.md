@@ -225,7 +225,7 @@ file at a time because each starts the service on the stack's media port.
 
 ## Effect unstable modules
 
-Effect 4.0.3 marks its HTTP, platform, process, observability, and some core modules
+Effect marks its HTTP, platform, process, observability, and some core modules
 `@stability unstable`, and the lint preset rejects unstable APIs. `tsconfig.json` allows exactly
 the modules this service depends on (`allowedUnstableApis`): the architecture chose Effect
 HttpApi and the lint rules require Effect's `FileSystem`. Tests drive processes through

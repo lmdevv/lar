@@ -68,7 +68,11 @@ export const watchNativeSubtitle = (video: SubtitlePlayer, fallback: () => void)
   const source = video.addListener("sourceLoad", ({ availableSubtitleTracks }) => {
     const [track] = availableSubtitleTracks;
 
-    if (track === undefined || availableSubtitleTracks.length !== 1) return fail();
+    if (track === undefined || availableSubtitleTracks.length !== 1) {
+      fail();
+
+      return;
+    }
 
     expected = track;
 

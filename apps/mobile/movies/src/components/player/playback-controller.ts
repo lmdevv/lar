@@ -766,19 +766,23 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         if (signal.aborted || current === null) return;
 
         if (moved === null) {
-          return this.#follow(
+          await this.#follow(
             PlaybackStep.Renegotiate({ afterMs: 0 }),
             positionMs,
             "The seek could not reach the media service",
           );
+
+          return;
         }
 
         if (Result.isFailure(moved)) {
-          return this.#follow(
+          await this.#follow(
             afterPlaybackFailure(moved.failure),
             positionMs,
             moved.failure.message,
           );
+
+          return;
         }
 
         this.#moveTo(current, moved.success, positionMs);
@@ -976,10 +980,16 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     if (seeks !== this.#seeks) {
       if (fresh !== null) this.#stopUnused(fresh);
 
-      return this.#renegotiate(this.#positionNow(), { ...options, replacing: "other" });
+      await this.#renegotiate(this.#positionNow(), { ...options, replacing: "other" });
+
+      return;
     }
 
-    if (negotiated === null) return this.#stop(STOPPED);
+    if (negotiated === null) {
+      this.#stop(STOPPED);
+
+      return;
+    }
 
     if (Result.isFailure(negotiated) && isUnhonoured(negotiated.failure)) {
       if (revert !== undefined) {
@@ -990,16 +1000,22 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         return;
       }
 
-      if (this.#dropChoices()) return this.#renegotiate(positionMs, { replacing });
+      if (this.#dropChoices()) {
+        await this.#renegotiate(positionMs, { replacing });
+
+        return;
+      }
     }
 
     if (Result.isFailure(negotiated)) {
-      return this.#follow(
+      await this.#follow(
         afterPlaybackFailure(negotiated.failure),
         positionMs,
         negotiated.failure.message,
         replacing,
       );
+
+      return;
     }
 
     const replaced = this.#playback;
@@ -1285,19 +1301,32 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const delayBefore = this.#delay;
     const track = this.#playback?.stream.subtitles.find((candidate) => candidate.id === id);
 
-    if (track === undefined) return this.#deliverSubtitle(null, "off", { delayBefore });
+    if (track === undefined) {
+      this.#deliverSubtitle(null, "off", { delayBefore });
+
+      return;
+    }
 
     if (Playback.needsSubtitleBurnIn(track)) {
-      return this.#deliverSubtitle(id, "burn", { delayBefore });
+      this.#deliverSubtitle(id, "burn", { delayBefore });
+
+      return;
     }
 
     if (id !== this.#delay?.trackId) this.#delay = null;
 
     if (options?.burnIn === true && this.#kept === null) {
-      return this.#deliverSubtitle(id, "burn", { delayBefore });
+      this.#deliverSubtitle(id, "burn", { delayBefore });
+
+      return;
     }
 
-    if (!this.#external) return this.#deliverSubtitle(id, "overlay", { delayBefore });
+    if (!this.#external) {
+      this.#deliverSubtitle(id, "overlay", { delayBefore });
+
+      return;
+    }
+
     this.#deliverSubtitle(id, this.#kept === null ? "native" : "unavailable", { delayBefore });
   }
 
@@ -1437,7 +1466,9 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
             return;
           }
 
-          return this.#burnAirPlayFallback(delayBefore);
+          this.#burnAirPlayFallback(delayBefore);
+
+          return;
         }
 
         if (burned !== null) {

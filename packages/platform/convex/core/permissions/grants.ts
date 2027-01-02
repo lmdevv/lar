@@ -531,7 +531,11 @@ export const grant = async <T extends ResourceType>(
 ): Promise<void> => {
   await requireContent(ctx, caller, "manage", ref);
 
-  if (!sharable(ref.type, principal, level)) return refusedShare(ref.type, principal, level);
+  if (!sharable(ref.type, principal, level)) {
+    refusedShare(ref.type, principal, level);
+
+    return;
+  }
 
   const key = await keyOf(ctx.db, principal);
   const existing = await grantOn(ctx.db, ref, key);
@@ -549,7 +553,9 @@ export const grant = async <T extends ResourceType>(
   }
 
   if (grants.length >= RESOURCE_GRANTS_MAX) {
-    return fail("conflict", `Something can be shared at most ${RESOURCE_GRANTS_MAX} ways`);
+    fail("conflict", `Something can be shared at most ${RESOURCE_GRANTS_MAX} ways`);
+
+    return;
   }
 
   await ctx.db.insert("grants", {

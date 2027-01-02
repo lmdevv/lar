@@ -73,8 +73,8 @@ const feed = (
   );
 
 describe("held tail", () => {
-  it("releases every byte exactly once, in order, however the stream is chunked", () => {
-    fc.assert(
+  it("releases every byte exactly once, in order, however the stream is chunked", async () => {
+    await fc.assert(
       fc.property(
         streamArbitrary,
         fc.array(fc.nat(), { maxLength: 20 }),
@@ -103,8 +103,8 @@ describe("held tail", () => {
     );
   });
 
-  it("holds the last two fragments until the stream ends", () => {
-    fc.assert(
+  it("holds the last two fragments until the stream ends", async () => {
+    await fc.assert(
       fc.property(
         streamArbitrary,
         fc.array(fc.nat(), { maxLength: 20 }),

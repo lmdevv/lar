@@ -28,8 +28,8 @@ describe("afterIdFor", () => {
     expect(afterIdFor(ids, 0, 0, null)).toBeNull();
   });
 
-  it("puts the entry exactly where it was asked to go", () => {
-    fc.assert(
+  it("puts the entry exactly where it was asked to go", async () => {
+    await fc.assert(
       fc.property(
         fc.uniqueArray(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 12 }),
         fc.nat(),

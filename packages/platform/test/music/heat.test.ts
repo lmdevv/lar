@@ -30,8 +30,8 @@ const atLeastOne = (times: ReadonlyArray<number>): readonly [number, ...Readonly
 };
 
 describe("listening heat", () => {
-  it("ranks the same plays the same whatever order they arrive in", () => {
-    fc.assert(
+  it("ranks the same plays the same whatever order they arrive in", async () => {
+    await fc.assert(
       fc.property(
         plays.chain((times) =>
           fc.tuple(fc.constant(times), fc.shuffledSubarray(times, { minLength: times.length })),
@@ -45,8 +45,8 @@ describe("listening heat", () => {
     );
   });
 
-  it("adds two sets of plays as one, however they were split", () => {
-    fc.assert(
+  it("adds two sets of plays as one, however they were split", async () => {
+    await fc.assert(
       fc.property(plays, plays, (left, right) => {
         expect(addRanks(rankOf(atLeastOne(left)), rankOf(atLeastOne(right)))).toBeCloseTo(
           rankOf(atLeastOne([...left, ...right])),
@@ -68,8 +68,8 @@ describe("listening heat", () => {
     }
   });
 
-  it("names the rank a row needs to be a given heat now", () => {
-    fc.assert(
+  it("names the rank a row needs to be a given heat now", async () => {
+    await fc.assert(
       fc.property(playedAt, fc.double({ min: 0.01, max: 1000, noNaN: true }), (now, heat) => {
         expect(heatAt(rankAtHeat(heat, now), now)).toBeCloseTo(heat, 6);
       }),

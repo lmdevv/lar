@@ -214,7 +214,7 @@ describe("ticket vectors", () => {
     const ring = await ringOf(TICKET_TEST_KEYS.k1);
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.record({
           purpose: fc.boolean(),
           resource: fc.boolean(),
@@ -261,7 +261,7 @@ describe("issuing and admitting", () => {
     const ring = await ringOf(TICKET_TEST_KEYS.k1);
 
     await fc.assert(
-      fc.asyncProperty(personalRequests, async (request) => {
+      fc.property(personalRequests, async (request) => {
         const issued = await personalOf(ring, request);
 
         const admitted = await ring.admit(
@@ -361,7 +361,7 @@ describe("issuing and admitting", () => {
     );
 
     await fc.assert(
-      fc.asyncProperty(edits, async ({ at, edit, character }) => {
+      fc.property(edits, async ({ at, edit, character }) => {
         const edited =
           ticket.slice(0, at) + character + ticket.slice(edit === "insert" ? at : at + 1);
 
@@ -377,7 +377,7 @@ describe("issuing and admitting", () => {
     const ring = await ringOf(TICKET_TEST_KEYS.k1);
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         personalRequests,
         fc.integer({ min: -2 * PERSONAL_TICKET_MAX_MS, max: 2 * PERSONAL_TICKET_MAX_MS }),
         async (request, offset) => {
@@ -403,7 +403,7 @@ describe("issuing and admitting", () => {
     const ring = await ringOf(TICKET_TEST_KEYS.k1);
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         personalRequests,
         fc.integer({ min: 2000, max: PERSONAL_TICKET_MAX_MS }),
         async (request, ceiling) => {
@@ -421,7 +421,7 @@ describe("issuing and admitting", () => {
     const ring = await ringOf(TICKET_TEST_KEYS.k1);
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         resourceId,
         fc.integer({ min: 0, max: Math.floor(10 ** 14 / SHAREABLE_BUCKET_MS) - 1 }),
         fc.nat({ max: SHAREABLE_BUCKET_MS - 1 }),
@@ -550,7 +550,7 @@ describe("the clock", () => {
     const ring = await ringOf(TICKET_TEST_KEYS.k1);
 
     await fc.assert(
-      fc.asyncProperty(personalRequests, async (request) => {
+      fc.property(personalRequests, async (request) => {
         const issued = await personalOf(ring, request);
         const issuedAt = Math.floor(request.now / 1000) * 1000;
 

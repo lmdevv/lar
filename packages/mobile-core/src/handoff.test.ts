@@ -9,14 +9,14 @@ interface Card {
 }
 
 describe("a handoff", () => {
-  it("holds each record's last pressed card, for the last presses of up to its limit of records", () => {
+  it("holds each record's last pressed card, for the last presses of up to its limit of records", async () => {
     const ids = fc.constantFrom(
       ...Array.from({ length: HELD_CARDS + 5 }, (_, index) => `r${index}`),
     );
 
     const press = fc.record({ id: ids, name: fc.string() });
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(press, { minLength: HELD_CARDS + 5, maxLength: 80, size: "max" }),
         (presses) => {

@@ -756,7 +756,7 @@ test("local extras follow the parent grant, survive scans and leave progress alo
   const [libraryId] = libraries;
   const [trailer] = (await extras.list({ ...film, paginationOpts })).page;
 
-  if (!libraryId || !trailer) throw new Error("Missing trailer");
+  if (libraryId === undefined || trailer === undefined) throw new Error("Missing trailer");
   const target = { ...film, fileId: trailer.fileId };
   expect((await extras.list({ ...film, paginationOpts })).page.map((item) => item.kind)).toEqual([
     "trailer",

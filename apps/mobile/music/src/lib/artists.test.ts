@@ -92,8 +92,8 @@ const rowsOf = (keys: ReadonlyArray<string>) =>
 describe("distinctTracks", () => {
   const ids = fc.array(fc.constantFrom<string>("a", "b", "c", "d", "e"), { maxLength: 30 });
 
-  it("lists each song once, at its first row, in order", () => {
-    fc.assert(
+  it("lists each song once, at its first row, in order", async () => {
+    await fc.assert(
       fc.property(ids, (keys) => {
         const rows = rowsOf(keys);
         const distinct = distinctTracks(rows);

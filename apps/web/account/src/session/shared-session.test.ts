@@ -990,7 +990,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 describe("any interleaving of three tabs sharing the browser's one session", () => {
   it("never authorizes as a session once it was signed out, and never loses the last sign-in, whatever each tab's clock says", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(step, { minLength: 4, maxLength: 14 }),
         fc.array(fc.integer({ min: -60 * DAY, max: 60 * DAY }), {
           minLength: TABS,

@@ -228,8 +228,8 @@ describe("meterWatching", () => {
     ),
   );
 
-  it("never goes down, never counts more than played, and loses at most a second a seek", () => {
-    fc.assert(
+  it("never goes down, never counts more than played, and loses at most a second a seek", async () => {
+    await fc.assert(
       fc.property(fc.array(step, { maxLength: 40 }), (steps) => {
         const { clock, player } = playerOn();
         const meter = meterWatching(player, clock.now);

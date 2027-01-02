@@ -388,8 +388,8 @@ describe("playback reports", () => {
     ).toBe(reported);
   });
 
-  it("keep every start and every minute within its lines, and count each event left out once, whatever the host does", () => {
-    fc.assert(
+  it("keep every start and every minute within its lines, and count each event left out once, whatever the host does", async () => {
+    await fc.assert(
       fc.property(fc.array(stepArbitrary, { maxLength: 120 }), fc.boolean(), (steps, quietEnd) => {
         const { reports, lines, wait, jump } = timedReporting();
         let reported = 0;

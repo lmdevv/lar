@@ -12,16 +12,16 @@
     "test:e2e": "playwright test --pass-with-no-tests"
   },
   "dependencies": {
-    "@base-ui/react": "^1.8.0",
+    "@base-ui/react": "^1.10.0",
     "@lar-media/contracts": "workspace:*",
     "@lar-media/sdk": "workspace:*",
     "@lar-media/ui": "workspace:*",
-    "@tailwindcss/vite": "^4.3.3",
+    "@tailwindcss/vite": "^4.3.5",
     "@tanstack/hotkeys": "catalog:",
     "@tanstack/react-hotkeys": "catalog:",
-    "@tanstack/react-router": "^1.170.32",
+    "@tanstack/react-router": "^1.172.1",
     "effect": "catalog:",
-    "hls.js": "^1.7.3",
+    "hls.js": "^1.7.5",
     "lucide-react": "catalog:",
     "next-themes": "catalog:",
     "react": "catalog:",
@@ -30,16 +30,16 @@
   },
   "devDependencies": {
     "@lar-media/config": "workspace:*",
-    "@playwright/test": "1.64.0",
-    "@tanstack/react-router-devtools": "^1.167.1",
-    "@tanstack/router-plugin": "^1.168.35",
+    "@playwright/test": "1.65.2",
+    "@tanstack/react-router-devtools": "^1.167.7",
+    "@tanstack/router-plugin": "^1.170.3",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@vitejs/plugin-react": "^6.1.1",
-    "fast-check": "4.10.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "fast-check": "5.0.1",
     "typescript": "catalog:",
-    "vite": "^8.2.2",
-    "vitest": "5.0.3"
+    "vite": "^8.4.6",
+    "vitest": "5.1.2"
   }
 }

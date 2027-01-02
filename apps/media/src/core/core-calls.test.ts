@@ -787,13 +787,13 @@ const bareStringPassedOn = (text: string): Completion => {
 };
 
 describe("no line holds words a caller wrote", () => {
-  it("shows no marker a caller placed, in any field of any line", () => {
+  it("shows no marker a caller placed, in any field of any line", async () => {
     const templates = [
       ...FIXTURES.map((name) => (text: string) => withCallerText(name, text)),
       bareStringPassedOn,
     ];
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom(...templates),
         markedText,
@@ -969,8 +969,8 @@ const settleInPages = (entries: ReadonlyArray<Completion>, cuts: ReadonlyArray<n
 };
 
 describe("who made a call decides its line", () => {
-  it("never writes a signed-out caller's line at ERROR, and only theirs signed out", () => {
-    fc.assert(
+  it("never writes a signed-out caller's line at ERROR, and only theirs signed out", async () => {
+    await fc.assert(
       fc.property(
         fc.array(chain, { minLength: 1, maxLength: 6 }),
         fc.array(fc.nat(), { maxLength: 30 }),
@@ -1212,8 +1212,8 @@ describe("call budget", () => {
     );
   });
 
-  it("never lets a signed-out line change whether another line is written", () => {
-    fc.assert(
+  it("never lets a signed-out line change whether another line is written", async () => {
+    await fc.assert(
       fc.property(fc.array(budgetSpec), fc.array(budgetSpec), (others, signedOut) => {
         const trusted = others.map((spec) => specLine(spec, false)).toSorted(byTime);
 

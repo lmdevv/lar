@@ -115,8 +115,8 @@ describe("file segments", () => {
     ).toEqual([corrected]);
   });
 
-  it("bounds and orders repeated publications regardless of detector order", () => {
-    fc.assert(
+  it("bounds and orders repeated publications regardless of detector order", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.integer({ min: 0, max: duration }), { maxLength: 50 }), (starts) => {
         const candidates: MediaSegment[] = starts.map((startMs) => ({
           ...intro,

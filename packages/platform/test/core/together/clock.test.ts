@@ -129,8 +129,8 @@ describe("moving the shared clock", () => {
     expect(stepOf(paused(42_000), { kind: "pause", revision: 4 }, T0)).toEqual({ kind: "stale" });
   });
 
-  it("decides a play or pause at the clock's own revision as one that carries none", () => {
-    fc.assert(
+  it("decides a play or pause at the clock's own revision as one that carries none", async () => {
+    await fc.assert(
       fc.property(
         fc.boolean(),
         fc.integer({ min: 0, max: 10_000_000 }),
@@ -226,8 +226,8 @@ describe("moving the shared clock", () => {
     expect(reachedAt(paused(170_000), 180_000)).toBeNull();
   });
 
-  it("carries a skip's start a little past the end, into what was queued first then, and never below 0", () => {
-    fc.assert(
+  it("carries a skip's start a little past the end, into what was queued first then, and never below 0", async () => {
+    await fc.assert(
       fc.property(
         fc.boolean(),
         fc.integer({ min: 0, max: 600_000 }),
@@ -281,7 +281,7 @@ describe("moving the shared clock", () => {
     expect(codeOf(() => stepOf(playing(0), op, T0))).toBe("invalid_args");
   });
 
-  it("bumps the revision by one and keeps the position continuous on every move", () => {
+  it("bumps the revision by one and keeps the position continuous on every move", async () => {
     const op = fc.oneof(
       fc.constant<ControlOp>({ kind: "play" }),
       fc.constant<ControlOp>({ kind: "pause" }),
@@ -290,7 +290,7 @@ describe("moving the shared clock", () => {
         .map((playbackRate): ControlOp => ({ kind: "rate", playbackRate })),
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.boolean(),
         fc.integer({ min: 0, max: 10_000_000 }),

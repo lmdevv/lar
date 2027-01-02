@@ -44,8 +44,8 @@ describe("presentationOf", () => {
 });
 
 describe("layoutOf", () => {
-  it("keeps the native sheet on an iPhone at any width", () => {
-    fc.assert(
+  it("keeps the native sheet on an iPhone at any width", async () => {
+    await fc.assert(
       fc.property(fc.constantFrom("phone", "tablet", "wide"), fc.boolean(), (width, landscape) => {
         expect(layoutOf("sheet", width, landscape)).toBe("sheet");
       }),
@@ -70,8 +70,8 @@ describe("defaultPanel", () => {
     expect(defaultPanel("none", "lyrics")).toBe("queue");
   });
 
-  it("never changes the pane while a lookup is loading", () => {
-    fc.assert(
+  it("never changes the pane while a lookup is loading", async () => {
+    await fc.assert(
       fc.property(fc.array(offers, { minLength: 1, maxLength: 12 }), (answers) => {
         const shown = defaultsAfter(answers);
 
@@ -97,8 +97,8 @@ describe("partsOf", () => {
     expect(partsOf("split", open("queue"), "ready", "lyrics").lyricsChip).toBe("glyph");
   });
 
-  it("shows a phone exactly what the person opened, in place", () => {
-    fc.assert(
+  it("shows a phone exactly what the person opened, in place", async () => {
+    await fc.assert(
       fc.property(views, offers, fallbacks, (view, offer, fallback) => {
         const parts = partsOf("sheet", view, offer, fallback);
 
@@ -109,8 +109,8 @@ describe("partsOf", () => {
     );
   });
 
-  it("shows a tablet column what the person opened, in place, unless it is lyrics the song lacks", () => {
-    fc.assert(
+  it("shows a tablet column what the person opened, in place, unless it is lyrics the song lacks", async () => {
+    await fc.assert(
       fc.property(views, offers, fallbacks, (view, offer, fallback) => {
         const parts = partsOf("column", view, offer, fallback);
 
@@ -168,8 +168,8 @@ describe("partsOf", () => {
     expect(partsOf("split", CLOSED, "loading", null).side).toBeNull();
   });
 
-  it("keeps the cover and never folds the controls beside the side pane", () => {
-    fc.assert(
+  it("keeps the cover and never folds the controls beside the side pane", async () => {
+    await fc.assert(
       fc.property(views, offers, fallbacks, (view, offer, fallback) => {
         const parts = partsOf("split", view, offer, fallback);
 
@@ -204,8 +204,8 @@ describe("pressedPanel", () => {
     expect(pressedPanel("column", closing("queue"), "queue")).toBe("queue");
   });
 
-  it("switches the side pane to the pressed panel and never empties it", () => {
-    fc.assert(
+  it("switches the side pane to the pressed panel and never empties it", async () => {
+    await fc.assert(
       fc.property(views, panels, panels, (view, panel, fallback) => {
         const next = pressedPanel("split", view, panel);
 

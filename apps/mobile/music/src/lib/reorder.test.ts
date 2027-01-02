@@ -25,8 +25,8 @@ describe("shiftOf", () => {
     expect([0, 1, 2, 3, 4].map((index) => shiftOf(index, 3, 1))).toEqual([0, 1, 1, 0, 0]);
   });
 
-  it("makes the shown order match the order after the drop", () => {
-    fc.assert(
+  it("makes the shown order match the order after the drop", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 12 }), fc.nat(), fc.nat(), (count, a, b) => {
         const from = a % count;
         const to = b % count;

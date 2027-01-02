@@ -72,8 +72,8 @@ const fileOf = (saved: ReturnType<typeof savedAnswers>) => {
 };
 
 describe("savedAnswers", () => {
-  it("names each server's file apart, in letters, digits, dots, dashes, and underscores", () => {
-    fc.assert(
+  it("names each server's file apart, in letters, digits, dots, dashes, and underscores", async () => {
+    await fc.assert(
       fc.property(fc.webUrl(), fc.webUrl(), (a, b) => {
         expect(savedAnswersFileName(a)).toMatch(/^[\w.-]+$/u);
         expect(savedAnswersFileName(a) === savedAnswersFileName(b)).toBe(a === b);

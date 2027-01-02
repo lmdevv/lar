@@ -219,8 +219,8 @@ describe("device diagnostics", () => {
     expect(Result.isFailure(decodeDevice({ ...deviceBatch(), app: "movies" }))).toBe(true);
   });
 
-  it("takes any playback id a music ticket signs, with the start it goes on with", () => {
-    fc.assert(
+  it("takes any playback id a music ticket signs, with the start it goes on with", async () => {
+    await fc.assert(
       fc.property(fc.uuid(), fc.uuid(), (playbackId, startId) =>
         Result.isSuccess(
           decodeDevice(

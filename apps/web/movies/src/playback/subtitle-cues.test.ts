@@ -162,8 +162,8 @@ describe("pictureInsets", () => {
     ).toStrictEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   });
 
-  it("always produces non-negative symmetric insets smaller than the box", () => {
-    fc.assert(
+  it("always produces non-negative symmetric insets smaller than the box", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 4000 }),
         fc.integer({ min: 1, max: 4000 }),

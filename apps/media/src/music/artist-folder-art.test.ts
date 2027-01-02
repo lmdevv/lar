@@ -127,12 +127,12 @@ describe("resolveArtistFolderSidecars", () => {
     }
   });
 
-  it("enforces artist > portrait and banner > backdrop > fanart precedence regardless of file order", () => {
+  it("enforces artist > portrait and banner > backdrop > fanart precedence regardless of file order", async () => {
     const portraitNames = ["artist.jpg", "portrait.png"];
     const coverNames = ["banner.webp", "backdrop.jpg", "fanart.png"];
     const tracks = [track("Boards of Canada/Geogaddi/01 Ready Lets Go.flac", "Boards of Canada")];
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.shuffledSubarray(portraitNames, { minLength: 1 }),
         fc.shuffledSubarray(coverNames, { minLength: 1 }),

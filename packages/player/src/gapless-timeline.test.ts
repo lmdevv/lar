@@ -77,8 +77,8 @@ describe("parseStreamTiming", () => {
 });
 
 describe("placeTrack", () => {
-  it("maps the first real sample onto the start and spans exactly the real samples", () => {
-    fc.assert(
+  it("maps the first real sample onto the start and spans exactly the real samples", async () => {
+    await fc.assert(
       fc.property(timingArbitrary, fc.double({ min: 0, max: 36_000, noNaN: true }), (t, start) => {
         const placement = placeTrack(t, start);
 
@@ -119,8 +119,8 @@ const indexArbitrary: fc.Arbitrary<SegmentIndex> = fc
   });
 
 describe("fragmentAt", () => {
-  it("picks the fragment that holds the requested position", () => {
-    fc.assert(
+  it("picks the fragment that holds the requested position", async () => {
+    await fc.assert(
       fc.property(
         indexArbitrary,
         fc.constantFrom(0, 1024),
@@ -152,8 +152,8 @@ describe("fragmentAt", () => {
     );
   });
 
-  it("clamps positions before the start to the first fragment", () => {
-    fc.assert(
+  it("clamps positions before the start to the first fragment", async () => {
+    await fc.assert(
       fc.property(indexArbitrary, (index) => {
         const timing = {
           primingSamples: 0,
@@ -175,8 +175,8 @@ describe("evictionEnd", () => {
     expect(evictionEnd(20, 45, 30)).toBeNull();
   });
 
-  it("never evicts at or ahead of the kept span", () => {
-    fc.assert(
+  it("never evicts at or ahead of the kept span", async () => {
+    await fc.assert(
       fc.property(
         fc.double({ min: 0, max: 1000, noNaN: true }),
         fc.double({ min: 0, max: 1000, noNaN: true }),

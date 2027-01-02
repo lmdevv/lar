@@ -595,8 +595,8 @@ describe("Scrubber trim", () => {
     expect(cancelled).toEqual([{ startMs: 80_000, endMs: 100_000 }]);
   });
 
-  it("keeps trimmed ranges within bounds and separated by at least default or custom minMs", () => {
-    fc.assert(
+  it("keeps trimmed ranges within bounds and separated by at least default or custom minMs", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 600_000 }),
         fc.constantFrom("start" as const, "end" as const),

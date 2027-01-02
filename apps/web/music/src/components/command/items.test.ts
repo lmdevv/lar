@@ -501,14 +501,14 @@ describe("searchItems", () => {
     expect(ids(items)).toEqual([`st-${uuid}`]);
   });
 
-  it("never emits duplicate row ids or duplicate stationuuids across station sources", () => {
+  it("never emits duplicate row ids or duplicate stationuuids across station sources", async () => {
     const uuidArb = fc.constantFrom(
       "11111111-1111-4111-8111-111111111111",
       "22222222-2222-4222-8222-222222222222",
       "33333333-3333-4333-8333-333333333333",
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

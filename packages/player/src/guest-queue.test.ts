@@ -29,7 +29,7 @@ describe("guest queue", () => {
   });
   it("never replaces an album with a subset or a reordered queue", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.uniqueArray(fc.string({ minLength: 1 }), { minLength: 2, maxLength: 20 }),
         async (ids) => {
           const queue = new GuestQueue(
@@ -46,7 +46,7 @@ describe("guest queue", () => {
   });
   it("shuffles only the shared songs, from the one it starts, and plays in order again after", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc
           .uniqueArray(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 20 })
           .chain((ids) => fc.tuple(fc.constant(ids), fc.nat({ max: ids.length - 1 }))),

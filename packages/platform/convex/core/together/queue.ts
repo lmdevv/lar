@@ -354,7 +354,9 @@ export const reorder = async (
   const anchor = anchorRow?.sessionId === session._id ? anchorRow : null;
 
   if (afterEntryId !== undefined && anchor === null) {
-    return fail("conflict", "That entry is no longer queued; apply the latest queue and try again");
+    fail("conflict", "That entry is no longer queued; apply the latest queue and try again");
+
+    return;
   }
 
   const following = await firstAfter(ctx.db, session._id, anchor?.order ?? null);

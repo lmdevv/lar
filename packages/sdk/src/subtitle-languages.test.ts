@@ -114,8 +114,8 @@ describe("resolveSubtitleLanguage", () => {
     }
   });
 
-  it("satisfies pattern and idempotence invariants for arbitrary strings", () => {
-    fc.assert(
+  it("satisfies pattern and idempotence invariants for arbitrary strings", async () => {
+    await fc.assert(
       fc.property(fc.string(), (input) => {
         const resolved = resolveSubtitleLanguage(input);
 
@@ -131,7 +131,7 @@ describe("resolveSubtitleLanguage", () => {
     );
   });
 
-  it("normalizes casing and surrounding whitespace on valid ISO codes", () => {
+  it("normalizes casing and surrounding whitespace on valid ISO codes", async () => {
     const letter = fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz".split(""));
 
     const asciiCode = fc
@@ -142,7 +142,7 @@ describe("resolveSubtitleLanguage", () => {
       .map(([base, region]) => (region === undefined ? base : `${base}-${region}`))
       .filter((code) => code !== "all");
 
-    fc.assert(
+    await fc.assert(
       fc.property(asciiCode, fc.boolean(), (code, upper) => {
         const input = `  ${upper ? code.toUpperCase() : code}  `;
 
@@ -199,8 +199,8 @@ describe("recordRecentSubtitleLanguage", () => {
     }
   });
 
-  it("always produces unique, valid lowercase ISO codes within max and is idempotent", () => {
-    fc.assert(
+  it("always produces unique, valid lowercase ISO codes within max and is idempotent", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.string(), { maxLength: 16 }),
         fc.string(),
@@ -296,8 +296,8 @@ describe("personalizedSubtitleLanguagePills", () => {
     expect(personalizedSubtitleLanguagePills({ recent: [], query: "klingon" })).toStrictEqual([]);
   });
 
-  it("always honors the limit cap and uniqueness invariant for arbitrary inputs", () => {
-    fc.assert(
+  it("always honors the limit cap and uniqueness invariant for arbitrary inputs", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.string(), { maxLength: 10 }),
         fc.array(fc.string(), { maxLength: 10 }),

@@ -80,7 +80,11 @@ const holdEnrollments = async (tab: Page) => {
   const { promise: held, resolve: holding } = Promise.withResolvers<void>();
 
   await tab.route("**/api/action", async (route) => {
-    if (!(route.request().postData() ?? "").includes("registry:enroll")) return route.fallback();
+    if (!(route.request().postData() ?? "").includes("registry:enroll")) {
+      await route.fallback();
+
+      return;
+    }
 
     holding();
     await released;
@@ -248,7 +252,11 @@ test("two tabs opening tiles at once keep the tile the core opened last", async 
 
   // Tab A's tile opening reaches the core first, but its answer waits until tab B is done.
   await page.route("**/api/auth/sign-in", async (route) => {
-    if (!(route.request().postData() ?? "").includes('"tile"')) return route.fallback();
+    if (!(route.request().postData() ?? "").includes('"tile"')) {
+      await route.fallback();
+
+      return;
+    }
 
     const response = await route.fetch();
 
@@ -296,7 +304,11 @@ test("an older tile that registers last never replaces the tile the core opened 
   // Tab A's tile opens and asks the core for its number before tab B opens; the answer, naming
   // Ada's tile still live, waits until tab B's tile is promoted.
   await page.route("**/api/query", async (route) => {
-    if (!(route.request().postData() ?? "").includes("sessions:current")) return route.fallback();
+    if (!(route.request().postData() ?? "").includes("sessions:current")) {
+      await route.fallback();
+
+      return;
+    }
 
     const response = await route.fetch();
 

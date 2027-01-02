@@ -100,8 +100,8 @@ describe("argument building", () => {
     expect(built).toStrictEqual(Result.succeed({ query: "alien covenant", limit: 7 }));
   });
 
-  it("rejects a positional supplied again by its flag", () => {
-    fc.assert(
+  it("rejects a positional supplied again by its flag", async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), (positional, explicit) => {
         const built = buildArgs(
           set,

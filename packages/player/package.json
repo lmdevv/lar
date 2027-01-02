@@ -47,12 +47,12 @@
   "devDependencies": {
     "@lar-media/config": "workspace:*",
     "@types/react": "catalog:",
-    "@types/react-test-renderer": "19.3.0",
-    "fast-check": "4.10.2",
+    "@types/react-test-renderer": "19.3.1",
+    "fast-check": "5.0.1",
     "react": "catalog:",
     "react-test-renderer": "19.3.0",
     "typescript": "catalog:",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   },
   "peerDependencies": {
     "react": "catalog:"

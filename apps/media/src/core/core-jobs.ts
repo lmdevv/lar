@@ -10,7 +10,6 @@ import { serverFunctions } from "@lar-media/contracts/server-functions";
 import {
   Cause,
   Clock,
-  Crypto,
   Data,
   Duration,
   Effect,
@@ -24,6 +23,7 @@ import {
   Scope,
   Stream,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 
 import { ScanActivity } from "../library/scan-activity.ts";
 import * as CoreSession from "./core-session.ts";
@@ -219,8 +219,8 @@ const make = Effect.fn("CoreJobs.make")(function* ({
   readonly caps: PoolCaps;
 }) {
   const session = yield* CoreSession.Service;
-  const crypto = yield* Crypto.Crypto;
-  const suffix = Buffer.from(yield* crypto.randomBytes(6).pipe(Effect.orDie)).toString("hex");
+  const random = yield* SecureRandom.SecureRandom;
+  const suffix = Buffer.from(yield* random.randomBytes(6)).toString("hex");
   const workerId = `${hostname()}:${String(process.pid)}:${suffix}`;
   const byKind = new Map(handlers.map((one) => [one.kind, one]));
   const domains = yield* Ref.make<ReadonlySet<ContentDomain>>(new Set());
@@ -480,5 +480,5 @@ export const layer = <R>(
     never,
     R
   >,
-): Layer.Layer<never, never, R | CoreSession.Service | Crypto.Crypto> =>
-  Layer.effectDiscard(Effect.flatMap(setup, make));
+): Layer.Layer<never, never, R | CoreSession.Service> =>
+  Layer.effectDiscard(Effect.flatMap(setup, make)).pipe(Layer.provide(SecureRandom.layerWebCrypto));

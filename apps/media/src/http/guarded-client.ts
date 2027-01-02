@@ -56,10 +56,16 @@ export const guardedLookup =
   (resolve: Lookup): LookupFunction =>
   (hostname, options, done) => {
     resolve(hostname, { all: true }, (error, records) => {
-      if (error !== null) return done(error, "");
+      if (error !== null) {
+        done(error, "");
+
+        return;
+      }
 
       if (records.some((record) => !isPublicAddress(record))) {
-        return done(new AddressNotPublic(), "");
+        done(new AddressNotPublic(), "");
+
+        return;
       }
 
       const matches =
@@ -69,7 +75,11 @@ export const guardedLookup =
 
       const first = matches[0];
 
-      if (first === undefined) return done(new Error("The host has no address"), "");
+      if (first === undefined) {
+        done(new Error("The host has no address"), "");
+
+        return;
+      }
 
       if (options.all === true) done(null, matches);
       else done(null, first.address, first.family);

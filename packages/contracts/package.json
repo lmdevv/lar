@@ -61,8 +61,8 @@
   },
   "devDependencies": {
     "@lar-media/config": "workspace:*",
-    "fast-check": "4.10.2",
+    "fast-check": "5.0.1",
     "typescript": "catalog:",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   }
 }

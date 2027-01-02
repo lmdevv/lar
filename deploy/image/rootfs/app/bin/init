@@ -82,7 +82,8 @@ if [ -s /data/core/version ] && [ "$(cat /data/core/version)" != "$version" ] &&
 fi
 
 log "deploying the core's functions ($version)"
-convex deploy --yes --codegen disable --typecheck disable
+# Nobody is here to confirm an index on a large table, which Convex asks for without this flag.
+convex deploy --yes --skip-large-indexes-check --codegen disable --typecheck disable
 log "configuring the core deployment"
 (cd /app/platform && node scripts/configure.mjs)
 # Guest links use the install's guest address, LAR_GUEST_URL, and no other (ADR 0007). The core

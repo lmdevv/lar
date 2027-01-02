@@ -224,14 +224,14 @@ describe("a title's page", () => {
 });
 
 describe("the handoff's cards", () => {
-  it("hold each title's last pressed card, for the last presses of up to its limit of titles", () => {
+  it("hold each title's last pressed card, for the last presses of up to its limit of titles", async () => {
     const ids = fc.constantFrom(
       ...Array.from({ length: HELD_CARDS + 5 }, (_, index) => `t${index}`),
     );
 
     const press = fc.record({ id: ids, name: fc.string() });
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(press, { maxLength: 80, size: "max" }), (presses) => {
         const preloaded: Array<TitleId> = [];
 

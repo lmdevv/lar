@@ -17,8 +17,8 @@ describe("formatClock", () => {
     expect(formatClock(Number.NaN)).toBe("0:00");
   });
 
-  it("reads back the seconds it wrote", () => {
-    fc.assert(
+  it("reads back the seconds it wrote", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 100 * 3600 }), (seconds) => {
         const parts = formatClock(seconds).split(":").map(Number);
         const read = parts.reduce((total, part) => total * 60 + part, 0);

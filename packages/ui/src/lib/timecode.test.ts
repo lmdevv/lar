@@ -20,8 +20,8 @@ describe("formatTimecode", () => {
     expect(formatTimecode(Number.NaN)).toBe("0:00");
   });
 
-  it("round-trips whole seconds", () => {
-    fc.assert(
+  it("round-trips whole seconds", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: -400_000, max: 400_000 }), (seconds) => {
         expect(parse(formatTimecode(seconds))).toBe(seconds);
       }),

@@ -338,7 +338,7 @@ interface Answer {
 describe("any interleaving of sign-ins, late answers, renewals, sign-outs, and device changes across tabs", () => {
   it("never loads a signed-out session, never goes back on a device, and signs out every session it does not hold", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(step, { minLength: 4, maxLength: 30 }),
         fc.array(fc.integer({ min: -60 * DAY, max: 60 * DAY }), {
           minLength: TABS,

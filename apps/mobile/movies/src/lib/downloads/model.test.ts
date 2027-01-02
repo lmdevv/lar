@@ -571,8 +571,8 @@ describe("forgetting what the core lists", () => {
     ])
     .map((parts) => run(...parts.flat()));
 
-  it("forgets only listed downloads this iPhone holds nothing of, and nothing unlisted", () => {
-    fc.assert(
+  it("forgets only listed downloads this iPhone holds nothing of, and nothing unlisted", async () => {
+    await fc.assert(
       fc.property(
         stores,
         listing,
@@ -666,8 +666,8 @@ describe("how a download goes on (planOf)", () => {
     expect(planOf(0, small, SPACE_RESERVE_BYTES + small, "inactive")).toStrictEqual(Plan.Whole());
   });
 
-  it("never gives up saved bytes while the app is only covered", () => {
-    fc.assert(
+  it("never gives up saved bytes while the app is only covered", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 8 * PIECE_BYTES }),
         fc.integer({ min: 1, max: 8 * PIECE_BYTES }),

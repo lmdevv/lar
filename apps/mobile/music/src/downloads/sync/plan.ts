@@ -190,10 +190,7 @@ const keptPins = (desired: Desired, vault: VaultView): ReadonlyArray<DownloadPin
 
 const forgotten = (desired: Desired, stored: StoredPin): boolean =>
   desired.removing.has(targetKey(stored.pin.target)) ||
-  Option.match(desired.pins, {
-    onNone: () => false,
-    onSome: (pins) => !pins.some((pin) => pin.id === stored.pin.id),
-  });
+  Option.exists(desired.pins, (pins) => !pins.some((pin) => pin.id === stored.pin.id));
 
 /** Every song a kept download holds: from its manifest, or from the vault until one arrives. */
 export const keptSongs = (desired: Desired, vault: VaultView): ReadonlySet<TrackId> => {

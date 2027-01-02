@@ -44,7 +44,7 @@ const HINTS = {
     idempotentHint: false,
     openWorldHint: true,
   },
-} as const satisfies { readonly [Label in Does]: McpSchema.ToolAnnotations };
+} as const satisfies { readonly [Label in Does]: typeof McpSchema.ToolAnnotations.Encoded };
 
 const isJsonObject = Schema.is(Schema.JsonObject);
 

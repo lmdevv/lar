@@ -94,16 +94,16 @@ const answerOf = (decision: Decision) =>
   !decision.allowed && decision.refusal === "hidden" ? "hidden" : decision;
 
 describe("the download rule in can", () => {
-  it("lets a person keep on a personal device exactly what they may play", () => {
-    fc.assert(
+  it("lets a person keep on a personal device exactly what they may play", async () => {
+    await fc.assert(
       fc.property(people(ADULTS_AND_KIDS), item, (principal, thing) => {
         expect(keep(principal, "personal", thing)).toEqual(can(principal, "play", thing));
       }),
     );
   });
 
-  it("keeps nothing on a shared device, for any person and item", () => {
-    fc.assert(
+  it("keeps nothing on a shared device, for any person and item", async () => {
+    await fc.assert(
       fc.property(people(ADULTS_AND_KIDS), item, (principal, thing) => {
         expect(keep(principal, "shared", thing)).toEqual({
           allowed: false,
@@ -114,8 +114,8 @@ describe("the download rule in can", () => {
     );
   });
 
-  it("keeps nothing for a session on no device", () => {
-    fc.assert(
+  it("keeps nothing for a session on no device", async () => {
+    await fc.assert(
       fc.property(people(ADULTS_AND_KIDS), item, (principal, thing) => {
         expect(keep(principal, null, thing)).toEqual({
           allowed: false,
@@ -126,8 +126,8 @@ describe("the download rule in can", () => {
     );
   });
 
-  it("refuses a guest the same way for every item and device, even one they may play", () => {
-    fc.assert(
+  it("refuses a guest the same way for every item and device, even one they may play", async () => {
+    await fc.assert(
       fc.property(people(["guest"]), item, device, (principal, thing, mode) => {
         expect(keep(principal, mode, thing)).toEqual({
           allowed: false,
@@ -161,10 +161,10 @@ describe("the download rule in can", () => {
     expect(keep(guest, "personal", shared)).toMatchObject({ because: "guest" });
   });
 
-  it("hides every download from a service", () => {
+  it("hides every download from a service", async () => {
     const server: Principal = { kind: "service", userId: idOf("users", "server"), scopes: [] };
 
-    fc.assert(
+    await fc.assert(
       fc.property(item, device, (thing, mode) => {
         expect(keep(server, mode, thing)).toEqual({
           allowed: false,
@@ -175,12 +175,12 @@ describe("the download rule in can", () => {
     );
   });
 
-  it("answers a missing item as it answers one hidden from the principal, for anyone on any device", () => {
+  it("answers a missing item as it answers one hidden from the principal, for anyone on any device", async () => {
     const server: Principal = { kind: "service", userId: idOf("users", "server"), scopes: [] };
 
     const anyone = fc.oneof(people([...ADULTS_AND_KIDS, "guest"]), fc.constant(server));
 
-    fc.assert(
+    await fc.assert(
       fc.property(anyone, item, device, (principal, thing, mode) => {
         expect(answerOf(keep(principal, mode, null))).toEqual(
           answerOf(keep(principal, mode, { ...thing, level: null })),

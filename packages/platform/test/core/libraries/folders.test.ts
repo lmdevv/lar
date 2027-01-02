@@ -41,11 +41,11 @@ const pair = fc
   });
 
 describe("library folders", () => {
-  it("are written down one way, and parsing one again changes nothing", () => {
+  it("are written down one way, and parsing one again changes nothing", async () => {
     expect(parseFolder("  /srv//films/ ")).toBe("/srv/films");
     expect(parseFolder("/srv/films///")).toBe("/srv/films");
 
-    fc.assert(
+    await fc.assert(
       fc.property(folder, fc.constantFrom("", "/", "//", " "), (typed, tail) => {
         const parsed = parseFolder(`${typed}${tail}`);
 
@@ -75,14 +75,14 @@ describe("library folders", () => {
     expect(parseFolders(["/srv/film", "/srv/films"])).toEqual(["/srv/film", "/srv/films"]);
   });
 
-  it("find every folder that holds a path among its own ancestors", () => {
+  it("find every folder that holds a path among its own ancestors", async () => {
     expect(selfAndAncestors("/srv/media/films")).toEqual([
       "/srv",
       "/srv/media",
       "/srv/media/films",
     ]);
 
-    fc.assert(
+    await fc.assert(
       fc.property(pair, ([left, right]) => {
         const path = parseFolder(left);
         const other = parseFolder(right);

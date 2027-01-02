@@ -1461,7 +1461,7 @@ const deliver = async (run: Run, steps: ReadonlyArray<Step>): Promise<void> => {
 describe("A toggle racing a song's end on the phone", () => {
   it("ends as the toggle decided, whatever order its parts, the song's end, and the next song reach the app in, unless the person chose again after it", async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.oneof(pauseRacingTheEnd, playBeforeTheEnd),
         choiceAfterThePress,
         async ({ decided, steps }, made) => {

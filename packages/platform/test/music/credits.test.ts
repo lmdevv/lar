@@ -153,7 +153,11 @@ const purge = async (
 ): Promise<void> => {
   const page = await purgePage(core, libraryId, "tracks", cursor);
 
-  if (page.more) return purge(core, libraryId, page.cursor);
+  if (page.more) {
+    await purge(core, libraryId, page.cursor);
+
+    return;
+  }
 
   await settle(core);
 };

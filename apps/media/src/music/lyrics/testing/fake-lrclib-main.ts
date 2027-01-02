@@ -44,12 +44,18 @@ const server = createServer((incoming, outgoing) => {
     outgoing.end(body);
   };
 
-  if (url.pathname === "/__requests") return send(200, JSON.stringify(seen));
+  if (url.pathname === "/__requests") {
+    send(200, JSON.stringify(seen));
+
+    return;
+  }
 
   if (url.pathname === "/__reset") {
     seen.length = 0;
 
-    return send(200, "{}");
+    send(200, "{}");
+
+    return;
   }
 
   if (url.pathname === "/__mode") {
@@ -57,7 +63,9 @@ const server = createServer((incoming, outgoing) => {
 
     refusal = status === 200 ? null : { status, retryAfter: params["retry_after"] ?? null };
 
-    return send(200, JSON.stringify({ refusal }));
+    send(200, JSON.stringify({ refusal }));
+
+    return;
   }
 
   setTimeout(() => {

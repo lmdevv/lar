@@ -516,8 +516,8 @@ describe("lyricsQuestions", () => {
     expect(new Set(questions.map((question) => question.key)).size).toBe(questions.length);
   });
 
-  it("moves only one read's question when one more song is kept", () => {
-    fc.assert(
+  it("moves only one read's question when one more song is kept", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: HELD_LYRICS_LIMIT + 1, max: 2 * HELD_LYRICS_LIMIT - 1 }),
         fc.stringMatching(/^[a-z0-9]{1,8}$/u),
@@ -631,8 +631,8 @@ const settle = (vault: VaultView, steps: ReadonlyArray<SyncStep>): VaultView =>
   steps.reduce(apply, vault);
 
 describe("planSync properties", () => {
-  it("plans the remaining steps after any prefix was applied, as after a crash", () => {
-    fc.assert(
+  it("plans the remaining steps after any prefix was applied, as after a crash", async () => {
+    await fc.assert(
       fc.property(arbitraryDesired, arbitraryVault, fc.nat(), (desired, vault, cut) => {
         const steps = planSync(desired, vault, policy);
         const done = cut % (steps.length + 1);
@@ -644,8 +644,8 @@ describe("planSync properties", () => {
     );
   });
 
-  it("never deletes a song a download keeps while its manifest is unknown", () => {
-    fc.assert(
+  it("never deletes a song a download keeps while its manifest is unknown", async () => {
+    await fc.assert(
       fc.property(arbitraryDesired, arbitraryVault, (desired, vault) => {
         const unknown = [...vault.pins.values()].filter(
           (stored) =>
@@ -681,8 +681,8 @@ describe("planSync properties", () => {
     );
   });
 
-  it("neither fetches nor deletes a song whose library is held", () => {
-    fc.assert(
+  it("neither fetches nor deletes a song whose library is held", async () => {
+    await fc.assert(
       fc.property(arbitraryDesired, arbitraryVault, (desired, vault) => {
         const entries = [...desired.manifests.values()]
           .filter((known) =>

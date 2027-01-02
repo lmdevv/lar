@@ -178,7 +178,11 @@ const seat = async (
     return;
   }
 
-  if (!can(guest, "ask", facts).allowed) return refuse(joining);
+  if (!can(guest, "ask", facts).allowed) {
+    refuse(joining);
+
+    return;
+  }
 
   await enter(ctx, session, guest.userId, "pending", now);
 };

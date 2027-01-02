@@ -61,8 +61,8 @@ describe("creditParts", () => {
     expect(creditRuns("A, B & C, D", 2)).toEqual(["A, B", "B & C", "C, D"]);
   });
 
-  it("finds every part again in the string", () => {
-    fc.assert(
+  it("finds every part again in the string", async () => {
+    await fc.assert(
       fc.property(fc.string(), (text) => {
         for (const part of creditParts(text)) {
           expect(text.slice(part.start, part.end)).toBe(part.name);
@@ -155,7 +155,7 @@ describe("resolveCredit", () => {
     expect(resolveCredit("Alexis y Fido", evidenceOf(["Alexis"]))).toEqual(["Alexis y Fido"]);
   });
 
-  it("answers distinct names, all of them parts or runs of the string, the same way every time", () => {
+  it("answers distinct names, all of them parts or runs of the string, the same way every time", async () => {
     const part = fc.constantFrom("A", "B", "C", "D", "a", "Bad Bunny", "&ME");
     const separator = fc.constantFrom(", ", " & ", " feat. ", " y ");
 
@@ -165,7 +165,7 @@ describe("resolveCredit", () => {
         rest.reduce<string>((text, [sep, next]) => `${text}${sep}${next}`, first),
       );
 
-    fc.assert(
+    await fc.assert(
       fc.property(credit, fc.subarray(["A", "B", "Bad Bunny", "&ME"]), (text, known) => {
         const evidence = evidenceOf(known);
         const artists = resolveCredit(text, evidence);
@@ -246,14 +246,14 @@ describe("creditLine", () => {
     );
   });
 
-  it("shows the line as tagged with every credit once when the names are the line's parts", () => {
+  it("shows the line as tagged with every credit once when the names are the line's parts", async () => {
     const name = fc
       .stringMatching(/^[A-Za-z0-9][A-Za-z0-9 .'-]{0,10}[A-Za-z0-9.]$/u)
       .filter((text) => creditParts(text).length === 1);
 
     const separator = fc.constantFrom(", ", " & ", " feat. ", " Ft. ");
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.uniqueArray(name, { minLength: 1, maxLength: 6, selector: creditKey }),
         fc.array(separator, { minLength: 5, maxLength: 5 }),
@@ -283,8 +283,8 @@ describe("creditLine", () => {
     );
   });
 
-  it("starts with the line as tagged and shows each credit once, whatever the names", () => {
-    fc.assert(
+  it("starts with the line as tagged and shows each credit once, whatever the names", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ maxLength: 40 }),
         fc.uniqueArray(fc.string({ minLength: 1, maxLength: 12 }), { maxLength: 6 }),

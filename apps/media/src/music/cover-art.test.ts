@@ -781,20 +781,17 @@ describe("music cover art", { timeout: 120_000 }, () => {
     const turned = jpegSegment(0xe1, exifOrientation(6));
     const eXIf = pngChunk("eXIf", exifOrientation(6).subarray(6));
 
+    const progressive = await run(Files.readWholeFile(join(COVERS, "progressive.jpg")));
+    const rotated = await run(Files.readWholeFile(join(COVERS, "rotated.jpg")));
+
     const trailing = await Promise.all([
       coverFile("jpeg-exif-at-end.jpg", beforeJpegEnd(photo, turned)),
       coverFile(
         "jpeg-icc-at-end.jpg",
         beforeJpegEnd(photo, jpegSegment(0xe2, iccSegment(profile))),
       ),
-      coverFile(
-        "progressive-exif-between-scans.jpg",
-        beforeSecondScan(await run(Files.readWholeFile(join(COVERS, "progressive.jpg"))), turned),
-      ),
-      coverFile(
-        "oriented-exif-at-end.jpg",
-        beforeJpegEnd(await run(Files.readWholeFile(join(COVERS, "rotated.jpg"))), turned),
-      ),
+      coverFile("progressive-exif-between-scans.jpg", beforeSecondScan(progressive, turned)),
+      coverFile("oriented-exif-at-end.jpg", beforeJpegEnd(rotated, turned)),
       coverFile("rgb-png-exif-at-end.png", beforePngEnd(photoPng, [eXIf])),
       coverFile("rgba-png-exif-at-end.png", beforePngEnd(soft, [eXIf])),
     ]);

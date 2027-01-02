@@ -44,8 +44,8 @@ describe("applyMove", () => {
 });
 
 describe("planMoves", () => {
-  it("reaches the target through the server's moves", () => {
-    assert(
+  it("reaches the target through the server's moves", async () => {
+    await assert(
       property(reordering, ([current, target]) => {
         const result = planMoves(current, target).reduce<ReadonlyArray<number>>(applyMove, current);
 
@@ -54,8 +54,8 @@ describe("planMoves", () => {
     );
   });
 
-  it("moves only the entries outside the longest run already in order", () => {
-    assert(
+  it("moves only the entries outside the longest run already in order", async () => {
+    await assert(
       property(reordering, ([current, target]) => {
         const positions = target.map((id) => current.indexOf(id));
 

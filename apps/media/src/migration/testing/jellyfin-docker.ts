@@ -1,17 +1,8 @@
 import { hostname } from "node:os";
 
 import { NodeServices } from "@effect/platform-node";
-import {
-  Crypto,
-  Duration,
-  Effect,
-  Layer,
-  Predicate,
-  Schedule,
-  Schema,
-  Scope,
-  Stream,
-} from "effect";
+import { Duration, Effect, Layer, Predicate, Schedule, Schema, Scope, Stream } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -220,12 +211,11 @@ const FIXTURE_ITEMS = 11;
  */
 export const startJellyfin = Effect.fn("JellyfinDocker.start")(function* (workspace: string) {
   const client = yield* HttpClient.HttpClient;
-  const crypto = yield* Crypto.Crypto;
+  const random = yield* SecureRandom.SecureRandom;
 
-  const randomPassword = crypto.randomBytes(18).pipe(
-    Effect.map((bytes) => Buffer.from(bytes).toString("base64url")),
-    Effect.orDie,
-  );
+  const randomPassword = random
+    .randomBytes(18)
+    .pipe(Effect.map((bytes) => Buffer.from(bytes).toString("base64url")));
 
   const passwords = { admin: yield* randomPassword, bob: yield* randomPassword };
 
@@ -385,11 +375,14 @@ type Platform =
   | HttpClient.HttpClient
   | ChildProcessSpawner.ChildProcessSpawner
   | NodeServices.NodeServices
+  | SecureRandom.SecureRandom
   | Scope.Scope;
 
 const onNode = <A, E>(effect: Effect.Effect<A, E, Platform>): Effect.Effect<A, E, Scope.Scope> =>
   Effect.gen(function* () {
-    const platform = yield* Layer.build(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer));
+    const platform = yield* Layer.build(
+      Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto, FetchHttpClient.layer),
+    );
 
     return yield* effect.pipe(Effect.provideContext(platform));
   });

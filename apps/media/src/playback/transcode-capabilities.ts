@@ -652,10 +652,7 @@ const make = Effect.gen(function* () {
         name.includes(".part.") &&
         (yield* fs.stat(file).pipe(
           Effect.map((info) =>
-            Option.match(info.mtime, {
-              onNone: () => false,
-              onSome: (mtime) => at - mtime.getTime() < PART_KEEP_MS,
-            }),
+            Option.exists(info.mtime, (mtime) => at - mtime.getTime() < PART_KEEP_MS),
           ),
           Effect.orElseSucceed(() => false),
         ));

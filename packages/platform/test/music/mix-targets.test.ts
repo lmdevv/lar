@@ -24,8 +24,8 @@ const decadeFrom = (key: string): number => {
 };
 
 describe("mix targets", () => {
-  it("counts an album toward the decade its key opens, for every year", () => {
-    fc.assert(
+  it("counts an album toward the decade its key opens, for every year", async () => {
+    await fc.assert(
       fc.property(years, (year) => {
         const target = albumMix("decade", { genre: null, year });
 
@@ -54,8 +54,8 @@ describe("mix targets", () => {
     expect(albumMix("decade", { genre: "Rock", year: null })).toBeNull();
   });
 
-  it("reads back every four-digit decade key it names, and no other key", () => {
-    fc.assert(
+  it("reads back every four-digit decade key it names, and no other key", async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.stringMatching(DECADE_KEY), fc.string({ maxLength: 6 })), (key) => {
         const target = keyedTarget("decade", key);
 
@@ -70,8 +70,8 @@ describe("mix targets", () => {
     ).toEqual([null, null, null, null, null, null]);
   });
 
-  it("counts an album toward its genre's mix, unless the tag is blank or too long", () => {
-    fc.assert(
+  it("counts an album toward its genre's mix, unless the tag is blank or too long", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: MUSIC_BOUNDS.label + 4 }), (genre) => {
         const target = albumMix("genre", { genre, year: null });
 

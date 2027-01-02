@@ -139,7 +139,7 @@ const plexFailure = (reason: "auth_failed" | "not_admin" | "unreachable") =>
   failureLine({ status: "failed", reason, message: "" }, "plex");
 
 describe("import progress", () => {
-  it("never runs backwards, though job progress starts over at each phase", () => {
+  it("never runs backwards, though job progress starts over at each phase", async () => {
     const point = fc
       .record({
         phase: fc.integer({ min: 0, max: PHASES.length - 1 }),
@@ -151,7 +151,7 @@ describe("import progress", () => {
     const at = (p: { readonly phase: number; readonly done: number; readonly total: number }) =>
       importFraction(run(PHASES[p.phase] ?? "libraries", p.done, p.total));
 
-    fc.assert(
+    await fc.assert(
       fc.property(point, point, (a, b) => {
         const [earlier, later] =
           a.phase < b.phase || (a.phase === b.phase && a.done / a.total <= b.done / b.total)

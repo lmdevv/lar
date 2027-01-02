@@ -53,8 +53,8 @@ describe("creditText", () => {
     expect(creditText(song)).toMatch(/^Mora.+Young Miko$/u);
   });
 
-  it("starts with the artist as tagged and names every credit", () => {
-    fc.assert(
+  it("starts with the artist as tagged and names every credit", async () => {
+    await fc.assert(
       fc.property(credited, (song) => {
         const text = creditText(song);
 
@@ -82,8 +82,8 @@ describe("creditArtists", () => {
     ]);
   });
 
-  it("offers every credited artist once, and nothing else", () => {
-    fc.assert(
+  it("offers every credited artist once, and nothing else", async () => {
+    await fc.assert(
       fc.property(credited, (song) => {
         const ids = creditArtists(song).map((artist) => artist.artistId);
 

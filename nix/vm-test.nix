@@ -2,8 +2,10 @@
 #   nix build .#checks.x86_64-linux.vm-nested-backups -L
 #
 # After a change to deploy/convex-backend.image, update `imageHashes` with
-#   nix run nixpkgs#nix-prefetch-docker -- --image-name <name> --image-digest <digest> --arch amd64
-# (and --arch arm64).
+#   nix run --inputs-from . nixpkgs#nix-prefetch-docker -- --image-name <name> \
+#     --image-tag <tag> --image-digest <digest> --arch amd64
+# (and --arch arm64). They depend on this flake's nixpkgs too, whose tools pack the image, so
+# check them after `nix flake update`.
 {
   lib,
   testers,
@@ -22,8 +24,8 @@ let
   imageDigest = builtins.elemAt parts 2;
 
   imageHashes = {
-    x86_64-linux = "sha256-eLkV9+hlHkBkbF9bag8e2nB4m5GEuH7niOh09q02u1U=";
-    aarch64-linux = "sha256-Mb/uNkGVLPeuOmeUXrUyzOnGg4OGNBem0Du3qlLb+WU=";
+    x86_64-linux = "sha256-p3mxgYKeYCRv5LJGyfYDbT1nbbY1QdANOLG17KKLJjE=";
+    aarch64-linux = "sha256-VV/TOdVWMuVTqiuqMKtca5tD71ZsgnU7j7JVsHfcuos=";
   };
 
   convexImage = dockerTools.pullImage {

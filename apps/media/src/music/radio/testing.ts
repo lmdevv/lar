@@ -13,10 +13,17 @@ export const localUpstream = layerWith(
       keepAlive: false,
       lookup: (host, options, done) =>
         guard(host, options, (error) => {
-          if (error !== null || host !== "station.test")
-            return done(error ?? new Error("Unknown station"), "");
+          if (error !== null || host !== "station.test") {
+            done(error ?? new Error("Unknown station"), "");
 
-          if (options.all === true) return done(null, [{ address: "127.0.0.1", family: 4 }]);
+            return;
+          }
+
+          if (options.all === true) {
+            done(null, [{ address: "127.0.0.1", family: 4 }]);
+
+            return;
+          }
 
           done(null, "127.0.0.1", 4);
         }),
