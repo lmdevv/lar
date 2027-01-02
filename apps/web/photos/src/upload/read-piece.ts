@@ -1,4 +1,6 @@
-import { FILE_GONE, FileRefused } from "./file-refused";
+import { NOT_UPLOADED } from "@lar-media/photos-core/upload-words";
+
+import { FileRefused } from "./file-refused";
 
 /**
  * Reads the bytes of `file` from `start` to before `end`. A browser gives none of a file that is not
@@ -16,7 +18,7 @@ export const readPiece = async (
     .arrayBuffer()
     .catch(() => null);
 
-  if (bytes?.byteLength !== end - start) throw new FileRefused(FILE_GONE);
+  if (bytes?.byteLength !== end - start) throw new FileRefused(NOT_UPLOADED.gone);
 
   return new Uint8Array(bytes);
 };

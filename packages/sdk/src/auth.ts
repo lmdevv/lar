@@ -533,7 +533,10 @@ export const makeEngine = Effect.fn("Auth.makeEngine")(function* (options: Optio
     Ref.set(failing, Option.none()).pipe(Effect.andThen(kept()));
 
   const requestRefresh = (seen: StoredSession): Effect.Effect<RefreshOutcome> =>
-    requestTokens({ refreshToken: Redacted.value(seen.refreshToken) }, RefreshResult).pipe(
+    (storage.renewal === undefined
+      ? requestTokens({ refreshToken: Redacted.value(seen.refreshToken) }, RefreshResult)
+      : storage.renewal(seen)
+    ).pipe(
       Effect.map(
         Option.match({
           onNone: () => RefreshOutcome.Refused(),

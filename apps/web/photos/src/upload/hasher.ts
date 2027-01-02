@@ -1,4 +1,6 @@
-import { FILE_GONE, FileRefused } from "./file-refused";
+import { NOT_UPLOADED } from "@lar-media/photos-core/upload-words";
+
+import { FileRefused } from "./file-refused";
 
 const BROKEN = "Uploading doesn't work now. Check the connection, or reload this page.";
 
@@ -54,7 +56,7 @@ export const openHasher = (makeWorker: () => HashWorker = startWorker): Hasher =
 
       asked.delete(data.id);
 
-      if (data.sha256 === null) waiting?.reject(new FileRefused(FILE_GONE));
+      if (data.sha256 === null) waiting?.reject(new FileRefused(NOT_UPLOADED.gone));
       else waiting?.resolve(data.sha256);
     });
 

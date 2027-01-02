@@ -23,5 +23,7 @@ describe("can", () => {
     expect(can({ scopes: ["account", "photos:read"] }, "devices")).toBe(true);
     expect(can({ scopes: ["movies:play", "music:play"] }, "photos")).toBe(false);
     expect(can({ scopes: ["photos:read"] }, "devices")).toBe(false);
+    expect(can({ scopes: ["photos:read"] }, "add")).toBe(false);
+    expect(can({ scopes: ["photos:read", "photos:edit"] }, "add")).toBe(true);
   });
 });

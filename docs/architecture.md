@@ -1,10 +1,10 @@
 # Lar architecture
 
 Lar is one self-hosted product. One server, one Convex database, and one account system serve
-a branded client each for movies, music, and photos. Photos are put in from the web client and the
-CLI (ADR 0032). This page describes Lar as built and the rules that hold it together. The
-decisions behind it are in [`docs/decisions/`](decisions/), one record per area, each citing the
-decision numbers settled with the owner.
+a branded client each for movies, music, and photos. Photos are put in from the web client, the
+iOS app, and the CLI (ADR 0032). This page describes Lar as built and the rules that hold it
+together. The decisions behind it are in [`docs/decisions/`](decisions/), one record per area, each
+citing the decision numbers settled with the owner.
 
 `docs/decisions.md` records the concrete choices in the code as it runs now: the core's Convex
 project, the server, the SDK, and the clients.
@@ -80,7 +80,7 @@ group sessions and downloads.
   `PHOTOS_DIR`, which the nightly backup does not hold and which needs a backup of its own. The
   server serves both after asking the core about each request. Its clients are
   `apps/web/photos`, which uploads and manages photos as the CLI does, and `apps/mobile/photos`,
-  which shows the timeline and counts the albums. Agents only manage photos (ADR 0032).
+  which shows the timeline, sends photos, and counts the albums. Agents only manage photos (ADR 0032).
 
 Each client searches its own catalog only (ADR 0020), and the movies and music clients run group
 sessions for their own domain only (ADR 0017).

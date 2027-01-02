@@ -19,7 +19,9 @@ import { can, nameOf } from "@/lib/me";
 import { useAction } from "@/lib/use-action";
 import { useConnection } from "@/session/connection";
 import { useMe } from "@/session/session-phase";
-import { useSignOut } from "@/session/sign-out";
+import { useSignOut } from "@/session/use-sign-out";
+import { useQuestions } from "@/session/use-questions";
+import { agreesToLeave } from "@/upload/uploads";
 
 /** The server's address, with the release it runs and, when the two disagree, what to update. */
 function ServerRow() {
@@ -37,6 +39,13 @@ export default function YourAccount() {
   const platform = usePlatform();
   const signOut = useSignOut();
   const leave = useAction();
+  const { confirm } = useQuestions();
+
+  const askToSignOut = () =>
+    confirm(async (asked) =>
+      (await agreesToLeave(asked, "Sign out?", "Sign out")) ? () => leave.run(signOut) : null,
+    );
+
   const name = nameOf(me);
   const role = ROLE_LABELS[me.role];
   // The username is what they sign in with, so it shows when the name is another.
@@ -114,7 +123,7 @@ export default function YourAccount() {
           icon={LogOut}
           title={leave.pending ? "Signing out…" : "Sign out"}
           tone="danger"
-          onPress={() => leave.run(signOut)}
+          onPress={() => void askToSignOut()}
         />
       </View>
       <Failure message={leave.failure} />

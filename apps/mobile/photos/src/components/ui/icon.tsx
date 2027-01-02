@@ -15,7 +15,7 @@ const TONE_VARIABLES = {
   onText: "--color-bg",
 } as const satisfies Record<TextTone, `--color-${string}`>;
 
-const SIZES = { inline: 20, row: 24, state: 56 } as const;
+const SIZES = { small: 14, inline: 20, row: 24, state: 56 } as const;
 
 export interface IconProps {
   readonly icon: LucideIcon;

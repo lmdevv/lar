@@ -1,4 +1,3 @@
-import { sessionKeyFor } from "@lar-media/mobile-core/records";
 import { savedAnswers } from "@lar-media/mobile-core/saved-answers";
 import type { ServerConnection } from "@lar-media/mobile-core/server";
 import { followServer, tellAdvice } from "@lar-media/mobile-core/server-release";
@@ -14,6 +13,7 @@ import { Alert, AppState } from "react-native";
 import { appKeychains } from "@/lib/keychains";
 import { SAVED_QUERIES, chooseSaved } from "@/lib/saved-queries";
 import { DEVICE_FAMILY } from "@/lib/this-device";
+import { phone } from "@/upload/uploads";
 
 const THIS_APP: ThisApp = {
   version: Constants.expoConfig?.version,
@@ -49,10 +49,10 @@ const useServerRelease = (mediaUrl: string): void => {
 
 /**
  * The platform client for `connection`, provided to everything below. Its session lives in this
- * app's own keychain group (D48), and every sign-in goes through the media server's sign-in
- * boundary. It saves who is signed in and
- * their newest photos for the next launch to open on at once, and follows the
- * server's release, so the app says which side to update when the two disagree.
+ * app's own keychain group (D48), where the photo sender keeps and renews it, and every sign-in
+ * goes through the media server's sign-in boundary. It saves who is signed in and their newest
+ * photos for the next launch to open on at once, and follows the server's release, so the app says
+ * which side to update when the two disagree.
  */
 export function SdkProvider({
   connection,
@@ -77,12 +77,13 @@ export function SdkProvider({
     }),
   );
 
+  const [sessions] = useState(() => phone.sessionsOf(connection));
+
   return (
     <PlatformProvider
       url={connection.convexUrl}
       signInUrl={signInUrlFor(connection.mediaUrl)}
-      storage={appKeychains().sessions}
-      storageKey={sessionKeyFor(connection.mediaUrl)}
+      storage={sessions}
       saved={saved}
     >
       {children}

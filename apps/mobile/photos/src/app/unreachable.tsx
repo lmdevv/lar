@@ -1,6 +1,7 @@
 import { displayHost } from "@lar-media/mobile-core/server";
 import { CircleAlert, WifiOff } from "lucide-react-native";
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CalmState } from "@/components/ui/calm-state";
@@ -8,6 +9,8 @@ import { Screen } from "@/components/ui/screen";
 import type { Unreadable } from "@/lib/session-phase";
 import { useConnection, useConnectionControls } from "@/session/connection";
 import { useSessionPhase } from "@/session/session-phase";
+import { useQuestions } from "@/session/use-questions";
+import { agreesToLeave } from "@/upload/uploads";
 
 /** How long Try again shows it is trying before the server counts as silent again. */
 const TRYING_MS = 8000;
@@ -27,14 +30,14 @@ const useTrying = (attempt: number): boolean => {
   return attempt !== ended;
 };
 
-function OtherServer() {
-  const { disconnect } = useConnection();
-
-  return <Button label="Use a different server" variant="secondary" onPress={disconnect} />;
-}
-
 /** The server answered with a signed-in person this app can't read. */
-function UnreadablePerson({ unreadable }: { readonly unreadable: Unreadable }) {
+function UnreadablePerson({
+  unreadable,
+  otherServer,
+}: {
+  readonly unreadable: Unreadable;
+  readonly otherServer: ReactNode;
+}) {
   return (
     <CalmState
       icon={CircleAlert}
@@ -43,14 +46,14 @@ function UnreadablePerson({ unreadable }: { readonly unreadable: Unreadable }) {
       actions={
         <>
           <Button label="Try again" onPress={unreadable.retry} />
-          <OtherServer />
+          {otherServer}
         </>
       }
     />
   );
 }
 
-function OutOfReach() {
+function OutOfReach({ otherServer }: { readonly otherServer: ReactNode }) {
   const { mediaUrl, reconnect } = useConnection();
   const { attempt } = useConnectionControls();
   const trying = useTrying(attempt);
@@ -63,7 +66,7 @@ function OutOfReach() {
       actions={
         <>
           <Button label="Try again" pending={trying ? "Trying…" : null} onPress={reconnect} />
-          <OtherServer />
+          {otherServer}
         </>
       }
     />
@@ -73,13 +76,25 @@ function OutOfReach() {
 /** The remembered server never answered this launch, or its answer can't be read. */
 export default function Unreachable() {
   const phase = useSessionPhase();
+  const { mediaUrl, disconnect } = useConnection();
+  // Asked here, as the person still wants to leave when the server answers so that it can't be read.
+  const { confirm } = useQuestions();
+
+  const leave = () =>
+    confirm(async (asked) =>
+      (await agreesToLeave(asked, `Leave ${displayHost(mediaUrl)}?`, "Leave")) ? disconnect : null,
+    );
+
+  const otherServer = (
+    <Button label="Use a different server" variant="secondary" onPress={() => void leave()} />
+  );
 
   return (
     <Screen>
       {phase.kind === "unreachable" && phase.unreadable !== undefined ? (
-        <UnreadablePerson unreadable={phase.unreadable} />
+        <UnreadablePerson unreadable={phase.unreadable} otherServer={otherServer} />
       ) : (
-        <OutOfReach />
+        <OutOfReach otherServer={otherServer} />
       )}
     </Screen>
   );

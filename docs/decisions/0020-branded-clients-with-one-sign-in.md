@@ -769,6 +769,11 @@ its details are a sheet over it.
 - `modules/film-loader` loads videos in the pieces the server sends them in, `modules/photo-export`
   adds photos to the phone's library and opens the share sheet, and `modules/key-presses` hears the
   arrows, Escape, and the space bar of an iPad's keyboard in the viewer (ADR 0032).
+- `modules/photo-sender` sends photos while the app is closed (ADR 0032), so it needs the session
+  then. A refresh token works once, and two who each renew with their own copy would end the session
+  sooner or later. So the module's `SessionKeeper` keeps the one copy, in the app's own keychain
+  group, and is the only one that renews it. The SDK's store asks it (`KeyValueStore.renew`) and says
+  which tokens it holds: when the keeper has newer ones the SDK gets those, and nothing is sent.
 - The app compiles `expo-image` from source, for the patch in `patches/`: its load holds the view
   only weakly, so a view that is gone from the screen is freed and cancels its download. The movies
   and music apps link Expo's prebuilt `expo-image`, which goes on loading for views that are gone.

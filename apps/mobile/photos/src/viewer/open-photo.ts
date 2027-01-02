@@ -49,6 +49,14 @@ export const useOpenPhoto = (): ((opening: Opening) => void) => {
   return open;
 };
 
+const useTaps = (): TopTaps => {
+  const taps = use(TopTapsContext);
+
+  if (taps === null) throw new Error("TopTapsContext must be used inside ViewerProvider");
+
+  return taps;
+};
+
 /**
  * Whether a screen of photos goes to its top at a tap on the status bar: not under an open photo,
  * whose Back button iOS takes for the status bar where the two meet.
@@ -56,9 +64,15 @@ export const useOpenPhoto = (): ((opening: Opening) => void) => {
  * @throws When used outside `ViewerProvider`, a programming error.
  */
 export const useTopTaps = (): boolean => {
-  const taps = use(TopTapsContext);
-
-  if (taps === null) throw new Error("useTopTaps must be used inside ViewerProvider");
+  const taps = useTaps();
 
   return useSyncExternalStore(taps.subscribe, taps.areHeard);
 };
+
+/**
+ * Keeps the screen where it is for a moment, for a view of the app's in the bar to call as it is
+ * pressed: iOS takes that for a tap on the bar, which goes to the top.
+ *
+ * @throws When used outside `ViewerProvider`, a programming error.
+ */
+export const usePauseTopTaps = (): (() => void) => useTaps().pause;

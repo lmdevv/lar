@@ -223,6 +223,7 @@ export const PHOTOS_ROUTES = [
   "/(app)/approve-device/[userCode]",
   "/(app)/devices",
   "/(app)/photo-details",
+  "/(app)/photo-uploads",
   "/(app)/your-account",
   "/(entry)/change-server",
   "/(entry)/connect",

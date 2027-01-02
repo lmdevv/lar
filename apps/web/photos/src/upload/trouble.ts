@@ -1,3 +1,4 @@
+import { NOT_UPLOADED, asSentence } from "@lar-media/photos-core/upload-words";
 import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
 
 import { FileRefused } from "./file-refused";
@@ -12,9 +13,6 @@ export interface Trouble {
   readonly meets: "none" | "larger" | "all";
 }
 
-/** The server ends most of its messages without a full stop. */
-const asSentence = (words: string): string => (/[.!?]$/u.test(words) ? words : `${words}.`);
-
 /** What the failure of one file means for it and for the others. */
 export const troubleOf = (cause: unknown): Trouble => {
   if (cause instanceof FileRefused) return { why: cause.message, again: false, meets: "none" };
@@ -22,19 +20,19 @@ export const troubleOf = (cause: unknown): Trouble => {
   // The session is over, or it goes on and could not be renewed, or the server lost its keys.
   if (isFailure(cause, "Unauthenticated")) {
     return {
-      why: "The server doesn't take your sign-in. Try again, or sign in again.",
+      why: NOT_UPLOADED.signIn,
       again: true,
       meets: "all",
     };
   }
 
   if (isFailure(cause, "Forbidden")) {
-    return { why: "You may not upload photos.", again: false, meets: "all" };
+    return { why: NOT_UPLOADED.forbidden, again: false, meets: "all" };
   }
 
   // Either twice, since such an upload starts again once by itself.
   if (isFailure(cause, "InvalidArgs") || isFailure(cause, "NotFound")) {
-    return { why: "This file didn't arrive whole.", again: true, meets: "none" };
+    return { why: NOT_UPLOADED.broken, again: true, meets: "none" };
   }
 
   const why = asSentence(describeFailure(cause));

@@ -10,19 +10,25 @@ import {
 import type { ReactNode } from "react";
 
 import { appKeychains } from "@/lib/keychains";
+import { phone } from "@/upload/uploads";
 
 import { openConnections } from "./connections";
-import type { Connections, ConnectionView } from "./connections";
+import type { Connections, ConnectionView, LeftSession } from "./connections";
 
 /** The connection and the ways to change it. */
 export interface ConnectionControls
   extends ConnectionView, Pick<Connections, "openFirst" | "connect" | "disconnect" | "reconnect"> {}
 
+const session: LeftSession = {
+  forget: () => void phone.forget(),
+  letGo: () => void phone.letGo(),
+};
+
 const ConnectionContext = createContext<ConnectionControls | null>(null);
 
 /** Holds the app's connection, and joins the server another Lar app signed in to, if any. */
 export function ConnectionProvider({ children }: { readonly children: ReactNode }) {
-  const [connections] = useState(() => openConnections(appKeychains()));
+  const [connections] = useState(() => openConnections(appKeychains(), session));
   const view = useSyncExternalStore(connections.subscribe, connections.read);
 
   useEffect(() => {
