@@ -207,5 +207,6 @@ app_icons music "Lar Music" "Your own music library, streamed from your server" 
   "$(token "$styles/music.css" dark-bg)"
 
 tv_icons movies "$(token "$styles/globals.css" dark-bg)"
+tv_icons music "$(token "$styles/music.css" dark-bg)"
 
 echo "brand-icons: wrote the web clients', iOS apps', and TV apps' icons from brand/"
