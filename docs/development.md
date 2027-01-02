@@ -167,20 +167,23 @@ prints the selected packages. CI on `main` runs everything.
 - Two jobs per iOS app. `iOS bundle` exports the production JavaScript bundle on Linux. `iOS
   build` runs `expo prebuild` and an unsigned Debug simulator build on macOS, whose runners can
   queue for half an hour.
+- Two jobs per Apple TV app. `tvOS bundle` exports the production bundle on Linux. `tvOS build` is
+  an unsigned Release simulator build on macOS.
 
 On a PR, the `changed workspaces` job skips each stack job, the media job, and the Nix job when
 the diff does not reach the workspaces they test. `scripts/ios-apps.sh` scopes the iOS jobs:
 `iOS bundle` runs for each app the diff affects, and `iOS build` only when the diff can change
-the native app, as the script's header lists. A change to TypeScript or CSS alone never builds. `CI passed` fails when any job fails or is
+the native app, as the script's header lists. `scripts/tv-apps.sh` scopes the tvOS jobs the same
+way. A change to TypeScript or CSS alone never builds. `CI passed` fails when any job fails or is
 cancelled, and `main` requires it. A new push to a PR cancels its older run.
 
 A PR stacked on another PR's branch runs the fast jobs only: `check`, the unit tests, the iOS
-bundles, and the `verify-media` skill's tests. Its result is named `Fast checks passed`, which `main`
+and tvOS bundles, and the `verify-media` skill's tests. Its result is named `Fast checks passed`, which `main`
 does not accept, so the PR cannot merge until a push after it targets `main` runs every job. Change
 the PR's base before pushing its rebase. If the rebase went first, close and reopen the PR.
 
 A PR to `main` that only stamps a release (`scripts/release-only.sh`) runs `check`, the unit tests,
-and the iOS bundles. It leaves the stack, media, Nix, and native iOS jobs to `main`, which runs
+and the iOS and tvOS bundles. It leaves the stack, media, Nix, and native build jobs to `main`, which runs
 them all on the release's commit before the release publishes.
 
 PRs to `main` matching the `paths` in `.github/workflows/image.yml` also run its `build and smoke-test`,

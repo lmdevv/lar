@@ -728,3 +728,29 @@ LRCLIB switch (`music.lyrics.configure`).
 - An album or playlist download follows its songs while the app runs, where old music's server
   kept each download's songs and the phone asked it.
 - The phone's own queue lives in memory only, where old music kept it across launches.
+
+## The Apple TV (tvOS) clients as built
+
+`apps/tv/movies` (`@lar-media/tv-movies`) and `apps/tv/music` (`@lar-media/tv-music`) are minimal
+10-foot tvOS clients built with Expo, Expo Router, `react-native-tvos`, and
+`@react-native-tvos/config-tv` (`EXPO_TV=1`).
+
+- **Shared headless cores.** Movies reuses `@lar-media/movies-core` (catalog, preferences,
+  `PlayerController`, hardware-aware Apple TV HD vs. Apple TV 4K capabilities, and `HdrScreen`).
+  Music reuses `@lar-media/music-core` and `@lar-media/player` (`PlaybackController`,
+  `NativeEngine`, `expo-audio`, `RemoteCommands`, queue listing, and synced lyrics). Both share
+  `@lar-media/mobile-core` (connection, keychain, shared-device picker state machine) and
+  `@lar-media/tv-ui` (10-foot focus components, Siri Remote hook, Connect, QR Device Code, and
+  ADR 0006 User Picker screens).
+- **Same Apple signing and shared server discovery.** Both TV apps use the same Apple Team ID
+  (`J9DZZ82K23`), bundle identifiers (`dev.lmdevv.lar.movies`, `dev.lmdevv.lar.music`), and shared
+  keychain access group (`$(AppIdentifierPrefix)dev.lmdevv.lar`) as the iOS apps. Connecting one
+  TV app records the server URL in the shared keychain so the sibling TV app discovers it on launch.
+- **QR onboarding and shared-device picker.** TV apps sign in with a QR / 8-character device code
+  approved on a phone or browser (never issuing a cross-app device grant, per ADR 0006). When
+  enrolled as a shared device, both apps resume an active saved session on launch and show the
+  household tile picker when signed out or switching profiles, supporting 4-to-7 digit unlock
+  codes, adult phone approvals, and password fallback.
+- **Out of scope on tvOS v1.** Offline downloads, camera QR scanning, owner/admin setup screens,
+  and direct mobile-only native plugins (`expo-camera`, `expo-brightness`, `expo-haptics`,
+  `expo-screen-orientation`, `expo-battery`, `expo-clipboard`, `@expo/ui`) stay out of `apps/tv/*`.

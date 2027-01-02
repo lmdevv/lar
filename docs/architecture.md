@@ -21,16 +21,17 @@ one address (ADR 0015). Media mounts are read-only. A new install scans them in 
 ## Product surfaces
 
 Inspect the workspace folders directly for the current file layout. At the boundary level, the
-product spans six surfaces over one backend:
+product spans seven surfaces over one backend:
 
-| Surface         | Owners and entry points                                                                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web clients     | `apps/web/account` (`/` and invite, device, reset, guest flows), `apps/web/movies` (`/movies`), `apps/web/music` (`/music`), across desktop and mobile browsers |
-| iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`                                                                                        |
-| CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                       |
-| Backend         | `packages/platform/convex` (`core`, `movies`, `music` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg)       |
-| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/player` (music playback engine and React provider), `packages/config`                            |
-| Deploy and docs | `deploy/` (all-in-one image and Compose), `nix/` (NixOS module), and `apps/docs` (public Astro Starlight docs site)                                             |
+| Surface         | Owners and entry points                                                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web clients     | `apps/web/account` (`/` and invite, device, reset, guest flows), `apps/web/movies` (`/movies`), `apps/web/music` (`/music`), across desktop and mobile browsers                    |
+| iOS clients     | `apps/mobile/movies` and `apps/mobile/music` over `packages/mobile-core`, `packages/movies-core`, and `packages/music-core`                                                        |
+| tvOS clients    | `apps/tv/movies` and `apps/tv/music` (`react-native-tvos`) over `packages/tv-ui`, `packages/mobile-core`, `packages/movies-core`, and `packages/music-core`                        |
+| CLI and MCP     | `apps/cli` (`lar` binary and agent skill) and `packages/tools` (MCP servers and `lar call`, ADR 0030), generated from `packages/commands`                                          |
+| Backend         | `packages/platform/convex` (`core`, `movies`, `music` in one Convex project) and `apps/media` (`@lar-media/server`: Effect HttpApi, worker pools, ffmpeg)                          |
+| Shared libs     | `packages/contracts`, `packages/sdk`, `packages/ui`, `packages/tv-ui`, `packages/mobile-core`, `packages/movies-core`, `packages/music-core`, `packages/player`, `packages/config` |
+| Deploy and docs | `deploy/` (all-in-one image and Compose), `nix/` (NixOS module), and `apps/docs` (public Astro Starlight docs site)                                                                |
 
 The server keeps its folder, `apps/media`, under the package name `@lar-media/server`. Moving it to
 `apps/server` would only rewrite the paths that the Dockerfile, the Nix packages, CI, the scripts,
@@ -66,10 +67,10 @@ catalog tables, its scanner callbacks, its share of the command list, and the st
 group sessions and downloads.
 
 - **Movies** owns titles, files, metadata, trickplay, and the Jellyfin and Plex importer. Its
-  clients are `apps/web/movies` and `apps/mobile/movies`.
+  clients are `apps/web/movies`, `apps/mobile/movies`, and `apps/tv/movies`.
 - **Music** owns tracks, albums, playlists, lyrics, crossfade, gapless playback, and each
   person's listening stats, which Home's personal shelves and mixes read. Its clients are
-  `apps/web/music` and `apps/mobile/music`.
+  `apps/web/music`, `apps/mobile/music`, and `apps/tv/music`.
 
 Each client searches its own catalog only (ADR 0020), and runs group sessions for its own domain
 only (ADR 0017).
