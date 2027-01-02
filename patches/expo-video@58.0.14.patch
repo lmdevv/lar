@@ -34,6 +34,44 @@ index c66e0fae98a838732c9a2deab6c5e2a0b7e5abc1..94e7b22721761e9ec550636ce8177f34
    func playerViewControllerWillBeginDismissalTransition(_ playerViewController: AVPlayerViewController) {
      forwardDelegate?.playerViewControllerWillBeginDismissalTransition?(playerViewController)
    }
+diff --git a/ios/Records/VideoMetadata.swift b/ios/Records/VideoMetadata.swift
+index f897db1c14bb76ccbbb419f797d19d73b46fa9a7..82ec501b9bd58e1aa08209282fdd726bb68de925 100644
+--- a/ios/Records/VideoMetadata.swift
++++ b/ios/Records/VideoMetadata.swift
+@@ -1,5 +1,6 @@
+ // Copyright 2024-present 650 Industries. All rights reserved.
+ 
++import AVFoundation
+ import ExpoModulesCore
+ 
+ // swiftlint:disable redundant_optional_initialization - Initialization with nil is necessary
+@@ -12,5 +13,26 @@ internal struct VideoMetadata: Record {
+ 
+   @Field
+   var artwork: URL? = nil
++
++  #if os(tvOS)
++  /// The title and the line beside it, as the system player shows them over the video.
++  var playerItems: [AVMetadataItem] {
++    let lines: [(AVMetadataIdentifier, String?)] = [
++      (.commonIdentifierTitle, title),
++      (.iTunesMetadataTrackSubTitle, artist)
++    ]
++
++    return lines.compactMap { identifier, text in
++      guard let text else {
++        return nil
++      }
++      let item = AVMutableMetadataItem()
++      item.identifier = identifier
++      item.value = text as NSString
++      item.extendedLanguageTag = "und"
++      return item
++    }
++  }
++  #endif
+ }
+ // swiftlint:enable redundant_optional_initialization
 diff --git a/ios/VideoModule.swift b/ios/VideoModule.swift
 index a34afc4a755cb3a0fbe43878c89b9f1174c511a2..912bba5a63ae787325e36ed4e5f3a9ecd21af9a6 100644
 --- a/ios/VideoModule.swift
@@ -148,6 +186,30 @@ index 3c2fde463a10c78546947dacd8c0fda67f0494c7..cd5bb9c2bf057708ac1f6b7666b9c340
      }
    }
  
+diff --git a/ios/VideoPlayerItem.swift b/ios/VideoPlayerItem.swift
+index fe34ffac1f93735a89a738bf1a4c63fa379fb37a..f9ef5745f3183a3e69b3d184d222f8ee9c63a4ab 100644
+--- a/ios/VideoPlayerItem.swift
++++ b/ios/VideoPlayerItem.swift
+@@ -25,6 +25,9 @@ class VideoPlayerItem: AVPlayerItem {
+     self.urlAsset = asset
+     self.isHls = asset.effectivePlaybackURL.isHLS || asset.effectiveContentType == .hls
+     super.init(asset: urlAsset, automaticallyLoadedAssetKeys: nil)
++    #if os(tvOS)
++    self.externalMetadata = videoSource.metadata?.playerItems ?? []
++    #endif
+     self.createTracksLoadingTask()
+   }
+ 
+@@ -62,6 +65,9 @@ class VideoPlayerItem: AVPlayerItem {
+ 
+     try Task.checkCancellation()
+     super.init(asset: urlAsset, automaticallyLoadedAssetKeys: nil)
++    #if os(tvOS)
++    self.externalMetadata = videoSource.metadata?.playerItems ?? []
++    #endif
+     try Task.checkCancellation()
+     self.createTracksLoadingTask()
+   }
 diff --git a/ios/VideoView.swift b/ios/VideoView.swift
 index 152c74e72c65a447e01e468b137ea8d193771faf..f1fb0fd8fdc25df901856a753f69183a0741a3b5 100644
 --- a/ios/VideoView.swift

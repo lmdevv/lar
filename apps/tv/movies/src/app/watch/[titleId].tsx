@@ -24,9 +24,14 @@ import { createVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 
+import { inTime } from "@/lib/in-time";
 import { decideSessionRestart, RECOVERED_AFTER_MS } from "@/lib/playback-recovery";
+import { playerMetadata } from "@/lib/player-metadata";
 import type { TvController } from "@/lib/tv-controller";
 import { viewerSeekMs } from "@/lib/viewer-seek";
+
+/** How long a film waits for details it can play without. */
+const DETAILS_WAIT_MS = 2_000;
 
 const paramOrNull = (value: string | undefined): string | null =>
   value !== undefined && value !== "" ? value : null;
@@ -190,7 +195,12 @@ export default function WatchRoute() {
 
     const begin = async () => {
       const args = startArgs({ titleId, episodeId }, mediaFileId, capabilities);
-      const started = await startPlay(platform.movies.play, args, server.mediaUrl);
+
+      // The name is for show, so a title that fails to load or takes long does not hold the film.
+      const [started, title] = await Promise.all([
+        startPlay(platform.movies.play, args, server.mediaUrl),
+        inTime(platform.movies.titles.get({ titleId }), DETAILS_WAIT_MS),
+      ]);
 
       if (cancelled) return;
 
@@ -203,6 +213,16 @@ export default function WatchRoute() {
       const play = started.success;
 
       setSegments(play.start.file.segments?.filter(visibleSegment) ?? []);
+
+      if (title !== null) {
+        nextController.setMetadata(
+          playerMetadata({
+            titleName: title.name,
+            episode: play.started.episode,
+            extraTitle: play.started.file.extraTitle,
+          }),
+        );
+      }
 
       const startAtMs = launch.resumeOverrideMs ?? (fromStart ? 0 : play.start.resumePositionMs);
 
