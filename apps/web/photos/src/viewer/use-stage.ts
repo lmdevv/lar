@@ -1,8 +1,10 @@
+import { boxIn } from "@lar-media/photos-core/frame";
+import type { Size } from "@lar-media/photos-core/frame";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 
-import { CLOSER, WHOLE, boxIn, closest, settled, zoomTo } from "./zoom";
-import type { Point, Size, Zoom } from "./zoom";
+import { CLOSER, WHOLE, closest, settled, zoomTo } from "./zoom";
+import type { Point, Zoom } from "./zoom";
 
 /** Which way a person goes from a photo. */
 export type Way = "before" | "after";

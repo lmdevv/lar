@@ -17,6 +17,7 @@
           "NSAllowsArbitraryLoads": true
         },
         "NSLocalNetworkUsageDescription": "Connect to your Lar server on your local network.",
+        "NSPhotoLibraryAddUsageDescription": "Save photos and videos from your Lar server to this device.",
         "ITSAppUsesNonExemptEncryption": false,
         "UISupportedInterfaceOrientations~ipad": [
           "UIInterfaceOrientationPortrait",

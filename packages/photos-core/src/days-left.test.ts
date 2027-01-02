@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { daysLeft } from "./days-left";
+import { daysLeft, makeRecounts, staysText } from "./days-left";
 
 const DAY = 86_400_000;
 
@@ -27,4 +27,48 @@ describe("how long a photo of the trash stays", () => {
       }),
     );
   });
+});
+
+describe("counting the days again", () => {
+  beforeEach(() => void vi.useFakeTimers());
+
+  afterEach(() => void vi.useRealTimers());
+
+  it("tells all that shows them at one moment, each minute and on a return, and then stops", () => {
+    const returns = new Set<() => void>();
+    const told: Array<string> = [];
+
+    const subscribe = makeRecounts((listener) => {
+      returns.add(listener);
+
+      return () => void returns.delete(listener);
+    });
+
+    const leaveTile = subscribe(() => told.push("tile"));
+
+    vi.advanceTimersByTime(30_000);
+
+    const leaveDetails = subscribe(() => told.push("details"));
+
+    vi.advanceTimersByTime(30_000);
+    expect(told).toEqual(["tile", "details"]);
+    expect(returns.size).toBe(1);
+
+    leaveTile();
+
+    for (const comeBack of returns) comeBack();
+
+    expect(told).toEqual(["tile", "details", "details"]);
+
+    leaveDetails();
+    vi.advanceTimersByTime(600_000);
+    expect(told).toHaveLength(3);
+    expect(returns.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+it("says how long a photo stays as a sentence", () => {
+  expect(staysText(daysLeft(0, 0))).toBe("Goes soon");
+  expect(staysText(daysLeft(12 * DAY, 0))).toBe("12 days left");
 });

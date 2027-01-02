@@ -152,6 +152,7 @@ export const PhotoTile = memo(function PhotoTile({
   side,
   isFirst,
   gate,
+  onOpen,
 }: {
   readonly tile: Tile;
   readonly left: number;
@@ -160,6 +161,8 @@ export const PhotoTile = memo(function PhotoTile({
   /** Whether the tile is on the screen as it comes, so its picture goes before those around it. */
   readonly isFirst: boolean;
   readonly gate: Gate;
+  /** Hears VoiceOver's press; the grid itself hears a finger's. */
+  readonly onOpen: (tile: Tile) => void;
 }) {
   const isMarked = tile.favorite || tile.live || tile.durationMs !== null;
 
@@ -168,6 +171,7 @@ export const PhotoTile = memo(function PhotoTile({
       accessible
       accessibilityRole="image"
       accessibilityLabel={nameOfTile(tile)}
+      onAccessibilityTap={() => onOpen(tile)}
       style={[styles.tile, { left, top, width: side, height: side }]}
     >
       <TilePicture tile={tile} isFirst={isFirst} gate={gate} />

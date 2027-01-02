@@ -1,7 +1,7 @@
 import { blocksBetween } from "@lar-media/photos-core/places";
 import type { Place } from "@lar-media/photos-core/places";
 import type { ShownPhotos } from "@lar-media/photos-core/photo-list";
-import type { MonthBucket, Want } from "@lar-media/photos-core/tile";
+import type { MonthBucket, Tile, Want } from "@lar-media/photos-core/tile";
 import {
   useEffect,
   useEffectEvent,
@@ -13,11 +13,12 @@ import {
 } from "react";
 import { View, useWindowDimensions } from "react-native";
 import type { NativeScrollEvent } from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, useSimultaneousGestures } from "react-native-gesture-handler";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { readValue, writeValue } from "@/lib/secure-storage";
+import type { PhotoGrid } from "@/viewer/open-photo";
 
 import { DateScrubber } from "./date-scrubber";
 import { DENSITIES, columnsAt, densityFrom } from "./density";
@@ -29,6 +30,7 @@ import { Month, headingAt } from "./month";
 import { PinchedGrid, usePinch } from "./pinch";
 import type { Pivot } from "./pinch";
 import { useBars } from "./use-bars";
+import { usePresses } from "./use-presses";
 import { nextView } from "./view";
 import type { Given, Pinched } from "./view";
 
@@ -106,16 +108,22 @@ const useWants = (
  * A person's photos by date, newest first: months over a square grid, edge to edge. Only the
  * photos around the screen are there; the months' counts alone say where every other one is.
  *
+ * @param scrollsToTop - Whether a tap on the status bar takes it to its top.
  * @param onWant - Told which photos it needs from now on.
+ * @param onOpen - Told which photo the person pressed, and how to find it in the grid.
  */
 export function Timeline({
   months,
   tiles,
+  scrollsToTop,
   onWant,
+  onOpen,
 }: {
   readonly months: ReadonlyArray<MonthBucket>;
   readonly tiles: ShownPhotos["tiles"];
+  readonly scrollsToTop: boolean;
   readonly onWant: (wants: ReadonlyArray<Want>) => void;
+  readonly onOpen: (tile: Tile, grid: PhotoGrid) => void;
 }) {
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const [density, setDensity] = useState(readDensity);
@@ -154,11 +162,15 @@ export function Timeline({
     writeValue(DENSITY, String(step));
   };
 
+  const presses = usePresses({ view, seen: scroll.seen, tell, onOpen });
+
   const still = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => () => clearTimeout(still.current), []);
 
   const scrolledTo = (y: number, contentWidth: number): void => {
+    presses.moved();
+
     const speed = scroll.read({ y, width: contentWidth, when: performance.now() });
 
     if (speed === null) return;
@@ -178,6 +190,8 @@ export function Timeline({
     offset,
     onColumns: changeColumns,
   });
+
+  const gestures = useSimultaneousGestures(gesture, presses.gesture);
 
   const jump = (place: Place): void => {
     clearTimeout(still.current);
@@ -221,7 +235,7 @@ export function Timeline({
 
   return (
     <>
-      <GestureDetector gesture={gesture}>
+      <GestureDetector gesture={gestures}>
         <Animated.ScrollView
           onLayout={({ nativeEvent: { layout } }) =>
             setRoom({ width: layout.width, height: layout.height })
@@ -229,6 +243,7 @@ export function Timeline({
           onScroll={onScrolled}
           onScrollBeginDrag={() => tell({ kind: "taken" })}
           onScrollToTop={() => tell({ kind: "taken" })}
+          scrollsToTop={scrollsToTop}
           scrollEventThrottle={16}
           contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
@@ -262,6 +277,7 @@ export function Timeline({
                     seenFrom={onScreen.start}
                     seenTo={onScreen.end}
                     gate={gate}
+                    onOpen={presses.open}
                   />
                 ))}
               </PinchedGrid>
@@ -269,6 +285,7 @@ export function Timeline({
                 // Another view after each jump, so the scroll view goes where the jump sends it and
                 // not along with its content as well.
                 key={`shift-${view.jumps}`}
+                ref={presses.mark}
                 collapsable={false}
                 pointerEvents="none"
                 accessibilityElementsHidden

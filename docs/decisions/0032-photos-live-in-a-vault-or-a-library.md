@@ -17,7 +17,8 @@ The work lands in parts. Built: the tables, the vault, the timeline, the command
 scan of photo folders, reading files into dates, previews, and web copies, serving them, uploads
 into a vault, deleting a vault's files, albums with their commands, the trash that empties itself,
 the web client, a limit on how much room a person's photos may take, Live Photos, and the iPhone and
-iPad app with its timeline ("The iOS client" below, and ADR 0020, "The photos iOS app as built").
+iPad app with its timeline and its viewer ("The iOS client" below, and ADR 0020, "The photos iOS app
+as built").
 
 ## Decision
 
@@ -621,12 +622,49 @@ file does, stays with each client.
   app was closed is dealt with the same way at the next start.
 - **A photo that is no longer shared is not drawn, but its pictures lie on the phone for up to seven
   days** after they were last shown, until the app next goes to the background. Nothing in the app
-  can ask for them by then: only a photo in a list is drawn.
+  can ask for them by then: only a photo in a list is drawn, or the open one until the server says
+  it is gone.
 - **iOS's own cache of web answers gets no room on disk.** It would keep each picture a second time
   under its address, with the pass in it, where signing out does not reach. The local module
   `url-cache` turns it off at launch, since nothing in JavaScript can.
 - **The answers saved for a start without waiting are the months and the newest page,** so the first
   screen is there before the server answers. They stand in only while the server may still answer.
+- **The viewer is over the grid, not a screen of its own.** The photo grows out of its square and
+  closes into the square of the photo that is open by then, since the grid goes along under it. iOS's
+  own scroll views swipe and zoom, one in the other, so a swipe goes on from the edge of a zoomed
+  photo. A person who asked for less motion sees it fade. A link that opens another screen closes it at
+  once, as the screen would be under it. The sheet with a photo's details is there only while a photo
+  is open, so it closes with the viewer, whatever closes that, and no link opens it.
+- **An open photo loads in three steps.** Its blur and its tile's picture are there at once, then the
+  1440 pixel picture comes, for the photos on either side too. Only a photo that is zoomed into loads
+  its own file, if that has more pixels. iOS draws it at 32 megapixels and 16,384 a side at most, 128
+  MB in memory, so 48 megapixels are drawn a fifth smaller. What it zooms into is never written to the phone.
+- **The app loads a video in pieces of 8 MiB at most itself,** in the local module `film-loader`. A range of
+  `play` answers no more than that, and iOS's player takes an answer shorter than what it asked for
+  as broken. So each piece is checked anew, and the phone keeps none. When the pass ends, the video
+  goes on from its place at the new address. `ios/engine` decides all of it without iOS, so its tests
+  run without a phone. A piece belongs to the address it was asked of: an answer that comes late says
+  nothing of the newer one.
+- **Pieces are small once a video runs.** iOS then wants all the rest of it every two seconds, takes
+  two seconds of that, and has enough. So the first piece of each such time is 512 KiB, and they grow
+  while iOS goes on listening, as it does on a slow line.
+- **A file that changed on the server is loaded anew, never mixed.** The video goes on from its place.
+  One that changes again says so, and is loaded when the person asks.
+- **iOS's player gets a made-up name for a video,** such as `lar-film://<random>`. It writes what it
+  plays into its errors and logs, and the real address holds the pass.
+- **Saving asks only to add photos,** the first time. The app gets the photo's own files, byte for
+  byte, gives a Live Photo to iOS as one photo with both of them, and then deletes its copies, which
+  it also does after sharing, when something fails, at a sign-out, and at each launch. iOS keeps the
+  part of a file that has come in the app's `tmp`, under a name of its own (`CFNetworkDownload_…`),
+  and leaves it there if the app is closed meanwhile. The sign-out and the launch delete those too, and
+  nothing else in `tmp`. Only saving and sharing load files that way. A sign-out closes the share
+  sheet too. A phone with no room for a file says so, and does not load it again.
+- **The share sheet opens over the photo it was asked for.** A finger that is down goes on dragging
+  under a sheet, so the sheet waits until the pages rest, and comes only if its photo is still the
+  open one. The pages stand still while it is up. If they don't rest within ten seconds, the share
+  says that it failed.
+- **A photo that is gone says so in its place** and stays there until the person goes on. One that
+  was archived or put in the trash stays too, and the bar says where it is.
 
 ### Albums lend photos
 

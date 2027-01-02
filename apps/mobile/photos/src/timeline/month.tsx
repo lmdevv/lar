@@ -1,4 +1,5 @@
 import { monthTitle } from "@lar-media/photos-core/dates";
+import type { Tile } from "@lar-media/photos-core/tile";
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -78,12 +79,14 @@ export const Month = memo(function Month({
   seenFrom,
   seenTo,
   gate,
+  onOpen,
 }: {
   readonly block: GridMonth;
   readonly ruling: Ruling;
   readonly seenFrom: number;
   readonly seenTo: number;
   readonly gate: Gate;
+  readonly onOpen: (tile: Tile) => void;
 } & Run) {
   const { columns, heading } = ruling;
   const side = sideOf(ruling);
@@ -111,6 +114,7 @@ export const Month = memo(function Month({
           side={side}
           isFirst={start + at >= seenFrom && start + at < seenTo}
           gate={gate}
+          onOpen={onOpen}
         />
       ))}
     </View>

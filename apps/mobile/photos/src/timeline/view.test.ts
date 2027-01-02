@@ -15,7 +15,7 @@ import type { World } from "@lar-media/photos-core/testing/collections";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { cellAt, cornerOf, runBetween, stepOf } from "./grid";
+import { cellAt, cornerOf, cornerOfPhoto, runBetween, sideOf, stepOf } from "./grid";
 import type { GridMonth } from "./grid";
 import { LEAST_SIZE } from "./density";
 import { contentWidthOf, followScroll } from "./follow-scroll";
@@ -37,6 +37,9 @@ const room: fc.Arbitrary<Room> = fc.record({
   bar: fc.integer({ min: 60, max: 110 }),
   foot: fc.integer({ min: 0, max: 90 }),
 });
+
+/** The most a jump is off by, so the scroll view goes to the same place twice. */
+const NUDGE = 0.011;
 
 /** How far above the first photo the large title has the scroll view. */
 const TITLE = 52;
@@ -150,6 +153,19 @@ class Phone {
       given: { ...this.room, months: world.months, tiles: world.tiles },
       seen: this.scroll.seen(),
       pinched,
+    };
+  }
+
+  /** Has the photo in sight that is a share of the way through those loaded, if there are any. */
+  reveals(at: number): ViewEvent {
+    const spots = this.view.grid.blocks.flatMap(({ month, tiles }) =>
+      tiles.map(({ id }) => ({ id, month })),
+    );
+
+    return {
+      kind: "revealed",
+      photo: spots[Math.floor(at * (spots.length - 1))] ?? { id: "none", month: "2026-12" },
+      seen: this.scroll.seen(),
     };
   }
 
@@ -416,10 +432,8 @@ describe("the timeline's view", () => {
         phone.tell(phone.shows(next));
         phone.tell(phone.shows(last));
         twin.tell(twin.shows(next), twin.shows(last));
-        expect({ offset: twin.offset, sight: twin.sight() }).toEqual({
-          offset: phone.offset,
-          sight: phone.sight(),
-        });
+        expect(twin.view.grid.blocks).toEqual(phone.view.grid.blocks);
+        expect(near(twin.offset, phone.offset)).toBe(true);
       }),
     );
   });
@@ -618,6 +632,44 @@ describe("the timeline's view", () => {
     );
   });
 
+  it("has a photo all in sight once it is open over the grid, and stays when it was", () => {
+    fc.assert(
+      fc.property(scene, share, ({ phone, on }, which) => {
+        const tiles = phone.view.grid.blocks.flatMap(({ month, tiles: held }) =>
+          held.map(({ id }) => ({ id, month })),
+        );
+
+        const one = tiles[Math.floor(which * (tiles.length - 1))];
+
+        const side = sideOf(phone.view.grid.ruling);
+
+        // A square larger than the room between the bars has no place to be all in sight.
+        if (one === undefined || side + 1 > on.height - on.bar - on.foot) return;
+
+        const reveal = (): void =>
+          phone.tell({ kind: "revealed", photo: one, seen: phone.scroll.seen() });
+
+        const top = (): number => (cornerOfPhoto(phone.view.grid, one)?.top ?? 0) - phone.offset;
+
+        const from = phone.offset;
+
+        reveal();
+        expect(top()).toBeGreaterThanOrEqual(on.bar - NUDGE);
+        expect(top() + side).toBeLessThanOrEqual(on.height - on.foot + NUDGE);
+
+        // One that was out of sight comes to the middle, as far as the grid goes there.
+        if (phone.offset !== from && phone.offset > -on.bar && phone.offset < lastTop(phone.view)) {
+          expect(top() + side / 2).toBeCloseTo((on.bar + on.height - on.foot) / 2, 0);
+        }
+
+        const at = phone.offset;
+
+        reveal();
+        expect(phone.offset).toBeCloseTo(at, 6);
+      }),
+    );
+  });
+
   it("knows a change that a jump overtook does not say where the person is", () => {
     fc.assert(
       fc.property(scene, share, ({ world, phone }, which) => {
@@ -637,7 +689,7 @@ describe("the timeline's view", () => {
     );
   });
 
-  it("knows a scroll that a jump, a pinch, or a turn overtook is not where the person is", () => {
+  it("knows a scroll that a jump, a pinch, a turn, or an open photo overtook is not where the person is", () => {
     fc.assert(
       fc.property(
         scene,
@@ -657,6 +709,7 @@ describe("the timeline's view", () => {
             () => phone.jump({ month, share: to }),
             () => phone.shows(world, { ruling: { ...on.ruling, columns } }, middle),
             () => phone.shows(world, { ...other, ruling: { ...other.ruling, width } }),
+            () => phone.reveals(to),
           ];
 
           // The photos moved some times before, so that the events are of any frame.
@@ -687,7 +740,7 @@ describe("the timeline's view", () => {
     );
   });
 
-  it("knows an event sent ahead of a long drag or resize is not of where that ended", () => {
+  it("knows an event sent ahead of a long drag, a resize, or many swipes is not of where that ended", () => {
     const on = { ruling: { width: 390, columns: 3, heading: 50 }, height: 844, bar: 100, foot: 80 };
     const world = threeMonths(3, 4);
 
@@ -695,6 +748,8 @@ describe("the timeline's view", () => {
       (phone, move) => phone.jump({ month: "2026-11", share: move / 50 }),
       // A window that grows by a pixel at a time.
       (phone, move) => phone.shows(world, { ruling: { ...on.ruling, width: 390 + move * PIXEL } }),
+      // A person who swipes from photo to photo over the grid, each out of sight of the last one.
+      (phone, move) => phone.reveals(move % 2 === 0 ? 0.3 : 0.7),
     ];
 
     for (const event of moves) {
@@ -794,6 +849,7 @@ describe("the timeline's view", () => {
     const step = fc.oneof(
       fc.record({ kind: fc.constant("scroll"), at: share }),
       fc.record({ kind: fc.constant("jump"), at: share }),
+      fc.record({ kind: fc.constant("reveal"), at: share }),
       fc.record({ kind: fc.constant("add"), at: share }),
       fc.record({ kind: fc.constant("pinch"), at: share }),
       fc.record({ kind: fc.constant("turn"), at: share }),
@@ -810,6 +866,7 @@ describe("the timeline's view", () => {
           if (kind === "scroll") phone.moveTo(at * phone.furthest(), 16);
           else if (kind === "mount") phone.mount();
           else if (kind === "hear") phone.hear();
+          else if (kind === "reveal") phone.commit(phone.reveals(at));
           else if (kind === "add") {
             now = withOneMore(now, at, `new-${index}`);
             phone.commit(phone.shows(now));

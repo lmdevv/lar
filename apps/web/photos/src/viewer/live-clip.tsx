@@ -1,10 +1,9 @@
+import type { Size } from "@lar-media/photos-core/frame";
 import type { PictureFile } from "@lar-media/photos-core/tile";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useFile } from "@/library/pictures";
-
-import type { Size } from "./zoom";
 
 /** Lets an element go of its file, which it would otherwise go on loading. */
 export const letGo = (film: HTMLVideoElement): void => {

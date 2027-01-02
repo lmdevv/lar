@@ -1,10 +1,11 @@
+import { sizeText } from "@lar-media/photos-core/details";
 import type { OwnDetail } from "@lar-media/photos-core/details";
 import { PhotoId } from "@lar-media/photos-core/photo-id";
 import { Schema } from "effect";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { Details, sizeText } from "./details";
+import { Details } from "./details";
 
 const UserId = Schema.String.pipe(Schema.brand("Id<users>"));
 

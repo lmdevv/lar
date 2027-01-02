@@ -1,3 +1,4 @@
+import type { Size } from "@lar-media/photos-core/frame";
 import type { PictureFile } from "@lar-media/photos-core/tile";
 import { PauseGlyph, PlayGlyph } from "@lar-media/ui/components/icons";
 import { PlayerButton, Scrubber } from "@lar-media/ui/components/player-controls";
@@ -21,7 +22,6 @@ import { useFile } from "@/library/pictures";
 import { useSaving } from "@/view/use-saving";
 
 import { letGo } from "./live-clip";
-import type { Size } from "./zoom";
 
 /** What a film does now, as its video element last said. */
 interface Playing {

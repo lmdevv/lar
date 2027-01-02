@@ -2,12 +2,7 @@
  * How a photo sits in the viewer: the box it fills when it is shown whole, and how far a person has
  * zoomed into it. Positions are in pixels from the middle of the frame, where the box is centered.
  */
-
-/** A width and height in pixels. */
-export interface Size {
-  readonly width: number;
-  readonly height: number;
-}
+import type { Size } from "@lar-media/photos-core/frame";
 
 /** A place in the frame, from its middle. */
 export interface Point {
@@ -28,15 +23,6 @@ export const CLOSER = 2.5;
 
 /** The least a photo of any size can be zoomed in to. */
 const LEAST_CLOSEST = 4;
-
-/** The box a photo of `size` pixels fills in `frame`, never larger than the photo itself. */
-export const boxIn = (frame: Size, size: Size): Size => {
-  if (size.width <= 0 || size.height <= 0) return { width: 0, height: 0 };
-
-  const scale = Math.min(1, frame.width / size.width, frame.height / size.height);
-
-  return { width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
-};
 
 /** The furthest a photo of `size` pixels zooms: to its own pixels, or a few times its box. */
 export const closest = (box: Size, size: Size): number =>

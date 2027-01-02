@@ -14,10 +14,13 @@ export function Notice({
   icon,
   text,
   action,
+  bottom,
 }: {
-  readonly icon?: LucideIcon;
+  readonly icon?: LucideIcon | null;
   readonly text: string;
-  readonly action?: { readonly label: string; readonly onPress: () => void };
+  readonly action?: { readonly label: string; readonly onPress: () => void } | null;
+  /** How far over the bottom of the screen it is; over the tab bar by itself. */
+  readonly bottom?: number;
 }) {
   const { foot } = useBars();
 
@@ -25,18 +28,20 @@ export function Notice({
     <View
       pointerEvents="box-none"
       className="absolute inset-x-4 items-center"
-      style={{ bottom: foot + OVER_TABS }}
+      style={{ bottom: bottom ?? foot + OVER_TABS }}
     >
       <View
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
         className="min-h-11 flex-row items-center gap-2 rounded-pill bg-raised px-5 shadow-lg"
       >
-        {icon === undefined ? null : <Icon icon={icon} tone="muted" size="inline" />}
+        {icon === undefined || icon === null ? null : (
+          <Icon icon={icon} tone="muted" size="inline" />
+        )}
         <Text variant="label" className="shrink">
           {text}
         </Text>
-        {action === undefined ? null : (
+        {action === undefined || action === null ? null : (
           <Pressable
             accessibilityRole="button"
             onPress={action.onPress}
