@@ -378,17 +378,14 @@ interface Chunk {
   readonly bytes: Uint8Array;
 }
 
-/** A block's track, its time relative to its cluster, and whether it begins a group. */
-interface BlockHead {
+/** The track, signed 16-bit time, and flags that open a (Simple)Block's payload. */
+interface BlockFields {
   readonly track: number;
   readonly time: number;
-  readonly keyframe: boolean;
+  readonly flags: number;
 }
 
-/** The track, signed 16-bit time, and flags that open a (Simple)Block's payload. */
-const blockFields = (
-  bytes: Uint8Array,
-): (Omit<BlockHead, "keyframe"> & { readonly flags: number }) | undefined => {
+const blockFields = (bytes: Uint8Array): BlockFields | undefined => {
   const track = readVint(bytes, 0, false);
   const at = track?.length ?? 0;
 

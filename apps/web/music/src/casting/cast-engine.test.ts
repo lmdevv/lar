@@ -162,7 +162,7 @@ const castSetup = () => {
         throw new Error("The engine never asks for the context");
       },
     },
-    CastContextEventType: { CAST_STATE_CHANGED: "cast", SESSION_STATE_CHANGED: "session" },
+    CastContextEventType: { CAST_STATE_CHANGED: "cast" },
     RemotePlayer: MirroredPlayer,
     RemotePlayerController: class {
       playOrPause() {

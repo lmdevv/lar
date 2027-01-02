@@ -11,7 +11,7 @@ import type { UserId } from "@/session/platform-types";
 import { useActions } from "./action";
 import { useAllPages, usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
-import { ItemRow, ListSkeleton, Muted, Notice, PagedList, SelectField, pageArgs } from "./parts";
+import { ItemRow, ListSkeleton, Notice, PagedList, SelectField, pageArgs } from "./parts";
 import type { Group, Member, User } from "./types";
 
 type GroupId = Group["groupId"];
@@ -355,13 +355,6 @@ export function GroupPanelView({
           Add
         </Button>
       </div>
-      {users.status === "ready" && users.next.kind === "more" ? (
-        <Muted>
-          <button type="button" className="cursor-pointer underline" onClick={users.next.load}>
-            Load more people to choose from
-          </button>
-        </Muted>
-      ) : null}
     </div>
   );
 }

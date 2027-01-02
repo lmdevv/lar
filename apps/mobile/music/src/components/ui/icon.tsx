@@ -10,7 +10,6 @@ export const TONE_VARIABLES = {
   muted: "--color-text-muted",
   accent: "--color-accent",
   danger: "--color-danger",
-  success: "--color-success",
   onAccent: "--color-on-accent",
   inverse: "--color-text-inverse",
   overArt: "--color-dark-text",

@@ -6,7 +6,6 @@ import { Popover } from "@base-ui/react/popover";
 import { KeyHint } from "@lar-media/ui/components/key-hint";
 import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
-import { cn } from "@lar-media/ui/lib/utils";
 import { AirplayIcon, CastIcon, MaximizeIcon, MonitorSmartphoneIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -224,20 +223,11 @@ export function CastMenu({
 }
 
 /** Over the video while a TV plays: which device, centered on the dimmed frame. */
-export function CastingState({
-  deviceName,
-  className,
-}: {
-  readonly deviceName: string;
-  readonly className?: string;
-}) {
+export function CastingState({ deviceName }: { readonly deviceName: string }) {
   return (
     <output
       data-testid="casting-state"
-      className={cn(
-        "on-media pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-dark-bg/70 font-sans",
-        className,
-      )}
+      className="on-media pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-dark-bg/70 font-sans"
     >
       <CastIcon className="size-10 text-text" strokeWidth={1.5} aria-hidden />
       <span className="text-lead/body font-semibold text-text">Playing on {deviceName}</span>

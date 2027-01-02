@@ -10,7 +10,6 @@ import {
   type ClientErrorReport,
   type ClientPlatform,
 } from "@lar-media/contracts/diagnostics";
-import type { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { RequestId } from "@lar-media/contracts/request-id";
 import { Option, Predicate, Schema } from "effect";
 
@@ -24,8 +23,6 @@ export interface ErrorContext {
   readonly kind: ClientErrorKind;
   /** The path or screen the app showed, such as `/titles/abc`. */
   readonly route: string;
-  /** The playback session playing then, when the app knows it. */
-  readonly sessionId?: PlaybackSessionId;
 }
 
 /** How long an error that was sent is not sent again. */
@@ -93,15 +90,6 @@ export const reportOf = (cause: unknown, context: ErrorContext): ClientErrorRepo
       onNone: () => ({}),
       onSome: ({ requestId }) => ({ requestId }),
     }),
-    ...Option.match(
-      Option.fromNullishOr(context.sessionId).pipe(
-        Option.filter((id) => id.length <= CLIENT_ERROR_LIMITS.sessionId),
-      ),
-      {
-        onNone: () => ({}),
-        onSome: (sessionId) => ({ sessionId }),
-      },
-    ),
   };
 };
 

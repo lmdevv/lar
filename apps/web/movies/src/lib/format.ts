@@ -71,11 +71,3 @@ export const formatCount = (count: number): string => count.toLocaleString("en-U
 /** `1 season` or `2 seasons`. */
 export const plural = (count: number, one: string, many: string): string =>
   `${formatCount(count)} ${count === 1 ? one : many}`;
-
-const DAY_MS = 86_400_000;
-
-const relative = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
-
-/** `2 days ago`, `today`, or `in 3 days`, relative to `now` in whole days. */
-export const formatDaysFrom = (epochMs: number, now: number): string =>
-  relative.format(Math.round((epochMs - now) / DAY_MS), "day");

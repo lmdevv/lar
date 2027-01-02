@@ -106,8 +106,6 @@ export function LibraryForm({
     setProblems(new Map());
   }
 
-  const unavailable = [...problems.values()].includes(UNAVAILABLE_FOLDER);
-
   const browse = (field: number) => {
     router.push({
       pathname: "/owner/folders",
@@ -207,15 +205,15 @@ export function LibraryForm({
           returnKeyType="done"
         />
       ))}
-      {unavailable ? null : (
+      {firstUnavailable === undefined ? (
         <ListRow icon={Folder} title="Browse Server Folders" onPress={() => browse(0)} />
-      )}
+      ) : null}
       {error === null ? null : (
         <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
           {error}
         </Text>
       )}
-      {unavailable && firstUnavailable !== undefined ? (
+      {firstUnavailable !== undefined ? (
         <Button
           label="Choose Another Folder"
           icon={Folder}

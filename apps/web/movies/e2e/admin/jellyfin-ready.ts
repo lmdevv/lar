@@ -3,7 +3,6 @@ import { Schema } from "effect";
 const JellyfinReady = Schema.Struct({
   url: Schema.String,
   apiKey: Schema.String,
-  version: Schema.String,
 });
 
 /**

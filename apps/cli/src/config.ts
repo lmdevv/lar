@@ -395,8 +395,6 @@ export const forgetSession = (
 /** What a command works with: the core, as the profile's session, and its media server. */
 export interface Connection {
   readonly platform: Platform.Interface;
-  readonly url: string;
-  readonly target: Target;
   /** The media server's base URL, where playback, logs, and diagnostics go. */
   readonly mediaUrl: string;
   /**
@@ -494,8 +492,6 @@ export const connect = Effect.fn("Config.connect")(function* (
 
   const connection: Connection = {
     platform,
-    url,
-    target,
     mediaUrl,
     signedIn,
     media: (call) =>

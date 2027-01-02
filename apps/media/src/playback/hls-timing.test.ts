@@ -86,17 +86,6 @@ const ROUNDING = 0.0015;
 
 const RESUME_SEGMENTS = [1, 2] as const;
 
-type Property =
-  | "planned"
-  | "packets"
-  | "audio start"
-  | "video seam"
-  | "audio seam"
-  | "init"
-  | "init audio"
-  | "even"
-  | "sync";
-
 interface Source {
   readonly name: string;
   readonly videoArgs?: ReadonlyArray<string>;
@@ -112,7 +101,7 @@ interface Case {
   readonly video: "copy" | "software" | "qsv" | "vaapi";
   readonly audio: "copy" | "aac";
   readonly resumeSegments?: ReadonlyArray<number>;
-  readonly expectedFailures: ReadonlyArray<Property>;
+  readonly encoderSeam?: true;
 }
 
 const SECONDS = 12;
@@ -235,86 +224,76 @@ const OPEN_GOP_HEVC: Source = {
   seconds: 15,
 };
 
-const ENCODER_SEAM: ReadonlyArray<Property> = ["audio seam"];
-
 const CASES: ReadonlyArray<Case> = [
   {
     name: "remux, AAC copied",
     source: AAC_MP4,
     video: "copy",
     audio: "copy",
-    expectedFailures: [],
   },
   {
     name: "remux, AC-3 copied from MPEG-TS",
     source: AC3_TS,
     video: "copy",
     audio: "copy",
-    expectedFailures: [],
   },
-  { name: "remux, E-AC-3 to AAC", source: EAC3, video: "copy", audio: "aac", expectedFailures: [] },
+  { name: "remux, E-AC-3 to AAC", source: EAC3, video: "copy", audio: "aac" },
   {
     name: "remux, jittered DTS to AAC",
     source: DTS_JITTER,
     video: "copy",
     audio: "aac",
-    expectedFailures: [],
   },
   {
     name: "remux, E-AC-3 with a gap to AAC",
     source: EAC3_GAP,
     video: "copy",
     audio: "aac",
-    expectedFailures: [],
   },
   {
     name: "remux, 44.1 kHz AAC to AAC",
     source: AAC_44,
     video: "copy",
     audio: "aac",
-    expectedFailures: [],
   },
   {
     name: "remux, AC-3 from MPEG-TS to AAC",
     source: AC3_TS,
     video: "copy",
     audio: "aac",
-    expectedFailures: [],
   },
   {
     name: "remux, AC-3 to AAC from MPEG-TS with keyframes 10 s apart",
     source: AC3_TS_LONG_GOP,
     video: "copy",
     audio: "aac",
-    expectedFailures: [],
   },
   {
     name: "remux, open-GOP HEVC, AAC copied",
     source: OPEN_GOP_HEVC,
     video: "copy",
     audio: "copy",
-    expectedFailures: [],
   },
   {
     name: "software, E-AC-3 to AAC",
     source: EAC3,
     video: "software",
     audio: "aac",
-    expectedFailures: ENCODER_SEAM,
+    encoderSeam: true,
   },
   {
     name: "software, AAC copied",
     source: AAC_MP4,
     video: "software",
     audio: "copy",
-    expectedFailures: ENCODER_SEAM,
+    encoderSeam: true,
   },
   {
     name: "software, AC-3 copied from MPEG-TS",
     source: AC3_TS,
     video: "software",
     audio: "copy",
-    expectedFailures: ENCODER_SEAM,
+    encoderSeam: true,
   },
   {
     name: "software, short AC-3 copied",
@@ -322,7 +301,7 @@ const CASES: ReadonlyArray<Case> = [
     video: "software",
     audio: "copy",
     resumeSegments: [1, 2, 5],
-    expectedFailures: ENCODER_SEAM,
+    encoderSeam: true,
   },
   {
     name: "remux, short E-AC-3 copied",
@@ -330,7 +309,6 @@ const CASES: ReadonlyArray<Case> = [
     video: "copy",
     audio: "copy",
     resumeSegments: [5],
-    expectedFailures: [],
   },
   {
     name: "software, short AC-3 copied from MPEG-TS",
@@ -338,21 +316,20 @@ const CASES: ReadonlyArray<Case> = [
     video: "software",
     audio: "copy",
     resumeSegments: [1, 2, 5],
-    expectedFailures: ENCODER_SEAM,
+    encoderSeam: true,
   },
   {
     name: "Quick Sync, E-AC-3 to AAC",
     source: EAC3,
     video: "qsv",
     audio: "aac",
-    expectedFailures: ENCODER_SEAM,
+    encoderSeam: true,
   },
   {
     name: "VA-API, E-AC-3 to AAC",
     source: EAC3,
     video: "vaapi",
     audio: "aac",
-    expectedFailures: [],
   },
 ];
 
@@ -391,7 +368,6 @@ interface Ends {
 }
 
 interface Measurement {
-  readonly plan: SegmentPlan;
   readonly source: Streams;
   readonly fromStart: Run;
   readonly resumed: ReadonlyArray<Run>;
@@ -738,7 +714,7 @@ const measure = (testCase: Case) =>
         );
       }
 
-      return { plan, source, fromStart, resumed };
+      return { source, fromStart, resumed };
     }).pipe(Effect.orDie),
   );
 
@@ -952,40 +928,37 @@ describe.runIf(hasFfmpeg)("HLS timing", () => {
     for (const testCase of CASES) {
       describe.runIf(runnable[testCase.video])(testCase.name, () => {
         shared.layer(measure(testCase), { timeout: "180 seconds" })((it) => {
-          const test = (property: Property) =>
-            testCase.expectedFailures.includes(property)
-              ? optIn
-                ? it.effect.fails
-                : it.effect.skip
-              : it.effect;
+          const audioSeam = testCase.encoderSeam
+            ? optIn
+              ? it.effect.fails
+              : it.effect.skip
+            : it.effect;
 
-          test("planned")(
-            "presents every run's video at the planned times, and no audio before 0",
-            () =>
-              Effect.gen(function* () {
-                const { source, fromStart, resumed } = yield* Measured;
-                const videoStart = source.video.firstDecodedPts;
+          it.effect("presents every run's video at the planned times, and no audio before 0", () =>
+            Effect.gen(function* () {
+              const { source, fromStart, resumed } = yield* Measured;
+              const videoStart = source.video.firstDecodedPts;
 
-                checkPlanned(testCase, fromStart, "from the start", videoStart);
+              checkPlanned(testCase, fromStart, "from the start", videoStart);
 
-                for (const run of resumed) {
-                  checkPlanned(testCase, run, `from ${ms(run.from)} ms`, videoStart);
-                }
-              }),
+              for (const run of resumed) {
+                checkPlanned(testCase, run, `from ${ms(run.from)} ms`, videoStart);
+              }
+            }),
           );
 
-          test("video seam")("continues an earlier run's video without a step", () =>
+          it.effect("continues an earlier run's video without a step", () =>
             checkSeams("video", ROUNDING),
           );
 
-          test("audio seam")(
+          audioSeam(
             testCase.video === "copy"
               ? "continues an earlier run's audio without a gap or overlap"
               : "continues an earlier run's audio within one AAC frame",
             () => checkSeams("audio", testCase.video === "copy" ? ROUNDING : AAC_FRAME + ROUNDING),
           );
 
-          test("init audio")("writes every run's init.mp4 with its video and audio tracks", () =>
+          it.effect("writes every run's init.mp4 with its video and audio tracks", () =>
             Effect.gen(function* () {
               const { fromStart, resumed } = yield* Measured;
 
@@ -1004,7 +977,7 @@ describe.runIf(hasFfmpeg)("HLS timing", () => {
           // run, and estimates AAC's bitrate fields from what it read; which differ depends on the
           // ffmpeg build. Fragments decode to the same frames and times behind either init.
           if (testCase.source.container !== "ts") {
-            test("init")("writes the same init.mp4 in every run", () =>
+            it.effect("writes the same init.mp4 in every run", () =>
               Effect.gen(function* () {
                 const { fromStart, resumed } = yield* Measured;
 
@@ -1016,7 +989,7 @@ describe.runIf(hasFfmpeg)("HLS timing", () => {
           }
 
           if (testCase.video === "copy") {
-            test("packets")(
+            it.effect(
               testCase.audio === "copy"
                 ? "serves every source packet once, from the start and after each resume"
                 : "serves every source video packet once, from the start and after each resume",
@@ -1044,7 +1017,7 @@ describe.runIf(hasFfmpeg)("HLS timing", () => {
           }
 
           if (testCase.video !== "copy") {
-            test("audio start")("starts a later run's audio at most a frame before its start", () =>
+            it.effect("starts a later run's audio at most a frame before its start", () =>
               Effect.gen(function* () {
                 const { resumed, source } = yield* Measured;
 
@@ -1064,7 +1037,7 @@ describe.runIf(hasFfmpeg)("HLS timing", () => {
             );
           }
 
-          test("sync")("keeps audio as far from video at the end as the source does", () =>
+          it.effect("keeps audio as far from video at the end as the source does", () =>
             Effect.gen(function* () {
               const { source, fromStart } = yield* Measured;
               const drift = endGap(runEnds(fromStart)) - endGap(source);
@@ -1078,7 +1051,7 @@ describe.runIf(hasFfmpeg)("HLS timing", () => {
           );
 
           if (testCase.audio === "aac") {
-            test("even")("gives every AAC frame the same duration", () =>
+            it.effect("gives every AAC frame the same duration", () =>
               Effect.gen(function* () {
                 const { fromStart, resumed } = yield* Measured;
 

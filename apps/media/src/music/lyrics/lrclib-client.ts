@@ -56,10 +56,9 @@ class LrclibBadRequest extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("LrclibBadRequest", {
   path: Schema.Literals(["/api/get", "/api/search"]),
-  status: Schema.Literal(400),
 }) {
   override get message(): string {
-    return `LRCLIB rejected ${this.path} (HTTP ${String(this.status)})`;
+    return `LRCLIB rejected ${this.path} (HTTP 400)`;
   }
 }
 
@@ -86,8 +85,6 @@ export interface Options {
 
 /** LRCLIB lookups for one song at a time. */
 export interface Interface {
-  /** Waits until a request may go out: the gap after the last one, or a pause, has passed. */
-  readonly ready: Effect.Effect<void>;
   /**
    * The lyrics LRCLIB holds for a song, `None` when it has no matching record. A record without
    * lyrics comes back as `Empty`. `before` runs ahead of each request the lookup makes, once its
@@ -305,9 +302,7 @@ export const make = (options: Options) =>
             Body: ({ text }) => answered.pipe(Effect.as(Option.some(text))),
             NotFound: () => answered.pipe(Effect.as(Option.none<string>())),
             BadRequest: () =>
-              answered.pipe(
-                Effect.andThen(Effect.fail(new LrclibBadRequest({ path, status: 400 }))),
-              ),
+              answered.pipe(Effect.andThen(Effect.fail(new LrclibBadRequest({ path })))),
             TooLarge: () =>
               answered.pipe(Effect.andThen(Effect.fail(new LrclibMalformed({ path })))),
             Refused: ({ status, retryAfter }) =>
@@ -369,7 +364,7 @@ export const make = (options: Options) =>
       return yield* search(query, before);
     });
 
-    return LrclibClient.of({ ready: permit.withPermits(1)(untilTurn), lookup });
+    return LrclibClient.of({ lookup });
   });
 
 /** The pacing and bounds the service uses with LRCLIB at `baseUrl`: about three requests a second. */

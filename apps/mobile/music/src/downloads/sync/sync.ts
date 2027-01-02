@@ -165,8 +165,6 @@ export interface DownloadSyncOptions {
   readonly policy: () => SyncPolicy;
   /** Milliseconds since the Unix epoch. */
   readonly now: () => number;
-  /** Waits `ms`, or less when `signal` aborts; between polls of a file being prepared. */
-  readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
 /** A fetch that didn't land, and when to try it again. */
@@ -254,7 +252,6 @@ const due = (failure: Failure | undefined, now: number): boolean =>
 /** Keeps one device's downloads on it. One per vault. */
 export class DownloadSync {
   readonly #options: DownloadSyncOptions;
-  readonly #sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   #view: VaultRows = emptyVault;
   #ready = false;
   #stopped = false;
@@ -308,19 +305,14 @@ export class DownloadSync {
 
   constructor(options: DownloadSyncOptions) {
     this.#options = options;
-    this.#sleep = options.sleep ?? delay;
   }
 
   /**
    * Opens the vault: deletes rows whose file is gone and files no row names (a fetch the app was
-   * killed in), then starts planning. Returns the function that stops every fetch.
+   * killed in), then starts planning.
    */
-  start(): () => void {
+  start(): void {
     this.#tryOpen();
-
-    return () => {
-      void this.stop();
-    };
   }
 
   /**
@@ -1056,7 +1048,7 @@ export class DownloadSync {
           return written.file === null ? null : vault.uri(written.file);
         },
         signal: stop.signal,
-        sleep: this.#sleep,
+        sleep: delay,
       });
 
       await FetchOutcome.$match(outcome, {

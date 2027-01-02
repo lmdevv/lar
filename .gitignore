@@ -13,8 +13,9 @@ result-*
 local.db
 local.db-*
 
-.env
-.env*.local
+.env*
+!.env.example
+*.pem
 
 .vscode/*
 !.vscode/settings.json

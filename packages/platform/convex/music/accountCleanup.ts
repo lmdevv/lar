@@ -47,15 +47,13 @@ export const transferOwnedPlaylist = async (
   ctx: CleanupDb,
   playlistId: Id<"playlists">,
   nextOwnerId: Id<"users">,
-): Promise<boolean> => {
+): Promise<void> => {
   const store = musicStore(ctx.db, meterFrom(NO_COST));
   const playlist = await store.get("playlists", playlistId);
 
-  if (playlist === null || playlist.ownerId === nextOwnerId) return false;
+  if (playlist === null || playlist.ownerId === nextOwnerId) return;
 
   await store.transferPlaylistOwner(playlist._id, nextOwnerId);
-
-  return true;
 };
 
 /**
@@ -105,15 +103,13 @@ export const transferOwnedStation = async (
   ctx: CleanupDb,
   stationId: Id<"radioStations">,
   nextOwnerId: Id<"users">,
-): Promise<boolean> => {
+): Promise<void> => {
   const store = musicStore(ctx.db, meterFrom(NO_COST));
   const station = await store.get("radioStations", stationId);
 
-  if (station === null || station.ownerId === nextOwnerId) return false;
+  if (station === null || station.ownerId === nextOwnerId) return;
 
   await store.transferStationOwner(station._id, nextOwnerId);
-
-  return true;
 };
 
 /**

@@ -150,13 +150,7 @@ function AllSongs() {
 
   return (
     <div className="flex flex-col">
-      <TrackList
-        tracks={paged.rows}
-        variant="list"
-        label="Songs"
-        windowing="always"
-        rowActions={householdRows}
-      />
+      <TrackList tracks={paged.rows} variant="list" label="Songs" rowActions={householdRows} />
       <ListTail paged={paged} skeleton={<TrackListSkeleton />} />
     </div>
   );

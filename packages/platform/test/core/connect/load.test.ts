@@ -46,10 +46,6 @@ const connectRowsOf = (deviceId: string): ReadonlyArray<string> =>
     row.includes(deviceId),
   );
 
-const lane = (name: string, line: string): void => {
-  process.stdout.write(`[lane ${name}] ${line}\n`);
-};
-
 type Guests = "follow" | "control";
 
 const session = (host: Member, item: DomainItem, guests: Guests = "follow") =>
@@ -120,7 +116,6 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
 
     expect(shown).toMatchObject({ item: items.song, playing: true, pending: false });
     expect(await requested(laptop.signedIn)).toBeNull();
-    lane("load", `asked ${JSON.stringify(asked)}; laptop then reports ${JSON.stringify(shown)}`);
   });
 
   it("pauses an album a device started before its report landed, without loading it again", async () => {
@@ -155,7 +150,6 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
       pending: false,
     });
     expect(await requested(laptop.signedIn)).toBeNull();
-    lane("pause-during-load", `started ${JSON.stringify(started)}; then ${JSON.stringify(asked)}`);
   });
 
   it("loads a movie onto a shared TV, and plays nothing the person on the TV may not", async () => {
@@ -179,7 +173,6 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
     expect(explicit.code).toBe("forbidden");
     expect(await refusal(load(lucia.signedIn, tv.deviceId, items.song))).toBe("accepted");
     expect(await requested(tile)).toMatchObject({ ask: { kind: "load", item: items.song } });
-    lane("kid-target", `explicit song onto the kid's tile: ${JSON.stringify(explicit)}`);
   });
 
   it("refuses an item the caller cannot play as none at all", async () => {
@@ -217,7 +210,6 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
 
     expect(refused.code).toBe("not_found");
     expect(await requested(phone.signedIn)).toBeNull();
-    lane("personal", `aiko loading onto mateo's phone: ${JSON.stringify(refused)}`);
   });
 
   it("refuses a load onto a device that is offline or that it cannot name", async () => {
@@ -249,8 +241,6 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
 
     expect(refused.code).toBe("not_found");
     expect(connectRowsOf(laptop.deviceId)).toEqual([]);
-
-    lane("removed", JSON.stringify(refused));
   });
 
   it("keeps personal music playing when the listener loads their own shared tile", async () => {
@@ -347,7 +337,6 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
       playing: true,
       pending: false,
     });
-    lane("move", `stop ${JSON.stringify(stop)}; start ${JSON.stringify(start)}`);
   });
 
   it("keeps a moved source stopped against its late report and late commands", async () => {
@@ -440,9 +429,6 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
     await report(tile, paused(items.song, 1_100, 0));
 
     expect(await refusal(control(sam.signedIn, tv.deviceId, { playing: true }))).toBe("not_found");
-    lane("guest-denied", JSON.stringify(denied));
-    lane("guest-allowed", allowed);
-    lane("guest-outside", JSON.stringify(outside));
   });
 
   it("lists a live phone that follows a guest's session behind 64 offline reports of it", async () => {
@@ -524,6 +510,5 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
     const denPause = await refusal(control(mateo.signedIn, den.deviceId, { playing: false }));
 
     expect([tvPause, denPause]).toEqual(["accepted", "accepted"]);
-    lane("d60", `shared TV in the session: ${tvPause}; personal device marked shared: ${denPause}`);
   });
 });

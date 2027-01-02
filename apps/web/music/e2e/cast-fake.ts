@@ -53,8 +53,6 @@ export interface FakeReceiver {
   readonly trackChanges: ReadonlyArray<ReadonlyArray<number>>;
   /** What the receiver fetched from the media server, and the answers' statuses. */
   readonly fetches: ReadonlyArray<{ readonly url: string; readonly status: number }>;
-  /** When the receiver last had its media and reported playing it, in epoch milliseconds. */
-  readonly playingAt: number | null;
   readonly currentTime: number;
   readonly isPaused: boolean;
   /** `IDLE`, `PLAYING`, `PAUSED`, or `BUFFERING`, as the receiver last reported. */
@@ -86,8 +84,6 @@ const SDK = String.raw`
     trackChanges: [],
     fetches: [],
     current: null,
-    // When the receiver last had its media and reported playing it, by the page's clock.
-    playingAt: null,
     idleReason: null,
     // Set by \`holdConnection\`: the next connection waits for \`completeConnection\`.
     holdConnection: false,
@@ -217,9 +213,8 @@ const SDK = String.raw`
       at: request.currentTime,
     };
     fake.current = current;
-    fake.playingAt = null;
     // The receiver reports its new state a moment later, as the SDK relays it.
-    const reported = new Promise((resolve) => setTimeout(resolve, 50)).then(() => {
+    void new Promise((resolve) => setTimeout(resolve, 50)).then(() => {
       change("mediaInfo", { contentId: info.contentId });
       change("isMediaLoaded", true);
       change("duration", info.duration);
@@ -227,12 +222,7 @@ const SDK = String.raw`
       change("playerState", "PLAYING");
       change("isPaused", !request.autoplay);
     });
-    const fetched = fetchMedia(current.url, current.hls, current.at);
-    // It plays once it has its media and said so; a newer load replaces this one's moment.
-    void Promise.all([reported, fetched]).then(() => {
-      if (fake.current === current) fake.playingAt = Date.now();
-    });
-    return fetched.then(() => undefined);
+    return fetchMedia(current.url, current.hls, current.at).then(() => undefined);
   };
 
   const connect = () => {
@@ -245,7 +235,7 @@ const SDK = String.raw`
 
   /** Another sender's media takes the receiver, playing, as the mirror reports it. */
   const otherMediaArrives = (other) => {
-    fake.current = { url: other.contentId, hls: false, at: other.currentTime, other: true };
+    fake.current = { url: other.contentId, hls: false, at: other.currentTime };
     fake.idleReason = null;
     change("mediaInfo", { contentId: other.contentId });
     change("isMediaLoaded", true);
@@ -257,7 +247,6 @@ const SDK = String.raw`
 
   const context = {
     setOptions: (options) => {
-      fake.options = options;
       const other = JSON.parse(localStorage.getItem("${OTHER_TAB_KEY}") ?? "null");
 
       // A session another tab started: ORIGIN_SCOPED joins it as the page opens, and
@@ -413,7 +402,6 @@ const SDK = String.raw`
       commands: fake.commands,
       trackChanges: fake.trackChanges,
       fetches: fake.fetches,
-      playingAt: fake.playingAt,
       currentTime: fake.player.currentTime,
       isPaused: fake.player.isPaused,
       playerState: fake.player.playerState,

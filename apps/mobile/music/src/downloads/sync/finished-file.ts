@@ -70,12 +70,8 @@ export const observedTransfer = (
 
 /** How one fetch of a finished file ended. */
 export type FetchOutcome = Data.TaggedEnum<{
-  /** The file is at `destination`, `bytes` long, as the server announced. */
-  Fetched: {
-    readonly destination: string;
-    readonly bytes: number;
-    readonly contentType: string | null;
-  };
+  /** The file was written, `bytes` long. */
+  Fetched: { readonly bytes: number };
   /** The song is gone from the server (`404`): its download will drop it. */
   Gone: {};
   /** Worth another try later when `retryable`; otherwise only something new will change it. */
@@ -212,7 +208,7 @@ export const fetchFinishedFile = async (
       Written: ({ bytes }): Promise<FetchOutcome | null> =>
         Promise.resolve(
           length === null || bytes === length
-            ? FetchOutcome.Fetched({ destination, bytes, contentType })
+            ? FetchOutcome.Fetched({ bytes })
             : FetchOutcome.Failed({
                 message: `Got ${String(bytes)} of ${String(length)} bytes`,
                 retryable: true,

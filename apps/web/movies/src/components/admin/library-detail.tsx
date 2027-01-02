@@ -345,9 +345,7 @@ const chipCount = (filter: LibraryFileFilter, counts: LibraryFileSummary | null)
 };
 
 const matches = (file: LibraryFile, needle: string): boolean =>
-  needle.length === 0 ||
-  file.title.name.toLowerCase().includes(needle) ||
-  file.path.toLowerCase().includes(needle);
+  file.title.name.toLowerCase().includes(needle) || file.path.toLowerCase().includes(needle);
 
 /** The title or filename filter searches only the pages loaded so far. */
 function FileList({
@@ -517,7 +515,7 @@ function FileRow({
   } as const;
 
   return (
-    <TableRow className="h-13">
+    <TableRow>
       <Cell className="flex min-w-80 flex-1 items-center gap-3">
         {unmatched ? (
           <span

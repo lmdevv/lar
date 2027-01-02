@@ -396,15 +396,9 @@ export const sides = (root, repo) => {
       }
       return SIDES.filter((side) => held.includes(side)).flatMap((name) => {
         const state = join(runDir, name);
-        let side;
         try {
-          side = read(state);
-        } catch {
-          return [{ run, side: name, verdict: "unknown" }];
-        }
-        if (side === null) return [];
-        try {
-          return [{ run, side: name, verdict: verdictOf(state, run, side, live) }];
+          const side = read(state);
+          return side === null ? [] : [{ run, side: name, verdict: verdictOf(state, run, side, live) }];
         } catch {
           return [{ run, side: name, verdict: "unknown" }];
         }

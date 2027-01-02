@@ -25,13 +25,9 @@ export const ART = {
   pastLives: gradient(["#b8899c", "#5b3f50"]),
   arrival: gradient(["#9ea3aa", "#4b5057"]),
   bladeRunner: gradient(["#c06a3e", "#4a2216"]),
-  sicario: gradient(["#9b7a4b", "#3f2f1c"]),
   perfectDays: gradient(["#76875a", "#2f3a23"], 160),
   andor: gradient(["#55606c", "#1f252d"], 160),
   holdovers: gradient(["#c19a76", "#5d4635"], 160),
   poorThings: gradient(["#7d2f3b", "#2b1317"], 160),
   alex: gradient(["#e3a35f", "#c45a2c"]),
-  kids: gradient(["#f6d66c", "#ef9659", "#e86fa1"]),
-  maya: gradient(["#5c8ad6", "#2b479e"]),
-  sam: gradient(["#77bf86", "#3b7f50"]),
 } as const;

@@ -296,27 +296,6 @@ describe("QueryWatch.keeper", () => {
     expect(watch("first").getSnapshot()).toStrictEqual({ status: "loading" });
   });
 
-  it("stops a query as its last listener leaves when the keep time is zero", async () => {
-    const { counts, built, watch, advance } = kept([{ values: [["a"]] }], {
-      ...ONE_MINUTE,
-      idleFor: 0,
-    });
-
-    const first = watch();
-
-    expect(watch()).toBe(first);
-
-    const leave = first.subscribe(ignore);
-
-    await advance(100);
-    leave();
-    await advance(100);
-
-    expect(counts).toStrictEqual({ opened: 1, closed: 1 });
-    expect(watch().getSnapshot()).toStrictEqual({ status: "loading" });
-    expect(built.watches).toBe(2);
-  });
-
   it("hands a preload's failure to the next listener only within the failure keep time", async () => {
     const { counts, built, watch, preload, advance } = kept([
       { values: [], error: missing },

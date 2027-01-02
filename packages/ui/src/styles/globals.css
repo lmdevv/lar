@@ -3,7 +3,6 @@
 @import "@fontsource-variable/inter-tight";
 @import "@fontsource-variable/geist-mono";
 @import "shadcn/tailwind.css";
-@source "../../../apps/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
 
 @custom-variant dark (&:is(.dark *));
@@ -56,7 +55,6 @@
   --leading-display: 56px;
   --opacity-muted: 60%;
   --opacity-disabled: 40%;
-  --breakpoint-desktop: 1440px;
   --container-dialog: 560px;
   --container-content: 1312px;
   --container-vw-inset: calc(100vw - 2rem);
@@ -85,7 +83,6 @@
   --color-segment-intro: #7c8cf8;
   --color-segment-credits: #e06c75;
   --text-micro: 11px;
-  --text-wordmark: 28px;
   --text-lead: 17px;
   --text-subtitle: 22px;
   --text-search: 28px;
@@ -114,7 +111,6 @@
   --spacing-episode-panel: 28rem;
   --spacing-command-list: 30rem;
   --spacing-next-card: 26rem;
-  --spacing-guest-artwork: 28rem;
   /* The side gutter on desktop screens: scales fluidly between 32px and 64px while staying clear
      of landscape safe-area cutouts. */
   --spacing-page-gutter: max(
@@ -166,7 +162,6 @@
   --spacing-36: 9rem;
   --spacing-40: 10rem;
   --spacing-42: 10.5rem;
-  --spacing-49: 12.25rem;
   --spacing-56: 14rem;
   --spacing-72: 18rem;
   --color-page: var(--color-bg);
@@ -206,7 +201,6 @@
 }
 
 :root {
-  --radius: var(--radius-control);
   --subtitle-font-size-small: clamp(0.875rem, 2.2vh, 1.5rem);
   --subtitle-font-size-medium: clamp(1.125rem, 3vh, 2rem);
   --subtitle-font-size-large: clamp(1.5rem, 4vh, 2.75rem);
@@ -276,21 +270,11 @@
   video[data-subtitle-size="large"]::cue {
     font-size: var(--subtitle-font-size-large);
   }
-  video[data-subtitle-color="white"]::cue {
-    color: var(--color-dark-text);
-  }
   video[data-subtitle-color="yellow"]::cue {
     color: var(--color-subtitle-yellow);
   }
   video[data-subtitle-backdrop="none"]::cue {
-    background-color: transparent;
     text-shadow: none;
-  }
-  video[data-subtitle-backdrop="shadow"]::cue {
-    background-color: transparent;
-    text-shadow:
-      0 0 4px var(--color-scrim),
-      0 1px 2px var(--color-scrim);
   }
   video[data-subtitle-backdrop="box"]::cue {
     background-color: var(--color-subtitle-box);
@@ -316,21 +300,11 @@
   [data-slot="subtitle-overlay"][data-subtitle-size="large"] [data-slot="subtitle-cue"] {
     font-size: var(--subtitle-font-size-large);
   }
-  [data-slot="subtitle-overlay"][data-subtitle-color="white"] [data-slot="subtitle-cue"] {
-    color: var(--color-dark-text);
-  }
   [data-slot="subtitle-overlay"][data-subtitle-color="yellow"] [data-slot="subtitle-cue"] {
     color: var(--color-subtitle-yellow);
   }
   [data-slot="subtitle-overlay"][data-subtitle-backdrop="none"] [data-slot="subtitle-cue"] {
-    background-color: transparent;
     text-shadow: none;
-  }
-  [data-slot="subtitle-overlay"][data-subtitle-backdrop="shadow"] [data-slot="subtitle-cue"] {
-    background-color: transparent;
-    text-shadow:
-      0 1px 3px var(--color-dark-bg),
-      0 0 4px var(--color-scrim);
   }
   [data-slot="subtitle-overlay"][data-subtitle-backdrop="box"] [data-slot="subtitle-cue"] {
     background-color: var(--color-subtitle-box);

@@ -178,7 +178,6 @@ beforeEach(async () => {
     transfer: nodeTransfer,
     policy: () => ({ profileFor: () => "aac-320" }),
     now: () => 1,
-    sleep: () => Promise.resolve(),
   });
 
   sync.start();
@@ -699,7 +698,6 @@ describe("DownloadSync's lyrics retries", () => {
         transfer: nodeTransfer,
         policy: () => ({ profileFor: () => "aac-320" }),
         now: () => Date.now(),
-        sleep: () => Promise.resolve(),
       });
 
       const pending = song("t1", "Safe from Harm");

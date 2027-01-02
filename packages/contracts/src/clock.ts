@@ -29,12 +29,6 @@ export interface SessionClock {
 export const HEARTBEAT_MS = 5_000;
 
 /**
- * A member silent this long counts as away. A host away this long pauses a playing session, which
- * plays on only once someone plays it again.
- */
-export const AWAY_AFTER_MS = 30_000;
-
-/**
  * How a member samples the server's clock: a burst of `burst` heartbeats `spacingMs` apart every
  * `everyMs`, estimating the offset from the shortest round trip of the last `kept`. A burst's
  * heartbeats after the first write nothing, so their round trips hold no commit.

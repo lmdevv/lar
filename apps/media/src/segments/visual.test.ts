@@ -134,7 +134,7 @@ describe.skipIf(!hasFfmpeg)("visual credits", () => {
           yield* thumbnails(file);
           assert.deepStrictEqual(yield* detectVisual(file, 120_000), segments);
           assert.deepStrictEqual(
-            yield* detectVisual(file, 120_000, { hasCreditChapter: true, stingerHint: true }),
+            yield* detectVisual(file, 120_000, { creditChapterStartMs: 96_000, stingerHint: true }),
             [],
           );
         }),

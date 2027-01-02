@@ -26,14 +26,10 @@ export type Status = "signed-in" | "signed-out";
 export interface Interface {
   readonly status: Effect.Effect<Status>;
   /**
-   * Runs `call` with the core's client as the service. When the core answers that the session
-   * ended, signs in once more with the key and runs `call` again. A key the core refuses then
-   * fails the call with `Unauthenticated`, and signing in goes on in the background with backoff.
+   * Runs one of the core's server functions once. When the core answers that the session ended,
+   * signs in once more with the key and runs the call again. A key the core refuses then fails
+   * the call with `Unauthenticated`, and signing in goes on in the background with backoff.
    */
-  readonly run: <A>(
-    call: (platform: Platform.Interface) => Effect.Effect<A, Platform.PlatformError>,
-  ) => Effect.Effect<A, Platform.PlatformError>;
-  /** Runs one of the core's server functions once, signing in again as `run` does. */
   readonly call: <Kind extends "query" | "mutation", Args, Result>(
     fn: Platform.Command<Kind, Args, Result>,
     ...params: Platform.Params<Args>
@@ -65,8 +61,6 @@ class WatchEnded extends Schema.TaggedError<WatchEnded, { readonly brand: unique
 export interface ConnectionInterface {
   /** Signs in with the server's key, replacing any session the client held. */
   readonly signIn: Effect.Effect<void, Platform.PlatformError>;
-  /** The core's commands as methods, for `run`. */
-  readonly platform: Effect.Effect<Platform.Interface>;
   readonly client: Pick<Platform.ClientInterface, "run" | "watch">;
 }
 
@@ -88,7 +82,7 @@ const backoff = Schedule.min([
 
 const make = Effect.gen(function* () {
   const connection = yield* Connection;
-  const { platform, client } = connection;
+  const { client } = connection;
   const signedIn = yield* Ref.make(false);
   const generation = yield* Ref.make(0);
   const signingIn = yield* Semaphore.make(1);
@@ -168,7 +162,6 @@ const make = Effect.gen(function* () {
 
   return Service.of({
     status: Effect.map(Ref.get(signedIn), (held) => (held ? "signed-in" : "signed-out")),
-    run: (call) => withSession(Effect.flatMap(platform, call)),
     call: (fn, ...params) => withSession(client.run(fn, params)),
     watch,
   });
@@ -184,7 +177,6 @@ const connect = Effect.fn("CoreSession.connect")(function* (options: Options) {
     signIn: client.session
       .signIn(Platform.Credentials.ApiKey({ key: options.apiKey }))
       .pipe(Effect.catchTag("TokenStorageError", Effect.die)),
-    platform: Effect.succeed({ ...client.methods, session: client.session }),
     client,
   });
 });

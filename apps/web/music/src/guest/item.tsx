@@ -112,11 +112,7 @@ function GuestAlbum({
     <ListPlayerProvider play={play} playing={playing}>
       <div className="flex h-dvh flex-col bg-bg font-sans text-text">
         <main className="min-h-0 grow overflow-y-auto">
-          <ShareBar
-            sharedBy={sharedBy}
-            expiresAt={expiresAt}
-            className="flex justify-between gap-4 px-6 pt-6 md:justify-end md:px-10 lg:px-12"
-          />
+          <ShareBar sharedBy={sharedBy} expiresAt={expiresAt} />
           <AlbumView detail={detail} tracks={tracks} artistLinks={false} />
         </main>
         <GuestPlayerBar
@@ -132,7 +128,7 @@ function GuestAlbum({
 }
 
 /** Who shared the link and when it stops working, beside the button that leaves it. */
-function ShareBar({ sharedBy, expiresAt, className }: Share & { readonly className: string }) {
+function ShareBar({ sharedBy, expiresAt }: Share) {
   const leave = useSignOut();
 
   const ends = new Date(expiresAt).toLocaleString(undefined, {
@@ -141,7 +137,7 @@ function ShareBar({ sharedBy, expiresAt, className }: Share & { readonly classNa
   });
 
   return (
-    <div className={cn("flex items-center justify-between gap-4", className)}>
+    <div className="flex items-center justify-between gap-4 px-6 pt-6 md:justify-end md:px-10 lg:px-12">
       <p className="min-w-0 text-sm/xs text-text-muted">
         Shared by {sharedBy} · Ends {ends}
       </p>
@@ -233,11 +229,7 @@ function GuestPlayerBar({
             <SkipForwardIcon className="size-5" fill="currentColor" />
           </button>
         </div>
-        <GuestProgress
-          controller={controller}
-          track={track}
-          className="order-last basis-full md:order-none md:max-w-130 md:basis-auto"
-        />
+        <GuestProgress controller={controller} track={track} />
       </div>
       <div aria-hidden className="hidden shrink-0 md:block md:w-64 lg:w-80" />
     </section>
@@ -248,11 +240,9 @@ function GuestPlayerBar({
 function GuestProgress({
   controller,
   track,
-  className,
 }: {
   readonly controller: PlaybackController;
   readonly track: GuestTrack;
-  readonly className: string;
 }) {
   const itemId = track.id;
   const duration = track.durationMs;
@@ -267,7 +257,7 @@ function GuestProgress({
   const time = "w-9 shrink-0 font-mono text-xs/xs text-text-muted";
 
   return (
-    <div className={cn("flex w-full items-center gap-2.5", className)}>
+    <div className="order-last flex w-full basis-full items-center gap-2.5 md:order-none md:max-w-130 md:basis-auto">
       <span className={cn(time, "text-right")}>{formatDuration(shown)}</span>
       <Slider
         aria-label="Seek"

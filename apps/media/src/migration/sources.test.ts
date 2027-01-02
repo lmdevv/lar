@@ -152,8 +152,6 @@ const throwingConvexLookup = async (hostname: string) => {
 };
 
 const emptyConvexLookup = async (hostname: string) => {
-  if (hostname === "unresolvable-convex.invalid") return [];
-
   if (hostname === "target-alias.internal") {
     return [{ address: "10.0.0.5", family: 4 }] as const;
   }

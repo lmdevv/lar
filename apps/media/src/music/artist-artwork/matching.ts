@@ -60,10 +60,7 @@ const stripTrailingTags = (title: string): string => {
  * whitespace.
  */
 export const normalizeCatalogTitle = (title: string): string =>
-  normalizeArtistLookupName(stripTrailingTags(title))
-    .replaceAll(NON_WORD, " ")
-    .replaceAll(/\s+/gu, " ")
-    .trim();
+  normalizeArtistLookupName(stripTrailingTags(title)).replaceAll(NON_WORD, " ").trim();
 
 /**
  * Up to `limit` distinct albums worth searching a provider for: edition tags stripped, and names
@@ -78,8 +75,7 @@ export const albumsToSearch = (
     .slice(0, limit)
     .map(([, album]) => stripTrailingTags(album));
 
-const withoutLeadingThe = (normalized: string): string =>
-  normalized.replace(LEADING_THE, "").trim();
+const withoutLeadingThe = (normalized: string): string => normalized.replace(LEADING_THE, "");
 
 /**
  * Whether `candidateName` matches `queryName` after normalization, rejecting placeholder names and

@@ -43,8 +43,6 @@ const withDocker = process.env["LAR_JELLYFIN_DOCKER"] === "1" && (await jellyfin
 
 const RENAMED = "Big Buck Fixture (Director's Cut)";
 
-const timings: Record<string, number> = {};
-
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
 
 interface Someone extends Person {
@@ -168,10 +166,7 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       workspace = join(workDir, "library");
 
       if (withDocker) {
-        const begin = performance.now();
-
         docker = await runOnNode(scope, startJellyfin(workspace));
-        timings["dockerSetupMs"] = Math.round(performance.now() - begin);
       } else {
         await generateFixtureLibrary(workspace);
       }
@@ -218,7 +213,6 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       await plex.close();
       await run(Scope.close(scope, Exit.void));
       await removeDir(workDir);
-      process.stderr.write(`core import stack timings ${JSON.stringify(timings)}\n`);
     }, 120_000);
 
     it("plans a library on a mapped link the scanner accepts, and none outside the approved folder", async () => {
@@ -250,8 +244,6 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
     });
 
     it("imports a Jellyfin server's progress, history, and list onto the mapped core users", async () => {
-      const begin = performance.now();
-
       const [first, second] = await Promise.all([
         someone(scope, "member", "first"),
         someone(scope, "member", "second"),
@@ -324,7 +316,6 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
         myList: ["Fixture Show"],
       });
       expect((await stateOf(second)).watched).toHaveLength(1);
-      timings["jellyfinImportMs"] = Math.round(performance.now() - begin);
     });
 
     it("skips a source user mapped to no one", async () => {
@@ -503,7 +494,6 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
 
       if (real === undefined) throw new Error("Jellyfin did not start");
 
-      const begin = performance.now();
       const target = await someone(scope, "member", "docker");
 
       const connection = await connect({
@@ -530,7 +520,6 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
         resume: [["Remux Fixture", 6000]],
         myList: ["Fixture Show"],
       });
-      timings["dockerImportMs"] = Math.round(performance.now() - begin);
     });
   },
 );

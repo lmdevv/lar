@@ -58,13 +58,7 @@ describe("fetchFinishedFile", () => {
 
     const outcome = await fetchFinishedFile(nodeTransfer, request());
 
-    expect(outcome).toEqual(
-      FetchOutcome.Fetched({
-        destination: join(dir, "song.m4a"),
-        bytes: 18,
-        contentType: "audio/mp4",
-      }),
-    );
+    expect(outcome).toEqual(FetchOutcome.Fetched({ bytes: 18 }));
 
     expect(await readFile(join(dir, "song.m4a"), "utf8")).toBe("finished mp4 bytes");
     expect(waits).toEqual([2000, 2000]);

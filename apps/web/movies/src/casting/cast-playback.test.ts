@@ -358,7 +358,6 @@ const fakeCastEnvironment = () => {
     readonly isPaused = false;
     readonly isMuted = false;
     readonly canControlVolume = true;
-    readonly duration = 1500;
     readonly playerState = "PLAYING";
     currentTime = 30;
     volumeLevel = 1;
@@ -385,7 +384,7 @@ const fakeCastEnvironment = () => {
           throw new Error("not used");
         },
       },
-      CastContextEventType: { CAST_STATE_CHANGED: "cast", SESSION_STATE_CHANGED: "session" },
+      CastContextEventType: { CAST_STATE_CHANGED: "cast" },
       RemotePlayer: FakeRemotePlayer,
       RemotePlayerController: FakeRemoteController,
       RemotePlayerEventType: { ANY_CHANGE: "anyChanged" },

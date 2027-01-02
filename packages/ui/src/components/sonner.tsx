@@ -1,13 +1,4 @@
-"use client";
-
-import {
-  CircleCheckIcon,
-  InfoIcon,
-  Loader2Icon,
-  OctagonXIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react";
+import { CircleCheckIcon, OctagonXIcon, XIcon } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 /**
@@ -22,10 +13,7 @@ const Toaster = ({ ...props }: ToasterProps) => (
     position="bottom-center"
     icons={{
       success: <CircleCheckIcon className="size-4" />,
-      info: <InfoIcon className="size-4" />,
-      warning: <TriangleAlertIcon className="size-4" />,
       error: <OctagonXIcon className="size-4" />,
-      loading: <Loader2Icon className="size-4 animate-spin" />,
       close: <XIcon className="size-3.5" />,
     }}
     toastOptions={{
@@ -38,12 +26,9 @@ const Toaster = ({ ...props }: ToasterProps) => (
         description: "text-label/label font-regular text-text-muted",
         actionButton:
           "flex h-7 shrink-0 cursor-pointer items-center rounded-pill bg-accent px-3 text-label/label font-semibold text-on-accent transition-colors hover:bg-accent-pressed",
-        cancelButton:
-          "shrink-0 cursor-pointer text-label/label font-semibold text-text-muted transition-colors hover:text-text",
         closeButton:
           "order-last flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-pill text-text-muted transition-colors hover:text-text",
         success: "[&_[data-icon]]:text-success",
-        warning: "[&_[data-icon]]:text-warning",
         error: "[&_[data-icon]]:text-danger",
       },
     }}

@@ -64,8 +64,16 @@ const awaitStatus = (session: CoreSession.Interface, status: CoreSession.Status)
     Effect.timeout(Duration.seconds(20)),
   );
 
+const currentSession = {
+  name: "core.auth.sessions.current",
+  kind: "query",
+  path: "core/auth/sessions:current",
+  args: Schema.Struct({}),
+  result: Schema.Struct({}),
+} as const;
+
 const sessionsCurrent = (session: CoreSession.Interface) =>
-  session.run((platform) => platform.core.auth.sessions.current()).pipe(Effect.flip);
+  session.call(currentSession, {}).pipe(Effect.flip);
 
 describe.skipIf(core === undefined)("the server's core session", () => {
   it.live(

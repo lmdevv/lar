@@ -18,11 +18,6 @@ export class SwitchablePlayer implements PlayerPort {
     this.#unsubscribe = target.subscribe(this.#forward);
   }
 
-  /** The player commands go to and events come from. */
-  get target(): PlayerPort {
-    return this.#target;
-  }
-
   /**
    * Makes `target` the player from now on. Only its events reach listeners afterwards, so the
    * previous player pausing or emptying itself does not read as the session pausing.

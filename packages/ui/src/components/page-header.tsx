@@ -16,21 +16,18 @@ export function PageHeader({
   crumbs,
   facts,
   actions,
-  className,
 }: {
   readonly title: string;
   /** Links back up the hierarchy, styled with {@link crumbLinkClass}. */
   readonly crumbs?: ReadonlyArray<ReactNode>;
   readonly facts?: ReactNode;
   readonly actions?: ReactNode;
-  readonly className?: string;
 }) {
   return (
     <header
       className={cn(
         "flex flex-wrap justify-between gap-x-6 gap-y-4",
         crumbs === undefined && facts === undefined ? "items-center" : "items-end",
-        className,
       )}
     >
       <div className="flex min-w-0 flex-col gap-1.5">

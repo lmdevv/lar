@@ -97,7 +97,6 @@ export const makeFakeCore = (repliers: ReadonlyArray<Replier>): Effect.Effect<Fa
 
     const service = CoreSession.Service.of({
       status: Effect.succeed("signed-in"),
-      run: () => Effect.die(new Error("The fake core runs no commands")),
       call: (fn, ...params) => {
         const [args] = params;
 

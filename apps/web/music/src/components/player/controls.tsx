@@ -31,11 +31,9 @@ const roundIcon =
 export function PlayPauseButton({
   className,
   iconClassName = "size-4",
-  tone = "solid",
 }: {
   readonly className?: string;
   readonly iconClassName?: string;
-  readonly tone?: "solid" | "glass";
 }) {
   const player = usePlayer();
   const hiddenJam = useHiddenJam();
@@ -62,12 +60,7 @@ export function PlayPauseButton({
         aria-label={playing ? "Pause" : "Play"}
         disabled={player.track === null && hiddenJam?.may.control !== true}
         onClick={() => perform(player.togglePlay())}
-        className={cn(
-          roundIcon,
-          "size-10 hover:scale-105",
-          tone === "solid" ? "bg-text text-text-inverse" : "bg-text/16 text-text hover:bg-text/24",
-          className,
-        )}
+        className={cn(roundIcon, "size-10 bg-text text-text-inverse hover:scale-105", className)}
       >
         {playing ? (
           <PauseIcon className={iconClassName} fill="currentColor" strokeWidth={0} />
@@ -271,13 +264,11 @@ export function useToggleMute(): () => void {
 export function Volume({
   className,
   sliderClassName = "w-22",
-  fillClassName = "bg-text",
   thumbClassName,
   radioMute,
 }: {
   readonly className?: string;
   readonly sliderClassName?: string;
-  readonly fillClassName?: string;
   readonly thumbClassName?: string;
   readonly radioMute?: () => void;
 }) {
@@ -309,7 +300,7 @@ export function Volume({
         max={1}
         step={0.01}
         value={volume}
-        fillClassName={fillClassName}
+        fillClassName="bg-text"
         thumbClassName={thumbClassName}
         onValueChange={(value) => setDragging(value)}
         onValueCommitted={(value) => {

@@ -11,7 +11,6 @@
   --color-dark-text-inverse: #000000;
   --color-dark-accent: #1ed760;
   --color-dark-on-accent: #000000;
-  --color-dark-success: #3dd68c;
   --color-dark-danger: #ff6369;
   --color-dark-art: #3a2a24;
   --color-dark-glass: #1f1f1feb;
@@ -24,7 +23,6 @@
   --font-sans: "Inter-Regular";
   --font-sans-medium: "Inter-Medium";
   --font-sans-semibold: "Inter-SemiBold";
-  --font-sans-bold: "Inter-Bold";
   --font-sans-heavy: "Inter-ExtraBold";
   --font-mono: "GeistMono-Regular";
   --font-mono-medium: "GeistMono-Medium";
@@ -42,7 +40,6 @@
 
   --tracking-display: -0.035em;
   --tracking-tight: -0.015em;
-  --tracking-normal: 0em;
   --tracking-mono: 0.04em;
 
   --leading-xs: 16px;
@@ -71,7 +68,6 @@
   --spacing-hit-target: 44px;
   --spacing-ios-2: 2px;
   --spacing-ios-6: 6px;
-  --spacing-ios-18: 18px;
   --spacing-ios-28: 28px;
   --spacing-ios-36: 36px;
   --spacing-ios-52: 52px;
@@ -81,15 +77,10 @@
   --spacing-ios-88: 88px;
   --spacing-ios-96: 96px;
   --spacing-ios-104: 104px;
-  --spacing-ios-112: 112px;
   --spacing-ios-120: 120px;
   --spacing-ios-128: 128px;
-  --spacing-ios-134: 134px;
-  --spacing-ios-144: 144px;
-  --spacing-ios-152: 152px;
   --spacing-ios-160: 160px;
   --spacing-ios-168: 168px;
-  --spacing-ios-176: 176px;
   --spacing-ios-180: 180px;
   --spacing-ios-192: 192px;
   --spacing-ios-200: 200px;
@@ -97,36 +88,18 @@
   --spacing-ios-224: 224px;
   --spacing-ios-240: 240px;
   --spacing-ios-256: 256px;
-  --spacing-ios-272: 272px;
-  --spacing-ios-280: 280px;
   --spacing-ios-288: 288px;
   --spacing-ios-300: 300px;
   --spacing-ios-320: 320px;
   --spacing-ios-326: 326px;
-  --spacing-ios-342: 342px;
   --spacing-ios-350: 350px;
   --spacing-ios-360: 360px;
-  --spacing-ios-400: 400px;
   --spacing-ios-440: 440px;
   --spacing-ios-480: 480px;
   --spacing-ios-520: 520px;
-  --spacing-ios-560: 560px;
-  --spacing-ios-600: 600px;
-  --spacing-ios-640: 640px;
-  --spacing-ios-680: 680px;
-  --spacing-ios-700: 700px;
   --spacing-ios-720: 720px;
   --spacing-ios-780: 780px;
-  --spacing-ios-800: 800px;
-  --spacing-ios-840: 840px;
-  --spacing-ios-900: 900px;
-  --spacing-ios-960: 960px;
-  --spacing-ios-1120: 1120px;
-  --spacing-ios-1200: 1200px;
-  --spacing-ios-1440: 1440px;
-  --spacing-ios-1600: 1600px;
 
-  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -161,7 +134,6 @@
       --color-text-inverse: #ffffff;
       --color-accent: #fa2d48;
       --color-on-accent: #ffffff;
-      --color-success: #30a46c;
       --color-danger: #e5484d;
       --color-art: #7a5c4e;
       --color-glass: #ffffffe8;
@@ -179,7 +151,6 @@
       --color-text-inverse: var(--color-dark-text-inverse);
       --color-accent: var(--color-dark-accent);
       --color-on-accent: var(--color-dark-on-accent);
-      --color-success: var(--color-dark-success);
       --color-danger: var(--color-dark-danger);
       --color-art: var(--color-dark-art);
       --color-glass: var(--color-dark-glass);

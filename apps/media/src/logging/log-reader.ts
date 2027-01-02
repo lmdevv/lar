@@ -53,7 +53,7 @@ const matchLine = (
   if (
     (mentions !== undefined && !mentions.some((text) => line.includes(text))) ||
     !mayMatch(query, line) ||
-    !Option.exists(decodeRecord(line), (raw) => keep(raw) && matchesFields(query, raw, line))
+    !Option.exists(decodeRecord(line), (raw) => keep(raw) && matchesFields(query, raw))
   ) {
     return Option.none();
   }
@@ -62,8 +62,7 @@ const matchLine = (
 
   return decodeRecord(redacted).pipe(
     Option.filter(
-      (record) =>
-        keep(record) && matchesText(query, redacted) && matchesFields(query, record, redacted),
+      (record) => keep(record) && matchesText(query, redacted) && matchesFields(query, record),
     ),
     Option.map((record) => ({ line: redacted, record })),
   );

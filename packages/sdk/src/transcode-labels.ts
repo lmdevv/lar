@@ -5,10 +5,7 @@ import type {
 } from "@lar-media/contracts/media-playback";
 
 const DOMAINS: ReadonlyMap<string, string> = new Map([
-  ["cpu", "CPU"],
-  ["qsv", "QSV"],
   ["vaapi", "VA-API"],
-  ["nvenc", "NVENC"],
   ["vulkan", "Vulkan"],
 ]);
 
@@ -85,7 +82,6 @@ const CAUSES: ReadonlyMap<string, string> = new Map([
   ["capacity", "encoder busy"],
   ["undecided", "unproven"],
   ["not-video", "not the video"],
-  ["unexplained", "unexplained"],
   ["capability-lost", "stage lost"],
 ]);
 
@@ -182,19 +178,17 @@ interface Quarantined {
 export interface CapabilityCounts {
   readonly verified: number;
   readonly unsupported: number;
-  readonly unknown: number;
   /** The capabilities whose quarantine is still in force, in the report's order. */
   readonly quarantined: ReadonlyArray<Quarantined>;
 }
 
-/** How many capabilities are verified, unsupported, and unknown, and which are quarantined at `now`. */
+/** How many capabilities are verified and unsupported, and which are quarantined at `now`. */
 export const capabilityCounts = (
   capabilities: ReadonlyArray<ReportedCapability>,
   now: number,
 ): CapabilityCounts => ({
   verified: capabilities.filter((capability) => capability.status === "verified").length,
   unsupported: capabilities.filter((capability) => capability.status === "unsupported").length,
-  unknown: capabilities.filter((capability) => capability.status === "unknown").length,
   quarantined: capabilities.flatMap(({ key, quarantineEndsAt }) =>
     quarantineEndsAt === "restart" || (quarantineEndsAt !== null && quarantineEndsAt > now)
       ? [{ key, endsAt: quarantineEndsAt }]

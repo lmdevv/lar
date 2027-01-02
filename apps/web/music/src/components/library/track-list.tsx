@@ -190,7 +190,6 @@ export function TrackList<T extends TrackFacts>({
   album,
   highlight,
   reorder,
-  windowing = "long",
   rowKey,
 }: {
   readonly tracks: ReadonlyArray<T>;
@@ -233,11 +232,6 @@ export function TrackList<T extends TrackFacts>({
   /** A song to highlight and scroll to, from a shared song link. */
   readonly highlight?: TrackId | null;
   readonly reorder?: Reorder | undefined;
-  /**
-   * `long` windows lists longer than one block of rows; `always` also windows a single block, for
-   * callers that list one page of a longer list per `TrackList` (Songs).
-   */
-  readonly windowing?: "long" | "always";
   /**
    * A stable key for the row at an index, such as a playlist entry's ID, so moving or adding an
    * entry doesn't remount the rows around it. Without it rows are keyed by place and song.
@@ -383,7 +377,6 @@ export function TrackList<T extends TrackFacts>({
             tracks={rows === undefined ? tracks : tracks.slice(0, rows)}
             renderRow={renderRow}
             pinned={[highlightIndex, dragging ?? -1]}
-            pinOneBlock={windowing === "long"}
             rowHeight={rowHeight}
           />
         </ListLengthContext>
@@ -398,13 +391,11 @@ function WindowedRows({
   tracks,
   renderRow,
   pinned,
-  pinOneBlock,
   rowHeight,
 }: {
   readonly tracks: ReadonlyArray<TrackFacts>;
   readonly renderRow: RenderRow;
   readonly pinned: ReadonlyArray<number>;
-  readonly pinOneBlock: boolean;
   readonly rowHeight: number | null;
 }) {
   const starts = Array.from(
@@ -420,7 +411,7 @@ function WindowedRows({
       renderRow={renderRow}
       first={start === 0}
       pinned={
-        (pinOneBlock && tracks.length <= BLOCK_ROWS) ||
+        tracks.length <= BLOCK_ROWS ||
         pinned.some((index) => index >= start && index < start + BLOCK_ROWS)
       }
       rowHeight={rowHeight}

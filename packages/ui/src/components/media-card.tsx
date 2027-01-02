@@ -11,8 +11,6 @@ type CardProps = useRender.ComponentProps<"a"> & {
   readonly title: string;
   /** Artwork URL. The card shows a raised placeholder until it loads or when it is missing. */
   readonly image?: string | undefined;
-  /** Red flag in the artwork's top-right corner, such as `NEW` or `NEW EPISODE`. */
-  readonly badge?: string | undefined;
 };
 
 function Artwork({
@@ -63,7 +61,6 @@ export function LandscapeCard({
   title,
   subtitle,
   image,
-  badge,
   progress,
   action,
   className,
@@ -86,14 +83,7 @@ export function LandscapeCard({
         className: cn("flex flex-col gap-2 rounded-poster", action === undefined && frame),
         children: (
           <>
-            <Artwork image={image} className="aspect-video flex-col justify-between rounded-poster">
-              {badge === undefined ? (
-                <span />
-              ) : (
-                <Badge variant="accent" className="m-2 self-end">
-                  {badge}
-                </Badge>
-              )}
+            <Artwork image={image} className="aspect-video flex-col justify-end rounded-poster">
               {progress === undefined ? null : <ProgressBar value={progress} />}
             </Artwork>
             <span className="font-sans text-label/4 font-semibold text-text">{title}</span>
@@ -132,7 +122,11 @@ export function PosterCard({
   className,
   render,
   ...props
-}: CardProps & { readonly subtitle?: string | undefined }) {
+}: CardProps & {
+  readonly subtitle?: string | undefined;
+  /** Red flag in the artwork's top-right corner, such as `NEW` or `NEW EPISODE`. */
+  readonly badge?: string | undefined;
+}) {
   return useRender({
     defaultTagName: "a",
     render,

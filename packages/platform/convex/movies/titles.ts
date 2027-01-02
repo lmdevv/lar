@@ -208,11 +208,11 @@ export const {
       { limit: ROW_LIMIT, scanLimit: ROW_SCAN },
     );
 
-    const { gates } = await walkMovieLibraries(ctx.db, caller, reach, budget.part(WALK_SHARE));
+    const gates = await walkMovieLibraries(ctx.db, caller, reach, budget.part(WALK_SHARE));
 
-    const movies = (await newestAcross(ctx.db, gates, "movie", ROW_LIMIT, budget.part(0.5))).titles;
+    const movies = await newestAcross(ctx.db, gates, "movie", ROW_LIMIT, budget.part(0.5));
 
-    const shows = (await newestAcross(ctx.db, gates, "show", ROW_LIMIT, budget)).titles;
+    const shows = await newestAcross(ctx.db, gates, "show", ROW_LIMIT, budget);
 
     const featured = [...movies, ...shows]
       .filter((title) => title.artwork.backdrop !== null && title.presentFileCount > 0)
@@ -255,9 +255,9 @@ export const {
   genres: async (ctx, { kind }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const budget = callBudget(reach);
-    const { gates } = await walkMovieLibraries(ctx.db, caller, reach, budget.part(WALK_SHARE));
+    const gates = await walkMovieLibraries(ctx.db, caller, reach, budget.part(WALK_SHARE));
 
-    return [...countGenres((await newestAcross(ctx.db, gates, kind, GENRE_SCAN, budget)).titles)];
+    return [...countGenres(await newestAcross(ctx.db, gates, kind, GENRE_SCAN, budget))];
   },
   search: async (ctx, { query: typed, limit }, caller) => {
     const text = typed.trim();
@@ -341,15 +341,13 @@ export const {
         ? []
         : rankBySimilarity(
             title,
-            (
-              await newestAcross(
-                ctx.db,
-                (await walkMovieLibraries(ctx.db, caller, reach, budget.part(WALK_SHARE))).gates,
-                title.kind,
-                SIMILAR_SCAN,
-                budget,
-              )
-            ).titles,
+            await newestAcross(
+              ctx.db,
+              await walkMovieLibraries(ctx.db, caller, reach, budget.part(WALK_SHARE)),
+              title.kind,
+              SIMILAR_SCAN,
+              budget,
+            ),
           ).filter(fresh);
 
     return [...chosen, ...topUp].slice(0, wanted).map(presentTitleCard);

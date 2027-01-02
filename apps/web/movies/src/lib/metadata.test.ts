@@ -73,7 +73,7 @@ describe("metadata display", () => {
   it("offers decades back to the 1920s", () => {
     const decades = decadesUntil(2026);
 
-    expect(decades[0]).toStrictEqual({ label: "2020s", from: 2020, to: 2029 });
+    expect(decades[0]).toStrictEqual({ label: "2020s", from: 2020 });
     expect(decades.at(-1)?.label).toBe("1920s");
   });
 });

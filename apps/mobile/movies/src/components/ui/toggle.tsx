@@ -8,11 +8,10 @@ export interface ToggleProps {
   readonly onValueChange: (value: boolean) => void;
   /** What VoiceOver reads, such as `Kids Profile`. */
   readonly label: string;
-  readonly disabled?: boolean;
 }
 
 /** An on/off switch. */
-export function Toggle({ value, onValueChange, label, disabled = false }: ToggleProps) {
+export function Toggle({ value, onValueChange, label }: ToggleProps) {
   const off = useThemeColor("--color-hairline");
   const on = useThemeColor("--color-accent");
   const thumb = useThemeColor("--color-on-accent");
@@ -24,7 +23,6 @@ export function Toggle({ value, onValueChange, label, disabled = false }: Toggle
         value={value}
         onValueChange={onValueChange}
         accessibilityLabel={label}
-        disabled={disabled}
         trackColor={{ false: off, true: on }}
         ios_backgroundColor={off}
         thumbColor={thumb}

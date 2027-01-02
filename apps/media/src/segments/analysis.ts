@@ -91,7 +91,6 @@ export const extractFileSignals = Effect.fn("Segments.extractFileSignals")(funct
 
   const visual = yield* detectVisual(file, target.durationMs, {
     stingerHint: target.stingerHint === true,
-    hasCreditChapter: namedCredits !== undefined,
     creditChapterStartMs: namedCredits?.startMs,
   }).pipe(Effect.orElseSucceed(() => prior.filter((segment) => segment.source === "visual")));
 
@@ -102,7 +101,8 @@ export const extractFileSignals = Effect.fn("Segments.extractFileSignals")(funct
 
 /**
  * Match cached season fingerprints and resolve final segments for `target` and its peers using
- * already-extracted file signals. Runs in memory plus one bounded SQLite read.
+ * already-extracted file signals. Runs in memory plus one bounded SQLite read. Only the target
+ * gets a full analysis; peer entries carry audio evidence alone.
  */
 export const finalizeSegments = Effect.fn("Segments.finalizeSegments")(function* (
   file: CheckedMediaFile,
@@ -164,18 +164,4 @@ export const finalizeSegments = Effect.fn("Segments.finalizeSegments")(function*
   matches.set(target.fileId, resolveSegments(detected, target.durationMs).filter(detectedSegment));
 
   return matches;
-});
-
-/**
- * Revisit cached peers when a new episode or manual seed arrives. Only the target gets a full
- * analysis. Other entries carry audio evidence alone, with the catalog checking each revision.
- */
-export const analyzeSegments = Effect.fn("Segments.analyzeSegments")(function* (
-  file: CheckedMediaFile,
-  target: SegmentInput,
-  peers: readonly SegmentInput[],
-) {
-  const signals = yield* extractFileSignals(file, target);
-
-  return yield* finalizeSegments(file, target, peers, signals);
 });

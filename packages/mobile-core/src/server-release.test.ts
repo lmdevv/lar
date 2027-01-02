@@ -380,7 +380,6 @@ describe("tellAdvice", () => {
 
     expect(told).toEqual([
       {
-        update: "app",
         title: "Update Lar on this iPhone",
         line: "Your server runs Lar 0.12.0. This app is 0.11.1.",
       },
@@ -402,7 +401,6 @@ describe("tellAdvice", () => {
 
     expect(told).toEqual([
       {
-        update: "server",
         title: "Update Lar on your server",
         line: "It runs Lar 0.10.2. This app needs 0.11.",
       },
@@ -423,7 +421,7 @@ describe("tellAdvice", () => {
   it("tells about advice the follow had before it listened", async () => {
     await follow("0.12.0", iPhone("0.11.1"));
 
-    expect(listen(memoryKeychain()).told.map(({ update }) => update)).toEqual(["app"]);
+    expect(listen(memoryKeychain()).told).toHaveLength(1);
   });
 
   it("tells once per pair of releases, across launches, and again when the server's changes", async () => {

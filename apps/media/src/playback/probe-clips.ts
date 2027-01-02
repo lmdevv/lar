@@ -456,29 +456,6 @@ const EXPECTED: Readonly<
 };
 
 /**
- * Tone map `readback`'s first expected picture of HDR clip `clip`, as a 320x240 rgb24 picture of
- * its patches; none for a clip without one. Stand-ins that play a tone map they do not run write it.
- */
-export const expectedPicture = (
-  readback: "picture-hable" | "picture-bt2390",
-  clip: ClipName,
-): Uint8Array | undefined => {
-  const [first] = EXPECTED[readback][clip] ?? [];
-
-  if (first === undefined) return undefined;
-  const expected = first.patches;
-  const rgb = new Uint8Array(320 * 240 * 3);
-
-  for (let y = 0; y < 240; y += 1) {
-    for (let x = 0; x < 320; x += 1) {
-      rgb.set(expected[(y < 120 ? 0 : 4) + Math.floor(x / 80)] ?? [0, 0, 0], (y * 320 + x) * 3);
-    }
-  }
-
-  return rgb;
-};
-
-/**
  * How far a patch's channel may lie from one of its tone map's expected pictures: 4 codes, where
  * devices and decode chains differ by 0.3 and the smallest move of a wrong matrix, primaries, or
  * transfer is 9 from any of them (11 for libplacebo, on either version).

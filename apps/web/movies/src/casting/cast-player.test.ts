@@ -42,7 +42,6 @@ const laggingReceiver = ({ muted = false }: { readonly muted?: boolean } = {}) =
   /** The Cast SDK's mirror of the receiver's player. */
   class FakeRemotePlayer implements RemotePlayer {
     readonly isConnected = true;
-    readonly isMediaLoaded = true;
     get isPaused(): boolean {
       return mirrorPaused;
     }
@@ -64,7 +63,6 @@ const laggingReceiver = ({ muted = false }: { readonly muted?: boolean } = {}) =
     }
 
     readonly canControlVolume = true;
-    readonly duration = 600;
     readonly playerState = "PLAYING";
     volumeLevel = 1;
   }
@@ -105,7 +103,7 @@ const laggingReceiver = ({ muted = false }: { readonly muted?: boolean } = {}) =
         throw new Error("The cast player never reads the context");
       },
     },
-    CastContextEventType: { CAST_STATE_CHANGED: "cast", SESSION_STATE_CHANGED: "session" },
+    CastContextEventType: { CAST_STATE_CHANGED: "cast" },
     RemotePlayer: FakeRemotePlayer,
     RemotePlayerController: FakeController,
     RemotePlayerEventType: { ANY_CHANGE },

@@ -5,29 +5,13 @@ import { Effect, FileSystem, Layer, Path, Result } from "effect";
 import * as MediaTools from "../media/media-tools.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
+import { patches, PLACEBO_349, type Rgb } from "../testing/tone-map-pictures.ts";
 import { PROBE_CLIPS, readbackVerdict } from "./probe-clips.ts";
 import { probeFor } from "./video-pipeline.ts";
 import { probeCommandArgs, renderVideo } from "./video-render.ts";
 import { capabilityKey, type ClipName, ImplId } from "./video-ops.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
-
-type Rgb = readonly [number, number, number];
-
-/** A 320x240 rgb24 picture of the HDR clips' eight patches, `colours` in reading order. */
-const patches = (colours: ReadonlyArray<Rgb>): Uint8Array => {
-  const rgb = new Uint8Array(320 * 240 * 3);
-
-  for (let y = 0; y < 240; y += 1) {
-    for (let x = 0; x < 320; x += 1) {
-      const [r, g, b] = colours[(y < 120 ? 0 : 4) + Math.floor(x / 80)] ?? [0, 0, 0];
-
-      rgb.set([r, g, b], (y * 320 + x) * 3);
-    }
-  }
-
-  return rgb;
-};
 
 /** The CPU's Hable picture of the PQ clip on ffmpeg 9, patch by patch. */
 const HABLE_PQ: ReadonlyArray<Rgb> = [
@@ -40,30 +24,6 @@ const HABLE_PQ: ReadonlyArray<Rgb> = [
   [0, 203, 0],
   [153, 152, 155],
 ];
-
-/** libplacebo 7.349's BT.2390 picture of the PQ and HLG clips, Debian's under the image's ffmpeg 7.1. */
-const PLACEBO_349: Readonly<Record<"hevc-pq" | "hevc-hlg", ReadonlyArray<Rgb>>> = {
-  "hevc-pq": [
-    [0, 242, 254],
-    [254, 0, 251],
-    [254, 0, 1],
-    [254, 235, 0],
-    [0, 253, 0],
-    [0, 246, 254],
-    [0, 253, 0],
-    [171, 171, 173],
-  ],
-  "hevc-hlg": [
-    [0, 183, 192],
-    [208, 43, 196],
-    [209, 26, 37],
-    [200, 180, 10],
-    [0, 172, 25],
-    [0, 186, 191],
-    [94, 176, 8],
-    [142, 142, 143],
-  ],
-};
 
 describe("a tone map's picture read back", () => {
   it("passes the tone map's own picture of its clip, within 4 codes a channel", () => {

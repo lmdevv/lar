@@ -138,7 +138,7 @@ describe("LrclibClient", { timeout: LAR_TEST_TIMEOUT }, () => {
           .pipe(Effect.timeout("2 seconds"));
 
         expect(first).toMatchObject({
-          failure: { _tag: "LrclibBadRequest", path: "/api/get", status: 400 },
+          failure: { _tag: "LrclibBadRequest", path: "/api/get" },
         });
 
         expect(second).toMatchObject({ value: { _tag: "Found", recordId: 2 } });

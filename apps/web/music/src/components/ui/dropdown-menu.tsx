@@ -21,14 +21,10 @@ export const menuPopupClassName =
 export function DropdownMenuContent({
   className,
   align = "end",
-  side = "bottom",
-  sideOffset = 4,
-  alignOffset = 0,
   ref,
   finalFocus,
   ...props
-}: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, "align" | "side" | "sideOffset" | "alignOffset">) {
+}: MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, "align">) {
   const focusReturn = useKeyboardFocusReturn(ref, finalFocus);
 
   return (
@@ -36,9 +32,8 @@ export function DropdownMenuContent({
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
         align={align}
-        side={side}
-        sideOffset={sideOffset}
-        alignOffset={alignOffset}
+        side="bottom"
+        sideOffset={4}
       >
         <MenuPrimitive.Popup
           className={cn(menuPopupClassName, className)}

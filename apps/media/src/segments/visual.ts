@@ -215,7 +215,6 @@ const thumbnailSamples = Effect.fn("Visual.thumbnailSamples")(function* (
   )
     return undefined;
 
-  const cpu = cpuDecodePlan();
   const frames = [];
 
   for (let index = first; index < thumbnailCount;) {
@@ -233,7 +232,6 @@ const thumbnailSamples = Effect.fn("Visual.thumbnailSamples")(function* (
       intervalMs,
       count,
       hdr: false,
-      decodePlan: cpu,
     });
 
     if (batch.length !== count) return undefined;

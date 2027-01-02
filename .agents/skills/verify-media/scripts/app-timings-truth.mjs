@@ -404,9 +404,9 @@ const MARK =
 /**
  * The frame marks in the device's log (`log show --style ndjson`), grouped by process in the order
  * the processes first wrote one: one group per launch. Each mark has its name; when its content was
- * ready (`readyAt`) and at rest (`at`), in milliseconds on the app's clock, each with whether that
- * refresh was hitched; and when the mark entered the window (`mountedAt`), the commit of its
- * content.
+ * ready (`readyAt`) and at rest (`at`), in milliseconds on the app's clock, with whether the rest
+ * refresh was hitched (`hitched`); and when the mark entered the window (`mountedAt`), the commit
+ * of its content.
  */
 export const parseMarks = (text) => {
   const launches = new Map();
@@ -422,7 +422,6 @@ export const parseMarks = (text) => {
     marks.push({
       name: mark[1],
       readyAt: Number(mark[2]),
-      readyHitched: mark[3] === "true",
       at: Number(mark[4]),
       hitched: mark[5] === "true",
       mountedAt: Number(mark[6]),
@@ -545,7 +544,6 @@ export const readyCheck = (opens) =>
       touchToMountMs: touch === null ? null : mark.mountedAt - touch,
       mountToReadyMs: mark.readyAt - mark.mountedAt,
       readyBeforeRestMs: mark.at - mark.readyAt,
-      readyHitched: mark.readyHitched,
     };
   });
 
@@ -556,9 +554,7 @@ const parseTruth = (text) => {
   return lines.map((line) => {
     const cells = line.split("\t");
 
-    return Object.fromEntries(
-      names.map((name, index) => [name, name === "sample" ? cells[index] : Number(cells[index])]),
-    );
+    return Object.fromEntries(names.map((name, index) => [name, Number(cells[index])]));
   });
 };
 

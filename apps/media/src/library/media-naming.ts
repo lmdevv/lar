@@ -76,7 +76,6 @@ const EXTRA_SUFFIXES: ReadonlyMap<string, ExtraKind> = new Map([
   ["interview", "interview"],
   ["scene", "scene"],
   ["short", "short"],
-  ["sample", "sample"],
   ["extra", "extra"],
   ["other", "extra"],
 ]);
@@ -256,9 +255,7 @@ const extraOf = (directories: ReadonlyArray<string>, stem: string): ExtraKind | 
 
   const suffix = /-([a-z]+)$/i.exec(stem)?.[1]?.toLowerCase();
 
-  if (suffix !== undefined && EXTRA_SUFFIXES.has(suffix)) return EXTRA_SUFFIXES.get(suffix);
-
-  return undefined;
+  return suffix === undefined ? undefined : EXTRA_SUFFIXES.get(suffix);
 };
 
 const range = (first: number, last: number): ReadonlyArray<number> =>

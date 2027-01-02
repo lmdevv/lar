@@ -170,7 +170,7 @@ export const whenAnswered = <A>(watch: QueryWatch<A>): Promise<void> =>
 export interface Keep {
   /**
    * How long a query nothing follows stays subscribed with its answer, so a screen that follows
-   * it again shows the answer at once. Zero stops it as the last listener leaves.
+   * it again shows the answer at once.
    */
   readonly idleFor: Duration.Input;
   /**
@@ -222,8 +222,6 @@ interface Entry<A> {
 }
 
 const failed = (entry: Entry<unknown>): boolean => entry.watch.getSnapshot().status === "error";
-
-const UNSUBSCRIBED_FOR = Duration.seconds(1);
 
 /**
  * Shares watches by key and keeps each subscribed for `keep.idleFor` after its last listener
@@ -373,9 +371,9 @@ export const keeper = <R>(
 
         entries.set(key, entry);
         shared.add(entry);
-        // Not yet running, so it neither holds a subscription nor counts toward `maxIdle`; the
-        // render that opened it subscribes as it commits, which the second covers.
-        releaseAfter(entry, Duration.max(idleFor, UNSUBSCRIBED_FOR));
+        // Not yet running, so it neither holds a subscription nor counts toward `maxIdle`; if
+        // nothing subscribes, it is dropped after `idleFor`.
+        releaseAfter(entry, idleFor);
 
         return entry;
       };

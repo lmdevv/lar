@@ -50,12 +50,6 @@ export interface CastSession {
   getMediaSession(): CastMedia | null;
 }
 
-/** A change of the cast state or the session state. */
-interface CastContextEvent {
-  readonly castState?: string;
-  readonly sessionState?: string;
-}
-
 /** `cast.framework.CastContext`: the page's link to the Cast dialog and the current session. */
 export interface CastContext {
   setOptions(options: {
@@ -67,8 +61,8 @@ export interface CastContext {
   /** Rejects with an error code when the listener closes the picker or the device refuses. */
   requestSession(): Promise<string | undefined>;
   endCurrentSession(stopCasting: boolean): void;
-  addEventListener(type: string, handler: (event: CastContextEvent) => void): void;
-  removeEventListener(type: string, handler: (event: CastContextEvent) => void): void;
+  addEventListener(type: string, handler: () => void): void;
+  removeEventListener(type: string, handler: () => void): void;
 }
 
 /** The media on the receiver, as the mirror names it: the URL a sender loaded. */
@@ -110,7 +104,6 @@ export interface CastFramework {
   readonly CastContext: { getInstance(): CastContext };
   readonly CastContextEventType: {
     readonly CAST_STATE_CHANGED: string;
-    readonly SESSION_STATE_CHANGED: string;
   };
   readonly RemotePlayer: new () => RemotePlayer;
   readonly RemotePlayerController: new (player: RemotePlayer) => RemotePlayerController;

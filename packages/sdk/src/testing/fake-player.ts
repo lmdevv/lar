@@ -6,15 +6,9 @@ import type { PlayerEvent, PlayerPort } from "../room-sync/player-port";
 interface FakePlayer extends PlayerPort {
   /** The viewer presses play. */
   readonly userPlay: () => void;
-  /** The viewer presses pause. */
-  readonly userPause: () => void;
-  /** The viewer scrubs to `positionMs`. */
-  readonly userSeek: (positionMs: number) => void;
   /** The network stalls playback until `recover`. */
   readonly stall: () => void;
   readonly recover: () => void;
-  /** Makes `play` reject, as browsers do before a user gesture. */
-  readonly blockAutoplay: (blocked: boolean) => void;
 }
 
 /** Creates a paused player at `positionMs`. */
@@ -26,7 +20,6 @@ export const makeFakePlayer = Effect.fn("FakePlayer.make")(function* (positionMs
   let paused = true;
   let stalled = false;
   let rate = 1;
-  let autoplayBlocked = false;
 
   const position = (): number =>
     paused || stalled ? base : base + (clock.currentTimeMillisUnsafe() - since) * rate;
@@ -71,7 +64,6 @@ export const makeFakePlayer = Effect.fn("FakePlayer.make")(function* (positionMs
     },
     seek: seekTo,
     play: () => {
-      if (autoplayBlocked) return Promise.reject(new Error("NotAllowedError"));
       start();
 
       return Promise.resolve();
@@ -84,12 +76,7 @@ export const makeFakePlayer = Effect.fn("FakePlayer.make")(function* (positionMs
         listeners.delete(listener);
       };
     },
-    userPlay: () => {
-      autoplayBlocked = false;
-      start();
-    },
-    userPause: stop,
-    userSeek: seekTo,
+    userPlay: start,
     stall: () => {
       settle();
       stalled = true;
@@ -101,9 +88,6 @@ export const makeFakePlayer = Effect.fn("FakePlayer.make")(function* (positionMs
       stalled = false;
 
       if (!paused) emit("playing");
-    },
-    blockAutoplay: (blocked) => {
-      autoplayBlocked = blocked;
     },
   };
 

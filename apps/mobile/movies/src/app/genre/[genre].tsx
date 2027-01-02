@@ -17,14 +17,11 @@ import { Screen } from "@/components/ui/screen";
 import { DEFAULT_FILTERS, listArgs } from "@/lib/browse";
 import type { KindFilter } from "@/lib/browse";
 
-const kindParam = (raw: string | undefined): KindFilter =>
-  raw === "movie" || raw === "show" ? raw : "all";
-
 export default function GenrePage() {
-  const params = useLocalSearchParams<{ genre: string; kind?: string }>();
+  const params = useLocalSearchParams<{ genre: string }>();
   const genre = params.genre.trim();
 
-  const [kind, setKind] = useState<KindFilter>(kindParam(params.kind));
+  const [kind, setKind] = useState<KindFilter>("all");
 
   return (
     <>

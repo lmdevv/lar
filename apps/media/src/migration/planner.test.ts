@@ -42,7 +42,6 @@ const item = (
   itemId,
   kind,
   name: itemId,
-  libraryId: "lib",
   paths,
   ids: noIds,
   seriesId: null,

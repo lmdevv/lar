@@ -50,13 +50,6 @@ const parseAttributes = (source: string): ReadonlyMap<string, string> => {
   return attributes;
 };
 
-const close = (element: OpenElement): XmlElement => ({
-  name: element.name,
-  attributes: element.attributes,
-  children: element.children,
-  text: element.text,
-});
-
 /** Parses `source` into its top-level elements (NFO files for multi-episode files have several). */
 export const parseXml = (source: string): ReadonlyArray<XmlElement> => {
   const document: OpenElement = {
@@ -86,7 +79,7 @@ export const parseXml = (source: string): ReadonlyArray<XmlElement> => {
           const finished = stack.splice(index);
 
           finished.forEach((element, position) => {
-            (finished[position - 1] ?? current()).children.push(close(element));
+            (finished[position - 1] ?? current()).children.push(element);
           });
         }
       } else {
@@ -97,7 +90,7 @@ export const parseXml = (source: string): ReadonlyArray<XmlElement> => {
           text: "",
         };
 
-        if (selfClosing === "/") current().children.push(close(element));
+        if (selfClosing === "/") current().children.push(element);
         else stack.push(element);
       }
     }
@@ -106,7 +99,7 @@ export const parseXml = (source: string): ReadonlyArray<XmlElement> => {
   while (stack.length > 1) {
     const finished = stack.pop();
 
-    if (finished !== undefined) current().children.push(close(finished));
+    if (finished !== undefined) current().children.push(finished);
   }
 
   return document.children;

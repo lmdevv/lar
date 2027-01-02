@@ -1,6 +1,5 @@
 import type {
   Credit,
-  CreditKind,
   MediaFileId,
   MediaVersion,
   Ratings,
@@ -41,22 +40,13 @@ const loadTrailerDialog = () => import("./trailer-dialog");
 const CAST_ROW_LIMIT = 24;
 
 /** `IMDb 7.9 · RT 88% · MC 73 · TMDB 7.1`, each score labeled for screen readers. */
-export function Scores({
-  ratings,
-  className,
-}: {
-  readonly ratings: Ratings;
-  readonly className?: string;
-}) {
+export function Scores({ ratings }: { readonly ratings: Ratings }) {
   const scores = scoresOf(ratings);
 
   if (scores.length === 0) return null;
 
   return (
-    <ul
-      aria-label="Ratings"
-      className={cn("flex flex-wrap items-center gap-x-4 gap-y-1.5", className)}
-    >
+    <ul aria-label="Ratings" className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
       {scores.map((score) => (
         <li
           key={score.site}
@@ -173,22 +163,16 @@ export function GenreLinks({ genres }: { readonly genres: ReadonlyArray<string> 
   );
 }
 
-/** `Directed by …` lines for the kinds given, such as the creators and directors under a title. */
-export function CreditSummary({
-  credits,
-  kinds,
-  className,
-}: {
-  readonly credits: ReadonlyArray<Credit>;
-  readonly kinds: ReadonlyArray<CreditKind>;
-  readonly className?: string;
-}) {
-  const lines = creditLines(credits, kinds);
+const TITLE_CREDIT_KINDS = ["creator", "director", "writer"] as const;
+
+/** `Directed by …` lines for the creators, directors, and writers under a title. */
+export function CreditSummary({ credits }: { readonly credits: ReadonlyArray<Credit> }) {
+  const lines = creditLines(credits, TITLE_CREDIT_KINDS);
 
   if (lines.length === 0) return null;
 
   return (
-    <div className={cn("flex flex-col gap-1 text-body/body text-text", className)}>
+    <div className="flex flex-col gap-1 text-body/body text-text">
       {lines.map((line) => (
         <p key={line.heading}>
           <span className="text-text-muted">{line.heading} </span>

@@ -13,7 +13,6 @@ type SFSymbol = NonNullable<ComponentProps<typeof Button>["systemImage"]>;
 export interface MenuItem {
   readonly title: string;
   readonly icon: SFSymbol;
-  readonly destructive?: boolean;
   readonly onPress: () => void;
 }
 
@@ -45,7 +44,6 @@ export function MenuButton({
             key={item.title}
             label={item.title}
             systemImage={item.icon}
-            role={item.destructive === true ? "destructive" : "default"}
             onPress={item.onPress}
           />
         ))}

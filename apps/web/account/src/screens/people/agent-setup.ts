@@ -37,11 +37,6 @@ export interface SetupLine {
   /** A word or two saying what the line is, such as `Sign in` or `URL`. */
   readonly label: string;
   readonly text: string;
-  /**
-   * A `command` runs as it stands, a whole line of shell; a `value` goes into the agent's own form
-   * or into a command of the person's.
-   */
-  readonly kind: "command" | "value";
 }
 
 type Filled = Omit<SetupValues, "key"> & { readonly key: string };
@@ -49,13 +44,9 @@ type Filled = Omit<SetupValues, "key"> & { readonly key: string };
 /** A line for `values`, or null when they leave it out. */
 type LineOf = (values: Filled) => SetupLine | null;
 
-const command =
+const line =
   (label: string, text: (values: Filled) => string): LineOf =>
-  (values) => ({ label, text: text(values), kind: "command" });
-
-const value =
-  (label: string, text: (values: Filled) => string): LineOf =>
-  (values) => ({ label, text: text(values), kind: "value" });
+  (values) => ({ label, text: text(values) });
 
 const install = "npm install -g @lmdevv/lar";
 
@@ -76,21 +67,21 @@ export const browserSetup = (agent: Agent, mcpUrl: string): string => {
   return mcpUrl;
 };
 
-const INSTALL = command("Install", () => install);
+const INSTALL = line("Install", () => install);
 
 /**
  * The CLI's device-code sign-in: it prints a code and waits until the person approves it from a
  * signed-in device, such as this account page's Approve a device, so it asks for nothing here.
  */
-const SIGN_IN = command("Sign in", ({ coreUrl }) => signIn(coreUrl));
+const SIGN_IN = line("Sign in", ({ coreUrl }) => signIn(coreUrl));
 
-const MCP_URL = value("URL", ({ mcpUrl }) => mcpUrl);
+const MCP_URL = line("URL", ({ mcpUrl }) => mcpUrl);
 
 /** `/mcp` at the guest address, for an agent in the cloud, once the key works from the internet. */
 const PUBLIC_MCP_URL: LineOf = ({ publicMcpUrl }) =>
-  publicMcpUrl === null ? null : { label: "Internet URL", text: publicMcpUrl, kind: "value" };
+  publicMcpUrl === null ? null : { label: "Internet URL", text: publicMcpUrl };
 
-const HEADER = value("Header", ({ key }) => `Authorization: Bearer ${key}`);
+const HEADER = line("Header", ({ key }) => `Authorization: Bearer ${key}`);
 
 /** Only the household address and public commands belong in text pasted into a chat. */
 export const setupPrompt = (agent: keyof typeof local, coreUrl: string): string => {
@@ -126,9 +117,9 @@ const SETUPS: Readonly<
   >
 > = {
   claude: {
-    computer: [INSTALL, SIGN_IN, command("Add", () => local.claude)],
+    computer: [INSTALL, SIGN_IN, line("Add", () => local.claude)],
     network: [
-      command(
+      line(
         "Add",
         ({ mcpUrl, key }) =>
           `${browserSetup("claude", mcpUrl)} --header "Authorization: Bearer ${key}"`,
@@ -136,18 +127,18 @@ const SETUPS: Readonly<
     ],
   },
   codex: {
-    computer: [INSTALL, SIGN_IN, command("Add", () => local.codex)],
+    computer: [INSTALL, SIGN_IN, line("Add", () => local.codex)],
     network: [
-      command(
+      line(
         "Add",
         ({ mcpUrl }) => `${browserSetup("codex", mcpUrl)} --bearer-token-env-var LAR_MCP_KEY`,
       ),
-      command("Key", ({ key }) => `export LAR_MCP_KEY=${key}`),
+      line("Key", ({ key }) => `export LAR_MCP_KEY=${key}`),
     ],
   },
   executor: { computer: null, network: [MCP_URL, PUBLIC_MCP_URL, HEADER] },
   other: {
-    computer: [INSTALL, SIGN_IN, command("Run", () => local.other)],
+    computer: [INSTALL, SIGN_IN, line("Run", () => local.other)],
     network: [MCP_URL, PUBLIC_MCP_URL, HEADER],
   },
 };
@@ -183,7 +174,7 @@ export const setupLines = (
   const lines = wayFor(agent, way) === "computer" ? (setup.computer ?? []) : setup.network;
   const filled = { ...values, key: values.key ?? KEY_PLACEHOLDER };
 
-  return lines.flatMap((line) => line(filled) ?? []);
+  return lines.flatMap((build) => build(filled) ?? []);
 };
 
 /** The `lar` agent skill as the release `release` ships it, which teaches an agent the CLI. */

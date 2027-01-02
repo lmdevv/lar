@@ -6,6 +6,7 @@ import * as KeyEntries from "./key-entries.ts";
 
 const options = {
   capacity: 2,
+  group: { capacity: 3, of: () => "all" },
   idle: Duration.minutes(60),
   closing: Duration.seconds(2),
 };
@@ -78,7 +79,7 @@ describe("KeyEntries", () => {
 
       assert.deepStrictEqual(first, Exit.fail("refused"));
       assert.strictEqual(second, "open");
-      assert.strictEqual(yield* entries.size, 1);
+      assert.strictEqual(yield* entries.groupSize("all"), 1);
     }).pipe(Effect.scoped),
   );
 
@@ -93,7 +94,7 @@ describe("KeyEntries", () => {
       yield* request(entries, "c", open("c"));
 
       assert.deepStrictEqual(yield* Ref.get(closed), ["b"]);
-      assert.strictEqual(yield* entries.size, 2);
+      assert.strictEqual(yield* entries.groupSize("all"), 2);
     }).pipe(Effect.scoped),
   );
 
@@ -114,14 +115,14 @@ describe("KeyEntries", () => {
 
       // Under the overall capacity, a third entry of group `a` closes that group's oldest.
       assert.deepStrictEqual(yield* Ref.get(closed), ["a1"]);
-      assert.strictEqual(yield* entries.size, 3);
+      assert.strictEqual(yield* entries.groupSize("a"), 2);
 
       yield* request(entries, "c1", open("c1"));
       yield* request(entries, "d1", open("d1"));
 
       // Past the overall capacity, the least recently used of all goes, whatever its group.
       assert.deepStrictEqual(yield* Ref.get(closed), ["a1", "b1"]);
-      assert.strictEqual(yield* entries.size, 4);
+      assert.strictEqual(yield* entries.groupSize("b"), 0);
     }).pipe(Effect.scoped),
   );
 
@@ -147,12 +148,12 @@ describe("KeyEntries", () => {
 
         assert.deepStrictEqual(yield* Fiber.await(waiting), Exit.fail("refused"));
         assert.deepStrictEqual(yield* Ref.get(closed), []);
-        assert.strictEqual(yield* entries.size, 2);
+        assert.strictEqual(yield* entries.groupSize("all"), 2);
 
         yield* request(entries, "d", open("d"));
 
         assert.deepStrictEqual(yield* Ref.get(closed), ["a"]);
-        assert.strictEqual(yield* entries.size, 2);
+        assert.strictEqual(yield* entries.groupSize("all"), 2);
       }).pipe(Effect.scoped),
   );
 
@@ -198,7 +199,7 @@ describe("KeyEntries", () => {
 
       // A drop of an entry already replaced leaves the new one alone.
       yield* entries.drop("a", entry);
-      assert.strictEqual(yield* entries.size, 1);
+      assert.strictEqual(yield* entries.groupSize("all"), 1);
 
       yield* Scope.close(scope, Exit.void);
       assert.deepStrictEqual(yield* Ref.get(closed), ["a"]);
@@ -265,7 +266,7 @@ describe("KeyEntries", () => {
       // Lets the opening and its request run; no time passes, so none waits on a close.
       yield* Effect.repeat(Effect.yieldNow, { times: 20 });
       assert.deepStrictEqual(opening.pollUnsafe(), Exit.succeed({ name: "c" }));
-      assert.strictEqual(yield* entries.size, 2);
+      assert.strictEqual(yield* entries.groupSize("all"), 2);
       assert.deepStrictEqual(yield* Ref.get(closed), []);
 
       // The hung close still runs, so stopping waits its closing time for it.

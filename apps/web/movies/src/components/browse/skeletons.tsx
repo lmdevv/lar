@@ -57,16 +57,10 @@ export function HeroSkeleton({ inset = false }: { readonly inset?: boolean }) {
 }
 
 /** A row of blank cards under a blank heading. */
-export function RowSkeleton({
-  kind,
-  heading = true,
-}: {
-  readonly kind: "poster" | "landscape";
-  readonly heading?: boolean;
-}) {
+export function RowSkeleton({ kind }: { readonly kind: "poster" | "landscape" }) {
   return (
     <div aria-hidden className="flex flex-col gap-3.5 overflow-hidden px-4 md:px-page-inset">
-      {heading ? <Block tone="bar" className="h-5 w-55 rounded-poster bg-surface-raised" /> : null}
+      <Block tone="bar" className="h-5 w-55 rounded-poster bg-surface-raised" />
       <div className="flex gap-2.5 md:gap-4">
         {Array.from({ length: 8 }, (_, index) => (
           <Block

@@ -17,7 +17,6 @@ const VARIANTS = {
   largeTitle: "font-sans-bold text-ios-34 leading-ios-40 tracking-display",
   title: "font-sans-bold text-ios-28 leading-ios-34",
   navTitle: "font-sans-semibold text-heading leading-heading",
-  keypad: "font-sans-medium text-ios-28 leading-ios-34",
   subheading: "font-sans-semibold text-ios-22 leading-ios-28",
   heading: "font-sans-bold text-ios-22 leading-ios-28",
   body: "font-sans text-ios-17 leading-ios-23",

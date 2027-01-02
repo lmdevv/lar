@@ -1,6 +1,5 @@
 import { useRender } from "@base-ui/react/use-render";
 import { focusRowItem, rowCards, rowIndexOf } from "@lar-media/ui/lib/row-focus";
-import { cn } from "@lar-media/ui/lib/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { useId } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -52,20 +51,15 @@ export function MediaRow({
   title,
   seeAll,
   children,
-  className,
 }: {
   readonly title: string;
   readonly seeAll?: useRender.RenderProp;
   readonly children: ReactNode;
-  readonly className?: string;
 }) {
   const headingId = useId();
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className={cn("@container flex w-full flex-col", className)}
-    >
+    <section aria-labelledby={headingId} className="@container flex w-full flex-col">
       <div className="flex items-baseline gap-3 px-4 pt-6 pb-3 @3xl:px-page-inset @3xl:pt-0 @3xl:pb-3.5">
         <h2
           id={headingId}

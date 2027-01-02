@@ -13,7 +13,6 @@ import {
   Purpose,
   Rejection,
   rowOf,
-  rowsOf,
   sourceOf,
   sourceProbeFor,
   type VideoIntent,
@@ -1037,8 +1036,6 @@ describe("probes", () => {
     for (const key of new Set(keys)) {
       assert.isDefined(probeFor(key, all), key);
     }
-
-    assert.isAbove(rowsOf("Decode").length, 2);
   });
 });
 

@@ -93,7 +93,7 @@ export const useAddToPlaylist = (): ((
   };
 };
 
-function PlaylistSubmenu({ tracks }: { readonly tracks: ReadonlyArray<Track> }) {
+function PlaylistSubmenu({ track }: { readonly track: Track }) {
   const playlists = useWritablePlaylists();
   const { openNewPlaylist } = useUi();
   const addToPlaylist = useAddToPlaylist();
@@ -118,10 +118,7 @@ function PlaylistSubmenu({ tracks }: { readonly tracks: ReadonlyArray<Track> }) 
             className="min-w-0 grow bg-transparent font-sans text-sm/xs text-text outline-none placeholder:text-text-muted"
           />
         </label>
-        <DropdownMenuItem
-          onClick={() => openNewPlaylist(tracks.map((track) => track.id))}
-          className="h-9 font-medium"
-        >
+        <DropdownMenuItem onClick={() => openNewPlaylist([track.id])} className="h-9 font-medium">
           <PlusIcon aria-hidden />
           New playlist…
         </DropdownMenuItem>
@@ -130,12 +127,7 @@ function PlaylistSubmenu({ tracks }: { readonly tracks: ReadonlyArray<Track> }) 
           <DropdownMenuItem
             key={playlist.id}
             className="h-row"
-            onClick={() =>
-              addToPlaylist(
-                playlist,
-                tracks.map((track) => track.id),
-              )
-            }
+            onClick={() => addToPlaylist(playlist, [track.id])}
           >
             <Artwork
               url={playlist.artUrls[0] ?? null}
@@ -335,7 +327,7 @@ function TrackMenuBody({
         extra
       ) : (
         <>
-          <PlaylistSubmenu tracks={[track]} />
+          <PlaylistSubmenu track={track} />
           <DropdownMenuItem
             shortcut={HOTKEYS["track-menu.like"].defaultHotkey}
             onClick={() => void toggle()}

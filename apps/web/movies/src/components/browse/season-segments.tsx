@@ -7,7 +7,7 @@ import { retryOf, useAllPages } from "@lar-media/ui/lib/pages";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, PlusIcon, ScissorsIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { useAction } from "@/components/admin/action";
@@ -719,12 +719,10 @@ function Audit({ titleId, seasonNumber }: Season) {
 
 export function SeasonSegments({ titleId, seasonNumber }: Season): ReactNode {
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
 
   return (
     <>
       <Button
-        ref={trigger}
         variant="ghost"
         size="sm"
         className="hidden h-9 gap-1.5 border-transparent px-3 font-medium text-text-muted hover:border-hairline hover:bg-text/6 hover:text-text md:inline-flex pointer-coarse:hidden short:hidden"
@@ -746,7 +744,6 @@ export function SeasonSegments({ titleId, seasonNumber }: Season): ReactNode {
               ))}
             </div>
           }
-          finalFocus={trigger}
           className="max-h-[min(78dvh,var(--spacing-subtitle-dialog))] w-180 overflow-hidden"
         >
           <Audit titleId={titleId} seasonNumber={seasonNumber} />

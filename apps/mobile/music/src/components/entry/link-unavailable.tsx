@@ -13,9 +13,6 @@ import type { LinkState } from "@/lib/link-state";
 /** Why a link can't be used. */
 type Unavailable = Exclude<LinkState, "open" | "loading">;
 
-/** The links this screen explains; Jam links have their own (G11, G12). */
-type AccountLink = Exclude<EntryLink["kind"], "jam">;
-
 interface Copy {
   readonly icon: LucideIcon;
   readonly title: string;
@@ -47,12 +44,12 @@ const COPY = {
       body: "It may have been replaced or mistyped.\nAsk your server admin for a new one.",
     },
   },
-} as const satisfies Record<AccountLink, Record<Unavailable, Copy>>;
+} as const satisfies Record<EntryLink["kind"], Record<Unavailable, Copy>>;
 
 const TITLES = {
   invite: "Invite",
   reset: "Reset password",
-} as const satisfies Record<AccountLink, string>;
+} as const satisfies Record<EntryLink["kind"], string>;
 
 const toSignIn = (): void => {
   if (router.canGoBack()) router.back();
@@ -60,7 +57,7 @@ const toSignIn = (): void => {
 };
 
 export interface LinkUnavailableProps {
-  readonly kind: AccountLink;
+  readonly kind: EntryLink["kind"];
   readonly state: Unavailable;
 }
 

@@ -101,15 +101,15 @@ const keyOf = (userId: Id<"users">, subject: Subject): string =>
 /**
  * The positions of the plays among `plays` that a call can still add to the stats: each one whose
  * rows, with those of the plays before it already taken, fit in what `meter` may spend within
- * `limit`, keeping `reserve` for the rest of the call and charging `perPlay` for each play taken.
- * A play skipped for its rows does not stop the next, whose rows may all be taken already.
+ * the call's budget, keeping `reserve` for the rest of the call and charging `perPlay` for each
+ * play taken. A play skipped for its rows does not stop the next, whose rows may all be taken
+ * already.
  */
 const affordable = (
   meter: Meter,
   plays: ReadonlyArray<Listened>,
   reserve: Cost,
   perPlay: Cost,
-  limit: Cost,
 ): ReadonlySet<number> => {
   const keys = new Set<string>();
   const taken = new Set<number>();
@@ -124,7 +124,7 @@ const affordable = (
 
     const next = sumCost([spent, perPlay, repeated(ROW_COST, fresh.size)]);
 
-    if (within(next, limit)) {
+    if (within(next, CALL_COST)) {
       for (const key of fresh) keys.add(key);
 
       spent = next;
@@ -231,14 +231,13 @@ const addPlays = async (store: MusicStore, plays: ReadonlyArray<Listened>): Prom
 
 /**
  * Stores `plays` and adds them to their people's listening stats in the same mutation, each stats
- * row written once, as many as `store`'s meter can pay for within `limit`. A play the meter cannot
- * pay for is stored without `counted`, and a catch-up scheduled now adds it.
+ * row written once, as many as `store`'s meter can pay for within the call's budget. A play the
+ * meter cannot pay for is stored without `counted`, and a catch-up scheduled now adds it.
  */
 export const recordPlays = async (
   ctx: Pick<MutationCtx, "scheduler">,
   store: MusicStore,
   plays: ReadonlyArray<NewPlay>,
-  limit: Cost = CALL_COST,
 ): Promise<void> => {
   const listened = plays.map((play) => ({ ...play, albumId: play.track.albumId }));
 
@@ -247,7 +246,6 @@ export const recordPlays = async (
     listened,
     addCost(repeated(PLAY_INSERT, plays.length), SCHEDULING),
     NO_COST,
-    limit,
   );
 
   await Promise.all(
@@ -331,7 +329,6 @@ export const catchUp = internalMutation({
       known.map(({ listened }) => listened),
       addCost(repeated(atBound.patch("plays"), orphans.length), SCHEDULING),
       atBound.patch("plays"),
-      CALL_COST,
     );
 
     const counting = known.filter((_, index) => taken.has(index));

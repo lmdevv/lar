@@ -8,12 +8,8 @@ import { ARTIST_ARTWORK_MAX_BYTES } from "@lar-media/contracts/artist-artwork";
 import type { ArtistArtworkSlot } from "@lar-media/contracts/artist-artwork";
 import { Option, Result } from "effect";
 
-/** Supported raster image formats for artist artwork. */
-type ImageFormat = "jpeg" | "png" | "webp";
-
-/** Format and pixel dimensions read from an image header. */
+/** Pixel dimensions read from an image header. */
 export interface ImageDimensions {
-  readonly format: ImageFormat;
   readonly width: number;
   readonly height: number;
 }
@@ -23,19 +19,15 @@ const MAX_PIXELS = 100_000_000;
 
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 
-const sized = (
-  format: ImageFormat,
-  width: number,
-  height: number,
-): Option.Option<ImageDimensions> =>
-  width > 0 && height > 0 ? Option.some({ format, width, height }) : Option.none();
+const sized = (width: number, height: number): Option.Option<ImageDimensions> =>
+  width > 0 && height > 0 ? Option.some({ width, height }) : Option.none();
 
 const inspectPng = (bytes: Buffer): Option.Option<ImageDimensions> =>
   bytes.length >= 24 &&
   bytes.subarray(0, 8).equals(PNG_SIGNATURE) &&
   bytes.readUInt32BE(8) >= 13 &&
   bytes.toString("latin1", 12, 16) === "IHDR"
-    ? sized("png", bytes.readUInt32BE(16), bytes.readUInt32BE(20))
+    ? sized(bytes.readUInt32BE(16), bytes.readUInt32BE(20))
     : Option.none();
 
 const isSofMarker = (marker: number): boolean =>
@@ -77,7 +69,7 @@ const inspectJpeg = (bytes: Buffer): Option.Option<ImageDimensions> => {
     if (isSofMarker(marker)) {
       if (segmentLength < 7 || offset + 7 > bytes.byteLength) return Option.none();
 
-      return sized("jpeg", bytes.readUInt16BE(offset + 5), bytes.readUInt16BE(offset + 3));
+      return sized(bytes.readUInt16BE(offset + 5), bytes.readUInt16BE(offset + 3));
     }
 
     offset += segmentLength;
@@ -97,24 +89,24 @@ const inspectWebp = (bytes: Buffer): Option.Option<ImageDimensions> => {
     const isKeyFrame = (bytes.readUInt8(20) & 0x01) === 0 && bytes.readUIntBE(23, 3) === 0x9d012a;
 
     return isKeyFrame
-      ? sized("webp", bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff)
+      ? sized(bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff)
       : Option.none();
   }
 
   if (chunk === "VP8L" && bytes.length >= 25 && bytes[20] === 0x2f) {
     const bits = bytes.readUInt32LE(21);
 
-    return sized("webp", (bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+    return sized((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
   }
 
   return chunk === "VP8X" && bytes.length >= 30 && bytes.readUInt32LE(16) >= 10
-    ? sized("webp", bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1)
+    ? sized(bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1)
     : Option.none();
 };
 
 /**
- * Inspects the binary header of `bytes` and returns its format (`jpeg`, `png`, or `webp`) and
- * pixel dimensions, or `None` when the header is missing, corrupt, or another format.
+ * Inspects the binary header of `image` and returns its pixel dimensions for JPEG, PNG, or WebP,
+ * or `None` when the header is missing, corrupt, or another format.
  */
 export const inspectImage = (image: Uint8Array): Option.Option<ImageDimensions> => {
   const bytes = Buffer.from(image.buffer, image.byteOffset, image.byteLength);

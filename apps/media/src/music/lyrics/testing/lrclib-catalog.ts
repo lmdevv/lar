@@ -85,7 +85,7 @@ const recordOf = (params: Readonly<Record<string, string>>, title: string) => {
 
 /**
  * LRCLIB's answer to `request`: `/api/get` answers the song's record or 404, and `/api/search`
- * answers the record in a list, or an empty one. Anything else is 404.
+ * answers an empty list for a miss. Anything else is 404.
  */
 export const catalogReply = (request: CatalogRequest): CatalogReply => {
   const title = request.params["track_name"] ?? "";
@@ -95,11 +95,6 @@ export const catalogReply = (request: CatalogRequest): CatalogReply => {
   }
 
   if (request.path === "/api/get") return json(200, recordOf(request.params, title));
-
-  if (request.path === "/api/search") {
-    // A search names no duration; LRCLIB's search results carry the record's own.
-    return json(200, [{ ...recordOf(request.params, title), duration: 0 }]);
-  }
 
   return NOT_FOUND;
 };

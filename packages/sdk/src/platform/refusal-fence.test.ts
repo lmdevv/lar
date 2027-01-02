@@ -203,49 +203,46 @@ describe("a refusal fenced on the token the call went out with", () => {
     });
   });
 
-  it.each([["refuses the call", refused]])(
-    "never sends one person's call again as the next, nor refreshes them, when the server %s",
-    async (_, refusal) => {
-      const ada = jwtExpiringAt(Date.now() + HOUR, "user-1|session-1");
-      const bo = jwtExpiringAt(Date.now() + HOUR, "user-2|session-2");
+  it("never sends one person's call again as the next, nor refreshes them, when the server refuses the call", async () => {
+    const ada = jwtExpiringAt(Date.now() + HOUR, "user-1|session-1");
+    const bo = jwtExpiringAt(Date.now() + HOUR, "user-2|session-2");
 
-      const answer = await withPlatform((platform, fake) =>
-        Effect.gen(function* () {
-          yield* accounts(
-            fake,
-            { ada: tokens(ada, "ada-refresh-1"), bo: tokens(bo, "bo-refresh-1") },
-            {},
-          );
-          yield* signInAs(platform, "ada");
-          const calls = yield* holdCalls(fake, "core/auth/sessions:current");
-          const call = yield* Effect.forkChild(Effect.exit(platform.core.auth.sessions.current()));
-          const asAda = yield* calls.next;
+    const answer = await withPlatform((platform, fake) =>
+      Effect.gen(function* () {
+        yield* accounts(
+          fake,
+          { ada: tokens(ada, "ada-refresh-1"), bo: tokens(bo, "bo-refresh-1") },
+          {},
+        );
+        yield* signInAs(platform, "ada");
+        const calls = yield* holdCalls(fake, "core/auth/sessions:current");
+        const call = yield* Effect.forkChild(Effect.exit(platform.core.auth.sessions.current()));
+        const asAda = yield* calls.next;
 
-          yield* signInAs(platform, "bo");
-          yield* Deferred.succeed(asAda.answer, refusal);
-          const exit = yield* Fiber.join(call);
+        yield* signInAs(platform, "bo");
+        yield* Deferred.succeed(asAda.answer, refused);
+        const exit = yield* Fiber.join(call);
 
-          return {
-            sentWith: (yield* fake.requestsTo("core/auth/sessions:current")).map(
-              (request) => request.authorization,
-            ),
-            exit: outcome(exit),
-            refreshes: yield* refreshesOf(fake),
-            status: yield* platform.session.currentStatus,
-            holder: Option.map(yield* platform.session.accessToken, Redacted.value),
-          };
-        }),
-      );
+        return {
+          sentWith: (yield* fake.requestsTo("core/auth/sessions:current")).map(
+            (request) => request.authorization,
+          ),
+          exit: outcome(exit),
+          refreshes: yield* refreshesOf(fake),
+          status: yield* platform.session.currentStatus,
+          holder: Option.map(yield* platform.session.accessToken, Redacted.value),
+        };
+      }),
+    );
 
-      expect(answer).toMatchObject({
-        sentWith: [bearer(ada)],
-        exit: "Unauthenticated",
-        refreshes: [],
-        status: "signedIn",
-        holder: Option.some(bo),
-      });
-    },
-  );
+    expect(answer).toMatchObject({
+      sentWith: [bearer(ada)],
+      exit: "Unauthenticated",
+      refreshes: [],
+      status: "signedIn",
+      holder: Option.some(bo),
+    });
+  });
 
   it("shares one refresh between refusals of one generation when that refresh keeps the token", async () => {
     const token = jwtExpiringAt(Date.now() + HOUR, "user-1|session-1");

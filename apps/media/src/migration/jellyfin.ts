@@ -44,15 +44,10 @@ const PublicInfo = Schema.Struct({
   id: Schema.String,
   serverName: optional(Schema.String),
   version: Schema.String,
-  productName: optional(Schema.String),
 });
 
 const AuthenticationResult = Schema.Struct({
   accessToken: Schema.String,
-  user: Schema.Struct({
-    id: Schema.String,
-    policy: optional(Schema.Struct({ isAdministrator: optional(Schema.Boolean) })),
-  }),
 });
 
 const Users = Schema.Array(
@@ -102,7 +97,6 @@ const Item = Schema.Struct({
   overview: optional(Schema.String),
   officialRating: optional(Schema.String),
   forcedSortName: optional(Schema.String),
-  sortName: optional(Schema.String),
   lockData: optional(Schema.Boolean),
   lockedFields: optional(Schema.Array(Schema.String)),
   userData: optional(UserData),
@@ -407,7 +401,6 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
               itemId: item.id,
               kind,
               name: text(item.name) ?? item.id,
-              libraryId: library.libraryId,
               paths: path === null ? [] : [path],
               ids: providerIds(item.providerIds),
               seriesId: text(item.seriesId),

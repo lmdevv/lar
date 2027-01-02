@@ -1,4 +1,4 @@
-import { Avatar, EditableAvatar } from "@lar-media/ui/components/avatar";
+import { Avatar } from "@lar-media/ui/components/avatar";
 import { Badge } from "@lar-media/ui/components/badge";
 import { Button } from "@lar-media/ui/components/button";
 import { CalmState } from "@lar-media/ui/components/calm-state";
@@ -14,11 +14,10 @@ import {
   PlayerControls,
   TracksGlyph,
 } from "@lar-media/ui/components/player-controls";
-import { AddProfileTile, ProfileTile } from "@lar-media/ui/components/profile-tile";
-import { RoomPanel } from "@lar-media/ui/components/room-panel";
+import { ProfileTile } from "@lar-media/ui/components/profile-tile";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { TextField } from "@lar-media/ui/components/text-field";
-import { RoomPill, SearchTrigger, TopBar, TopBarLink } from "@lar-media/ui/components/top-bar";
+import { SearchTrigger, TopBar, TopBarLink } from "@lar-media/ui/components/top-bar";
 import { TrackPanel, TrackPopover } from "@lar-media/ui/components/track-popover";
 import type { CommandItem, CommandPage } from "@lar-media/ui/lib/command-menu";
 import { fixedValue } from "@lar-media/ui/lib/live-value";
@@ -355,7 +354,6 @@ export function KitGallery() {
 
   const [chip, setChip] = useState("all");
   const [code, setCode] = useState("HD5R5GTL");
-  const [pin, setPin] = useState("4821");
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const duration = 3480;
@@ -388,7 +386,6 @@ export function KitGallery() {
             hotkey={HOTKEYS["command-menu.toggle"].defaultHotkey}
             onClick={() => setMenuOpen(true)}
           />
-          <RoomPill count={3} />
           <Avatar name="Alex" image={ART.alex} />
         </>
       }
@@ -608,21 +605,6 @@ export function KitGallery() {
 
         <Section title="Overlays">
           <div className="flex items-start gap-8">
-            <RoomPanel
-              className="h-110"
-              members={[
-                { id: "alex", name: "Alex", detail: "Host", avatar: ART.alex },
-                { id: "maya", name: "Maya", detail: "You", avatar: ART.maya },
-                {
-                  id: "sam",
-                  name: "Sam",
-                  avatar: ART.sam,
-                  status: { kind: "drift", label: "-2.4s" },
-                },
-              ]}
-              onCopyLink={() => undefined}
-              onEnd={() => undefined}
-            />
             <Button variant="subtle" size="sm" onClick={() => setMenuOpen(true)}>
               Open command menu
             </Button>
@@ -670,19 +652,9 @@ export function KitGallery() {
               onValueChange={setCode}
               label="Code from your TV"
             />
-            <CodeInput
-              kind="pin"
-              length={4}
-              value={pin}
-              onValueChange={setPin}
-              invalid
-              label="Alex's PIN"
-            />
             <div className="flex items-start gap-8">
-              <ProfileTile name="Alex" image={ART.alex} monogram locked />
-              <ProfileTile name="Kids" image={ART.kids} />
-              <AddProfileTile />
-              <EditableAvatar name="Kids" image={ART.kids} onEdit={() => undefined} />
+              <ProfileTile name="Alex" locked />
+              <ProfileTile name="Kids" />
             </div>
           </div>
         </Section>

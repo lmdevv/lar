@@ -2,7 +2,6 @@ import type { TitleCard, TitleKind } from "@/lib/catalog";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Chip } from "@lar-media/ui/components/chip";
 import { LandscapeCard } from "@lar-media/ui/components/media-card";
-import { cn } from "@lar-media/ui/lib/utils";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowRightIcon, RefreshCwIcon, SearchIcon, XIcon } from "lucide-react";
 import { Schema } from "effect";
@@ -297,9 +296,7 @@ function NoResults({
           <button
             type="button"
             onClick={() => void rescan()}
-            className={cn(
-              "flex h-9 cursor-pointer items-center gap-2 rounded-control bg-surface-raised px-3.5 text-label/label font-semibold text-text hover:bg-text/10",
-            )}
+            className="flex h-9 cursor-pointer items-center gap-2 rounded-control bg-surface-raised px-3.5 text-label/label font-semibold text-text hover:bg-text/10"
           >
             <RefreshCwIcon className="size-4" strokeWidth={1.75} aria-hidden />
             Rescan library

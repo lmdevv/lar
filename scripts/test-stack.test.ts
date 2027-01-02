@@ -7,6 +7,7 @@ const REPO = "/repo";
 const options = (callerCwd: string, existing: ReadonlySet<string> = new Set()) => ({
   repoRoot: REPO,
   callerCwd,
+  packageCwd: callerCwd,
   exists: (path: string) => existing.has(path),
 });
 

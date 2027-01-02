@@ -217,9 +217,6 @@ const deleteChildren = async (
   return deleteChildren(db, budget, titleId, rows.length === ROWS_PER_QUERY ? lists : rest);
 };
 
-/** What the title stage did to one title of a page. */
-type TitleStep = "kept" | "deleted" | "stopped";
-
 interface TitlesWalk {
   readonly stopped: boolean;
   /** Titles this call marked, which leave the core's title count now. */
@@ -237,8 +234,8 @@ const walkTitles = async (
 
   if (title === undefined) return { stopped: false, marked };
 
-  const step = async (): Promise<{ readonly step: TitleStep; readonly marked: number }> => {
-    if (!budget.admits(CHECK_COST)) return { step: "stopped", marked: 0 };
+  const step = async (): Promise<TitlesWalk> => {
+    if (!budget.admits(CHECK_COST)) return { stopped: true, marked: 0 };
 
     budget.spend(CHECK_COST);
 
@@ -250,12 +247,12 @@ const walkTitles = async (
         .withIndex("by_title", (q) => q.eq("titleId", title._id))
         .first()) === null;
 
-    if (!orphan) return { step: "kept", marked: 0 };
+    if (!orphan) return { stopped: false, marked: 0 };
 
     const marking = title.purging === true ? 0 : 1;
 
     if (marking === 1) {
-      if (!budget.admits(MARK_COST)) return { step: "stopped", marked: 0 };
+      if (!budget.admits(MARK_COST)) return { stopped: true, marked: 0 };
 
       budget.spend(MARK_COST);
       await markPurging(db, scope, title);
@@ -263,12 +260,12 @@ const walkTitles = async (
 
     const gone = await deleteChildren(db, budget, title._id, childLists(db));
 
-    return { step: gone ? "deleted" : "stopped", marked: marking };
+    return { stopped: !gone, marked: marking };
   };
 
   const done = await step();
 
-  if (done.step === "stopped") return { stopped: true, marked: marked + done.marked };
+  if (done.stopped) return { stopped: true, marked: marked + done.marked };
 
   return walkTitles(db, budget, scope, rest, marked + done.marked);
 };

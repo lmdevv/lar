@@ -52,7 +52,6 @@ const fakeConnection = (core: FakeCore) =>
         );
         yield* Ref.set(core.sessionHolds, true);
       }),
-      platform: Effect.die(new Error("This test runs no commands")),
       client: {
         run: (command) =>
           Effect.gen(function* () {

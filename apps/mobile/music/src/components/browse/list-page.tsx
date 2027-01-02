@@ -24,7 +24,7 @@ export const UNCLIPPED_LIST_PROPS = {
 
 export interface ListPageProps<Item> extends Omit<
   FlashListProps<Item>,
-  "ListHeaderComponent" | "ListFooterComponent" | "overrideProps"
+  "ListHeaderComponent" | "ListFooterComponent" | "overrideProps" | "style"
 > {
   /** Null for a page that draws its own top over the list. */
   readonly bar: NavBarProps | null;
@@ -34,7 +34,7 @@ export interface ListPageProps<Item> extends Omit<
   readonly footer?: ReactNode;
 }
 
-export function ListPage<Item>({ bar, header, footer, style, ...list }: ListPageProps<Item>) {
+export function ListPage<Item>({ bar, header, footer, ...list }: ListPageProps<Item>) {
   const insets = useSafeAreaInsets();
   const [measured, setBarHeight] = useState(insets.top + BAR_HEIGHT);
   const barHeight = bar === null ? 0 : measured;
@@ -44,7 +44,6 @@ export function ListPage<Item>({ bar, header, footer, style, ...list }: ListPage
       <FlashList
         {...list}
         {...UNCLIPPED_LIST_PROPS}
-        style={style === undefined ? VISIBLE_OVERFLOW : [VISIBLE_OVERFLOW, style]}
         scrollIndicatorInsets={{ top: barHeight }}
         ListHeaderComponent={
           <>

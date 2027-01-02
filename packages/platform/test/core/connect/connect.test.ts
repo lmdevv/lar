@@ -36,10 +36,6 @@ const personalDevice = async (signedIn: SignedIn, name: string) => {
   return { ...device, signedIn };
 };
 
-const lane = (name: string, line: string): void => {
-  process.stdout.write(`[lane ${name}] ${line}\n`);
-};
-
 describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
   let items: Shelf;
 
@@ -84,10 +80,6 @@ describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
 
     expect(await requested(laptop.signedIn)).toBeNull();
     expect(after?.playback).toMatchObject({ playing: false, pending: false });
-    lane(
-      "own",
-      `revision ${revision} asked ${JSON.stringify(asked)}; after ${JSON.stringify(after)}`,
-    );
   });
 
   it("lets a shared device obey every person it lists and no one else", async () => {
@@ -104,7 +96,6 @@ describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
     const { revision } = await control(aiko.signedIn, tv.deviceId, { playing: false });
 
     expect(await requested(tile)).toMatchObject({ revision, ask: { playing: false } });
-    lane("shared", `aiko (listed) paused lucia's tile on the TV: revision ${revision}`);
 
     expect(await refusal(control(bruno.signedIn, tv.deviceId, { playing: true }))).toBe(
       "not_found",
@@ -114,7 +105,6 @@ describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
     );
     expect(targetIn(await targets(bruno.signedIn), tv.deviceId)).toBeUndefined();
     expect(await requested(tile)).toMatchObject({ revision, ask: { playing: false } });
-    lane("unlisted", "bruno and the unlisted admin are refused not_found and do not list the TV");
   });
 
   it("never reaches another person's personal device", async () => {
@@ -130,7 +120,6 @@ describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
     );
     expect(targetIn(await targets(aiko.signedIn), laptop.deviceId)).toBeUndefined();
     expect(await requested(laptop.signedIn)).toBeNull();
-    lane("personal", "an admin is refused not_found on another person's laptop");
   });
 
   it("shows a Cast or AirPlay receiver as a target through the device that drives it", async () => {
@@ -171,7 +160,6 @@ describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
       output: { kind: "airplay", receiver: null },
       playback: null,
     });
-    lane("cast", `cast target as listed: ${JSON.stringify(cast)}`);
   });
 
   it("fails a command cleanly when the device is removed mid-command", async () => {
@@ -222,10 +210,6 @@ describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
     const rows = [...newestRows("connectPlayers"), ...newestRows("connectRequests")];
 
     expect(rows.filter((row) => removed.some((deviceId) => row.includes(deviceId)))).toEqual([]);
-    lane(
-      "removed",
-      `after removal: not_found; ${RACES} races: ${raced.map((r) => r.outcome).join(", ")}`,
-    );
   });
 
   it("gives a new tile on a shared device none of the requests made for the last one", async () => {

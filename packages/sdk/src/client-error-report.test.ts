@@ -1,6 +1,5 @@
 import { CLIENT_ERROR_LIMITS } from "@lar-media/contracts/diagnostics";
 import { NotFound } from "@lar-media/contracts/errors";
-import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { describe, expect, it } from "vitest";
 
 import { reportGate, reportOf } from "./client-error-report";
@@ -95,19 +94,5 @@ describe("reportOf", () => {
     Object.defineProperty(error, "name", { value: 42 });
 
     expect(reportOf(error, context)).toMatchObject({ name: "NonError" });
-  });
-
-  it("leaves out a playback session too long to be one", () => {
-    const sessionId = PlaybackSessionId.make("s".repeat(CLIENT_ERROR_LIMITS.sessionId + 1));
-
-    expect(reportOf(new Error("x"), { ...context, sessionId })).not.toHaveProperty("sessionId");
-  });
-
-  it("keeps the playback session the app names", () => {
-    const sessionId = PlaybackSessionId.make("session_1");
-
-    expect(reportOf(new Error("x"), { ...context, sessionId })).toMatchObject({
-      sessionId,
-    });
   });
 });

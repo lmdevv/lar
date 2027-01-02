@@ -2,10 +2,6 @@
 // mux but not encode: a white bar with a half-transparent black frame, shown on a canvas from one
 // time to another. The hardware matrix muxes it over a cropped picture to see where the canvas is
 // placed.
-//
-//   node pgs.mjs OUT.sup   writes the default one
-import { writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 const u16 = (value) => [(value >> 8) & 0xff, value & 0xff];
 const u24 = (value) => [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
@@ -62,9 +58,3 @@ export const pgsStream = ({
   ];
   return Buffer.from([...show, ...clear]);
 };
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = process.argv[2];
-  if (out === undefined) throw new Error("usage: node pgs.mjs OUT.sup");
-  writeFileSync(out, pgsStream());
-}

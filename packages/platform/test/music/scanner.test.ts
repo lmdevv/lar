@@ -29,7 +29,6 @@ import {
   upsertAll,
   Saved,
 } from "./catalog";
-import type { Lease } from "./catalog";
 import { musicTrack, plainLyrics } from "./scanned";
 import type { ScannedTrack } from "./scanned";
 
@@ -629,10 +628,8 @@ describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () =
     await upsertAll(stack, lease, tracks.slice(0, 1));
     await finishScan(stack, lease);
 
-    const stale: Lease = lease;
-
-    expect((await upsert(stack, stale, tracks.slice(1))).outcome).not.toBe("held");
-    expect((await markMissing(stack, stale, [first(tracks).path])).outcome).not.toBe("held");
+    expect((await upsert(stack, lease, tracks.slice(1))).outcome).not.toBe("held");
+    expect((await markMissing(stack, lease, [first(tracks).path])).outcome).not.toBe("held");
     expect(await expectExact(stack, libraryId)).toMatchObject({ tracks: 1 });
   });
 });

@@ -68,17 +68,13 @@ const PICTURE = [
 /**
  * One HDR fixture: the SDR picture placed in HDR, SDR white at 100 cd/m² in PQ, or at HLG's
  * reference white (75 %, 203 cd/m² on a 1000 cd/m² display) in HLG, encoded by libx265, PQ with
- * HDR10's mastering display and content light levels. `kind` is the range the tone map reads,
- * `source` the kind the service's table of source colours names.
+ * HDR10's mastering display and content light levels. `kind` is both the range the tone map reads
+ * and the name the service's table of source colours reports.
  */
 interface Fixture {
   readonly name: string;
   readonly file: string;
   readonly kind: "hdr10" | "hlg";
-  readonly source: string;
-  readonly graph: string;
-  readonly params: string;
-  readonly transfer: string;
   /** An MP4 whose video carries this box in its sample entry, as an iPhone's HLG or a Dolby Vision copy does. */
   readonly box?: Uint8Array;
   /**
@@ -95,24 +91,21 @@ const HDR10_PARAMS =
 
 const HLG_GRAPH = `${PICTURE},zscale=tin=bt709:pin=bt709:min=gbr:rin=full:t=linear:p=bt2020,format=gbrpf32le,colorchannelmixer=rr=0.203:gg=0.203:bb=0.203,zscale=tin=linear:pin=bt2020:min=gbr:t=arib-std-b67:m=bt2020nc:r=tv:npl=1000,format=yuv420p10le`;
 
+const ENCODE = {
+  hdr10: { graph: HDR10_GRAPH, params: HDR10_PARAMS, transfer: "smpte2084" },
+  hlg: { graph: HLG_GRAPH, params: "log-level=error", transfer: "arib-std-b67" },
+} as const;
+
 const HDR10: Fixture = {
   name: "HDR10",
   file: "hdr10.mkv",
   kind: "hdr10",
-  source: "hdr10",
-  graph: HDR10_GRAPH,
-  params: HDR10_PARAMS,
-  transfer: "smpte2084",
 };
 
 const HLG: Fixture = {
   name: "HLG",
   file: "hlg.mkv",
   kind: "hlg",
-  source: "hlg",
-  graph: HLG_GRAPH,
-  params: "log-level=error",
-  transfer: "arib-std-b67",
 };
 
 /**
@@ -123,10 +116,6 @@ const DOLBY_VISION_81: Fixture = {
   name: "Dolby Vision 8.1 without an RPU",
   file: "dolby-vision-8.1.mp4",
   kind: "hdr10",
-  source: "hdr10",
-  graph: HDR10_GRAPH,
-  params: HDR10_PARAMS,
-  transfer: "smpte2084",
   box: dolbyVisionBox(8, 4, 1),
 };
 
@@ -137,10 +126,6 @@ const FIXTURES: ReadonlyArray<Fixture> = [
     name: "HLG with an ambient viewing environment",
     file: "hlg-ambient.mp4",
     kind: "hlg",
-    source: "hlg",
-    graph: HLG_GRAPH,
-    params: "log-level=error",
-    transfer: "arib-std-b67",
     box: ambientBox(3_140_000, 15_635, 16_450),
   },
   DOLBY_VISION_81,
@@ -148,10 +133,6 @@ const FIXTURES: ReadonlyArray<Fixture> = [
     name: "HDR10 side by side in 3D",
     file: "hdr10-stereo.mp4",
     kind: "hdr10",
-    source: "hdr10",
-    graph: HDR10_GRAPH,
-    params: HDR10_PARAMS,
-    transfer: "smpte2084",
     box: stereoBox(2),
     keeps: "Stereo 3D",
   },
@@ -235,13 +216,14 @@ const added = Effect.fn("HdrColour.added")(function* (fixture: Fixture, subtitle
   if (!(yield* fs.exists(file))) {
     yield* fs.makeDirectory(root, { recursive: true });
     const written = fixture.box === undefined ? file : `${file}.plain.mp4`;
+    const encode = ENCODE[fixture.kind];
 
     yield* tools.ffmpeg([
       ...QUIET,
       "-f",
       "lavfi",
       "-i",
-      fixture.graph,
+      encode.graph,
       "-f",
       "lavfi",
       "-i",
@@ -251,11 +233,11 @@ const added = Effect.fn("HdrColour.added")(function* (fixture: Fixture, subtitle
       "-preset",
       "ultrafast",
       "-x265-params",
-      fixture.params,
+      encode.params,
       "-color_primaries",
       "bt2020",
       "-color_trc",
-      fixture.transfer,
+      encode.transfer,
       "-colorspace",
       "bt2020nc",
       "-c:a",
@@ -476,7 +458,7 @@ const plays = Effect.fn("HdrColour.plays")(function* (
 
   const toneMap = negotiated.transcode?.stages.find((stage) => stage.op === "tonemap");
 
-  assert.strictEqual(negotiated.transcode?.source, fixture.source, at);
+  assert.strictEqual(negotiated.transcode?.source, fixture.kind, at);
   assert.strictEqual(negotiated.video.dynamicRange, "sdr", at);
   assert.isDefined(toneMap, `${at}: a tone map`);
   // libplacebo where the build has it, else the GPU's own; VA-API's own takes no HLG, which

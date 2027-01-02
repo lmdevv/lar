@@ -55,8 +55,6 @@ export interface KeyEntries<A, E> {
    * closes once no request holds it.
    */
   readonly drop: (digest: string, entry: A) => Effect.Effect<void>;
-  /** How many entries are open now, not counting openings still running. */
-  readonly size: Effect.Effect<number>;
   /** How many of `group`'s entries are open now, not counting openings still running. */
   readonly groupSize: (group: string) => Effect.Effect<number>;
 }
@@ -65,7 +63,7 @@ export interface KeyEntries<A, E> {
 export interface Options<A> {
   readonly capacity: number;
   /** At most `capacity` opened entries of one group, as `of` names an entry's group. */
-  readonly group?: { readonly capacity: number; readonly of: (entry: A) => string } | undefined;
+  readonly group: { readonly capacity: number; readonly of: (entry: A) => string };
   readonly idle: Duration.Duration;
   /**
    * How long the scope that made the entries waits, as it closes, for their closes to finish. A
@@ -145,15 +143,8 @@ export const make = <A, E>(
         const others = openedSlots().filter(({ digest }) => digest !== kept);
         const { group } = options;
 
-        const ownGroup =
-          group === undefined
-            ? []
-            : others.filter((each) => group.of(each.value) === group.of(value));
-
-        const pastGroup = ownGroup.slice(
-          0,
-          Math.max(0, ownGroup.length + 1 - (group?.capacity ?? Infinity)),
-        );
+        const ownGroup = others.filter((each) => group.of(each.value) === group.of(value));
+        const pastGroup = ownGroup.slice(0, Math.max(0, ownGroup.length + 1 - group.capacity));
 
         const rest = others.filter((each) => !pastGroup.includes(each));
         const pastAll = rest.slice(0, Math.max(0, rest.length + 1 - options.capacity));
@@ -262,14 +253,9 @@ export const make = <A, E>(
     return {
       use,
       drop,
-      size: Effect.sync(() => openedSlots().length),
       groupSize: (group) =>
-        Effect.sync(() => {
-          const grouping = options.group;
-
-          return grouping === undefined
-            ? 0
-            : openedSlots().filter(({ value }) => grouping.of(value) === group).length;
-        }),
+        Effect.sync(
+          () => openedSlots().filter(({ value }) => options.group.of(value) === group).length,
+        ),
     };
   });

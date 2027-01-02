@@ -12,23 +12,17 @@ import { fakeJpeg, fakePng, fakeWebpVp8, fakeWebpVp8l, fakeWebpVp8x } from "./te
 
 describe("inspectImage", () => {
   it("parses PNG, baseline/progressive JPEG, and VP8/VP8L/VP8X WebP dimensions", () => {
-    expect(inspectImage(fakePng(800, 800))).toEqual(
-      Option.some({ format: "png", width: 800, height: 800 }),
-    );
+    expect(inspectImage(fakePng(800, 800))).toEqual(Option.some({ width: 800, height: 800 }));
     expect(inspectImage(fakeJpeg(1920, 1080, 0xc0))).toEqual(
-      Option.some({ format: "jpeg", width: 1920, height: 1080 }),
+      Option.some({ width: 1920, height: 1080 }),
     );
     expect(inspectImage(fakeJpeg(1000, 1000, 0xc2))).toEqual(
-      Option.some({ format: "jpeg", width: 1000, height: 1000 }),
+      Option.some({ width: 1000, height: 1000 }),
     );
-    expect(inspectImage(fakeWebpVp8(1200, 600))).toEqual(
-      Option.some({ format: "webp", width: 1200, height: 600 }),
-    );
-    expect(inspectImage(fakeWebpVp8l(640, 480))).toEqual(
-      Option.some({ format: "webp", width: 640, height: 480 }),
-    );
+    expect(inspectImage(fakeWebpVp8(1200, 600))).toEqual(Option.some({ width: 1200, height: 600 }));
+    expect(inspectImage(fakeWebpVp8l(640, 480))).toEqual(Option.some({ width: 640, height: 480 }));
     expect(inspectImage(fakeWebpVp8x(2560, 1440))).toEqual(
-      Option.some({ format: "webp", width: 2560, height: 1440 }),
+      Option.some({ width: 2560, height: 1440 }),
     );
   });
 

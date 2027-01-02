@@ -12,7 +12,6 @@ const fakeCore = Effect.gen(function* () {
 
   const session = CoreSession.Service.of({
     status: Effect.succeed("signed-in"),
-    run: () => Effect.die(new Error("not used")),
     call: (fn, ..._params) => Effect.die(new Error(`not used: ${fn.name}`)),
     watch: (fn, ..._params) =>
       fn.name === serverFunctions.internetAgents.name

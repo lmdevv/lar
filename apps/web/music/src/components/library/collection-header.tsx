@@ -124,14 +124,10 @@ export const householdControls = ({
   ),
 });
 
-export function CollectionHeaderSkeleton({
-  cover = "size-40 rounded-md sm:size-44 md:size-52 lg:size-58",
-}: {
-  readonly cover?: string;
-}) {
+export function CollectionHeaderSkeleton() {
   return (
     <div aria-hidden className="flex flex-col items-start gap-6 sm:flex-row sm:items-end md:gap-8">
-      <Skeleton className={cn("shrink-0", cover)} />
+      <Skeleton className="size-40 shrink-0 rounded-md sm:size-44 md:size-52 lg:size-58" />
       <div className="flex min-w-0 grow flex-col gap-4">
         <div className="flex flex-col gap-1">
           <SkeletonLine className="font-mono text-xs/xs" bar="h-3 w-48" />

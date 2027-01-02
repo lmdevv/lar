@@ -1,8 +1,7 @@
 {
   "extends": "@lar-media/config/tsconfig.base.json",
   "compilerOptions": {
-    "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "allowImportingTsExtensions": true
   },
   "include": ["generate.ts", "src/**/*.ts", "test/**/*.ts"]
 }

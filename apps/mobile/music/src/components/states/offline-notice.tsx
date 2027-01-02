@@ -26,7 +26,7 @@ import type { OfflineNotice as Notice } from "@/lib/offline-notice";
 import { useThemeColor } from "@/lib/theme-color";
 import { useNowPlaying } from "@/player";
 import { useConnection } from "@/session/connection";
-import { useNoticeReach } from "@/session/server-reach";
+import { useServerReach } from "@/session/server-reach";
 
 const SOUNDING = new Set(["loading", "playing", "buffering"]);
 
@@ -40,7 +40,7 @@ interface OfflineNoticeView {
 }
 
 const useOfflineNotice = (): OfflineNoticeView => {
-  const reach = useNoticeReach();
+  const reach = useServerReach();
   const hasDownloads = useHasDownloads();
   const { mediaUrl, reconnect } = useConnection();
   const { status } = useNowPlaying();

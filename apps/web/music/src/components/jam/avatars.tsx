@@ -23,21 +23,13 @@ export function Avatar({
   );
 }
 
-/** Up to `max` overlapping avatars, then "+N". */
-export function AvatarStack({
-  names,
-  max = 4,
-  className,
-}: {
-  readonly names: ReadonlyArray<string>;
-  readonly max?: number;
-  readonly className?: string;
-}) {
-  const shown = names.slice(0, max);
+/** Up to four overlapping avatars, then "+N". */
+export function AvatarStack({ names }: { readonly names: ReadonlyArray<string> }) {
+  const shown = names.slice(0, 4);
   const more = names.length - shown.length;
 
   return (
-    <span aria-hidden className={cn("flex items-center -space-x-1.5", className)}>
+    <span aria-hidden className="flex items-center -space-x-1.5">
       {shown.map((name, index) => (
         <Avatar key={`${name}-${String(index)}`} name={name} />
       ))}

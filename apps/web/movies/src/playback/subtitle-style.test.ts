@@ -34,14 +34,13 @@ describe("shared subtitle CSS rules", () => {
       expect(globalsCss).toContain(`video[data-subtitle-size="${size}"]::cue`);
     }
 
-    for (const color of ["white", "yellow"] as const) {
-      expect(globalsCss).toContain(
-        `[data-slot="subtitle-overlay"][data-subtitle-color="${color}"] [data-slot="subtitle-cue"]`,
-      );
-      expect(globalsCss).toContain(`video[data-subtitle-color="${color}"]::cue`);
-    }
+    // White text and the shadow are what a cue has without a rule of its own.
+    expect(globalsCss).toContain(
+      `[data-slot="subtitle-overlay"][data-subtitle-color="yellow"] [data-slot="subtitle-cue"]`,
+    );
+    expect(globalsCss).toContain(`video[data-subtitle-color="yellow"]::cue`);
 
-    for (const backdrop of ["none", "shadow", "box"] as const) {
+    for (const backdrop of ["none", "box"] as const) {
       expect(globalsCss).toContain(
         `[data-slot="subtitle-overlay"][data-subtitle-backdrop="${backdrop}"] [data-slot="subtitle-cue"]`,
       );

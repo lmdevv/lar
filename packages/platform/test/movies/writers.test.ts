@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import type { FunctionArgs } from "convex/server";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -66,20 +67,10 @@ const Versions = Schema.Array(
   Schema.Struct({ fileId: Schema.String, version: Schema.NullOr(Schema.String) }),
 );
 
-const enqueue = (core: CoreStack, payload: Parameters<typeof enqueueArgs>[0]) =>
-  runFunction(core, internal.movies.probe.enqueueJob, { payload }, JobId);
-
-const enqueueArgs = (
-  payload:
-    | {
-        kind: "movies.metadata";
-        titleId: Id<"titles">;
-        match: { provider: "tmdb"; providerId: string } | null;
-        revision: number;
-        generation: number;
-      }
-    | { kind: "movies.person"; personId: Id<"people">; revision: number },
-) => payload;
+const enqueue = (
+  core: CoreStack,
+  payload: FunctionArgs<typeof internal.movies.probe.enqueueJob>["payload"],
+) => runFunction(core, internal.movies.probe.enqueueJob, { payload }, JobId);
 
 const credit = (name: string, tmdb: string, order: number) => ({
   person: { name, externalIds: { tmdb, imdb: null, tvdb: null }, profile: null },
@@ -211,10 +202,13 @@ describe.skipIf(stack === undefined)("movies writers", { timeout: 180_000 }, () 
 
     await finishJob(stack, scan);
 
-    const jobId = await enqueue(
-      stack,
-      enqueueArgs({ kind: "movies.metadata", titleId, match: null, revision: 1, generation: 0 }),
-    );
+    const jobId = await enqueue(stack, {
+      kind: "movies.metadata",
+      titleId,
+      match: null,
+      revision: 1,
+      generation: 0,
+    });
 
     const lease = await claimJob(stack, "movies.metadata", jobId);
 
@@ -355,10 +349,7 @@ describe.skipIf(stack === undefined)("movies writers", { timeout: 180_000 }, () 
 
     await finishJob(stack, lease);
 
-    const personJob = await enqueue(
-      stack,
-      enqueueArgs({ kind: "movies.person", personId, revision: 1 }),
-    );
+    const personJob = await enqueue(stack, { kind: "movies.person", personId, revision: 1 });
 
     const personLease = await claimJob(stack, "movies.person", personJob);
 

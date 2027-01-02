@@ -1,17 +1,9 @@
-import { Schema } from "effect";
-
 /** Local images for a title, season, or episode, as paths relative to the library root. */
-export const Artwork = Schema.Struct({
-  poster: Schema.optional(Schema.String),
-  backdrop: Schema.optional(Schema.String),
-  logo: Schema.optional(Schema.String),
-  banner: Schema.optional(Schema.String),
-  /** Landscape still: an episode thumbnail or a movie's `landscape` image. */
-  thumb: Schema.optional(Schema.String),
-});
-
-/** Local images for a title, season, or episode. */
-export interface Artwork extends Schema.Schema.Type<typeof Artwork> {}
+export interface Artwork {
+  readonly poster?: string | undefined;
+  readonly backdrop?: string | undefined;
+  readonly logo?: string | undefined;
+}
 
 /** The entries of one folder, relative to the library root (`""` for the root itself). */
 export interface FolderListing {
@@ -64,8 +56,6 @@ export const movieArtwork = (
       names(["fanart", "backdrop"], ["fanart", "backdrop", "background", "art"]),
     ),
     logo: findImage(listing, names(["clearlogo", "logo"], ["clearlogo", "logo"])),
-    banner: findImage(listing, names(["banner"], ["banner"])),
-    thumb: findImage(listing, names(["landscape", "thumb"], ["landscape", "thumb"])),
   };
 };
 
@@ -74,8 +64,6 @@ export const showArtwork = (listing: FolderListing): Artwork => ({
   poster: findImage(listing, ["poster", "folder", "cover", "show"]),
   backdrop: findImage(listing, ["fanart", "backdrop", "background", "art"]),
   logo: findImage(listing, ["clearlogo", "logo"]),
-  banner: findImage(listing, ["banner"]),
-  thumb: findImage(listing, ["landscape", "thumb"]),
 });
 
 /**

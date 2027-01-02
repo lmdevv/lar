@@ -79,13 +79,11 @@ export function SubtitleBurnInControl({
   variant = "icon",
   tooltipContainer,
   onToggle,
-  className,
 }: {
   readonly state: SubtitleBurnInState;
   readonly variant?: "icon" | "chip" | undefined;
   readonly tooltipContainer?: HTMLElement | null | undefined;
   readonly onToggle: (burn: boolean) => void;
-  readonly className?: string;
 }) {
   if (state.kind === "hidden") return null;
 
@@ -100,11 +98,7 @@ export function SubtitleBurnInControl({
           aria-label={label}
           aria-pressed="true"
           aria-disabled="true"
-          onClick={(event) => event.preventDefault()}
-          className={cn(
-            "flex h-8.5 min-w-0 flex-1 cursor-default items-center gap-1.5 overflow-hidden rounded-control border border-accent/25 bg-accent/10 px-2.5 font-sans text-caption/caption font-semibold text-accent/80 [&_svg]:size-3.5",
-            className,
-          )}
+          className="flex h-8.5 min-w-0 flex-1 cursor-default items-center gap-1.5 overflow-hidden rounded-control border border-accent/25 bg-accent/10 px-2.5 font-sans text-caption/caption font-semibold text-accent/80 [&_svg]:size-3.5"
         >
           <FlameIcon strokeWidth={1.75} aria-hidden className="shrink-0" />
           <span className="truncate">
@@ -122,11 +116,7 @@ export function SubtitleBurnInControl({
           aria-label={label}
           aria-pressed="true"
           aria-disabled="true"
-          onClick={(event) => event.preventDefault()}
-          className={cn(
-            "flex size-7 shrink-0 cursor-default items-center justify-center rounded-control bg-accent/12 text-accent/70 [&_svg]:size-3.5",
-            className,
-          )}
+          className="flex size-7 shrink-0 cursor-default items-center justify-center rounded-control bg-accent/12 text-accent/70 [&_svg]:size-3.5"
         >
           <FlameIcon strokeWidth={1.75} aria-hidden />
         </button>
@@ -147,7 +137,6 @@ export function SubtitleBurnInControl({
           state.checked
             ? "border-accent/40 bg-accent/18 text-accent hover:bg-accent/25"
             : "border-hairline bg-text/6 text-text hover:bg-text/12",
-          className,
         )}
       >
         <FlameIcon
@@ -173,7 +162,6 @@ export function SubtitleBurnInControl({
           state.checked
             ? "bg-accent/18 text-accent hover:bg-accent/25"
             : "text-text-muted hover:bg-text/10 hover:text-text",
-          className,
         )}
       >
         <FlameIcon

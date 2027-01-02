@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { useSyncExternalStore } from "react";
 
 import type { Keychain } from "./keychain";
@@ -12,23 +12,13 @@ export interface DownloadSettings {
 /** Settings before anyone changed them: Wi-Fi only. */
 export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { wifiOnly: true };
 
-const Stored = Schema.fromJsonString(
-  Schema.Struct({
-    wifiOnly: Schema.optionalKey(
-      Schema.Boolean.pipe(
-        Schema.catchDecoding(() => Effect.succeedSome(DEFAULT_DOWNLOAD_SETTINGS.wifiOnly)),
-      ),
-    ),
-  }),
-);
+const Stored = Schema.fromJsonString(Schema.Struct({ wifiOnly: Schema.Boolean }));
 
 const decodeStored = Schema.decodeUnknownOption(Stored);
 
 /** The settings kept in `text`, with defaults for anything missing or unreadable. */
-export const parseDownloadSettings = (text: string | null): DownloadSettings => ({
-  ...DEFAULT_DOWNLOAD_SETTINGS,
-  ...Option.getOrElse(decodeStored(text), () => ({})),
-});
+export const parseDownloadSettings = (text: string | null): DownloadSettings =>
+  Option.getOrElse(decodeStored(text), () => DEFAULT_DOWNLOAD_SETTINGS);
 
 /** The settings as the JSON they are kept as. */
 export const serializeDownloadSettings = (settings: DownloadSettings): string =>

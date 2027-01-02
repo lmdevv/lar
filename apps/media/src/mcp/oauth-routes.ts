@@ -80,11 +80,10 @@ const oauthError = (
   status: number,
   error: string,
   description: string,
-  headers: Readonly<Record<string, string>> = {},
 ): HttpServerResponse.HttpServerResponse =>
   HttpServerResponse.jsonUnsafe(
     { error, error_description: description },
-    { status, headers: { ...NO_STORE, ...headers } },
+    { status, headers: NO_STORE },
   );
 
 const localErrorPage = (status: number, message: string): HttpServerResponse.HttpServerResponse =>

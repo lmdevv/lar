@@ -210,7 +210,6 @@ export const createFrameSampler = (startMs: number, intervalMs: number) => {
 /** Evidence from the catalog that guides the search for credit sequences. */
 export interface VisualHints {
   readonly stingerHint?: boolean;
-  readonly hasCreditChapter?: boolean;
   readonly creditChapterStartMs?: number | undefined;
 }
 
@@ -234,7 +233,7 @@ export const candidateWindows = (
   // A long keyframe interval can leave just one sample near the end of a
   // card sequence. Check the whole tail so that sample cannot truncate the skip.
   const light =
-    hints.hasCreditChapter !== true &&
+    hints.creditChapterStartMs === undefined &&
     samples.some(
       (frame) => frame.lightCard !== undefined && durationMs - frame.atMs <= LIGHT_CARD_TAIL_MS,
     );
@@ -391,7 +390,7 @@ export const creditRuns = (
   finish((frames.at(-1)?.atMs ?? 0) + STEP_MS);
 
   // Illustrated cards alone cannot disprove a named credits chapter.
-  if (hints.hasCreditChapter !== true) {
+  if (hints.creditChapterStartMs === undefined) {
     segments.push(...lightCredits(frames, durationMs));
     segments.sort((a, b) => a.startMs - b.startMs);
   }

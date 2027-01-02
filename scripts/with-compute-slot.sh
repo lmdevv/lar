@@ -122,9 +122,7 @@ mem_available_mb() {
 }
 
 deadline_sec=""
-if ((no_wait == 1)); then
-  deadline_sec=0
-elif [[ -n "$timeout_sec" ]]; then
+if [[ -n "$timeout_sec" ]]; then
   deadline_sec=$((SECONDS + timeout_sec))
 fi
 
@@ -200,21 +198,13 @@ child_pid=$!
 
 if [[ -n "$pending_sig" ]]; then
   kill "-$pending_sig" "$child_pid" 2>/dev/null || true
-  pending_sig=""
 fi
 
-status=0
 while true; do
   trap_fired=0
-  set +e
-  wait "$child_pid"
-  wait_status=$?
-  set -e
-  if ((trap_fired == 1)); then
-    continue
-  fi
-  status="$wait_status"
-  break
+  status=0
+  wait "$child_pid" || status=$?
+  ((trap_fired == 1)) || break
 done
 
 : >"$acquired_file" 2>/dev/null || true

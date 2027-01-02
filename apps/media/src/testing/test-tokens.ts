@@ -6,7 +6,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { isReceiverCredential } from "@lar-media/contracts/cast";
-import { MediaFileId, PlaybackSessionId, ProfileId, UserId } from "@lar-media/contracts/ids";
+import { MediaFileId, PlaybackSessionId, UserId } from "@lar-media/contracts/ids";
 import { PlaybackSessionEnded, PlaybackTokenInvalid } from "@lar-media/contracts/media-playback";
 import { EpochMillis } from "@lar-media/contracts/units";
 import { Clock, Effect, Layer, Option, Redacted, Schema } from "effect";
@@ -21,7 +21,6 @@ const testSecretBytes = Buffer.alloc(32, 9);
 export interface TestTokenClaims {
   readonly fid: string;
   readonly sid?: string;
-  readonly aud?: string;
   readonly exp?: number;
   readonly pur?: "download";
 }
@@ -29,9 +28,7 @@ export interface TestTokenClaims {
 /** Signs a test playback token with Node's HMAC and the test secret. */
 export const signTestToken = (claims: TestTokenClaims): string => {
   const signed = {
-    aud: claims.aud ?? "media",
     sub: "user_test",
-    pid: "profile_test",
     fid: claims.fid,
     sid: claims.sid ?? "session_test",
     iat: Date.now(),
@@ -50,9 +47,7 @@ const signatureOf = (signed: string): string =>
 
 const TestClaims = Schema.fromJsonString(
   Schema.Struct({
-    aud: Schema.String,
     sub: UserId,
-    pid: ProfileId,
     fid: MediaFileId,
     sid: PlaybackSessionId,
     iat: EpochMillis,
@@ -68,7 +63,7 @@ const decodeClaims = Schema.decodeUnknownEffect(TestClaims);
 const invalid = (reason: PlaybackTokenInvalid["reason"], message: string) =>
   new PlaybackTokenInvalid({ reason, message });
 
-/** The claims of a test token whatever its expiry, once its signature and audience check out. */
+/** The claims of a test token whatever its expiry, once its signature checks out. */
 const readIgnoringExpiry = Effect.fnUntraced(function* (token: string) {
   const [version, body, signature, ...rest] = token.split(".");
 
@@ -83,15 +78,9 @@ const readIgnoringExpiry = Effect.fnUntraced(function* (token: string) {
     return yield* invalid("bad_signature", "Playback token signature does not match");
   }
 
-  const claims = yield* decodeClaims(Buffer.from(body, "base64url").toString("utf8")).pipe(
+  return yield* decodeClaims(Buffer.from(body, "base64url").toString("utf8")).pipe(
     Effect.mapError(() => invalid("malformed", "Playback token payload has the wrong fields")),
   );
-
-  if (claims.aud !== "media") {
-    return yield* invalid("wrong_audience", "Playback token is for another audience");
-  }
-
-  return claims;
 });
 
 const checkExpiry = Effect.fnUntraced(function* (claims: TestClaimsPayload) {
@@ -138,7 +127,6 @@ export const testTokensLayer: Layer.Layer<PlaybackToken.Service, never, TestSess
 
         return {
           userId: payload.sub,
-          profileId: payload.pid,
           resource: "file",
           fileId: payload.fid,
           sessionId: payload.sid,
@@ -180,7 +168,6 @@ export const testTokensLayer: Layer.Layer<PlaybackToken.Service, never, TestSess
 
         return {
           userId: payload.sub,
-          profileId: payload.pid,
           resource: "file",
           fileId: payload.fid,
           sessionId: payload.sid,

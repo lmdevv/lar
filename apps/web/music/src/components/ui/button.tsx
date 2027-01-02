@@ -15,7 +15,6 @@ const buttonVariants = cva(
         danger: "border border-border text-danger hover:bg-danger/10",
         ghost: "font-medium text-text-muted hover:text-text",
         icon: "rounded-full text-text hover:bg-surface",
-        "icon-outline": "rounded-full border border-border text-text hover:bg-surface",
       },
       size: {
         sm: "h-9 px-3.5 text-sm/xs [&_svg:not([class*='size-'])]:size-3.5",

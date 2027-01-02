@@ -8,8 +8,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Keys, ariaKeyShortcuts } from "./keys";
 
 /**
- * The top bar: the app's mark and section links on the left; search, the room pill and the avatar
- * on the right.
+ * The top bar: the app's mark and section links on the left; search and the avatar on the right.
  *
  * @param overMedia - The bar floats transparent over a hero backdrop with white chrome. Otherwise it
  *   sits on the page color and follows the theme.
@@ -22,8 +21,8 @@ export function TopBar({
   overMedia = false,
   className,
 }: {
-  readonly nav?: ReactNode;
-  readonly actions?: ReactNode;
+  readonly nav: ReactNode;
+  readonly actions: ReactNode;
   readonly brand: ReactNode;
   readonly overMedia?: boolean;
   readonly className?: string;
@@ -39,18 +38,14 @@ export function TopBar({
     >
       <div className="flex min-w-0 items-center gap-5 md:gap-9">
         {brand}
-        {nav === undefined ? null : (
-          <nav
-            aria-label="Sections"
-            className="flex min-w-0 items-center gap-3.5 overflow-x-auto scrollbar-none md:gap-5.5"
-          >
-            {nav}
-          </nav>
-        )}
+        <nav
+          aria-label="Sections"
+          className="flex min-w-0 items-center gap-3.5 overflow-x-auto scrollbar-none md:gap-5.5"
+        >
+          {nav}
+        </nav>
       </div>
-      {actions === undefined ? null : (
-        <div className="flex shrink-0 items-center gap-3 md:gap-4.5">{actions}</div>
-      )}
+      <div className="flex shrink-0 items-center gap-3 md:gap-4.5">{actions}</div>
     </header>
   );
 }
@@ -111,40 +106,4 @@ export function SearchTrigger({
       <Keys aria-hidden hotkey={hotkey} className="hidden sm:inline-flex" />
     </button>
   );
-}
-
-/**
- * The "Room · N" pill, shown only while a watch room is active; `count` is how many are in the
- * room. It renders a button; pass the router's link through `render` when it navigates.
- */
-export function RoomPill({
-  count,
-  className,
-  render,
-  ...props
-}: useRender.ComponentProps<"button"> & {
-  readonly count: number;
-}) {
-  return useRender({
-    defaultTagName: "button",
-    render,
-    props: mergeProps<"button">(
-      {
-        type: render === undefined ? "button" : undefined,
-        className: cn(
-          "flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-pill border border-accent px-2.5 font-sans transition-colors hover:bg-accent/15",
-          className,
-        ),
-        children: (
-          <>
-            <span aria-hidden className="size-1.75 shrink-0 rounded-pill bg-accent" />
-            <span className="text-caption/4 font-semibold whitespace-nowrap text-text">
-              Room · {count}
-            </span>
-          </>
-        ),
-      },
-      props,
-    ),
-  });
 }

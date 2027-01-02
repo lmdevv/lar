@@ -5,7 +5,6 @@ import {
   CLOSE_AFTER_MS,
   WATCHING,
   autoplayDue,
-  closesInMs,
   unanswered,
   viewerActed,
 } from "./still-watching";
@@ -68,11 +67,5 @@ describe("unanswered", () => {
     expect(unanswered(asking, NOW + CLOSE_AFTER_MS - 1)).toBe(false);
     expect(unanswered(asking, NOW + CLOSE_AFTER_MS)).toBe(true);
     expect(unanswered(WATCHING, NOW + CLOSE_AFTER_MS * 10)).toBe(false);
-  });
-
-  it("counts down to the close", () => {
-    expect(closesInMs(asking, NOW + 30_000)).toBe(90_000);
-    expect(closesInMs(asking, NOW + CLOSE_AFTER_MS * 2)).toBe(0);
-    expect(closesInMs(WATCHING, NOW)).toBeNull();
   });
 });

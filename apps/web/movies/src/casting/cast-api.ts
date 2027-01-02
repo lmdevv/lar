@@ -56,20 +56,10 @@ interface CastEditTracksRequest {
   readonly activeTrackIds: ReadonlyArray<number>;
 }
 
-/** A failure the SDK passes to a media command's error callback. */
-interface CastError {
-  readonly code?: string;
-  readonly description?: string | null;
-}
-
 /** The media item playing on the receiver. */
 interface CastMedia {
   readonly idleReason?: string | null;
-  editTracksInfo(
-    request: CastEditTracksRequest,
-    onSuccess: () => void,
-    onError: (error: CastError) => void,
-  ): void;
+  editTracksInfo(request: CastEditTracksRequest, onSuccess: () => void, onError: () => void): void;
 }
 
 /** A connection to one receiver. */
@@ -91,14 +81,8 @@ export interface CastContext {
   /** Rejects with an error code when the viewer closes the picker or the device refuses. */
   requestSession(): Promise<string | undefined>;
   endCurrentSession(stopCasting: boolean): void;
-  addEventListener(
-    type: string,
-    handler: (event: { readonly castState?: string; readonly sessionState?: string }) => void,
-  ): void;
-  removeEventListener(
-    type: string,
-    handler: (event: { readonly castState?: string; readonly sessionState?: string }) => void,
-  ): void;
+  addEventListener(type: string, handler: () => void): void;
+  removeEventListener(type: string, handler: () => void): void;
 }
 
 /** The media on the receiver, as the mirror names it: the URL a sender loaded. */
@@ -115,7 +99,6 @@ export interface RemotePlayer {
   readonly isMuted: boolean;
   /** False for a receiver whose volume is fixed, such as one a TV sets over HDMI. */
   readonly canControlVolume: boolean;
-  readonly duration: number;
   readonly playerState: string | null;
   currentTime: number;
   volumeLevel: number;
@@ -141,10 +124,7 @@ export interface RemotePlayerController {
 /** `cast.framework`. */
 export interface CastFramework {
   readonly CastContext: { getInstance(): CastContext };
-  readonly CastContextEventType: {
-    readonly CAST_STATE_CHANGED: string;
-    readonly SESSION_STATE_CHANGED: string;
-  };
+  readonly CastContextEventType: { readonly CAST_STATE_CHANGED: string };
   readonly RemotePlayer: new () => RemotePlayer;
   readonly RemotePlayerController: new (player: RemotePlayer) => RemotePlayerController;
   readonly RemotePlayerEventType: { readonly ANY_CHANGE: string };

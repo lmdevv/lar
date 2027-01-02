@@ -7,7 +7,7 @@ import { coverSrc } from "@/lib/art-src";
 import { useDrawnPixels } from "@/lib/use-drawn-pixels";
 import { cn } from "@/lib/utils";
 
-/** Visual size scale for {@link ArtistAvatar} monogram typography and static-render fallback sizing. */
+/** Visual size scale for {@link ArtistAvatar} monogram typography. */
 type ArtistAvatarSize = "xs" | "md" | "lg";
 
 const MONOGRAM_TEXT: Readonly<Record<ArtistAvatarSize, string>> = {
@@ -17,11 +17,7 @@ const MONOGRAM_TEXT: Readonly<Record<ArtistAvatarSize, string>> = {
 };
 
 /** Fallback device pixels used when rendering without `ResizeObserver`, such as static markup. */
-const FALLBACK_PIXELS: Readonly<Record<ArtistAvatarSize, number>> = {
-  xs: 96,
-  md: 336,
-  lg: 384,
-};
+const FALLBACK_PIXELS = 336;
 
 /**
  * Circular artist avatar backed by a deterministic gradient: prefers a dedicated portrait with
@@ -42,7 +38,7 @@ export function ArtistAvatar({
   const resolved = resolveArtistAvatar(loadable);
 
   const effectivePixels =
-    pixels ?? (typeof ResizeObserver === "undefined" ? FALLBACK_PIXELS[size] : null);
+    pixels ?? (typeof ResizeObserver === "undefined" ? FALLBACK_PIXELS : null);
 
   return (
     <div

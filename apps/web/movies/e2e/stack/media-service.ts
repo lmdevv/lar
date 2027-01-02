@@ -17,10 +17,11 @@ export const buildMediaService = (): void => {
 };
 
 /**
- * Writes the media service's stand-in ffmpeg, misbehaving as `behavior` says (its
- * `FakeFfmpegBehavior`), into a new temporary folder, and returns its path for `FFMPEG_PATH`.
+ * Writes the media service's stand-in ffmpeg, misbehaving as `behavior` says (the part of
+ * its `FakeFfmpegBehavior` that `write-fake-ffmpeg.ts` reads), into a new temporary folder, and
+ * returns its path for `FFMPEG_PATH`.
  */
-export const writeFakeFfmpeg = (behavior: Readonly<Record<string, number | boolean>>): string =>
+export const writeFakeFfmpeg = (behavior: { readonly qsvFailsFromSeconds?: number }): string =>
   execFileSync(
     process.execPath,
     [`${mediaDir}/scripts/write-fake-ffmpeg.ts`, JSON.stringify(behavior)],
