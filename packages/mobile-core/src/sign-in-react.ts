@@ -4,7 +4,7 @@
  * path through it, and the shared device-code and sign-in QR invite hooks.
  */
 import type { PlatformInvite, PlatformPassword, PlatformReset } from "@lar-media/sdk/promise";
-import { usePlatform } from "@lar-media/sdk/react";
+import { usePlatform, usePlatformStatus } from "@lar-media/sdk/react";
 import { Predicate } from "effect";
 import {
   createContext,
@@ -124,6 +124,8 @@ export type DeviceSignInAttempt =
       readonly verificationUrl: string;
       readonly expiresAt: number;
     }
+  /** Approved: the session is open and this device is enrolling, so a new code would come too late. */
+  | { readonly kind: "finishing" }
   | { readonly kind: "expired" }
   | { readonly kind: "failed"; readonly message: string };
 
@@ -133,6 +135,7 @@ export const useDeviceSignIn = (
   mediaUrl: string,
 ): DeviceSignInAttempt => {
   const [attempt, setAttempt] = useState<DeviceSignInAttempt>({ kind: "starting" });
+  const status = usePlatformStatus();
 
   useEffect(() => {
     const stop = new AbortController();
@@ -162,7 +165,7 @@ export const useDeviceSignIn = (
     return () => stop.abort();
   }, [startDeviceSignIn, mediaUrl]);
 
-  return attempt;
+  return attempt.kind === "waiting" && status === "signedIn" ? { kind: "finishing" } : attempt;
 };
 
 export type SignInQrInviteState =
