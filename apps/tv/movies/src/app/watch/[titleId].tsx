@@ -1,5 +1,5 @@
 import { segmentLabel, visibleSegment } from "@lar-media/contracts/segments";
-import type { MediaSegment, SkippableSegment } from "@lar-media/contracts/segments";
+import type { MediaSegment } from "@lar-media/contracts/segments";
 import { useServer } from "@lar-media/mobile-core/connection";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { asEpisodeId, asMediaFileId, asTitleId } from "@lar-media/movies-core/catalog";
@@ -16,19 +16,24 @@ import { PlaybackStop } from "@lar-media/movies-core/player/policy";
 import { drawnSubtitleUrl } from "@lar-media/movies-core/player/subtitle-cues";
 import { DEFAULT_PREFERENCES, syncedOf } from "@lar-media/movies-core/preferences";
 import type { PlaybackPreferences } from "@lar-media/movies-core/preferences";
+import { useStillWatching } from "@lar-media/movies-core/player/use-still-watching";
+import type { StillWatchingControl } from "@lar-media/movies-core/player/use-still-watching";
 import { usePlatform } from "@lar-media/sdk/react";
 import { FocusButton } from "@lar-media/tv-ui/controls";
-import { TV_MARGIN_X, TvLoading, TvMessage, TvScreen } from "@lar-media/tv-ui/layout";
+import { TV_MARGIN_X, TV_MARGIN_Y, TvLoading, TvMessage, TvScreen } from "@lar-media/tv-ui/layout";
 import { useTvRemote } from "@lar-media/tv-ui/remote";
 import { Result } from "effect";
 import * as Device from "expo-device";
 import { router, useLocalSearchParams } from "expo-router";
 import { createVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, useTVEventHandler, View } from "react-native";
 
+import { NextEpisode, OFFER_HEIGHT, PlaybackButton } from "@/components/next-episode";
 import { SubtitleOverlay } from "@/components/subtitle-overlay";
+import { useNextEpisode } from "@/components/use-next-episode";
 import { inTime } from "@/lib/in-time";
+import { isRemoteInput } from "@/lib/next-episode";
 import {
   pickTrack,
   playedAfter,
@@ -44,6 +49,9 @@ import { viewerSeekMs } from "@/lib/viewer-seek";
 
 /** How long a film waits for details it can play without. */
 const DETAILS_WAIT_MS = 2_000;
+
+/** The height that clears the title and timeline of the system player's bar. */
+const ABOVE_BAR = 300;
 
 const paramOrNull = (value: string | undefined): string | null =>
   value !== undefined && value !== "" ? value : null;
@@ -62,51 +70,40 @@ interface LaunchRequest {
   readonly nonce: number;
 }
 
-/**
- * Skips an intro or recap. AVKit hears Play/Pause only while its own controls have focus, so this
- * button answers the press while focus is here.
- */
-function SkipButton({
-  segment,
-  controller,
-}: {
-  readonly segment: SkippableSegment;
-  readonly controller: TvController;
-}) {
-  const [focused, setFocused] = useState(false);
+type WatchParams = {
+  readonly titleId?: string;
+  readonly episodeId?: string;
+  readonly mediaFileId?: string;
+  readonly fromStart?: string;
+};
 
-  useTvRemote({
-    enabled: focused,
-    onPlayPause: () => {
-      const { port } = controller;
+/** The viewer's activity spans episodes. Each player owns one file and all its retries. */
+export default function WatchRoute() {
+  const params = useLocalSearchParams<WatchParams>();
+  const stillWatching = useStillWatching(router.back);
 
-      if (port.isPaused()) void port.play();
-      else port.pause();
-    },
+  useTVEventHandler(({ eventType }) => {
+    if (isRemoteInput(eventType)) stillWatching.acted();
   });
 
   return (
-    <FocusButton
-      label={segmentLabel(segment)}
-      preferredFocus
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      onPress={() => controller.seek(segment.endMs)}
+    <Player
+      key={[params.titleId, params.episodeId, params.mediaFileId, params.fromStart].join("|")}
+      params={params}
+      stillWatching={stillWatching}
     />
   );
 }
 
-/** Full-screen Apple TV video player driven by `@lar-media/movies-core`'s `PlayerController`. */
-export default function WatchRoute() {
+function Player({
+  params,
+  stillWatching,
+}: {
+  readonly params: WatchParams;
+  readonly stillWatching: StillWatchingControl;
+}) {
   const server = useServer();
   const platform = usePlatform();
-
-  const params = useLocalSearchParams<{
-    readonly titleId?: string;
-    readonly episodeId?: string;
-    readonly mediaFileId?: string;
-    readonly fromStart?: string;
-  }>();
 
   const rawTitleId = paramOrNull(params.titleId);
   const titleId = rawTitleId === null ? null : asTitleId(rawTitleId);
@@ -146,13 +143,6 @@ export default function WatchRoute() {
     intentAt: Date.now(),
     nonce: 0,
   }));
-
-  useEffect(() => {
-    restartsRef.current = 0;
-    reachedMs.current = null;
-    openedEpisode.current = episodeId;
-    playedTracks.current = null;
-  }, [titleId, episodeId, mediaFileId, fromStart]);
 
   useEffect(() => {
     if (titleId === null) return undefined;
@@ -361,7 +351,21 @@ export default function WatchRoute() {
     void controllerRef.current?.port.play();
   };
 
-  useTvRemote({ enabled: held, onPlayPause: playHeld });
+  const next = useNextEpisode({
+    snapshot: startError === null ? snapshot : null,
+    media: portState,
+    segments,
+    controller,
+    stillWatching,
+    held,
+  });
+
+  const asking = next?.kind === "ask";
+  /** Menus given to AVKit while its controls are off keep focus from the app's own buttons. */
+  const controls = !held && !asking;
+  const bottom = barVisible && controls ? ABOVE_BAR : TV_MARGIN_Y;
+
+  useTvRemote({ enabled: held && !asking, onPlayPause: playHeld });
 
   const retry = () => {
     restartsRef.current = 0;
@@ -424,7 +428,7 @@ export default function WatchRoute() {
         <VideoView
           player={video}
           style={styles.video}
-          nativeControls={!held}
+          nativeControls={controls}
           contentFit="contain"
           onFirstFrameRender={() => {
             controller?.showedFrame();
@@ -432,12 +436,12 @@ export default function WatchRoute() {
           onUserSeek={({ nativeEvent }) => {
             if (controller === null) return;
 
+            stillWatching.acted();
             const { port } = controller;
 
             controller.seek(viewerSeekMs(nativeEvent, port.settling() ? port.positionMs() : null));
           }}
-          // Menus given to AVKit while its controls are off keep focus from the app's own buttons.
-          transportMenus={held ? [] : menus}
+          transportMenus={controls ? menus : []}
           onTransportMenuSelect={({ nativeEvent }) => {
             if (controller !== null) pickTrack(nativeEvent, controller);
           }}
@@ -449,28 +453,35 @@ export default function WatchRoute() {
         </TvScreen>
       )}
 
-      {snapshot === null ? null : (
+      {snapshot === null || asking ? null : (
         <SubtitleOverlay
           url={drawnSubtitleUrl(snapshot)}
           style={preferences.subtitleStyle}
           positionSeconds={portState?.positionSeconds ?? 0}
           delayMs={snapshot.subtitleDelayMs}
-          raised={barVisible && !held}
+          bottom={next === null ? bottom : bottom + OFFER_HEIGHT}
         />
       )}
 
-      {held && video !== null ? (
+      {held && !asking && video !== null ? (
         <View style={styles.playOverlay}>
           <FocusButton label="Play" icon="play" rank="primary" preferredFocus onPress={playHeld} />
         </View>
       ) : null}
 
-      {!held &&
-      activeSegment !== null &&
-      activeSegment.kind !== "credits" &&
-      controller !== null ? (
+      {next !== null && controller !== null ? (
+        <NextEpisode action={next} controller={controller} bottom={bottom} />
+      ) : !held &&
+        activeSegment !== null &&
+        activeSegment.kind !== "credits" &&
+        controller !== null ? (
         <View style={styles.skipOverlay}>
-          <SkipButton segment={activeSegment} controller={controller} />
+          <PlaybackButton
+            label={segmentLabel(activeSegment)}
+            controller={controller}
+            preferredFocus
+            onPress={() => controller.seek(activeSegment.endMs)}
+          />
         </View>
       ) : null}
     </View>
@@ -494,6 +505,6 @@ const styles = StyleSheet.create({
   skipOverlay: {
     position: "absolute",
     right: TV_MARGIN_X,
-    bottom: 300,
+    bottom: ABOVE_BAR,
   },
 });
