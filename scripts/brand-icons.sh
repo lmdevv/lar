@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Writes every icon the apps ship from the Lar marks in brand/: the account client's and the docs
 # site's favicons (the Flat logo), the movies and music web clients' favicons, touch icons, app icons and
-# manifests, and the iOS apps' icons and splash images. Rerun it after a mark changes and commit
-# the outputs; reruns write identical files.
+# manifests, the iOS apps' icons and splash images, and the TV apps' layered icons and Top Shelf
+# images. Rerun it after a mark changes and commit the outputs; reruns write identical files.
 #
 # Needs ImageMagick 7 with its librsvg delegate; without `magick` on PATH it reruns itself in a
 # `nix shell` with the repo flake's pinned nixpkgs.
@@ -128,6 +128,77 @@ app_icons() {
 EOF
 }
 
+# Prints a `width` by `height` SVG of the stone cube lattice the TV apps show behind their sign-in
+# screens, darkening toward its edges, with `inner` drawn over it. A lattice cube is 104 wide.
+lattice() {
+  local width="$1" height="$2" ground="$3" inner="$4" tile='' x y
+
+  while read -r x y; do
+    tile+="<g transform=\"translate($x $y)\"><path fill=\"#2c2e36\" d=\"M0 0L-50 -29L0 -58L50 -29z\"/>"
+    tile+="<path fill=\"#121317\" d=\"M0 0L50 -29V29L0 58z\"/>"
+    tile+="<path fill=\"#1b1c21\" d=\"M0 0V58L-50 29V-29z\"/></g>"
+  done <<<$'0 0\n104 0\n52 90\n0 180\n104 180'
+
+  cat <<EOF
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $width $height" width="$width" height="$height">
+<defs>
+<pattern id="stone" width="104" height="180" patternUnits="userSpaceOnUse" x="$((width / 2))" y="$((height / 2))">$tile</pattern>
+<radialGradient id="edge" cx=".5" cy=".5" r=".62"><stop offset="0" stop-color="$ground" stop-opacity=".1"/><stop offset="1" stop-color="$ground" stop-opacity=".94"/></radialGradient>
+</defs>
+<rect width="$width" height="$height" fill="$ground"/>
+<rect width="$width" height="$height" fill="url(#stone)"/>
+<rect width="$width" height="$height" fill="url(#edge)"/>
+$inner
+</svg>
+EOF
+}
+
+# Renders `svg`, drawn `width` pixels wide, to an exact `out_width` by `out_height` PNG.
+render_wide() {
+  local svg="$1" width="$2" out_width="$3" out_height="$4" out="$5"
+  magick -background none -density "$((96 * out_width / width))" "$svg" \
+    -resize "${out_width}x${out_height}!" -depth 8 -strip \
+    -define png:exclude-chunks=date,time "$out"
+}
+
+# Writes TV app `app`'s Home Screen icon, as a back and a front layer that tvOS shifts apart on
+# focus, and its Top Shelf images.
+tv_icons() {
+  local app="$1" ground="$2"
+  local images="$root/apps/tv/$app/assets/images" mark size width height scale
+  mkdir -p "$images"
+
+  mark="$(sed -n '/<g id="mark">/,/^<\/g>/p' "$brand/lar-$app.svg")"
+
+  lattice 1280 768 "$ground" '' >"$work/$app-back.svg"
+  cat >"$work/$app-front.svg" <<EOF
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 768" width="1280" height="768">
+<g transform="translate(410 154) scale(4.6)">$mark</g>
+</svg>
+EOF
+
+  for size in 400x240 800x480 1280x768; do
+    width="${size%x*}" height="${size#*x}"
+    render_wide "$work/$app-back.svg" 1280 "$width" "$height" "$work/back.png"
+    magick "$work/back.png" -alpha off -strip -define png:exclude-chunks=date,time \
+      "$images/icon-back-$size.png"
+    render_wide "$work/$app-front.svg" 1280 "$width" "$height" "$images/icon-front-$size.png"
+  done
+
+  for width in 1920 2320; do
+    lattice "$width" 720 "$ground" \
+      "<g transform=\"translate($((width / 2 - 180)) 180) scale(3.6)\">$mark</g>" \
+      >"$work/$app-shelf.svg"
+
+    for scale in 1 2; do
+      render_wide "$work/$app-shelf.svg" "$width" "$((width * scale))" "$((720 * scale))" \
+        "$work/shelf.png"
+      magick "$work/shelf.png" -alpha off -strip -define png:exclude-chunks=date,time \
+        "$images/top-shelf-$((width * scale))x$((720 * scale)).png"
+    done
+  done
+}
+
 styles="$root/packages/ui/src/styles"
 ground="$(token "$root/apps/web/account/src/index.css" dark-bg)"
 app_icons movies "Lar Movies" "Your movies and shows, streamed from your own library" \
@@ -135,4 +206,6 @@ app_icons movies "Lar Movies" "Your movies and shows, streamed from your own lib
 app_icons music "Lar Music" "Your own music library, streamed from your server" \
   "$(token "$styles/music.css" dark-bg)"
 
-echo "brand-icons: wrote the web clients' and iOS apps' icons from brand/"
+tv_icons movies "$(token "$styles/globals.css" dark-bg)"
+
+echo "brand-icons: wrote the web clients', iOS apps', and TV apps' icons from brand/"

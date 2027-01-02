@@ -28,6 +28,10 @@
       "entry": ["src/app/**/*.tsx"],
       "project": ["src/**/*.{ts,tsx,css}"]
     },
+    "apps/tv/movies": {
+      "entry": ["src/app/**/*.tsx"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
     "packages/movies-core": {},
     "packages/music-core": {},
     "packages/platform": {
@@ -37,6 +41,7 @@
       }
     },
     "packages/ui": {},
+    "packages/tv-ui": {},
     "packages/sdk": {},
     "packages/tools": {},
     "packages/player": {},

@@ -6,6 +6,7 @@
     "apps/*",
     "apps/web/*",
     "apps/mobile/*",
+    "apps/tv/*",
     "packages/*"
   ],
   "type": "module",

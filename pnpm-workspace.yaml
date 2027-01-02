@@ -2,6 +2,7 @@ packages:
   - apps/*
   - apps/web/*
   - apps/mobile/*
+  - apps/tv/*
   - packages/*
 allowBuilds:
   esbuild: true
@@ -28,3 +29,4 @@ overrides:
 patchedDependencies:
   "@tanstack/router-core@1.173.1": patches/@tanstack__router-core@1.173.1.patch
   "expo-dev-launcher@58.1.1": patches/expo-dev-launcher@58.1.1.patch
+  "expo-video@58.0.14": patches/expo-video@58.0.14.patch

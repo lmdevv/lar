@@ -31,11 +31,13 @@ const convexAuthBan = {
     "Read the caller through requireCaller in convex/core/auth/caller.ts; only convex/auth.ts and convex/core/auth/ use Convex Auth.",
 };
 
-/** Folders holding React components and hooks: the web and iOS apps and their shared packages. */
+/** Folders holding React components and hooks: the web, iOS, and tvOS apps and their shared packages. */
 const reactCode = [
   "apps/web/**",
   "apps/mobile/**",
+  "apps/tv/**",
   "packages/ui/**",
+  "packages/tv-ui/**",
   "packages/player/**",
   "packages/mobile-core/**",
   "packages/sdk/src/react.tsx",
