@@ -32,7 +32,6 @@ export const startImport = (
   requester: Member,
   options: {
     readonly serverId: string;
-    readonly source?: "jellyfin" | "plex";
     readonly users?: ReadonlyArray<PlannedUser>;
     readonly libraries?: ReadonlyArray<PlannedLibrary>;
   },
@@ -42,7 +41,7 @@ export const startImport = (
     api.movies.imports.start,
     {
       requestedBy: requester.userId,
-      source: options.source ?? "jellyfin",
+      source: "jellyfin",
       serverId: options.serverId,
       serverName: `Server ${options.serverId}`,
       plan: {

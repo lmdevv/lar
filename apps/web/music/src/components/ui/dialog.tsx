@@ -26,21 +26,19 @@ export function DialogBackdrop({ className, ...props }: DialogPrimitive.Backdrop
 
 /**
  * The dialog: a 560px raised card with 28px padding. `title` and `description` render the
- * heavy heading and muted lead; a close button sits top right unless `showClose` is false.
+ * heavy heading and muted lead; a close button sits top right.
  */
 export function DialogContent({
   className,
   children,
   title,
   description,
-  showClose = true,
   ref,
   finalFocus,
   ...props
 }: DialogPrimitive.Popup.Props & {
   readonly title: string;
   readonly description?: string | undefined;
-  readonly showClose?: boolean;
 }) {
   const focusReturn = useKeyboardFocusReturn(ref, finalFocus);
 
@@ -56,7 +54,7 @@ export function DialogContent({
         {...props}
         {...focusReturn}
       >
-        <div className={cn("flex flex-col gap-1", showClose && "pr-10")}>
+        <div className="flex flex-col gap-1 pr-10">
           <DialogPrimitive.Title className="font-sans text-xl/xl font-heavy tracking-tight text-text">
             {title}
           </DialogPrimitive.Title>
@@ -67,14 +65,12 @@ export function DialogContent({
           )}
         </div>
         {children}
-        {showClose ? (
-          <DialogPrimitive.Close
-            aria-label="Close"
-            className="absolute top-6 right-6 flex size-8 cursor-pointer items-center justify-center rounded-full text-text-muted hover:bg-surface hover:text-text"
-          >
-            <XIcon className="size-5" />
-          </DialogPrimitive.Close>
-        ) : null}
+        <DialogPrimitive.Close
+          aria-label="Close"
+          className="absolute top-6 right-6 flex size-8 cursor-pointer items-center justify-center rounded-full text-text-muted hover:bg-surface hover:text-text"
+        >
+          <XIcon className="size-5" />
+        </DialogPrimitive.Close>
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
   );

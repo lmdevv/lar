@@ -38,7 +38,6 @@ const item = (itemId: string, path: string): SourceItem => ({
   itemId,
   kind: "movie",
   name: itemId,
-  libraryId: "lib",
   paths: [path],
   ids: { tmdb: null, imdb: null, tvdb: null },
   seriesId: null,

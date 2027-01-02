@@ -202,11 +202,10 @@ export const trailerEmbedUrl = (key: string): string | undefined =>
     ? `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&rel=0&modestbranding=1`
     : undefined;
 
-/** A decade filter, such as the 1990s from 1990 to 1999. */
+/** A decade filter, such as the 1990s starting in 1990. */
 export interface Decade {
   readonly label: string;
   readonly from: number;
-  readonly to: number;
 }
 
 /** Decades from `latestYear`'s back to the 1920s, newest first. */
@@ -214,5 +213,5 @@ export const decadesUntil = (latestYear: number): ReadonlyArray<Decade> =>
   Array.from({ length: Math.floor(latestYear / 10) - 192 + 1 }, (_, index) => {
     const from = (Math.floor(latestYear / 10) - index) * 10;
 
-    return { label: `${from}s`, from, to: from + 9 };
+    return { label: `${from}s`, from };
   });

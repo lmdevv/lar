@@ -51,11 +51,6 @@ const FailedBody = Schema.fromJsonString(
   Schema.TaggedStruct("TranscodeFailed", { reason: Schema.String }),
 );
 
-interface Packets {
-  readonly video: ReadonlyArray<number>;
-  readonly audio: ReadonlyArray<number>;
-}
-
 const audioFromZero = (times: ReadonlyArray<number>): ReadonlyArray<number> =>
   times.filter((time) => time >= 0);
 
@@ -80,7 +75,7 @@ const probePackets = Effect.fn("SegmentCuts.probePackets")(function* (file: stri
       .map((packet) => packet.pts_time)
       .toSorted((left, right) => left - right);
 
-  return { video: of(0), audio: of(1) } satisfies Packets;
+  return { video: of(0), audio: of(1) };
 });
 
 const probeSegment = Effect.fn("SegmentCuts.probeSegment")(function* (

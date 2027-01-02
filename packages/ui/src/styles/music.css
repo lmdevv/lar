@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@source "../../../../apps/web/music/src/**/*.{ts,tsx}";
 @source "../components/guest-links-form.tsx";
 @source "../components/guest-unavailable.tsx";
 @source "../components/keys.tsx";
@@ -56,7 +55,6 @@
   --font-weight-heavy: 800;
   --tracking-display: -0.035em;
   --tracking-tight: -0.015em;
-  --tracking-normal: 0em;
   --tracking-mono: 0.04em;
   --leading-xs: 16px;
   --leading-sm: 18px;
@@ -70,7 +68,6 @@
   --opacity-disabled: 40%;
   --opacity-tint: 8%;
   --opacity-tint-strong: 18%;
-  --breakpoint-desktop: 1440px;
   --container-sidebar: 240px;
   --container-dialog: 560px;
   --container-content: 1120px;
@@ -172,10 +169,6 @@
   --color-destructive: var(--color-danger);
   --color-input: var(--color-border);
   --color-ring: var(--color-accent);
-}
-
-:root {
-  --radius: var(--radius-lg);
 }
 
 @utility on-media {

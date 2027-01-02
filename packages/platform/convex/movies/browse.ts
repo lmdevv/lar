@@ -355,12 +355,11 @@ export const titlePage = async (
   rows: number,
 ): Promise<PaginationResult<Doc<"titles">>> => {
   const bounded = Math.min(rows, TITLE_PAGE_MAX);
-  const scoped = { libraryId: scope.libraryId, kind: scope.kind ?? filter.kind };
 
   const found =
     filter.genre === undefined
-      ? await titleRows(ctx, scoped, sort, options, bounded)
-      : await genreRows(ctx, scoped, filter.genre, sort, options, bounded);
+      ? await titleRows(ctx, scope, sort, options, bounded)
+      : await genreRows(ctx, scope, filter.genre, sort, options, bounded);
 
   const kept = await Promise.all(
     found.page.map(async (title) =>

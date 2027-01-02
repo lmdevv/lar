@@ -67,7 +67,6 @@ export function SubtitleDelay({
   onLater,
   onReset,
   onEntry,
-  className,
 }: {
   /** Formatted delay in seconds, such as `+0.5` or `0.0`. */
   readonly value: string;
@@ -86,7 +85,6 @@ export function SubtitleDelay({
   readonly onReset: () => void;
   /** Called with typed input on Enter or blur; unparseable text leaves `value` unchanged. */
   readonly onEntry: (text: string) => void;
-  readonly className?: string;
 }) {
   const reasonId = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -118,7 +116,7 @@ export function SubtitleDelay({
       aria-label="Subtitle delay"
       aria-describedby={disabled ? reasonId : undefined}
       data-slot="subtitle-delay"
-      className={cn("flex min-w-0 flex-wrap items-center gap-1.5", className)}
+      className="flex min-w-0 flex-wrap items-center gap-1.5"
     >
       <div className="inline-flex items-center gap-0.5 rounded-control border border-hairline bg-text/6 p-0.5">
         <StepButton

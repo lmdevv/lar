@@ -88,7 +88,6 @@ const wordsWithin = (
 ): Arr.NonEmptyReadonlyArray<LyricWord> | null => {
   const fits = words.every(
     (word, index) =>
-      word.startMs >= line.startMs &&
       (line.endMs === null || word.startMs <= line.endMs) &&
       word.startMs >= (words[index - 1]?.startMs ?? line.startMs),
   );

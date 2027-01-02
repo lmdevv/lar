@@ -12,7 +12,7 @@ export interface BuildVitestArgsOptions {
   /** Caller working directory used to resolve user-relative file arguments. */
   readonly callerCwd: string;
   /** Package directory where the `test:stack` script runs. */
-  readonly packageCwd?: string;
+  readonly packageCwd: string;
   /** Checks whether a resolved path exists on disk. */
   readonly exists?: (path: string) => boolean;
 }
@@ -70,10 +70,7 @@ export const buildVitestArgs = (
 ): ReadonlyArray<string> => {
   const exists = options.exists ?? existsSync;
 
-  const searchDirs =
-    options.packageCwd !== undefined && options.packageCwd !== options.callerCwd
-      ? [options.callerCwd, options.packageCwd]
-      : [options.callerCwd];
+  const searchDirs = [options.callerCwd, options.packageCwd];
 
   // Strip a leading forwarding separator (`pnpm ... test:stack -- --shard=1/4`) while preserving
   // normal flag classification for the remaining arguments.

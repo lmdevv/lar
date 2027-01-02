@@ -53,7 +53,7 @@ const queryValue = (query: string, name: string): string | null => {
   return null;
 };
 
-const DEEP_LINK = /^movies:\/\/\/?invite(?:\/(?<path>[^?#]*))?(?:\?(?<query>[^#]*))?(?:#.*)?$/iu;
+const DEEP_LINK = /^movies:\/\/\/?invite\/?(?:\?(?<query>[^#]*))?(?:#.*)?$/iu;
 
 const WEB_LINK = /^(?:(?<scheme>https?):\/\/)?(?<base>[^?#\s]+?)\/invite\/?#(?<code>[^#\s]+)$/iu;
 
@@ -63,7 +63,7 @@ const parseDeepLink = (text: string): InviteLink | null => {
   if (groups === undefined) return null;
   const query = groups["query"] ?? "";
   const server = queryValue(query, "server");
-  const code = validCode(queryValue(query, "code") ?? groups["path"]);
+  const code = validCode(queryValue(query, "code"));
   const address = validServer(server === null ? null : decode(server));
 
   return code === null || address === null ? null : { server: address, code };

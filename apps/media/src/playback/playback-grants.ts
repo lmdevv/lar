@@ -1,4 +1,4 @@
-import type { MediaFileId, PlaybackSessionId, ProfileId, UserId } from "@lar-media/contracts/ids";
+import type { MediaFileId, PlaybackSessionId, UserId } from "@lar-media/contracts/ids";
 import {
   type PlaybackSessionEnded,
   PlaybackTokenInvalid,
@@ -25,8 +25,6 @@ export const PLAY_OR_DOWNLOAD: ReadonlyArray<TokenPurpose> = ["play", "download"
 /** What a verified token allows: one profile playing one file in one playback session. */
 export interface PlaybackGrant {
   readonly userId: UserId;
-  /** A profile, which only the unit tests' tokens name; core tickets name none. */
-  readonly profileId?: ProfileId;
   /**
    * What the ticket names: a movies file, or a music track, whose id `fileId` then holds. A route
    * serves only its own kind.

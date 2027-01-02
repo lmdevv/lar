@@ -80,7 +80,6 @@ export default defineConfig({
         dark: "../../brand/lar.svg",
         alt: "",
       },
-      favicon: "/favicon.svg",
       head: [
         { tag: "link", attrs: { rel: "icon", href: "/favicon.ico", sizes: "32x32" } },
         {
@@ -122,11 +121,9 @@ export default defineConfig({
         Head: "./src/components/Head.astro",
         Header: "./src/components/Header.astro",
         Hero: "./src/components/Hero.astro",
-        Search: "./src/components/Search.astro",
         Sidebar: "./src/components/Sidebar.astro",
         TableOfContents: "./src/components/TableOfContents.astro",
         ThemeProvider: "./src/components/ThemeProvider.astro",
-        ThemeSelect: "./src/components/ThemeSelect.astro",
       },
       expressiveCode: {
         themes: ["vitesse-dark", "vitesse-light"],
@@ -141,16 +138,12 @@ export default defineConfig({
           borderRadius: "4px",
           borderColor: "var(--lar-hairline)",
           codeBackground: "var(--lar-surface)",
-          codeFontFamily: "var(--__sl-font-mono)",
           codeFontSize: "0.8125rem",
           codeLineHeight: "1.7",
           uiFontFamily: "var(--__sl-font-mono)",
           uiFontSize: "0.75rem",
           frames: {
-            frameBoxShadowCssValue: "none",
-            editorBackground: "var(--lar-surface)",
             editorTabBarBackground: "var(--lar-surface)",
-            editorActiveTabBackground: "var(--lar-surface)",
             editorActiveTabIndicatorTopColor: "transparent",
             editorActiveTabIndicatorBottomColor: "var(--lar-accent)",
             editorTabBarBorderBottomColor: "var(--lar-hairline)",

@@ -9,12 +9,6 @@ type Kind = Doc<"titles">["kind"];
 
 type Title = Doc<"titles">;
 
-/** The newest titles a merge found, and whether it read every library as far as it needed. */
-export interface Newest {
-  readonly titles: ReadonlyArray<Title>;
-  readonly complete: boolean;
-}
-
 interface Stream {
   readonly gate: ItemGate;
   readonly buffer: ReadonlyArray<Title>;
@@ -119,12 +113,12 @@ const refill = async (
   kind: Kind | undefined,
   budget: ReadBudget,
   want: number,
-): Promise<{ readonly stream: Stream; readonly spent: boolean }> => {
+): Promise<Stream> => {
   const batch = Math.min(stream.batch, titlesAffordable(budget));
   const cost = titlesOf(batch, stream.last === null ? 1 : BATCH_RANGES);
 
   if (batch < 1 || !budget.take(cost)) {
-    return { stream: { ...stream, ended: true }, spent: true };
+    return { ...stream, ended: true };
   }
 
   const read = await batchOf(db, stream.gate, kind, stream.last, batch);
@@ -132,21 +126,17 @@ const refill = async (
   settleRead(budget, cost, read);
 
   return {
-    stream: {
-      gate: stream.gate,
-      buffer: read,
-      last: read.at(-1) ?? stream.last,
-      ended: read.length < batch,
-      batch: Math.min(want, batch * 2),
-    },
-    spent: false,
+    gate: stream.gate,
+    buffer: read,
+    last: read.at(-1) ?? stream.last,
+    ended: read.length < batch,
+    batch: Math.min(want, batch * 2),
   };
 };
 
 interface Merge {
   readonly streams: ReadonlyArray<Stream>;
   readonly found: ReadonlyArray<Title>;
-  readonly spent: boolean;
 }
 
 const mergeStep = async (
@@ -158,16 +148,11 @@ const mergeStep = async (
 ): Promise<Merge> => {
   if (merge.found.length >= want) return merge;
 
-  const refilled = await Promise.all(
+  const streams = await Promise.all(
     merge.streams.map(async (stream) =>
-      stream.buffer.length === 0 && !stream.ended
-        ? refill(db, stream, kind, budget, want)
-        : { stream, spent: false },
+      stream.buffer.length === 0 && !stream.ended ? refill(db, stream, kind, budget, want) : stream,
     ),
   );
-
-  const streams = refilled.map((one) => one.stream);
-  const spent = merge.spent || refilled.some((one) => one.spent);
 
   const newest = streams.reduce<number>((best, stream, index) => {
     const head = stream.buffer[0];
@@ -181,7 +166,7 @@ const mergeStep = async (
   const from = streams[newest];
   const head = from?.buffer[0];
 
-  if (from === undefined || head === undefined) return { streams, found: merge.found, spent };
+  if (from === undefined || head === undefined) return { streams, found: merge.found };
 
   const next = streams.map((stream, index) =>
     index === newest
@@ -199,7 +184,7 @@ const mergeStep = async (
 
   return mergeStep(
     db,
-    { streams: next, found: admitted ? [...merge.found, head] : merge.found, spent },
+    { streams: next, found: admitted ? [...merge.found, head] : merge.found },
     kind,
     budget,
     want,
@@ -212,7 +197,7 @@ const mergeStep = async (
  * titles from their `(library, kind, added)` index a batch at a time, reading a library further
  * only while its titles are still among the newest, so every library counts and none reads more
  * than the merge needs. Every read is charged to `budget`; when it runs out, the merge answers
- * the newest it found among what it read, and says so.
+ * the newest it found among what it read.
  */
 export const newestAcross = async (
   db: DatabaseReader,
@@ -220,7 +205,7 @@ export const newestAcross = async (
   kind: Kind | undefined,
   want: number,
   budget: ReadBudget,
-): Promise<Newest> => {
+): Promise<ReadonlyArray<Title>> => {
   const merged = await mergeStep(
     db,
     {
@@ -232,12 +217,11 @@ export const newestAcross = async (
         batch: FIRST_BATCH,
       })),
       found: [],
-      spent: false,
     },
     kind,
     budget,
     want,
   );
 
-  return { titles: merged.found, complete: !merged.spent };
+  return merged.found;
 };

@@ -279,10 +279,8 @@ const readHtmlHead = <E>(body: Stream.Stream<Uint8Array, E>, limit: number) =>
       Stream.takeWhile(() => read < limit),
       Stream.runForEach((chunk) =>
         Effect.sync(() => {
-          const remaining = limit - read;
+          const slice = chunk.subarray(0, limit - read);
 
-          if (remaining <= 0) return;
-          const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
           chunks.push(slice);
           read += slice.length;
         }),
@@ -362,17 +360,14 @@ export const make = Effect.gen(function* () {
 
   const readHomepageCandidates = Effect.fnUntraced(
     function* (homepageUrl: string) {
-      return yield* Effect.scoped(
-        Effect.gen(function* () {
-          const source = yield* upstream.open(homepageUrl, "artwork");
+      const source = yield* upstream.open(homepageUrl, "artwork");
 
-          if (!isHtml(source.contentType)) return EMPTY_CANDIDATES;
-          const html = yield* readHtmlHead(source.body, MAX_HTML);
+      if (!isHtml(source.contentType)) return EMPTY_CANDIDATES;
+      const html = yield* readHtmlHead(source.body, MAX_HTML);
 
-          return discoverHomepageIcons(html, source.url);
-        }),
-      );
+      return discoverHomepageIcons(html, source.url);
     },
+    Effect.scoped,
     Effect.timeout("3 seconds"),
     Effect.orElseSucceed(() => EMPTY_CANDIDATES),
   );

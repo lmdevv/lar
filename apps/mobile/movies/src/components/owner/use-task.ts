@@ -14,7 +14,7 @@ export interface Task<Args extends ReadonlyArray<unknown>, A> {
 
 /**
  * Wraps `work` so a second press while it runs does nothing, the screen knows it is busy, and a
- * failure becomes a short line. State stops updating once the screen is gone.
+ * failure becomes a short line.
  */
 export const useTask = <Args extends ReadonlyArray<unknown>, A>(
   work: (...args: Args) => Promise<A>,
@@ -22,20 +22,11 @@ export const useTask = <Args extends ReadonlyArray<unknown>, A>(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
-  const mounted = useRef(true);
   const latest = useRef(work);
 
   useEffect(() => {
     latest.current = work;
   });
-
-  useEffect(() => {
-    mounted.current = true;
-
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   const run = useCallback(async (...args: Args): Promise<{ readonly value: A } | null> => {
     if (running.current) return null;
@@ -46,13 +37,12 @@ export const useTask = <Args extends ReadonlyArray<unknown>, A>(
     try {
       return { value: await latest.current(...args) };
     } catch (cause) {
-      if (mounted.current) setError(describeFailure(cause));
+      setError(describeFailure(cause));
 
       return null;
     } finally {
       running.current = false;
-
-      if (mounted.current) setBusy(false);
+      setBusy(false);
     }
   }, []);
 

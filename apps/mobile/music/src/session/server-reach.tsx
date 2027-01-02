@@ -15,7 +15,7 @@ import { AppState } from "react-native";
 
 import { useDownloadsReach, useTrackHeld } from "@/downloads";
 import { reachOf } from "@/lib/server-reach";
-import type { Observation, Reach, ServerReach } from "@/lib/server-reach";
+import type { Observation, ServerReach } from "@/lib/server-reach";
 import type { SettledPhase } from "@/lib/session-phase";
 import { useServer } from "@/session/connection";
 import { listenForMediaRequests } from "@/session/media-requests";
@@ -23,7 +23,8 @@ import { reachWatch } from "@/session/reach-watch";
 import type { ReachWatch } from "@/session/reach-watch";
 import { useServerHealth } from "@/session/sdk-provider";
 
-interface ReachState extends Reach {
+interface ReachState {
+  readonly reach: ServerReach;
   readonly check: () => Promise<boolean>;
   readonly hear: (observation: Observation) => void;
   /** Tells whether this phone plays the server's queue, which needs the server in the background. */
@@ -113,7 +114,7 @@ export function ServerReachProvider({
 
   const value = useMemo(
     () => ({
-      ...reachOf({ offlinePhase, socketLost: lost, stalled: false }),
+      reach: reachOf({ offlinePhase, socketLost: lost }),
       check,
       hear,
       setPlaying,
@@ -140,13 +141,6 @@ const useReach = (hook: string): ReachState => {
  * @throws When used outside `ServerReachProvider`, a programming error.
  */
 export const useServerReach = (): ServerReach => useReach("useServerReach").reach;
-
-/**
- * Whether the server answers, as the notice says it.
- *
- * @throws When used outside `ServerReachProvider`, a programming error.
- */
-export const useNoticeReach = (): ServerReach => useReach("useNoticeReach").notice;
 
 /**
  * Checks the server's health now, as the player does when a command goes unanswered; resolves

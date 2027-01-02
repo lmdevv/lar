@@ -75,7 +75,6 @@ export interface SourceItem {
   readonly itemId: string;
   readonly kind: "movie" | "series" | "episode";
   readonly name: string;
-  readonly libraryId: string;
   /** The item's files (episodes and movies) or folder (shows); several for multi-version movies. */
   readonly paths: ReadonlyArray<string>;
   /** Runtime from an item listing when the marker endpoint does not repeat it. */
@@ -642,10 +641,7 @@ export const createGuardedLookup = (
         );
 
         if (options.all === true) {
-          done(
-            null,
-            matching.map((record) => ({ address: record.address, family: record.family })),
-          );
+          done(null, [...matching]);
 
           return;
         }

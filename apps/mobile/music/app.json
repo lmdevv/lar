@@ -8,7 +8,6 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "dev.lmdevv.lar.music",
-      "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
         "CFBundleDisplayName": "Lar Music",
@@ -58,7 +57,6 @@
             "./assets/fonts/Inter-Regular.ttf",
             "./assets/fonts/Inter-Medium.ttf",
             "./assets/fonts/Inter-SemiBold.ttf",
-            "./assets/fonts/Inter-Bold.ttf",
             "./assets/fonts/Inter-ExtraBold.ttf",
             "./assets/fonts/GeistMono-Regular.ttf",
             "./assets/fonts/GeistMono-Medium.ttf"
@@ -72,7 +70,6 @@
           "imageWidth": 200,
           "backgroundColor": "#ffffff",
           "dark": {
-            "image": "./assets/images/splash.png",
             "backgroundColor": "#000000"
           }
         }

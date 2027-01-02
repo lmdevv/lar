@@ -269,7 +269,7 @@ const useQueueRemoval = (itemIds: ReadonlyArray<QueueItemId>) => {
 
     try {
       if (await player.removeFromQueue(itemId)) {
-        setRemoved({ position, trackId: itemId, countBefore: 1, landedAt: Date.now() });
+        setRemoved({ position, trackId: itemId, landedAt: Date.now() });
       }
     } finally {
       removing.current = false;

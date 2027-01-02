@@ -14,12 +14,10 @@ export const scanStatus = async (platform: PlatformSdk, libraryId: LibraryId) =>
   (await platform.core.libraries.get({ libraryId })).scan?.status ?? null;
 
 /** Waits until a library's latest scan succeeded. */
-export const waitForScan = async (
-  platform: PlatformSdk,
-  libraryId: LibraryId,
-  timeout = SCAN_TIMEOUT_MS,
-): Promise<void> => {
-  await expect.poll(() => scanStatus(platform, libraryId), { timeout }).toBe("succeeded");
+export const waitForScan = async (platform: PlatformSdk, libraryId: LibraryId): Promise<void> => {
+  await expect
+    .poll(() => scanStatus(platform, libraryId), { timeout: SCAN_TIMEOUT_MS })
+    .toBe("succeeded");
 };
 
 /**

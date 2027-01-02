@@ -11,7 +11,7 @@ export function PickerPage({
   readonly children: ReactNode;
 }) {
   return (
-    <AuthPage width="page" centered>
+    <AuthPage centered>
       <div className="flex flex-col gap-5 md:items-center md:gap-14">
         <h1 className="text-large-title/10 font-heavy tracking-snug text-text md:text-display/display md:font-bold md:tracking-display">
           {title}

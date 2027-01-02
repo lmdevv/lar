@@ -122,10 +122,6 @@ class TimedEngine implements PlayerEngine {
     return songOf(this.#current);
   }
 
-  get rate(): number {
-    return this.#rate;
-  }
-
   samplePlayback(): EnginePlayback {
     return { positionMs: this.#position(), playing: this.#playing };
   }
@@ -321,7 +317,6 @@ interface Entry {
 interface Seat {
   readonly name: string;
   readonly hosting: boolean;
-  mayControl: boolean;
   readonly playback: SessionPlayback;
   /** Songs this person may not play, which their view hides. */
   readonly hidden: ReadonlySet<string>;
@@ -445,7 +440,6 @@ export interface World {
     name: string,
     seat: {
       readonly hosting?: boolean;
-      readonly mayControl?: boolean;
       readonly hidden?: ReadonlyArray<string>;
       /** Its engine reports a load's start only on its next status, as the iOS engine does. */
       readonly reportsLate?: boolean;
@@ -476,11 +470,6 @@ export interface World {
    * force; members hear of it one latency later. Throws `Refused` as the core refuses.
    */
   readonly move: (by: string, op: SessionOp) => SessionClock;
-  /**
-   * `core.together.control` as a member's player calls it, for the session `sessionId` names:
-   * refused one latency later once that is not the world's session, as once the person left it.
-   */
-  readonly control: (by: string, op: SessionOp, sessionId: string) => Promise<SessionClock>;
   /** Queues `track` at the end, or first. */
   readonly add: (track: Track, at?: "next" | "end") => string;
   /**
@@ -515,7 +504,6 @@ export interface World {
   readonly press: (name: string, kind: "play" | "pause", deliveredAfterMs: number) => void;
   /** Moves time on by `ms`, letting every timer, engine, and call run in order. */
   readonly advance: (ms: number) => Promise<void>;
-  readonly close: () => Promise<void>;
 }
 
 /** Lets every promise settled so far run its callbacks. */
@@ -1021,7 +1009,6 @@ export const scenario = async (
     const seat: Seat = {
       name,
       hosting: seatOptions.hosting === true,
-      mayControl: seatOptions.mayControl === true,
       playback,
       hidden: new Set(seatOptions.hidden ?? []),
       listedFrom: now() + listsAfter,
@@ -1091,7 +1078,6 @@ export const scenario = async (
     live: () => live,
     join,
     move: (by, op) => apply(by, op),
-    control,
     add: (track, at = "end") => {
       const entry = newEntry(track);
 
@@ -1173,20 +1159,17 @@ export const scenario = async (
       });
     },
     advance,
-    close: async () => {
-      for (const seat of seats) {
-        seat.playback.update(null);
-        seat.presence?.keep(null);
-      }
-
-      await runtime.dispose();
-    },
   };
 
   try {
     await body(world);
   } finally {
-    await world.close();
+    for (const seat of seats) {
+      seat.playback.update(null);
+      seat.presence?.keep(null);
+    }
+
+    await runtime.dispose();
   }
 };
 

@@ -87,8 +87,6 @@ interface Case {
   readonly codec: string;
   readonly profile: string;
   readonly tag: string;
-  /** Where the encode runs on a GPU path; a CPU path always encodes on the CPU. */
-  readonly onGpu: boolean;
 }
 
 const h264Only: Case = {
@@ -97,7 +95,6 @@ const h264Only: Case = {
   codec: "h264",
   profile: "High",
   tag: "avc1",
-  onGpu: true,
 };
 
 const hevcOnly: Case = {
@@ -106,7 +103,6 @@ const hevcOnly: Case = {
   codec: "hevc",
   profile: "Main",
   tag: "hvc1",
-  onGpu: true,
 };
 
 const av1Only: Case = {
@@ -115,7 +111,6 @@ const av1Only: Case = {
   codec: "av1",
   profile: "Main",
   tag: "av01",
-  onGpu: true,
 };
 
 /** Plays H.264 and HEVC: a GPU encodes HEVC for it, a CPU H.264. */
@@ -722,8 +717,6 @@ const plays = Effect.fn("OutputCodecs.plays")(function* (
     }),
   ).pipe(Effect.orDie);
 
-  const domain = path === "cpu" || !expected.onGpu ? "cpu" : path;
-
   // The stream is stopped however its checks end, so a failed case leaves no encoder slot held for
   // the cases after it.
   const stop = Effect.exit(
@@ -736,13 +729,13 @@ const plays = Effect.fn("OutputCodecs.plays")(function* (
   yield* Effect.gen(function* () {
     assert.strictEqual(
       negotiated.mode,
-      domain === "cpu" ? "transcode-software" : `transcode-${domain}`,
+      path === "cpu" ? "transcode-software" : `transcode-${path}`,
       expected.name,
     );
     assert.strictEqual(negotiated.video.codec, expected.codec, expected.name);
     assert.deepInclude(
       negotiated.transcode?.stages.at(-1),
-      { op: "encode", domain },
+      { op: "encode", domain: path },
       expected.name,
     );
 

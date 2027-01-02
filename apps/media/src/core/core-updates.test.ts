@@ -88,7 +88,6 @@ const fakeCore = (initial: UpdateCheckState) =>
     state,
     session: CoreSession.Service.of({
       status: Effect.succeed("signed-in"),
-      run: () => Effect.die(new Error("not used")),
       call: (fn, ...params) =>
         fn.name === serverFunctions.recordUpdateCheck.name
           ? Schema.decodeUnknownEffect(UpdateCheck)(params[0]).pipe(

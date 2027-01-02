@@ -92,7 +92,6 @@ export const TitleMetadata = Schema.Struct({
   poster: Schema.optional(ImageRef),
   backdrop: Schema.optional(ImageRef),
   logo: Schema.optional(ImageRef),
-  banner: Schema.optional(ImageRef),
   sources: Schema.Array(MetadataSource),
 });
 
@@ -432,7 +431,6 @@ const mergeTitle = (
     poster: local(input.artwork.poster) ?? remote(provider?.images.poster),
     backdrop: local(input.artwork.backdrop) ?? remote(provider?.images.backdrop),
     logo: local(input.artwork.logo),
-    banner: local(input.artwork.banner),
     sources: sourcesOf(nfo !== undefined, provider !== undefined),
   };
 };

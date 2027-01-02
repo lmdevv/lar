@@ -14,8 +14,8 @@ const recordTime = (record: LogRecord): Option.Option<number> => {
 
 /**
  * Whether `line` may match, judged from its text alone: cheap enough to run on every line before
- * redacting or decoding any, and never false for a line that `matches`. It leaves `grep` to
- * `matches`, which sees the line only once it is redacted.
+ * redacting or decoding any, and never false for a line whose record passes `matchesFields`. It
+ * leaves `grep` to `matchesText`, which sees the line only once it is redacted.
  */
 export const mayMatch = (query: LogQuery, line: string): boolean =>
   (query.sessionId === undefined || line.includes(query.sessionId)) &&
@@ -26,17 +26,16 @@ export const matchesText = (query: LogQuery, line: string): boolean =>
   query.grep === undefined || line.toLowerCase().includes(query.grep.toLowerCase());
 
 /**
- * Whether `record`, read from `line`, matches every filter of `query` but `grep`: none of them can
- * change when the line is redacted.
+ * Whether `record` matches every filter of `query` but `grep`: none of them can change when the
+ * line is redacted.
  */
-export const matchesFields = (query: LogQuery, record: LogRecord, line: string): boolean => {
+export const matchesFields = (query: LogQuery, record: LogRecord): boolean => {
   const { since, until, level, sessionId, streamId, slowMs } = query;
   const time = recordTime(record);
   const { annotations } = record;
   const elapsedMs = annotations["elapsedMs"];
 
   return (
-    mayMatch(query, line) &&
     (since === undefined || Option.exists(time, (at) => at >= since)) &&
     (until === undefined || Option.exists(time, (at) => at < until)) &&
     (level === undefined || atLeast(record.level, level)) &&

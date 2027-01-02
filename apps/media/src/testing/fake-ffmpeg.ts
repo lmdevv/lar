@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { expectedPicture } from "../playback/probe-clips.ts";
+import { patches, PLACEBO_349 } from "./tone-map-pictures.ts";
 
 /** How the stand-in misbehaves. */
 export interface FakeFfmpegBehavior {
@@ -61,7 +61,7 @@ export interface FakeFfmpegBehavior {
   /**
    * The filter list names libplacebo, and the stand-in plays its tone map in software as a format
    * conversion to NV12, as on a GPU whose Vulkan the probes prove; a probe that reads libplacebo's
-   * picture of an HDR clip back gets the picture libplacebo draws (`expectedPicture`).
+   * picture of an HDR clip back gets the picture libplacebo draws (`PLACEBO_349`).
    */
   readonly withPlacebo?: true;
   /**
@@ -119,9 +119,7 @@ export interface RunRule {
 const PLACEBO_PICTURES: Readonly<Record<string, string>> = Object.fromEntries(
   (["pq", "hlg"] as const).map((signal) => [
     signal,
-    Buffer.from(expectedPicture("picture-bt2390", `hevc-${signal}`) ?? new Uint8Array()).toString(
-      "base64",
-    ),
+    Buffer.from(patches(PLACEBO_349[`hevc-${signal}`])).toString("base64"),
   ]),
 );
 

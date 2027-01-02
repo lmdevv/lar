@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { placeholderGradient } from "@/lib/art";
 import { coverSrc } from "@/lib/art-src";
@@ -17,13 +17,11 @@ export function Artwork({
   url,
   seed,
   className,
-  style,
   children,
 }: {
   readonly url: string | null;
   readonly seed: string;
   readonly className?: string;
-  readonly style?: CSSProperties;
   readonly children?: ReactNode;
 }) {
   const [failed, setFailed] = useState(false);
@@ -34,7 +32,7 @@ export function Artwork({
     <div
       ref={frame}
       className={cn("relative shrink-0 overflow-hidden rounded-md", className)}
-      style={{ backgroundImage: placeholderGradient(seed, 140), ...style }}
+      style={{ backgroundImage: placeholderGradient(seed, 140) }}
     >
       {showImage ? (
         <img

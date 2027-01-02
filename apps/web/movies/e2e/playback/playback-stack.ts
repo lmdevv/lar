@@ -223,15 +223,13 @@ export const offline = (stack: StackEnv): StackEnv => ({
 /** `HTMLMediaElement.HAVE_CURRENT_DATA`: the element has the frame at its position. */
 export const HAVE_CURRENT_DATA = 2;
 
-const SEGMENTS = /\/media\/hls\/[^/]+\/\d+\/\d+\.m4s/u;
-
 /**
- * Holds the page's requests for `segments`, a pattern or a test of each URL, until the returned
+ * Holds the page's requests for `segments`, a test of each URL, until the returned
  * function lets them through, as a network that stops answering does.
  */
 export const holdSegments = async (
   page: Page,
-  segments: RegExp | ((url: URL) => boolean) = SEGMENTS,
+  segments: (url: URL) => boolean,
 ): Promise<() => Promise<void>> => {
   const held: Array<Route> = [];
   let holding = true;
@@ -305,11 +303,10 @@ export const expectPositionNear = async (
   page: Page,
   seconds: number,
   tolerance: number,
-  timeout = 15_000,
 ): Promise<void> => {
   await expect
     .poll(async () => Math.abs((await videoState(page)).currentTime - seconds) <= tolerance, {
-      timeout,
+      timeout: 15_000,
     })
     .toBe(true);
 };

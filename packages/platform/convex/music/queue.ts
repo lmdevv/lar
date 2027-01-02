@@ -12,7 +12,7 @@ import type { Reach } from "../core/permissions/grants";
 import type { Principal } from "../core/permissions/policy";
 import { trackPlayer } from "./access";
 import { AUTOPLAY_BATCH, autoplaySongs } from "./autoplay";
-import { NO_COST, addCost, cost, meterFrom } from "./budget";
+import { NO_COST, cost, meterFrom } from "./budget";
 import type { Cost } from "./budget";
 import { DOCUMENT_BYTES, TABLE_BYTES } from "./fit";
 import { orderBetween, ordersBetween, renumbered } from "./order";
@@ -443,9 +443,6 @@ const playableTracks = async (
   return { tracks, index: Math.min(kept, tracks.length - 1) };
 };
 
-/** What writing `count` new entries costs. */
-const entriesCost = (count: number): Cost => cost(0, count, 0, count * DOCUMENT_BYTES.small);
-
 /**
  * The order a new queue plays `tracks` in: shuffled, the chosen song first and the rest shuffled
  * behind it, cut to `MAX_QUEUE`, keeping their listed order to come back to; otherwise up to
@@ -695,18 +692,9 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
       const { session, queue } = await open(ctx, caller);
       const shuffleOn = args.shuffle ?? queue.shuffle;
 
-      const reserve = cost(
-        COMMAND_COST.work.ranges,
-        MAX_QUEUE,
-        COMMAND_COST.readBytes,
-        MAX_QUEUE * DOCUMENT_BYTES.small,
-      );
-
-      const playable = await playableTracks(session, args.trackIds, index, reserve);
+      const playable = await playableTracks(session, args.trackIds, index, COMMAND_COST);
       const { played, start } = playOrder(playable.tracks, playable.index, shuffleOn);
       const generation = queue.generation + 1;
-
-      session.store.meter.charge(entriesCost(played.length));
 
       const ids = await Promise.all(
         played.map(async ({ track, listed }, position) =>
@@ -767,7 +755,7 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
         session.store,
         session.decider,
         trackIds,
-        addCost(COMMAND_COST, entriesCost(most)),
+        COMMAND_COST,
         { most: room, counts: ({ track }) => track !== null && !track.missing },
       );
 
@@ -961,8 +949,6 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
 
         return null;
       }
-
-      session.store.meter.charge(ALL_ENTRIES_COST);
 
       const deleted = await deleteUpcoming(session, queue, (entry) => entry.autoplay);
 

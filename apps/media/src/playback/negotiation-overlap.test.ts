@@ -69,10 +69,7 @@ const negotiate = Effect.fn(function* (token: string, capabilities: ClientCapabi
 
   return {
     status: response.status,
-    stream:
-      negotiated.streamId === undefined
-        ? undefined
-        : { mode: negotiated.mode, streamId: negotiated.streamId, playlist },
+    stream: negotiated.streamId === undefined ? undefined : { playlist },
   };
 });
 
@@ -81,16 +78,6 @@ const playlistStatus = (url: string) =>
     Effect.map((response) => response.status),
     Effect.orDie,
   );
-
-const stop = Effect.fn(function* (token: string, streamId: string) {
-  const server = yield* MediaTestServer.Service;
-
-  yield* HttpClient.execute(
-    HttpClientRequest.post(`${server.baseUrl}/api/playback/stop`).pipe(
-      HttpClientRequest.bodyJsonUnsafe({ token, streamId }),
-    ),
-  ).pipe(Effect.orDie);
-});
 
 const tokenFor = Effect.fn(function* (sid: string) {
   const server = yield* MediaTestServer.Service;
@@ -134,8 +121,6 @@ describe.skipIf(!hasFfmpeg)("overlapping negotiations", () => {
           const next = yield* negotiate(other.token, needsHls);
 
           assert.strictEqual(next.status, 200, "the remux slot is free");
-
-          if (next.stream !== undefined) yield* stop(other.token, next.stream.streamId);
         }),
       60_000,
     );
@@ -164,7 +149,6 @@ describe.skipIf(!hasFfmpeg)("overlapping negotiations", () => {
           yield* Fiber.join(older);
 
           assert.strictEqual(yield* playlistStatus(stream.playlist), 200, "still served");
-          yield* stop(token, stream.streamId);
         }),
       60_000,
     );

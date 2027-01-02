@@ -74,15 +74,9 @@ function OAuthApproval({ requestId }: { readonly requestId: string | undefined }
   };
 
   const approve = (selection: ApprovalSelection): void => {
-    void decide("approved", (id) => {
-      const base = { requestId: id, scopes: [...selection.scopes] };
-
-      return oauth.approve(
-        selection.expiresInDays === undefined
-          ? base
-          : { ...base, expiresInDays: selection.expiresInDays },
-      );
-    });
+    void decide("approved", (id) =>
+      oauth.approve({ ...selection, requestId: id, scopes: [...selection.scopes] }),
+    );
   };
 
   return (

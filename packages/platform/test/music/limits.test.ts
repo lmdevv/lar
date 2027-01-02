@@ -41,8 +41,6 @@ const READS_MAX = 32_000;
 
 const WRITES_MAX = 16_000;
 
-const BYTES_MAX = 16 * 1024 * 1024;
-
 /** What a music call lets itself read and write: 12 MiB each way (`music/budget.ts`). */
 const CALL_BYTES = 12 * 1024 * 1024;
 
@@ -57,7 +55,7 @@ const inside = (calls: ReadonlyArray<CallUsage>): boolean =>
       call.writes < WRITES_MAX &&
       call.bytes <= CALL_BYTES &&
       call.writeBytes <= CALL_BYTES,
-  ) && calls.every((call) => call.bytes < BYTES_MAX && call.writeBytes < BYTES_MAX);
+  );
 
 /** `count` characters of a 3-byte character, the longest a name's characters can be. */
 const wide = (count: number, n: number): string => `${n}`.padEnd(count, "語");

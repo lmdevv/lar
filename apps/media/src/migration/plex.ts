@@ -49,7 +49,6 @@ const container = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
   Schema.Struct({ MediaContainer: Schema.Struct(fields) });
 
 const Identity = container({
-  machineIdentifier: Schema.String,
   version: Schema.String,
 });
 
@@ -78,7 +77,6 @@ const Sections = container({
 
 const Metadata = Schema.Struct({
   ratingKey: Schema.String,
-  type: optional(Schema.String),
   title: optional(Schema.String),
   titleSort: optional(Schema.String),
   year: optional(Schema.Int),
@@ -251,7 +249,6 @@ const metadataPages = (
   );
 
 interface Listing {
-  readonly library: SourceLibrary;
   readonly kind: SourceItem["kind"];
   readonly items: ReadonlyArray<Metadata>;
 }
@@ -340,7 +337,7 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
         metadataPages(http, "items", `/library/sections/${library.libraryId}/all`, {
           type: LISTING_TYPES[kind],
           includeGuids: 1,
-        }).pipe(Effect.map((items): Listing => ({ library, kind, items }))),
+        }).pipe(Effect.map((items): Listing => ({ kind, items }))),
       );
     }).pipe(Effect.map((perLibrary) => perLibrary.flat())),
   );
@@ -349,12 +346,11 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
     listings.pipe(
       Effect.map((all) => {
         // Episodes carry their own GUIDs; their show's IDs come from the show entry.
-        return all.flatMap(({ library, kind, items: listed }) =>
+        return all.flatMap(({ kind, items: listed }) =>
           listed.map((item): SourceItem => ({
             itemId: item.ratingKey,
             kind,
             name: text(item.title) ?? item.ratingKey,
-            libraryId: library.libraryId,
             paths:
               kind === "series"
                 ? (item.Location ?? []).map((location) => location.path)

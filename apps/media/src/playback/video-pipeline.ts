@@ -426,10 +426,6 @@ export const assemble = (
   return Result.succeed(pipeline);
 };
 
-/** The rows of `op`, in table order. */
-export const rowsOf = (op: OpName): ReadonlyArray<Row> =>
-  VIDEO_OPS.filter((entry) => entry.op === op);
-
 /** The row with `id`. */
 export const rowOf = (id: ImplId): Row | undefined => rowById.get(id);
 

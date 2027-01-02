@@ -16,7 +16,6 @@ interface VideoRequest {
   /** The ticket in the request's URL. */
   readonly ticket: string | null;
   readonly range: string | null;
-  readonly ifRange: string | null;
   readonly status: number;
   /** The body bytes written so far. */
   bytes: number;
@@ -148,7 +147,6 @@ export const readyMediaService = async (
       method: request.method ?? "GET",
       ticket: url.searchParams.get("ticket"),
       range,
-      ifRange,
       status: partial ? 206 : 200,
       bytes: 0,
       ended: null,

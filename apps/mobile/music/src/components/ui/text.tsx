@@ -36,7 +36,6 @@ const TONES = {
   muted: "text-text-muted",
   accent: "text-accent",
   danger: "text-danger",
-  success: "text-success",
   onAccent: "text-on-accent",
   inverse: "text-text-inverse",
   overArt: "text-dark-text",

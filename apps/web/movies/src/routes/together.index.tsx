@@ -1,7 +1,7 @@
 import { usePlatform } from "@lar-media/sdk/react";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { describeFailure, isFailure, toastFailure } from "@lar-media/ui/lib/failure";
-import { Link, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { useCurrentSession } from "@/together/current-session";
@@ -12,7 +12,7 @@ import { useSessionTarget } from "@/together/use-session-target";
 
 /** Why a link cannot be joined, from the core's refusal. */
 const refusalOf = (cause: unknown): SessionNotice => {
-  if (isFailure(cause, "Expired")) return { kind: "ended", hostName: null };
+  if (isFailure(cause, "Expired")) return { kind: "ended" };
 
   const message = describeFailure(cause);
 
@@ -37,12 +37,6 @@ export const Route = createFileRoute("/together/")({
   head: () => ({ meta: [{ title: "Watch together · Lar Movies" }] }),
   component: SessionRoute,
 });
-
-const home = (className: string) => (
-  <Link to="/" className={className}>
-    Go to Home
-  </Link>
-);
 
 function SessionRoute() {
   const platform = usePlatform();
@@ -101,31 +95,24 @@ function SessionRoute() {
     void platform.core.together.leave({ domain: MOVIES }).catch(toastFailure);
   };
 
-  if (joining.kind === "refused") return <SessionPage notice={joining.notice} home={home} />;
+  if (joining.kind === "refused") return <SessionPage notice={joining.notice} />;
 
   const settling = joining.kind === "joining" || (joining.kind === "joined" && view === null);
 
   if (view === null && !settling) {
-    return (
-      <SessionPage
-        notice={{ kind: "refused", message: "You aren't in a group session." }}
-        home={home}
-      />
-    );
+    return <SessionPage notice={{ kind: "refused", message: "You aren't in a group session." }} />;
   }
 
   if (view?.state === "pending" && !settling) {
-    return (
-      <SessionPage notice={{ kind: "waiting", hostName: view.host }} home={home} onLeave={leave} />
-    );
+    return <SessionPage notice={{ kind: "waiting", hostName: view.host }} onLeave={leave} />;
   }
 
   if (view?.state === "ended" && !settling) {
-    return <SessionPage notice={{ kind: "ended", hostName: null }} home={home} />;
+    return <SessionPage notice={{ kind: "ended" }} />;
   }
 
   if (joined !== null && target.status === "unavailable" && !settling) {
-    return <SessionPage notice={{ kind: "unavailable" }} home={home} onLeave={leave} />;
+    return <SessionPage notice={{ kind: "unavailable" }} onLeave={leave} />;
   }
 
   return (

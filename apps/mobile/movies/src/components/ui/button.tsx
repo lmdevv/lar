@@ -1,6 +1,5 @@
 import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
-import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable } from "react-native";
 import type { PressableProps } from "react-native";
 
@@ -30,7 +29,6 @@ export interface ButtonProps extends Omit<PressableProps, "children" | "style"> 
   /** Shows a spinner and ignores presses while an action runs. */
   readonly busy?: boolean;
   readonly className?: string;
-  readonly trailing?: ReactNode;
 }
 
 const SPINNER_COLOR = {
@@ -50,7 +48,6 @@ export function Button({
   disabled,
   className,
   onPress,
-  trailing,
   ...props
 }: ButtonProps) {
   const { box, tone } = VARIANTS[variant];
@@ -81,7 +78,6 @@ export function Button({
           <Text variant="bodyStrong" tone={tone} numberOfLines={1}>
             {label}
           </Text>
-          {trailing}
         </>
       )}
     </Pressable>

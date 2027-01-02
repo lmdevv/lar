@@ -350,7 +350,6 @@ const firstReport = Effect.gen(function* () {
 
   const session = CoreSession.Service.of({
     status: Effect.succeed("signed-in"),
-    run: () => Effect.die(new Error("not used")),
     watch: () => Stream.die(new Error("not used")),
     call: (fn, ...params) =>
       Ref.update(sent, (known) => [...known, ...params]).pipe(

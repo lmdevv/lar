@@ -136,7 +136,6 @@ export function Scrubber({
   trim,
   preview,
   onPreviewStart,
-  className,
 }: {
   readonly position: number;
   readonly duration: number;
@@ -156,7 +155,6 @@ export function Scrubber({
   readonly trim?: ScrubberTrim | undefined;
   readonly preview?: number | null | undefined;
   readonly onPreviewStart?: (() => void) | undefined;
-  readonly className?: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -222,7 +220,7 @@ export function Scrubber({
         setDragging(false);
         onSeekCommit?.(value);
       }}
-      className={cn("flex-1", className)}
+      className="flex-1"
     >
       <Slider.Control
         data-slot="scrubber"

@@ -487,7 +487,7 @@ export function useSegmentEditor({
   position,
   seekTo,
   open,
-  openedByKeyboard = false,
+  openedByKeyboard,
   onOpenChange,
   takeEscape,
   container,
@@ -498,11 +498,11 @@ export function useSegmentEditor({
   readonly position: LiveValue<number>;
   readonly seekTo: (seconds: number) => void;
   readonly open: boolean;
-  readonly openedByKeyboard?: boolean | undefined;
+  readonly openedByKeyboard: boolean;
   readonly onOpenChange: (open: boolean, byKeyboard?: boolean) => void;
-  readonly takeEscape?: ((event: KeyboardEvent) => boolean) | undefined;
+  readonly takeEscape: (event: KeyboardEvent) => boolean;
   readonly container: HTMLElement | undefined;
-  readonly hint?: KeyHintSpec | undefined;
+  readonly hint: KeyHintSpec;
 }): PlayerSegmentEditor {
   const platform = usePlatform();
   const edit = useAction(platform.movies.segments.edit, { quiet: true });
@@ -530,7 +530,7 @@ export function useSegmentEditor({
   useHotkey(
     "Escape",
     unlessYielding((event) => {
-      if (event.repeat || takeEscape?.(event) === true) return;
+      if (event.repeat || takeEscape(event)) return;
 
       onOpenChange(false);
     }),
@@ -583,27 +583,19 @@ export function useSegmentEditor({
 
   if (file === null || !file.canEdit) return EMPTY_EDITOR;
 
-  const triggerButton = (
-    <PlayerButton
-      ref={triggerRef}
-      aria-label="Edit segments"
-      title={hint === undefined ? "Edit segments" : undefined}
-      aria-expanded={open}
-      active={open}
-      onClick={(event) => onOpenChange(!open, !open && event.detail === 0)}
-    >
-      <ScissorsIcon strokeWidth={1.75} aria-hidden />
-    </PlayerButton>
+  const trigger = (
+    <KeyHint {...hint} container={container} disabled={open}>
+      <PlayerButton
+        ref={triggerRef}
+        aria-label="Edit segments"
+        aria-expanded={open}
+        active={open}
+        onClick={(event) => onOpenChange(!open, !open && event.detail === 0)}
+      >
+        <ScissorsIcon strokeWidth={1.75} aria-hidden />
+      </PlayerButton>
+    </KeyHint>
   );
-
-  const trigger =
-    hint === undefined ? (
-      triggerButton
-    ) : (
-      <KeyHint {...hint} container={container} disabled={open}>
-        {triggerButton}
-      </KeyHint>
-    );
 
   if (!active || session === null) return { ...EMPTY_EDITOR, trigger };
 

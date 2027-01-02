@@ -34,7 +34,7 @@ import type { Device } from "./connect-devices";
 import type { ConnectOutput } from "./connect-player";
 import { type DeviceReports, NO_DEVICE_REPORTS, makeDeviceReporter } from "./device-reports";
 import { DeviceSettingsSaves } from "./device-settings";
-import type { EngineKind, PlayerEngine } from "./engine";
+import type { EngineKind } from "./engine";
 import { messageOf } from "./failure";
 import { browserEngines } from "./browser-engine";
 import { browserReports, flushOnPageHide } from "./browser-reports";
@@ -121,11 +121,6 @@ export interface PlayerState {
   readonly error: string | null;
   /** The streaming quality setting, kept per device. */
   readonly quality: StreamQuality;
-  /**
-   * True when the browser refused to start audio without a tap. `error` then reads "Tap play to
-   * start here"; `togglePlay` starts it.
-   */
-  readonly autoplayBlocked: boolean;
   /**
    * The engine that plays here, for diagnostics: `mse` is the sample-accurate gapless engine,
    * `html` the HTML audio fallback (data saver, gapless off, browsers without MSE, or after the
@@ -339,7 +334,6 @@ interface ControllerProps {
   readonly platform: PlatformSdk;
   readonly person: string;
   readonly mediaBaseUrl: string;
-  readonly engine: (() => PlayerEngine) | undefined;
   readonly settings: PlayerSettings;
   readonly saves: DeviceSettingsSaves;
   readonly reports: PlaybackReports;
@@ -375,7 +369,6 @@ const createController = ({
   platform,
   person,
   mediaBaseUrl,
-  engine,
   radio,
   settings,
   saves,
@@ -416,7 +409,7 @@ const createController = ({
       serverTime: async () => (await platform.core.server.time({})).serverTime,
     },
     sources,
-    browserEngines(engine),
+    browserEngines(),
     {
       radio,
       canPlay: (mimeType) => probe.canPlayType(mimeType) !== "",
@@ -489,7 +482,6 @@ export function PlayerProvider({
   children,
   person,
   mediaBaseUrl,
-  engine,
   radio,
 }: {
   readonly children: ReactNode;
@@ -500,11 +492,6 @@ export function PlayerProvider({
   readonly person: string;
   /** The media server's address, which stream and art paths are relative to. */
   readonly mediaBaseUrl: string;
-  /**
-   * Builds a fixed audio engine once per mount, replacing the automatic choice between the
-   * gapless MSE engine and HTML audio. Pass a stable function.
-   */
-  readonly engine?: () => PlayerEngine;
   /** Open the signed Lar stream for a station. Supply a stable factory for this mount. */
   readonly radio?: ControllerEnvironment["radio"];
 }) {
@@ -530,7 +517,6 @@ export function PlayerProvider({
       platform,
       person,
       mediaBaseUrl,
-      engine,
       radio,
       settings: fallback,
       saves,
@@ -732,7 +718,6 @@ export function PlayerProvider({
       mediaOnline: local.mediaOnline,
       error: local.error,
       quality: local.quality,
-      autoplayBlocked: local.autoplayBlocked,
       engine: local.engine,
       deviceId: connect.deviceId,
       devices: connect.devices,
@@ -934,7 +919,6 @@ const sessionPlayerOf = ({
     mediaOnline: local.mediaOnline,
     error: local.error,
     quality: local.quality,
-    autoplayBlocked: local.autoplayBlocked,
     engine: local.engine,
     // The session plays on each of the person's players that follows it, and Connect neither moves
     // nor loads one (ADR 0017), so it offers no other device.

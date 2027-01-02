@@ -14,8 +14,6 @@ describe("artwork", () => {
       poster: "Movie (2000)/Poster.JPG",
       backdrop: "Movie (2000)/fanart.jpg",
       logo: "Movie (2000)/Movie (2000)-clearlogo.png",
-      banner: undefined,
-      thumb: undefined,
     });
 
     expect(movieArtwork("Movie (2000)/Movie (2000).mkv", listing, false).poster).toBeUndefined();

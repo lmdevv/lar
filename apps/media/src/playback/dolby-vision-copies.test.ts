@@ -280,14 +280,14 @@ const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) 
 /**
  * Writes `name.mp4` in the sources library, once, and scans it: six seconds of HEVC Main 10 in
  * `base`'s colour with a key frame every two, and no sound, trimmed with `-ss 2.5 -c copy`, which
- * keeps the half second from the key frame before as packets the edit list discards; with `rpus`,
- * every picture carries an RPU, and the MP4 holds `rpus.record` where given (a plain copy holds
- * none) and names its entry `dvh1` over IPT, as profile 5's files do.
+ * keeps the half second from the key frame before as packets the edit list discards; every picture
+ * carries an RPU, and the MP4 holds `record` where given (a plain copy holds none) and names its
+ * entry `dvh1` over IPT, as profile 5's files do.
  */
 const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
   name: string,
   base: "hdr10" | "ipt",
-  rpus?: { readonly record?: { readonly profile: number; readonly compatibility: number } },
+  { record }: { readonly record?: { readonly profile: number; readonly compatibility: number } },
 ) {
   const workspace = yield* FixtureWorkspace.Service;
   const tools = yield* MediaTools.Service;
@@ -328,7 +328,7 @@ const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
       raw,
     );
 
-    yield* fs.writeFile(raw, rpus === undefined ? pictures : withRpus(pictures));
+    yield* fs.writeFile(raw, withRpus(pictures));
     yield* tools.ffmpeg([
       ...QUIET,
       "-framerate",
@@ -346,19 +346,16 @@ const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
     yield* tools.ffmpeg([...QUIET, "-ss", "2.5", "-i", plain, "-c", "copy", trimmed]);
 
     const bytes = yield* fs.readFile(trimmed);
-    const record = rpus?.record;
 
     yield* fs.writeFile(
       file,
-      rpus === undefined
-        ? bytes
-        : withSampleEntryBox(
-            bytes,
-            record === undefined
-              ? new Uint8Array()
-              : dolbyVisionBox(record.profile, 6, record.compatibility),
-            base === "ipt" ? "dvh1" : undefined,
-          ),
+      withSampleEntryBox(
+        bytes,
+        record === undefined
+          ? new Uint8Array()
+          : dolbyVisionBox(record.profile, 6, record.compatibility),
+        base === "ipt" ? "dvh1" : undefined,
+      ),
     );
 
     for (const leftover of [raw, plain, trimmed]) yield* fs.remove(leftover);

@@ -50,8 +50,6 @@ export const cn = createCn({
       container: ["sidebar", "dialog", "content", "vw-inset"],
       blur: ["scrim"],
     },
-    classGroups: {
-      ...borderWidthGroups,
-    },
+    classGroups: borderWidthGroups,
   },
 });

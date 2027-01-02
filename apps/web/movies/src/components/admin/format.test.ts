@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAgo, formatBytes, formatDate, formatSpan, formatUntil, plural } from "./format";
+import { formatAgo, formatBytes, formatDate, formatSpan, plural } from "./format";
 
 const NOW = new Date(2026, 9, 12, 12, 0, 0).getTime();
 
@@ -15,15 +15,6 @@ describe("formatAgo", () => {
     expect(formatAgo(NOW - 61 * MINUTE, NOW)).toBe("1 hr ago");
     expect(formatAgo(NOW - DAY - MINUTE, NOW)).toBe("Yesterday");
     expect(formatAgo(NOW - 41 * DAY, NOW)).toBe("41 days ago");
-  });
-});
-
-describe("formatUntil", () => {
-  it("rounds minutes up so a live code never shows 0 min", () => {
-    expect(formatUntil(NOW + 30_000, NOW)).toBe("in 1 min");
-    expect(formatUntil(NOW + 7 * MINUTE + 1, NOW)).toBe("in 8 min");
-    expect(formatUntil(NOW + 5 * DAY, NOW)).toBe("in 5 days");
-    expect(formatUntil(NOW - 1, NOW)).toBe("now");
   });
 });
 

@@ -2,14 +2,7 @@ import { Progress } from "@lar-media/contracts/models/catalog";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  facts,
-  formatDaysFrom,
-  formatRemaining,
-  formatRuntime,
-  plural,
-  progressLabel,
-} from "./format";
+import { facts, formatRemaining, formatRuntime, plural, progressLabel } from "./format";
 
 const progress = (positionMs: number, durationMs: number, watched = false) =>
   Schema.decodeSync(Progress)({ positionMs, durationMs, watched, updatedAt: 0 });
@@ -37,14 +30,5 @@ describe("format", () => {
     expect(facts(2024, null, "PG-13", "", undefined)).toBe("2024 · PG-13");
     expect(plural(1, "season", "seasons")).toBe("1 season");
     expect(plural(1284, "file", "files")).toBe("1,284 files");
-  });
-});
-
-describe("dates", () => {
-  it("writes days relative to now", () => {
-    const now = Date.UTC(2026, 9, 11, 12);
-
-    expect(formatDaysFrom(now - 2 * 86_400_000, now)).toBe("2 days ago");
-    expect(formatDaysFrom(now, now)).toBe("today");
   });
 });

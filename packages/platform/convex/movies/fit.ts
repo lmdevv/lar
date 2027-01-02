@@ -77,25 +77,22 @@ export const TABLE_BYTES = {
 /** The shortest a fitter cuts free text to. */
 export const SHORTEST = 64;
 
-const points = (text: string): number => text.length;
-
 /** `text` cut to half its length, never below `SHORTEST`, never inside a surrogate pair. */
 const halved = (text: string): string => cut(text, Math.max(SHORTEST, Math.floor(text.length / 2)));
 
-/** How much a string field can still give: its code points past `SHORTEST`, or none. */
+/** How much a string field can still give: its UTF-16 units past `SHORTEST`, or none. */
 const spare = (text: string | null | undefined): number =>
-  text === null || text === undefined ? 0 : Math.max(0, points(text) - SHORTEST);
+  text === null || text === undefined ? 0 : Math.max(0, text.length - SHORTEST);
 
 /** Every string of a list cut in half, never below `SHORTEST`, in one step however long the list. */
-const halvedAll = (list: ReadonlyArray<string>): Array<string> =>
-  list.map((text) => (points(text) > SHORTEST ? halved(text) : text));
+const halvedAll = (list: ReadonlyArray<string>): Array<string> => list.map(halved);
 
 /** The first half of a list, so a list of any length is gone in a few steps. */
 const firstHalf = <Item>(list: ReadonlyArray<Item>): Array<Item> =>
   list.slice(0, Math.floor(list.length / 2));
 
-const spareOf = (list: ReadonlyArray<string> | undefined): number =>
-  Math.max(0, ...(list ?? []).map((text) => spare(text)));
+const spareAll = (texts: ReadonlyArray<string | null | undefined> | undefined): number =>
+  Math.max(0, ...(texts ?? []).map((text) => spare(text)));
 
 /** One way to make a document smaller: how much it can still give, and the smaller document. */
 interface Shrinker<Fields> {
@@ -254,17 +251,17 @@ const titleTexts = <Fields extends TitleFields>(): ReadonlyArray<Shrinker<Fields
         ? f
         : { ...f, trailer: { ...f.trailer, name: halved(f.trailer.name) } },
   },
-  { spare: (f) => spareOf(f.genres), shrink: (f) => ({ ...f, genres: halvedAll(f.genres) }) },
+  { spare: (f) => spareAll(f.genres), shrink: (f) => ({ ...f, genres: halvedAll(f.genres) }) },
   {
-    spare: (f) => spareOf(f.tags),
+    spare: (f) => spareAll(f.tags),
     shrink: (f) => (f.tags === undefined ? f : { ...f, tags: halvedAll(f.tags) }),
   },
   {
-    spare: (f) => spareOf(f.studios),
+    spare: (f) => spareAll(f.studios),
     shrink: (f) => (f.studios === undefined ? f : { ...f, studios: halvedAll(f.studios) }),
   },
   {
-    spare: (f) => spareOf(f.countries),
+    spare: (f) => spareAll(f.countries),
     shrink: (f) => (f.countries === undefined ? f : { ...f, countries: halvedAll(f.countries) }),
   },
 ];
@@ -442,14 +439,8 @@ type FileFields = WithoutSystemFields<Doc<"mediaFiles">>;
 
 type Probe = FileFields["probe"];
 
-/** `text` halved when it is longer than `SHORTEST`, else itself. */
-const shortened = (text: string): string => (points(text) > SHORTEST ? halved(text) : text);
-
 const shortenedOrNull = (text: string | null): string | null =>
-  text === null ? null : shortened(text);
-
-const spareAll = (texts: ReadonlyArray<string | null | undefined>): number =>
-  Math.max(0, ...texts.map((text) => spare(text)));
+  text === null ? null : halved(text);
 
 const withProbe = <Fields extends FileFields>(fields: Fields, probe: Probe): Fields => ({
   ...fields,
@@ -510,7 +501,7 @@ const audioTexts = <Fields extends FileFields>(): Shrinker<Fields> => ({
         ...track,
         title: shortenedOrNull(track.title),
         language: shortenedOrNull(track.language),
-        codec: shortened(track.codec),
+        codec: halved(track.codec),
         profile: shortenedOrNull(track.profile),
         channelLayout: shortenedOrNull(track.channelLayout),
       })),
@@ -527,7 +518,7 @@ const subtitleTexts = <Fields extends FileFields>(): Shrinker<Fields> => ({
         ...track,
         title: shortenedOrNull(track.title),
         language: shortenedOrNull(track.language),
-        codec: shortened(track.codec),
+        codec: halved(track.codec),
       })),
     }),
 });
@@ -540,7 +531,7 @@ const videoTexts = <Fields extends FileFields>(): Shrinker<Fields> => ({
       ...f.probe,
       video: f.probe.video.map((track) => ({
         ...track,
-        codec: shortened(track.codec),
+        codec: halved(track.codec),
         profile: shortenedOrNull(track.profile),
         pixelFormat: shortenedOrNull(track.pixelFormat),
       })),
@@ -562,12 +553,10 @@ const externalSubtitleTexts = <Fields extends FileFields>(): Shrinker<Fields> =>
       const shrunk = {
         ...subtitle,
         language: shortenedOrNull(subtitle.language),
-        codec: shortened(subtitle.codec),
+        codec: halved(subtitle.codec),
       };
 
-      return subtitle.title === undefined
-        ? shrunk
-        : { ...shrunk, title: shortened(subtitle.title) };
+      return subtitle.title === undefined ? shrunk : { ...shrunk, title: halved(subtitle.title) };
     }),
   }),
 });
@@ -575,13 +564,13 @@ const externalSubtitleTexts = <Fields extends FileFields>(): Shrinker<Fields> =>
 const containerTexts = <Fields extends FileFields>(): Shrinker<Fields> => ({
   spare: (f) => spareAll([f.probe.container, f.probe.formatName]),
   shrink: (f) => {
-    const container = { ...f.probe, container: shortened(f.probe.container) };
+    const container = { ...f.probe, container: halved(f.probe.container) };
 
     return withProbe(
       f,
       container.formatName === undefined
         ? container
-        : { ...container, formatName: shortened(container.formatName) },
+        : { ...container, formatName: halved(container.formatName) },
     );
   },
 });

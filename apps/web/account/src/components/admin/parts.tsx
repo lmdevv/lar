@@ -21,11 +21,9 @@ import { Cube, TONES } from "../cube";
 
 export function Section({
   title,
-  actions,
   children,
 }: {
   readonly title: string;
-  readonly actions?: ReactNode;
   readonly children: ReactNode;
 }) {
   const id = useId();
@@ -43,7 +41,6 @@ export function Section({
           <Cube faces={TONES.glyph} className="size-4.5" />
           {title}
         </h2>
-        {actions}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-4">{children}</div>
     </section>

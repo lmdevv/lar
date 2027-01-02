@@ -22,10 +22,7 @@ function NavLink({ entry }: { readonly entry: NavEntry }) {
     <Link
       to={entry.to}
       className="flex h-8 shrink-0 items-center rounded-control px-2.5 font-sans text-label/label font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text"
-      activeProps={{
-        className: "bg-surface-raised font-semibold text-text",
-        "aria-current": "page",
-      }}
+      activeProps={{ className: "bg-surface-raised font-semibold text-text" }}
     >
       {entry.label}
     </Link>

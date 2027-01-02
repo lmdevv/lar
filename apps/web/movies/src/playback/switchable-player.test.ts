@@ -69,7 +69,6 @@ describe("SwitchablePlayer", () => {
     player.seek(45_000);
     await player.play();
 
-    expect(player.target).toBe(remote);
     expect(player.positionMs()).toBe(30_000);
     expect(player.isPaused()).toBe(false);
     expect(events).toStrictEqual(["playing"]);

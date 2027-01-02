@@ -5,7 +5,6 @@ import { Pressable, View } from "react-native";
 
 import { Icon } from "./icon";
 import { Text } from "./text";
-import type { TextTone } from "./text";
 
 /** Props for `ListRow`. */
 export interface ListRowProps {
@@ -16,7 +15,6 @@ export interface ListRowProps {
   readonly detail?: string | undefined;
   /** A second line under the title. */
   readonly subtitle?: string | undefined;
-  readonly tone?: TextTone;
   readonly chevron?: boolean;
   readonly trailing?: ReactNode;
   readonly onPress?: (() => void) | undefined;
@@ -32,7 +30,6 @@ export function ListRow({
   iconFilled = false,
   detail,
   subtitle,
-  tone = "default",
   chevron = true,
   trailing,
   onPress,
@@ -43,13 +40,11 @@ export function ListRow({
     <>
       {icon === undefined ? null : (
         <View className="w-7 items-center">
-          <Icon icon={icon} tone={tone} size="row" filled={iconFilled} />
+          <Icon icon={icon} size="row" filled={iconFilled} />
         </View>
       )}
       <View className="flex-1 gap-0.5">
-        <Text tone={tone} numberOfLines={1}>
-          {title}
-        </Text>
+        <Text numberOfLines={1}>{title}</Text>
         {subtitle === undefined ? null : (
           <Text variant="meta" tone="muted" numberOfLines={2}>
             {subtitle}

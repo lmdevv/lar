@@ -1,5 +1,5 @@
 import { cn } from "@lar-media/ui/lib/utils";
-import { LockIcon, PlusIcon } from "lucide-react";
+import { LockIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import { Avatar } from "./avatar";
@@ -19,38 +19,18 @@ const nameClassName =
  * A profile on the "Who's watching?" picker: a 160px square avatar and the name, with a lock under
  * profiles that need a PIN. Hover and keyboard focus draw the red ring. Below `md` it is the iOS
  * tile: a 104px circle with the name in full contrast.
- *
- * @param monogram - Draw the name's first letter over the avatar image.
  */
 export function ProfileTile({
   name,
-  image,
   locked = false,
-  monogram = false,
-  className,
-  type = "button",
   ...props
-}: ComponentProps<"button"> & {
+}: Omit<ComponentProps<"button">, "className" | "type"> & {
   readonly name: string;
-  readonly image?: string | undefined;
   readonly locked?: boolean;
-  readonly monogram?: boolean;
 }) {
   return (
-    <button
-      type={type}
-      data-slot="profile-tile"
-      className={cn(tileClassName, className)}
-      {...props}
-    >
-      <Avatar
-        name={name}
-        image={image}
-        size="xl"
-        monogram={monogram}
-        monogramClassName={image === undefined ? undefined : "max-md:hidden"}
-        className={cn(squareClassName, ringClassName)}
-      />
+    <button type="button" data-slot="profile-tile" className={tileClassName} {...props}>
+      <Avatar name={name} size="xl" className={cn(squareClassName, ringClassName)} />
       <span className={nameClassName}>{name}</span>
       <span className="flex h-4 items-center justify-center text-text-muted">
         {locked ? (
@@ -60,30 +40,6 @@ export function ProfileTile({
           </>
         ) : null}
       </span>
-    </button>
-  );
-}
-
-/** The dashed "Add profile" tile at the end of the picker. */
-export function AddProfileTile({ className, type = "button", ...props }: ComponentProps<"button">) {
-  return (
-    <button
-      type={type}
-      data-slot="add-profile-tile"
-      className={cn(tileClassName, className)}
-      {...props}
-    >
-      <span
-        className={cn(
-          "flex items-center justify-center bg-text/8 text-text md:border-control md:border-dashed md:border-hairline md:bg-transparent md:text-text-muted",
-          squareClassName,
-          ringClassName,
-        )}
-      >
-        <PlusIcon className="size-9 md:size-11" strokeWidth={1.5} aria-hidden />
-      </span>
-      <span className={cn(nameClassName, "text-text-muted")}>Add profile</span>
-      <span className="h-4" />
     </button>
   );
 }

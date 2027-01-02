@@ -527,12 +527,7 @@ export const exchangeCode = serverMutation({
       return { outcome: "invalid_grant" as const, description: "Authorization code expired" };
     }
 
-    const rawClientId = parseOAuthClientId(clientId);
-
-    const parsedClientId =
-      rawClientId === null ? null : ctx.db.normalizeId("oauthClients", rawClientId);
-
-    if (parsedClientId !== request.clientId) {
+    if (parseOAuthClientId(clientId) !== request.clientId) {
       return { outcome: "invalid_client" as const, description: "Client mismatch" };
     }
 
@@ -777,13 +772,8 @@ export const revokeToken = serverMutation({
       return { revoked: false };
     }
 
-    if (clientId !== undefined) {
-      const rawClientId = parseOAuthClientId(clientId);
-
-      const parsedClientId =
-        rawClientId === null ? null : ctx.db.normalizeId("oauthClients", rawClientId);
-
-      if (parsedClientId !== key.oauthClientId) return { revoked: false };
+    if (clientId !== undefined && parseOAuthClientId(clientId) !== key.oauthClientId) {
+      return { revoked: false };
     }
 
     const matched =

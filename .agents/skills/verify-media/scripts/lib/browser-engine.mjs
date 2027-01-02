@@ -166,7 +166,6 @@ export const macWebkit = ({ port, socket, mac = process.env.MAC_HOST || "darwin"
   };
 
   const start = async () => {
-    if (stopped) throw new Error("WebKit host is stopped");
     const core = playwrightCore();
     const remote = await installCore(core);
     const wsPath = `/${randomBytes(16).toString("hex")}`;
@@ -183,10 +182,7 @@ export const macWebkit = ({ port, socket, mac = process.env.MAC_HOST || "darwin"
       );
       try {
         await child.said;
-        if (stopped) {
-          await endSsh(child);
-          throw new Error("WebKit host is stopped");
-        }
+        if (stopped) throw new Error("WebKit host is stopped");
         return { child, wsPath };
       } catch (error) {
         if (stopped) {
@@ -240,10 +236,6 @@ export const macWebkit = ({ port, socket, mac = process.env.MAC_HOST || "darwin"
     forward = child;
     try {
       await child.said;
-      if (stopped) {
-        if (forward === child) forward = undefined;
-        await endSsh(child);
-      }
     } catch (error) {
       if (forward === child) forward = undefined;
       if (stopped) {
@@ -256,6 +248,12 @@ export const macWebkit = ({ port, socket, mac = process.env.MAC_HOST || "darwin"
         throw new Error(`${mac} can't reach this side on port ${port}: ${error.message}`);
       }
     }
+  };
+
+  const dropForward = async () => {
+    const child = forward;
+    forward = undefined;
+    await endSsh(child);
   };
 
   return {
@@ -274,20 +272,11 @@ export const macWebkit = ({ port, socket, mac = process.env.MAC_HOST || "darwin"
     /** Makes the side's port reach the Mac, unless `ios offline on` cut it off. */
     forward: () => next(forwardPort),
     /** Gives the side's port on the Mac up, for the forward `ios up` makes of it. */
-    yieldForward: () =>
-      next(async () => {
-        const child = forward;
-        forward = undefined;
-        await endSsh(child);
-      }),
+    yieldForward: () => next(dropForward),
     stop: async () => {
       stopped = true;
       for (const child of activeSsh) child.kill();
-      const stopForward = next(async () => {
-        const child = forward;
-        forward = undefined;
-        await endSsh(child);
-      });
+      const stopForward = next(dropForward);
       const running = await server?.catch(() => undefined);
       await Promise.all([stopForward, endSsh(running?.child)]);
       rmSync(socket, { force: true });

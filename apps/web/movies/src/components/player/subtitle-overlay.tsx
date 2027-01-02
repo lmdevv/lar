@@ -114,7 +114,6 @@ export function SubtitleCueGroup({
   return (
     <div
       data-slot="subtitle-overlay"
-      data-testid="subtitle-overlay"
       {...subtitleStyleAttributes(style)}
       aria-live="off"
       className="pointer-events-none absolute inset-0 overflow-hidden select-none"

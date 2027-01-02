@@ -6,28 +6,21 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { LarMark } from "./lar-mark";
 
-const WIDTHS = {
-  form: "w-100",
-  wide: "w-120",
-  page: "w-full max-w-content",
-} as const;
-
 /**
  * A page outside the signed-in shell: sign-in, the picker, a lock screen, an invite, a reset link.
  * The Lar logo sits top left, as on movies' sign-in page.
  *
- * @param width - `form` (400px), `wide` (480px), or `page` (the content width).
- * @param centered - Centers the column on the page, for the pickers.
+ * @param centered - Centers a content-width column on the page, for the pickers; otherwise a 400px form.
  */
 export function AuthPage({
   children,
-  width = "form",
   centered = false,
 }: {
   readonly children: ReactNode;
-  readonly width?: keyof typeof WIDTHS;
   readonly centered?: boolean;
 }) {
+  const widthClass = centered ? "w-full max-w-content" : "w-100";
+
   return (
     <div className="flex min-h-svh flex-col bg-page font-sans text-text">
       <header className="flex h-16 shrink-0 items-center px-5 md:h-24 md:px-16">
@@ -41,7 +34,7 @@ export function AuthPage({
           centered ? "pt-6 md:justify-center md:pt-0 md:pb-24" : "pt-10 md:pt-22",
         )}
       >
-        <div className={cn("flex max-w-full flex-col gap-8", WIDTHS[width])}>{children}</div>
+        <div className={cn("flex max-w-full flex-col gap-8", widthClass)}>{children}</div>
       </main>
     </div>
   );

@@ -188,12 +188,6 @@ export const budgetedViewer = (
   };
 };
 
-/** The movies libraries a walk found, and whether it reached the last library shared. */
-export interface Walked {
-  readonly gates: ReadonlyArray<ItemGate>;
-  readonly complete: boolean;
-}
-
 /** How many of `reach`'s grant keys hold any library grant: one small query per key. */
 const grantingKeys = async (db: DatabaseReader, reach: Reach): Promise<number> => {
   const found = await Promise.all(
@@ -217,18 +211,18 @@ const grantingKeys = async (db: DatabaseReader, reach: Reach): Promise<number> =
  * libraries and libraries the caller cannot browse never push a movies library out. A step is
  * charged a range per grant key, rows only for the keys that hold library grants, and a read per
  * library considered. It stops only at the last library or when `budget` cannot pay for another
- * step, and says which.
+ * step.
  */
 export const walkMovieLibraries = async (
   db: DatabaseReader,
   caller: Principal,
   reach: Reach,
   budget: ReadBudget,
-): Promise<Walked> => {
+): Promise<ReadonlyArray<ItemGate>> => {
   const keys = reach.direct.length + reach.groups.length;
 
   if (!budget.take(readsOf(keys, keys))) {
-    return { gates: [], complete: false };
+    return [];
   }
 
   const granting = await grantingKeys(db, reach);
@@ -244,7 +238,7 @@ const walkFrom = async (
   granting: number,
   cursor: string | null,
   found: ReadonlyArray<ItemGate>,
-): Promise<Walked> => {
+): Promise<ReadonlyArray<ItemGate>> => {
   const groups = reach.groups.length;
   const keys = reach.direct.length + groups;
   const room = budget.left();
@@ -259,7 +253,7 @@ const walkFrom = async (
 
   const step = readsOf(1 + keys + rows, groups + granting * (rows + 1) + rows);
 
-  if (rows < 1 || !budget.take(step)) return { gates: found, complete: false };
+  if (rows < 1 || !budget.take(step)) return found;
 
   const page = await visiblePage({ db }, caller, "library", { numItems: rows, cursor });
 
@@ -273,6 +267,6 @@ const walkFrom = async (
   ];
 
   return page.isDone
-    ? { gates, complete: true }
+    ? gates
     : walkFrom(db, caller, reach, budget, granting, page.continueCursor, gates);
 };

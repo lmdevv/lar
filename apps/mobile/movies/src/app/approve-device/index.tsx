@@ -1,6 +1,6 @@
 import { codeLetters, shownCode } from "@lar-media/mobile-core/device-code";
 import { USER_CODE_LENGTH, formatUserCode } from "@lar-media/mobile-core/scanned-code";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -10,8 +10,7 @@ import { Screen } from "@/components/ui/screen";
 import { TextField } from "@/components/ui/text-field";
 
 export default function ApproveDevice() {
-  const params = useLocalSearchParams<{ code?: string }>();
-  const [letters, setLetters] = useState(() => codeLetters(params.code ?? ""));
+  const [letters, setLetters] = useState("");
   const userCode = formatUserCode(letters);
 
   const next = () => {

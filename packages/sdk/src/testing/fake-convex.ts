@@ -77,11 +77,6 @@ export interface FakeConvex {
   /** Every token a sync connection accepted, in order, repeats included. */
   readonly acceptedTokens: Effect.Effect<ReadonlyArray<string>>;
   /**
-   * Refuses every token accepted so far and closes every sync connection, as Convex does once a
-   * token expires: the client reconnects presenting the same token and is cut off again.
-   */
-  readonly refuseAcceptedTokens: Effect.Effect<void>;
-  /**
    * Refuses every token accepted so far and sends an `AuthError` on each sync connection that
    * presents one, as Convex does when a token stops verifying while its connection stays open.
    */
@@ -691,10 +686,6 @@ export const make: Effect.Effect<FakeConvex, never, Scope.Scope> = Effect.gen(fu
     requests: Effect.sync(() => [...received]),
     requestsTo: (path) => Effect.sync(() => received.filter((request) => request.path === path)),
     acceptedTokens: Effect.sync(() => [...accepted]),
-    refuseAcceptedTokens: Effect.sync(() => {
-      for (const token of accepted) refused.add(token);
-      closeSyncConnections();
-    }),
     rejectAcceptedTokens: Effect.sync(() => {
       for (const token of accepted) refused.add(token);
 

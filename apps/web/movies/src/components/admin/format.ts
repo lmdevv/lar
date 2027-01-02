@@ -53,19 +53,6 @@ export const formatAgo = (ms: number, now: number): string => {
   return `${Math.floor(elapsed / DAY_MS)} days ago`;
 };
 
-/** How long until: `in 8 min`, `in 3 hr`, `in 5 days`, or `now` once it has passed. */
-export const formatUntil = (ms: number, now: number): string => {
-  const remaining = ms - now;
-
-  if (remaining <= 0) return "now";
-
-  if (remaining < HOUR_MS) return `in ${Math.max(1, Math.ceil(remaining / MINUTE_MS))} min`;
-
-  if (remaining < DAY_MS) return `in ${Math.round(remaining / HOUR_MS)} hr`;
-
-  return `in ${plural(Math.round(remaining / DAY_MS), "day")}`;
-};
-
 /** An elapsed span in the shortest unit, such as `45s`, `4m`, or `2h`. */
 export const formatSpan = (ms: number): string => {
   const elapsed = Math.max(0, ms);

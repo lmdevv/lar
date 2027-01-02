@@ -52,7 +52,6 @@ test("groups the app's frame marks by process, one group per launch", () => {
   assert.deepEqual(launches[0]?.[1], {
     name: "home-content",
     readyAt: 10_016.667,
-    readyHitched: false,
     at: 10_016.667,
     hitched: true,
     mountedAt: 10_006.667,

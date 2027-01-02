@@ -26,10 +26,6 @@ describe("invite links", () => {
     expect(
       parseInviteLink("movies://invite?server=http%3A%2F%2F127.0.0.1%3A13322&code=abc123"),
     ).toEqual({ server: "http://127.0.0.1:13322", code: "abc123" });
-    expect(parseInviteLink("movies://invite/abc123?server=cinema.home")).toEqual({
-      server: "cinema.home",
-      code: "abc123",
-    });
   });
 
   it("refuses text that is not an invite link", () => {

@@ -168,13 +168,7 @@ const isClientName = (name: string): name is ClientName => Object.hasOwn(CLIENTS
 
 /** What `device` negotiates with: what it plays, and its screen. */
 const capabilitiesOf = (device: Device): ClientCapabilities => ({
-  containers: device.plays.containers,
-  videoCodecs: device.plays.videoCodecs,
-  audioCodecs: device.plays.audioCodecs,
-  maxWidth: device.plays.maxWidth,
-  maxHeight: device.plays.maxHeight,
-  hls: device.plays.hls,
-  mse: device.plays.mse,
+  ...device.plays,
   hdrScreen: device.screen,
 });
 

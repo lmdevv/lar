@@ -201,7 +201,7 @@ export class MseEngine implements PlayerEngine {
     };
   }
 
-  readonly #element: HTMLAudioElement;
+  readonly #element = new Audio();
   readonly #canChangeType: boolean;
   readonly #listeners = new Set<(event: EngineEvent) => void>();
   #session: Session | null = null;
@@ -210,15 +210,10 @@ export class MseEngine implements PlayerEngine {
   #moved = { time: 0, at: 0 };
   #cancelLoad: (() => void) | null = null;
 
-  /**
-   * @param element - The audio element to play through. Pass one routed through Web Audio for a
-   *   visualizer, an equalizer, or a capture-based gap measurement.
-   */
-  constructor(element: HTMLAudioElement = new Audio()) {
-    this.#element = element;
+  constructor() {
     this.#canChangeType = MseEngine.detectSupport()?.changeType ?? false;
     // ManagedMediaSource only opens when remote playback (AirPlay) is off or has an alternative.
-    element.disableRemotePlayback = true;
+    this.#element.disableRemotePlayback = true;
     this.#attach();
   }
 

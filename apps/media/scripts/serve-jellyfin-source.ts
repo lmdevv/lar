@@ -5,7 +5,6 @@ import { Effect, Exit, Scope } from "effect";
 import { runOnNode, startJellyfin } from "../src/migration/testing/jellyfin-docker.ts";
 import {
   FIXTURE_API_KEY,
-  jellyfinRecording,
   startJellyfinFixture,
 } from "../src/migration/testing/jellyfin-fixture.ts";
 import { generateFixtureLibrary } from "../src/testing/fixture-library.ts";
@@ -21,7 +20,6 @@ const scope = Scope.makeUnsafe();
 const start = async (): Promise<{
   readonly url: string;
   readonly apiKey: string;
-  readonly version: string;
   readonly close: () => Promise<void>;
 }> => {
   if (process.argv.includes("--docker")) {
@@ -37,7 +35,6 @@ const start = async (): Promise<{
   return {
     url: server.url,
     apiKey: FIXTURE_API_KEY,
-    version: jellyfinRecording.version,
     close: server.close,
   };
 };
@@ -59,6 +56,4 @@ process.once("SIGTERM", () => void stop());
 
 process.once("SIGINT", () => void stop());
 
-process.stdout.write(
-  `${JSON.stringify({ url: source.url, apiKey: source.apiKey, version: source.version })}\n`,
-);
+process.stdout.write(`${JSON.stringify({ url: source.url, apiKey: source.apiKey })}\n`);

@@ -284,19 +284,6 @@ export const rows = internalQuery({
 
 const CATALOG_ROWS_MAX = 1000;
 
-/** Up to 1,000 of a library's albums as a test lists them: title, artist, and tracks on disk. */
-export const albumList = internalQuery({
-  args: { libraryId: v.id("libraries") },
-  returns: v.array(v.object({ title: v.string(), artistName: v.string(), trackCount: v.number() })),
-  handler: async (ctx, { libraryId }) =>
-    (
-      await ctx.db
-        .query("albums")
-        .withIndex("by_library_added", (q) => q.eq("libraryId", libraryId))
-        .take(CATALOG_ROWS_MAX)
-    ).map(({ title, artistName, trackCount }) => ({ title, artistName, trackCount })),
-});
-
 /** How many album and artist rows a library holds, up to 1,000 each. */
 export const catalogRows = internalQuery({
   args: { libraryId: v.id("libraries") },

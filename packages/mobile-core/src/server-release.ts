@@ -5,7 +5,6 @@
  * from a bug.
  */
 import { minorOf, Release, updateAfterUnreadable, updateFor } from "@lar-media/contracts/release";
-import type { Update } from "@lar-media/contracts/release";
 import type { ProtocolError } from "@lar-media/sdk/effect";
 import { Option, Schema } from "effect";
 import { useSyncExternalStore } from "react";
@@ -33,8 +32,6 @@ export interface ThisApp {
 
 /** What to tell a person whose app and server run releases that don't work together. */
 export interface Advice {
-  /** The side to update. */
-  readonly update: Exclude<Update, "none">;
   /** What to do, such as "Update Lar on this iPhone": an alert's title. */
   readonly title: string;
   /** Why, naming the releases: an alert's message. */
@@ -90,12 +87,10 @@ const adviceFor = ({ app, server, device }: Followed): Advice | null => {
 
   return update === "app"
     ? {
-        update,
         title: `Update Lar on this ${device}`,
         line: `Your server runs Lar ${server.value}. This app is ${app.value}.`,
       }
     : {
-        update,
         title: "Update Lar on your server",
         line: `It runs Lar ${server.value}. This app needs ${minorOf(app.value)}.`,
       };
@@ -229,8 +224,6 @@ export const followServer = (
   };
 
   const stop = (): void => {
-    asked += 1;
-
     if (followed?.follow === mine.follow) setFollowed(null);
   };
 

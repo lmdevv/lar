@@ -14,7 +14,7 @@ import type { CheckedMediaFile } from "../playback/file-resolver.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as TrickplayStore from "../trickplay/trickplay-store.ts";
-import { analyzeSegments } from "./analysis.ts";
+import { extractFileSignals, finalizeSegments } from "./analysis.ts";
 import { loadFingerprints, pruneFingerprints, storeFingerprints } from "./cache.ts";
 
 const services = Layer.unwrap(
@@ -67,6 +67,15 @@ const samples = {
   },
   credits: { startMs: 510_000, values: [], silence: [] },
 };
+
+const analyzeSegments = (
+  file: CheckedMediaFile,
+  target: SegmentInput,
+  peers: readonly SegmentInput[],
+) =>
+  Effect.flatMap(extractFileSignals(file, target), (signals) =>
+    finalizeSegments(file, target, peers, signals),
+  );
 
 layer(services)((it) => {
   it.effect("uses a manual seed only with permission and an exact match to the cached cut", () =>

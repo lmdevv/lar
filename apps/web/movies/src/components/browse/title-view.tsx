@@ -107,7 +107,7 @@ export function TitleView({
             {title.overview === null ? null : (
               <p className="max-w-170 pt-2 text-lead/6.75 text-text">{title.overview}</p>
             )}
-            <CreditSummary credits={title.crew} kinds={["creator", "director", "writer"]} />
+            <CreditSummary credits={title.crew} />
             {file === undefined ? null : (
               <p className="flex items-center gap-2 pt-1 font-mono text-caption/caption text-text-muted">
                 <HardDriveIcon className="size-3.5" strokeWidth={1.75} aria-hidden />

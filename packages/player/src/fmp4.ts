@@ -63,8 +63,6 @@ export const codecMimeType = (codec: AudioCodec): string =>
 
 interface Box {
   readonly type: string;
-  /** Offset of the box header within the scanned bytes. */
-  readonly start: number;
   /** Offset of the payload (after the header). */
   readonly body: number;
   /** Offset just past the box. */
@@ -98,12 +96,12 @@ const boxAt = (bytes: Uint8Array, at: number, limit: number): Box | null | "inva
 
     if (size < 16) return "invalid";
 
-    return at + size > limit ? null : { type, start: at, body: at + 16, end: at + size };
+    return at + size > limit ? null : { type, body: at + 16, end: at + size };
   }
 
   if (size32 < 8) return "invalid";
 
-  return at + size32 > limit ? null : { type, start: at, body: at + 8, end: at + size32 };
+  return at + size32 > limit ? null : { type, body: at + 8, end: at + size32 };
 };
 
 const childrenOf = (bytes: Uint8Array, parent: Box): ReadonlyArray<Box> | null => {

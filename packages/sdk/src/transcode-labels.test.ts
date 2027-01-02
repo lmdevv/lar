@@ -163,7 +163,6 @@ describe("TranscodeLabels", () => {
     ).toEqual({
       verified: 2,
       unsupported: 1,
-      unknown: 2,
       quarantined: [
         { key: "tonemap.qsv:pq", endsAt: now + 1 },
         { key: "encode.qsv:h264/8/cbr", endsAt: "restart" },

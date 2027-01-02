@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Match } from "effect";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { MoviesMark } from "@/components/shell/movies-mark";
@@ -108,12 +109,10 @@ export function StartSessionDialog({
 export function SessionChip({
   paused,
   watching,
-  className,
 }: {
   readonly paused: boolean;
   /** How many are in the session. */
   readonly watching: number;
-  readonly className?: string;
 }) {
   return (
     <span
@@ -121,7 +120,6 @@ export function SessionChip({
       className={cn(
         "flex h-7 shrink-0 items-center gap-2 rounded-pill pr-3 pl-2.5 font-sans text-caption/caption font-bold tracking-caps text-on-accent uppercase",
         paused ? "bg-text/18" : "bg-accent",
-        className,
       )}
     >
       <span
@@ -269,7 +267,7 @@ export type SessionNotice =
   | { readonly kind: "refused"; readonly message: string }
   /** The session is locked and takes no one new. */
   | { readonly kind: "locked" }
-  | { readonly kind: "ended"; readonly hostName: string | null }
+  | { readonly kind: "ended" }
   /** Waiting for the host to let the person in. */
   | { readonly kind: "waiting"; readonly hostName: string }
   /** The session plays something the person may not watch; they keep their place. */
@@ -289,11 +287,6 @@ interface NoticeText {
   readonly body: string;
 }
 
-const endedBody = (hostName: string | null): string =>
-  hostName === null
-    ? "Ask for a new link."
-    : `${hostName} ended this session. Ask ${hostName} for a new link.`;
-
 const noticeText = (notice: SessionNotice): NoticeText =>
   Match.value(notice).pipe(
     Match.discriminatorsExhaustive("kind")({
@@ -302,9 +295,9 @@ const noticeText = (notice: SessionNotice): NoticeText =>
         title: "This session is locked",
         body: "The host isn't letting anyone new in. Ask them to open it.",
       }),
-      ended: ({ hostName }): NoticeText => ({
+      ended: (): NoticeText => ({
         title: "This session has ended",
-        body: endedBody(hostName),
+        body: "Ask for a new link.",
       }),
       waiting: ({ hostName }): NoticeText => ({
         title: `Waiting for ${hostName}`,
@@ -323,12 +316,9 @@ const noticeText = (notice: SessionNotice): NoticeText =>
  */
 export function SessionPage({
   notice,
-  home,
   onLeave,
 }: {
   readonly notice: SessionNotice;
-  /** The Go to Home link, rendered by the router. */
-  readonly home: (className: string) => ReactNode;
   /** Leaves the session the person waits for or keeps a place in; omit where they hold none. */
   readonly onLeave?: (() => void) | undefined;
 }) {
@@ -357,15 +347,18 @@ export function SessionPage({
                 Leave session
               </Button>
             )}
-            {home(
-              cn(
+            <Link
+              to="/"
+              className={cn(
                 buttonVariants({
                   variant: onLeave === undefined ? "inverse" : "ghost",
                   size: "md",
                 }),
                 "text-body/label",
-              ),
-            )}
+              )}
+            >
+              Go to Home
+            </Link>
           </div>
         </div>
       </main>

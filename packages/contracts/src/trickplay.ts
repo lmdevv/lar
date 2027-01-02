@@ -114,11 +114,3 @@ export const trickplaySheetUrl = (
   token: string,
 ): string =>
   withToken(mediaBaseUrl, trickplayPath(fileId, manifest.version, `${String(sheet)}.jpg`), token);
-
-/** The URL of a file's manifest as JSON (`TrickplayManifest`), with the session's playback token. */
-export const trickplayManifestUrl = (
-  mediaBaseUrl: string,
-  fileId: string,
-  version: TrickplayVersion,
-  token: string,
-): string => withToken(mediaBaseUrl, trickplayPath(fileId, version, "manifest.json"), token);

@@ -61,11 +61,7 @@ describe("the setup lines", () => {
     expect(lines.length).toBeGreaterThan(0);
 
     for (const line of lines) {
-      if (line.kind === "command") {
-        expect(commands).toContain(line.text);
-      } else {
-        expect(page).toContain(line.text);
-      }
+      expect(commands).toContain(line.text);
     }
   });
 
@@ -80,8 +76,8 @@ describe("the setup lines", () => {
       `export LAR_MCP_KEY=${key}`,
     );
     expect(setupLines("executor", "network", made)).toEqual([
-      { label: "URL", text: "http://nas.tailnet.ts.net:8080/mcp", kind: "value" },
-      { label: "Header", text: `Authorization: Bearer ${key}`, kind: "value" },
+      { label: "URL", text: "http://nas.tailnet.ts.net:8080/mcp" },
+      { label: "Header", text: `Authorization: Bearer ${key}` },
     ]);
 
     for (const { agent, way } of everySetup) {
@@ -99,9 +95,9 @@ describe("the setup lines", () => {
 
     for (const agent of ["executor", "other"] as const) {
       expect(setupLines(agent, "network", internet)).toEqual([
-        { label: "URL", text: "http://nas.tailnet.ts.net:8080/mcp", kind: "value" },
-        { label: "Internet URL", text: DOCS_PUBLIC_MCP, kind: "value" },
-        { label: "Header", text: `Authorization: Bearer ${key}`, kind: "value" },
+        { label: "URL", text: "http://nas.tailnet.ts.net:8080/mcp" },
+        { label: "Internet URL", text: DOCS_PUBLIC_MCP },
+        { label: "Header", text: `Authorization: Bearer ${key}` },
       ]);
     }
 
@@ -119,7 +115,6 @@ describe("the setup lines", () => {
       expect(lines).toContainEqual({
         label: "Sign in",
         text: "lar auth login --server http://nas.tailnet.ts.net:8080/convex",
-        kind: "command",
       });
     }
   });

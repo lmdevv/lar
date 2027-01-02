@@ -18,16 +18,15 @@ const fieldVariants = cva(
   },
 );
 
-/** Props for {@link Input}; `start` and `end` render inside the field, beside the text. */
+/** Props for {@link Input}; `start` renders inside the field, before the text. */
 export type InputProps = Omit<InputPrimitive.Props, "size"> &
   VariantProps<typeof fieldVariants> & {
     readonly start?: ReactNode;
-    readonly end?: ReactNode;
     readonly fieldClassName?: string;
   };
 
-/** A labelled-elsewhere text input with optional leading and trailing adornments. */
-export function Input({ className, fieldClassName, size, start, end, ...props }: InputProps) {
+/** A labelled-elsewhere text input with an optional leading adornment. */
+export function Input({ className, fieldClassName, size, start, ...props }: InputProps) {
   return (
     <div data-slot="input-field" className={cn(fieldVariants({ size }), fieldClassName)}>
       {start}
@@ -39,7 +38,6 @@ export function Input({ className, fieldClassName, size, start, end, ...props }:
         )}
         {...props}
       />
-      {end}
     </div>
   );
 }

@@ -12,7 +12,6 @@ export interface IconButtonProps extends Omit<PressableProps, "children" | "styl
   /** What VoiceOver reads, such as `Back`. */
   readonly label: string;
   readonly variant?: "raised" | "glass" | "plain";
-  readonly filled?: boolean;
   /** `regular` is 44pt, `control` 52pt beside a pill button (D01 My List), `large` 56pt. */
   readonly size?: "regular" | "control" | "large";
   readonly className?: string;
@@ -25,7 +24,6 @@ export function IconButton({
   icon,
   label,
   variant = "raised",
-  filled = false,
   size = "regular",
   className,
   ...props
@@ -37,7 +35,6 @@ export function IconButton({
       icon={icon}
       tone={variant === "glass" ? "onMedia" : "default"}
       size={size === "large" ? "large" : "nav"}
-      filled={filled}
     />
   );
 

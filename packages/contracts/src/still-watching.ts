@@ -56,7 +56,3 @@ export const autoplayDue = (watching: StillWatching, now: number): AutoplayStep 
 /** Whether the question has waited long enough that the player closes. */
 export const unanswered = (watching: StillWatching, now: number): boolean =>
   watching.state === "asking" && now - watching.since >= CLOSE_AFTER_MS;
-
-/** How long the question has left before the player closes, or null when it isn't showing. */
-export const closesInMs = (watching: StillWatching, now: number): number | null =>
-  watching.state === "asking" ? Math.max(0, CLOSE_AFTER_MS - (now - watching.since)) : null;

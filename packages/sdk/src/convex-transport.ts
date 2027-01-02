@@ -832,11 +832,8 @@ const webSocketAdapter = (client: ConvexClient): ClientAdapter => {
   };
 };
 
-/** Options for the fetch-based transport. */
-export interface HttpOptions {
-  /** How often a subscription reads its query again. */
-  readonly pollInterval: Duration.Duration;
-}
+/** How often an HTTP subscription reads its query again. */
+const HTTP_POLL_INTERVAL = Duration.seconds(1);
 
 /**
  * Adapts the fetch-based client. It has no subscriptions, so `subscribe` polls. Each request reads the token as it leaves and sends it once: a refusal is the
@@ -844,7 +841,7 @@ export interface HttpOptions {
  * time in the order they were called, as the client's own queue keeps them, but the token each
  * carries is read as it leaves rather than when it was queued.
  */
-const httpAdapter = (client: ConvexHttpClient, options: HttpOptions): ClientAdapter => {
+const httpAdapter = (client: ConvexHttpClient): ClientAdapter => {
   let source: AuthTokenSource | null = null;
   let mutations: Promise<unknown> = Promise.resolve();
 
@@ -900,7 +897,7 @@ const httpAdapter = (client: ConvexHttpClient, options: HttpOptions): ClientAdap
 
         if (stopped) return;
         onValue(value);
-        timer = setTimeout(() => void poll(), Duration.toMillis(options.pollInterval));
+        timer = setTimeout(() => void poll(), Duration.toMillis(HTTP_POLL_INTERVAL));
       } catch (cause) {
         if (!stopped) onError(toError(cause));
       }
@@ -962,10 +959,5 @@ export const layerWebSocket = (url: string): Layer.Layer<ConvexTransport, Transp
   );
 
 /** One-shot HTTP calls to `url`; subscriptions poll. Suits short-lived processes such as the CLI. */
-export const layerHttp = (
-  url: string,
-  options: HttpOptions = { pollInterval: Duration.seconds(1) },
-): Layer.Layer<ConvexTransport, TransportError> =>
-  layerFromAdapter(
-    openAdapter(() => httpAdapter(new ConvexHttpClient(url, { logger: false }), options)),
-  );
+export const layerHttp = (url: string): Layer.Layer<ConvexTransport, TransportError> =>
+  layerFromAdapter(openAdapter(() => httpAdapter(new ConvexHttpClient(url, { logger: false }))));

@@ -14,8 +14,6 @@ export interface JellyfinSource {
   readonly url: string;
   /** An API key Jellyfin accepts. */
   readonly apiKey: string;
-  /** Whether it is a real Jellyfin in Docker rather than the recorded server. */
-  readonly docker: boolean;
   /** Stops the server and resolves once it exited. */
   readonly stop: () => Promise<void>;
 }
@@ -69,7 +67,7 @@ export const startJellyfinSource = (workspace: string): Promise<JellyfinSource> 
       try {
         const ready = parseJellyfinReady(line);
 
-        resolve({ url: ready.url, apiKey: ready.apiKey, docker, stop });
+        resolve({ url: ready.url, apiKey: ready.apiKey, stop });
       } catch (cause) {
         reject(cause);
         void stop();
