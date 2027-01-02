@@ -116,7 +116,7 @@ const asksAround = (
           asked += 1;
 
           return Promise.resolve(issuedOf(token));
-        });
+        }, Option.none());
         yield* Effect.sync(() => asked).pipe(
           Effect.repeat({ until: (count) => count >= 2, schedule: Schedule.spaced("50 millis") }),
           Effect.timeout(Duration.seconds(5)),
@@ -155,7 +155,9 @@ describe.concurrent("layerWebSocket", () => {
   }, 30_000);
 
   it("stops asking for a token once signed out", async () => {
-    const { stopped, later } = await asksAround((connection) => connection.setAuth(null));
+    const { stopped, later } = await asksAround((connection) =>
+      connection.setAuth(null, Option.none()),
+    );
 
     expect(later).toBe(stopped);
   }, 15_000);
@@ -178,7 +180,7 @@ describe.concurrent("layerWebSocket", () => {
             asked += 1;
 
             return Promise.resolve(issuedOf(asked === 1 ? signedIn : refreshed));
-          });
+          }, Option.none());
           yield* connection.call("query", "account:viewer", { ask: 1 });
           yield* Effect.sleep(Duration.millis(300));
 
@@ -189,7 +191,7 @@ describe.concurrent("layerWebSocket", () => {
           // Signing in again, as the media service's probe does.
           const second = jwtIssuedAt(Date.now(), 3600, "user|session-2");
 
-          yield* connection.setAuth(ConvexTransport.fixedToken(second));
+          yield* connection.setAuth(ConvexTransport.fixedToken(second), Option.none());
 
           return yield* connection
             .call("query", "account:viewer", { ask: 2 })
@@ -447,7 +449,7 @@ describe("the HTTP connection", () => {
           const token = { current: "first" };
           const attached: Array<string | undefined> = [];
 
-          yield* transport.setAuth(() => Promise.resolve(issuedOf(token.current)));
+          yield* transport.setAuth(() => Promise.resolve(issuedOf(token.current)), Option.none());
 
           const first = yield* Effect.forkChild(
             transport.call("mutation", "test:write", { n: 1 }, (sent) => {
@@ -529,7 +531,7 @@ describe("the WebSocket connection", () => {
                     Effect.as(issued),
                   ),
                 );
-          });
+          }, Option.some("ada|session-a"));
           yield* fake.acceptedTokens.pipe(
             Effect.repeat({
               until: (accepted) => accepted.includes(t2),
@@ -645,11 +647,12 @@ describe("clientTokenFetchers", () => {
 
         return Promise.resolve(issuedOf("token"));
       },
+      Option.none(),
       (given) => {
         if (given !== null) installed.push(given);
       },
     );
-    await fetchers.install(null, () => undefined);
+    await fetchers.install(null, Option.none(), () => undefined);
 
     const [retired] = installed;
 
@@ -664,12 +667,12 @@ describe("clientTokenFetchers", () => {
     const fetchers = clientTokenFetchers();
     const applied: Array<AuthTokenFetcher | null> = [];
 
-    const failed = fetchers.install(null, () => {
+    const failed = fetchers.install(null, Option.none(), () => {
       throw new Error("ConvexReactClient has already been closed.");
     });
 
     await expect(failed).rejects.toThrow("already been closed");
-    await fetchers.install(null, (given) => {
+    await fetchers.install(null, Option.none(), (given) => {
       applied.push(given);
     });
 
@@ -692,6 +695,7 @@ describe("clientTokenFetchers", () => {
           answers.push(resolve);
         });
       },
+      Option.none(),
       (given) => {
         if (given !== null) installed.push(given);
       },

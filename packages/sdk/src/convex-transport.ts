@@ -97,6 +97,14 @@ const attachNothing: Attached = () => undefined;
  */
 export const sameSession = Option.makeEquivalence(Equivalence.strictEqual<string>());
 
+/** What the caller of a mutation or action hears when its session ended before it was sent. */
+const endedUnsent = (): Error =>
+  new Error("the session ended before this was sent, so it has not run");
+
+/** What the caller of a mutation or action hears when its session ended before the answer came. */
+const sessionEnded = (): Error =>
+  new Error("the session ended before the server answered, so this may or may not have run");
+
 /** Stops a subscription. */
 export type Unsubscribe = () => void;
 
@@ -135,8 +143,15 @@ export interface ClientAdapter {
     onError: (error: Error) => void,
     attached: Attached,
   ) => Unsubscribe;
-  /** Resolves once the client uses `source`, or no source when null. */
-  readonly setAuth: (source: AuthTokenSource | null) => Promise<void>;
+  /**
+   * Resolves once the client uses `source`, or no source when null, for `session`: the session the
+   * calls from now on are made in, none while signed out. A change of it fails every mutation and
+   * action not answered yet. A closed WebSocket client takes nothing and never asks `source`.
+   */
+  readonly setAuth: (
+    source: AuthTokenSource | null,
+    session: Option.Option<string>,
+  ) => Promise<void>;
   /**
    * Resolves once the server has answered the client's current token source, with its answer;
    * at once, with `none`, for a client that authenticates each request or has no source.
@@ -171,8 +186,19 @@ export interface Interface {
     args: WireArgs,
     attached?: Attached,
   ) => Stream.Stream<Value, CallError>;
-  /** Uses `source` for the auth token of every later call; null signs the connection out. */
-  readonly setAuth: (source: AuthTokenSource | null) => Effect.Effect<void>;
+  /**
+   * Uses `source` for the auth token of every later call; null signs the connection out. `session`
+   * is the session those calls are made in, named by its subject as `IssuedToken.session` is: none
+   * while signed out, and the one still held while its connection only runs signed out for now.
+   *
+   * A mutation or action never runs in another session than the one it was made in. One the server
+   * has not answered when `session` changes fails with `TransportError`, whose message says
+   * whether it may have run; subscriptions and queries go on and answer as the new session.
+   */
+  readonly setAuth: (
+    source: AuthTokenSource | null,
+    session: Option.Option<string>,
+  ) => Effect.Effect<void>;
   /**
    * Waits until the server has answered the connection's current token source, so a call made then
    * runs as that session and no answer under an earlier token reaches it, and tells what it
@@ -363,7 +389,7 @@ export const make = (adapter: ClientAdapter): Effect.Effect<Interface> =>
             (unsubscribe) => Effect.sync(unsubscribe),
           ),
         ).pipe(Stream.changesWith(sameResult)),
-      setAuth: (source) => Effect.promise(() => adapter.setAuth(source)),
+      setAuth: (source, session) => Effect.promise(() => adapter.setAuth(source, session)),
       authenticated: Effect.promise(() => adapter.authenticated()),
       connection: Stream.callback<ConnectionState>((queue) =>
         Effect.acquireRelease(
@@ -570,9 +596,11 @@ const sentOver = (start: FetcherMoment, end: FetcherMoment): SentWith =>
  * none; a source whose refresh can never succeed must answer none in the end, as `Auth` does once
  * the server has failed every refresh for a while. Each ask names the token refused last, so the
  * source tries again rather than share the refresh that kept it. `install` and `retire` end every
- * earlier fetcher at once: its fetches answer null and its source is never asked again. `held`
- * names the token the client uses now: none until the newest source has answered, and null while
- * it has no source.
+ * earlier fetcher at once: its fetches answer null and its source is never asked again. A source
+ * may already answer for the next session when the client is still about to hear of it, so a token
+ * of another session than the one a fetcher was installed for answers null too. `held` names the
+ * token the client uses now: none until the newest source has answered, and null while it has no
+ * source.
  */
 export const clientTokenFetchers = () => {
   let generation = new AbortController();
@@ -587,7 +615,11 @@ export const clientTokenFetchers = () => {
     generation = new AbortController();
   };
 
-  const fetcherFor = (source: AuthTokenSource, signal: AbortSignal) => {
+  const fetcherFor = (
+    source: AuthTokenSource,
+    session: Option.Option<string>,
+    signal: AbortSignal,
+  ) => {
     // The client keeps only the answer of the fetch it started last, so that answer is the token
     // it holds, and an older fetch still asking can stop: its answer will be discarded.
     const answering = { resolve: (_answer: Authentication): void => undefined };
@@ -640,9 +672,11 @@ export const clientTokenFetchers = () => {
       latest += 1;
       const fetch = latest;
 
-      const issued = forceRefreshToken
+      const answered = forceRefreshToken
         ? await renewed(fetch, heldToken(), 0)
         : await unlessAborted(source(Option.none()), signal);
+
+      const issued = answered !== null && sameSession(answered.session, session) ? answered : null;
 
       // Clearing auth leaves the client's scheduled refresh in place, so a retired fetcher can
       // still be asked after a sign-out, and must not hand the old session back.
@@ -675,27 +709,32 @@ export const clientTokenFetchers = () => {
   };
 
   /**
-   * Retires every earlier fetcher, then hands `apply` the fetcher for `source`, or null to sign
-   * out, once the client has had the answers the retired fetchers owed it. An answer that lands
-   * after the client gets a new fetcher is ignored, and when the client stopped its connection to
-   * wait for that answer, it never restarts the connection.
+   * Retires every earlier fetcher, then hands `apply` the fetcher for `source`, which answers for
+   * `session`, or null to sign out. A client that had earlier fetchers first gets the answers they
+   * owe it: one that lands after the client gets a new fetcher is ignored, and when the client
+   * stopped its connection to wait for that answer, it never restarts the connection. A `fresh`
+   * client is owed none and takes the fetcher at once, before its socket opens.
    */
   const install = (
     source: AuthTokenSource | null,
+    session: Option.Option<string>,
     apply: (fetcher: AuthTokenFetcher | null, answered: (accepted: boolean) => void) => void,
+    fresh = false,
   ): Promise<void> => {
     retire();
     const { signal } = generation;
-    const made = source === null ? null : fetcherFor(source, signal);
+    const made = source === null ? null : fetcherFor(source, session, signal);
     const owed = [...fetching];
     const previous = installing;
 
     installs += 1;
 
     const installed = (async () => {
-      await previous;
-      await Promise.allSettled(owed);
-      await nextTask();
+      if (!fresh) {
+        await previous;
+        await Promise.allSettled(owed);
+        await nextTask();
+      }
 
       if (signal.aborted) return;
       apply(made?.fetcher ?? null, (accepted) => made?.state.answer(accepted));
@@ -796,35 +835,116 @@ const connectionOf = (state: ClientConnectionState): ConnectionState => ({
   waitingSince: state.timeOfOldestInflightRequest?.getTime() ?? null,
 });
 
-const webSocketAdapter = (client: ConvexClient): ClientAdapter => {
+/** What follows the connection across its clients: a live query, or a listener to its state. */
+interface Follower {
+  readonly attach: (client: ConvexClient) => Unsubscribe;
+  detach: Unsubscribe;
+}
+
+/**
+ * Adapts the WebSocket client `open` opens. A Convex client keeps every mutation and action it has
+ * no answer for and sends it after a reconnect as whoever is signed in by then, and it has no way
+ * to take one back. So a client serves one person's session: when that ends, or calls of a
+ * signed-out connection still wait, the client closes with the calls it holds, each of which fails,
+ * and a new one takes over what follows the connection. A signed-out client without such calls
+ * becomes the next session's, so a sign-in needs no second connection.
+ */
+const webSocketAdapter = (open: () => ConvexClient): ClientAdapter => {
   const fetchers = clientTokenFetchers();
+  let client = open();
+  /** The session the calls in `client` were made in. */
+  let session = Option.none<string>();
+  let closed = false;
+  /** Fails each mutation and action `client` holds, until its answer comes. */
+  const unanswered = new Set<(cause: Error) => void>();
+  const followers = new Set<Follower>();
+
+  const follow = (attach: Follower["attach"]): Unsubscribe => {
+    const follower: Follower = { attach, detach: attach(client) };
+
+    followers.add(follower);
+
+    return () => {
+      followers.delete(follower);
+      follower.detach();
+    };
+  };
+
+  /**
+   * Goes on with a new client, which needs its auth in the same task: its socket can't open before,
+   * so nothing goes out without the token. The old client closes a task later. By then it has had
+   * the answer of each token fetch it waited for; closed between that answer and taking it, it
+   * throws. Until then it still has its own session's token, or none.
+   */
+  const replaceClient = (): void => {
+    const old = client;
+
+    void nextTask().then(() => old.close());
+    client = open();
+
+    for (const follower of followers) {
+      follower.detach();
+      follower.detach = follower.attach(client);
+    }
+
+    for (const fail of unanswered) fail(sessionEnded());
+    unanswered.clear();
+  };
+
+  /** Runs a mutation or action on `client`, which settles none of its calls once closed. */
+  const change = (
+    kind: Exclude<FunctionKind, "query">,
+    path: FunctionPath,
+    args: WireArgs,
+  ): Promise<Value> =>
+    new Promise((resolve, reject) => {
+      unanswered.add(reject);
+      callByKind(client, kind, path, args)
+        .finally(() => unanswered.delete(reject))
+        .then(resolve, reject);
+    });
 
   const subscribe = heldSubscribe(fetchers, (path, args, onValue, onError) =>
-    client.onUpdate(reference("query", path), args, onValue, (error) => {
-      onError(toError(error));
-    }),
+    follow((to) =>
+      to.onUpdate(reference("query", path), args, onValue, (error) => {
+        onError(toError(error));
+      }),
+    ),
   );
 
   return {
     call: heldCall(fetchers, (kind, path, args, signal) =>
-      kind === "query"
-        ? queryOnce(subscribe, path, args, signal)
-        : callByKind(client, kind, path, args),
+      kind === "query" ? queryOnce(subscribe, path, args, signal) : change(kind, path, args),
     ),
     subscribe,
-    setAuth: (source) =>
-      fetchers.install(source, (fetcher, answered) => {
-        client.setAuth(fetcher ?? signedOut, answered);
-      }),
-    authenticated: fetchers.authenticated,
-    connection: (listener) => {
-      listener(connectionOf(client.connectionState()));
+    setAuth: (source, next) => {
+      if (closed) return Promise.resolve();
 
-      return client.subscribeToConnectionState((state) => {
-        listener(connectionOf(state));
-      });
+      const fresh = !sameSession(session, next) && (Option.isSome(session) || unanswered.size > 0);
+
+      if (fresh) replaceClient();
+      session = next;
+
+      return fetchers.install(
+        source,
+        next,
+        (fetcher, answered) => {
+          client.setAuth(fetcher ?? signedOut, answered);
+        },
+        fresh,
+      );
     },
+    authenticated: fetchers.authenticated,
+    connection: (listener) =>
+      follow((to) => {
+        listener(connectionOf(to.connectionState()));
+
+        return to.subscribeToConnectionState((state) => {
+          listener(connectionOf(state));
+        });
+      }),
     close: () => {
+      closed = true;
       fetchers.retire();
 
       return client.close();
@@ -839,10 +959,12 @@ const HTTP_POLL_INTERVAL = Duration.seconds(1);
  * Adapts the fetch-based client. It has no subscriptions, so `subscribe` polls. Each request reads the token as it leaves and sends it once: a refusal is the
  * session's to judge (D51), never a reason to send the request again. Mutations leave one at a
  * time in the order they were called, as the client's own queue keeps them, but the token each
- * carries is read as it leaves rather than when it was queued.
+ * carries is read as it leaves rather than when it was queued. A mutation or action whose session
+ * ended before it leaves fails instead.
  */
 const httpAdapter = (client: ConvexHttpClient): ClientAdapter => {
   let source: AuthTokenSource | null = null;
+  let session = Option.none<string>();
   let mutations: Promise<unknown> = Promise.resolve();
 
   // The client reads its token synchronously as a request starts, so the token set here is the
@@ -851,9 +973,15 @@ const httpAdapter = (client: ConvexHttpClient): ClientAdapter => {
     kind: FunctionKind,
     path: FunctionPath,
     args: WireArgs,
+    madeIn: Option.Option<string>,
     attached: Attached,
   ): Promise<Value> => {
     const issued = source === null ? null : await source(Option.none());
+
+    // The source may answer for the next session before `setAuth` names it.
+    const sentIn = issued === null ? session : issued.session;
+
+    if (kind !== "query" && !sameSession(madeIn, sentIn)) throw endedUnsent();
 
     if (issued === null) client.clearAuth();
     else client.setAuth(issued.token);
@@ -873,8 +1001,10 @@ const httpAdapter = (client: ConvexHttpClient): ClientAdapter => {
     _signal: AbortSignal,
     attached: Attached,
   ): Promise<Value> => {
-    if (kind !== "mutation") return send(kind, path, args, attached);
-    const turn = mutations.then(() => send(kind, path, args, attached));
+    const madeIn = session;
+
+    if (kind !== "mutation") return send(kind, path, args, madeIn, attached);
+    const turn = mutations.then(() => send(kind, path, args, madeIn, attached));
 
     mutations = turn.catch(() => undefined);
 
@@ -914,8 +1044,9 @@ const httpAdapter = (client: ConvexHttpClient): ClientAdapter => {
   return {
     call,
     subscribe,
-    setAuth: (next) => {
-      source = next;
+    setAuth: (nextSource, next) => {
+      source = nextSource;
+      session = next;
 
       return Promise.resolve();
     },
@@ -954,7 +1085,9 @@ const openAdapter = (open: () => ClientAdapter): Effect.Effect<ClientAdapter, Tr
 export const layerWebSocket = (url: string): Layer.Layer<ConvexTransport, TransportError> =>
   layerFromAdapter(
     openAdapter(() =>
-      webSocketAdapter(new ConvexClient(url, { logger: false, unsavedChangesWarning: false })),
+      webSocketAdapter(
+        () => new ConvexClient(url, { logger: false, unsavedChangesWarning: false }),
+      ),
     ),
   );
 

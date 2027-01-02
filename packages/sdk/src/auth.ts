@@ -470,7 +470,10 @@ export const makeEngine = Effect.fn("Auth.makeEngine")(function* (options: Optio
   const adopt = Effect.fn("Auth.adopt")(function* (next: Option.Option<StoredSession>) {
     yield* setSession(next);
     yield* Ref.set(failing, Option.none());
-    yield* transport.setAuth(Option.isSome(next) ? tokenSource : null);
+    yield* transport.setAuth(
+      Option.isSome(next) ? tokenSource : null,
+      Option.flatMap(next, sessionOf),
+    );
     yield* SubscriptionRef.set(status, Option.isSome(next) ? "signedIn" : "signedOut");
     yield* SubscriptionRef.set(reconnecting, false);
   });
@@ -778,13 +781,13 @@ export const makeEngine = Effect.fn("Auth.makeEngine")(function* (options: Optio
   const runSignedOut = Effect.fn("Auth.runSignedOut")(function* (seen: StoredSession) {
     if (yield* SubscriptionRef.get(reconnecting)) return;
     yield* SubscriptionRef.set(reconnecting, true);
-    yield* transport.setAuth(null);
+    yield* transport.setAuth(null, sessionOf(seen));
     yield* FiberHandle.run(renewal, renewInBackground(seen));
   });
 
   const reconnect = Effect.gen(function* () {
     if (!(yield* SubscriptionRef.get(reconnecting))) return;
-    yield* transport.setAuth(tokenSource);
+    yield* transport.setAuth(tokenSource, Option.flatMap(yield* heldSession, sessionOf));
     yield* SubscriptionRef.set(reconnecting, false);
     yield* Effect.logInfo("Auth.reconnected");
   });
@@ -1274,10 +1277,15 @@ export const makeEngine = Effect.fn("Auth.makeEngine")(function* (options: Optio
     held: Effect.flatMap(currentToken, issue),
     issue: Effect.flatMap(accessToken(false), issue),
     refuse: (rejected) => Effect.map(refuseHeld(rejected), (answer) => answer.refusal),
-    catchUp: Effect.gen(function* () {
-      if (Option.isNone(yield* heldSession) || (yield* SubscriptionRef.get(reconnecting))) return;
-      yield* transport.setAuth(tokenSource);
-    }),
+    // Under the permit, so no other session is adopted between reading the held one and naming it.
+    catchUp: committing.withPermits(1)(
+      Effect.gen(function* () {
+        const held = yield* heldSession;
+
+        if (Option.isNone(held) || (yield* SubscriptionRef.get(reconnecting))) return;
+        yield* transport.setAuth(tokenSource, sessionOf(held.value));
+      }),
+    ),
   };
 
   return engine;
