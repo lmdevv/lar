@@ -174,9 +174,14 @@ the diff does not reach the workspaces they test. `scripts/ios-apps.sh` scopes t
 the native app, as the script's header lists. A change to TypeScript or CSS alone never builds. `CI passed` fails when any job fails or is
 cancelled, and `main` requires it. A new push to a PR cancels its older run.
 
+A PR stacked on another PR's branch runs the fast jobs only: `check`, the unit tests, the iOS
+bundles, and the `verify-media` skill's tests. Its result is named `Fast checks passed`, which `main`
+does not accept, so the PR cannot merge until a push after it targets `main` runs every job. Change
+the PR's base before pushing its rebase. If the rebase went first, close and reopen the PR.
+
 A PR to `main` that only stamps a release (`scripts/release-only.sh`) runs `check`, the unit tests,
 and the iOS bundles. It leaves the stack, media, Nix, and native iOS jobs to `main`, which runs
 them all on the release's commit before the release publishes.
 
-PRs matching the `paths` in `.github/workflows/image.yml` also run its `build and smoke-test`,
+PRs to `main` matching the `paths` in `.github/workflows/image.yml` also run its `build and smoke-test`,
 which `main` does not require, so check it yourself before merging.
