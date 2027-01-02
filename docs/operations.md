@@ -374,12 +374,12 @@ during a stream, first on the GPU without it and then in software.
   it (64 MiB at most), and the oldest is deleted before a write would pass the cap. Files last
   written more than `LOG_RETENTION_DAYS` (14) ago go too. `LOG_LEVEL` (`info`) sets the least
   severe level for both; at `warn` or `error` the retained log loses the `INFO` records playback
-  diagnostics read (stream starts, player attaches, startups and stalls), and the timeline says
-  so. Lines waiting to be written are capped at 8 MiB of text; past that they are dropped and
-  counted (`RetainedLogs.dropped`). When the folder cannot be written or read, the service logs
-  to standard output only, says so once (`RetainedLogs.unwritable`), retries with every batch,
-  and `lar logs` says since when. A folder that comes back, such as a late mount, is listed
-  again at once, so the files already in it count against the cap.
+  diagnostics read (stream starts, player attaches, startups, viewer actions, and stalls), and the
+  timeline says so. Lines waiting to be written are capped at 8 MiB of text; past that they are
+  dropped and counted (`RetainedLogs.dropped`). When the folder cannot be written or read, the
+  service logs to standard output only, says so once (`RetainedLogs.unwritable`), retries with
+  every batch, and `lar logs` says since when. A folder that comes back, such as a late mount, is
+  listed again at once, so the files already in it count against the cap.
 - Each HTTP response logs `HttpServer.response` at `DEBUG` with its method, status, time taken,
   and path (no query string, cut to 128 characters), so at the default `info` nothing a caller
   sends without a token reaches the retained log. A handler that died logs
@@ -413,12 +413,12 @@ during a stream, first on the GPU without it and then in software.
   `MediaRoutes.segment` at `DEBUG` below. Stream starts (with the source video's codec, dimensions,
   and dynamic range, and the encoded output's when transcoded), encoder restarts, mode changes, and
   ends (with the reason, such as `idle`) log at `INFO`.
-- The web, iOS, and Apple TV players report how long each session took to start, their stalls,
-  errors, dropped frames (web only), hls.js segment load times, recoveries, and on Apple devices
-  their hardware identifier (`deviceModel`, such as `AppleTV5,3` or `iPhone15,2`) on
-  `Player.attached` to `POST /api/playback/diagnostics` with their playback's ticket, in batches the
-  service validates and limits: each session 300 events at once, then 2 a second; each account 400
-  at once, then 8 a second, so four screens of one family account can each report every hls.js
+- The web, iOS, and Apple TV players report how long each session took to start, what the viewer
+  does, their stalls, errors, dropped frames (web only), hls.js segment load times, recoveries, and
+  on Apple devices their hardware identifier (`deviceModel`, such as `AppleTV5,3` or `iPhone15,2`)
+  on `Player.attached` to `POST /api/playback/diagnostics` with their playback's ticket, in batches
+  the service validates and limits: each session 300 events at once, then 2 a second; each account
+  400 at once, then 8 a second, so four screens of one family account can each report every hls.js
   segment load. A refused batch, and a refused diagnostics read, answers `429` with `Retry-After`.
   They land in the same log as `Player.*` records. An event's stream counts as its `streamId` only
   when the stream is the ticket's playback's own (or ended in the last ten minutes); otherwise it
@@ -426,6 +426,15 @@ during a stream, first on the GPU without it and then in software.
   `lar diagnostics playback <session-id>` builds a session's timeline from both sides; admins read
   any session and other accounts only their own, a few times a minute. Audio/video drift is not
   measured: no player reports it.
+- `Player.viewer_acted` is one thing the viewer did in a movies player: play, pause, seek, skip a
+  segment, change the quality, speed, audio track, subtitles, their delay or burn-in, set the sleep
+  timer, change episode or version, or press Try again or Try Lower Quality. A pause by the sleep
+  timer or "Are you still watching?" says so. Seeks less than a second apart count as one, as do
+  speed and delay changes. It carries no title, name, or label from the library. These are not
+  reported: on iPhone and iPad, seeks from the lock screen or in Picture in Picture; on the web,
+  presses in the browser's own controls, such as Safari's full screen on iPhone or its Picture in
+  Picture; anywhere, what the viewer does before the first stream opens or on the message that it
+  could not start.
 - The music web app, its guest page, and the iOS and Apple TV music apps report each start of a
   song they stream
   to the same route, with that song's ticket: how long it took from the ask to play it to the first

@@ -1,7 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 
-import { ClientDiagnosticsRequest, PlayerObservation } from "@lar-media/contracts/diagnostics";
+import {
+  ClientDiagnosticsRequest,
+  PlayerObservation,
+  ViewerAction,
+} from "@lar-media/contracts/diagnostics";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import { StreamId } from "@lar-media/contracts/media-playback";
 import type { AudioStream } from "@lar-media/contracts/models/catalog";
@@ -14,7 +18,15 @@ import { MediaOrigin } from "./media-http";
 import type { Playback } from "./playback";
 import type { PlayerEvent, PlayerPort } from "./room-sync/player-port";
 import type { FrameCounts } from "./player-diagnostics";
-import { attached, reportDiagnostics } from "./player-diagnostics";
+import {
+  attached,
+  audioTrackAction,
+  reportDiagnostics,
+  seekAction,
+  sleepTimerAction,
+  subtitlesAction,
+  viewerActed,
+} from "./player-diagnostics";
 import { makeFakePlayer } from "./testing/fake-player";
 
 const batches: Array<ClientDiagnosticsRequest> = [];
@@ -1101,4 +1113,323 @@ describe("player observations", () => {
       expect("deviceModel" in obs).toBe(false);
     }
   });
+
+  it("builds ViewerAction helpers dropping invalid language tags", () => {
+    expect(audioTrackAction(2, "eng")).toStrictEqual(
+      ViewerAction.cases.AudioTrack.make({ streamIndex: 2, language: "eng" }),
+    );
+    expect(audioTrackAction(2, null)).toStrictEqual(
+      ViewerAction.cases.AudioTrack.make({ streamIndex: 2 }),
+    );
+    expect(audioTrackAction(2, "too-long-language-tag")).toStrictEqual(
+      ViewerAction.cases.AudioTrack.make({ streamIndex: 2 }),
+    );
+
+    expect(subtitlesAction(null)).toStrictEqual(ViewerAction.cases.Subtitles.make({ track: null }));
+    expect(subtitlesAction({ id: "e3", source: "embedded", language: "spa" })).toStrictEqual(
+      ViewerAction.cases.Subtitles.make({
+        track: { source: "embedded", streamIndex: 3, language: "spa" },
+      }),
+    );
+    expect(
+      subtitlesAction({ id: "e4", source: "embedded", language: "en-Latn-GB-x-private" }),
+    ).toStrictEqual(
+      ViewerAction.cases.Subtitles.make({ track: { source: "embedded", streamIndex: 4 } }),
+    );
+    expect(
+      subtitlesAction({ id: "x123456789abc", source: "sidecar", language: "eng" }),
+    ).toStrictEqual(
+      ViewerAction.cases.Subtitles.make({ track: { source: "sidecar", language: "eng" } }),
+    );
+    expect(subtitlesAction({ id: "dl_1", source: "sidecar", language: undefined })).toStrictEqual(
+      ViewerAction.cases.Subtitles.make({ track: { source: "sidecar" } }),
+    );
+
+    expect(sleepTimerAction({ kind: "after", minutes: 30 })).toStrictEqual(
+      ViewerAction.cases.SleepTimer.make({ choice: 30 }),
+    );
+    expect(sleepTimerAction({ kind: "itemEnd", itemKey: "t1:e1" })).toStrictEqual(
+      ViewerAction.cases.SleepTimer.make({ choice: "item-end" }),
+    );
+    expect(sleepTimerAction(null)).toStrictEqual(
+      ViewerAction.cases.SleepTimer.make({ choice: "off" }),
+    );
+  });
+});
+
+describe("viewer action merging", () => {
+  it("merges seeks less than a second apart into first position and last target", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(100_000);
+        const scope = yield* Scope.make();
+        const playback = playbackAt(base);
+
+        const recorder = yield* reportDiagnostics(player, {
+          platform: "web",
+          playback: () => Option.some(playback),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+        }).pipe(Scope.provide(scope));
+
+        recorder.record(viewerActed(100, ViewerAction.cases.Seek.make({ toSeconds: 110 })));
+        yield* TestClock.adjust(300);
+        // A non-viewer event mid-burst must not split the merged seek.
+        recorder.record(
+          PlayerObservation.cases.BufferingStarted.make({
+            positionSeconds: 110,
+            bufferedAheadSeconds: 0,
+          }),
+        );
+        yield* TestClock.adjust(300);
+        recorder.record(viewerActed(110, ViewerAction.cases.Seek.make({ toSeconds: 120 })));
+        yield* TestClock.adjust(999);
+        recorder.record(viewerActed(120, ViewerAction.cases.Seek.make({ toSeconds: 130 })));
+        // At least a full second later starts a separate seek.
+        yield* TestClock.adjust(1_000);
+        recorder.record(viewerActed(130, ViewerAction.cases.Seek.make({ toSeconds: 200 })));
+        yield* Scope.close(scope, Exit.void);
+
+        expect(
+          received().flatMap(({ ageMs, observation }) =>
+            Predicate.isTagged(observation, "ViewerActed") ? [{ ageMs, observation }] : [],
+          ),
+        ).toStrictEqual([
+          {
+            ageMs: 2_599,
+            observation: viewerActed(100, ViewerAction.cases.Seek.make({ toSeconds: 130 })),
+          },
+          {
+            ageMs: 0,
+            observation: viewerActed(130, ViewerAction.cases.Seek.make({ toSeconds: 200 })),
+          },
+        ]);
+      }),
+    ));
+
+  it("merges rapid speed and subtitle delay changes and flushes when another viewer action arrives", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(60_000);
+        const scope = yield* Scope.make();
+        const playback = playbackAt(base);
+
+        const recorder = yield* reportDiagnostics(player, {
+          platform: "ios",
+          playback: () => Option.some(playback),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+        }).pipe(Scope.provide(scope));
+
+        recorder.record(viewerActed(60, ViewerAction.cases.Speed.make({ rate: 1.25 })));
+        yield* TestClock.adjust(200);
+        recorder.record(viewerActed(60.2, ViewerAction.cases.Speed.make({ rate: 1.5 })));
+        yield* TestClock.adjust(200);
+        recorder.record(viewerActed(60.5, ViewerAction.cases.Speed.make({ rate: 2 })));
+        yield* TestClock.adjust(200);
+        recorder.record(viewerActed(61, ViewerAction.cases.SubtitleDelay.make({ delayMs: 100 })));
+        yield* TestClock.adjust(200);
+        recorder.record(viewerActed(61.4, ViewerAction.cases.SubtitleDelay.make({ delayMs: 200 })));
+        yield* TestClock.adjust(200);
+        recorder.record(viewerActed(61.8, ViewerAction.cases.SubtitleDelay.make({ delayMs: 300 })));
+        yield* TestClock.adjust(200);
+        recorder.record(viewerActed(62, ViewerAction.cases.Pause.make({ by: "viewer" })));
+        yield* Scope.close(scope, Exit.void);
+
+        expect(received().map((event) => event.observation)).toStrictEqual([
+          viewerActed(60, ViewerAction.cases.Speed.make({ rate: 2 })),
+          viewerActed(61, ViewerAction.cases.SubtitleDelay.make({ delayMs: 300 })),
+          viewerActed(62, ViewerAction.cases.Pause.make({ by: "viewer" })),
+        ]);
+      }),
+    ));
+
+  it("keeps seeks of two sessions apart, each with its own session's ticket", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(100_000);
+        const scope = yield* Scope.make();
+        const first = playbackAt(base, "v1.first.signature", "session-1");
+        const second = playbackAt(base, "v1.second.signature", "session-2");
+        let playing = first;
+
+        const recorder = yield* reportDiagnostics(player, {
+          platform: "ios",
+          playback: () => Option.some(playing),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+        }).pipe(Scope.provide(scope));
+
+        recorder.record(viewerActed(100, seekAction(110)));
+        yield* TestClock.adjust(200);
+        playing = second;
+        recorder.record(viewerActed(110, seekAction(120)));
+        yield* Scope.close(scope, Exit.void);
+
+        expect(
+          batches.map(({ token, events }) => ({
+            token: Redacted.value(token),
+            seen: events.map(({ observation }) => observation),
+          })),
+        ).toStrictEqual([
+          { token: "v1.first.signature", seen: [viewerActed(100, seekAction(110))] },
+          { token: "v1.second.signature", seen: [viewerActed(110, seekAction(120))] },
+        ]);
+      }),
+    ));
+
+  it("reports a seek to an unknown place as the start", () => {
+    expect(seekAction(Number.NaN)).toStrictEqual(ViewerAction.cases.Seek.make({ toSeconds: 0 }));
+  });
+
+  it("sends a held merged action on close even before the merge window ends", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(10_000);
+        const scope = yield* Scope.make();
+        const playback = playbackAt(base);
+
+        const recorder = yield* reportDiagnostics(player, {
+          platform: "tvos",
+          playback: () => Option.some(playback),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+        }).pipe(Scope.provide(scope));
+
+        recorder.record(viewerActed(10, ViewerAction.cases.Seek.make({ toSeconds: 20 })));
+        yield* TestClock.adjust(200);
+        recorder.record(viewerActed(20, ViewerAction.cases.Seek.make({ toSeconds: 30 })));
+        yield* TestClock.adjust(100);
+        recorder.close();
+        yield* Scope.close(scope, Exit.void);
+
+        expect(received().map((event) => event.observation)).toStrictEqual([
+          viewerActed(10, ViewerAction.cases.Seek.make({ toSeconds: 30 })),
+        ]);
+      }),
+    ));
+
+  it("holds an active burst across a periodic flush and sends it once a second has passed", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(10_000);
+        const playback = playbackAt(base);
+
+        const recorder = yield* reportDiagnostics(player, {
+          platform: "web",
+          playback: () => Option.some(playback),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+        });
+
+        yield* TestClock.adjust(4_600);
+        recorder.record(viewerActed(10, ViewerAction.cases.Seek.make({ toSeconds: 20 })));
+        yield* TestClock.adjust(400);
+        // Periodic flush at 5_000ms: only 400ms since seek, so keep holding for more presses.
+        recorder.record(viewerActed(20, ViewerAction.cases.Seek.make({ toSeconds: 30 })));
+        yield* TestClock.adjust(5_000);
+        yield* until(() => batches.length > 0);
+
+        expect(received().map((event) => event.observation)).toStrictEqual([
+          viewerActed(10, ViewerAction.cases.Seek.make({ toSeconds: 30 })),
+        ]);
+      }),
+    ));
+
+  it("sends what a held seek caused in the same batch as the seek", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(10_000);
+        const playback = playbackAt(base);
+
+        const recorder = yield* reportDiagnostics(player, {
+          platform: "web",
+          playback: () => Option.some(playback),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+        });
+
+        const buffering = PlayerObservation.cases.BufferingStarted.make({
+          positionSeconds: 20,
+          bufferedAheadSeconds: 0,
+        });
+
+        yield* TestClock.adjust(4_600);
+        recorder.record(viewerActed(10, ViewerAction.cases.Seek.make({ toSeconds: 20 })));
+        recorder.record(buffering);
+        // The periodic flush at 5_000ms finds the seek still open to more presses.
+        yield* TestClock.adjust(5_400);
+        yield* until(() => batches.length > 0);
+
+        expect(
+          batches.map((batch) => batch.events.map((event) => event.observation)),
+        ).toStrictEqual([
+          expect.arrayContaining([
+            viewerActed(10, ViewerAction.cases.Seek.make({ toSeconds: 20 })),
+            buffering,
+          ]),
+        ]);
+      }),
+    ));
+
+  it("sends what the viewer just did as the page goes away, and records on if it comes back", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(10_000);
+        const scope = yield* Scope.make();
+        const playback = playbackAt(base);
+
+        const recorder = yield* reportDiagnostics(player, {
+          platform: "web",
+          playback: () => Option.some(playback),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+        }).pipe(Scope.provide(scope));
+
+        const pause = viewerActed(10, ViewerAction.cases.Pause.make({ by: "viewer" }));
+        const seek = viewerActed(10, ViewerAction.cases.Seek.make({ toSeconds: 20 }));
+        const play = viewerActed(20, ViewerAction.cases.Play.make({}));
+
+        recorder.record(pause);
+        recorder.record(seek);
+        recorder.leave();
+        yield* until(() => batches.length === 1);
+
+        expect(received().map((event) => event.observation)).toStrictEqual([pause, seek]);
+
+        recorder.record(play);
+        yield* Scope.close(scope, Exit.void);
+
+        expect(received().map((event) => event.observation)).toStrictEqual([pause, seek, play]);
+      }),
+    ));
+
+  it("does not wait for one start's answer to send the next one's as the page goes away", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(10_000);
+        const sent: Array<string> = [];
+        let token = "v1.first.signature";
+
+        const recorder = yield* reportDiagnostics(player, {
+          platform: "web",
+          playback: () => Option.some(playbackAt(base, token)),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+          // The page is gone before any answer.
+          send: (request) => {
+            sent.push(Redacted.value(request.token));
+
+            return new Promise(() => undefined);
+          },
+        });
+
+        recorder.record(viewerActed(10, ViewerAction.cases.Version.make({})));
+        token = "v1.second.signature";
+        recorder.record(viewerActed(10, ViewerAction.cases.Pause.make({ by: "viewer" })));
+        recorder.leave();
+
+        expect(sent).toStrictEqual(["v1.first.signature", "v1.second.signature"]);
+      }),
+    ));
 });

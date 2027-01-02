@@ -1,7 +1,8 @@
+import { ViewerAction } from "@lar-media/contracts/diagnostics";
 import { SegmentSkips, skipOffer } from "@lar-media/contracts/segment-skips";
 import { useSegmentJump } from "@lar-media/sdk/react/segment-jump";
 import { segmentLabel, visibleCreditsAt, visibleSegment } from "@lar-media/contracts/segments";
-import { Playback } from "@lar-media/sdk/effect";
+import { Playback, PlayerDiagnostics } from "@lar-media/sdk/effect";
 import { useFirstRows } from "@lar-media/mobile-core/pages";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import * as Brightness from "expo-brightness";
@@ -284,6 +285,7 @@ function PlayerSession({
   const attemptIntent = useRef(attempt.intentAt);
   const attemptPlay = useRef(attempt.play);
   const inSessionNow = useRef(false);
+  const refusesPlayNow = useRef(false);
   const titleId = asTitleId(params.titleId);
   const [args] = useState(() => (download === null ? startArgsOf(params) : null));
 
@@ -331,6 +333,7 @@ function PlayerSession({
       intentAt: attemptIntent.current,
       play: networkHold.current?.play ?? attemptPlay.current,
       session: () => inSessionNow.current,
+      refusesPlay: () => refusesPlayNow.current,
       // The app may already be away when the player opens; a start then opens no stream.
       background: AppState.currentState === "background",
       hdrScreen: screenShowsHdr(),
@@ -467,9 +470,14 @@ function PlayerSession({
   const sessionMode = participates ? together.mode : "solo";
   const sessionStart = together.startAt;
 
+  // While the session plays, a guest who paused outside the app's controls may play on with it.
+  const refusesPlay =
+    inSession && !together.mayControl && together.session.clock.status === "paused";
+
   useEffect(() => {
     inSessionNow.current = inSession;
-  }, [inSession]);
+    refusesPlayNow.current = refusesPlay;
+  }, [inSession, refusesPlay]);
 
   useEffect(() => {
     if (!allowed || controller === null) return;
@@ -609,7 +617,7 @@ function PlayerSession({
     if (subtitleId !== null) {
       controller.selectSubtitle(
         subtitleId,
-        tracks?.burnSubtitle === true ? { burnIn: true } : undefined,
+        tracks?.burnSubtitle === true ? { burnIn: true, record: false } : { record: false },
       );
     }
   }, [playing, controller, snapshot.playback, startPreferences, startTracks]);
@@ -696,7 +704,15 @@ function PlayerSession({
   // the next episode too if the timer ran out while it loaded. Asking whether anyone is still
   // watching pauses too.
   useEffect(() => {
-    if ((sleepPauses || asking) && playingForSleep) controller?.port.pause();
+    if (!playingForSleep || controller === null) return;
+
+    if (sleepPauses) {
+      controller.recordViewerAction(ViewerAction.cases.Pause.make({ by: "sleep-timer" }));
+      controller.port.pause();
+    } else if (asking) {
+      controller.recordViewerAction(ViewerAction.cases.Pause.make({ by: "still-watching" }));
+      controller.port.pause();
+    }
   }, [sleepPauses, asking, playingForSleep, controller]);
 
   // The app's own volume, scaled down while the sleep timer fades the sound.
@@ -720,7 +736,9 @@ function PlayerSession({
           ended: media.ended,
           solo: !inSession,
           seek: (positionMs) =>
-            inSession ? follow.move({ kind: "seek", positionMs }) : controller.seek(positionMs),
+            inSession
+              ? follow.move({ kind: "seek", positionMs })
+              : controller.seek(positionMs, { record: false }),
           play: () => void controller.port.play(),
         },
   );
@@ -839,9 +857,12 @@ function PlayerSession({
     ) {
       endedCountdown.current = countdownStart;
 
-      if (countdownEnded()) advance();
+      if (countdownEnded()) {
+        controller?.recordViewerAction(ViewerAction.cases.Episode.make({ how: "countdown" }));
+        advance();
+      }
     }
-  }, [counting, countdownStart, countdownMs, advance, countdownEnded]);
+  }, [counting, countdownStart, countdownMs, advance, countdownEnded, controller]);
 
   const tileAt = useCallback(
     (seconds: number): ScrubTile | null =>
@@ -944,8 +965,13 @@ function PlayerSession({
     jump.clear();
     const targetMs = Math.min(Math.max(0, seconds), durationSeconds) * 1000;
 
-    if (inSession) follow.move({ kind: "seek", positionMs: targetMs });
-    else controller?.seek(targetMs);
+    if (inSession) {
+      if (together.mayControl) {
+        controller?.recordViewerAction(PlayerDiagnostics.seekAction(targetMs / 1000));
+      }
+
+      follow.move({ kind: "seek", positionMs: targetMs });
+    } else controller?.seek(targetMs);
   };
 
   const stillOf = (item: PlayerEpisode): string | undefined => {
@@ -960,6 +986,14 @@ function PlayerSession({
 
   const togglePlay = () => {
     poke();
+
+    if (!inSession || together.mayControl) {
+      controller?.recordViewerAction(
+        media.playing
+          ? ViewerAction.cases.Pause.make({ by: "viewer" })
+          : ViewerAction.cases.Play.make({}),
+      );
+    }
 
     if (inSession) follow.move({ kind: media.playing ? "pause" : "play" });
     else if (media.playing) port?.pause();
@@ -1112,9 +1146,19 @@ function PlayerSession({
                       timeLeft:
                         sleepTimer.leftMs === null ? null : formatSleepTimeLeft(sleepTimer.leftMs),
                       itemKey: params.episodeId === undefined ? null : sleepKey,
-                      onChoose: sleepTimer.set,
+                      onChoose: (choice) => {
+                        controller?.recordViewerAction(PlayerDiagnostics.sleepTimerAction(choice));
+                        sleepTimer.set(choice);
+                      },
                       onCustom: () => setPanel("sleep"),
-                      onCancel: sleepTimerRuns(sleepTimer.timer) ? cancelSleepTimer : null,
+                      onCancel: sleepTimerRuns(sleepTimer.timer)
+                        ? () => {
+                            controller?.recordViewerAction(
+                              PlayerDiagnostics.sleepTimerAction(null),
+                            );
+                            cancelSleepTimer();
+                          }
+                        : null,
                     }
               }
               tileAt={tileAt}
@@ -1131,7 +1175,16 @@ function PlayerSession({
                 if (snapshot.playback !== null) setPanel("audio");
               }}
               nextLabel={itemId === undefined ? "Next Episode" : "Next in Playlist"}
-              onNext={nextAction}
+              onNext={
+                nextAction === null
+                  ? null
+                  : () => {
+                      controller?.recordViewerAction(
+                        ViewerAction.cases.Episode.make({ how: "next-button" }),
+                      );
+                      nextAction();
+                    }
+              }
               onBrightness={setBrightness}
               onVolume={setVolume}
               onInteract={poke}
@@ -1148,12 +1201,35 @@ function PlayerSession({
           </Animated.View>
         ) : null}
         {showUndo ? (
-          <SegmentButton raised={visible || loading} label="Undo" onPress={jump.undo} />
+          <SegmentButton
+            raised={visible || loading}
+            label="Undo"
+            onPress={() => {
+              const fromSeconds = (controller?.port.positionMs() ?? 0) / 1000;
+              const undone = jump.undo();
+
+              if (undone !== null) {
+                controller?.recordViewerAction(
+                  PlayerDiagnostics.seekAction(undone.fromMs / 1000),
+                  fromSeconds,
+                );
+              }
+            }}
+          />
         ) : locked || offer === undefined ? null : (
           <SegmentButton
             raised={visible}
             label={segmentLabel(offer)}
-            onPress={() => jump.skip(offer)}
+            onPress={() => {
+              const jumped = jump.skip(offer);
+
+              if (jumped !== null) {
+                controller?.recordViewerAction(
+                  PlayerDiagnostics.skipAction(offer.kind, jumped.targetMs / 1000),
+                  jumped.fromMs / 1000,
+                );
+              }
+            }}
           />
         )}
       </View>
@@ -1180,7 +1256,10 @@ function PlayerSession({
             ? {}
             : { headline: "itemId" in next ? "Up Next in Playlist" : "Next Episode" })}
           onWatchCredits={() => setCreditsDismissed(true)}
-          onPlayNext={advance}
+          onPlayNext={() => {
+            controller?.recordViewerAction(ViewerAction.cases.Episode.make({ how: "play-next" }));
+            advance();
+          }}
         />
       ) : null}
 
@@ -1197,7 +1276,16 @@ function PlayerSession({
               ? follow.watchCredits
               : () => setClosedCard(shownCard.episode.id)
           }
-          onPlayNext={shownCard.canPlayNow ? together.actions.playQueued : null}
+          onPlayNext={
+            shownCard.canPlayNow
+              ? () => {
+                  controller?.recordViewerAction(
+                    ViewerAction.cases.Episode.make({ how: "play-next" }),
+                  );
+                  together.actions.playQueued();
+                }
+              : null
+          }
         />
       )}
 
@@ -1217,6 +1305,7 @@ function PlayerSession({
         <StillWatchingPanel
           onContinue={() => {
             stillWatching.continueWatching();
+            controller?.recordViewerAction(ViewerAction.cases.Episode.make({ how: "play-next" }));
             playNext?.();
           }}
           onDone={stillWatching.done}
@@ -1337,6 +1426,11 @@ function PlayerSession({
           stillUrl={stillOf}
           onEpisode={(item) => {
             setPanel(null);
+
+            if (item.id !== asEpisodeId(episode.id)) {
+              controller?.recordViewerAction(ViewerAction.cases.Episode.make({ how: "list" }));
+            }
+
             playEpisode(item.id);
           }}
           onClose={() => setPanel(null)}
@@ -1346,7 +1440,10 @@ function PlayerSession({
       {panel === "sleep" ? (
         <SleepTimerPanel
           onStart={(minutes) => {
-            sleepTimer.set({ kind: "after", minutes });
+            const choice = { kind: "after", minutes } as const;
+
+            controller?.recordViewerAction(PlayerDiagnostics.sleepTimerAction(choice));
+            sleepTimer.set(choice);
             setPanel(null);
           }}
           onClose={() => setPanel(null)}

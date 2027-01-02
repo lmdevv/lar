@@ -2,7 +2,9 @@ import {
   type ClientDiagnosticEvent,
   type ClientDiagnosticsRequest,
   DiagnosticsRateLimited,
+  type LogRecord,
   PlayerObservation,
+  ViewerAction,
 } from "@lar-media/contracts/diagnostics";
 import type { PlaybackTokenInvalid } from "@lar-media/contracts/media-playback";
 import { Clock, Context, Effect, Layer, Option, Predicate } from "effect";
@@ -71,6 +73,46 @@ const commonFields = (
 /** What a stall's record says the player held buffered, when its player says. */
 const bufferedOf = (bufferedAheadSeconds: number | undefined) =>
   bufferedAheadSeconds === undefined ? {} : { bufferedAheadSeconds };
+
+const languageOf = (language: string | undefined) => (language === undefined ? {} : { language });
+
+/** Flat log fields for one `ViewerAction`, so retained records carry no nested objects. */
+const viewerActionFields = (action: ViewerAction): LogRecord["annotations"] =>
+  ViewerAction.match(action, {
+    Play: () => ({ action: "play" }),
+    Pause: ({ by }) => ({ action: "pause", by }),
+    Seek: ({ toSeconds }) => ({ action: "seek", toSeconds }),
+    Skip: ({ segment, toSeconds }) => ({ action: "skip", segment, toSeconds }),
+    Version: () => ({ action: "version" }),
+    Quality: ({ choice }) => ({ action: "quality", choice }),
+    Speed: ({ rate }) => ({ action: "speed", rate }),
+    AudioTrack: ({ streamIndex, language }) => ({
+      action: "audio",
+      streamIndex,
+      ...languageOf(language),
+    }),
+    Subtitles: ({ track }) =>
+      track === null
+        ? { action: "subtitles", subtitleSource: null }
+        : track.source === "embedded"
+          ? {
+              action: "subtitles",
+              subtitleSource: "embedded",
+              streamIndex: track.streamIndex,
+              ...languageOf(track.language),
+            }
+          : {
+              action: "subtitles",
+              subtitleSource: "sidecar",
+              ...languageOf(track.language),
+            },
+    SubtitleDelay: ({ delayMs }) => ({ action: "subtitle-delay", delayMs }),
+    SubtitleBurnIn: ({ on }) => ({ action: "subtitle-burn-in", on }),
+    SleepTimer: ({ choice }) => ({ action: "sleep-timer", choice }),
+    Episode: ({ how }) => ({ action: "episode", how }),
+    Retry: () => ({ action: "retry" }),
+    LowerQuality: () => ({ action: "lower-quality" }),
+  });
 
 const logObservation = (
   observation: PlayerObservation,
@@ -168,6 +210,10 @@ const logObservation = (
     },
     Recovery: ({ action, reason }) =>
       Effect.logWarning(LogEvent.recovery).pipe(Effect.annotateLogs({ ...fields, action, reason })),
+    ViewerActed: ({ positionSeconds, action }) =>
+      Effect.logInfo(LogEvent.viewerActed).pipe(
+        Effect.annotateLogs({ ...fields, positionSeconds, ...viewerActionFields(action) }),
+      ),
     DriftSampled: ({ samples, medianMs, worstMs }) =>
       Effect.logInfo(LogEvent.driftSampled).pipe(
         Effect.annotateLogs({ ...fields, samples, medianMs, worstMs }),

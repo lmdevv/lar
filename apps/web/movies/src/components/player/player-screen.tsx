@@ -1,6 +1,7 @@
 import { playlistSearch } from "@/lib/catalog";
 import { localOnly } from "@lar-media/contracts/cast";
 import { creditsStartMs, DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
+import { ViewerAction } from "@lar-media/contracts/diagnostics";
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import type { Following } from "@lar-media/sdk/react/video-playlist";
@@ -14,7 +15,7 @@ import {
   sleepPausesPlayback,
   sleepTimerRuns,
 } from "@lar-media/contracts/sleep-timer";
-import { Playback, Versions } from "@lar-media/sdk/effect";
+import { Playback, PlayerDiagnostics, Versions } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { ChapterPopover } from "@lar-media/ui/components/chapter-popover";
 import { KeyHint, KeyHintProvider } from "@lar-media/ui/components/key-hint";
@@ -47,7 +48,7 @@ import {
   MoonIcon,
   PictureInPicture2Icon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { CastItem } from "@/casting/cast-profile";
@@ -553,7 +554,10 @@ export function PlayerScreen({
 
   const { toggle: toggleFullscreen, takeEscape } = useFullscreen(frame, video);
 
-  const seekTo = useCallback(
+  // A group session refuses a play, pause, or seek from someone who may not control it.
+  const controls = !inSession || together.mayControl;
+
+  const movePlayhead = useCallback(
     (seconds: number) => {
       if (output === null) return;
 
@@ -565,6 +569,24 @@ export function PlayerScreen({
       else output.seek(positionMs);
     },
     [output, duration, inSession, sessionMove],
+  );
+
+  const seekTo = useCallback(
+    (seconds: number) => {
+      if (output === null) return;
+
+      const clamped = Math.max(0, Math.min(duration, seconds));
+
+      if (controls) {
+        controller?.recordViewerAction(
+          PlayerDiagnostics.seekAction(clamped),
+          output.positionMs() / 1000,
+        );
+      }
+
+      movePlayhead(clamped);
+    },
+    [output, duration, controls, controller, movePlayhead],
   );
 
   const skip = useCallback(
@@ -612,10 +634,20 @@ export function PlayerScreen({
   const togglePlay = useCallback(() => {
     if (output === null) return;
 
-    if (needsGesture || output.isPaused()) play();
+    const paused = output.isPaused();
+
+    // The controller records a play that needs a gesture itself.
+    if (controls && !needsGesture) {
+      controller?.recordViewerAction(
+        paused ? ViewerAction.cases.Play.make({}) : ViewerAction.cases.Pause.make({ by: "viewer" }),
+        output.positionMs() / 1000,
+      );
+    }
+
+    if (needsGesture || paused) play();
     else if (inSession) sessionMove({ kind: "pause" });
     else output.pause();
-  }, [output, needsGesture, play, inSession, sessionMove]);
+  }, [output, needsGesture, play, inSession, sessionMove, controls, controller]);
 
   // Silence mutes and any other level unmutes, here and on a TV alike, so the mute button and the
   // slider always agree.
@@ -1096,7 +1128,7 @@ export function PlayerScreen({
   }, [inSession, cancelSleepTimer]);
 
   useEffect(() => {
-    if (speedLocked) controller?.setPlaybackRate(NORMAL_SPEED);
+    if (speedLocked) controller?.setPlaybackRate(NORMAL_SPEED, { record: false });
   }, [speedLocked, controller]);
 
   const sleepPauses = sleepPausesPlayback(sleepTimer.timer);
@@ -1108,8 +1140,22 @@ export function PlayerScreen({
   // next episode too if the timer ran out while it loaded. Asking whether anyone is still watching
   // pauses too.
   useEffect(() => {
-    if ((sleepPauses || asking) && playingForSleep) output?.pause();
-  }, [sleepPauses, asking, playingForSleep, output]);
+    if (!playingForSleep || output === null) return;
+
+    if (sleepPauses) {
+      controller?.recordViewerAction(
+        ViewerAction.cases.Pause.make({ by: "sleep-timer" }),
+        output.positionMs() / 1000,
+      );
+      output.pause();
+    } else if (asking) {
+      controller?.recordViewerAction(
+        ViewerAction.cases.Pause.make({ by: "still-watching" }),
+        output.positionMs() / 1000,
+      );
+      output.pause();
+    }
+  }, [sleepPauses, asking, playingForSleep, output, controller]);
 
   // The fade scales the level the viewer set and puts it back after; a TV keeps its own level.
   useEffect(() => {
@@ -1204,6 +1250,20 @@ export function PlayerScreen({
   const nextLabel = playingPlaylist ? "Next in playlist" : "Next episode";
   const nextAction = inSession ? sessionNextAction : upcoming === null ? null : playNext;
 
+  const pressNext = useMemo(
+    () =>
+      nextAction === null
+        ? null
+        : () => {
+            controller?.recordViewerAction(
+              ViewerAction.cases.Episode.make({ how: "next-button" }),
+              output === null ? undefined : output.positionMs() / 1000,
+            );
+            nextAction();
+          },
+    [nextAction, controller, output],
+  );
+
   const seasonEpisodes = useSeasonEpisodes(
     coreStart?.titleId ?? titleId,
     guest === undefined ? (episode?.seasonNumber ?? null) : null,
@@ -1217,8 +1277,14 @@ export function PlayerScreen({
   })();
 
   const playPrevious = useCallback(() => {
-    if (previousEpisode !== null) playEpisode(previousEpisode.id);
-  }, [playEpisode, previousEpisode]);
+    if (previousEpisode === null) return;
+
+    controller?.recordViewerAction(
+      ViewerAction.cases.Episode.make({ how: "previous-button" }),
+      output === null ? undefined : output.positionMs() / 1000,
+    );
+    playEpisode(previousEpisode.id);
+  }, [playEpisode, previousEpisode, controller, output]);
 
   const episodeIdNow = episode?.id ?? null;
   const seasonNow = episode?.seasonNumber ?? null;
@@ -1256,13 +1322,27 @@ export function PlayerScreen({
     [canPick, seasonEpisodes],
   );
 
+  const pickEpisodeFromList = useCallback(
+    (id: EpisodeId) => {
+      if (id !== episode?.id) {
+        controller?.recordViewerAction(
+          ViewerAction.cases.Episode.make({ how: "list" }),
+          output === null ? undefined : output.positionMs() / 1000,
+        );
+      }
+
+      playEpisode(id);
+    },
+    [episode?.id, controller, output, playEpisode],
+  );
+
   const selectEpisode = useCallback(
     (id: string) => {
       const chosen = seasonEpisodes?.find((candidate) => candidate.id === id);
 
-      if (chosen !== undefined && chosen.id !== episode?.id) playEpisode(chosen.id);
+      if (chosen !== undefined && chosen.id !== episode?.id) pickEpisodeFromList(chosen.id);
     },
-    [seasonEpisodes, episode?.id, playEpisode],
+    [seasonEpisodes, episode?.id, pickEpisodeFromList],
   );
 
   useMediaSession(
@@ -1284,7 +1364,7 @@ export function PlayerScreen({
           },
           seekTo,
           previous: previousEpisode === null || inSession ? null : playPrevious,
-          next: nextAction,
+          next: pressNext,
         },
   );
 
@@ -1292,6 +1372,13 @@ export function PlayerScreen({
   const countingDown = showNext && autoplay && (media.ended || creditsReached);
 
   if (!countingDown && countdown !== null) setCountdown(null);
+
+  const recordCountdownEnd = useEffectEvent(() => {
+    controller?.recordViewerAction(
+      ViewerAction.cases.Episode.make({ how: "countdown" }),
+      output === null ? undefined : output.positionMs() / 1000,
+    );
+  });
 
   // Only the countdown's end is autoplay's jump; the card's Play next is the viewer's own input.
   useEffect(() => {
@@ -1304,7 +1391,10 @@ export function PlayerScreen({
       ).pipe(
         Effect.andThen(
           Effect.sync(() => {
-            if (countdownEnded()) playNext();
+            if (countdownEnded()) {
+              recordCountdownEnd();
+              playNext();
+            }
           }),
         ),
       ),
@@ -1676,7 +1766,7 @@ export function PlayerScreen({
     playerShortcut("player.subtitles-earlier", () => subtitleDelay.stepWithNotice(-1)),
     playerShortcut("player.subtitles-later", () => subtitleDelay.stepWithNotice(1)),
     playerShortcut("player.next-episode", () => {
-      if (isPlaying) nextAction?.();
+      if (isPlaying) pressNext?.();
     }),
     playerShortcut("player.episodes", () => togglePopover("episodes")),
     playerShortcut("player.chapters", () => togglePopover("chapters")),
@@ -1769,7 +1859,7 @@ export function PlayerScreen({
       versionId,
       selectVersion,
       nextLabel,
-      nextEpisode: nextAction,
+      nextEpisode: pressNext,
       episodes: episodeOptions,
       episodeId: episode?.id ?? "",
       selectEpisode,
@@ -1799,7 +1889,7 @@ export function PlayerScreen({
       versionOptions,
       versionId,
       selectVersion,
-      nextAction,
+      pressNext,
       nextLabel,
       episodeOptions,
       episode?.id,
@@ -2040,7 +2130,7 @@ export function PlayerScreen({
         seasons={picking.seasons}
         current={picking.current}
         currentSeason={picking.currentSeason}
-        onPlay={playEpisode}
+        onPlay={pickEpisodeFromList}
       />
     );
 
@@ -2070,9 +2160,25 @@ export function PlayerScreen({
       hint={options?.hint}
       timeLeft={sleepTimeLeft}
       itemKey={episodeId === undefined ? null : sleepKey}
-      onChoose={sleepTimer.set}
+      onChoose={(choice) => {
+        controller?.recordViewerAction(
+          PlayerDiagnostics.sleepTimerAction(choice),
+          output === null ? undefined : output.positionMs() / 1000,
+        );
+        sleepTimer.set(choice);
+      }}
       onCustom={() => setCustomSleepOpen(true)}
-      onCancel={sleepTimerRuns(sleepTimer.timer) ? cancelSleepTimer : null}
+      onCancel={
+        sleepTimerRuns(sleepTimer.timer)
+          ? () => {
+              controller?.recordViewerAction(
+                PlayerDiagnostics.sleepTimerAction(null),
+                output === null ? undefined : output.positionMs() / 1000,
+              );
+              cancelSleepTimer();
+            }
+          : null
+      }
     />
   );
 
@@ -2319,7 +2425,7 @@ export function PlayerScreen({
             onVolumeCommit={commitVolume}
             onVolumeOpenChange={setVolumeOpen}
             nextLabel={nextLabel}
-            onNext={nextAction ?? undefined}
+            onNext={pressNext ?? undefined}
             onFullscreen={toggleFullscreen}
             topRowRef={setControlsTop}
           />
@@ -2516,8 +2622,17 @@ export function PlayerScreen({
             }}
             paused={media.paused}
             ended={media.ended}
-            seekTo={seekTo}
+            seekTo={movePlayhead}
             play={play}
+            onSkip={(segment, toSeconds, fromSeconds) => {
+              controller?.recordViewerAction(
+                PlayerDiagnostics.skipAction(segment, toSeconds),
+                fromSeconds,
+              );
+            }}
+            onUndo={(toSeconds, fromSeconds) => {
+              controller?.recordViewerAction(PlayerDiagnostics.seekAction(toSeconds), fromSeconds);
+            }}
             layout={layout}
             portraitSession={portraitSession}
           />
@@ -2535,7 +2650,13 @@ export function PlayerScreen({
             actions={{
               kind: "advance",
               countdownMs: countingDown ? (countdown ?? AUTOPLAY_COUNTDOWN.totalMs) : null,
-              onPlayNext: playNext,
+              onPlayNext: () => {
+                controller?.recordViewerAction(
+                  ViewerAction.cases.Episode.make({ how: "play-next" }),
+                  output === null ? undefined : output.positionMs() / 1000,
+                );
+                playNext();
+              },
               onWatchCredits: () => setCreditsDismissed(true),
             }}
           />
@@ -2549,13 +2670,27 @@ export function PlayerScreen({
                 ? {
                     kind: "advance",
                     countdownMs: sessionCard.countdownMs,
-                    onPlayNext: sessionPlayQueued,
+                    onPlayNext: () => {
+                      controller?.recordViewerAction(
+                        ViewerAction.cases.Episode.make({ how: "play-next" }),
+                        output === null ? undefined : output.positionMs() / 1000,
+                      );
+                      sessionPlayQueued();
+                    },
                     onWatchCredits: follow.watchCredits,
                   }
                 : {
                     kind: "follow",
                     countdownMs: sessionCard.countdownMs,
-                    onPlayNext: sessionCard.canPlayNow ? sessionPlayQueued : null,
+                    onPlayNext: sessionCard.canPlayNow
+                      ? () => {
+                          controller?.recordViewerAction(
+                            ViewerAction.cases.Episode.make({ how: "play-next" }),
+                            output === null ? undefined : output.positionMs() / 1000,
+                          );
+                          sessionPlayQueued();
+                        }
+                      : null,
                     onClose: () => setClosedCard(sessionCard.episode.id),
                   }
             }
@@ -2590,7 +2725,15 @@ export function PlayerScreen({
             open={customSleepOpen && showSleepTimer}
             container={overlays}
             onOpenChange={setCustomSleepOpen}
-            onStart={(minutes) => sleepTimer.set({ kind: "after", minutes })}
+            onStart={(minutes) => {
+              const choice = { kind: "after", minutes } as const;
+
+              controller?.recordViewerAction(
+                PlayerDiagnostics.sleepTimerAction(choice),
+                output === null ? undefined : output.positionMs() / 1000,
+              );
+              sleepTimer.set(choice);
+            }}
           />
           <LeaveDialog
             open={leaving !== null}
@@ -2604,6 +2747,10 @@ export function PlayerScreen({
             container={overlays}
             onContinue={() => {
               stillWatching.continueWatching();
+              controller?.recordViewerAction(
+                ViewerAction.cases.Episode.make({ how: "play-next" }),
+                output === null ? undefined : output.positionMs() / 1000,
+              );
               playNext();
             }}
             onDone={stillWatching.done}

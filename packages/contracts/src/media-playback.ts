@@ -177,6 +177,12 @@ const NegotiatedSubtitle = Schema.Struct({
   url: Schema.optional(Schema.String),
 });
 
+/** A quality choice a movies player offers the viewer. */
+export const QualityChoice = Schema.Literals(["auto", "original", "1080p", "720p", "480p"]);
+
+/** A quality choice a movies player offers the viewer. */
+export type QualityChoice = typeof QualityChoice.Type;
+
 /**
  * The most a viewer wants to receive, such as 720p on a slow connection. A source above it is
  * transcoded down; without it the service sends the best the client can play.

@@ -4,6 +4,7 @@ import {
   ClientDiagnosticsRequest,
   type LogRecord,
   PlayerObservation,
+  ViewerAction,
 } from "@lar-media/contracts/diagnostics";
 import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { StreamId } from "@lar-media/contracts/media-playback";
@@ -598,5 +599,291 @@ describe("client diagnostics", () => {
       );
       assert.strictEqual(entry?.details["deviceModel"], "AppleTV5,3");
     }),
+  );
+
+  it.live("shows a viewer action before what it caused in the same millisecond", () =>
+    Effect.gen(function* () {
+      const logged = yield* recorded([
+        {
+          ageMs: 0,
+          observation: PlayerObservation.cases.BufferingStarted.make({ positionSeconds: 60 }),
+        },
+        {
+          ageMs: 0,
+          observation: PlayerObservation.cases.ViewerActed.make({
+            positionSeconds: 60,
+            action: ViewerAction.cases.Seek.make({ toSeconds: 120 }),
+          }),
+        },
+      ]);
+
+      assert.deepStrictEqual(
+        timelineFrom(logged).entries.map((entry) => entry.kind),
+        ["viewer-acted", "buffering-started"],
+      );
+    }),
+  );
+
+  it.live(
+    "logs every viewer action as Player.viewer_acted at INFO with flat fields and timeline text",
+    () =>
+      Effect.gen(function* () {
+        const cases: ReadonlyArray<
+          readonly [number, ViewerAction, string, LogRecord["annotations"]]
+        > = [
+          [723, ViewerAction.cases.Play.make({}), "Played at 12:03", { action: "play" }],
+          [
+            723,
+            ViewerAction.cases.Pause.make({ by: "viewer" }),
+            "Paused at 12:03",
+            { action: "pause", by: "viewer" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Pause.make({ by: "sleep-timer" }),
+            "Sleep timer paused playback at 12:03",
+            { action: "pause", by: "sleep-timer" },
+          ],
+          [
+            3723,
+            ViewerAction.cases.Pause.make({ by: "still-watching" }),
+            "Still-watching check paused playback at 1:02:03",
+            { action: "pause", by: "still-watching" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Seek.make({ toSeconds: 850 }),
+            "Went from 12:03 to 14:10",
+            { action: "seek", toSeconds: 850 },
+          ],
+          [
+            15,
+            ViewerAction.cases.Skip.make({ segment: "intro", toSeconds: 90 }),
+            "Skipped the intro to 1:30",
+            { action: "skip", segment: "intro", toSeconds: 90 },
+          ],
+          [
+            10,
+            ViewerAction.cases.Skip.make({ segment: "recap", toSeconds: 75 }),
+            "Skipped the recap to 1:15",
+            { action: "skip", segment: "recap", toSeconds: 75 },
+          ],
+          [
+            5,
+            ViewerAction.cases.Skip.make({ segment: "preview", toSeconds: 45 }),
+            "Skipped the preview to 0:45",
+            { action: "skip", segment: "preview", toSeconds: 45 },
+          ],
+          [
+            600,
+            ViewerAction.cases.Skip.make({ segment: "commercial", toSeconds: 720 }),
+            "Skipped the commercial to 12:00",
+            { action: "skip", segment: "commercial", toSeconds: 720 },
+          ],
+          [
+            723,
+            ViewerAction.cases.Quality.make({ choice: "480p" }),
+            "Chose 480p at 12:03",
+            { action: "quality", choice: "480p" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Quality.make({ choice: "auto" }),
+            "Chose Auto quality at 12:03",
+            { action: "quality", choice: "auto" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Quality.make({ choice: "original" }),
+            "Chose Original quality at 12:03",
+            { action: "quality", choice: "original" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Speed.make({ rate: 1.5 }),
+            "Set speed to 1.5x at 12:03",
+            { action: "speed", rate: 1.5 },
+          ],
+          [
+            723,
+            ViewerAction.cases.AudioTrack.make({ streamIndex: 2, language: "jpn" }),
+            "Switched audio to stream #2 (jpn) at 12:03",
+            { action: "audio", streamIndex: 2, language: "jpn" },
+          ],
+          [
+            723,
+            ViewerAction.cases.AudioTrack.make({ streamIndex: 1 }),
+            "Switched audio to stream #1 at 12:03",
+            { action: "audio", streamIndex: 1 },
+          ],
+          [
+            723,
+            ViewerAction.cases.Subtitles.make({ track: null }),
+            "Turned subtitles off at 12:03",
+            { action: "subtitles", subtitleSource: null },
+          ],
+          [
+            723,
+            ViewerAction.cases.Subtitles.make({
+              track: { source: "embedded", streamIndex: 4, language: "eng" },
+            }),
+            "Chose subtitles stream #4 (eng) at 12:03",
+            { action: "subtitles", subtitleSource: "embedded", streamIndex: 4, language: "eng" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Subtitles.make({ track: { source: "embedded", streamIndex: 5 } }),
+            "Chose subtitles stream #5 at 12:03",
+            { action: "subtitles", subtitleSource: "embedded", streamIndex: 5 },
+          ],
+          [
+            723,
+            ViewerAction.cases.Subtitles.make({ track: { source: "sidecar", language: "spa" } }),
+            "Chose external subtitles (spa) at 12:03",
+            { action: "subtitles", subtitleSource: "sidecar", language: "spa" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Subtitles.make({ track: { source: "sidecar" } }),
+            "Chose external subtitles at 12:03",
+            { action: "subtitles", subtitleSource: "sidecar" },
+          ],
+          [
+            723,
+            ViewerAction.cases.SubtitleDelay.make({ delayMs: 500 }),
+            "Set subtitle delay to +0.5 s at 12:03",
+            { action: "subtitle-delay", delayMs: 500 },
+          ],
+          [
+            723,
+            ViewerAction.cases.SubtitleDelay.make({ delayMs: -1250 }),
+            "Set subtitle delay to -1.25 s at 12:03",
+            { action: "subtitle-delay", delayMs: -1250 },
+          ],
+          [
+            723,
+            ViewerAction.cases.SubtitleDelay.make({ delayMs: 0 }),
+            "Set subtitle delay to 0 s at 12:03",
+            { action: "subtitle-delay", delayMs: 0 },
+          ],
+          [
+            723,
+            ViewerAction.cases.SubtitleBurnIn.make({ on: true }),
+            "Turned subtitle burn-in on at 12:03",
+            { action: "subtitle-burn-in", on: true },
+          ],
+          [
+            723,
+            ViewerAction.cases.SubtitleBurnIn.make({ on: false }),
+            "Turned subtitle burn-in off at 12:03",
+            { action: "subtitle-burn-in", on: false },
+          ],
+          [
+            723,
+            ViewerAction.cases.SleepTimer.make({ choice: 30 }),
+            "Set sleep timer to 30 minutes at 12:03",
+            { action: "sleep-timer", choice: 30 },
+          ],
+          [
+            723,
+            ViewerAction.cases.SleepTimer.make({ choice: 1 }),
+            "Set sleep timer to 1 minute at 12:03",
+            { action: "sleep-timer", choice: 1 },
+          ],
+          [
+            723,
+            ViewerAction.cases.SleepTimer.make({ choice: "item-end" }),
+            "Set sleep timer to end of episode at 12:03",
+            { action: "sleep-timer", choice: "item-end" },
+          ],
+          [
+            723,
+            ViewerAction.cases.SleepTimer.make({ choice: "off" }),
+            "Turned sleep timer off at 12:03",
+            { action: "sleep-timer", choice: "off" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Episode.make({ how: "next-button" }),
+            "Moved to the next video (next button) at 12:03",
+            { action: "episode", how: "next-button" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Episode.make({ how: "previous-button" }),
+            "Moved to the previous video at 12:03",
+            { action: "episode", how: "previous-button" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Episode.make({ how: "play-next" }),
+            "Moved to the next video (play next) at 12:03",
+            { action: "episode", how: "play-next" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Episode.make({ how: "countdown" }),
+            "Autoplay moved to the next video at 12:03",
+            { action: "episode", how: "countdown" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Episode.make({ how: "list" }),
+            "Chose another episode from the list at 12:03",
+            { action: "episode", how: "list" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Retry.make({}),
+            "Pressed try again at 12:03",
+            { action: "retry" },
+          ],
+          [
+            723,
+            ViewerAction.cases.Version.make({}),
+            "Switched to another version at 12:03",
+            { action: "version" },
+          ],
+          [
+            723,
+            ViewerAction.cases.LowerQuality.make({}),
+            "Pressed try lower quality at 12:03",
+            { action: "lower-quality" },
+          ],
+        ];
+
+        const events: ReadonlyArray<ClientDiagnosticEvent> = cases.map(
+          ([positionSeconds, action], index) => ({
+            ageMs: (cases.length - index) * 100,
+            observation: PlayerObservation.cases.ViewerActed.make({ positionSeconds, action }),
+          }),
+        );
+
+        const logged = yield* recorded(events);
+
+        assert.strictEqual(logged.length, cases.length);
+
+        for (const [index, [positionSeconds, , , expectedFields]] of cases.entries()) {
+          const entry = logged[index];
+
+          assert.strictEqual(entry?.message, "Player.viewer_acted");
+          assert.strictEqual(entry?.level, "INFO");
+          assert.deepInclude(entry?.annotations ?? {}, { positionSeconds, ...expectedFields });
+
+          for (const value of Object.values(entry?.annotations ?? {})) {
+            assert.isFalse(
+              Predicate.isObject(value),
+              `expected flat fields, got ${JSON.stringify(value)}`,
+            );
+          }
+        }
+
+        const timeline = timelineFrom(logged);
+
+        assert.deepStrictEqual(
+          timeline.entries.map((entry) => [entry.kind, entry.source, entry.level, entry.summary]),
+          cases.map(([, , summary]) => ["viewer-acted", "player", "INFO", summary]),
+        );
+      }),
   );
 });

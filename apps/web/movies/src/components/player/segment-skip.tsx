@@ -1,7 +1,7 @@
 import { SegmentSkips, skipOffer } from "@lar-media/contracts/segment-skips";
 import { useSegmentJump } from "@lar-media/sdk/react/segment-jump";
 import { segmentLabel } from "@lar-media/contracts/segments";
-import type { MediaSegment, SkipSettings } from "@lar-media/contracts/segments";
+import type { MediaSegment, SkippableSegment, SkipSettings } from "@lar-media/contracts/segments";
 import { Button } from "@lar-media/ui/components/button";
 import { KeyHint } from "@lar-media/ui/components/key-hint";
 import { useLiveValue } from "@lar-media/ui/lib/live-value";
@@ -32,6 +32,8 @@ export function SegmentSkip({
   ended,
   seekTo,
   play,
+  onSkip,
+  onUndo,
   layout,
   container,
   portraitSession,
@@ -48,6 +50,14 @@ export function SegmentSkip({
   readonly ended: boolean;
   readonly seekTo: (seconds: number) => void;
   readonly play: () => void;
+  /** Called only when the viewer presses Skip, never on automatic skips. */
+  readonly onSkip?: (
+    segment: SkippableSegment["kind"],
+    toSeconds: number,
+    fromSeconds: number,
+  ) => void;
+  /** Called when the viewer presses Undo after a skip. */
+  readonly onUndo?: (toSeconds: number, fromSeconds: number) => void;
   readonly layout: PlayerLayout;
   readonly container?: HTMLElement | null;
   readonly portraitSession: boolean;
@@ -108,7 +118,23 @@ export function SegmentSkip({
         ref={undoing ? undoRef : skipRef}
         variant="raised"
         size="md"
-        onClick={undoing ? undo : () => skip(offer)}
+        onClick={
+          undoing
+            ? () => {
+                const fromSeconds = position.get();
+                const undone = undo();
+
+                if (undone !== null) onUndo?.(undone.fromMs / 1000, fromSeconds);
+              }
+            : () => {
+                if (offer === undefined) return;
+                const jumped = skip(offer);
+
+                if (jumped !== null) {
+                  onSkip?.(offer.kind, jumped.targetMs / 1000, jumped.fromMs / 1000);
+                }
+              }
+        }
         className={cn(
           "on-media absolute border-text/15 bg-dark-surface-raised/90 shadow-overlay backdrop-blur-md hover:border-text/30 hover:bg-dark-surface-raised",
           layout === "desktop" && "right-10 bottom-36",

@@ -5,13 +5,19 @@ import {
   type ClientPlatform,
   DeviceModel,
   DIAGNOSTICS_ROUTES,
+  LanguageTag,
   MAX_CLIENT_EVENTS,
   PlayerObservation,
   type PlayerEngine,
   type RecoveryAction,
   type StartupStages,
+  type SubtitleChoice,
+  ViewerAction,
 } from "@lar-media/contracts/diagnostics";
 import type { PlaybackSessionId } from "@lar-media/contracts/ids";
+import type { SubtitleTrack } from "@lar-media/contracts/media-playback";
+import type { SkippableSegment } from "@lar-media/contracts/segments";
+import type { SleepChoice } from "@lar-media/contracts/sleep-timer";
 import {
   Array as Arr,
   Clock,
@@ -63,6 +69,73 @@ const audioOf = ({ started, stream }: Playback): Option.Option<AudioRendition> =
   );
 
 const decodeDeviceModel = Schema.decodeOption(DeviceModel);
+
+const decodeLanguage = Schema.decodeOption(LanguageTag);
+
+const languageField = (language: string | null | undefined): { readonly language?: LanguageTag } =>
+  Option.match(Option.flatMap(Option.fromNullishOr(language), decodeLanguage), {
+    onNone: () => ({}),
+    onSome: (tag) => ({ language: tag }),
+  });
+
+/** `seconds` as a report may carry it: finite and not negative. */
+const reportable = (seconds: number): number =>
+  Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+
+/** One `ViewerActed` observation at `positionSeconds`, clamped to a non-negative finite number. */
+export const viewerActed = (positionSeconds: number, action: ViewerAction): PlayerObservation =>
+  PlayerObservation.cases.ViewerActed.make({
+    positionSeconds: reportable(positionSeconds),
+    action,
+  });
+
+/** A `Seek` viewer action to `toSeconds`, clamped to a non-negative finite number. */
+export const seekAction = (toSeconds: number): ViewerAction =>
+  ViewerAction.cases.Seek.make({ toSeconds: reportable(toSeconds) });
+
+/** A `Skip` viewer action over `segment` to `toSeconds`, clamped as a seek's target. */
+export const skipAction = (segment: SkippableSegment["kind"], toSeconds: number): ViewerAction =>
+  ViewerAction.cases.Skip.make({ segment, toSeconds: reportable(toSeconds) });
+
+/** An `AudioTrack` viewer action, dropping an unrecognized or out-of-bounds language tag. */
+export const audioTrackAction = (streamIndex: number, language?: string | null): ViewerAction =>
+  ViewerAction.cases.AudioTrack.make({
+    streamIndex,
+    ...languageField(language),
+  });
+
+const EMBEDDED_SUBTITLE_ID = /^e(\d+)$/u;
+
+const subtitleChoiceOf = (
+  track: Pick<SubtitleTrack, "id" | "source" | "language"> | null | undefined,
+): SubtitleChoice | null => {
+  if (track === null || track === undefined) return null;
+
+  if (track.source === "embedded") {
+    const match = EMBEDDED_SUBTITLE_ID.exec(track.id);
+
+    if (match !== null) {
+      return {
+        source: "embedded",
+        streamIndex: Number(match[1]),
+        ...languageField(track.language),
+      };
+    }
+  }
+
+  return { source: "sidecar", ...languageField(track.language) };
+};
+
+/** A `Subtitles` viewer action: `null` turns subtitles off; otherwise embedded or sidecar. */
+export const subtitlesAction = (
+  track: Pick<SubtitleTrack, "id" | "source" | "language"> | null | undefined,
+): ViewerAction => ViewerAction.cases.Subtitles.make({ track: subtitleChoiceOf(track) });
+
+/** A `SleepTimer` viewer action: `null` turns the timer off. */
+export const sleepTimerAction = (choice: SleepChoice | null): ViewerAction =>
+  ViewerAction.cases.SleepTimer.make({
+    choice: choice === null ? "off" : choice.kind === "itemEnd" ? "item-end" : choice.minutes,
+  });
 
 /** The `deviceModel` field of an `Attached` report: left out when `model` is not one it may carry. */
 export const deviceModelField = (
@@ -136,6 +209,11 @@ export interface Recorder {
   /** The latest play intent, until the session it started first plays. */
   readonly intentAt: () => Option.Option<number>;
   /**
+   * The page or app goes away and may not come back: starts sending all that is noted now, rather
+   * than with the next batch. Recording goes on if it does come back.
+   */
+  readonly leave: () => void;
+  /**
    * Ends a startup or stall in progress as `closed` and samples dropped frames one last time,
    * reading the player now, so a caller can release the player right after. The player is never
    * read again; closing the scope sends what is queued. Closing twice does nothing more.
@@ -173,6 +251,9 @@ const FLUSH_INTERVAL = Duration.seconds(5);
 
 const FINAL_FLUSH_TIMEOUT = Duration.seconds(2);
 
+/** Consecutive seeks, speed changes, or subtitle delay adjustments closer than this merge into one. */
+const MERGE_WINDOW_MS = 1_000;
+
 const MAX_PENDING = 500;
 
 const MAX_AGE_MS = 600_000;
@@ -180,6 +261,27 @@ const MAX_AGE_MS = 600_000;
 interface Pending {
   readonly observation: PlayerObservation;
   readonly at: number;
+  readonly playback: Playback;
+}
+
+type MergeKind = "seek" | "speed" | "subtitle-delay";
+
+const mergeKindOf = (action: ViewerAction): MergeKind | null => {
+  if (ViewerAction.guards.Seek(action)) return "seek";
+
+  if (ViewerAction.guards.Speed(action)) return "speed";
+
+  if (ViewerAction.guards.SubtitleDelay(action)) return "subtitle-delay";
+
+  return null;
+};
+
+interface HeldAction {
+  readonly kind: MergeKind;
+  readonly positionSeconds: number;
+  readonly action: ViewerAction;
+  readonly firstAt: number;
+  readonly lastAt: number;
   readonly playback: Playback;
 }
 
@@ -296,6 +398,7 @@ export const reportDiagnostics = Effect.fn("PlayerDiagnostics.report")(function*
   player: PlayerPort,
   options: Options,
 ): Effect.fn.Return<Recorder, never, Scope.Scope> {
+  const context = yield* Effect.context();
   const clock = yield* Clock.Clock;
   const queue = yield* Queue.sliding<Pending>(MAX_PENDING);
   const oneBatchAtATime = yield* Semaphore.make(1);
@@ -307,6 +410,7 @@ export const reportDiagnostics = Effect.fn("PlayerDiagnostics.report")(function*
     counted: { dropped: 0, decoded: 0 } satisfies FrameCounts,
     trace: Option.none<StartupTrace>(),
     held: Option.none<EndedStartup>(),
+    heldAction: Option.none<HeldAction>(),
     fragments: Option.none<FragmentLoads>(),
     closed: false,
   };
@@ -344,13 +448,86 @@ export const reportDiagnostics = Effect.fn("PlayerDiagnostics.report")(function*
       : observation;
   };
 
+  const releaseHeldAction = (): void => {
+    const held = state.heldAction;
+
+    state.heldAction = Option.none();
+
+    if (Option.isSome(held)) {
+      const { positionSeconds: atSeconds, action, firstAt, playback } = held.value;
+
+      Queue.offerUnsafe(queue, {
+        observation: PlayerObservation.cases.ViewerActed.make({
+          positionSeconds: atSeconds,
+          action,
+        }),
+        at: firstAt,
+        playback,
+      });
+    }
+  };
+
+  const releaseOverdueAction = (): void => {
+    const now = clock.currentTimeMillisUnsafe();
+
+    if (
+      Option.exists(
+        state.heldAction,
+        ({ lastAt }) => now - lastAt >= MERGE_WINDOW_MS || now < lastAt,
+      )
+    ) {
+      releaseHeldAction();
+    }
+  };
+
   const note = (observation: PlayerObservation): void => {
     const playback = resolvePlayback();
 
     if (Option.isNone(playback)) return;
+    const now = clock.currentTimeMillisUnsafe();
+
+    if (Predicate.isTagged(observation, "ViewerActed")) {
+      const kind = mergeKindOf(observation.action);
+
+      if (kind !== null) {
+        const held = state.heldAction;
+
+        if (
+          Option.isSome(held) &&
+          held.value.kind === kind &&
+          held.value.playback.started.sessionId === playback.value.started.sessionId &&
+          now >= held.value.lastAt &&
+          now - held.value.lastAt < MERGE_WINDOW_MS
+        ) {
+          state.heldAction = Option.some({
+            ...held.value,
+            action: observation.action,
+            lastAt: now,
+            playback: playback.value,
+          });
+
+          return;
+        }
+
+        releaseHeldAction();
+        state.heldAction = Option.some({
+          kind,
+          positionSeconds: observation.positionSeconds,
+          action: observation.action,
+          firstAt: now,
+          lastAt: now,
+          playback: playback.value,
+        });
+
+        return;
+      }
+
+      releaseHeldAction();
+    }
+
     Queue.offerUnsafe(queue, {
       observation: numbered(observation, playback.value),
-      at: clock.currentTimeMillisUnsafe(),
+      at: now,
       playback: playback.value,
     });
   };
@@ -478,6 +655,7 @@ export const reportDiagnostics = Effect.fn("PlayerDiagnostics.report")(function*
     if (state.closed) return;
     endWait("closed");
     releaseHeld();
+    releaseHeldAction();
     sampleFrames();
     state.closed = true;
   };
@@ -488,25 +666,53 @@ export const reportDiagnostics = Effect.fn("PlayerDiagnostics.report")(function*
     if (Option.exists(state.held, ({ at }) => now - at >= Duration.toMillis(FLUSH_INTERVAL))) {
       releaseHeld();
     }
+
+    releaseOverdueAction();
   };
 
+  const sendNoted = Effect.gen(function* () {
+    const queued = yield* Queue.clear(queue);
+
+    // What followed a held action waits for it: the server places each batch on its own clock.
+    const heldSince = Option.match(state.heldAction, {
+      onNone: () => Infinity,
+      onSome: ({ firstAt }) => firstAt,
+    });
+
+    const pending = queued.filter(({ at }) => at < heldSince);
+
+    Queue.offerAllUnsafe(
+      queue,
+      queued.filter(({ at }) => at >= heldSince),
+    );
+    const now = yield* Clock.currentTimeMillis;
+    const byToken = Arr.groupBy(pending, (each) => each.playback.started.token);
+
+    yield* Effect.forEach(
+      Object.values(byToken),
+      (group) => send(group[0].playback, options, toEvents(group, now)),
+      // At once, as a page that goes away may not see the first answer.
+      { concurrency: "unbounded", discard: true },
+    );
+  });
+
   const flush = oneBatchAtATime.withPermits(1)(
-    Effect.gen(function* () {
-      yield* Effect.sync(() => {
+    Effect.andThen(
+      Effect.sync(() => {
         releaseOverdue();
         sampleFrames();
-      });
-      const pending = yield* Queue.clear(queue);
-      const now = yield* Clock.currentTimeMillis;
-      const byToken = Arr.groupBy(pending, (each) => each.playback.started.token);
-
-      yield* Effect.forEach(
-        Object.values(byToken),
-        (group) => send(group[0].playback, options, toEvents(group, now)),
-        { discard: true },
-      );
-    }),
+      }),
+      sendNoted,
+    ),
   );
+
+  // A batch on its way may outlast the page, so this one does not wait its turn.
+  const leave = (): void => {
+    if (state.closed) return;
+    releaseHeldAction();
+    sampleFrames();
+    Effect.runForkWith(context)(sendNoted);
+  };
 
   yield* Effect.acquireRelease(
     Effect.sync(() => player.subscribe(onPlayerEvent)),
@@ -521,5 +727,5 @@ export const reportDiagnostics = Effect.fn("PlayerDiagnostics.report")(function*
     ),
   );
 
-  return { record: note, intent, reached, intentAt, close } satisfies Recorder;
+  return { record: note, intent, reached, intentAt, leave, close } satisfies Recorder;
 });

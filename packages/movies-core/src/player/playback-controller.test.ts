@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
+import { type ClientDiagnosticsRequest, ViewerAction } from "@lar-media/contracts/diagnostics";
 import {
   MEDIA_ROUTES,
   NegotiateResponse,
@@ -8,7 +9,7 @@ import {
   TranscodeCapacityReached,
   UnsupportedPlayback,
 } from "@lar-media/contracts/media-playback";
-import { Brand, Result, Schema } from "effect";
+import { Brand, Predicate, Result, Schema } from "effect";
 import type { SubtitleTrack, VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
@@ -125,6 +126,22 @@ class TestVideo implements StreamVideo {
   pause(): void {
     this.#waitingToPlay = false;
     this.#setPlaying(false);
+  }
+
+  /** The viewer presses play outside the app's controls. */
+  pressPlay(): void {
+    this.#firePress(true);
+    this.play();
+  }
+
+  /** The viewer pauses outside the app's controls. */
+  pressPause(): void {
+    this.#firePress(false);
+    this.pause();
+  }
+
+  #firePress(plays: boolean): void {
+    for (const listener of this.#listeners.outsidePress) listener({ plays, at: Date.now() + 1 });
   }
 
   #setPlaying(playing: boolean): void {
@@ -2394,5 +2411,212 @@ describe("PlayerController when a quality change is refused", () => {
       { maxHeight: 720, maxBitrate: 4_000_000 },
     ]);
     controller.dispose();
+  });
+});
+
+const viewerActionsOf = (batches: ReadonlyArray<ClientDiagnosticsRequest>) =>
+  batches.flatMap((batch) =>
+    batch.events.flatMap(({ observation }) =>
+      Predicate.isTagged(observation, "ViewerActed") ? [observation] : [],
+    ),
+  );
+
+describe("PlayerController viewer action diagnostics", () => {
+  it("records one action per viewer choice and none for initial setup, restores, or recoveries", async () => {
+    let refused = false;
+
+    const audioTracks = [
+      {
+        index: 1,
+        codec: "aac",
+        profile: null,
+        channels: 2,
+        channelLayout: "stereo",
+        language: "eng",
+        title: "English",
+        default: true,
+        bitRate: null,
+      },
+      {
+        index: 2,
+        codec: "eac3",
+        profile: null,
+        channels: 6,
+        channelLayout: "5.1",
+        language: "jpn",
+        title: "Japanese",
+        default: false,
+        bitRate: null,
+      },
+    ];
+
+    const subtitles = [
+      {
+        id: "e3",
+        source: "embedded" as const,
+        codec: "subrip",
+        kind: "text" as const,
+        language: "eng",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: "http://127.0.0.1/sub-e3.vtt",
+      },
+      {
+        id: "x123456789abc",
+        source: "sidecar" as const,
+        codec: "vtt",
+        kind: "text" as const,
+        language: "spa",
+        forced: false,
+        default: false,
+        hearingImpaired: false,
+        url: "http://127.0.0.1/sub-x.vtt",
+      },
+    ];
+
+    const service = await mediaService((base) =>
+      Array.from({ length: 12 }, (_, index) => ({
+        stream: {
+          ...copy(base, `s${String(index)}`),
+          audio: {
+            streamIndex: index < 2 ? 1 : 2,
+            codec: index < 2 ? "aac" : "eac3",
+            channels: index < 2 ? 2 : 6,
+          },
+          subtitles,
+        },
+      })),
+    );
+
+    const batches: Array<ClientDiagnosticsRequest> = [];
+    const videos: Array<TestVideo> = [];
+
+    const controller = new PlayerController({
+      createVideo: (source) => {
+        const video = new TestVideo(source);
+
+        videos.push(video);
+
+        return video;
+      },
+      services: {
+        report: () => Promise.resolve({ applied: true, watched: false }),
+        sendDiagnostics: (request) => {
+          batches.push(request);
+
+          return Promise.resolve();
+        },
+      },
+      onNewSession: () => undefined,
+      session: () => refused,
+      refusesPlay: () => refused,
+      quality: "720p",
+      rate: 1.5,
+      intentAt: null,
+      play: true,
+      background: false,
+      hdrScreen: false,
+    });
+
+    const startWithAudio: CoreStart = {
+      ...coreStart,
+      file: {
+        ...coreStart.file,
+        probe: { ...coreStart.file.probe, audio: audioTracks },
+      },
+    };
+
+    controller.start(
+      PlaySource.Streamed({
+        play: Result.getOrThrow(startedPlay(startWithAudio, service.base)),
+        atMs: 60_000,
+        audioStreamIndex: 1,
+      }),
+    );
+
+    await eventually(() => videos.length === 1);
+    videos[0]?.fireStatus("readyToPlay");
+    controller.showedFrame();
+
+    // Restoring preferred subtitles at startup must not record a viewer action.
+    controller.selectSubtitle("e3", { record: false });
+    // Repeating an already-active choice must not record a viewer action.
+    controller.selectQuality("720p");
+    controller.selectAudio(1);
+    controller.setRate(1.5);
+    // A group session played at normal speed, so the same choice applies again.
+    controller.port.setPlaybackRate(1);
+    controller.setRate(1.5);
+    expect(videos[0]?.playbackRate).toBe(1.5);
+    // Losing the track in use must not record a viewer action.
+    controller.updateSubtitle({ fileId: coreStart.file.id, remove: "e3" });
+    expect(controller.getSnapshot().subtitleId).toBeNull();
+
+    // Viewer actions:
+    controller.selectQuality("480p");
+    await eventually(() => videos.length === 2);
+    videos[1]?.fireStatus("readyToPlay");
+
+    controller.selectAudio(2);
+    await eventually(() => videos.length === 3);
+    videos[2]?.fireStatus("readyToPlay");
+
+    controller.selectSubtitle("x123456789abc");
+    controller.setSubtitleDelay(500);
+    expect(controller.setSubtitleBurnIn(true)).toBe(true);
+    await eventually(() => videos.length === 4);
+    videos[3]?.fireStatus("readyToPlay");
+
+    controller.selectSubtitle(null);
+    await eventually(() => videos.length === 5);
+    videos[4]?.fireStatus("readyToPlay");
+
+    controller.setRate(2);
+
+    // Buffer holds 120s so the seek stays on the current video.
+    if (videos[4] !== undefined) videos[4].bufferedPosition = 300;
+    controller.seek(120_000);
+    // Pressed outside the app, as in Control Center or on the TV remote.
+    videos[4]?.pressPause();
+    videos[4]?.pressPlay();
+    // A group session where only the host controls: the pause leaves it, the play is undone.
+    refused = true;
+    videos[4]?.pressPause();
+    videos[4]?.pressPlay();
+    refused = false;
+
+    // Try Lower Quality records LowerQuality once, not Retry too.
+    controller.tryLowerQuality();
+    await eventually(() => videos.length === 6);
+    videos[5]?.fireStatus("readyToPlay");
+
+    controller.retry();
+    await eventually(() => videos.length === 7);
+    videos[6]?.fireStatus("readyToPlay");
+
+    // App background park must not record a viewer pause. What was done goes out by then.
+    controller.appStateChanged("background");
+    await eventually(() =>
+      viewerActionsOf(batches).some(({ action }) => Predicate.isTagged(action, "Retry")),
+    );
+
+    controller.dispose();
+
+    expect(viewerActionsOf(batches).map((obs) => obs.action)).toStrictEqual([
+      ViewerAction.cases.Quality.make({ choice: "480p" }),
+      ViewerAction.cases.AudioTrack.make({ streamIndex: 2, language: "jpn" }),
+      ViewerAction.cases.Subtitles.make({ track: { source: "sidecar", language: "spa" } }),
+      ViewerAction.cases.SubtitleDelay.make({ delayMs: 500 }),
+      ViewerAction.cases.SubtitleBurnIn.make({ on: true }),
+      ViewerAction.cases.Subtitles.make({ track: null }),
+      ViewerAction.cases.Speed.make({ rate: 2 }),
+      ViewerAction.cases.Seek.make({ toSeconds: 120 }),
+      ViewerAction.cases.Pause.make({ by: "viewer" }),
+      ViewerAction.cases.Play.make({}),
+      ViewerAction.cases.Pause.make({ by: "viewer" }),
+      ViewerAction.cases.LowerQuality.make({}),
+      ViewerAction.cases.Retry.make({}),
+    ]);
   });
 });

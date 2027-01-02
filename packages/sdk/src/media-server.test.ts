@@ -150,7 +150,7 @@ const playbackAt = (mediaBaseUrl: string): Playback => ({
 });
 
 describe("createMediaServer", () => {
-  it("sends a player's events as the signed-in person, naming the playback by its ticket", async () => {
+  it("sends a player's events as the signed-in person, naming the playback by its ticket, and outlives a web page", async () => {
     const player = await Effect.runPromise(makeFakePlayer(0));
     const scope = Scope.makeUnsafe();
     const playback = playbackAt(base);
@@ -165,8 +165,16 @@ describe("createMediaServer", () => {
       }).pipe(Scope.provide(scope)),
     );
 
+    const sent = vi.spyOn(globalThis, "fetch");
+
     recorder.record(PlayerObservation.cases.Attached.make({ mode: "remux", engine: "hls.js" }));
     await Effect.runPromise(Scope.close(scope, Exit.void));
+
+    const inits = sent.mock.calls.map(([, init]) => init?.keepalive);
+
+    sent.mockRestore();
+    // The last batch goes out as the page goes away.
+    expect(inits).toStrictEqual([true]);
 
     expect(received.map((each) => [each.path, each.authorization])).toEqual([
       ["/api/playback/diagnostics", "Bearer jwt-1"],

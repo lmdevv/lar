@@ -20,9 +20,11 @@ import { Schema } from "effect";
 
 import { MOVIES_ROUTES, MUSIC_ROUTES, TV_MOVIES_ROUTES, TV_MUSIC_ROUTES } from "./app-routes";
 import { PlaybackSessionId, UserId } from "./ids";
-import { PlaybackTokenInvalid, StreamId } from "./media-playback";
+import { PlaybackTokenInvalid, QualityChoice, StreamId } from "./media-playback";
 import { PlaybackMode } from "./models/playback";
 import { RequestId } from "./request-id";
+import { ordinaryKinds } from "./segments";
+import { SLEEP_MAX_HOURS } from "./sleep-timer";
 import { EpochMillis } from "./units";
 
 /** Paths of the log and diagnostics routes, relative to the media service's base URL. */
@@ -202,13 +204,19 @@ export const StartupStages = Schema.Struct({
 /** Milliseconds from the viewer's play intent to each startup stage the player saw. */
 export interface StartupStages extends Schema.Schema.Type<typeof StartupStages> {}
 
+/** A language tag as a player's diagnostics carry it: short and bounded, as the file names it. */
+export const LanguageTag = Schema.String.check(Schema.isBetweenLength(1, 16));
+
+/** A language tag as a player's diagnostics carry it. */
+export type LanguageTag = typeof LanguageTag.Type;
+
 /** The audio rendition a stream plays, as the player receives it. */
 export const AudioRendition = Schema.Struct({
   /** ffmpeg codec name, such as `aac` or `eac3`. */
   codec: Schema.String.check(Schema.isBetweenLength(1, 32)),
   channels: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 64 })),
   /** The track's language tag, absent when the file names none. */
-  language: Schema.optional(Schema.String.check(Schema.isBetweenLength(1, 16))),
+  language: Schema.optional(LanguageTag),
 });
 
 /** The audio rendition a stream plays. */
@@ -257,6 +265,106 @@ export const DeviceModel = Schema.String.check(
 
 /** An Apple hardware identifier such as `AppleTV5,3`, `iPhone15,2`, or `iPad13,16`. */
 export type DeviceModel = typeof DeviceModel.Type;
+
+/** Slowest playback speed a movies player offers. */
+export const MIN_PLAYBACK_RATE = 0.5;
+
+/** Fastest playback speed a movies player offers. */
+export const MAX_PLAYBACK_RATE = 2;
+
+const PlaybackRate = Schema.Finite.check(
+  Schema.isBetween({ minimum: MIN_PLAYBACK_RATE, maximum: MAX_PLAYBACK_RATE }),
+);
+
+/** Largest subtitle timing shift a movies player allows, in milliseconds either way. */
+export const MAX_SUBTITLE_DELAY_MS = 30_000;
+
+const SubtitleDelayMs = Schema.Int.check(
+  Schema.isBetween({ minimum: -MAX_SUBTITLE_DELAY_MS, maximum: MAX_SUBTITLE_DELAY_MS }),
+);
+
+/** Longest sleep timer a player accepts, in minutes (23 h 59 m). */
+export const MAX_SLEEP_TIMER_MINUTES = SLEEP_MAX_HOURS * 60 + 59;
+
+const SleepTimerMinutes = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: MAX_SLEEP_TIMER_MINUTES }),
+);
+
+/** What paused playback. */
+export const PauseBy = Schema.Literals(["viewer", "sleep-timer", "still-watching"]);
+
+/** What paused playback. */
+export type PauseBy = typeof PauseBy.Type;
+
+/** A segment kind a viewer can skip to the end of (credits are never skipped). */
+export const SkippableSegmentKind = Schema.Literals(ordinaryKinds);
+
+/** A segment kind a viewer can skip to the end of. */
+export type SkippableSegmentKind = typeof SkippableSegmentKind.Type;
+
+/** A subtitle track a viewer turned on: embedded by its ffmpeg stream index, or sidecar. */
+export const SubtitleChoice = Schema.Union([
+  Schema.Struct({
+    source: Schema.Literal("embedded"),
+    streamIndex: Count,
+    language: Schema.optionalKey(LanguageTag),
+  }),
+  Schema.Struct({
+    source: Schema.Literal("sidecar"),
+    language: Schema.optionalKey(LanguageTag),
+  }),
+]);
+
+/** A subtitle track a viewer turned on. */
+export type SubtitleChoice = typeof SubtitleChoice.Type;
+
+/** A sleep timer setting: a bounded number of minutes, end of the episode, or off. */
+export const SleepTimerChoice = Schema.Union([
+  Schema.Literals(["item-end", "off"]),
+  SleepTimerMinutes,
+]);
+
+/** A sleep timer setting. */
+export type SleepTimerChoice = typeof SleepTimerChoice.Type;
+
+/** How playback moved to another episode. */
+export const EpisodeHow = Schema.Literals([
+  "next-button",
+  "previous-button",
+  "play-next",
+  "countdown",
+  "list",
+]);
+
+/** How playback moved to another episode. */
+export type EpisodeHow = typeof EpisodeHow.Type;
+
+/**
+ * Something the viewer did in a movies player. Every field is a number or a member of a fixed set;
+ * the only text is a bounded language tag, never a title, name, or label from the library.
+ */
+export const ViewerAction = Schema.TaggedUnion({
+  Play: {},
+  Pause: { by: PauseBy },
+  Seek: { toSeconds: Seconds },
+  Skip: { segment: SkippableSegmentKind, toSeconds: Seconds },
+  /** Another version of the same film or episode, such as a director's cut. */
+  Version: {},
+  Quality: { choice: QualityChoice },
+  Speed: { rate: PlaybackRate },
+  AudioTrack: { streamIndex: Count, language: Schema.optionalKey(LanguageTag) },
+  /** `null` turns subtitles off; otherwise the chosen embedded or sidecar track. */
+  Subtitles: { track: Schema.NullOr(SubtitleChoice) },
+  SubtitleDelay: { delayMs: SubtitleDelayMs },
+  SubtitleBurnIn: { on: Schema.Boolean },
+  SleepTimer: { choice: SleepTimerChoice },
+  Episode: { how: EpisodeHow },
+  Retry: {},
+  LowerQuality: {},
+});
+
+/** Something the viewer did in a movies player. */
+export type ViewerAction = typeof ViewerAction.Type;
 
 /** Something a player saw. */
 export const PlayerObservation = Schema.TaggedUnion({
@@ -314,6 +422,8 @@ export const PlayerObservation = Schema.TaggedUnion({
   },
   /** The player recovered, or tried to, from a failure. */
   Recovery: { action: RecoveryAction, reason: Schema.String.check(Schema.isMaxLength(120)) },
+  /** Something the viewer did in a movies player at `positionSeconds`. */
+  ViewerActed: { positionSeconds: Seconds, action: ViewerAction },
   /**
    * Audio/video drift over one window of samples while playing (`DRIFT_WINDOW_SAMPLES` at most).
    * A sample is how far the media time of the video frame being shown is ahead of the media clock
@@ -984,6 +1094,7 @@ export const TimelineKind = Schema.Literals([
   "dropped-frames",
   "slow-fragment",
   "recovery",
+  "viewer-acted",
   "ticket-renewal",
   "unplayable",
   "events-dropped",

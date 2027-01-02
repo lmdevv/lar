@@ -499,7 +499,7 @@ const playbackTimeline: ShortcutCommand = {
   usage: "<session-id|playback-id> [--json|--human]",
   does: "reads",
   summary:
-    "Print a playback session's timeline: a movie's streams and why they ended, slow and failed segments with their time split, the player's startup, stalls, errors, and recoveries, and audio/video drift where the player measures it; or a song's start by any of its playback ids, with its stream requests, ticket renewals, fallbacks, and whether the player gave up; then the evidence that is missing",
+    "Print a playback session's timeline: a movie's streams and why they ended, slow and failed segments with their time split, the player's startup, viewer actions, stalls, errors, and recoveries, and audio/video drift where the player measures it; or a song's start by any of its playback ids, with its stream requests, ticket renewals, fallbacks, and whether the player gave up; then the evidence that is missing",
   options: { json: { type: "boolean" } },
   positionals: true,
   run: (invocation) =>

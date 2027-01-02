@@ -1,3 +1,4 @@
+import { ViewerAction } from "@lar-media/contracts/diagnostics";
 import type { MediaSegment } from "@lar-media/contracts/segments";
 import type { EpisodeId, PlayerEpisode } from "@lar-media/movies-core/catalog";
 import { NEXT_COUNTDOWN, secondsLeft } from "@lar-media/movies-core/player/next-episode";
@@ -166,16 +167,22 @@ export function useNextEpisode({
   const nextId = next !== null && next.available ? next.id : null;
   const { acted } = stillWatching;
 
-  const jump = useMemo(
+  const jumpWith = useMemo(
     () =>
       nextId === null
         ? null
-        : () => {
+        : (how: "next-button" | "play-next") => {
             acted();
+            controller?.recordViewerAction(ViewerAction.cases.Episode.make({ how }));
             onJump();
             router.setParams(nextEpisodeParams(nextId));
           },
-    [nextId, acted, onJump],
+    [nextId, acted, controller, onJump],
+  );
+
+  const jump = useMemo(
+    () => (jumpWith === null ? null : () => jumpWith("next-button")),
+    [jumpWith],
   );
 
   const [dismissed, setDismissed] = useState(false);
@@ -183,7 +190,10 @@ export function useNextEpisode({
   const playing = media?.playing === true;
 
   useEffect(() => {
-    if (pending !== null && playing) controller?.port.pause();
+    if (pending !== null && playing) {
+      controller?.recordViewerAction(ViewerAction.cases.Pause.make({ by: "still-watching" }));
+      controller?.port.pause();
+    }
   }, [pending, playing, controller]);
 
   const watching = snapshot !== null && PlayerPhase.$is("Playing")(snapshot.phase);
@@ -206,8 +216,10 @@ export function useNextEpisode({
     media,
     snapshot?.rate ?? 1,
     (id) => {
-      if (stillWatching.countdownEnded()) router.setParams(nextEpisodeParams(id));
-      else setPending(id);
+      if (stillWatching.countdownEnded()) {
+        controller?.recordViewerAction(ViewerAction.cases.Episode.make({ how: "countdown" }));
+        router.setParams(nextEpisodeParams(id));
+      } else setPending(id);
     },
   );
 
@@ -217,6 +229,7 @@ export function useNextEpisode({
         kind: "ask",
         keepWatching: () => {
           stillWatching.continueWatching();
+          controller?.recordViewerAction(ViewerAction.cases.Episode.make({ how: "play-next" }));
           router.setParams(nextEpisodeParams(pending));
         },
         done: stillWatching.done,
@@ -225,14 +238,14 @@ export function useNextEpisode({
     };
   }
 
-  if (offer === "hidden" || next === null || jump === null) return { action: null, jump };
+  if (offer === "hidden" || next === null || jumpWith === null) return { action: null, jump };
 
   return {
     action: {
       kind: "offer",
       episode: next,
       seconds,
-      play: jump,
+      play: () => jumpWith("play-next"),
       dismiss: ended
         ? null
         : () => {

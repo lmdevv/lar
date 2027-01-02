@@ -64,6 +64,135 @@ const position = (value: Schema.Json | undefined): string => {
   return `${String(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
 };
 
+/** Compact playback timestamp (`1:30`, `12:03`, `1:02:03`) for viewer action summaries. */
+const shortPosition = (value: Schema.Json | undefined): string => {
+  const total = Math.max(0, Math.floor(number(value)));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = pad(total % 60);
+
+  return hours > 0
+    ? `${String(hours)}:${pad(minutes)}:${seconds}`
+    : `${String(minutes)}:${seconds}`;
+};
+
+const formatDelaySeconds = (ms: number): string => {
+  if (ms === 0) return "0 s";
+
+  const seconds = (Math.abs(ms) / 1000)
+    .toFixed(2)
+    .replace(/(\.\d)0$/u, "$1")
+    .replace(/\.0$/u, "");
+
+  return `${ms > 0 ? "+" : "-"}${seconds} s`;
+};
+
+const languageTag = (fields: Annotations): string =>
+  Predicate.isString(fields["language"]) ? ` (${fields["language"]})` : "";
+
+const VIEWER_ACTION_SUMMARIES: ReadonlyMap<string, (fields: Annotations, at: string) => string> =
+  new Map([
+    ["play", (_fields, at) => `Played at ${at}`],
+    [
+      "pause",
+      (fields, at) => {
+        const by = text(fields["by"]);
+
+        if (by === "sleep-timer") return `Sleep timer paused playback at ${at}`;
+
+        if (by === "still-watching") return `Still-watching check paused playback at ${at}`;
+
+        return `Paused at ${at}`;
+      },
+    ],
+    ["seek", (fields, at) => `Went from ${at} to ${shortPosition(fields["toSeconds"])}`],
+    [
+      "skip",
+      (fields) => `Skipped the ${text(fields["segment"])} to ${shortPosition(fields["toSeconds"])}`,
+    ],
+    [
+      "quality",
+      (fields, at) => {
+        const choice = text(fields["choice"]);
+
+        if (choice === "auto") return `Chose Auto quality at ${at}`;
+
+        if (choice === "original") return `Chose Original quality at ${at}`;
+
+        return `Chose ${choice} at ${at}`;
+      },
+    ],
+    ["speed", (fields, at) => `Set speed to ${text(fields["rate"])}x at ${at}`],
+    [
+      "audio",
+      (fields, at) =>
+        `Switched audio to stream #${text(fields["streamIndex"])}${languageTag(fields)} at ${at}`,
+    ],
+    [
+      "subtitles",
+      (fields, at) => {
+        const source = fields["subtitleSource"];
+
+        if (source === null || source === undefined) return `Turned subtitles off at ${at}`;
+
+        if (source === "embedded") {
+          return `Chose subtitles stream #${text(fields["streamIndex"])}${languageTag(fields)} at ${at}`;
+        }
+
+        return `Chose external subtitles${languageTag(fields)} at ${at}`;
+      },
+    ],
+    [
+      "subtitle-delay",
+      (fields, at) =>
+        `Set subtitle delay to ${formatDelaySeconds(number(fields["delayMs"]))} at ${at}`,
+    ],
+    [
+      "subtitle-burn-in",
+      (fields, at) => `Turned subtitle burn-in ${fields["on"] === true ? "on" : "off"} at ${at}`,
+    ],
+    [
+      "sleep-timer",
+      (fields, at) => {
+        const choice = fields["choice"];
+
+        if (choice === "off") return `Turned sleep timer off at ${at}`;
+
+        if (choice === "item-end") return `Set sleep timer to end of episode at ${at}`;
+
+        return `Set sleep timer to ${plural(number(choice), "minute")} at ${at}`;
+      },
+    ],
+    [
+      "episode",
+      (fields, at) => {
+        const how = text(fields["how"]);
+
+        if (how === "next-button") return `Moved to the next video (next button) at ${at}`;
+
+        if (how === "previous-button") return `Moved to the previous video at ${at}`;
+
+        if (how === "play-next") return `Moved to the next video (play next) at ${at}`;
+
+        if (how === "countdown") return `Autoplay moved to the next video at ${at}`;
+
+        if (how === "list") return `Chose another episode from the list at ${at}`;
+
+        return `Moved to another episode (${how}) at ${at}`;
+      },
+    ],
+    ["version", (_fields, at) => `Switched to another version at ${at}`],
+    ["retry", (_fields, at) => `Pressed try again at ${at}`],
+    ["lower-quality", (_fields, at) => `Pressed try lower quality at ${at}`],
+  ]);
+
+const viewerActedSummary = (fields: Annotations): string => {
+  const at = shortPosition(fields["positionSeconds"]);
+  const action = text(fields["action"]);
+
+  return VIEWER_ACTION_SUMMARIES.get(action)?.(fields, at) ?? `Viewer action ${action} at ${at}`;
+};
+
 const STALL_ENDINGS = new Map([
   ["playing", "playing again"],
   ["paused", "paused by the viewer"],
@@ -500,6 +629,14 @@ const RULES = new Map<string, Rule>([
     },
   ],
   [
+    LogEvent.viewerActed,
+    {
+      kind: "viewer-acted",
+      source: "player",
+      summary: viewerActedSummary,
+    },
+  ],
+  [
     LogEvent.ticketRenewal,
     {
       kind: "ticket-renewal",
@@ -767,7 +904,7 @@ const missingEvidence = (
       ? [
           infoDropped(
             logLevel,
-            "stream starts, player attaches, startups, the start of each stall, and stalls under a second",
+            "stream starts, player attaches, startups, viewer actions, the start of each stall, and stalls under a second",
           ),
         ]
       : []),
@@ -951,6 +1088,11 @@ const withStartupLoads = (
   };
 };
 
+/** Oldest first, and what the viewer did before what it caused in the same millisecond. */
+const inOrder = (left: TimelineEntry, right: TimelineEntry): number =>
+  left.at - right.at ||
+  Number(right.kind === "viewer-acted") - Number(left.kind === "viewer-acted");
+
 /**
  * The timeline of session `sessionId` from its records, oldest first; none when no record names a
  * playback event. A song's records may name each playback its start went on with, and each entry
@@ -966,9 +1108,7 @@ export const timelineOf = (
   const loads = startupLoadsOf(records);
 
   const { entries, placed } = withStartupLoads(
-    records
-      .flatMap((record) => Option.toArray(entryOf(record, sessionId)))
-      .toSorted((left, right) => left.at - right.at),
+    records.flatMap((record) => Option.toArray(entryOf(record, sessionId))).toSorted(inOrder),
     loads,
   );
 

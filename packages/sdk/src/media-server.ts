@@ -186,16 +186,21 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
           Effect.catchCause((dropped) => Effect.logDebug("MediaServer.reportDropped", dropped)),
         ),
       ),
+    // A web player's last batch goes out as its page goes away, and outlives it.
     reportClientEvents: (request) =>
-      withBearer(options, (bearer) =>
-        Effect.asVoid(
-          postSignedIn(
-            options,
-            "playback.diagnostics",
-            DIAGNOSTICS_ROUTES.clientEvents,
-            encodeJson(ClientDiagnosticsRequest, request),
-          )(bearer),
-        ),
+      withBearer(
+        options,
+        (bearer) =>
+          Effect.asVoid(
+            postSignedIn(
+              options,
+              "playback.diagnostics",
+              DIAGNOSTICS_ROUTES.clientEvents,
+              encodeJson(ClientDiagnosticsRequest, request),
+              request.platform === "web",
+            )(bearer),
+          ),
+        request.platform === "web",
       ),
     reportAppEvents: (request) =>
       withBearer(
