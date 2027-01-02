@@ -5,6 +5,7 @@
  * spans are disabled for these requests because their URLs may carry the key; each operation
  * records its own span with the request path only.
  */
+import { ageRatingFromCertification } from "@lar-media/contracts/content-rating";
 import { Duration, Effect, identity, Layer, Option, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { RateLimiter } from "effect/persistence";
@@ -166,7 +167,9 @@ const MovieDetails = Schema.Struct({
       results: Schema.Array(
         Schema.Struct({
           iso_3166_1: Schema.String,
-          release_dates: Schema.Array(Schema.Struct({ certification: Schema.String })),
+          release_dates: Schema.Array(
+            Schema.Struct({ certification: Schema.String, type: nullable(Schema.Int) }),
+          ),
         }),
       ),
     }),
@@ -400,17 +403,42 @@ const crewCredits = (
       }));
   });
 
-const usCertification = (
-  results: ReadonlyArray<{
-    readonly iso_3166_1: string;
-    readonly certification?: string;
-    readonly rating?: string;
-  }>,
-): string | undefined => {
-  const us = results.find((result) => result.iso_3166_1 === "US");
+type MovieReleases = NonNullable<(typeof MovieDetails.Type)["release_dates"]>["results"];
 
-  return text(us?.certification ?? us?.rating);
+type ShowRatings = NonNullable<(typeof ShowDetails.Type)["content_ratings"]>["results"];
+
+const LIMITED_THEATRICAL = 2;
+
+const THEATRICAL = 3;
+
+/**
+ * A movie's US rating. TMDB lists every release on its own and leaves the certification blank for
+ * one without a rating, such as a premiere. A rating that implies a viewer age wins over one that
+ * does not, such as `NR`, because a kid's age limit needs the age. Among those, a theatrical
+ * release wins, then a limited theatrical one, then the first TMDB lists.
+ */
+const usMovieRating = (countries: MovieReleases): string | undefined => {
+  const rated = countries
+    .filter((country) => country.iso_3166_1 === "US")
+    .flatMap((country) => country.release_dates)
+    .filter((release) => text(release.certification) !== undefined);
+
+  const aged = rated.filter(
+    (release) => ageRatingFromCertification(release.certification) !== undefined,
+  );
+
+  const candidates = aged.length > 0 ? aged : rated;
+
+  const chosen =
+    candidates.find((release) => release.type === THEATRICAL) ??
+    candidates.find((release) => release.type === LIMITED_THEATRICAL) ??
+    candidates[0];
+
+  return text(chosen?.certification);
 };
+
+const usShowRating = (ratings: ShowRatings): string | undefined =>
+  text(ratings.find((rating) => rating.iso_3166_1 === "US")?.rating);
 
 const make = Effect.fn("Tmdb.make")(function* (options: TmdbOptions) {
   const cache = yield* DiskCache.Service;
@@ -635,14 +663,7 @@ const make = Effect.fn("Tmdb.make")(function* (options: TmdbOptions) {
         plot: text(movie.overview),
         tagline: text(movie.tagline),
         runtimeMinutes: positive(movie.runtime),
-        contentRating: usCertification(
-          movie.release_dates?.results.flatMap((result) =>
-            result.release_dates.map((date) => ({
-              iso_3166_1: result.iso_3166_1,
-              certification: date.certification,
-            })),
-          ) ?? [],
-        ),
+        contentRating: usMovieRating(movie.release_dates?.results ?? []),
         rating: score(movie.vote_average, movie.vote_count),
         genres: (movie.genres ?? []).map((genre) => genre.name),
         studios: (movie.production_companies ?? []).map((company) => company.name),
@@ -738,7 +759,7 @@ const make = Effect.fn("Tmdb.make")(function* (options: TmdbOptions) {
       plot: text(show.overview),
       tagline: text(show.tagline),
       runtimeMinutes: positive(show.episode_run_time?.[0]),
-      contentRating: usCertification(show.content_ratings?.results ?? []),
+      contentRating: usShowRating(show.content_ratings?.results ?? []),
       rating: score(show.vote_average, show.vote_count),
       genres: (show.genres ?? []).map((genre) => genre.name),
       studios: (show.networks ?? []).map((network) => network.name),

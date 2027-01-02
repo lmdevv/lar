@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
+import { LibraryId } from "@lar-media/contracts/ids";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Redacted, Ref } from "effect";
 import {
   FetchHttpClient,
@@ -13,8 +14,10 @@ import {
   HttpServerResponse,
 } from "effect/http";
 
+import * as MetadataJob from "../jobs/metadata-job.ts";
 import type { LocalMetadata } from "../library/nfo.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
+import { testArtworkKeysLayer } from "../testing/test-tokens.ts";
 import * as DiskCache from "../disk-cache.ts";
 import { guardHosts } from "./metadata-plugin.ts";
 import * as MetadataPlugin from "./metadata-plugin.ts";
@@ -40,7 +43,132 @@ const OMDB_KEY = "omdb-test-key";
 
 const OMDB: ReadonlyMap<string, string> = new Map([["tt5000001", JSON.stringify(omdbRemux)]]);
 
+interface FixtureRelease {
+  readonly certification: string;
+  /** TMDB's release type: 1 premiere, 2 limited theatrical, 3 theatrical, 4 digital, 5 physical. */
+  readonly type?: number | null;
+}
+
+interface RatedFilm {
+  readonly name: string;
+  readonly id: string;
+  /** The film's US releases in TMDB's order; absent when TMDB lists no US release. */
+  readonly us?: ReadonlyArray<FixtureRelease>;
+  readonly rating: string | undefined;
+}
+
+/** A film whose first US releases are premieres without a rating, as TMDB lists them. */
+const PREMIERED_FILM: RatedFilm = {
+  name: "two blank premieres before the rated release",
+  id: "600001",
+  us: [
+    { certification: "", type: 1 },
+    { certification: "", type: 1 },
+    { certification: "R", type: 3 },
+  ],
+  rating: "R",
+};
+
+const RATED_FILMS: ReadonlyArray<RatedFilm> = [
+  PREMIERED_FILM,
+  {
+    name: "a digital NR after a theatrical release with a whitespace rating",
+    id: "600002",
+    us: [
+      { certification: " ", type: 3 },
+      { certification: "NR", type: 4 },
+    ],
+    rating: "NR",
+  },
+  {
+    name: "a theatrical rating after limited and digital ones",
+    id: "600003",
+    us: [
+      { certification: "NC-17", type: 4 },
+      { certification: "PG-13", type: 2 },
+      { certification: "R", type: 3 },
+    ],
+    rating: "R",
+  },
+  {
+    name: "a limited theatrical rating after a physical one",
+    id: "600004",
+    us: [
+      { certification: "PG", type: 5 },
+      { certification: "PG-13", type: 2 },
+    ],
+    rating: "PG-13",
+  },
+  {
+    name: "the first listed rating when none is theatrical",
+    id: "600005",
+    us: [
+      { certification: "PG-13", type: 5 },
+      { certification: "PG", type: 4 },
+    ],
+    rating: "PG-13",
+  },
+  {
+    name: "a digital rating after a theatrical NR",
+    id: "600006",
+    us: [
+      { certification: "NR", type: 3 },
+      { certification: "R", type: 4 },
+    ],
+    rating: "R",
+  },
+  {
+    name: "a digital rating before a theatrical NR",
+    id: "600007",
+    us: [
+      { certification: "R", type: 4 },
+      { certification: "NR", type: 3 },
+    ],
+    rating: "R",
+  },
+  {
+    name: "a digital NR after a blank theatrical release",
+    id: "600008",
+    us: [
+      { certification: "", type: 3 },
+      { certification: "NR", type: 4 },
+    ],
+    rating: "NR",
+  },
+  {
+    name: "no rating when every US release is blank",
+    id: "600009",
+    us: [{ certification: "", type: 3 }],
+    rating: undefined,
+  },
+  { name: "no rating without a US release", id: "600010", rating: undefined },
+  {
+    name: "a rating from releases without a type",
+    id: "600011",
+    us: [{ certification: "" }, { certification: "R" }],
+    rating: "R",
+  },
+  {
+    name: "a rating from a release whose type is null",
+    id: "600012",
+    us: [{ certification: "R", type: null }],
+    rating: "R",
+  },
+];
+
+const ratedFilmBody = ({ id, us }: RatedFilm): string => {
+  const british = { iso_3166_1: "GB", release_dates: [{ certification: "15", type: 3 }] };
+  const american = us === undefined ? [] : [{ iso_3166_1: "US", release_dates: us }];
+
+  return JSON.stringify({
+    ...remuxFixture,
+    id: Number(id),
+    release_dates: { results: [british, ...american] },
+  });
+};
+
 const FIXTURES: ReadonlyMap<string, string> = new Map([
+  ...RATED_FILMS.map((film) => [`/3/movie/${film.id}`, ratedFilmBody(film)] as const),
   ["/3/search/movie", JSON.stringify(searchMovie)],
   ["/3/movie/500001", JSON.stringify(remuxFixture)],
   ["/3/movie/10378", JSON.stringify(bigBuckBunny)],
@@ -193,6 +321,11 @@ const nfo = (kind: LocalMetadata["kind"], fields: Partial<LocalMetadata> = {}): 
   ...fields,
 });
 
+const omdbOffLayer = Omdb.layerWithOptions(Omdb.defaultOptions(Option.none())).pipe(
+  Layer.provide(DiskCache.layer),
+  Layer.provide(testConfigLayer({})),
+);
+
 const noActorImages = (): undefined => undefined;
 
 const baseLayer = fixtureServer.pipe(
@@ -304,6 +437,39 @@ describe("TMDB plugin", () => {
           });
         }),
       );
+
+      for (const film of RATED_FILMS) {
+        it.effect(`reads a film's US rating: ${film.name}`, () =>
+          Effect.gen(function* () {
+            const plugin = yield* MetadataPlugin.Service;
+            const details = yield* plugin.titleDetails("movie", film.id);
+
+            assert.strictEqual(details.contentRating, film.rating);
+          }),
+        );
+      }
+
+      it.layer(Layer.merge(omdbOffLayer, testArtworkKeysLayer))((withRecords) => {
+        withRecords.effect("refreshes a premiered film with the age its US rating asks for", () =>
+          Effect.gen(function* () {
+            const { title } = yield* MetadataJob.lookUp(
+              {
+                libraryId: LibraryId.make("library_movies"),
+                kind: "movie",
+                name: "Remux Fixture",
+                year: 2015,
+                externalIds: { tmdb: PREMIERED_FILM.id, imdb: null, tvdb: null },
+                artwork: { poster: null, backdrop: null, logo: null },
+                episodes: [],
+              },
+              Option.none(),
+            );
+
+            assert.strictEqual(title.certification, "R");
+            assert.strictEqual(title.ageRating, 17);
+          }),
+        );
+      });
 
       it.effect("maps a show's regulars, creators, producers, status, and similar shows", () =>
         Effect.gen(function* () {
