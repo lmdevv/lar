@@ -18,7 +18,7 @@ export type NativeStatus = VideoPlayerStatus;
 /** The events of expo-video's player this port follows. */
 export type NativeVideoEvents = Pick<
   VideoPlayerEvents,
-  "playingChange" | "statusChange" | "playToEnd" | "timeUpdate"
+  "playingChange" | "statusChange" | "playToEnd" | "timeUpdate" | "outsidePress"
 >;
 
 /** The parts of expo-video's `VideoPlayer` the port reads and drives. */
@@ -119,12 +119,20 @@ export class VideoPort implements PlayerPort {
   #video: NativeVideo | null = null;
   #subscriptions: ReadonlyArray<{ remove(): void }> = [];
   readonly #now: () => number;
+  readonly #epochNow: () => number;
   #seeker: StreamSeeker = NATIVE_SEEKER;
   #durationMs: number | null = null;
   #pending: number | null = null;
   #move: AbortController | null = null;
   #loadingAt: number | null = null;
   #wantsPlay = false;
+  /**
+   * Play was pressed outside the app's controls and AVPlayer has yet to play. A group session's
+   * follower reads the player as paused until it plays, and then takes the press as the viewer's.
+   */
+  #pressed = false;
+  /** When the app last told AVPlayer to play or pause, in milliseconds since the Unix epoch. */
+  #commandedAt = 0;
   #ended = false;
   #status: NativeStatus = "idle";
   /** AVPlayer stopped somewhere it could not have played to, as when its stream vanished. */
@@ -141,9 +149,13 @@ export class VideoPort implements PlayerPort {
   readonly #listeners = new Set<(event: PlayerEvent) => void>();
   readonly #stateListeners = new Set<() => void>();
 
-  /** @param now - A monotonic clock in milliseconds, which tells playing from skipping. */
-  constructor(now: () => number = () => performance.now()) {
+  /**
+   * @param now - A monotonic clock in milliseconds, which tells playing from skipping.
+   * @param epochNow - Milliseconds since the Unix epoch, which tells a press from an older one.
+   */
+  constructor(now: () => number = () => performance.now(), epochNow: () => number = Date.now) {
     this.#now = now;
+    this.#epochNow = epochNow;
     this.#playhead = placed(0, 0);
   }
 
@@ -175,6 +187,9 @@ export class VideoPort implements PlayerPort {
       }),
       video.addListener("playToEnd", () => {
         this.#onPlayToEnd();
+      }),
+      video.addListener("outsidePress", ({ plays, at }) => {
+        this.#onOutsidePress(plays, at);
       }),
       video.addListener("timeUpdate", ({ currentTime }) => {
         this.#sight(currentTime);
@@ -231,17 +246,14 @@ export class VideoPort implements PlayerPort {
   #loseStream(): void {
     this.#lost = true;
 
-    if (this.#wantsPlay) this.#emit("waiting");
+    if (this.#wantsPlay) this.#emitWaiting();
   }
 
   #onPlayingChange(isPlaying: boolean): void {
     // Read once: AVPlayer's time can turn invalid between two reads.
     const currentTime = this.#video?.currentTime ?? null;
 
-    // A jump AVPlayer made on its own, such as a seek from the lock screen, explains where it is.
-    const explained =
-      currentTime !== null &&
-      explains(this.#playhead, currentTime * 1000, this.#played(), this.playbackRate());
+    const explained = this.#explained(currentTime);
 
     if (currentTime !== null) this.#sight(currentTime);
     this.#nativePlaying(isPlaying);
@@ -251,7 +263,7 @@ export class VideoPort implements PlayerPort {
       this.#ended = false;
       this.#lost = false;
       this.#pausedOutsideAt = null;
-      this.#wantsPlay = true;
+      this.#want(true);
       this.#emit("playing");
     } else if (this.settling() || this.#ended || this.#lost) {
       // Loading, seeking, ending, and a lost stream pause AVPlayer; the viewer did not.
@@ -261,11 +273,22 @@ export class VideoPort implements PlayerPort {
       // Paused outside the app's controls too: Picture in Picture, the lock screen, AirPlay. A stall
       // stops AVPlayer as well, but expo-video reports it loading first.
       if (this.#wantsPlay) this.#pausedOutsideAt = this.#now();
-      this.#wantsPlay = false;
+      this.#want(false);
       this.#emit("paused");
     }
 
     this.#changed();
+  }
+
+  /**
+   * Whether AVPlayer can be at `currentTime` in seconds. A jump it made on its own, such as a seek
+   * from the lock screen, explains where it is.
+   */
+  #explained(currentTime: number | null): boolean {
+    return (
+      currentTime !== null &&
+      explains(this.#playhead, currentTime * 1000, this.#played(), this.playbackRate())
+    );
   }
 
   /**
@@ -298,7 +321,7 @@ export class VideoPort implements PlayerPort {
       this.#playhead = placed(reachedMs, this.#played());
       this.#ended = true;
       this.#lost = false;
-      this.#wantsPlay = false;
+      this.#want(false);
       this.#emit("ended");
     } else if (!this.#lost) {
       const stoppedForEnd =
@@ -311,11 +334,60 @@ export class VideoPort implements PlayerPort {
     this.#changed();
   }
 
+  /**
+   * Play or pause was pressed outside the app's controls: in Apple's player, Control Center, on
+   * headphones, or in Picture in Picture. Without data, as when the stream vanished in a long
+   * pause, AVPlayer waits and `playingChange` never tells of it. The app's own play or pause since
+   * the press at `atMs` replaced it.
+   */
+  #onOutsidePress(plays: boolean, atMs: number): void {
+    if (Math.floor(atMs) <= this.#commandedAt) return;
+
+    // A stop the viewer asked for is not AVPlayer's own for an end.
+    this.#pausedOutsideAt = null;
+
+    if (plays === this.#wantsPlay || this.#ended) return;
+
+    if (plays) {
+      this.#want(true);
+
+      if (this.#stalled() && !this.settling()) this.#emitWaiting();
+      this.#pressed = true;
+    } else {
+      this.#want(false);
+
+      // `playingChange` tells of the pause of a player that plays, unless it stops for other reasons.
+      const told =
+        this.#playingSince !== null &&
+        !this.settling() &&
+        !this.#stalled() &&
+        this.#explained(this.#video?.currentTime ?? null);
+
+      if (!told) this.#emit("paused");
+    }
+
+    this.#changed();
+  }
+
+  #want(plays: boolean): void {
+    this.#wantsPlay = plays;
+    this.#pressed = false;
+  }
+
   #onStatusChange(status: NativeStatus): void {
     this.#status = status;
 
-    if (status === "loading" && this.#wantsPlay && !this.settling()) this.#emit("waiting");
+    if (status === "loading" && this.#wantsPlay && !this.settling()) this.#emitWaiting();
     this.#changed();
+  }
+
+  /** Tells of a wait. The player reads as playing meanwhile, also after a press outside the app. */
+  #emitWaiting(): void {
+    const pressed = this.#pressed;
+
+    this.#pressed = false;
+    this.#emit("waiting");
+    this.#pressed = pressed;
   }
 
   #emit(event: PlayerEvent): void {
@@ -351,7 +423,7 @@ export class VideoPort implements PlayerPort {
     if (this.#final !== null) return true;
 
     return this.settling() || this.#video === null || this.#stalled()
-      ? !this.#wantsPlay
+      ? !this.#wantsPlay || this.#pressed
       : !this.#video.playing;
   };
 
@@ -426,11 +498,12 @@ export class VideoPort implements PlayerPort {
 
   readonly play = (): Promise<void> => {
     if (this.#final !== null) return Promise.resolve();
-    this.#wantsPlay = true;
+    this.#want(true);
 
     // At the end, playing starts over, as AVPlayer would not move on its own.
     if (this.#ended) this.seek(0);
     this.#video?.play();
+    this.#commandedAt = this.#epochNow();
     this.#changed();
 
     return Promise.resolve();
@@ -438,8 +511,9 @@ export class VideoPort implements PlayerPort {
 
   readonly pause = (): void => {
     if (this.#final !== null) return;
-    this.#wantsPlay = false;
+    this.#want(false);
     this.#video?.pause();
+    this.#commandedAt = this.#epochNow();
     this.#changed();
   };
 

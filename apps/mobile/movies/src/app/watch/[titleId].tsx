@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { View } from "react-native";
 
 import { PlayerScreen } from "@/components/player/player-screen";
-import { useSleepTimer } from "@/components/player/use-sleep-timer";
+import { useSleepTimer } from "@lar-media/movies-core/player/use-sleep-timer";
 import { useStillWatching } from "@lar-media/movies-core/player/use-still-watching";
 import { Button } from "@/components/ui/button";
 import { CalmState } from "@/components/ui/calm-state";

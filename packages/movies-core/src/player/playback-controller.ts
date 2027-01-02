@@ -73,6 +73,7 @@ type StreamVideoEvents = Pick<
   | "statusChange"
   | "playToEnd"
   | "timeUpdate"
+  | "outsidePress"
   | "sourceLoad"
   | "subtitleTrackChange"
   | "isExternalPlaybackActiveChange"

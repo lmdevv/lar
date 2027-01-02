@@ -14,9 +14,30 @@ export const playingEpisodeId = (
     ? null
     : asEpisodeId(episodeId);
 
+/** How near its end an episode a sleep timer paused counts as over. */
+const SLEPT_AT_END_SECONDS = 1;
+
+/**
+ * Whether an episode is over. A sleep timer set to its end pauses as it ends, which can stop the
+ * video a moment before the player reports the end.
+ */
+export const atEpisodeEnd = (media: {
+  readonly ended: boolean;
+  readonly positionSeconds: number;
+  /** Zero while unknown. */
+  readonly durationSeconds: number;
+  /** True once a sleep timer ran out, until the viewer plays again. */
+  readonly slept: boolean;
+}): boolean =>
+  media.ended ||
+  (media.slept &&
+    media.durationSeconds > 0 &&
+    media.durationSeconds - media.positionSeconds <= SLEPT_AT_END_SECONDS);
+
 /**
  * A visible credit block can offer Play Next even when a scene still follows it. Dismissing the
- * offer lasts until the episode ends, where the next one waits for a press.
+ * offer, or a sleep timer holding autoplay, hides it during credits and leaves a plain button at
+ * the end.
  */
 export const nextEpisodeOffer = (
   media: CreditsInput,
@@ -24,11 +45,13 @@ export const nextEpisodeOffer = (
     readonly available: boolean;
     readonly autoplay: boolean;
     readonly dismissed: boolean;
+    /** True when a sleep timer stops playback at this episode's end or has run out. */
+    readonly sleepHoldsAutoplay: boolean;
   },
 ): "hidden" | "manual" | "countdown" => {
   if (!options.available) return "hidden";
 
-  if (options.dismissed) return media.ended ? "manual" : "hidden";
+  if (options.dismissed || options.sleepHoldsAutoplay) return media.ended ? "manual" : "hidden";
 
   // The end counts even when the file's length is unknown.
   if (media.ended) return options.autoplay ? "countdown" : "manual";
@@ -41,16 +64,21 @@ export const nextEpisodeOffer = (
 };
 
 /**
- * What is left of a countdown. It runs with the video, not the clock, so a stall holds it, a part
- * played again counts once, and nothing unseen is skipped. After the end, the clock takes over.
+ * What is left of a countdown, in seconds as the viewer lives them. It runs with the video, not
+ * the clock, so a stall holds it, a part played again counts once, and nothing unseen is skipped,
+ * divided by playback rate so faster speeds do not shorten it. After the end, the clock takes over.
  */
 export const countdownLeftMs = (countdown: {
   readonly startSeconds: number;
   readonly positionSeconds: number;
+  readonly rate: number;
   /** How long ago the episode ended; zero until it has. */
   readonly sinceEndMs: number;
 }): number => {
-  const playedMs = Math.max(0, (countdown.positionSeconds - countdown.startSeconds) * 1000);
+  const playedMs = Math.max(
+    0,
+    ((countdown.positionSeconds - countdown.startSeconds) * 1000) / countdown.rate,
+  );
 
   return NEXT_COUNTDOWN.totalMs - playedMs - countdown.sinceEndMs;
 };

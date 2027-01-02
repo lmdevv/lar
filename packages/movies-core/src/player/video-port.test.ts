@@ -30,6 +30,7 @@ class TestVideo implements NativeVideo {
     statusChange: new Set(),
     playToEnd: new Set(),
     timeUpdate: new Set(),
+    outsidePress: new Set(),
   };
   /** AVPlayer was asked to play while it had no data, so it plays once it has. */
   #waitingToPlay = false;
@@ -95,6 +96,23 @@ class TestVideo implements NativeVideo {
 
   firePlaying(isPlaying: boolean): void {
     for (const listener of this.#listeners.playingChange) listener({ isPlaying });
+  }
+
+  /** The viewer presses play outside the app's controls. */
+  pressPlay(): void {
+    this.firePress(true);
+    this.play();
+  }
+
+  /** The viewer pauses outside the app's controls. */
+  pressPause(): void {
+    this.firePress(false);
+    this.pause();
+  }
+
+  /** expo-video reports a press outside the app's controls, made at `at`. */
+  firePress(plays: boolean, at = Date.now() + 1): void {
+    for (const listener of this.#listeners.outsidePress) listener({ plays, at });
   }
 
   fireStatus(status: NativeStatus): void {
@@ -758,6 +776,205 @@ describe("VideoPort with the lock screen and stalls", () => {
     expect(port.wantsToPlay()).toBe(false);
     expect(port.isBuffering()).toBe(false);
     expect(recoversAfterFirstLimit(port, clock)).toBe(false);
+  });
+
+  it("plays on when play is pressed outside the app after the stream vanished in a pause", () => {
+    const { clock, video, port, events } = playingAt(600);
+    const reached = port.positionMs();
+
+    video.pause();
+    clock.ms += 15 * 60_000;
+    // The missing segments leave AVPlayer waiting for data, so it never reports playing.
+    video.status = "loading";
+    video.fireStatus("loading");
+    expect(port.wantsToPlay()).toBe(false);
+    expect(recoversAfterFirstLimit(port, clock)).toBe(false);
+
+    video.pressPlay();
+
+    expect(video.playing).toBe(false);
+    expect(port.wantsToPlay()).toBe(true);
+    expect(port.isBuffering()).toBe(true);
+    expect(events.at(-1)).toBe("waiting");
+    expect(port.positionMs()).toBe(reached);
+    expect(recoversAfterFirstLimit(port, clock)).toBe(true);
+  });
+
+  it("stays paused when the viewer pauses again outside the app while it waits for data", () => {
+    const { clock, video, port, events } = playingAt(600);
+
+    video.pause();
+    video.status = "loading";
+    video.fireStatus("loading");
+    video.pressPlay();
+    video.pressPause();
+
+    expect(port.wantsToPlay()).toBe(false);
+    expect(port.isBuffering()).toBe(false);
+    expect(events.at(-1)).toBe("paused");
+    expect(recoversAfterFirstLimit(port, clock)).toBe(false);
+  });
+
+  it("stays paused when the viewer pauses outside the app while a seek moves the stream", () => {
+    const { video, port, events } = playingAt(600);
+    const next = new TestVideo();
+
+    port.attach(video, {
+      positionMs: 610_000,
+      durationMs: EPISODE_MS,
+      seeker: { reaches: () => false, move: () => new Promise(() => undefined) },
+    });
+    port.seek(1_800_000);
+    video.pressPause();
+    port.attach(next, { positionMs: 1_800_000, durationMs: EPISODE_MS, seeker: NATIVE_SEEKER });
+
+    expect(next.playing).toBe(false);
+    expect(port.wantsToPlay()).toBe(false);
+    expect(events.filter((event) => event === "paused")).toHaveLength(1);
+  });
+
+  it("stays paused when the viewer pauses outside the app as the stream vanishes", () => {
+    const jumped = playingAt(MINUTES_36);
+
+    // AVPlayer has skipped the missing segments, so it stands where it could not have played to.
+    jumped.video.currentTime = EPISODE_MS / 1000;
+    jumped.video.pressPause();
+    jumped.video.fireEnd();
+
+    expect(jumped.port.wantsToPlay()).toBe(false);
+    expect(recoversAfterFirstLimit(jumped.port, jumped.clock)).toBe(false);
+
+    const ending = playingAt(MINUTES_36);
+
+    ending.video.pause();
+    ending.video.firePress(false);
+    ending.video.currentTime = EPISODE_MS / 1000;
+    ending.video.fireEnd();
+
+    expect(ending.port.wantsToPlay()).toBe(false);
+  });
+
+  it("reads as playing while it tells of the wait after a press outside the app", () => {
+    const { video, port } = playingAt(600);
+    const paused: Array<readonly [PlayerEvent, boolean]> = [];
+
+    video.pause();
+    video.status = "loading";
+    video.fireStatus("loading");
+    port.subscribe((event) => paused.push([event, port.isPaused()]));
+    video.pressPlay();
+
+    // Playback diagnostics count a wait as a stall only while the player is not paused.
+    expect(paused).toStrictEqual([["waiting", false]]);
+    expect(port.isPaused()).toBe(true);
+
+    const later = playingAt(600);
+    const pausedLater: Array<readonly [PlayerEvent, boolean]> = [];
+
+    // AVPlayer finds out only after the press that the data is missing.
+    later.video.pause();
+    later.port.subscribe((event) => pausedLater.push([event, later.port.isPaused()]));
+    later.video.firePress(true);
+    later.video.status = "loading";
+    later.video.fireStatus("loading");
+
+    expect(pausedLater).toStrictEqual([["waiting", false]]);
+    expect(later.port.isPaused()).toBe(true);
+  });
+
+  it("stays paused when an older press outside the app reaches it after the app paused", () => {
+    const { clock, video, port, events } = playingAt(600);
+
+    video.pause();
+    video.status = "loading";
+    video.fireStatus("loading");
+    const pressedAt = Date.now();
+
+    port.pause();
+    events.length = 0;
+    video.firePress(true, pressedAt);
+
+    expect(port.wantsToPlay()).toBe(false);
+    expect(events).toStrictEqual([]);
+    expect(recoversAfterFirstLimit(port, clock)).toBe(false);
+  });
+
+  it("reports one pause when the viewer pauses outside the app while it plays", () => {
+    const { video, port, events } = playingAt(600);
+
+    video.pressPause();
+
+    expect(port.wantsToPlay()).toBe(false);
+    expect(events.filter((event) => event === "paused")).toHaveLength(1);
+  });
+
+  it("stays paused when the data runs out right after a pause outside the app", () => {
+    const { clock, video, port } = playingAt(600);
+
+    video.firePress(false);
+    video.status = "loading";
+    video.fireStatus("loading");
+    video.pause();
+
+    expect(port.wantsToPlay()).toBe(false);
+    expect(recoversAfterFirstLimit(port, clock)).toBe(false);
+  });
+
+  it("reports one pause outside the app right after a jump from the lock screen", () => {
+    const { video, port, events } = playingAt(600);
+
+    video.fireTime(1_200);
+    video.fireTime(1_200.25);
+    video.pressPause();
+
+    expect(port.wantsToPlay()).toBe(false);
+    expect(events.filter((event) => event === "paused")).toHaveLength(1);
+  });
+
+  it("reports one pause when AVPlayer stops before its report arrives", () => {
+    const { video, port, events } = playingAt(600);
+
+    video.playing = false;
+    video.firePress(false);
+    video.firePlaying(false);
+
+    expect(port.wantsToPlay()).toBe(false);
+    expect(events.filter((event) => event === "paused")).toHaveLength(1);
+  });
+
+  it("reads as paused to a group session until a press outside the app plays", () => {
+    const { video, port, events } = playingAt(600);
+
+    video.pause();
+    video.status = "loading";
+    video.fireStatus("loading");
+    video.pressPlay();
+    expect(port.isPaused()).toBe(true);
+
+    video.ready();
+
+    expect(port.isPaused()).toBe(false);
+    expect(events.at(-1)).toBe("playing");
+  });
+
+  it("reports one play when a press outside the app starts a stream that has data", () => {
+    const { video, port, events } = playingAt(600);
+
+    video.pause();
+    video.pressPlay();
+
+    expect(port.getState()).toMatchObject({ playing: true, buffering: false });
+    expect(events.slice(-2)).toStrictEqual(["paused", "playing"]);
+  });
+
+  it("stays at the end when play is pressed outside the app there", () => {
+    const { video, port } = playingAt(EPISODE_MS / 1000 - 10);
+
+    video.fireEnd();
+    video.startsLater = true;
+    video.pressPlay();
+
+    expect(port.getState()).toMatchObject({ playing: false, ended: true });
   });
 
   it("shows where AVPlayer paused, between its time reports", () => {

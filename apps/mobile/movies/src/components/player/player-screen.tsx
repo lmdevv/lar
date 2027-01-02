@@ -85,15 +85,15 @@ import {
   QualityPanel,
   SpeedPanel,
   StillWatchingPanel,
-  speedLabel,
 } from "./player-panels";
+import { speedLabel } from "@lar-media/movies-core/player/speed";
 import { SleepTimerPanel } from "./sleep-timer";
 import { Spinner } from "./spinner";
 import { SubtitleOverlay } from "./subtitle-overlay";
 import { transportOf } from "@lar-media/movies-core/player/transport";
 import { usePlayStart } from "./use-play-start";
 import { useSeasonEpisodes } from "./use-season-episodes";
-import type { SleepTimerControl } from "./use-sleep-timer";
+import type { SleepTimerControl } from "@lar-media/movies-core/player/use-sleep-timer";
 import type { StillWatchingControl } from "@lar-media/movies-core/player/use-still-watching";
 
 const CONTROLS_HIDE_MS = 4_000;

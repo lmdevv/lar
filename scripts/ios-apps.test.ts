@@ -1,10 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
+
+import movies from "../apps/mobile/movies/package.json" with { type: "json" };
+import music from "../apps/mobile/music/package.json" with { type: "json" };
 
 const script = fileURLToPath(new URL("ios-apps.sh", import.meta.url));
 
@@ -198,5 +201,21 @@ describe("ios-apps.sh", { timeout: 30_000 }, () => {
 
   it("bundles and builds both apps for --all", () => {
     expect(scoped(["--all"])).toBe(lines({ bundle: both, build: both }));
+  });
+});
+
+// Expo links its own ready-made build of a module on iOS, which leaves our patch out.
+describe("patched Expo modules", () => {
+  const patched = new Set(
+    readdirSync(new URL("../patches", import.meta.url))
+      .map((file) => file.slice(0, file.lastIndexOf("@")))
+      .filter((name) => name.startsWith("expo-")),
+  );
+
+  it("are built from source in the iPhone apps that use them", () => {
+    const used = Object.keys(movies.dependencies).filter((name) => patched.has(name));
+
+    expect(movies.expo.autolinking.buildFromSource).toStrictEqual(used);
+    expect(Object.keys(music.dependencies).filter((name) => patched.has(name))).toEqual([]);
   });
 });

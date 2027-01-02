@@ -3,6 +3,7 @@ import { asEpisodeId } from "@lar-media/movies-core/catalog";
 import { describe, expect, it } from "vitest";
 
 import {
+  atEpisodeEnd,
   countdownLeftMs,
   countdownStart,
   isRemoteInput,
@@ -12,8 +13,8 @@ import {
 } from "./next-episode";
 
 /** The time left on a countdown that began at 2990 seconds. */
-const left = (positionSeconds: number, sinceEndMs = 0): number =>
-  countdownLeftMs({ startSeconds: 2990, positionSeconds, sinceEndMs });
+const left = (positionSeconds: number, sinceEndMs = 0, rate = 1): number =>
+  countdownLeftMs({ startSeconds: 2990, positionSeconds, rate, sinceEndMs });
 
 describe("Apple TV episode playback", () => {
   const media = {
@@ -23,7 +24,7 @@ describe("Apple TV episode playback", () => {
     ended: false,
   };
 
-  const options = { autoplay: true, available: true, dismissed: false };
+  const options = { autoplay: true, available: true, dismissed: false, sleepHoldsAutoplay: false };
 
   it("follows only the playing episode, excluding movies and extras", () => {
     const id = EpisodeId.make("episode-2");
@@ -79,6 +80,16 @@ describe("Apple TV episode playback", () => {
     expect(left(2994, 2000)).toBe(4000);
   });
 
+  it("counts viewer seconds at 2× instead of halving the countdown", () => {
+    // 4 video seconds at 2× is 2 viewer seconds.
+    expect(left(2994, 0, 2)).toBe(8000);
+    // 10 video seconds at 2× reaches the end with 5 viewer seconds left, then wall clock finishes it.
+    expect(left(3000, 0, 2)).toBe(5000);
+    expect(left(3000, 5000, 2)).toBe(0);
+    // 2 video seconds at 0.5× is 4 viewer seconds.
+    expect(left(2992, 0, 0.5)).toBe(6000);
+  });
+
   it("offers a manual jump before a scene and waits for final credits to count down", () => {
     const early = {
       kind: "credits",
@@ -105,6 +116,25 @@ describe("Apple TV episode playback", () => {
     expect(nextEpisodeOffer(media, dismissed)).toBe("hidden");
     expect(nextEpisodeOffer(end, dismissed)).toBe("manual");
     expect(nextEpisodeOffer(end, { ...dismissed, available: false })).toBe("hidden");
+  });
+
+  it("treats the offer as dismissed while a sleep timer holds autoplay", () => {
+    const held = { ...options, sleepHoldsAutoplay: true };
+    const end = { ...media, playing: false, ended: true };
+
+    expect(nextEpisodeOffer(media, held)).toBe("hidden");
+    expect(nextEpisodeOffer(end, held)).toBe("manual");
+    expect(nextEpisodeOffer(end, { ...held, available: false })).toBe("hidden");
+  });
+
+  it("counts an episode a sleep timer paused in its last second as over", () => {
+    const last = { ended: false, positionSeconds: 2999.4, durationSeconds: 3000 };
+
+    expect(atEpisodeEnd({ ...last, slept: true })).toBe(true);
+    expect(atEpisodeEnd({ ...last, slept: false })).toBe(false);
+    expect(atEpisodeEnd({ ...last, positionSeconds: 2990, slept: true })).toBe(false);
+    expect(atEpisodeEnd({ ...last, durationSeconds: 0, slept: true })).toBe(false);
+    expect(atEpisodeEnd({ ...last, ended: true, slept: false })).toBe(true);
   });
 
   it("respects missing episodes and the autoplay setting through the end", () => {

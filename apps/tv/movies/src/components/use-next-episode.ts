@@ -7,9 +7,10 @@ import type { VideoState } from "@lar-media/movies-core/player/video-port";
 import { DEFAULT_PREFERENCES, syncedOf } from "@lar-media/movies-core/preferences";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { router } from "expo-router";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import {
+  atEpisodeEnd,
   countdownLeftMs,
   countdownStart,
   nextEpisodeOffer,
@@ -36,9 +37,18 @@ export type NextEpisodeAction =
       readonly done: () => void;
     };
 
+/** The next-episode overlay state together with the immediate jump for the player bar. */
+export interface NextEpisodeState {
+  readonly action: NextEpisodeAction | null;
+  /** Jumps to the next available episode; null for films, extras, and last episodes. */
+  readonly jump: (() => void) | null;
+}
+
+/** Counts down to the next episode. A new speed starts the count over, at that speed. */
 function useCountdown(
   target: EpisodeId | null,
   media: VideoState | null,
+  rate: number,
   advance: (id: EpisodeId) => void,
 ) {
   const [seconds, setSeconds] = useState(secondsLeft(NEXT_COUNTDOWN.totalMs));
@@ -68,6 +78,7 @@ function useCountdown(
         countdownLeftMs({
           startSeconds,
           positionSeconds,
+          rate,
           sinceEndMs: endedAt === null ? 0 : Date.now() - endedAt,
         }),
       );
@@ -90,7 +101,7 @@ function useCountdown(
       clearInterval(timer);
       closed.current = { startSeconds, closedSeconds: read().positionSeconds };
     };
-  }, [target]);
+  }, [target, rate]);
 
   return target === null ? null : seconds;
 }
@@ -117,6 +128,9 @@ export function useNextEpisode({
   controller,
   stillWatching,
   held,
+  sleepHoldsAutoplay,
+  slept,
+  onJump,
 }: {
   readonly snapshot: TvSnapshot | null;
   readonly media: VideoState | null;
@@ -124,7 +138,12 @@ export function useNextEpisode({
   readonly controller: TvController | null;
   readonly stillWatching: StillWatchingControl;
   readonly held: boolean;
-}): NextEpisodeAction | null {
+  readonly sleepHoldsAutoplay: boolean;
+  /** True once a sleep timer ran out, until the viewer plays again. */
+  readonly slept: boolean;
+  /** Called as the viewer jumps to the next episode. */
+  readonly onJump: () => void;
+}): NextEpisodeState {
   const platform = usePlatform();
   const started = snapshot?.playback?.started;
   const episodeId = playingEpisodeId(started?.episodeId, started?.file.extraTitle);
@@ -144,6 +163,21 @@ export function useNextEpisode({
     (syncedOf(settings.data).autoplayNext ?? DEFAULT_PREFERENCES.autoplayNext);
 
   const next = following.status === "success" ? following.data : null;
+  const nextId = next !== null && next.available ? next.id : null;
+  const { acted } = stillWatching;
+
+  const jump = useMemo(
+    () =>
+      nextId === null
+        ? null
+        : () => {
+            acted();
+            onJump();
+            router.setParams(nextEpisodeParams(nextId));
+          },
+    [nextId, acted, onJump],
+  );
+
   const [dismissed, setDismissed] = useState(false);
   const [pending, setPending] = useState<EpisodeId | null>(null);
   const playing = media?.playing === true;
@@ -156,47 +190,57 @@ export function useNextEpisode({
 
   useResumed(watching && media?.playing === false && !media.ended, playing, stillWatching.acted);
 
+  const durationSeconds = (started?.file.probe.durationMs ?? 0) / 1000;
+  const ended = media !== null && atEpisodeEnd({ ...media, durationSeconds, slept });
+
   const offer =
     held || pending !== null || !watching || media === null
       ? "hidden"
       : nextEpisodeOffer(
-          { ...media, durationSeconds: (started?.file.probe.durationMs ?? 0) / 1000, segments },
-          { available: next?.available === true, autoplay, dismissed },
+          { ...media, ended, durationSeconds, segments },
+          { available: next?.available === true, autoplay, dismissed, sleepHoldsAutoplay },
         );
 
-  const seconds = useCountdown(offer === "countdown" ? (next?.id ?? null) : null, media, (id) => {
-    if (stillWatching.countdownEnded()) router.setParams(nextEpisodeParams(id));
-    else setPending(id);
-  });
+  const seconds = useCountdown(
+    offer === "countdown" ? nextId : null,
+    media,
+    snapshot?.rate ?? 1,
+    (id) => {
+      if (stillWatching.countdownEnded()) router.setParams(nextEpisodeParams(id));
+      else setPending(id);
+    },
+  );
 
   if (pending !== null) {
     return {
-      kind: "ask",
-      keepWatching: () => {
-        stillWatching.continueWatching();
-        router.setParams(nextEpisodeParams(pending));
+      action: {
+        kind: "ask",
+        keepWatching: () => {
+          stillWatching.continueWatching();
+          router.setParams(nextEpisodeParams(pending));
+        },
+        done: stillWatching.done,
       },
-      done: stillWatching.done,
+      jump,
     };
   }
 
-  if (offer === "hidden" || next === null) return null;
+  if (offer === "hidden" || next === null || jump === null) return { action: null, jump };
 
   return {
-    kind: "offer",
-    episode: next,
-    seconds,
-    play: () => {
-      stillWatching.acted();
-      router.setParams(nextEpisodeParams(next.id));
-    },
-    dismiss:
-      media?.ended === true
+    action: {
+      kind: "offer",
+      episode: next,
+      seconds,
+      play: jump,
+      dismiss: ended
         ? null
         : () => {
             stillWatching.acted();
             setDismissed(true);
           },
-    leave: stillWatching.done,
+      leave: stillWatching.done,
+    },
+    jump,
   };
 }
