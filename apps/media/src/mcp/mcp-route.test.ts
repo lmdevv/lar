@@ -295,36 +295,6 @@ const messageOf = async (response: Response) => {
   return Schema.decodeSync(Message)(json);
 };
 
-/** `body` POSTed to the media service's `/mcp` at `hostHeader`, with Node's own client. */
-const postWithHost = (url: string, hostHeader: string, key: string) =>
-  new Promise<number>((resolve, reject) => {
-    const target = new URL(url);
-    const body = JSON.stringify(initialize("2025-11-25"));
-
-    const sent = httpRequest(
-      {
-        host: target.hostname,
-        port: target.port,
-        path: target.pathname,
-        method: "POST",
-        headers: {
-          host: hostHeader,
-          "content-type": "application/json",
-          "content-length": String(Buffer.byteLength(body)),
-          accept: "application/json, text/event-stream",
-          authorization: `Bearer ${key}`,
-        },
-      },
-      (response) => {
-        response.resume();
-        resolve(response.statusCode ?? 0);
-      },
-    );
-
-    sent.on("error", reject);
-    sent.end(body);
-  });
-
 /** What a raw exchange answered: its status, headers, and body. */
 interface RawAnswer {
   readonly status: number;
@@ -532,11 +502,9 @@ describe("/mcp", () => {
   it("answers every key it cannot use with one 401 before any MCP dispatch", async () => {
     const harness = await start();
     const revoked = harness.core.issue("ada", MUSIC);
-    const expired = harness.core.issue("ada", MUSIC);
     const working = harness.core.issue("ada", MUSIC);
 
     harness.core.revoke(revoked);
-    harness.core.revoke(expired);
 
     const bearers = [
       undefined,
@@ -546,7 +514,6 @@ describe("/mcp", () => {
       `Bearer ${FakeConvex.jwtExpiringAt(Date.now() + 60_000, "ada|session-1")}`,
       wrongKey(0),
       `Bearer ${revoked}`,
-      `Bearer ${expired}`,
       // The core takes a key's prefix and row id in lowercase only, so this one costs no try.
       `Bearer ${working.replace("mk_", "MK_")}`,
     ];
@@ -577,7 +544,7 @@ describe("/mcp", () => {
       });
     }
 
-    expect(await signIns(harness)).toBe(3);
+    expect(await signIns(harness)).toBe(2);
 
     // The scheme's name is the one part in any case.
     const lowercase = await post(
@@ -587,7 +554,7 @@ describe("/mcp", () => {
     );
 
     expect(lowercase.status).toBe(200);
-    expect(await signIns(harness)).toBe(4);
+    expect(await signIns(harness)).toBe(3);
   });
 
   it("answers GET with 405, as it offers no stream of its own", async () => {
@@ -613,11 +580,7 @@ describe("/mcp", () => {
 
     await expect(client.listTools()).rejects.toMatchObject({ code: 401 });
 
-    const again = await post(
-      harness.url,
-      { authorization: `Bearer ${key}` },
-      initialize("2025-11-25"),
-    );
+    const again = await opening(harness.url, key);
 
     expect(again.status).toBe(401);
     await client.close();
@@ -686,7 +649,14 @@ describe("/mcp", () => {
     expect(shut).toEqual([404, 404, 404, 404]);
 
     expect((await fetch(harness.guestUrl)).status).toBe(404);
-    expect(await postWithHost(harness.url, `${GUEST_HOST}:443`, key)).toBe(404);
+    expect(
+      (
+        await exchange(harness.url, "POST", {
+          host: `${GUEST_HOST}:443`,
+          authorization: `Bearer ${key}`,
+        })
+      ).status,
+    ).toBe(404);
     expect(await signIns(harness)).toBe(0);
 
     // Only the Host header names the door, so no other header takes a request to the guest door.
@@ -963,11 +933,7 @@ describe("/mcp", () => {
 
     expect(await playlistNames(household)).toEqual([]);
 
-    const atGuest = await post(
-      harness.guestUrl,
-      { authorization: `Bearer ${key}` },
-      initialize("2025-11-25"),
-    );
+    const atGuest = await opening(harness.guestUrl, key);
 
     expect(atGuest.status).toBe(401);
     expect(await playlistNames(household)).toEqual([]);
@@ -1012,8 +978,7 @@ describe("/mcp", () => {
 
     harness.allowAgents(false);
 
-    const atGuest = () =>
-      post(harness.guestUrl, { authorization: `Bearer ${key}` }, initialize("2025-11-25"));
+    const atGuest = () => opening(harness.guestUrl, key);
 
     expect((await atGuest()).status).toBe(404);
     expect(harness.core.setInternet(key, true)).toBe(false);
@@ -1110,11 +1075,7 @@ describe("/mcp", () => {
     );
 
     const opened = await inSequence(adaKeys.length, async (index) => {
-      const response = await post(
-        harness.url,
-        { authorization: `Bearer ${adaKeys[index] ?? ""}` },
-        initialize("2025-11-25"),
-      );
+      const response = await opening(harness.url, adaKeys[index] ?? "");
 
       return response.status;
     });
@@ -1368,11 +1329,7 @@ describe("/mcp", () => {
     expect(harness.core.playlistsOf("ada")).toHaveLength(12);
     expect(harness.core.playlistsOf("bo")).toHaveLength(12);
 
-    const adaOpened = await post(
-      harness.url,
-      { authorization: `Bearer ${ada}` },
-      initialize("2025-11-25"),
-    );
+    const adaOpened = await opening(harness.url, ada);
 
     const adaSession = adaOpened.headers.get("mcp-session-id") ?? "";
 
@@ -1435,9 +1392,7 @@ describe("/mcp", () => {
     const opened = await inSequence(McpRoute.ENTRIES_MAX, async (other) => {
       const otherKey = harness.core.issue(`person-${String(other)}`, MUSIC);
 
-      return (
-        await post(harness.url, { authorization: `Bearer ${otherKey}` }, initialize("2025-11-25"))
-      ).status;
+      return (await opening(harness.url, otherKey)).status;
     });
 
     expect(new Set(opened)).toEqual(new Set([200]));
@@ -1463,9 +1418,7 @@ describe("/mcp", () => {
     const opened = await inSequence(McpRoute.ENTRIES_MAX - 1, async (other) => {
       const otherKey = harness.core.issue(`person-${String(other)}`, MUSIC);
 
-      return (
-        await post(harness.url, { authorization: `Bearer ${otherKey}` }, initialize("2025-11-25"))
-      ).status;
+      return (await opening(harness.url, otherKey)).status;
     });
 
     expect(new Set(opened)).toEqual(new Set([200]));
@@ -1493,8 +1446,7 @@ describe("/mcp", () => {
     const opened = await inSequence(McpRoute.ENTRIES_MAX, async (person) => {
       const key = harness.core.issue(`person-${String(person)}`, MUSIC);
 
-      return (await post(harness.url, { authorization: `Bearer ${key}` }, initialize("2025-11-25")))
-        .status;
+      return (await opening(harness.url, key)).status;
     });
 
     expect(new Set(opened)).toEqual(new Set([200]));
@@ -1505,11 +1457,7 @@ describe("/mcp", () => {
     const started = performance.now();
     const next = harness.core.issue("next", MUSIC);
 
-    const answered = await post(
-      harness.url,
-      { authorization: `Bearer ${next}` },
-      initialize("2025-11-25"),
-    );
+    const answered = await opening(harness.url, next);
 
     expect(answered.status).toBe(200);
     expect(performance.now() - started).toBeLessThan(2000);
@@ -1560,11 +1508,7 @@ describe("/mcp", () => {
     const service = harness.core.issueService("media-service");
 
     const statuses = await inSequence(11, async () => {
-      const response = await post(
-        harness.url,
-        { authorization: `Bearer ${service}` },
-        initialize("2025-11-25"),
-      );
+      const response = await opening(harness.url, service);
 
       return response.status;
     });
@@ -1581,11 +1525,7 @@ describe("/mcp", () => {
     await Effect.runPromise(harness.fake.reply("core/auth/sessions:current", Reply.Drop()));
 
     const statuses = await inSequence(12, async () => {
-      const response = await post(
-        harness.url,
-        { authorization: `Bearer ${key}` },
-        initialize("2025-11-25"),
-      );
+      const response = await opening(harness.url, key);
 
       return response.status;
     });
@@ -1601,11 +1541,7 @@ describe("/mcp", () => {
     const key = harness.core.issue("ada", MUSIC);
 
     const statuses = await inSequence(12, async () => {
-      const response = await post(
-        harness.url,
-        { authorization: `Bearer ${key}` },
-        initialize("2025-11-25"),
-      );
+      const response = await opening(harness.url, key);
 
       return response.status;
     });

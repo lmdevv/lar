@@ -210,6 +210,19 @@ const setup = Effect.gen(function* () {
 const stillWaiting = <A, E>(fiber: Fiber.Fiber<A, E>, within: Duration.Input = "1 second") =>
   Fiber.await(fiber).pipe(Effect.timeoutOption(within), Effect.map(Option.isNone));
 
+const start = (
+  as: PlaybackToken.PlaybackGrant,
+  request: Parameters<
+    Effect.Success<ReturnType<StreamSessions.Interface["negotiate"]>>["start"]
+  >[0],
+) =>
+  Effect.gen(function* () {
+    const sessions = yield* StreamSessions.Service;
+    const negotiation = yield* sessions.negotiate(as);
+
+    return yield* negotiation.start(request);
+  }).pipe(Effect.scoped);
+
 describe.skipIf(!hasFfmpeg)("slot credit", () => {
   layer(subject, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     it.effect(
@@ -220,18 +233,11 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
           const { grant, request } = yield* setup;
           const other = yield* setup;
 
-          const start = (as: PlaybackToken.PlaybackGrant) =>
-            Effect.gen(function* () {
-              const negotiation = yield* sessions.negotiate(as);
-
-              return yield* negotiation.start(request);
-            }).pipe(Effect.scoped, Effect.result);
-
           holdNextStart();
-          const older = yield* Effect.forkChild(start(grant));
+          const older = yield* Effect.forkChild(start(grant, request).pipe(Effect.result));
           yield* Effect.promise(() => pending.holding.promise);
 
-          const newer = yield* start(grant);
+          const newer = yield* start(grant, request).pipe(Effect.result);
 
           assert.isTrue(Result.isSuccess(newer), "the older start's slot does not count");
 
@@ -239,7 +245,7 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
 
           assert.strictEqual(yield* sessions.activeCount, 1);
 
-          const full = yield* start(other.grant);
+          const full = yield* start(other.grant, request).pipe(Effect.result);
 
           assert.isTrue(
             Result.isFailure(full) && Predicate.isTagged(full.failure, "TranscodeCapacityReached"),
@@ -256,12 +262,12 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
 
           assert.strictEqual(yield* sessions.activeCount, 1);
           assert.isTrue(
-            Result.isFailure(yield* start(other.grant)),
+            Result.isFailure(yield* start(other.grant, request).pipe(Effect.result)),
             "the newer one keeps its slot",
           );
 
           yield* sessions.stop(newer.success.streamId, grant);
-          const free = yield* start(other.grant);
+          const free = yield* start(other.grant, request).pipe(Effect.result);
 
           assert.isTrue(Result.isSuccess(free), "stopping frees the last slot");
 
@@ -277,22 +283,16 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
           const sessions = yield* StreamSessions.Service;
           const { grant, request } = yield* setup;
 
-          const start = Effect.gen(function* () {
-            const negotiation = yield* sessions.negotiate(grant);
-
-            return yield* negotiation.start(request);
-          }).pipe(Effect.scoped, Effect.result);
-
           watchEncoders();
 
-          const first = yield* start;
+          const first = yield* start(grant, request).pipe(Effect.result);
 
           assert.isTrue(Result.isSuccess(first));
 
-          const second = yield* Effect.forkChild(start);
+          const second = yield* Effect.forkChild(start(grant, request).pipe(Effect.result));
           yield* Effect.promise(() => encoders.holding.promise);
 
-          const third = yield* Effect.forkChild(start);
+          const third = yield* Effect.forkChild(start(grant, request).pipe(Effect.result));
           yield* Effect.promise(() => encoders.thirdRegistered.promise);
 
           yield* Fiber.await(third).pipe(Effect.timeoutOption("1 second"));
@@ -328,18 +328,11 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
           const { grant, request } = yield* setup;
           const guest = { ...(yield* setup).grant, audience: "guest" as const };
 
-          const start = (as: PlaybackToken.PlaybackGrant) =>
-            Effect.gen(function* () {
-              const negotiation = yield* sessions.negotiate(as);
-
-              return yield* negotiation.start(request);
-            }).pipe(Effect.scoped);
-
           holdNextStart();
-          const starting = yield* Effect.forkChild(start(guest).pipe(Effect.result));
+          const starting = yield* Effect.forkChild(start(guest, request).pipe(Effect.result));
           yield* Effect.promise(() => pending.holding.promise);
 
-          const household = yield* start(grant);
+          const household = yield* start(grant, request);
 
           pending.held.resolve();
           const displaced = yield* Fiber.join(starting);
@@ -372,17 +365,10 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
           const { grant, request } = yield* setup;
           const guest = { ...(yield* setup).grant, audience: "guest" as const };
 
-          const start = (as: PlaybackToken.PlaybackGrant) =>
-            Effect.gen(function* () {
-              const negotiation = yield* sessions.negotiate(as);
-
-              return yield* negotiation.start(request);
-            }).pipe(Effect.scoped);
-
-          const { streamId, generation, segmentIndex } = yield* start(guest);
+          const { streamId, generation, segmentIndex } = yield* start(guest, request);
           yield* sessions.segment(streamId, generation, segmentIndex, guest).pipe(Effect.scoped);
 
-          const household = yield* start(grant);
+          const household = yield* start(grant, request);
 
           const resuming = yield* Effect.forkChild(
             sessions.segment(streamId, generation, segmentIndex, guest).pipe(Effect.scoped),
@@ -412,15 +398,8 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
           const { grant, request } = yield* setup;
           const guest = { ...(yield* setup).grant, audience: "guest" as const };
 
-          const start = (as: PlaybackToken.PlaybackGrant) =>
-            Effect.gen(function* () {
-              const negotiation = yield* sessions.negotiate(as);
-
-              return yield* negotiation.start(request);
-            }).pipe(Effect.scoped);
-
-          const household = yield* start(grant);
-          const waiting = yield* Effect.forkChild(start(guest));
+          const household = yield* start(grant, request);
+          const waiting = yield* Effect.forkChild(start(guest, request));
 
           assert.isTrue(
             yield* stillWaiting(waiting, "250 millis"),
@@ -445,18 +424,11 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
           const { grant, request } = yield* setup;
           const guest = { ...(yield* setup).grant, audience: "guest" as const };
 
-          const start = (as: PlaybackToken.PlaybackGrant) =>
-            Effect.gen(function* () {
-              const negotiation = yield* sessions.negotiate(as);
-
-              return yield* negotiation.start(request);
-            }).pipe(Effect.scoped);
-
-          const playing = yield* start(guest);
+          const playing = yield* start(guest, request);
           const { streamId, generation, segmentIndex } = playing;
           yield* sessions.segment(streamId, generation, segmentIndex, guest).pipe(Effect.scoped);
 
-          const household = yield* start(grant);
+          const household = yield* start(grant, request);
 
           assert.strictEqual(yield* sessions.activeCount, 1, "the guest's encoder stopped");
           yield* sessions.playlist(streamId, generation, guest);

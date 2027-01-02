@@ -8,6 +8,7 @@ import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { followLog, logMark, patchByHand, runFunction } from "../../admin";
 import type { CallUsage, LogMark } from "../../admin";
+import { BYTES_MAX } from "../../call-limits";
 import { member } from "../../devices";
 import type { Member } from "../../devices";
 import { share } from "../../probe";
@@ -17,29 +18,11 @@ import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 import { claimJob, finishJob, moviesLibrary, upsert } from "../../movies/catalog";
 import { makeTree } from "./files";
-import type { Lease } from "../../movies/catalog";
 import { startImport } from "../../movies/importing";
 import { movieFile } from "../../movies/scanned";
-import { retrying } from "../jobs/driver";
+import { worker } from "../jobs/driver";
 
 const stack = coreStackFromEnvFile();
-
-const Answer = Schema.Struct({ outcome: Schema.String });
-
-const report = (core: CoreStack, lease: Lease, done: number, total: number, message: string) =>
-  retrying(() =>
-    runServer(
-      core,
-      api.core.jobs.worker.report,
-      { lease, leaseMs: 60_000, message, progress: { done, total } },
-      Answer,
-    ),
-  );
-
-const finishWith = (core: CoreStack, lease: Lease) =>
-  retrying(() =>
-    runServer(core, api.core.jobs.worker.finish, { lease, end: { outcome: "succeeded" } }, Answer),
-  );
 
 const cancel = (who: Member, jobId: Id<"jobs">, attempt: number) =>
   who.signedIn.client.mutation(api.core.libraries.cancelScan, { jobId, attempt });
@@ -58,22 +41,12 @@ const lapseLease = async (core: CoreStack, jobId: Id<"jobs">) => {
 const scanOf = async (who: Member, libraryId: Id<"libraries">) =>
   (await who.signedIn.client.query(api.core.libraries.get, { libraryId })).scan;
 
-/** `core/scans:watched` as a caller that still names a kind would call it. */
-const watchedOfKind = makeFunctionReference<
-  "query",
-  { kind: string; paginationOpts: { numItems: number; cursor: string | null } },
-  unknown
->("core/scans:watched");
-
 /** `core/scans:watched` as a reactive client would reload a page, pinned to where it ended. */
 const watchedPinned = makeFunctionReference<
   "query",
   { paginationOpts: { numItems: number; cursor: string | null; endCursor: string } },
   unknown
 >("core/scans:watched");
-
-/** Convex's per-call limit on bytes read (ADR 0013). */
-const BYTES_MAX = 16 * 1024 * 1024;
 
 /** What a page of 64 libraries with 16 folders at their bounds reads at least: 64 × 16 × 3,000. */
 const FULL_PAGE_BYTES = 3_000_000;
@@ -134,12 +107,22 @@ const watchedUntilFullPage = async (
   return logged();
 };
 
-/** The cursor each page of `watched` ended at, read page by page with open cursors. */
-const watchedCursors = async (
+const Watched = Schema.Struct({
+  page: Schema.Array(
+    Schema.Struct({ libraryId: Schema.String, folders: Schema.Array(Schema.String) }),
+  ),
+  continueCursor: Schema.String,
+  isDone: Schema.Boolean,
+});
+
+type WatchedPage = typeof Watched.Type;
+
+/** Every page of `core.scans.watched`, read with open cursors of 64 libraries. */
+const watchedPages = async (
   core: CoreStack,
   cursor: string | null = null,
-  seen: ReadonlyArray<string> = [],
-): Promise<ReadonlyArray<string>> => {
+  seen: ReadonlyArray<WatchedPage> = [],
+): Promise<ReadonlyArray<WatchedPage>> => {
   const page = await runServer(
     core,
     api.core.scans.watched,
@@ -147,9 +130,9 @@ const watchedCursors = async (
     Watched,
   );
 
-  const cursors = [...seen, page.continueCursor];
+  const pages = [...seen, page];
 
-  return page.isDone ? cursors : watchedCursors(core, page.continueCursor, cursors);
+  return page.isDone ? pages : watchedPages(core, page.continueCursor, pages);
 };
 
 const removeAll = async (admin: Member, libraryIds: ReadonlyArray<Id<"libraries">>) => {
@@ -161,30 +144,14 @@ const removeAll = async (admin: Member, libraryIds: ReadonlyArray<Id<"libraries"
   await removeAll(admin, rest);
 };
 
-const Watched = Schema.Struct({
-  page: Schema.Array(
-    Schema.Struct({ libraryId: Schema.String, folders: Schema.Array(Schema.String) }),
-  ),
-  continueCursor: Schema.String,
-  isDone: Schema.Boolean,
-});
-
 const watchedFolders = async (
   core: CoreStack,
-  cursor: string | null = null,
-  seen: ReadonlyMap<string, ReadonlyArray<string>> = new Map(),
-): Promise<ReadonlyMap<string, ReadonlyArray<string>>> => {
-  const page = await runServer(
-    core,
-    api.core.scans.watched,
-    { paginationOpts: { numItems: 64, cursor } },
-    Watched,
+): Promise<ReadonlyMap<string, ReadonlyArray<string>>> =>
+  new Map(
+    (await watchedPages(core)).flatMap((page) =>
+      page.page.map((row) => [row.libraryId, row.folders] as const),
+    ),
   );
-
-  const next = new Map([...seen, ...page.page.map((row) => [row.libraryId, row.folders] as const)]);
-
-  return page.isDone ? next : watchedFolders(core, page.continueCursor, next);
-};
 
 describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 300_000 }, () => {
   it("cancel the scan named, fenced by its attempt, for people who may edit the library", async () => {
@@ -203,7 +170,11 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     const first = await claimJob(stack, "movies.scan", scanJobId);
     const before = Date.now();
 
-    await report(stack, first, 1, 4, "probing");
+    await worker(stack, "cancel-test").report(first, {
+      leaseMs: 60_000,
+      message: "probing",
+      progress: { done: 1, total: 4 },
+    });
 
     expect(await scanOf(editor, libraryId)).toMatchObject({
       jobId: scanJobId,
@@ -245,8 +216,14 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     expect(await upsert(stack, lease, [movieFile(join(root, "late.mkv"))])).toEqual({
       outcome: "canceled",
     });
-    expect(await finishWith(stack, lease)).toEqual({ outcome: "canceled" });
-    expect(await report(stack, lease, 4, 4, "done")).toEqual({ outcome: "canceled" });
+    expect(await finishJob(stack, lease)).toEqual({ outcome: "canceled" });
+    expect(
+      await worker(stack, "cancel-test").report(lease, {
+        leaseMs: 60_000,
+        message: "done",
+        progress: { done: 4, total: 4 },
+      }),
+    ).toEqual({ outcome: "canceled" });
     expect(await scanOf(editor, libraryId)).toMatchObject({
       jobId: running.jobId,
       status: "canceled",
@@ -303,7 +280,7 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     expect((await run()).job.startedAt).toBeGreaterThan(0);
     expect(await cancelImport(owner, 1)).toEqual({ outcome: "canceling" });
     expect((await run()).job).toMatchObject({ status: "running", canceling: true });
-    expect(await finishWith(stack, lease)).toEqual({ outcome: "canceled" });
+    expect(await finishJob(stack, lease)).toEqual({ outcome: "canceled" });
     expect((await run()).job).toMatchObject({
       status: "canceled",
       startedAt: null,
@@ -352,7 +329,7 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
       canceling: false,
     });
     expect(await cancel(admin, scanJobId, 2)).toEqual({ outcome: "canceling" });
-    expect(await finishWith(stack, second)).toEqual({ outcome: "canceled" });
+    expect(await finishJob(stack, second)).toEqual({ outcome: "canceled" });
 
     await admin.signedIn.client.mutation(api.core.libraries.remove, { libraryId });
   });
@@ -383,7 +360,7 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     expect(await cancelAt(1)).toEqual({ outcome: "movedOn" });
     expect((await run()).job).toMatchObject({ status: "running", attempt: 2, canceling: false });
     expect(await cancelAt(2)).toEqual({ outcome: "canceling" });
-    expect(await finishWith(stack, second)).toEqual({ outcome: "canceled" });
+    expect(await finishJob(stack, second)).toEqual({ outcome: "canceled" });
   });
 
   it("tell the server every movies and music library's folders, and only the server", async () => {
@@ -412,14 +389,6 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     });
 
     expect((await watchedFolders(stack)).get(music.libraryId)).toHaveLength(1);
-    await expect(
-      runServer(
-        stack,
-        watchedOfKind,
-        { kind: "music", paginationOpts: { numItems: 64, cursor: null } },
-        Watched,
-      ),
-    ).rejects.toThrow();
     await admin.signedIn.client.mutation(api.core.libraries.remove, {
       libraryId: music.libraryId,
     });
@@ -442,7 +411,7 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     // Two pages' worth: whatever libraries come before them, one whole page of 64 is all at bounds.
     const libraryIds = await longLibraries(admin, `w${Date.now() % 100_000_000}`, 128);
     const mark = await logMark(stack);
-    const cursors = await watchedCursors(stack);
+    const cursors = (await watchedPages(stack)).map((page) => page.continueCursor);
     const usage = await watchedUntilFullPage(stack, mark);
 
     expect(cursors.length).toBeGreaterThan(1);

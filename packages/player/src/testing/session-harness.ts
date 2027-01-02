@@ -885,14 +885,17 @@ export const scenario = async (
   const control = (by: string, op: SessionOp, calledFor: string): Promise<SessionClock> =>
     call(by, () => apply(by, op, calledFor));
 
-  const heartbeat = (): Promise<{ readonly serverTime: number }> =>
+  const heartbeat = (
+    outMs = LATENCY_MS,
+    backMs = LATENCY_MS,
+  ): Promise<{ readonly serverTime: number }> =>
     runtime.runPromise(
       Effect.gen(function* () {
-        yield* Effect.sleep(LATENCY_MS);
+        yield* Effect.sleep(outMs);
 
         const serverTime = serverNow();
 
-        yield* Effect.sleep(LATENCY_MS);
+        yield* Effect.sleep(backMs);
 
         return { serverTime };
       }),
@@ -920,17 +923,7 @@ export const scenario = async (
 
       trips += 1;
 
-      return runtime.runPromise(
-        Effect.gen(function* () {
-          yield* Effect.sleep(trip?.outMs ?? LATENCY_MS);
-
-          const serverTime = serverNow();
-
-          yield* Effect.sleep(trip?.backMs ?? LATENCY_MS);
-
-          return { serverTime };
-        }),
-      );
+      return heartbeat(trip?.outMs, trip?.backMs);
     };
 
     const presence = new SessionPresence(beat, timersOf(device, wall));

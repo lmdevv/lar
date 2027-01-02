@@ -7,6 +7,7 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { inOrder } from "../../convex/core/lib/inOrder";
 import { logMark, runFunction, usageSince } from "../admin";
+import { BYTES_MAX } from "../call-limits";
 import { retrying } from "../core/jobs/driver";
 import { member } from "../devices";
 import { runServer } from "../service";
@@ -29,9 +30,6 @@ import type { ScannedItem } from "./scanned";
 import { seasonOf } from "./shelf";
 
 const stack = coreStackFromEnvFile();
-
-/** What one call may read in bytes: Convex's limit. */
-const BYTES_MAX = 16 * 1024 * 1024;
 
 /** Text far past every bound, as a broken or hostile provider might send it. */
 const absurd = (length: number, fill = "x") => fill.repeat(length);

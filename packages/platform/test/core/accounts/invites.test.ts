@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
 
-import { ConvexHttpClient } from "convex/browser";
-import type { FunctionReturnType } from "convex/server";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { roleScopes } from "../../../commands/scopes";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { anonymous } from "../../devices";
+import { allPages } from "../../pages";
 import { importRows, newestRows } from "../../rows";
-import { claimOwner, createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { claimOwner, createPerson, refusal, signIn, signInAs, unique, whoIs } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -51,10 +51,6 @@ const signInAdmin = async (core: CoreStack): Promise<SignedIn> =>
 
 const newcomer = () => ({ username: `new-${unique()}`, password: `password-${unique()}` });
 
-const anonymous = (core: CoreStack) => new ConvexHttpClient(core.url, { logger: false });
-
-const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessions.current, {});
-
 const lookUp = (core: CoreStack, code: string) =>
   anonymous(core).query(api.core.accounts.invites.lookup, { code });
 
@@ -65,22 +61,13 @@ const signInInviteFor = async (maker: SignedIn, person: SignedIn) =>
 
 const redeem = (core: CoreStack, code: string) => signIn(core, "invite", { code });
 
-type ListedInvite = FunctionReturnType<typeof api.core.accounts.invites.list>["page"][number];
+const listedInvite = async (admin: SignedIn, inviteId: Id<"invites">) => {
+  const pages = await allPages(
+    (paginationOpts) => admin.client.query(api.core.accounts.invites.list, { paginationOpts }),
+    200,
+  );
 
-const listedInvite = async (
-  admin: SignedIn,
-  inviteId: Id<"invites">,
-  cursor: string | null = null,
-): Promise<ListedInvite | undefined> => {
-  const page = await admin.client.query(api.core.accounts.invites.list, {
-    paginationOpts: { numItems: 200, cursor },
-  });
-
-  const found = page.page.find((invite) => invite.inviteId === inviteId);
-
-  if (found !== undefined || page.isDone) return found;
-
-  return listedInvite(admin, inviteId, page.continueCursor);
+  return pages.flatMap((page) => page.page).find((invite) => invite.inviteId === inviteId);
 };
 
 const listsInvite = async (admin: SignedIn, inviteId: Id<"invites">): Promise<boolean> =>

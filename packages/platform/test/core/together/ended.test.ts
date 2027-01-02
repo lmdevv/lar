@@ -297,12 +297,7 @@ describe.skipIf(stack === undefined)("a music session's end", { timeout: 120_000
     const { sessionId, link } = await create(kid, shelf.track);
 
     await adult.signedIn.client.mutation(api.core.together.join, { domain: MUSIC, link });
-    await kid.signedIn.client.mutation(api.core.together.configure, {
-      domain: MUSIC,
-      join: "open",
-      control: true,
-      add: true,
-    });
+    await configure(kid, true, true);
 
     const after = await addAs(kid, shelf.track);
     const playing = await playNowAs(adult, musicTrack(dirtyId), sessionId);

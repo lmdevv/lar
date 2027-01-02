@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
@@ -12,7 +11,6 @@ import {
   Effect,
   Exit,
   Layer,
-  Predicate,
   Redacted,
   Scope,
   Stream,
@@ -28,7 +26,7 @@ import * as StreamOwners from "../../playback/stream-owners.ts";
 import { makeFakeCore, stream } from "../../testing/fake-core.ts";
 import { testConfigLayer } from "../../testing/test-config.ts";
 import * as Routes from "./routes.ts";
-import { localUpstream } from "./testing.ts";
+import { localUpstream, serveStation } from "./testing.ts";
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
@@ -73,57 +71,54 @@ const setup = async (path = "/live") => {
   const open = new Set<ServerResponse>();
   const requested = Promise.withResolvers<void>();
 
-  const upstream = createServer((request, response) => {
-    const url = request.url ?? "";
-    seen.push(url);
-
-    if (url === "/list.m3u8") {
-      response.writeHead(200, { "content-type": "application/vnd.apple.mpegurl" });
-      response.end(playlist);
-    } else if (url === "/split-hls") {
-      const bytes = Buffer.from(`\uFEFF  ${playlist}`);
-      response.writeHead(200, { "content-type": "audio/mpeg" });
-      response.write(bytes.subarray(0, 1));
-      setImmediate(() => response.end(bytes.subarray(1)));
-    } else if (url === "/audio.aac?key=secret") {
-      response.writeHead(200, { "content-type": "audio/aac" });
-      response.end("segment");
-    } else if (url === "/empty") {
-      response.writeHead(200, { "content-type": "audio/mpeg" });
-      response.end();
-    } else if (url === "/denied") {
-      response.writeHead(451);
-      response.end("private details");
-    } else if (url === "/slow") {
-      requested.resolve();
-    } else if (request.headers["icy-metadata"] === "1") {
-      open.add(response);
-      response.once("close", () => open.delete(response));
-      response.writeHead(200, { "content-type": "audio/mpeg", "icy-metaint": "4" });
-      response.write(block("abcd", "First"));
-    } else {
-      response.writeHead(400);
-      response.end();
-    }
-  });
-
-  upstream.listen(0, "127.0.0.1");
-  await once(upstream, "listening");
-  const address = upstream.address();
-
-  if (address === null || Predicate.isString(address)) throw new Error("Expected TCP");
-
   const scope = await run(Scope.make());
   const abort = new AbortController();
 
+  const stationBase = await run(
+    Scope.provide(
+      serveStation((request, response) => {
+        const url = request.url ?? "";
+        seen.push(url);
+
+        if (url === "/list.m3u8") {
+          response.writeHead(200, { "content-type": "application/vnd.apple.mpegurl" });
+          response.end(playlist);
+        } else if (url === "/split-hls") {
+          const bytes = Buffer.from(`\uFEFF  ${playlist}`);
+          response.writeHead(200, { "content-type": "audio/mpeg" });
+          response.write(bytes.subarray(0, 1));
+          setImmediate(() => response.end(bytes.subarray(1)));
+        } else if (url === "/audio.aac?key=secret") {
+          response.writeHead(200, { "content-type": "audio/aac" });
+          response.end("segment");
+        } else if (url === "/empty") {
+          response.writeHead(200, { "content-type": "audio/mpeg" });
+          response.end();
+        } else if (url === "/denied") {
+          response.writeHead(451);
+          response.end("private details");
+        } else if (url === "/slow") {
+          requested.resolve();
+        } else if (request.headers["icy-metadata"] === "1") {
+          open.add(response);
+          response.once("close", () => open.delete(response));
+          response.writeHead(200, { "content-type": "audio/mpeg", "icy-metaint": "4" });
+          response.write(block("abcd", "First"));
+        } else {
+          response.writeHead(400);
+          response.end();
+        }
+      }),
+      scope,
+    ),
+  );
+
   onTestFinished(async () => {
     abort.abort();
-    upstream.closeAllConnections();
-    upstream.close();
     await run(Scope.close(scope, Exit.void));
   });
 
-  const url = `http://station.test:${String(address.port)}${path}`;
+  const url = `${stationBase}${path}`;
   const endsAt = EpochMillis.make(Date.now() + hour);
   const live = { state: "live", endsAt, url, checkedAt: Date.now() } as const;
   const access = await run(SubscriptionRef.make<Access>(live));

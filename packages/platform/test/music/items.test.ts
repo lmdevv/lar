@@ -2,11 +2,11 @@ import { makeFunctionReference } from "convex/server";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { DomainItem, Restrictions } from "../../commands/access";
+import type { DomainItem } from "../../commands/access";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { runFunction } from "../admin";
-import { enroll, member, sharedAdmin } from "../devices";
+import { enroll, keptStates, member } from "../devices";
 import type { Member } from "../devices";
 import { movie, openItem, seedLibrary, share, song, unshare, visibleItems } from "../probe";
 import { refusal, unique } from "../sign-in";
@@ -22,17 +22,11 @@ import {
   upsert,
 } from "./catalog";
 import { musicTrack } from "./scanned";
+import { at, explicitKid, musicShelf } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
 const Issued = Schema.Struct({ ticket: Schema.String, expiresAt: Schema.Finite });
-
-const EXPLICIT_FILTER: Restrictions = {
-  maxMovieAge: null,
-  hideUnrated: false,
-  hideExplicitMusic: true,
-  libraries: null,
-};
 
 const track = (id: Id<"tracks">): DomainItem => ({ domain: "music", ref: { type: "track", id } });
 
@@ -56,46 +50,16 @@ const playable = async (core: CoreStack, who: Member, item: DomainItem): Promise
   return answer === "accepted";
 };
 
-const at = <T>(values: ReadonlyArray<T>, index: number): T => {
-  const value = values[index];
-
-  if (value === undefined) throw new Error(`no value at ${index}`);
-
-  return value;
-};
-
 /** A music library of two explicit songs and a clean one, shared with `viewers`. */
-const explicitShelf = async (core: CoreStack, viewers: ReadonlyArray<Member>) => {
-  const manager = await member(core, "music-manager");
-
-  const songs = await seedLibrary(core, manager, {
-    name: `explicit-${unique()}`,
-    kind: "music",
-    items: [song("Loud", true), song("Louder", true), song("Quiet", false)],
-  });
-
-  await Promise.all(
-    viewers.map(async (viewer) =>
-      share(manager, songs.libraryId, { kind: "user", userId: viewer.userId }, "view"),
-    ),
-  );
-
-  return { manager, songs };
-};
+const explicitShelf = (core: CoreStack, viewers: ReadonlyArray<Member>) =>
+  musicShelf(core, viewers, [song("Loud", true), song("Louder", true), song("Quiet", false)]);
 
 describe.skipIf(stack === undefined)("music items", { timeout: 120_000 }, () => {
   it("hide explicit tracks from a kid with the explicit filter on, and from no one else", async () => {
     if (stack === undefined) return;
-    const admin = await sharedAdmin(stack);
-    const kid = await member(stack, "explicit-kid");
+    const kid = await explicitKid(stack, "explicit-kid");
     const aiko = await member(stack, "explicit-aiko");
-
-    await admin.signedIn.client.mutation(api.core.restrictions.set, {
-      userId: kid.userId,
-      restrictions: EXPLICIT_FILTER,
-    });
-
-    const { songs } = await explicitShelf(stack, [kid, aiko]);
+    const { library: songs } = await explicitShelf(stack, [kid, aiko]);
     const [loud, louder, quiet] = [0, 1, 2].map((n) => at(songs.itemIds, n));
 
     if (loud === undefined || louder === undefined || quiet === undefined) throw new Error("seed");
@@ -116,16 +80,9 @@ describe.skipIf(stack === undefined)("music items", { timeout: 120_000 }, () => 
 
   it("place an album in its library, never explicit itself", async () => {
     if (stack === undefined) return;
-    const admin = await sharedAdmin(stack);
-    const kid = await member(stack, "album-kid");
+    const kid = await explicitKid(stack, "album-kid");
     const sam = await member(stack, "album-sam");
-
-    await admin.signedIn.client.mutation(api.core.restrictions.set, {
-      userId: kid.userId,
-      restrictions: EXPLICIT_FILTER,
-    });
-
-    const { songs } = await explicitShelf(stack, [kid]);
+    const { library: songs } = await explicitShelf(stack, [kid]);
     const state = await trackState(stack, at(songs.itemIds, 0));
 
     if (state === null) throw new Error("seeded no track");
@@ -175,21 +132,14 @@ describe.skipIf(stack === undefined)("music items", { timeout: 120_000 }, () => 
   it("expire a kept track once its keeper loses access", async () => {
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko-keeps-track");
-    const { manager, songs } = await explicitShelf(stack, [aiko]);
+    const { manager, library: songs } = await explicitShelf(stack, [aiko]);
 
     await enroll(aiko.signedIn, "Phone");
     await aiko.signedIn.client.mutation(api.core.downloads.add, {
       item: { kind: "track", id: at(songs.itemIds, 2) },
     });
 
-    const stateOf = async () =>
-      (
-        await aiko.signedIn.client.query(api.core.downloads.list, {
-          paginationOpts: { numItems: 10, cursor: null },
-        })
-      ).page.map((entry) => (entry.state === "expired" ? `expired:${entry.because}` : entry.state));
-
-    expect(await stateOf()).toEqual(["available"]);
+    expect(await keptStates(aiko)).toEqual(["available"]);
 
     const fetched = await aiko.signedIn.client.mutation(api.core.downloads.fetch, {
       item: { kind: "track", id: at(songs.itemIds, 2) },
@@ -203,7 +153,7 @@ describe.skipIf(stack === undefined)("music items", { timeout: 120_000 }, () => 
 
     await unshare(manager, songs.libraryId, { kind: "user", userId: aiko.userId });
 
-    expect(await stateOf()).toEqual(["expired:access"]);
+    expect(await keptStates(aiko)).toEqual(["expired:access"]);
   });
 
   it("show a kept track gone while a scan finds it missing, and available once it returns", async () => {

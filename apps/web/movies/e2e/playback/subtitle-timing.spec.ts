@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { devices, expect, test } from "@playwright/test";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 
-import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
+import { createLibrary, removeLibrary, scannedTitles } from "../stack/libraries";
 import type { LibraryId, TitleId } from "../stack/libraries";
 import { buildMediaService, startMediaService } from "../stack/media-service";
 import type { MediaService } from "../stack/media-service";
@@ -110,7 +110,7 @@ let page: Page;
 
 let streams: ReadonlyArray<NegotiatedStream> = [];
 
-const titles = new Map<string, TitleId>();
+let titleId: (name: string) => TitleId;
 
 test.beforeAll(async ({ browser }) => {
   if (stack === null) return;
@@ -151,7 +151,7 @@ test.beforeAll(async ({ browser }) => {
     folders: [films],
   });
 
-  for (const [name, id] of await titlesByName(owner.platform, libraryId)) titles.set(name, id);
+  titleId = await scannedTitles(owner.platform, [libraryId]);
 
   hostContext = await browser.newContext();
   page = await hostContext.newPage();
@@ -168,14 +168,6 @@ test.afterAll(async () => {
   await media?.stop();
   await removePath(workspace);
 });
-
-function titleId(name: string): TitleId {
-  const id = titles.get(name);
-
-  if (id === undefined) throw new Error(`${name} was not scanned`);
-
-  return id;
-}
 
 const showing = async (target: Page) => {
   const trackState = await target.getByTestId("player-video").evaluate((element) => {
@@ -296,7 +288,7 @@ const repeat = async (times: number, act: () => Promise<void>): Promise<void> =>
 /**
  * Waits until a stream the player just switched to plays past `seconds`. While its start seek is
  * under way the element already reports the target and not paused, so a pause then lands inside
- * the seek (ADS-173) instead of on a playing stream.
+ * the seek instead of on a playing stream.
  */
 const expectSwitchedPlayingPast = async (target: Page, seconds: number): Promise<void> => {
   await expect

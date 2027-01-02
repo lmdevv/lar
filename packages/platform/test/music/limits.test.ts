@@ -9,6 +9,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { fitLyrics, lyricsFieldsOf } from "../../convex/music/fit";
 import { followLog, logMark, runFunction, usageSince } from "../admin";
 import type { CallUsage, LogFollower } from "../admin";
+import { READS_MAX, WRITES_MAX } from "../call-limits";
 import { member } from "../devices";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
@@ -35,11 +36,6 @@ import { musicTrack, plainLyrics } from "./scanned";
 import type { LyricSet, ScannedTrack } from "./scanned";
 
 const stack = coreStackFromEnvFile();
-
-/** Convex's per-call limits (ADR 0013). */
-const READS_MAX = 32_000;
-
-const WRITES_MAX = 16_000;
 
 /** What a music call lets itself read and write: 12 MiB each way (`music/budget.ts`). */
 const CALL_BYTES = 12 * 1024 * 1024;
@@ -329,10 +325,23 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     expect(await exact(stack, libraryId)).toBe(true);
   });
 
-  it("purge a folder of 300 tracks with long fields and 20,000 characters of lyrics in pages that stop on their byte budget", async () => {
+  it.each([
+    {
+      name: "purge a folder of 300 tracks with long fields and 20,000 characters of lyrics in pages that stop on their byte budget",
+      label: "long-purge",
+      library: "Long purge",
+      lyricsFor: (n: number): ReadonlyArray<LyricSet> => [lyricsOf(20_000, n)],
+    },
+    {
+      name: "delete 300 tracks with long fields in purge pages that charge each delete's read and stop on their byte budget",
+      label: "delete-purge",
+      library: "Long deletes",
+      lyricsFor: (): ReadonlyArray<LyricSet> => [],
+    },
+  ])("$name", async ({ label, library, lyricsFor }) => {
     if (stack === undefined) return;
-    const admin = await member(stack, "long-purge", "admin");
-    const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Long purge", 2);
+    const admin = await member(stack, label, "admin");
+    const { libraryId, scanJobId, roots } = await musicLibrary(admin, library, 2);
     const [kept, gone] = roots;
 
     if (kept === undefined || gone === undefined) throw new Error("two folders");
@@ -341,36 +350,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
       musicTrack(`${kept}/Stays/${n}.flac`, 1000, 1, { artist: "Stays", album: "Stays" }),
     );
 
-    const dropped = Array.from({ length: 300 }, (_, n) =>
-      longTrack(gone, n, [lyricsOf(20_000, n)]),
-    );
-
-    const lease = await claimScan(stack, scanJobId);
-
-    await seedTracks(stack, lease, [...keptTracks, ...dropped]);
-    await finishScan(stack, lease);
-
-    const { pages, usage } = await purgeDropped(stack, libraryId, kept, dropped);
-
-    expect(pages[0]).toEqual({ cursor: null, more: true });
-    expect(inside(usage.filter((call) => call.committed))).toBe(true);
-    expect(await totalsOf(stack, libraryId)).toMatchObject({ tracks: 3, albums: 1, artists: 1 });
-    expect(await catalogRowsOf(stack, libraryId)).toEqual({ albums: 1, artists: 1 });
-  });
-
-  it("delete 300 tracks with long fields in purge pages that charge each delete's read and stop on their byte budget", async () => {
-    if (stack === undefined) return;
-    const admin = await member(stack, "delete-purge", "admin");
-    const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Long deletes", 2);
-    const [kept, gone] = roots;
-
-    if (kept === undefined || gone === undefined) throw new Error("two folders");
-
-    const keptTracks = Array.from({ length: 3 }, (_, n) =>
-      musicTrack(`${kept}/Stays/${n}.flac`, 1000, 1, { artist: "Stays", album: "Stays" }),
-    );
-
-    const dropped = Array.from({ length: 300 }, (_, n) => longTrack(gone, n, []));
+    const dropped = Array.from({ length: 300 }, (_, n) => longTrack(gone, n, lyricsFor(n)));
     const lease = await claimScan(stack, scanJobId);
 
     await seedTracks(stack, lease, [...keptTracks, ...dropped]);

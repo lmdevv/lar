@@ -7,7 +7,7 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { runFunction } from "../admin";
 import { member } from "../devices";
-import type { Member } from "../devices";
+import { allPages } from "../pages";
 import { importGrants, movie, seedLibraries, seedLibrary, show, song } from "../probe";
 import { unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -52,25 +52,6 @@ const markPagesOf = async (core: CoreStack, titleId: Id<"titles">) =>
 
 const byCodeUnits = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0;
-
-/** Every title `who` lists, in the list's order, a page at a time. */
-const listAll = async (
-  who: Member,
-  sort: "name" | "added" | "year",
-  genre: string,
-  cursor: string | null = null,
-  titles: ReadonlyArray<{ readonly id: string; readonly name: string }> = [],
-): Promise<ReadonlyArray<{ readonly id: string; readonly name: string }>> => {
-  const page = await who.signedIn.client.query(api.movies.titles.list, {
-    paginationOpts: { numItems: 100, cursor },
-    sort,
-    genre,
-  });
-
-  const next = [...titles, ...page.page.map(({ id, name }) => ({ id, name }))];
-
-  return page.isDone ? next : listAll(who, sort, genre, page.continueCursor, next);
-};
 
 const progressOrder = (core: CoreStack, userId: Id<"users">, titleId: Id<"titles">) =>
   runFunction(core, internal.movies.probe.progressOrder, { userId, titleId }, ProgressOrder);
@@ -161,7 +142,18 @@ describe.skipIf(stack === undefined)("movies lists across libraries", { timeout:
     ]);
 
     const ours = new Set<string>([...(first?.itemIds ?? []), ...(second?.itemIds ?? [])]);
-    const listed = await listAll(viewer, "name", label);
+
+    const listed = (
+      await allPages(
+        (paginationOpts) =>
+          viewer.signedIn.client.query(api.movies.titles.list, {
+            paginationOpts,
+            sort: "name",
+            genre: label,
+          }),
+        100,
+      )
+    ).flatMap((page) => page.page);
 
     expect(listed.filter((title) => ours.has(title.id)).map((title) => title.name)).toEqual([
       `Alpha ${label}`,

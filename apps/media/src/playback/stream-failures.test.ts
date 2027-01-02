@@ -20,6 +20,7 @@ import * as MediaTools from "../media/media-tools.ts";
 import { writeFakeFfmpeg, writeHeldFfprobe } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
+import { local } from "../testing/local-url.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 import * as PlaybackReporter from "./playback-reporter.ts";
@@ -117,6 +118,16 @@ const tinyScreen: ClientCapabilities = {
   mse: true,
 };
 
+const fullScreen: ClientCapabilities = {
+  containers: ["mp4"],
+  videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
+  audioCodecs: [{ codec: "aac" }],
+  maxWidth: 1920,
+  maxHeight: 1080,
+  hls: false,
+  mse: true,
+};
+
 const FIRST_RUN_FOLDER = /\/transcode\/[^/]+\/1$/u;
 
 const listings = {
@@ -157,18 +168,33 @@ const listingsUntilRunStops = {
 
 const decodeNegotiation = Schema.decodeUnknownEffect(Schema.toCodecJson(NegotiateResponse));
 
-const negotiateRequest = (baseUrl: string, token: string) =>
+const negotiateRequest = (
+  baseUrl: string,
+  token: string,
+  capabilities: ClientCapabilities = smallScreen,
+  startSeconds?: number,
+) =>
   HttpClient.execute(
     HttpClientRequest.post(`${baseUrl}/api/playback/negotiate`).pipe(
-      HttpClientRequest.bodyJsonUnsafe({ token, capabilities: smallScreen }),
+      HttpClientRequest.bodyJsonUnsafe(
+        startSeconds === undefined
+          ? { token, capabilities }
+          : { token, capabilities, startSeconds },
+      ),
     ),
   );
 
-const local = (baseUrl: string, url: string): string => {
-  const parsed = new URL(url);
-
-  return `${baseUrl}${parsed.pathname}${parsed.search}`;
-};
+const negotiateDecoded = (
+  baseUrl: string,
+  token: string,
+  capabilities: ClientCapabilities = smallScreen,
+  startSeconds?: number,
+) =>
+  negotiateRequest(baseUrl, token, capabilities, startSeconds).pipe(
+    Effect.flatMap((response) => response.json),
+    Effect.flatMap(decodeNegotiation),
+    Effect.orDie,
+  );
 
 const streamFolders = Effect.fn(function* () {
   const server = yield* MediaTestServer.Service;
@@ -295,18 +321,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
             sid: "warm",
           });
 
-          const warm = yield* HttpClient.execute(
-            HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-              HttpClientRequest.bodyJsonUnsafe({
-                token: warmToken,
-                capabilities: tinyScreen,
-              }),
-            ),
-          ).pipe(
-            Effect.flatMap((response) => response.json),
-            Effect.flatMap(decodeNegotiation),
-            Effect.orDie,
-          );
+          const warm = yield* negotiateDecoded(server.baseUrl, warmToken, tinyScreen);
 
           assert.notStrictEqual(warm.mode, "remux", "the warming negotiation encodes");
 
@@ -410,28 +425,8 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
           const server = yield* MediaTestServer.Service;
           const fileId = yield* addTransportStream.pipe(Effect.orDie);
 
-          const fullScreen: ClientCapabilities = {
-            containers: ["mp4"],
-            videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
-            audioCodecs: [{ codec: "aac" }],
-            maxWidth: 1920,
-            maxHeight: 1080,
-            hls: false,
-            mse: true,
-          };
-
           const negotiate = (sid: string) =>
-            HttpClient.execute(
-              HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-                HttpClientRequest.bodyJsonUnsafe({
-                  token: signTestToken({ fid: fileId, sid }),
-                  capabilities: fullScreen,
-                }),
-              ),
-            ).pipe(
-              Effect.flatMap((response) => response.json),
-              Effect.flatMap(decodeNegotiation),
-              Effect.orDie,
+            negotiateDecoded(server.baseUrl, signTestToken({ fid: fileId, sid }), fullScreen).pipe(
               Effect.timed,
             );
 
@@ -474,12 +469,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
 
           yield* fs.remove(startsEncoding, { force: true }).pipe(Effect.orDie);
 
-          const negotiation = yield* negotiateRequest(server.baseUrl, token).pipe(
-            Effect.flatMap((response) => response.json),
-            Effect.flatMap(decodeNegotiation),
-            Effect.orDie,
-            Effect.timed,
-          );
+          const negotiation = yield* negotiateDecoded(server.baseUrl, token).pipe(Effect.timed);
 
           const [took, negotiated] = negotiation;
 
@@ -515,11 +505,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
             sid: "prefetch",
           });
 
-          const negotiated = yield* negotiateRequest(server.baseUrl, token).pipe(
-            Effect.flatMap((response) => response.json),
-            Effect.flatMap(decodeNegotiation),
-            Effect.orDie,
-          );
+          const negotiated = yield* negotiateDecoded(server.baseUrl, token);
 
           const playlist = new URL(local(server.baseUrl, negotiated.url));
 
@@ -569,15 +555,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
           };
 
           for (let round = 0; round < 8; round += 1) {
-            const started = yield* HttpClient.execute(
-              HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-                HttpClientRequest.bodyJsonUnsafe({ token, capabilities: remux, startSeconds: 9 }),
-              ),
-            ).pipe(
-              Effect.flatMap((response) => response.json),
-              Effect.flatMap(decodeNegotiation),
-              Effect.orDie,
-            );
+            const started = yield* negotiateDecoded(server.baseUrl, token, remux, 9);
 
             const playlist = new URL(local(server.baseUrl, started.url));
 
@@ -665,15 +643,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
           const viewer = signTestToken({ fid: fileId, sid: "switching" });
 
           const status = (token: string, startSeconds: number) =>
-            HttpClient.execute(
-              HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-                HttpClientRequest.bodyJsonUnsafe({
-                  token,
-                  capabilities: smallScreen,
-                  startSeconds,
-                }),
-              ),
-            ).pipe(
+            negotiateRequest(server.baseUrl, token, smallScreen, startSeconds).pipe(
               Effect.map((response) => response.status),
               Effect.orDie,
             );
@@ -702,11 +672,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
           const fileId = server.fileId("movies", library.directMovie);
 
           const negotiate = (sid: string) =>
-            negotiateRequest(server.baseUrl, signTestToken({ fid: fileId, sid })).pipe(
-              Effect.flatMap((response) => response.json),
-              Effect.flatMap(decodeNegotiation),
-              Effect.orDie,
-            );
+            negotiateDecoded(server.baseUrl, signTestToken({ fid: fileId, sid }));
 
           const negotiated = yield* negotiate("broken");
           const playlist = new URL(local(server.baseUrl, negotiated.url));
@@ -760,21 +726,10 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
 
           assert.strictEqual(busy.status, 200);
 
-          const waiting = yield* HttpClient.execute(
-            HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-              HttpClientRequest.bodyJsonUnsafe({
-                token: signTestToken({ fid: fileId, sid: "waits" }),
-                capabilities: {
-                  containers: ["mp4"],
-                  videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
-                  audioCodecs: [{ codec: "aac" }],
-                  maxWidth: 1920,
-                  maxHeight: 1080,
-                  hls: false,
-                  mse: true,
-                },
-              }),
-            ),
+          const waiting = yield* negotiateRequest(
+            server.baseUrl,
+            signTestToken({ fid: fileId, sid: "waits" }),
+            fullScreen,
           ).pipe(Effect.orDie, Effect.forkChild);
 
           // The scan is held until the negotiation has given up waiting and chosen to encode.
@@ -818,11 +773,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
           const { library } = yield* FixtureWorkspace.Service;
           const token = signTestToken({ fid: server.fileId("movies", library.directMovie) });
 
-          const negotiated = yield* negotiateRequest(server.baseUrl, token).pipe(
-            Effect.flatMap((response) => response.json),
-            Effect.flatMap(decodeNegotiation),
-            Effect.orDie,
-          );
+          const negotiated = yield* negotiateDecoded(server.baseUrl, token);
 
           const streamId = negotiated.streamId ?? "";
           const playlist = new URL(local(server.baseUrl, negotiated.url));

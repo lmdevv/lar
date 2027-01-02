@@ -280,12 +280,9 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
             key.oauth === undefined ||
             key.oauth.expiresAt <= Date.now() ||
             key.oauth.door !== checked.value.door ||
-            !matchesMcpResource(parsed.value.resource, key.oauth.resource)
+            !matchesMcpResource(parsed.value.resource, key.oauth.resource) ||
+            (checked.value.door === "guest" && !switchHolds(key))
           ) {
-            return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
-          }
-
-          if (checked.value.door === "guest" && !switchHolds(key)) {
             return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
           }
 
@@ -303,12 +300,9 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
           Option.isNone(keyText) ||
           key === undefined ||
           !key.working ||
-          key.oauth !== undefined
+          key.oauth !== undefined ||
+          (checked.value.door === "guest" && !switchHolds(key))
         ) {
-          return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
-        }
-
-        if (checked.value.door === "guest" && !switchHolds(key)) {
           return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
         }
 

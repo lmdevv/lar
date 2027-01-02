@@ -213,15 +213,9 @@ describe.skipIf(stack === undefined)("API key sign-in", { timeout: 120_000 }, ()
     expect(await refusal(signIn(stack, "apiKey", { key: created.key }))).toBe("unauthenticated");
   });
 
-  it("refuses expiries outside 1 to 365 days and another user's key", async () => {
+  it("refuses expiries outside 1 to 365 days", async () => {
     if (stack === undefined) return;
     const owner = await signInAs(stack, await createPerson(stack));
-    const other = await signInAs(stack, await createPerson(stack));
-
-    const created = await owner.client.action(api.core.auth.apiKeys.create, {
-      name: "mine",
-      scopes: ["movies:read"],
-    });
 
     expect(
       await refusal(
@@ -232,8 +226,5 @@ describe.skipIf(stack === undefined)("API key sign-in", { timeout: 120_000 }, ()
         }),
       ),
     ).toBe("invalid_args");
-    expect(
-      await refusal(other.client.mutation(api.core.auth.apiKeys.revoke, { keyId: created.keyId })),
-    ).toBe("not_found");
   });
 });

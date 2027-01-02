@@ -2,13 +2,13 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import type { Restrictions } from "../../commands/access";
-
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { logMark, usageSince } from "../admin";
+import { BYTES_MAX, READS_MAX } from "../call-limits";
 import { member } from "../devices";
 import type { Member } from "../devices";
+import { allPages, rowsBetween } from "../pages";
 import { share } from "../probe";
 import { refusal } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -25,6 +25,7 @@ import {
   upsertAll,
 } from "./catalog";
 import { episodeFile, movieFile, scannedTitle } from "./scanned";
+import { NONE } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
@@ -53,62 +54,42 @@ const listPage = (
  * The rows of the page from `cursor` pinned to end at `endCursor`, split as the server asks, the
  * way a reactive client reloads a page after the page below it loaded.
  */
-const pinnedRows = async (
+const pinnedRows = (
   who: Member,
   libraryId: Id<"libraries">,
   filter: Filter,
   cursor: string | null,
   endCursor: string,
-): Promise<ReadonlyArray<LibraryFile>> => {
-  const page = await listPage(who, libraryId, filter, 10, cursor, endCursor);
-
-  if (page.pageStatus !== "SplitRequired") return page.page;
-
-  const split = page.splitCursor;
-
-  if (split === null || split === undefined) throw new Error("A split page names no split");
-
-  return [
-    ...(await pinnedRows(who, libraryId, filter, cursor, split)),
-    ...(await pinnedRows(who, libraryId, filter, split, endCursor)),
-  ];
-};
+): Promise<ReadonlyArray<LibraryFile>> =>
+  rowsBetween(
+    (paginationOpts) =>
+      who.signedIn.client.query(api.movies.files.list, { libraryId, filter, paginationOpts }),
+    10,
+    cursor,
+    endCursor,
+  );
 
 const pad = (n: number): string => String(n).padStart(3, "0");
-
-const NONE: Restrictions = {
-  maxMovieAge: null,
-  hideUnrated: false,
-  hideExplicitMusic: false,
-  libraries: null,
-};
 
 const allFiles = async (
   who: Member,
   libraryId: Id<"libraries">,
   filter: Filter,
   numItems: number,
-  cursor: string | null = null,
-  seen: ReadonlyArray<ReadonlyArray<LibraryFile>> = [],
-): Promise<ReadonlyArray<ReadonlyArray<LibraryFile>>> => {
-  const page = await listPage(who, libraryId, filter, numItems, cursor);
-  const pages = [...seen, page.page];
-
-  return page.isDone
-    ? pages
-    : allFiles(who, libraryId, filter, numItems, page.continueCursor, pages);
-};
+): Promise<ReadonlyArray<ReadonlyArray<LibraryFile>>> =>
+  (
+    await allPages(
+      (paginationOpts) =>
+        who.signedIn.client.query(api.movies.files.list, { libraryId, filter, paginationOpts }),
+      numItems,
+    )
+  ).map((page) => page.page);
 
 const pathsOf = (pages: ReadonlyArray<ReadonlyArray<LibraryFile>>): ReadonlyArray<string> =>
   pages.flat().map((file) => file.path);
 
 const summaryOf = (who: Member, libraryId: Id<"libraries">) =>
   who.signedIn.client.query(api.movies.files.summary, { libraryId });
-
-/** Convex's per-call limits (ADR 0013). */
-const READS_MAX = 32_000;
-
-const BYTES_MAX = 16 * 1024 * 1024;
 
 describe.skipIf(stack === undefined)("movies.files", { timeout: 600_000 }, () => {
   it("list a library's files by path, the missing ones, and the unmatched titles' files, with exact totals", async () => {

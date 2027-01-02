@@ -38,6 +38,7 @@ import {
 } from "../testing/core-host.ts";
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable, generateFixtureLibrary } from "../testing/fixture-library.ts";
+import { scanNow as runScanNow } from "./scan-now.ts";
 
 const screenOf = (maxHeight: number): ClientCapabilities => ({
   containers: ["mp4"],
@@ -148,35 +149,7 @@ const withTicket = (url: string, ticket: string): string => {
   return parsed.toString();
 };
 
-const ScanEnd = Schema.Struct({ status: Schema.String, message: Schema.NullOr(Schema.String) });
-
-type ScanEnd = typeof ScanEnd.Type;
-
-/** A job once it has ended, as the core's admin read shows it. */
-const ended = (jobId: string): Promise<ScanEnd> =>
-  eventually(
-    "the scan to end",
-    async () => {
-      const job = await runHost("core/jobs/admin:get", { jobId }, ScanEnd);
-
-      return job.status === "succeeded" || job.status === "failed"
-        ? Option.some(job)
-        : Option.none();
-    },
-    120_000,
-  );
-
-/**
- * Asks for a scan of the fixture library as its admin and waits for it to end. A scan already
- * queued or running is joined whatever its mode, so this asks again until its own scan ran: the
- * server's startup rescan can leave one queued behind the first scan.
- */
-const scanNow = async (mode: "incremental" | "full"): Promise<ScanEnd> => {
-  const queued = await run(admin.platform.core.libraries.scan({ libraryId: library(), mode }));
-  const job = await ended(queued.jobId);
-
-  return queued.created ? job : scanNow(mode);
-};
+const scanNow = (mode: "incremental" | "full") => runScanNow(admin.platform, library(), mode);
 
 const health = async () => {
   const response = await fetch(`${server.baseUrl}${MEDIA_ROUTES.health}`);

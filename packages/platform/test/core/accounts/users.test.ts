@@ -3,14 +3,12 @@ import { describe, expect, it } from "vitest";
 import { roleScopes } from "../../../commands/scopes";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { claimOwner, createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { claimOwner, createPerson, refusal, signIn, signInAs, unique, whoIs } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
-
-const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessions.current, {});
 
 const signInAdmin = async (core: CoreStack): Promise<SignedIn> =>
   signInAs(core, await createPerson(core, "admin", "admin"));

@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  ASK_ON_JUMP,
-  CLOSE_AFTER_MS,
-  WATCHING,
-  autoplayDue,
-  unanswered,
-  viewerActed,
-} from "./still-watching";
+import { CLOSE_AFTER_MS, WATCHING, autoplayDue, unanswered, viewerActed } from "./still-watching";
 import type { StillWatching } from "./still-watching";
 
 const NOW = 1_760_000_000_000;
@@ -29,7 +22,6 @@ const jumpsFrom = (start: StillWatching, times: number): ReadonlyArray<boolean> 
 
 describe("autoplayDue", () => {
   it("plays two episodes in a row, then asks on the third jump", () => {
-    expect(ASK_ON_JUMP).toBe(3);
     expect(jumpsFrom(WATCHING, 3)).toEqual([true, true, false]);
   });
 

@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { Restrictions } from "../../../commands/access";
 import { api } from "../../../convex/_generated/api";
+import { member as signInSession } from "../../devices";
+import { NONE } from "../../movies/shelf";
 import {
   movie,
   openItem,
   openTitle,
   seedLibrary,
-  sessionOf,
   share,
   song,
   visibleItems,
@@ -15,21 +16,10 @@ import {
   visibleTitles,
 } from "../../probe";
 import type { Session } from "../../probe";
-import { createPerson, refusal, signInAs } from "../../sign-in";
+import { refusal } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
-import type { CoreStack } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
-
-const NONE: Restrictions = {
-  maxMovieAge: null,
-  hideUnrated: false,
-  hideExplicitMusic: false,
-  libraries: null,
-};
-
-const signInSession = async (core: CoreStack, label: string, role: "admin" | "member" = "member") =>
-  sessionOf(await signInAs(core, await createPerson(core, label, role)));
 
 const restrict = (admin: Session, kid: Session, restrictions: Restrictions | null) =>
   admin.signedIn.client.mutation(api.core.restrictions.set, { userId: kid.userId, restrictions });

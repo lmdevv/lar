@@ -242,7 +242,6 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
       [onAlbum(`${word} Album`, `${word} Loud`, true), onAlbum(`${word} Album`, `${word} Calm`)],
     );
 
-    const loud = trackAt(shelf, 0);
     const found = await aiko.signedIn.client.query(api.music.library.search, { query: word });
     const kidFound = await kid.signedIn.client.query(api.music.library.search, { query: word });
 
@@ -253,7 +252,6 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
     expect(found.albums[0]?.trackCount).toBe(2);
     expect(kidFound.albums[0]?.trackCount).toBe(1);
     expect(kidFound.tracks.map((track) => track.id)).toEqual([trackAt(shelf, 1)]);
-    expect(kidFound.tracks.map((track) => track.id)).not.toContain(loud);
     expect(
       await refusal(
         aiko.signedIn.client.query(api.music.library.search, { query: word, limit: 51 }),

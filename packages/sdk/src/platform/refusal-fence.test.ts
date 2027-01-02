@@ -24,6 +24,7 @@ import { Unauthenticated } from "@lar-media/contracts/errors";
 import { createMediaServer } from "../media-server";
 import * as FakeConvex from "../testing/fake-convex";
 import { jwtExpiringAt, jwtIssuedAt, Reply } from "../testing/fake-convex";
+import { withPlatform } from "../testing/with-platform";
 import * as TokenStorage from "../token-storage";
 import * as Platform from "./platform";
 import { createPlatform } from "./promise";
@@ -120,32 +121,6 @@ const outcome = <A, E>(exit: Exit.Exit<A, E>): string => {
     ? "Unauthenticated"
     : "other";
 };
-
-const withPlatform = <A, E>(
-  body: (
-    platform: Platform.Interface,
-    fake: FakeConvex.FakeConvex,
-  ) => Effect.Effect<A, E, Scope.Scope>,
-  connection: Platform.Options["connection"] = "http",
-): Promise<A> =>
-  Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const fake = yield* FakeConvex.make;
-
-        const context = yield* Layer.build(
-          Platform.layer({
-            url: fake.url,
-            connection,
-            storage: TokenStorage.layerMemory,
-            signIn: Platform.SignInRoute.Boundary({ url: fake.signInUrl }),
-          }),
-        );
-
-        return yield* body(Context.get(context, Platform.Platform), fake);
-      }),
-    ),
-  );
 
 const bearer = (token: string): string => `Bearer ${token}`;
 
@@ -557,7 +532,7 @@ describe("the web clients' media server calls", () => {
   });
 });
 
-describe("the verifier's probes on #146", () => {
+describe("a refusal that races another person, a renewal, or the client closing", () => {
   it("never sends a refused call again, so Ada's call never goes out as Bo", async () => {
     const ada = jwtExpiringAt(Date.now() + HOUR, "ada|session-a");
     const expiring = jwtExpiringAt(Date.now() + 30_000, "ada|session-a");

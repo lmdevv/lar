@@ -212,7 +212,11 @@ const serverSignOuts = (fake: FakeConvex.FakeConvex, expected: number) =>
     return (yield* fake.requestsTo("auth:signOut")).map((request) => request.authorization);
   });
 
-const gateRefresh = (fake: FakeConvex.FakeConvex, reply: Reply) =>
+const gateRefresh = (
+  fake: FakeConvex.FakeConvex,
+  reply: Reply,
+  signIn: Reply = tokens(jwtExpiringAt(START + 3_600_000, "sam"), "sam-refresh"),
+) =>
   Effect.gen(function* () {
     const arrived = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
@@ -225,7 +229,7 @@ const gateRefresh = (fake: FakeConvex.FakeConvex, reply: Reply) =>
 
             return reply;
           })
-        : Effect.succeed(tokens(jwtExpiringAt(START + 3_600_000, "sam"), "sam-refresh")),
+        : Effect.succeed(signIn),
     );
 
     return { arrived, release };
@@ -512,25 +516,19 @@ describe("Auth", () => {
         // Every sign-in with one API key shares one session, so a refresh that lands late renews
         // the session the new sign-in holds; ending it would sign the new sign-in out.
         const signedInAgain = jwtExpiringAt(START + 3_660_000, KEY_SUBJECT);
-        const arrived = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
 
-        yield* fake.handle("auth:signIn", (request) =>
-          Predicate.hasProperty(request.args, "refreshToken")
-            ? Effect.gen(function* () {
-                yield* Deferred.succeed(arrived, undefined);
-                yield* Deferred.await(release);
-
-                return tokens(jwtExpiringAt(START + 3_630_000, KEY_SUBJECT), "key-refresh-2");
-              })
-            : Effect.succeed(tokens(signedInAgain, "key-refresh-3")),
+        const gate = yield* gateRefresh(
+          fake,
+          tokens(jwtExpiringAt(START + 3_630_000, KEY_SUBJECT), "key-refresh-2"),
+          tokens(signedInAgain, "key-refresh-3"),
         );
+
         yield* fake.reply("auth:signOut", Reply.Success({ value: null }));
         const refreshing = yield* Effect.forkChild(auth.accessToken(true));
 
-        yield* Deferred.await(arrived);
+        yield* Deferred.await(gate.arrived);
         yield* auth.open({ provider: "apikey", params: { key: "service-key" } });
-        yield* Deferred.succeed(release, undefined);
+        yield* Deferred.succeed(gate.release, undefined);
 
         expect(reveal(yield* Fiber.join(refreshing))).toBe(signedInAgain);
         expect(yield* serverSignOuts(fake, 1)).toStrictEqual([]);
@@ -742,12 +740,7 @@ describe("Auth", () => {
 
         expect(yield* Fiber.join(refreshing)).toStrictEqual(Option.none());
 
-        for (let tries = 0; tries < 20; tries += 1) {
-          if ((yield* fake.requestsTo("auth:signOut")).length >= 2) break;
-          yield* TestClock.withLive(Effect.sleep(20));
-        }
-
-        expect((yield* fake.requestsTo("auth:signOut")).map((r) => r.authorization)).toStrictEqual([
+        expect(yield* serverSignOuts(fake, 2)).toStrictEqual([
           `Bearer ${FRESH}`,
           `Bearer ${RENEWED}`,
         ]);

@@ -5,25 +5,9 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { inOrder } from "../../convex/core/lib/inOrder";
 import { patchByHand, runFunction } from "../admin";
 import type { Member } from "../devices";
-import { newestScheduledRuns } from "../rows";
+import { newestRows } from "../rows";
 import type { CoreStack } from "../stack-env";
-
-// SAFETY: a type predicate, not checked by the compiler. A Convex id is an opaque string, and the
-// stack answered these through a validator of the id's table, which checks each again whenever a
-// test sends it back.
-const isTrackId = (value: unknown): value is Id<"tracks"> => Schema.is(Schema.String)(value);
-
-// SAFETY: as `isTrackId`, for `albums` ids.
-const isAlbumId = (value: unknown): value is Id<"albums"> => Schema.is(Schema.String)(value);
-
-// SAFETY: as `isTrackId`, for `artists` ids.
-const isArtistId = (value: unknown): value is Id<"artists"> => Schema.is(Schema.String)(value);
-
-const TrackId = Schema.declare(isTrackId);
-
-const AlbumId = Schema.declare(isAlbumId);
-
-const ArtistId = Schema.declare(isArtistId);
+import { AlbumId, ArtistId, RowsPage, TrackId } from "./catalog";
 
 const Tally = { count: Schema.Finite, lastPlayedAt: Schema.Finite, rank: Schema.Finite };
 
@@ -136,7 +120,7 @@ const ScheduledRun = Schema.fromJsonString(
  * are not scheduled functions, so they never count here.
  */
 export const catchUpsScheduledSince = (since: number): number =>
-  newestScheduledRuns(500)
+  newestRows("_scheduled_functions", 500)
     .map((line) => Schema.decodeOption(ScheduledRun)(line))
     .filter(
       (run) =>
@@ -147,20 +131,7 @@ export const catchUpsScheduledSince = (since: number): number =>
 
 /** The albums and artists of a library's songs on disk, up to 500 songs. */
 export const catalogOf = (stack: CoreStack, libraryId: Id<"libraries">) =>
-  runFunction(
-    stack,
-    internal.music.probe.rows,
-    { libraryId, cursor: null },
-    Schema.Struct({
-      rows: Schema.Finite,
-      present: Schema.Finite,
-      durationMs: Schema.Finite,
-      albumIds: Schema.Array(AlbumId),
-      artistIds: Schema.Array(ArtistId),
-      continueCursor: Schema.String,
-      isDone: Schema.Boolean,
-    }),
-  );
+  runFunction(stack, internal.music.probe.rows, { libraryId, cursor: null }, RowsPage);
 
 /** Moves an album's add time `ago` before now, as if a scan had found it then. */
 export const addedAgo = (stack: CoreStack, albumId: Id<"albums">, ago: number): Promise<void> =>

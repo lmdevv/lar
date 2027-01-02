@@ -6,7 +6,7 @@ import type { DomainItem } from "../commands/access";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { runFunction } from "./admin";
-import { sharedAdmin } from "./devices";
+import { enroll, sharedAdmin } from "./devices";
 import type { Member } from "./devices";
 import { movie, seedLibrary, share } from "./probe";
 import { importRows, newestRows } from "./rows";
@@ -204,6 +204,13 @@ export const load = (
 /** Moves what plays on `from` to `to`, as `controller`. */
 export const move = (controller: SignedIn, from: Id<"devices">, to: Id<"devices">) =>
   controller.client.mutation(api.core.connect.targets.move, { from, to });
+
+/** Enrolls `name` as a personal device for `signedIn`. */
+export const personalDevice = async (signedIn: SignedIn, name: string) => {
+  const device = await enroll(signedIn, name);
+
+  return { ...device, signedIn };
+};
 
 /** A websocket client signed in as `signedIn`, which pushes query updates as they commit. */
 export const live = (stack: CoreStack, signedIn: SignedIn): ConvexClient => {

@@ -123,6 +123,17 @@ const connected = (
 
 const ask = (revision: number, asked: ConnectAsk) => ({ revision, ask: asked });
 
+const loadOf = (item: ConnectItem, loadRevision: number, at: number) =>
+  ({ kind: "load", item, playing: true, positionMs: 0, at, loadRevision }) as const;
+
+const transportOf = (item: ConnectItem, plays: boolean, at: number): ConnectAsk => ({
+  kind: "transport",
+  item,
+  playing: plays,
+  positionMs: 0,
+  at,
+});
+
 const last = (reports: ReadonlyArray<Reported>): Reported | undefined => reports.at(-1);
 
 /** Plays A from the queue [A, B] on the device and lets everything settle. */
@@ -260,15 +271,7 @@ describe("ConnectPlayer", () => {
     const run = connected();
 
     await playing(run);
-    run.connect.take(
-      ask(2, {
-        kind: "transport",
-        item: song("b"),
-        playing: false,
-        positionMs: 0,
-        at: run.clock.now,
-      }),
-    );
+    run.connect.take(ask(2, transportOf(song("b"), false, run.clock.now)));
     await settle();
 
     expect(run.controller.getSnapshot().engineStatus).toBe("playing");
@@ -299,13 +302,7 @@ describe("ConnectPlayer", () => {
 
     await playing(run);
 
-    const pause = ask(3, {
-      kind: "transport",
-      item: song("a"),
-      playing: false,
-      positionMs: 0,
-      at: run.clock.now,
-    });
+    const pause = ask(3, transportOf(song("a"), false, run.clock.now));
 
     run.connect.take(pause);
     await settle();
@@ -334,16 +331,7 @@ describe("ConnectPlayer", () => {
     const run = connected();
 
     run.controller.sync(queueOf([one, two], "1"));
-    run.connect.take(
-      ask(5, {
-        kind: "load",
-        item: song("a"),
-        playing: true,
-        positionMs: 60_000,
-        at: run.clock.now,
-        loadRevision: 5,
-      }),
-    );
+    run.connect.take(ask(5, { ...loadOf(song("a"), 5, run.clock.now), positionMs: 60_000 }));
     await settle();
 
     expect(names(run.sent)).not.toContain("play:a,0");
@@ -358,16 +346,7 @@ describe("ConnectPlayer", () => {
     const run = connected();
 
     run.controller.sync(queueOf([one, two], "1"));
-    run.connect.take(
-      ask(1, {
-        kind: "load",
-        item: song("z"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 1,
-      }),
-    );
+    run.connect.take(ask(1, loadOf(song("z"), 1, run.clock.now)));
     await settle();
 
     expect(names(run.sent)).toContain("play:z,0");
@@ -399,26 +378,9 @@ describe("ConnectPlayer", () => {
 
     await playing(run);
     run.albumGate.holding = true;
-    run.connect.take(
-      ask(8, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 8,
-      }),
-    );
+    run.connect.take(ask(8, loadOf(album("al"), 8, run.clock.now)));
     await settle();
-    run.connect.take(
-      ask(9, {
-        kind: "transport",
-        item: song("a"),
-        playing: false,
-        positionMs: 0,
-        at: run.clock.now,
-      }),
-    );
+    run.connect.take(ask(9, transportOf(song("a"), false, run.clock.now)));
     await settle();
     run.albumGate.release();
     await settle();
@@ -433,16 +395,7 @@ describe("ConnectPlayer", () => {
 
     await playing(run);
     run.albumGate.holding = true;
-    run.connect.take(
-      ask(8, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 8,
-      }),
-    );
+    run.connect.take(ask(8, loadOf(album("al"), 8, run.clock.now)));
     await settle();
     run.systemControls.handlers?.pause();
     await settle();
@@ -461,16 +414,7 @@ describe("ConnectPlayer", () => {
 
     await playing(run);
     run.albumGate.holding = true;
-    run.connect.take(
-      ask(8, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 8,
-      }),
-    );
+    run.connect.take(ask(8, loadOf(album("al"), 8, run.clock.now)));
     await settle();
     run.systemControls.handlers?.next();
     await settle();
@@ -489,16 +433,7 @@ describe("ConnectPlayer", () => {
 
     await playing(run);
     run.albumGate.holding = true;
-    run.connect.take(
-      ask(8, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 8,
-      }),
-    );
+    run.connect.take(ask(8, loadOf(album("al"), 8, run.clock.now)));
     await settle();
     await run.controller.togglePlay();
     run.albumGate.release();
@@ -514,16 +449,7 @@ describe("ConnectPlayer", () => {
 
     await playing(run);
     run.albumGate.holding = true;
-    run.connect.take(
-      ask(8, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 8,
-      }),
-    );
+    run.connect.take(ask(8, loadOf(album("al"), 8, run.clock.now)));
     await settle();
     run.engine().emit({ type: "paused" });
     run.systemControls.handlers?.pause();
@@ -543,16 +469,7 @@ describe("ConnectPlayer", () => {
     await playing(run);
     await run.controller.togglePlay();
     run.albumGate.holding = true;
-    run.connect.take(
-      ask(8, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 8,
-      }),
-    );
+    run.connect.take(ask(8, loadOf(album("al"), 8, run.clock.now)));
     await settle();
     run.engine().emit({ type: "playing" });
     run.systemControls.handlers?.play();
@@ -584,14 +501,7 @@ describe("ConnectPlayer", () => {
     const run = connected();
 
     run.connect.take(
-      ask(1, {
-        kind: "load",
-        item: { domain: "movies", ref: { type: "title", id: "t1" } },
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 1,
-      }),
+      ask(1, loadOf({ domain: "movies", ref: { type: "title", id: "t1" } }, 1, run.clock.now)),
     );
     await settle();
 
@@ -622,9 +532,6 @@ describe("ConnectPlayer", () => {
     expect(run.record.seeks).toStrictEqual([12_000]);
   });
 });
-
-const loadOf = (item: ConnectItem, loadRevision: number, at: number) =>
-  ({ kind: "load", item, playing: true, positionMs: 0, at, loadRevision }) as const;
 
 describe("ConnectPlayer, against what is current when a request or a step of a load applies", () => {
   it("lets a failure reach only the load it belongs to, so a newer load still plays", async () => {
@@ -691,15 +598,7 @@ describe("ConnectPlayer, against what is current when a request or a step of a l
     run.gates.start.holding = true;
     run.connect.take(ask(1, loadOf(album("al"), 1, run.clock.now)));
     await settle();
-    run.connect.take(
-      ask(2, {
-        kind: "transport",
-        item: song("c"),
-        playing: false,
-        positionMs: 0,
-        at: run.clock.now,
-      }),
-    );
+    run.connect.take(ask(2, transportOf(song("c"), false, run.clock.now)));
     await settle();
     run.gates.start.release("c");
     await settle();
@@ -777,15 +676,7 @@ describe("ConnectPlayer, against what is current when a request or a step of a l
 
     await playing(run);
     run.stopConnect();
-    run.connect.take(
-      ask(3, {
-        kind: "transport",
-        item: song("a"),
-        playing: false,
-        positionMs: 0,
-        at: run.clock.now,
-      }),
-    );
+    run.connect.take(ask(3, transportOf(song("a"), false, run.clock.now)));
     await settle();
 
     expect(run.controller.getSnapshot().engineStatus).toBe("playing");
@@ -949,16 +840,7 @@ describe("ConnectPlayer on a device that follows a group session", () => {
       ask(1, { kind: "transport", item: song("s"), playing: false, positionMs: 50_000, at }),
     );
 
-    run.connect.take(
-      ask(2, {
-        kind: "load",
-        item: song("b"),
-        loadRevision: 1,
-        playing: true,
-        positionMs: 0,
-        at,
-      }),
-    );
+    run.connect.take(ask(2, loadOf(song("b"), 1, at)));
 
     run.connect.take(ask(3, { kind: "stop", at }));
     await settle();
@@ -977,16 +859,7 @@ describe("ConnectPlayer on a device that follows a group session", () => {
     const run = connected();
 
     // Without a queue yet, a load of a song waits to tell a move from a new queue.
-    run.connect.take(
-      ask(1, {
-        kind: "load",
-        item: song("b"),
-        loadRevision: 1,
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-      }),
-    );
+    run.connect.take(ask(1, loadOf(song("b"), 1, run.clock.now)));
 
     await settle();
     expect(last(run.reports)?.applied).toBe(0);
@@ -1077,13 +950,7 @@ const decisions = async (deviceReports?: DeviceReports) => {
   const loaded = loadOf(album("al"), 3, run.clock.now);
   const at = run.clock.now;
 
-  const transport = (item: ConnectItem, plays: boolean): ConnectAsk => ({
-    kind: "transport",
-    item,
-    playing: plays,
-    positionMs: 0,
-    at,
-  });
+  const transport = (item: ConnectItem, plays: boolean): ConnectAsk => transportOf(item, plays, at);
 
   await playing(run);
   run.stopConnect();
@@ -1307,13 +1174,7 @@ describe("ConnectPlayer's device reports", () => {
     const run = connected({ deviceReports });
     const at = run.clock.now;
 
-    const transport = (id: string, plays: boolean): ConnectAsk => ({
-      kind: "transport",
-      item: song(id),
-      playing: plays,
-      positionMs: 0,
-      at,
-    });
+    const transport = (id: string, plays: boolean): ConnectAsk => transportOf(song(id), plays, at);
 
     await playing(run);
 

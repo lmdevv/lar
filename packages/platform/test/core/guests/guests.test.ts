@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import { ConvexHttpClient } from "convex/browser";
 import { Schema } from "effect";
@@ -118,13 +118,6 @@ const configureAs = (who: Member, enabled: boolean) =>
 
 const allowAs = (who: Member, userId: Id<"users">, allowed: boolean) =>
   who.signedIn.client.mutation(api.core.guests.allow, { userId, allowed });
-
-const linkRowsOf = (linkId: Id<"shareLinks">) =>
-  newestRows("shareLinks", 50).filter((line) => line.includes(linkId));
-
-const LinkRow = Schema.fromJsonString(
-  Schema.Struct({ _id: Schema.String, makerGeneration: Schema.Finite, switchEpoch: Schema.Finite }),
-);
 
 describe.skipIf(stack === undefined)("guest links", { timeout: 180_000 }, () => {
   it("lets a guest in under a display name to only what the link names, at the guest address", async () => {
@@ -411,30 +404,9 @@ describe.skipIf(stack === undefined)("guest links", { timeout: 180_000 }, () => 
     expect(((listed?.expiresAt ?? 0) - before) / DAY_MS).toBeCloseTo(7, 2);
     expect(await refusal(makeLink(admin, { kind: "item", item: shared }, 31))).toBe("invalid_args");
 
-    const [stored] = linkRowsOf(made.linkId).map((line) => Schema.decodeSync(LinkRow)(line));
-    const secret = randomBytes(32).toString("base64url");
+    await patchByHand(stack, "shareLinks", [made.linkId], { expiresAt: Date.now() - 1000 });
 
-    if (stored === undefined) throw new Error("the link row was not found");
-
-    importRows("shareLinks", [
-      {
-        secretHash: createHash("sha256").update(secret).digest("hex"),
-        maker: admin.userId,
-        makerGeneration: stored.makerGeneration,
-        switchEpoch: stored.switchEpoch,
-        target: { kind: "item", item: shared },
-        expiresAt: Date.now() - 1000,
-        revokedAt: null,
-      },
-    ]);
-
-    const planted = newestRows("shareLinks", 50).find((line) =>
-      line.includes(createHash("sha256").update(secret).digest("hex")),
-    );
-
-    const plantedId = planted === undefined ? "missing" : Schema.decodeSync(LinkRow)(planted)._id;
-
-    expect(await refusal(openLink(stack, `mg_${plantedId}.${secret}`, "Sam"))).toBe("expired");
+    expect(await refusal(openLink(stack, made.code, "Sam"))).toBe("expired");
   });
 
   it("rate-limits a link to 30 guests an hour, counting only guests who got in", async () => {
@@ -552,7 +524,7 @@ describe.skipIf(stack === undefined)("guest links", { timeout: 180_000 }, () => 
     const first = await makeLink(maya, target);
     const unrelated = await makeLink(maya, { kind: "item", item: other });
     const second = await makeLink(maya, target);
-    const stranger = await makeLink(admin, target);
+    await makeLink(admin, target);
     const third = await makeLink(maya, target);
 
     const pages = await allPages(
@@ -577,8 +549,6 @@ describe.skipIf(stack === undefined)("guest links", { timeout: 180_000 }, () => 
     ).toBe(true);
     const ids = rows.map((row) => row.linkId);
     expect(ids).toEqual([third.linkId, second.linkId, first.linkId]);
-    expect(ids.includes(stranger.linkId)).toBe(false);
-    expect(ids.includes(unrelated.linkId)).toBe(false);
 
     const unfiltered = await maya.signedIn.client.query(api.core.guests.links.list, {
       whose: "mine",

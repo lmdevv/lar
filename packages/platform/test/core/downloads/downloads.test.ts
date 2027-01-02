@@ -1,7 +1,6 @@
 import type { TicketRequest } from "@lar-media/contracts/ticket";
 import { ConvexClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
-import { ConvexError } from "convex/values";
 import { Schema } from "effect";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -16,7 +15,7 @@ import { movie, seedLibrary, share, unshare } from "../../probe";
 import type { Session } from "../../probe";
 import { guestOf } from "../../guests";
 import { runServer } from "../../service";
-import { refusal, signIn, signInAs, unique } from "../../sign-in";
+import { failureOf, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -58,20 +57,6 @@ const keepsFile = (
   fileId: string,
 ): Promise<boolean> =>
   runServer(core, api.core.downloads.keepsFile, { userId, sessionId, fileId }, Schema.Boolean);
-
-const Refusal = Schema.Struct({ code: Schema.String, message: Schema.String });
-
-const answerOf = (call: Promise<unknown>): Promise<string> =>
-  call.then(
-    () => "accepted",
-    (cause: unknown) => {
-      if (!(cause instanceof ConvexError)) return `failed: ${String(cause)}`;
-
-      const { code, message } = Schema.decodeUnknownSync(Refusal)(cause.data);
-
-      return `${code}: ${message}`;
-    },
-  );
 
 const usageOf = (who: SignedIn): Promise<Usage> => who.client.query(api.core.downloads.usage, {});
 
@@ -750,16 +735,16 @@ describe.skipIf(stack === undefined)("downloads", { timeout: 300_000 }, () => {
     const deviceless = await signIn(stack, "apiKey", { key });
 
     const answersFor = async (id: Id<"mediaFiles">) => ({
-      guest: await answerOf(add(guest, id)),
-      tile: await answerOf(add(tile, id)),
-      deviceless: await answerOf(add(deviceless, id)),
+      guest: await failureOf(add(guest, id)),
+      tile: await failureOf(add(tile, id)),
+      deviceless: await failureOf(add(deviceless, id)),
     });
 
     const toMissing = await answersFor(missing.id);
 
     expect(await answersFor(hidden.id)).toEqual(toMissing);
     expect(
-      [toMissing.guest, toMissing.tile, toMissing.deviceless].map((said) => said.split(":")[0]),
+      [toMissing.guest, toMissing.tile, toMissing.deviceless].map((said) => said.code),
     ).toEqual(["forbidden", "forbidden", "conflict"]);
   });
 });

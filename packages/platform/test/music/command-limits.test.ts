@@ -4,7 +4,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { inOrder } from "../../convex/core/lib/inOrder";
 import { logMark, usageSince } from "../admin";
-import type { CallUsage } from "../admin";
+import { withinLimits } from "../call-limits";
 import { member, sharedAdmin } from "../devices";
 import type { Member } from "../devices";
 import { seedLibraries, share, shareThroughEveryGroup } from "../probe";
@@ -18,25 +18,8 @@ import { allPages, at, musicShelf, onAlbum } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
-/** Convex's per-call limits (ADR 0013). */
-const READS_MAX = 32_000;
-
-const READ_BYTES_MAX = 16 * 1024 * 1024;
-
-const WRITES_MAX = 16_000;
-
 /** The most documents one access-checked list page reads (`PAGE_ROWS_MAX`, ADR 0005). */
 const PAGE_READS_MAX = 1000;
-
-const withinLimits = (usage: ReadonlyArray<CallUsage>): boolean =>
-  usage.length > 0 &&
-  usage.every(
-    (call) =>
-      call.committed &&
-      call.reads < READS_MAX &&
-      call.bytes < READ_BYTES_MAX &&
-      call.writes < WRITES_MAX,
-  );
 
 /** Libraries a wide reach spreads its songs over: more than one call decides at once. */
 const WIDE_LIBRARIES = 120;

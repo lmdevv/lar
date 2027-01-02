@@ -1,15 +1,13 @@
-import { Context, Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import type { Scope } from "effect";
 import { describe, expect, it } from "vitest";
 
-import * as Platform from "../platform/platform";
 import { createPlatform } from "../platform/promise";
 import { ownClientFetch } from "../testing/own-client";
-import { createPlatformPerson, stackSignIn } from "../testing/platform-people";
+import { createPlatformPerson, signedInPlatform } from "../testing/platform-people";
 import type { PlatformPerson } from "../testing/platform-people";
 import { findPlatformStack } from "../testing/stack-env";
 import type { PlatformStack } from "../testing/stack-env";
-import * as TokenStorage from "../token-storage";
 
 const stack = findPlatformStack();
 
@@ -63,29 +61,7 @@ const seedMusic = async (
   return library?.itemIds ?? [];
 };
 
-const signedInAs = (person: PlatformPerson) =>
-  Effect.gen(function* () {
-    const platform = Context.get(
-      yield* Layer.build(
-        Platform.layer({
-          url,
-          connection: "http",
-          storage: TokenStorage.layerMemory,
-          signIn: stackSignIn(stackOrEmpty),
-        }),
-      ),
-      Platform.Platform,
-    );
-
-    yield* platform.session.signIn(
-      Platform.Credentials.Password({
-        username: person.username,
-        password: Redacted.make(person.password),
-      }),
-    );
-
-    return platform;
-  });
+const signedInAs = (person: PlatformPerson) => signedInPlatform(stackOrEmpty, person);
 
 const scoped = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>): Promise<A> =>
   Effect.runPromise(Effect.scoped(effect));

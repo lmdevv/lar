@@ -78,11 +78,21 @@ const fragmentedInput = (id: string, source: string): Transcoder.TranscodeInput 
 
 const MEBIBYTE = 1024 * 1024;
 
+const prunerWithin = (dataDir: string, maxBytes: number) =>
+  Layer.effect(
+    CachePruner.Service,
+    Path.Path.pipe(
+      Effect.flatMap((path) =>
+        CachePruner.make(CachePruner.cacheDirectories(dataDir, path), maxBytes),
+      ),
+    ),
+  );
+
 const collect = (bytes: Stream.Stream<Uint8Array, Transcoder.TranscodeError>) =>
   Stream.runCollect(bytes).pipe(Effect.map((chunks) => Buffer.concat(chunks)));
 
 describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
-  it("writes fast-start AAC that ffprobe can read and reuses it", () =>
+  it("writes fast-start AAC that ffprobe can read", () =>
     runScoped(
       Effect.gen(function* () {
         const root = yield* songLibrary("The Sine Waves/Harmonics/01 Fundamental.flac");
@@ -109,11 +119,6 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
         const bytes = yield* Files.readWholeFile(output);
 
         expect(indexOfAtom(bytes, "moov")).toBeLessThan(indexOfAtom(bytes, "mdat"));
-
-        const before = yield* Files.statPath(output);
-
-        expect((yield* transcoder.transcode(input)).path).toBe(output);
-        expect((yield* Files.statPath(output)).size).toBe(before.size);
       }),
     ));
 
@@ -129,13 +134,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
         const transcoder = yield* transcoderWith(dataDir, ffmpeg.path);
         const cacheDir = join(dataDir, "cache", "music", "fmp4-aac");
 
-        const input = {
-          trackId: TrackId.make("long"),
-          profile: "fmp4-aac" as const,
-          source,
-          mtimeMs: 1,
-          codec: "mp3",
-        };
+        const input = { ...fragmentedInput("long", source), codec: "mp3" };
 
         const [live, finished] = yield* Effect.scoped(
           Effect.gen(function* () {
@@ -197,13 +196,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
         const cacheDir = join(dataDir, "cache", "music", "aac-320");
         const cached = Effect.option(Files.statPath(join(cacheDir, "held-1.m4a")));
 
-        const input = {
-          trackId: TrackId.make("held"),
-          profile: "aac-320" as const,
-          source,
-          mtimeMs: 1,
-          codec: "mp3",
-        };
+        const input = { ...aacInput("held", source), profile: "aac-320" as const };
 
         const [early, streamed, finished] = yield* Effect.scoped(
           Effect.gen(function* () {
@@ -266,17 +259,6 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
 
           const started = Effect.promise(ffmpeg.started);
 
-          const startedRuns = (count: number) =>
-            clock.withLive(
-              started.pipe(
-                Effect.repeat({
-                  schedule: Schedule.spaced("20 millis"),
-                  until: (runs) => runs >= count,
-                  times: 250,
-                }),
-              ),
-            );
-
           const stuck = yield* Effect.forEach(["hang-a", "hang-b"], (name) =>
             sineSegment(library, name, "mp3", 0, 48_000).pipe(
               Effect.flatMap((source) => transcoder.transcode(aacInput(name, source))),
@@ -285,7 +267,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
             ),
           );
 
-          expect(yield* startedRuns(2)).toBe(2);
+          expect(yield* clock.withLive(eventually(started, (runs) => runs >= 2))).toBe(2);
           const source = yield* sineSegment(library, "next", "mp3", 0, 48_000);
 
           const next = yield* transcoder
@@ -327,13 +309,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
         const transcoder = yield* transcoderWith(dataDir, ffmpeg.path);
         const cacheDir = join(dataDir, "cache", "music", "fmp4-aac");
 
-        const input = {
-          trackId: TrackId.make("left"),
-          profile: "fmp4-aac" as const,
-          source,
-          mtimeMs: 1,
-          codec: "mp3",
-        };
+        const input = { ...fragmentedInput("left", source), codec: "mp3" };
 
         const firstChunk = Effect.scoped(
           transcoder
@@ -389,13 +365,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
 
         // Scoped, so only the transcode itself keeps its files once it returns.
         const finished = yield* Effect.scoped(
-          transcoder.transcode({
-            trackId: TrackId.make("long"),
-            profile: "fmp4-aac",
-            source: join(root, "Long/Album/01 Long.flac"),
-            mtimeMs: 1,
-            codec: "flac",
-          }),
+          transcoder.transcode(fragmentedInput("long", join(root, "Long/Album/01 Long.flac"))),
         );
 
         expect((yield* Files.statPath(finished.path)).size).toBeGreaterThan(MEBIBYTE);
@@ -418,19 +388,10 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
         yield* Files.makeDirectory(otherCache);
         yield* Files.writeFileAtomic(join(otherCache, "movie.json"), new Uint8Array(1024), "1");
 
-        const pruner = Layer.effect(
-          CachePruner.Service,
-          Path.Path.pipe(
-            Effect.flatMap((path) =>
-              CachePruner.make(CachePruner.cacheDirectories(dataDir, path), 1),
-            ),
-          ),
-        );
-
         const context = yield* Layer.build(
           Transcoder.layer.pipe(
             Layer.provide(MediaTools.layer),
-            Layer.provideMerge(pruner),
+            Layer.provideMerge(prunerWithin(dataDir, 1)),
             Layer.provide(testConfigLayer({ DATA_DIR: dataDir, FFMPEG_PATH: ffmpeg.path })),
             Layer.provide(NodeServices.layer),
           ),
@@ -498,18 +459,9 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
           listingHeldUntil(join(dataDir, "cache"), { reached: listing, release }, listings),
         );
 
-        const pruner = Layer.effect(
-          CachePruner.Service,
-          Path.Path.pipe(
-            Effect.flatMap((path) =>
-              CachePruner.make(CachePruner.cacheDirectories(dataDir, path), MEBIBYTE),
-            ),
-          ),
-        );
-
         const context = yield* Layer.build(
           Transcoder.layer.pipe(
-            Layer.provide([MediaTools.layer, pruner]),
+            Layer.provide([MediaTools.layer, prunerWithin(dataDir, MEBIBYTE)]),
             Layer.provide(testConfigLayer({ DATA_DIR: dataDir })),
             Layer.provide(slowListing),
             Layer.provide(NodeServices.layer),

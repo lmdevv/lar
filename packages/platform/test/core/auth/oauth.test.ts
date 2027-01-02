@@ -6,20 +6,12 @@ import {
   OAUTH_ACCESS_PREFIX,
   OAUTH_ACCESS_TOKEN_LIFETIME_MS,
 } from "@lar-media/contracts/mcp-oauth";
-import { loadPassKeys, PASS_PARAM } from "@lar-media/contracts/sign-in";
-import type { PassDoor, SignInProvider } from "@lar-media/contracts/sign-in";
-import { ConvexHttpClient } from "convex/browser";
-import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { api, internal } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
-import { runFunction } from "../../admin";
-import { createPerson, newClientAddress, refusal, signIn, signInAs, unique } from "../../sign-in";
-import type { SignedIn } from "../../sign-in";
+import { api } from "../../../convex/_generated/api";
+import { signInService } from "../../service";
+import { createPerson, refusal, signInAs, signInAt } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
-import type { CoreStack } from "../../stack-env";
-import { deploymentTicketKeysText } from "../../ticket-keys";
 
 const stack = coreStackFromEnvFile();
 
@@ -30,63 +22,6 @@ const CALLBACK = "http://127.0.0.1:41234/api/oauth/callback";
 const sha256Hex = (value: string): string => createHash("sha256").update(value).digest("hex");
 
 const secret = (): string => randomBytes(32).toString("base64url");
-
-// SAFETY: a Convex id is an opaque string checked by Convex validators on every call.
-const isUserId = (value: unknown): value is Id<"users"> => Schema.is(Schema.String)(value);
-
-const UserId = Schema.declare(isUserId);
-
-const IssuedService = Schema.Struct({ keyId: Schema.String, key: Schema.String });
-
-const signedInService = async (core: CoreStack): Promise<SignedIn> => {
-  const serviceId = await runFunction(
-    core,
-    internal.core.accounts.host.createService,
-    { name: `oauth test service ${unique()}` },
-    UserId,
-  );
-
-  const issued = await runFunction(
-    core,
-    internal.core.auth.apiKeys.issueServiceKey,
-    { serviceId },
-    IssuedService,
-  );
-
-  return signIn(core, "apiKey", { key: issued.key });
-};
-
-const signInAt = async (
-  core: CoreStack,
-  door: PassDoor,
-  provider: SignInProvider,
-  params: Readonly<Record<string, string>>,
-): Promise<SignedIn> => {
-  const loaded = await loadPassKeys(deploymentTicketKeysText());
-
-  if (!loaded.ok) throw new Error(`Unusable keys: ${loaded.error.problem}`);
-
-  const pass = await loaded.value.sign({
-    provider,
-    params,
-    address: newClientAddress(),
-    door,
-    now: Date.now(),
-  });
-
-  const { tokens } = await new ConvexHttpClient(core.url, { logger: false }).action(
-    api.auth.signIn,
-    { provider, params: { ...params, [PASS_PARAM]: pass } },
-  );
-
-  const token = tokens?.token ?? "";
-  const refreshToken = tokens?.refreshToken ?? "";
-  const client = new ConvexHttpClient(core.url, { logger: false });
-
-  client.setAuth(token);
-
-  return { client, token, refreshToken };
-};
 
 const parseCode = (redirectUrl: string) => {
   const url = new URL(redirectUrl);
@@ -106,7 +41,7 @@ const parseCode = (redirectUrl: string) => {
 describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () => {
   it("completes registration, explicit approval, S256 PKCE exchange, capped MCP-only redemption, refresh rotation, and revocation", async () => {
     if (stack === undefined) return;
-    const service = await signedInService(stack);
+    const service = await signInService(stack);
     const owner = await signInAs(stack, await createPerson(stack, "oauth"));
 
     const reg = await service.client.mutation(api.core.auth.oauth.registerClient, {
@@ -381,7 +316,7 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
 
   it("handles denial and authorization code replay revocation", async () => {
     if (stack === undefined) return;
-    const service = await signedInService(stack);
+    const service = await signInService(stack);
     const owner = await signInAs(stack, await createPerson(stack, "oauth-edge"));
 
     const reg = await service.client.mutation(api.core.auth.oauth.registerClient, {

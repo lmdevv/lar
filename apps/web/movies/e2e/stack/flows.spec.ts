@@ -30,8 +30,6 @@ test.describe.configure({ mode: "serial" });
 
 const run = Date.now().toString(36);
 
-const mod = process.platform === "darwin" ? "Meta" : "Control";
-
 const SETUP_TIMEOUT_MS = 180_000;
 
 const SCAN_TIMEOUT_MS = 60_000;
@@ -102,7 +100,7 @@ const restartMedia = async (roots: ReadonlyArray<string>): Promise<void> => {
 
 const openMenu = async (target: Page): Promise<void> => {
   await expect(target.getByRole("button", { name: "Search", exact: true })).toBeVisible();
-  await target.keyboard.press(`${mod}+k`);
+  await target.keyboard.press("ControlOrMeta+k");
   await expect(target.getByRole("combobox")).toBeFocused();
 };
 

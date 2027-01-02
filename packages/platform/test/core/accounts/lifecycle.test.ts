@@ -15,16 +15,15 @@ import {
   tileIn,
 } from "../../devices";
 import { guestsOn, makeLink } from "../../guests";
+import { allPages } from "../../pages";
 import { movie, seedLibrary } from "../../probe";
 import { newestRows } from "../../rows";
-import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { createPerson, refusal, signIn, signInAs, unique, whoIs } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
-
-const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessions.current, {});
 
 const signInAdmin = async (core: CoreStack): Promise<SignedIn> =>
   signInAs(core, await createPerson(core, "admin", "admin"));
@@ -76,39 +75,22 @@ const assertCredentialsDead = async (
   ).toBe("expired");
 };
 
-const findUser = async (
-  admin: SignedIn,
-  userId: Id<"users">,
-  cursor: string | null = null,
-): Promise<{
-  readonly userId: Id<"users">;
-  readonly username: string;
-  readonly status: "active" | "suspended";
-  readonly suspendedAt: number | null;
-} | null> => {
-  const page = await admin.client.query(api.core.accounts.users.list, {
-    paginationOpts: { numItems: 500, cursor },
-  });
+const findUser = async (admin: SignedIn, userId: Id<"users">) => {
+  const pages = await allPages(
+    (paginationOpts) => admin.client.query(api.core.accounts.users.list, { paginationOpts }),
+    500,
+  );
 
-  const found = page.page.find((user) => user.userId === userId);
-
-  if (found !== undefined) return found;
-
-  return page.isDone ? null : findUser(admin, userId, page.continueCursor);
+  return pages.flatMap((page) => page.page).find((user) => user.userId === userId) ?? null;
 };
 
-const inDirectory = async (
-  caller: SignedIn,
-  userId: Id<"users">,
-  cursor: string | null = null,
-): Promise<boolean> => {
-  const page = await caller.client.query(api.core.accounts.directory.list, {
-    paginationOpts: { numItems: 500, cursor },
-  });
+const inDirectory = async (caller: SignedIn, userId: Id<"users">): Promise<boolean> => {
+  const pages = await allPages(
+    (paginationOpts) => caller.client.query(api.core.accounts.directory.list, { paginationOpts }),
+    500,
+  );
 
-  if (page.page.some((entry) => entry.userId === userId)) return true;
-
-  return page.isDone ? false : inDirectory(caller, userId, page.continueCursor);
+  return pages.some((page) => page.page.some((entry) => entry.userId === userId));
 };
 
 describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, () => {
@@ -534,7 +516,6 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
       "unauthenticated",
     );
 
-    // Wait for bounded background cleanup to complete and verify via deletionStatus.
     const finalStatus = await waitForDeletionDone(admin, deletionId);
 
     expect(finalStatus.completedAt).not.toBeNull();
@@ -729,7 +710,6 @@ describe.skipIf(stack === undefined)("account lifecycle", { timeout: 120_000 }, 
     expect(tableContains("watchProgress", guestInfo.userId)).toBe(false);
     expect(tableContains("moviePlaybackStarts", guestInfo.userId)).toBe(false);
 
-    // Clean up test library.
     await admin.signedIn.client.mutation(api.core.libraries.remove, {
       libraryId: films.libraryId,
     });

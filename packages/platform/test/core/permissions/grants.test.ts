@@ -3,27 +3,14 @@ import { describe, expect, it } from "vitest";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { inOrder } from "../../../convex/core/lib/inOrder";
-import {
-  movie,
-  seedLibraries,
-  seedLibrary,
-  sessionOf,
-  share,
-  unshare,
-  visibleLibraries,
-} from "../../probe";
+import { member as signInSession } from "../../devices";
+import { movie, seedLibraries, seedLibrary, share, unshare, visibleLibraries } from "../../probe";
 import type { Session } from "../../probe";
-import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
+import { refusal, signIn, unique } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
-
-const signInSession = async (
-  core: CoreStack,
-  label = "person",
-  role: "admin" | "member" = "member",
-) => sessionOf(await signInAs(core, await createPerson(core, label, role)));
 
 const seedOne = async (core: CoreStack, manager: Session, name: string) =>
   (await seedLibrary(core, manager, { name, kind: "movies", items: [movie(`${name}-film`, 0)] }))

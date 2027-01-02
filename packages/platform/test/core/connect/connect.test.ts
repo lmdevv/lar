@@ -8,6 +8,7 @@ import {
   control,
   idle,
   paused,
+  personalDevice,
   plantDevices,
   playing,
   report,
@@ -21,7 +22,6 @@ import { enroll, listings, member, openTile, sharedAdmin, sharedDevice } from ".
 import { sessionOf } from "../../probe";
 import { importRows, newestRows } from "../../rows";
 import { refusal, signInAs } from "../../sign-in";
-import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
@@ -29,12 +29,6 @@ const stack = coreStackFromEnvFile();
 const listed = listings();
 
 const RACES = 5;
-
-const personalDevice = async (signedIn: SignedIn, name: string) => {
-  const device = await enroll(signedIn, name);
-
-  return { ...device, signedIn };
-};
 
 describe.skipIf(stack === undefined)("Connect", { timeout: 180_000 }, () => {
   let items: Shelf;

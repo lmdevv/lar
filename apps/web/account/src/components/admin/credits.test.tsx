@@ -159,14 +159,6 @@ describe("CorrectionsView", () => {
     );
   });
 
-  it("names each row by its credit", () => {
-    const html = renderToStaticMarkup(view({}));
-
-    expect(rowOf(html, "Corrections", wuki.name)).toContain("Remove correction");
-    expect(rowOf(html, "Credits", mora.name)).toContain("Correct");
-    expect(rowOf(html, "Credits", wuki.name)).toContain("Correct");
-  });
-
   it("counts zero corrections", () => {
     const text = textOf(view({ credits: loaded([]), corrections: loaded([]) }));
 

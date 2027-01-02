@@ -1,29 +1,18 @@
-import { Schema } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { api, internal } from "../../../convex/_generated/api";
-import { runFunction } from "../../admin";
-import { runServer } from "../../service";
+import { api } from "../../../convex/_generated/api";
 import { createPerson, refusal, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
-import { makeTree, removeTree } from "../libraries/files";
+import { trees } from "../libraries/files";
 import { claimScanOf, scanCalls } from "../libraries/scanner";
-import { retrying } from "./driver";
+import { cancel, worker } from "./driver";
 import { listedJob } from "./listed";
 
 const stack = coreStackFromEnvFile();
 
-const roots: Array<string> = [];
-
-afterAll(async () => {
-  await Promise.all(roots.map(removeTree));
-});
-
-const Settled = Schema.Struct({ outcome: Schema.String });
-
-const Canceled = Schema.Struct({ outcome: Schema.String });
+const tree = trees();
 
 const signedIn = async (
   core: CoreStack,
@@ -38,9 +27,7 @@ describe.skipIf(stack === undefined)("core.jobs.list", { timeout: 180_000 }, () 
     const owner = await signedIn(stack, "jobs-owner", "admin");
     const otherAdmin = await signedIn(stack, "jobs-admin", "admin");
     const member = await signedIn(stack, "jobs-member", "member");
-    const folder = await makeTree(["Album/01.flac"]);
-
-    roots.push(folder);
+    const folder = await tree(["Album/01.flac"]);
 
     const { libraryId, scanJobId } = await owner.mutation(api.core.libraries.create, {
       name: `jobs ${unique()}`,
@@ -49,16 +36,14 @@ describe.skipIf(stack === undefined)("core.jobs.list", { timeout: 180_000 }, () 
     });
 
     // The scan's first attempt fails with a retry, as a worker reports a passing fault.
-    const lease = await claimScanOf(scanCalls(stack, `jobs-list-${unique()}`), "music", libraryId);
+    const workerId = `jobs-list-${unique()}`;
+    const lease = await claimScanOf(scanCalls(stack, workerId), "music", libraryId);
 
-    await retrying(() =>
-      runServer(
-        stack,
-        api.core.jobs.worker.finish,
-        { lease, end: { outcome: "failed", error: "The folder went away", retry: true } },
-        Settled,
-      ),
-    );
+    await worker(stack, workerId).finish(lease, {
+      outcome: "failed",
+      error: "The folder went away",
+      retry: true,
+    });
 
     try {
       expect(await listedJob(owner, scanJobId)).toMatchObject({
@@ -93,7 +78,7 @@ describe.skipIf(stack === undefined)("core.jobs.list", { timeout: 180_000 }, () 
         ),
       ).toBe("forbidden");
     } finally {
-      await runFunction(stack, internal.core.jobs.admin.cancel, { jobId: scanJobId }, Canceled);
+      await cancel(stack, scanJobId);
     }
   });
 });

@@ -33,44 +33,23 @@ const importLines = (table: TableNames, lines: ReadonlyArray<string>): void => {
   }
 };
 
-export const importRows = <Table extends TableNames>(
-  table: Table,
-  rows: ReadonlyArray<WithoutSystemFields<Doc<Table>>>,
-): void =>
-  importLines(
-    table,
-    rows.map((row) => JSON.stringify(row)),
-  );
-
 /**
- * Imports `rows` into `table` with the creation times they name, as a restore does, so a test can
+ * Imports `rows` into `table`; a named `_creationTime` is kept, as a restore does, so a test can
  * make rows that only their ids order.
  */
-export const importRowsAt = <Table extends TableNames>(
+export const importRows = <Table extends TableNames>(
   table: Table,
-  rows: ReadonlyArray<WithoutSystemFields<Doc<Table>> & { readonly _creationTime: number }>,
+  rows: ReadonlyArray<WithoutSystemFields<Doc<Table>> & { readonly _creationTime?: number }>,
 ): void =>
   importLines(
     table,
     rows.map((row) => JSON.stringify(row)),
   );
 
-export const newestRows = (table: TableNames, limit = 200): ReadonlyArray<string> =>
+export const newestRows = (
+  table: TableNames | "_scheduled_functions",
+  limit = 200,
+): ReadonlyArray<string> =>
   convex(["data", table, "--format", "jsonl", "--order", "desc", "--limit", String(limit)])
-    .split("\n")
-    .filter((line) => line.trim().startsWith("{"));
-
-/** The newest scheduled function runs, as `convex data` lists the `_scheduled_functions` table. */
-export const newestScheduledRuns = (limit = 200): ReadonlyArray<string> =>
-  convex([
-    "data",
-    "_scheduled_functions",
-    "--format",
-    "jsonl",
-    "--order",
-    "desc",
-    "--limit",
-    String(limit),
-  ])
     .split("\n")
     .filter((line) => line.trim().startsWith("{"));

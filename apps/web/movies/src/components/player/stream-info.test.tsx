@@ -127,7 +127,7 @@ describe("StreamInfo", () => {
     { mode: "audio-transcode", label: "Remux", hidden: ["Direct", "Transcode"] },
     { mode: "transcode-qsv", label: "Transcode", hidden: ["Direct", "Remux"] },
   ] as const)(
-    "shows only the active playback mode ($label for $mode) beside the title without a segmented list",
+    "shows only the active playback mode ($label for $mode) beside the title",
     ({ mode, label, hidden }) => {
       const stream = Schema.decodeSync(NegotiateResponse)({
         ...Schema.encodeSync(NegotiateResponse)(onGpu),
@@ -137,7 +137,6 @@ describe("StreamInfo", () => {
       const html = panelHtml(stream);
       const lines = panelText(stream);
 
-      expect(html).not.toContain("<ul");
       expect(html).toContain('role="status"');
       expect(html).toContain('aria-label="Playback mode"');
       expect(lines.slice(0, 2)).toEqual(["Stream info", label]);

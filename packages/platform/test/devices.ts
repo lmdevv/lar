@@ -169,3 +169,14 @@ export const openTile = (
       ? { device: device.device, userId }
       : { device: device.device, userId, proof },
   );
+
+/** The states of the first 10 downloads `who` keeps, marking expired rows with their reason. */
+export const keptStates = async (who: Member): Promise<ReadonlyArray<string>> => {
+  const { page } = await who.signedIn.client.query(api.core.downloads.list, {
+    paginationOpts: { numItems: 10, cursor: null },
+  });
+
+  return page.map((item) =>
+    item.state === "expired" ? `${item.state}:${item.because}` : item.state,
+  );
+};

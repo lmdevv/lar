@@ -1,3 +1,4 @@
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 declare global {
@@ -40,4 +41,15 @@ export const watchMedia = async (page: Page): Promise<void> => {
       };
     `,
   });
+};
+
+/** Opens `album` from `/music/albums` and double-clicks `title`'s row to start playing it. */
+export const startAlbumSong = async (page: Page, album: string, title: string): Promise<void> => {
+  await page.goto("/music/albums");
+  await page.getByRole("link", { name: album }).first().click();
+  await expect(page.getByRole("heading", { name: album })).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("row", { name: new RegExp(title, "u") })
+    .dblclick();
 };

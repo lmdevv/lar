@@ -162,7 +162,7 @@ const stop = Effect.fn(function* (token: string, streamId: string | undefined) {
   assert.strictEqual(response.status, 204);
 });
 
-const segmentHolding = Effect.fn(function* (playlistUrl: string, time: number) {
+const segmentDurations = Effect.fn(function* (playlistUrl: string) {
   const server = yield* MediaTestServer.Service;
   const url = new URL(playlistUrl);
 
@@ -171,11 +171,14 @@ const segmentHolding = Effect.fn(function* (playlistUrl: string, time: number) {
     Effect.orDie,
   );
 
-  const durations = playlist
+  return playlist
     .split("\n")
     .filter((line) => line.startsWith("#EXTINF:"))
     .map((line) => Number.parseFloat(line.slice("#EXTINF:".length)));
+});
 
+const segmentHolding = Effect.fn(function* (playlistUrl: string, time: number) {
+  const durations = yield* segmentDurations(playlistUrl);
   let end = 0;
 
   return durations.findIndex((duration) => {
@@ -344,33 +347,6 @@ const addTextFilm = Effect.fn(function* (library: string) {
   return MemoryLibrary.fileIdOf(libraryId, TEXT_FILM);
 });
 
-/** The first frame of segment `index` of a playlist's stream, as 640x360 RGB. */
-const rgbOfSegment = Effect.fn(function* (playlistUrl: string, index: number) {
-  const tools = yield* MediaTools.Service;
-  const fs = yield* FileSystem.FileSystem;
-  const file = yield* joinedSegment(playlistUrl, index);
-  const frame = yield* fs.makeTempFileScoped({ suffix: ".rgb" });
-
-  yield* tools.ffmpeg([
-    "-hide_banner",
-    "-nostdin",
-    "-v",
-    "error",
-    "-y",
-    "-i",
-    file,
-    "-frames:v",
-    "1",
-    "-pix_fmt",
-    "rgb24",
-    "-f",
-    "rawvideo",
-    frame,
-  ]);
-
-  return yield* fs.readFile(frame);
-});
-
 /** What the block text looks like in a 640x360 RGB picture: inside its rectangle, and outside. */
 const blockText = (rgb: Uint8Array) => {
   let inside = 0;
@@ -471,21 +447,9 @@ const subject = Layer.effect(
 
 /** The frame a playlist's stream shows at `time` seconds into the film, as 640x360 RGB. */
 const rgbAt = Effect.fn(function* (playlistUrl: string, time: number) {
-  const server = yield* MediaTestServer.Service;
   const tools = yield* MediaTools.Service;
   const fs = yield* FileSystem.FileSystem;
-  const url = new URL(playlistUrl);
-
-  const playlist = yield* HttpClient.get(`${server.baseUrl}${url.pathname}${url.search}`).pipe(
-    Effect.flatMap((response) => response.text),
-    Effect.orDie,
-  );
-
-  const durations = playlist
-    .split("\n")
-    .filter((line) => line.startsWith("#EXTINF:"))
-    .map((line) => Number.parseFloat(line.slice("#EXTINF:".length)));
-
+  const durations = yield* segmentDurations(playlistUrl);
   const index = yield* segmentHolding(playlistUrl, time);
   const start = durations.slice(0, index).reduce((sum, duration) => sum + duration, 0);
   const file = yield* joinedSegment(playlistUrl, index);
@@ -701,15 +665,15 @@ describe.skipIf(!hasFfmpeg)("burned-in and native subtitles", () => {
               impl: "burn-text.cpu",
             });
 
-            // A solid block, so the attached font drew it: a fallback font's letters fill far less.
-            const start = blockText(yield* rgbOfSegment(burned.url, 1));
+            // The cue's first frame holds a solid block, so the attached font drew it: a fallback
+            // font's letters fill far less.
+            const start = blockText(yield* rgbAt(burned.url, 1));
 
             assert.isAtLeast(start.filled, 0.97);
             assert.strictEqual(start.stray, 0);
 
             const moved = yield* seek(token, burned.streamId, 30);
-            const segment = yield* segmentHolding(moved.playlistUrl, 30);
-            const inside = blockText(yield* rgbOfSegment(moved.playlistUrl, segment));
+            const inside = blockText(yield* rgbAt(moved.playlistUrl, 28));
 
             assert.isAtLeast(inside.filled, 0.97);
             assert.strictEqual(inside.stray, 0);

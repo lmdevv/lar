@@ -1,6 +1,5 @@
 import { MIN_SEGMENT_MS } from "@lar-media/contracts/segments";
 import type { MediaSegment } from "@lar-media/contracts/segments";
-import { clampTrimRange } from "@lar-media/ui/components/scrubber-trim";
 import { describe, expect, it } from "vitest";
 
 import { formatSegmentInput, planSegmentEdit } from "@/lib/segment-edits";
@@ -40,7 +39,7 @@ const emptyFile = (durationMs: number) => ({
 });
 
 describe("segment editor helpers", () => {
-  it("clamps parsed timestamps to the file duration", () => {
+  it("rejects timestamps past the end of the file", () => {
     expect(parseDraftMs("00:03.251", 60_000)).toBe(3_251);
     expect(parseDraftMs("60", 60_000)).toBe(60_000);
     expect(parseDraftMs("60.001", 60_000)).toBeNull();
@@ -48,7 +47,7 @@ describe("segment editor helpers", () => {
     expect(parseDraftMs("", 60_000)).toBeNull();
   });
 
-  it("produces MIN_SEGMENT_MS-valid ranges from defaultNewRange and clampTrimRange", () => {
+  it("produces MIN_SEGMENT_MS-valid ranges from defaultNewRange", () => {
     const durationMs = 600_000;
 
     expect(defaultNewRange(10_000, durationMs)).toEqual({ startMs: 10_000, endMs: 40_000 });
@@ -58,14 +57,6 @@ describe("segment editor helpers", () => {
     const edgeRanges = [
       defaultNewRange(durationMs - MIN_SEGMENT_MS, durationMs),
       defaultNewRange(durationMs - MIN_SEGMENT_MS + 1, durationMs),
-      clampTrimRange(
-        "start",
-        40_000,
-        { startMs: 10_000, endMs: 40_000 },
-        durationMs,
-        MIN_SEGMENT_MS,
-      ),
-      clampTrimRange("end", 10_000, { startMs: 10_000, endMs: 40_000 }, durationMs, MIN_SEGMENT_MS),
     ];
 
     for (const range of edgeRanges) {

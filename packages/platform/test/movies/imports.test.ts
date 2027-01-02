@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { logMark, runFunction, usageSince } from "../admin";
+import { BYTES_MAX, READS_MAX, WRITES_MAX } from "../call-limits";
 import { member } from "../devices";
 import type { Member } from "../devices";
 import { makeTree } from "../core/libraries/files";
@@ -43,13 +44,6 @@ import { fileIn, scanInto, shelfOf, titleIn } from "./shelf";
 import type { Shelf } from "./shelf";
 
 const stack = coreStackFromEnvFile();
-
-/** Convex's per-call limits (ADR 0013). */
-const READS_MAX = 32_000;
-
-const WRITES_MAX = 16_000;
-
-const BYTES_MAX = 16 * 1024 * 1024;
 
 const LIBRARIES: Checkpoint = { phase: "libraries", unit: 0, cursor: 0 };
 

@@ -1,66 +1,18 @@
-import { loadPassKeys, PASS_PARAM } from "@lar-media/contracts/sign-in";
-import type { PassDoor, SignInProvider } from "@lar-media/contracts/sign-in";
-import { ConvexHttpClient } from "convex/browser";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { sharedAdmin } from "../../devices";
 import { GUEST_ADDRESS, setGuestAddress } from "../../guests";
-import {
-  createPerson,
-  failureOf,
-  newClientAddress,
-  refusal,
-  signIn,
-  signInAs,
-} from "../../sign-in";
+import { createPerson, failureOf, refusal, signIn, signInAs, signInAt } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
-import { deploymentTicketKeysText } from "../../ticket-keys";
 
 const stack = coreStackFromEnvFile();
 
 /** A well-formed key the core never issued. */
 const MADE_UP = ["mk_", "nosuchrow", ".", "abcdefghijklmnopqrstuvwx"].join("");
-
-const Tokens = { token: "", refreshToken: "" };
-
-/**
- * Sends a sign-in straight to `auth:signIn` with a pass the server signed for `door`, as `/mcp`
- * redeems a key for the client that sent it there. Answers the session it opened.
- */
-const signInAt = async (
-  core: CoreStack,
-  door: PassDoor,
-  provider: SignInProvider,
-  params: Readonly<Record<string, string>>,
-): Promise<SignedIn> => {
-  const loaded = await loadPassKeys(deploymentTicketKeysText());
-
-  if (!loaded.ok) throw new Error(`Unusable keys: ${loaded.error.problem}`);
-
-  const pass = await loaded.value.sign({
-    provider,
-    params,
-    address: newClientAddress(),
-    door,
-    now: Date.now(),
-  });
-
-  const { tokens } = await new ConvexHttpClient(core.url, { logger: false }).action(
-    api.auth.signIn,
-    { provider, params: { ...params, [PASS_PARAM]: pass } },
-  );
-
-  const { token, refreshToken } = tokens ?? Tokens;
-  const client = new ConvexHttpClient(core.url, { logger: false });
-
-  client.setAuth(token);
-
-  return { client, token, refreshToken };
-};
 
 /** A key `owner` makes, always for the household's door alone. */
 const keyOf = async (owner: SignedIn, name: string) =>

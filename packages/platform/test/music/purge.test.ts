@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { logMark, usageSince } from "../admin";
+import { READS_MAX, WRITES_MAX } from "../call-limits";
 import { eventually } from "../core/jobs/driver";
 import { member } from "../devices";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -25,11 +26,6 @@ import { musicTrack, plainLyrics } from "./scanned";
 import type { ScannedTrack } from "./scanned";
 
 const stack = coreStackFromEnvFile();
-
-/** Convex's per-call limits (ADR 0013). */
-const READS_MAX = 32_000;
-
-const WRITES_MAX = 16_000;
 
 const tracksOf = (
   root: string,

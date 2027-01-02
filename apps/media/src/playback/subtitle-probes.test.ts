@@ -190,24 +190,7 @@ describe.skipIf(!hasFfmpeg)("a text subtitle's files at any path", () => {
           yield* copyBytes(FONT, path.join(fonts, "0.font"));
           // A block of the attached font over the probe's glyph window: a fallback font's "L"
           // leaves the middle of the picture gray.
-          yield* fs.writeFileString(
-            script,
-            [
-              "[Script Info]",
-              "ScriptType: v4.00+",
-              "PlayResX: 320",
-              "PlayResY: 240",
-              "",
-              "[V4+ Styles]",
-              "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-              "Style: Default,Lar Blocks,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1",
-              "",
-              "[Events]",
-              "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-              "Dialogue: 0,0:00:00.00,0:00:10.00,Default,,0,0,0,,{\\pos(160,120)}L",
-              "",
-            ].join("\n"),
-          );
+          yield* fs.writeFileString(script, BLOCK_SCRIPT);
 
           const { verdict } = yield* drawText(root, { subtitle: script, fonts });
 

@@ -53,15 +53,21 @@ export const musicShelf = async (
   return { manager: owner, library };
 };
 
-/** A member the shared admin made a kid with the explicit filter on. */
-export const explicitKid = async (stack: CoreStack, label: string): Promise<Member> => {
+/** Turns the explicit filter on for `who`, as the shared admin. */
+export const filterExplicit = async (stack: CoreStack, who: Member): Promise<void> => {
   const admin = await sharedAdmin(stack);
-  const kid = await member(stack, label);
 
   await admin.signedIn.client.mutation(api.core.restrictions.set, {
-    userId: kid.userId,
+    userId: who.userId,
     restrictions: EXPLICIT_FILTER,
   });
+};
+
+/** A member the shared admin made a kid with the explicit filter on. */
+export const explicitKid = async (stack: CoreStack, label: string): Promise<Member> => {
+  const kid = await member(stack, label);
+
+  await filterExplicit(stack, kid);
 
   return kid;
 };

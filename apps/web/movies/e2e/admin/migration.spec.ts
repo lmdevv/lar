@@ -102,14 +102,12 @@ test("an admin connects, reviews, imports, and lands on Done", async ({ page }) 
 
   test.setTimeout(IMPORT_TIMEOUT_MS + 60_000);
 
-  const mod = process.platform === "darwin" ? "Meta" : "Control";
-
   if (stack === null || viewer === undefined) throw new Error("Setup did not finish");
 
   await signIn(page, owner.person);
   await page.goto(moviesPath("/admin/libraries"));
   await expect(page.getByRole("heading", { level: 1, name: "Libraries" })).toBeVisible();
-  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox").fill("jellyfin");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/movies\/admin\/migration$/u);

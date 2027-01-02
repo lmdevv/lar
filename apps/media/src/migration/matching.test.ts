@@ -4,7 +4,7 @@ import { Bytes, EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 import { assert, describe, it } from "@effect/vitest";
 
 import { indexCatalog, ItemMatch, matchItems } from "./matching.ts";
-import type { SourceItem } from "./source-plugin.ts";
+import { sourceItem as item } from "./testing/source-items.ts";
 
 const LIBRARY = LibraryId.make("library");
 
@@ -51,24 +51,6 @@ const episodeFile = (
   episodeId: EpisodeId.make(`${show}-${String(season)}-${String(episode)}`),
   seasonNumber: season,
   episodeNumber: episode,
-});
-
-const item = (
-  itemId: string,
-  kind: SourceItem["kind"],
-  paths: ReadonlyArray<string>,
-  extra: Partial<SourceItem> = {},
-): SourceItem => ({
-  itemId,
-  kind,
-  name: itemId,
-  paths,
-  ids: noIds,
-  seriesId: null,
-  seasonNumber: null,
-  episodeNumber: null,
-  overrides: {},
-  ...extra,
 });
 
 const context = {

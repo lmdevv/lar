@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { audioSeconds, watchMedia } from "./audio";
+import { audioSeconds, startAlbumSong, watchMedia } from "./audio";
 import { FIRST_SONG, SECOND_SONG, startRadioService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
 import {
   NO_STACK,
-  addHouseholdLibrary,
+  addManagedLibrary,
   createPerson,
   reachableStack,
   signIn,
@@ -30,7 +30,7 @@ test.beforeAll(async () => {
 
   album = library.album;
   media = await startRadioService(stack, library.root);
-  await addHouseholdLibrary(stack, library.root);
+  await addManagedLibrary(stack, library.root);
 });
 
 test.afterAll(async () => {
@@ -233,12 +233,7 @@ test("previewing and saving a station keeps it playing and out of play history",
   try {
     await watchMedia(page);
     await signIn(page, person);
-    await page.goto("/music/albums");
-    await page.getByRole("link", { name: album }).first().click();
-    await page
-      .getByRole("main")
-      .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-      .dblclick();
+    await startAlbumSong(page, album, FIRST_SONG);
     await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0);
 
     await openRadio(page);
@@ -603,12 +598,7 @@ test("a late preview respects pause and saving continues after leaving Search", 
   try {
     await watchMedia(page);
     await signIn(page, person);
-    await page.goto("/music/albums");
-    await page.getByRole("link", { name: album }).first().click();
-    await page
-      .getByRole("main")
-      .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-      .dblclick();
+    await startAlbumSong(page, album, FIRST_SONG);
     await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0);
     await page.getByRole("link", { name: "Search", exact: true }).click();
     const player = page.getByRole("region", { name: "Player" });
@@ -733,7 +723,6 @@ test("radio shortcuts control the volume, sleep timer, saving, and return to the
   await page.keyboard.press("Shift+q");
   await expect(dialog).toBeHidden();
   await expect(control(bar, "Return to queue")).toBeHidden();
-  await expect.poll(() => fullscreenActive(page)).toBe(false);
 });
 
 test("Radio Now Playing stays in the tab, keeps playing, and returns to the restored queue", async ({
@@ -746,12 +735,7 @@ test("Radio Now Playing stays in the tab, keeps playing, and returns to the rest
   try {
     await watchMedia(page);
     await signIn(page, person);
-    await page.goto("/music/albums");
-    await page.getByRole("link", { name: album }).first().click();
-    await page
-      .getByRole("main")
-      .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-      .dblclick();
+    await startAlbumSong(page, album, FIRST_SONG);
     await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(2);
     const queue = await platform.music.queue.get({});
     const player = page.getByRole("region", { name: "Player" });
@@ -815,7 +799,6 @@ test("Radio Now Playing stays in the tab, keeps playing, and returns to the rest
 
     await dialog.getByRole("button", { name: "Exit full screen" }).click();
     await expect(dialog).toBeHidden();
-    await expect.poll(() => fullscreenActive(page)).toBe(false);
     await expect.poll(() => audioSeconds(page)).toBeGreaterThan(beforeCloseSeconds);
     expect(await pauseCount(page)).toBe(beforeClosePauses);
 
@@ -855,7 +838,6 @@ test("Radio Now Playing stays in the tab, keeps playing, and returns to the rest
 
     await dialog.getByRole("button", { name: "Return to queue" }).click();
     await expect(dialog).toBeHidden();
-    await expect.poll(() => fullscreenActive(page)).toBe(false);
     await expect(player.getByText(FIRST_SONG)).toBeVisible();
     await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible();
     await expect

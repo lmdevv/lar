@@ -6,7 +6,7 @@ import { Milliseconds } from "@lar-media/contracts/units";
 import { devices, expect, test } from "@playwright/test";
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 
-import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
+import { createLibrary, removeLibrary, scannedTitles } from "../stack/libraries";
 import type { LibraryId, TitleId } from "../stack/libraries";
 import { buildMediaService, startMediaService } from "../stack/media-service";
 import type { MediaService } from "../stack/media-service";
@@ -72,17 +72,9 @@ let host: Client;
 
 const libraries: Array<LibraryId> = [];
 
-const titles = new Map<string, TitleId>();
-
 const pages: Array<Page> = [];
 
-const titleId = (name: string): TitleId => {
-  const id = titles.get(name);
-
-  if (id === undefined) throw new Error(`No title named ${name}`);
-
-  return id;
-};
+let titleId: (name: string) => TitleId;
 
 /** Where each page's video stands at one instant, playing ones carried to the latest reading. */
 const positionsNow = async (watching: ReadonlyArray<Page>): Promise<ReadonlyArray<number>> => {
@@ -274,9 +266,7 @@ test.beforeAll(async () => {
     ),
   );
 
-  const scanned = await Promise.all(libraries.map((id) => titlesByName(host.platform, id)));
-
-  for (const byName of scanned) byName.forEach((id, name) => titles.set(name, id));
+  titleId = await scannedTitles(host.platform, libraries);
 });
 
 test.afterEach(async () => {

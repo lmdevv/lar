@@ -3,22 +3,13 @@ import type { QueryState } from "@lar-media/sdk/react";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type {
-  Me,
-  PickerView,
-  ServerInfo,
-  SharedPicker,
-  SharedTile,
-  UserId,
-} from "./platform-types";
+import { approval, sharedPicker, tile, userId } from "@/screens/people/fixtures";
+
+import type { Me, PickerView, ServerInfo, SharedPicker } from "./platform-types";
 import { screenOf } from "./screen";
 import type { ScreenInputs } from "./screen";
 
-const userId = Brand.nominal<UserId>();
-
-const ada = userId("user-ada");
-
-const kid = userId("user-kid");
+const ada = userId("ada");
 
 const loading = { status: "loading" } as const;
 
@@ -39,24 +30,6 @@ const meAs = (scopes: Me["scopes"], kind: Me["kind"] = "password"): Me => ({
 });
 
 const deviceId = Brand.nominal<SharedPicker["deviceId"]>()("device-1");
-
-const tile = (overrides: Partial<SharedTile>): SharedTile => ({
-  userId: ada,
-  username: "ada",
-  kid: false,
-  code: "none",
-  lock: { state: "open" },
-  ...overrides,
-});
-
-const shared = (tiles: ReadonlyArray<SharedTile>): SharedPicker => ({
-  deviceId,
-  name: "Living room TV",
-  mode: "shared",
-  holder: null,
-  tiles: [...tiles],
-  approval: null,
-});
 
 const base: ScreenInputs = {
   deviceEntrance: false,
@@ -124,7 +97,7 @@ describe("which screen shows", () => {
   });
 
   it("shows a tile session the shared device's picker at /, to open another tile", () => {
-    const view = shared([tile({})]);
+    const view = sharedPicker([tile("ada")]);
 
     expect(
       screenOf(
@@ -139,7 +112,7 @@ describe("which screen shows", () => {
   });
 
   it("shows a shared device's picker while its slot is empty", () => {
-    const view = shared([tile({})]);
+    const view = sharedPicker([tile("ada")]);
 
     expect(screenOf(inputs({ device: "dv_1.x", picker: success(view) }))).toStrictEqual({
       kind: "sharedPicker",
@@ -148,20 +121,13 @@ describe("which screen shows", () => {
   });
 
   it("shows the lock screen of a locked tile, with the approval this device waits on", () => {
-    const locked = tile({ lock: { state: "locked", because: ["kid-listed"], opensWith: "self" } });
+    const locked = tile("ada", {
+      lock: { state: "locked", because: ["kid-listed"], opensWith: "self" },
+    });
 
-    const view: SharedPicker = {
-      ...shared([locked, tile({ userId: kid, username: "kid", kid: true })]),
-      mode: "shared",
-      approval: {
-        approvalId:
-          Brand.nominal<NonNullable<SharedPicker["approval"]>["approvalId"]>()("approval-1"),
-        intent: "open",
-        userId: ada,
-        state: "pending",
-        expiresAt: 0,
-      },
-    };
+    const view = sharedPicker([locked, tile("kid", { kid: true })], {
+      approval: approval(ada, "pending"),
+    });
 
     expect(
       screenOf(
@@ -171,7 +137,7 @@ describe("which screen shows", () => {
   });
 
   it("shows the picker for a tile that is open, which opens from there", () => {
-    const view = shared([tile({})]);
+    const view = sharedPicker([tile("ada")]);
 
     expect(
       screenOf(

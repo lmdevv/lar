@@ -28,6 +28,7 @@ import { capabilityKey, ImplId } from "../playback/video-ops.ts";
 import { invocationsOf, writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
+import { local } from "../testing/local-url.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 
@@ -88,12 +89,6 @@ const decodeRefusal = Schema.decodeUnknownEffect(Schema.Struct({ reason: Schema.
 const byName = (left: string, right: string) => left.localeCompare(right);
 
 const decodePrepared = Schema.decodeUnknownEffect(Schema.toCodecJson(PrepareDownloadResponse));
-
-const local = (baseUrl: string, url: string): string => {
-  const parsed = new URL(url);
-
-  return `${baseUrl}${parsed.pathname}${parsed.search}`;
-};
 
 const get = (url: string, headers: Readonly<Record<string, string>> = {}) =>
   HttpClient.get(url, { headers }).pipe(Effect.orDie);

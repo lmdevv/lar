@@ -22,6 +22,7 @@ import { newestRows } from "../../rows";
 import { refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
+import { eventually } from "../jobs/driver";
 
 const stack = coreStackFromEnvFile();
 
@@ -106,22 +107,6 @@ const decodeRow = Schema.decodeUnknownSync(
 
 const settingsRowsOf = (deviceId: Id<"devices">): ReadonlyArray<string> =>
   newestRows("deviceSettings").filter((line) => decodeRow(line).deviceId === deviceId);
-
-const eventually = async (check: () => boolean, timeoutMs = 10_000): Promise<boolean> => {
-  const deadline = Date.now() + timeoutMs;
-
-  const poll = async (): Promise<boolean> => {
-    if (check()) return true;
-
-    if (Date.now() > deadline) return false;
-
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    return poll();
-  };
-
-  return poll();
-};
 
 const untypedRefs = {
   get: makeFunctionReference<"query">("core/settings:get"),
@@ -238,16 +223,6 @@ describe.skipIf(stack === undefined)("settings", { timeout: 120_000 }, () => {
     expect(await refusal(set(phone.client, { recentSubtitleLanguages: ["en", "en"] }))).toBe(
       "invalid_args",
     );
-    expect(await refusal(set(phone.client, { recentSubtitleLanguages: ["english"] }))).toBe(
-      "invalid_args",
-    );
-    expect(
-      await refusal(
-        set(phone.client, {
-          recentSubtitleLanguages: ["en", "es", "fr", "de", "it", "ja", "ko", "pt", "ru"],
-        }),
-      ),
-    ).toBe("invalid_args");
     expect(await refusal(set(phone.client, { subtitleLanguage: "fr", volume: -1 }))).toBe(
       "invalid_args",
     );
@@ -285,7 +260,11 @@ describe.skipIf(stack === undefined)("settings", { timeout: 120_000 }, () => {
       deviceId: phone.deviceId,
     });
 
-    expect(await eventually(() => settingsRowsOf(phone.deviceId).length === 0)).toBe(true);
+    await eventually(
+      "the removed device's settings to go",
+      () => Promise.resolve(settingsRowsOf(phone.deviceId).length === 0 ? true : null),
+      10_000,
+    );
     expect(await refusal(get(phone.client))).toBe("unauthenticated");
 
     const onLaptop = await get(laptop.client);

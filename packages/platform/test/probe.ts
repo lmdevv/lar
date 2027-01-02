@@ -193,7 +193,7 @@ const seedMusic = async (
 };
 
 /**
- * Seeds libraries that `manager` manages, in order, with no scan queued, 200 a call: each library
+ * Seeds libraries that `manager` manages, in order, with no scan queued, 50 a call: each library
  * costs its seed a few index ranges, and Convex caps the ranges one transaction reads. A movies
  * library gets movies rows; a music library gets music tracks, albums, and artists.
  */
@@ -390,18 +390,12 @@ export const importGrants = (
     ),
   );
 
-/**
- * Puts `viewer` in as many groups as a person may be in, then gives them `view` on each library both
- * directly and through every group: the most grants one check of theirs reads. The grants are
- * imported, so `viewer` must hold none of their own on these libraries yet. It then lets a second
- * pass, since a large import spends the 4 MiB the backend writes in one.
- */
-export const shareThroughEveryGroup = async (
+/** Puts `viewer` in as many groups as a person may be in, created by `admin`, and answers their ids. */
+export const joinEveryGroup = (
   admin: Session,
   viewer: Session,
-  libraryIds: ReadonlyArray<Id<"libraries">>,
-): Promise<void> => {
-  const groups = await inOrder(
+): Promise<ReadonlyArray<Id<"groups">>> =>
+  inOrder(
     Array.from({ length: GROUPS_PER_USER_MAX }, (_, n) => n),
     async (n) => {
       const { groupId } = await admin.signedIn.client.mutation(api.core.permissions.groups.create, {
@@ -416,6 +410,19 @@ export const shareThroughEveryGroup = async (
       return groupId;
     },
   );
+
+/**
+ * Puts `viewer` in as many groups as a person may be in, then gives them `view` on each library both
+ * directly and through every group: the most grants one check of theirs reads. The grants are
+ * imported, so `viewer` must hold none of their own on these libraries yet. It then lets a second
+ * pass, since a large import spends the 4 MiB the backend writes in one.
+ */
+export const shareThroughEveryGroup = async (
+  admin: Session,
+  viewer: Session,
+  libraryIds: ReadonlyArray<Id<"libraries">>,
+): Promise<void> => {
+  const groups = await joinEveryGroup(admin, viewer);
 
   importGrants("view", [viewer.userId, ...groups], libraryIds);
   await sleep(1500);

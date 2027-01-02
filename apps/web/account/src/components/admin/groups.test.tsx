@@ -51,11 +51,12 @@ const panel = (
   mode: GroupMode,
   members: Paged<Member> = loaded([sam]),
   adding: UserId | "" = "",
+  users: Paged<User> = loaded([sam, kim]),
 ) => (
   <GroupPanelView
     group={kids}
     members={members}
-    users={loaded([sam, kim])}
+    users={users}
     mode={mode}
     adding={adding}
     running={null}
@@ -124,24 +125,9 @@ describe("GroupPanelView", () => {
     const suspendedSam: User = { ...sam, status: "suspended", suspendedAt: 100 };
     const suspendedKim: User = { ...kim, status: "suspended", suspendedAt: 200 };
 
-    const view = (
-      <GroupPanelView
-        group={kids}
-        members={loaded([sam])}
-        users={loaded([suspendedSam, suspendedKim])}
-        mode={{ kind: "idle" }}
-        adding=""
-        running={null}
-        onMode={noop}
-        onAdding={noop}
-        onRename={noop}
-        onRemove={noop}
-        onAdd={noop}
-        onDrop={noop}
-      />
+    const text = textOf(
+      panel({ kind: "idle" }, loaded([sam]), "", loaded([suspendedSam, suspendedKim])),
     );
-
-    const text = textOf(view);
 
     expect(text).toContain("sam (suspended) Take out");
     expect(text).toContain("Nobody to add");

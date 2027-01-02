@@ -48,6 +48,21 @@ const openPlatform = (stack: PlatformStack) =>
     (context) => Context.get(context, Platform.Platform),
   );
 
+/** Opens a platform client over in-memory storage and signs it in as `person`. */
+export const signedInPlatform = (stack: PlatformStack, person: PlatformPerson) =>
+  Effect.gen(function* () {
+    const platform = yield* openPlatform(stack);
+
+    yield* platform.session.signIn(
+      Platform.Credentials.Password({
+        username: person.username,
+        password: Redacted.make(person.password),
+      }),
+    );
+
+    return platform;
+  });
+
 const setUpOnce = (stack: PlatformStack) =>
   Effect.runPromise(
     Effect.scoped(

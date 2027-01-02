@@ -3,9 +3,17 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
+import { startAlbumSong, watchMedia } from "./audio";
 import { FIRST_SONG, SECOND_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
-import { NO_STACK, createPerson, reachableStack, scanResult, signIn, signInClient } from "./people";
+import {
+  NO_STACK,
+  addManagedLibrary,
+  createPerson,
+  reachableStack,
+  signIn,
+  signInClient,
+} from "./people";
 import type { Person } from "./people";
 import type { StackEnv } from "./stack-env";
 
@@ -17,24 +25,9 @@ test.describe.configure({ mode: "serial" });
 
 declare global {
   interface Window {
-    musicJamMedia?: Set<HTMLMediaElement>;
     musicRefusedPlays?: number;
   }
 }
-
-/** Collects every media element the page plays, for `audioAt`. */
-const watchMedia = async (page: Page): Promise<void> => {
-  await page.addInitScript({
-    content: `
-      window.musicJamMedia = new Set();
-      const play = HTMLMediaElement.prototype.play;
-      HTMLMediaElement.prototype.play = function () {
-        window.musicJamMedia.add(this);
-        return play.call(this);
-      };
-    `,
-  });
-};
 
 /** How long each of the fixture album's two songs lasts. */
 const SONG_SECONDS = 6;
@@ -47,7 +40,7 @@ const audioAt = (page: Page): Promise<{ readonly seconds: number; readonly at: n
   page.evaluate(() => ({
     seconds: Math.max(
       0,
-      ...[...(window.musicJamMedia ?? [])].map((media) => (media.paused ? 0 : media.currentTime)),
+      ...[...(window.musicTestMedia ?? [])].map((media) => (media.paused ? 0 : media.currentTime)),
     ),
     at: Date.now(),
   }));
@@ -114,7 +107,7 @@ const blockAutoplay = async (page: Page): Promise<void> => {
 /** How many times the page asked to play and was refused, with every media element held back. */
 const refusedPlays = (page: Page): Promise<number> =>
   page.evaluate(() => {
-    const media = [...(window.musicJamMedia ?? [])];
+    const media = [...(window.musicTestMedia ?? [])];
     const held = media.length > 0 && media.every((element) => element.paused);
 
     return held ? (window.musicRefusedPlays ?? 0) : 0;
@@ -164,31 +157,7 @@ test.beforeAll(async () => {
 
   album = library.album;
   media = await startMediaService(stack, library.root);
-
-  const admin = await createPerson(stack, "jam-admin", "admin");
-  const platform = await signInClient(stack, admin);
-
-  try {
-    const { libraryId } = await platform.core.libraries.create({
-      name: `Jam music ${admin.username}`,
-      kind: "music",
-      folders: [library.root],
-    });
-
-    await platform.core.permissions.grants.set({
-      resource: { type: "library", id: libraryId },
-      principal: { kind: "household" },
-      level: "view",
-    });
-
-    await expect
-      .poll(async () => scanResult((await platform.core.libraries.get({ libraryId })).scan), {
-        timeout: 60_000,
-      })
-      .toBe("succeeded");
-  } finally {
-    await platform.dispose();
-  }
+  await addManagedLibrary(stack, library.root);
 });
 
 test.afterAll(async () => {
@@ -208,12 +177,7 @@ const pageFor = async (browser: Browser, baseURL: string | undefined, person: Pe
 
 /** Plays the fixture album from its first song, then starts a Jam from it and answers its link. */
 const startJam = async (page: Page): Promise<string> => {
-  await page.goto("/music/albums");
-  await page.getByRole("link", { name: album }).first().click();
-  await page
-    .getByRole("main")
-    .getByRole("row", { name: new RegExp(FIRST_SONG, "u") })
-    .dblclick();
+  await startAlbumSong(page, album, FIRST_SONG);
 
   return startJamFromPlayer(page);
 };
@@ -421,8 +385,7 @@ test("two members join a Jam by its link, play in step, add, reorder, and move o
 
     await expect.poll(() => apart(aiko.page, mateo.page), { timeout: 15_000 }).toBeLessThan(0.25);
 
-    // Paused, the host plays a song from the album now: it plays for everyone, as old jams' host
-    // played a list.
+    // While paused, the host plays a song from the album: it plays for everyone.
     await hostPlayer.getByRole("button", { name: "Pause", exact: true }).click();
     await Promise.all(
       [aiko, mateo].map((member) =>

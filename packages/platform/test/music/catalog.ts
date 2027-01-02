@@ -101,7 +101,7 @@ export const Totals = Schema.Struct({
 
 export type Totals = typeof Totals.Type;
 
-const RowsPage = Schema.Struct({
+export const RowsPage = Schema.Struct({
   rows: Schema.Finite,
   present: Schema.Finite,
   durationMs: Schema.Finite,
@@ -306,6 +306,20 @@ export const knownFiles = async (
 /** A library's totals as its counters hold them. */
 export const totalsOf = (stack: CoreStack, libraryId: Id<"libraries">): Promise<Totals> =>
   runFunction(stack, internal.music.probe.counted, { libraryId }, Totals);
+
+/** Which of `hashes` are still referenced by music tracks, albums, or artists. */
+export const artInUse = async (
+  stack: CoreStack,
+  hashes: ReadonlyArray<string>,
+): Promise<ReadonlyArray<string>> =>
+  (
+    await runServer(
+      stack,
+      api.music.art.inUse,
+      { hashes: [...hashes] },
+      Schema.Struct({ inUse: Schema.Array(Schema.String) }),
+    )
+  ).inUse;
 
 /**
  * A library's totals recounted from its track rows one page at a time: tracks on disk, the albums

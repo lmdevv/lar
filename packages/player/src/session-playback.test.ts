@@ -896,9 +896,8 @@ const addsAs = (world: World, by: string): SessionAdds => ({
 });
 
 /**
- * The verifier's reproductions of fix round 3 (ADR 0017): each failed on ea37b18c, where the
- * host's player decided a song's end from its own clock and its own copy of the queue, a Jam's
- * transport took no number from #163's sequence, and playing a song now was two calls.
+ * Regressions (ADR 0017): a host's player that decided a song's end from its own clock and queue
+ * copy, Jam transport presses that no order fenced, and a song played now in two calls.
  */
 describe("a music session's end, transport, and play now", { timeout: 60_000 }, () => {
   it("never moves on early when the host's wall clock is set 30 s ahead mid-song", async () => {
