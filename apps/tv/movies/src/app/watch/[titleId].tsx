@@ -13,6 +13,9 @@ import {
   PlaySource,
 } from "@lar-media/movies-core/player/playback-controller";
 import { PlaybackStop } from "@lar-media/movies-core/player/policy";
+import { drawnSubtitleUrl } from "@lar-media/movies-core/player/subtitle-cues";
+import { DEFAULT_PREFERENCES, syncedOf } from "@lar-media/movies-core/preferences";
+import type { PlaybackPreferences } from "@lar-media/movies-core/preferences";
 import { usePlatform } from "@lar-media/sdk/react";
 import { FocusButton } from "@lar-media/tv-ui/controls";
 import { TV_MARGIN_X, TvLoading, TvMessage, TvScreen } from "@lar-media/tv-ui/layout";
@@ -21,10 +24,19 @@ import { Result } from "effect";
 import * as Device from "expo-device";
 import { router, useLocalSearchParams } from "expo-router";
 import { createVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 
+import { SubtitleOverlay } from "@/components/subtitle-overlay";
 import { inTime } from "@/lib/in-time";
+import {
+  pickTrack,
+  playedAfter,
+  startingAudio,
+  startingSubtitle,
+  transportMenus,
+} from "@/lib/play-tracks";
+import type { PlayedTracks } from "@/lib/play-tracks";
 import { decideSessionRestart, RECOVERED_AFTER_MS } from "@/lib/playback-recovery";
 import { playerMetadata } from "@/lib/player-metadata";
 import type { TvController } from "@/lib/tv-controller";
@@ -116,6 +128,15 @@ export default function WatchRoute() {
   /** Where this session's playback was first seen; null until then. */
   const playedFromMs = useRef<number | null>(null);
 
+  const [preferences, setPreferences] = useState<PlaybackPreferences>(DEFAULT_PREFERENCES);
+  /** The episode a show's Play button opened, which every later session goes on with. */
+  const openedEpisode = useRef(episodeId);
+  /** What this film last played with; null until its first subtitles are chosen. */
+  const playedTracks = useRef<PlayedTracks | null>(null);
+  /** The session whose subtitles were chosen. */
+  const subtitlesFor = useRef<string | null>(null);
+  const [barVisible, setBarVisible] = useState(false);
+
   /** A film that comes back paused waits for Play; AVKit would show it loading until then. */
   const [held, setHeld] = useState(false);
 
@@ -129,6 +150,8 @@ export default function WatchRoute() {
   useEffect(() => {
     restartsRef.current = 0;
     reachedMs.current = null;
+    openedEpisode.current = episodeId;
+    playedTracks.current = null;
   }, [titleId, episodeId, mediaFileId, fromStart]);
 
   useEffect(() => {
@@ -192,14 +215,20 @@ export default function WatchRoute() {
     setController(nextController);
     setStartError(null);
     setSegments([]);
+    setBarVisible(false);
 
     const begin = async () => {
-      const args = startArgs({ titleId, episodeId }, mediaFileId, capabilities);
+      const args = startArgs(
+        { titleId, episodeId: openedEpisode.current },
+        mediaFileId,
+        capabilities,
+      );
 
-      // The name is for show, so a title that fails to load or takes long does not hold the film.
-      const [started, title] = await Promise.all([
+      // A film plays without its name or the saved languages when either fails or takes long to load.
+      const [started, title, settings] = await Promise.all([
         startPlay(platform.movies.play, args, server.mediaUrl),
         inTime(platform.movies.titles.get({ titleId }), DETAILS_WAIT_MS),
+        inTime(platform.core.settings.get(), DETAILS_WAIT_MS),
       ]);
 
       if (cancelled) return;
@@ -211,6 +240,9 @@ export default function WatchRoute() {
       }
 
       const play = started.success;
+
+      openedEpisode.current =
+        play.started.episodeId === null ? null : asEpisodeId(play.started.episodeId);
 
       setSegments(play.start.file.segments?.filter(visibleSegment) ?? []);
 
@@ -224,13 +256,22 @@ export default function WatchRoute() {
         );
       }
 
+      const saved =
+        settings === null ? DEFAULT_PREFERENCES : { ...DEFAULT_PREFERENCES, ...syncedOf(settings) };
+
+      if (settings !== null) setPreferences(saved);
+
       const startAtMs = launch.resumeOverrideMs ?? (fromStart ? 0 : play.start.resumePositionMs);
 
       nextController.start(
         PlaySource.Streamed({
           play,
           atMs: startAtMs,
-          audioStreamIndex: null,
+          audioStreamIndex: startingAudio(
+            saved,
+            play.started.file.probe.audio,
+            playedTracks.current,
+          ),
         }),
       );
     };
@@ -239,6 +280,14 @@ export default function WatchRoute() {
 
     return () => {
       cancelled = true;
+
+      const ended = nextController.getSnapshot();
+
+      playedTracks.current = playedAfter(
+        playedTracks.current,
+        ended,
+        ended.playback !== null && ended.playback.started.sessionId === subtitlesFor.current,
+      );
       nextController.dispose();
 
       if (controllerRef.current === nextController) controllerRef.current = null;
@@ -266,6 +315,34 @@ export default function WatchRoute() {
     (listener) =>
       controller === null ? () => undefined : controller.port.subscribeState(listener),
     () => (controller === null ? null : controller.port.getState()),
+  );
+
+  const playback = snapshot?.playback ?? null;
+
+  useEffect(() => {
+    if (controller === null || playback === null) return;
+
+    if (subtitlesFor.current === playback.started.sessionId) return;
+    subtitlesFor.current = playback.started.sessionId;
+    controller.selectSubtitle(
+      startingSubtitle(preferences, playback.stream.subtitles, playedTracks.current),
+    );
+  }, [controller, playback, preferences]);
+
+  const audioStreamIndex = snapshot?.audioStreamIndex ?? null;
+  const subtitleId = snapshot?.subtitleId ?? null;
+
+  const menus = useMemo(
+    () =>
+      playback === null
+        ? []
+        : transportMenus({
+            audio: playback.started.file.probe.audio,
+            audioStreamIndex,
+            subtitles: playback.stream.subtitles,
+            subtitleId,
+          }),
+    [playback, audioStreamIndex, subtitleId],
   );
 
   const positionMs = (portState?.positionSeconds ?? 0) * 1000;
@@ -359,11 +436,27 @@ export default function WatchRoute() {
 
             controller.seek(viewerSeekMs(nativeEvent, port.settling() ? port.positionMs() : null));
           }}
+          // Menus given to AVKit while its controls are off keep focus from the app's own buttons.
+          transportMenus={held ? [] : menus}
+          onTransportMenuSelect={({ nativeEvent }) => {
+            if (controller !== null) pickTrack(nativeEvent, controller);
+          }}
+          onTransportBarVisibilityChange={({ nativeEvent }) => setBarVisible(nativeEvent.visible)}
         />
       ) : (
         <TvScreen>
           <TvLoading label="Starting" />
         </TvScreen>
+      )}
+
+      {snapshot === null ? null : (
+        <SubtitleOverlay
+          url={drawnSubtitleUrl(snapshot)}
+          style={preferences.subtitleStyle}
+          positionSeconds={portState?.positionSeconds ?? 0}
+          delayMs={snapshot.subtitleDelayMs}
+          raised={barVisible && !held}
+        />
       )}
 
       {held && video !== null ? (

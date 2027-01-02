@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
 import { Text as Span, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
 import type { PlaybackPreferences } from "@lar-media/movies-core/preferences";
-import { cuesAt, parseWebVtt } from "@lar-media/movies-core/player/webvtt";
-import type { Cue } from "@lar-media/movies-core/player/webvtt";
+import { useSubtitleCues } from "@lar-media/movies-core/player/subtitle-cues";
+import { cuesAt } from "@lar-media/movies-core/player/webvtt";
 
 /** Props for `SubtitleOverlay`. */
 export interface SubtitleOverlayProps {
@@ -18,38 +17,6 @@ export interface SubtitleOverlayProps {
   readonly raised: boolean;
 }
 
-const useCues = (url: string | null): ReadonlyArray<Cue> => {
-  const [loaded, setLoaded] = useState<{
-    readonly url: string;
-    readonly cues: ReadonlyArray<Cue>;
-  } | null>(null);
-
-  useEffect(() => {
-    if (url === null) return undefined;
-
-    const controller = new AbortController();
-
-    const load = async (): Promise<void> => {
-      try {
-        const response = await fetch(url, { signal: controller.signal });
-        const text = response.ok ? await response.text() : "";
-
-        setLoaded({ url, cues: parseWebVtt(text) });
-      } catch {
-        if (!controller.signal.aborted) setLoaded({ url, cues: [] });
-      }
-    };
-
-    void load();
-
-    return () => {
-      controller.abort();
-    };
-  }, [url]);
-
-  return loaded !== null && loaded.url === url ? loaded.cues : [];
-};
-
 /** The subtitles showing now. */
 export function SubtitleOverlay({
   url,
@@ -59,7 +26,7 @@ export function SubtitleOverlay({
   delayMs,
   raised,
 }: SubtitleOverlayProps) {
-  const cues = useCues(url);
+  const cues = useSubtitleCues(url);
   const showing = cuesAt(cues, positionSeconds, delayMs);
 
   if (showing.length === 0) return null;
@@ -79,10 +46,10 @@ export function SubtitleOverlay({
       <View
         className={`items-center rounded-control px-2 py-1 ${style.backdrop === "box" ? "bg-scrim" : ""}`}
       >
-        {showing.flatMap((cue) =>
+        {showing.flatMap((cue, place) =>
           cue.lines.map((spans, line) => (
             <Text
-              key={`${String(cue.start)}-${String(line)}`}
+              key={`${String(cue.start)}-${String(place)}-${String(line)}`}
               variant={variant[style.size]}
               style={{ color: style.color === "yellow" ? "#fde047" : "white", ...shadow }}
               tone="onMedia"

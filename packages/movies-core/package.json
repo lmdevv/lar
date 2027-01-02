@@ -22,14 +22,17 @@
   "devDependencies": {
     "@lar-media/config": "workspace:*",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
     "expo": "~58.1.5",
     "expo-video": "~58.0.14",
     "fast-check": "5.0.1",
+    "react": "catalog:",
     "typescript": "catalog:",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
     "expo": "~58.1.5",
-    "expo-video": "~58.0.14"
+    "expo-video": "~58.0.14",
+    "react": "catalog:"
   }
 }

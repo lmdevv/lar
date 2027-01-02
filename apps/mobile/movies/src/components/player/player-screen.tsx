@@ -37,6 +37,7 @@ import { canWatchTogether, startArgs } from "@lar-media/movies-core/player/play-
 import type { StartArgs } from "@lar-media/movies-core/player/play-session";
 import { PlaybackStep, PlaybackStop } from "@lar-media/movies-core/player/policy";
 import { preferredTracks } from "@lar-media/movies-core/player/preferred-tracks";
+import { drawnSubtitleUrl } from "@lar-media/movies-core/player/subtitle-cues";
 import type { QualityChoice } from "@lar-media/movies-core/player/quality";
 import { chapterRows, scrubTileAt } from "@lar-media/movies-core/player/scrubbing";
 import type { ScrubTile } from "@lar-media/movies-core/player/scrubbing";
@@ -903,12 +904,7 @@ function PlayerSession({
     (track) => track.id === snapshot.subtitleId,
   );
 
-  const subtitleUrl =
-    subtitle === undefined ||
-    snapshot.subtitleDelivery !== "overlay" ||
-    snapshot.playback?.stream.burnedInSubtitle === subtitle.id
-      ? null
-      : (subtitle.url ?? null);
+  const subtitleUrl = drawnSubtitleUrl(snapshot);
 
   const subtitleSearchFileId =
     download === null && !offlineMode && started !== null && started.file.extraTitle === undefined
