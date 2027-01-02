@@ -2,6 +2,8 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
+import { nameOf, unwrapped } from "./single-writer.ts";
+
 const NODE_FS_MODULES: ReadonlySet<string> = new Set([
   "fs",
   "node:fs",
@@ -23,19 +25,6 @@ const PRIVILEGED_FS_METHODS: ReadonlySet<string> = new Set([
 ]);
 
 const NODE_FS_BANNED_IMPORTS: ReadonlySet<string> = new Set([...PRIVILEGED_FS_METHODS, "cp"]);
-
-const nameOf = (key: ESTree.Node, computed: boolean): string | null => {
-  if (!computed && key.type === "Identifier") return key.name;
-
-  return key.type === "Literal" && typeof key.value === "string" ? key.value : null;
-};
-
-const unwrapped = (node: ESTree.Node): ESTree.Node =>
-  node.type === "TSNonNullExpression" ||
-  node.type === "TSAsExpression" ||
-  node.type === "ParenthesizedExpression"
-    ? unwrapped(node.expression)
-    : node;
 
 /** Whether `node` is `FileSystem.FileSystem` or `FileSystem`. */
 const isFileSystemTag = (candidate: ESTree.Node): boolean => {
@@ -136,6 +125,11 @@ export const noPrivilegedFsRule = defineRule({
       return isYieldedFileSystem(node);
     };
 
+    const isBanned = (name: string, owner: ESTree.Node): boolean =>
+      PRIVILEGED_FS_METHODS.has(name) ||
+      (name === "cp" && isNodeFs(owner)) ||
+      (name === "copy" && isEffectFs(owner));
+
     const recordParams = (params: ReadonlyArray<ESTree.Node>): void => {
       for (const param of params) {
         if (param.type === "Identifier" && hasFileSystemType(param)) {
@@ -149,15 +143,10 @@ export const noPrivilegedFsRule = defineRule({
         if (!NODE_FS_MODULES.has(node.source.value)) return;
 
         for (const specifier of node.specifiers) {
-          if (
-            specifier.type === "ImportNamespaceSpecifier" ||
-            specifier.type === "ImportDefaultSpecifier"
-          ) {
+          if (specifier.type !== "ImportSpecifier") {
             nodeFsBindings.add(specifier.local.name);
             continue;
           }
-
-          if (specifier.type !== "ImportSpecifier") continue;
 
           const imported = nameOf(specifier.imported, false);
 
@@ -210,40 +199,21 @@ export const noPrivilegedFsRule = defineRule({
       },
       "Program:exit"() {
         for (const { pattern, from } of patterns) {
-          const fromNodeFs = isNodeFs(from);
-          const fromEffectFs = isEffectFs(from);
-
-          if (!fromNodeFs && !fromEffectFs) continue;
+          if (!isNodeFs(from) && !isEffectFs(from)) continue;
 
           for (const property of pattern.properties) {
             if (property.type !== "Property") continue;
 
             const name = nameOf(property.key, property.computed);
 
-            if (name === null) continue;
-
-            if (
-              PRIVILEGED_FS_METHODS.has(name) ||
-              (fromNodeFs && name === "cp") ||
-              (fromEffectFs && name === "copy")
-            ) {
-              report(property, name);
-            }
+            if (name !== null && isBanned(name, from)) report(property, name);
           }
         }
 
         for (const member of members) {
           const name = nameOf(member.property, member.computed);
 
-          if (name === null) continue;
-
-          if (PRIVILEGED_FS_METHODS.has(name)) {
-            report(member, name);
-          } else if (name === "cp" && isNodeFs(member.object)) {
-            report(member, name);
-          } else if (name === "copy" && isEffectFs(member.object)) {
-            report(member, name);
-          }
+          if (name !== null && isBanned(name, member.object)) report(member, name);
         }
       },
     };

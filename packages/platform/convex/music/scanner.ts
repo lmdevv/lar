@@ -241,10 +241,10 @@ export const missing = serverMutation({
 });
 
 /**
- * Saves the lyrics a scan read again for up to 500 files whose audio did not change, as old
- * music's `saveLocalLyrics` did: a lyric file beside one was added, edited, or removed, or a newer
- * reader reads its lyrics. Only the lyrics and their fingerprint change. A path with no track is
- * skipped. Answers how many it got through and how many it saved.
+ * Saves the lyrics a scan read again for up to 500 files whose audio did not change: a lyric file
+ * beside one was added, edited, or removed, or a newer reader reads its lyrics. Only the lyrics
+ * and their fingerprint change. A path with no track is skipped. Answers how many it got through
+ * and how many it saved.
  */
 export const lyrics = serverMutation({
   args: { lease, tracks: v.array(scannedLyrics) },

@@ -13,18 +13,6 @@ const SECURITY_HEADERS = { "Referrer-Policy": "no-referrer" };
 
 const BODY_FONT = /^assets\/inter-latin-wght-normal-[\w-]+\.woff2$/u;
 
-const parsePort = (value: string | undefined): number => {
-  if (value === undefined || value === "") return DEFAULT_PORT;
-
-  const port = Number(value);
-
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    throw new Error(`MUSIC_PORT must be a TCP port number, got "${value}".`);
-  }
-
-  return port;
-};
-
 /** Preloads the body font, so text paints in it the first time. */
 const preloadBodyFont = (): Plugin => ({
   name: "music:preload-body-font",
@@ -63,6 +51,7 @@ const preloadBodyFont = (): Plugin => ({
  */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, "");
+  const port = env["MUSIC_PORT"] ?? "";
   const account = env["ACCOUNT_DEV_URL"] ?? "";
   const proxy: Record<string, { target: string; ws: boolean }> = {};
 
@@ -70,7 +59,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: BASE,
-    server: { port: parsePort(env["MUSIC_PORT"]), headers: SECURITY_HEADERS, proxy },
+    server: { port: port === "" ? DEFAULT_PORT : Number(port), headers: SECURITY_HEADERS, proxy },
     preview: { headers: SECURITY_HEADERS },
     resolve: { tsconfigPaths: true },
     plugins: [

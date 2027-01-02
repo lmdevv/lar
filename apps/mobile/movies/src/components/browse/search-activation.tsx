@@ -1,8 +1,8 @@
 /**
- * Selecting the Search tab opens its field with the keyboard up (E00). The tab bar reports the
+ * Selecting the Search tab opens its field with the keyboard up. The tab bar reports the
  * selection here and the Search screen focuses its field, so the field's close circle leaves the
- * results on screen (E01) rather than returning to the previous tab, as UISearchTab's own
- * activation does.
+ * results on screen rather than returning to the previous tab, as UISearchTab's own activation
+ * does.
  */
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";

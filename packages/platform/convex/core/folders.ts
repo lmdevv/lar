@@ -43,7 +43,7 @@ const folderProblem = (folder: string, typed: string): string | null => {
 };
 
 /**
- * A typed folder as stored and compared, written down by `normalizeFolder` as the web app does.
+ * A typed folder as stored and compared, written down by `normalizeFolder`.
  * Refuses with `invalid_args` a relative path, a `.` or `..` segment, a control
  * character, `/` itself, which would hold every other library, more than 1,024 characters, and
  * more than 32 levels.

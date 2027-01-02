@@ -20,7 +20,7 @@ export interface QueueFocusState {
 }
 
 /**
- * What to do about a landed removal: `move` focus to the row now at its place (ADS-107), `wait`
+ * What to do about a landed removal: `move` focus to the row now at its place, `wait`
  * for the list to show the removal, or `drop` it, once the window has passed or focus went
  * elsewhere, so a late update never takes focus from where the user is.
  */

@@ -43,8 +43,9 @@ const SKIP_LABEL = "Don’t Import";
 const toUserId = Schema.decodeUnknownSync(UserId);
 
 /**
- * Users' rows. Each row offers every person here, the user connect suggested when the list does
- * not hold it yet, and skipping. The current choice is the dry run's.
+ * Users' rows. Each row offers every active person here except guests and suspended users, the
+ * user connect suggested when the list does not hold it yet, and skipping. The current choice is
+ * the dry run's.
  */
 export const userRows = (
   connection: ImportConnection,
@@ -89,10 +90,6 @@ export const mappingsFor = (
 /** The label of a row's current choice. */
 export const choiceLabel = (row: UserRow): string =>
   row.options.find((option) => option.value === row.choice)?.label ?? SKIP_LABEL;
-
-/** Whether an import is still queued or running. */
-export const isRunning = (run: ImportRun): boolean =>
-  run.job.status === "queued" || run.job.status === "running";
 
 const PHASE_WEIGHTS: ReadonlyArray<readonly [ImportPhase, number]> = [
   ["libraries", 0.05],

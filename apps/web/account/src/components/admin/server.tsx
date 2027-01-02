@@ -52,14 +52,6 @@ const HEALTH_LABELS: Readonly<Record<Health, string>> = {
   up: "media service running",
 };
 
-const hostOf = (url: string): string => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
-
 /**
  * Server: a newer Lar release when there is one, whether the media service runs, its GPU and what
  * it was shown to do, its streams, where, the household's address as a QR code, and the switch for
@@ -134,7 +126,7 @@ function ServerHeader({
       title="Server"
       facts={
         <span className="font-sans text-label/label">
-          {hostOf(mediaUrl)} · {HEALTH_LABELS[health]}
+          {new URL(mediaUrl).host} · {HEALTH_LABELS[health]}
         </span>
       }
     />

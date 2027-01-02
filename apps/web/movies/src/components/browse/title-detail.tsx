@@ -16,13 +16,11 @@ import {
   RotateCcwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useState } from "react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 
+import { useAction } from "@/components/admin/action";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useShortcuts } from "@/lib/use-shortcuts";
-import { toastFailure } from "@lar-media/ui/lib/failure";
 import { formatRemaining } from "@/lib/format";
 import { fileBadges } from "@/lib/media-facts";
 import { useAddToSession } from "@/together/use-add-to-session";
@@ -101,7 +99,7 @@ export function TitleDetailView({
     {
       hotkey: HOTKEYS["title.play-from-start"],
       callback: unlessYielding(() => watch(true)),
-      options: { enabled: title.available && target.resuming },
+      options: { enabled: title.available && target.resume !== null },
     },
     { hotkey: HOTKEYS["title.my-list"], callback: unlessYielding(() => void myList.toggle()) },
   ]);
@@ -130,7 +128,7 @@ export function TitleDetailView({
             <VersionSelect versions={versions} choice={versionChoice} />
           </TitleActions>
         }
-        progress={<WatchProgress title={title} target={target} />}
+        progress={<WatchProgress target={target} />}
         file={file}
         episodes={
           title.kind === "show" ? (
@@ -177,7 +175,9 @@ function TitleActions({
   return (
     <>
       <WatchLink title={title} target={target} version={version} start={false} />
-      {target.resuming ? <WatchLink title={title} target={target} version={version} start /> : null}
+      {target.resume !== null ? (
+        <WatchLink title={title} target={target} version={version} start />
+      ) : null}
       {children}
       {title.trailer === null ? null : <TrailerButton trailer={title.trailer} name={title.name} />}
       <KeyHint hotkey={HOTKEYS["title.my-list"].defaultHotkey} label={myListLabel(myList)}>
@@ -238,9 +238,9 @@ function WatchLink({
     >
       {start ? <RotateCcwIcon strokeWidth={1.75} aria-hidden /> : <PlayGlyph />}
       {start ? "Play from start" : target.label}
-      {!start && target.resuming && target.positionMs !== null ? (
+      {!start && target.resume !== null ? (
         <span className="font-mono text-caption/caption opacity-85">
-          {formatTimecode(target.positionMs / 1000)}
+          {formatTimecode(target.resume.positionMs / 1000)}
         </span>
       ) : null}
     </Link>
@@ -258,34 +258,19 @@ function WatchLink({
   );
 }
 
-const remainingMs = (title: TitleDetail, target: PlayTarget): number | null => {
-  if (target.fraction === null || target.positionMs === null) return null;
+function WatchProgress({ target }: { readonly target: PlayTarget }) {
+  if (target.resume === null) return null;
 
-  const duration =
-    title.kind === "movie" ? title.progress?.durationMs : title.nextEpisode?.progress?.durationMs;
-
-  return duration === undefined ? null : duration - target.positionMs;
-};
-
-function WatchProgress({
-  title,
-  target,
-}: {
-  readonly title: TitleDetail;
-  readonly target: PlayTarget;
-}) {
-  if (target.fraction === null) return null;
-
-  const remaining = remainingMs(title, target);
+  const { fraction, positionMs, durationMs } = target.resume;
 
   return (
     <div className="flex w-full max-w-105 items-center gap-3">
       <div className="flex h-1 grow overflow-hidden rounded-bar bg-hairline">
-        <div className="h-1 bg-accent" style={{ width: `${Math.round(target.fraction * 100)}%` }} />
+        <div className="h-1 bg-accent" style={{ width: `${Math.round(fraction * 100)}%` }} />
       </div>
-      {remaining === null ? null : (
-        <span className="text-label/label text-text-muted">{formatRemaining(remaining)}</span>
-      )}
+      <span className="text-label/label text-text-muted">
+        {formatRemaining(durationMs - positionMs)}
+      </span>
     </div>
   );
 }
@@ -298,21 +283,10 @@ function MissingBanner({
   readonly canManage: boolean;
 }) {
   const platform = usePlatform();
-  const scan = platform.core.libraries.scan;
-  const [pending, setPending] = useState(false);
 
-  const rescan = async (): Promise<void> => {
-    setPending(true);
-
-    try {
-      await scan({ libraryId: title.libraryId });
-      toast.success("Scanning the library");
-    } catch (cause) {
-      toastFailure(cause);
-    } finally {
-      setPending(false);
-    }
-  };
+  const rescan = useAction(() => platform.core.libraries.scan({ libraryId: title.libraryId }), {
+    success: () => "Scanning the library",
+  });
 
   return (
     <div
@@ -329,8 +303,8 @@ function MissingBanner({
       {canManage ? (
         <button
           type="button"
-          disabled={pending}
-          onClick={() => void rescan()}
+          disabled={rescan.pending}
+          onClick={() => void rescan.run()}
           className="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-control bg-text pr-3.5 pl-3 text-label/caption font-semibold text-bg hover:bg-text/85 disabled:opacity-(--opacity-disabled)"
         >
           <RefreshCwIcon className="size-4" strokeWidth={1.75} aria-hidden />

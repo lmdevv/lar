@@ -164,14 +164,11 @@ function Menu({
     if (!hasFooter) setShortcutsOpen(false);
   }, [hasFooter, setShortcutsOpen]);
 
-  const select = useCallback(
-    (index: number) => {
-      clearHoverIntent();
-      setShortcutIndex(0);
-      setActiveId(items[index]?.id ?? null);
-    },
-    [clearHoverIntent, items],
-  );
+  const select = (index: number) => {
+    clearHoverIntent();
+    setShortcutIndex(0);
+    setActiveId(items[index]?.id ?? null);
+  };
 
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -186,28 +183,25 @@ function Menu({
     if (key) runnableAction(actions, key)?.run();
   };
 
-  const onRowPointerMove = useCallback(
-    (index: number, event: PointerEvent<HTMLDivElement>) => {
-      if (event.pointerType === "touch") return;
+  const onRowPointerMove = (index: number, event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") return;
 
-      clearHoverIntent();
+    clearHoverIntent();
 
-      if (shortcutsOpen) return;
+    if (shortcutsOpen) return;
 
-      const focused = document.activeElement;
+    const focused = document.activeElement;
 
-      if (focused !== null && footerRef.current?.contains(focused) === true) return;
+    if (focused !== null && footerRef.current?.contains(focused) === true) return;
 
-      if (index === active) return;
+    if (index === active) return;
 
-      hoverTimer.current = window.setTimeout(() => {
-        hoverTimer.current = undefined;
-        setShortcutIndex(0);
-        setActiveId(items[index]?.id ?? null);
-      }, HOVER_INTENT_MS);
-    },
-    [active, clearHoverIntent, items, shortcutsOpen],
-  );
+    hoverTimer.current = window.setTimeout(() => {
+      hoverTimer.current = undefined;
+      setShortcutIndex(0);
+      setActiveId(items[index]?.id ?? null);
+    }, HOVER_INTENT_MS);
+  };
 
   const onRowSelect = (index: number) => {
     const item = items[index];

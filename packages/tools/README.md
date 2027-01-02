@@ -12,9 +12,10 @@ and the SDK keeps no name-keyed way to call a command (ADR 0009).
 | `@lar-media/tools/tools`              | `Tool`, `Caller`, `Runner`, `toolsFor(caller)`, and `sessionRunner(session)`                     |
 | `@lar-media/tools/mcp`                | `layer(caller, runner)`, the caller's tools on an Effect `McpServer`, with `protocols`           |
 
-- A `Caller` is `{ scopes, viaKey }`: the scopes its session holds and whether an API key signed it
-  in. `toolsFor(caller)` keeps the commands the core would let it run (`holdsScope` and
-  `isKeySession` in `@lar-media/contracts/command-access`).
+- A `Caller` is `{ scopes, viaKey, door }`: the scopes its session holds, whether an API key signed
+  it in, and the door it came in at (`household` or `guest`). `toolsFor(caller)` keeps only the
+  commands reachable as tools at that door (`reachesTool`) that the core would let it run
+  (`holdsScope` and `isKeySession` in `@lar-media/contracts/command-access`).
 - A `Runner` runs a command's `Call` as that caller and reports a failure as `lar call` does.
   `sessionRunner(session)` runs every call as one `Session` (an SDK `Platform` and the media
   service's URL); `lar mcp` wraps its connection the same way.

@@ -31,7 +31,7 @@ export interface LibraryFormProps {
   readonly submitLabel: string;
   /** Saves the draft; a failure shows under the folder it names, or over the button. */
   readonly onSubmit: (draft: LibraryDraft) => Promise<void>;
-  /** The check in the navigation row submits too (I03); first run leaves it out (I15). */
+  /** The check in the navigation row submits too; first run leaves it out. */
   readonly checkButton?: boolean;
   /** Another way on under the submit button, such as Set Up Later. */
   readonly secondary?: ReactNode;

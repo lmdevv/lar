@@ -229,16 +229,11 @@ function PlaylistSongs({
     items.map((item) => item.itemId),
     null,
     async (itemId, afterItemId) => {
-      try {
-        await move(
-          afterItemId === null
-            ? { playlistId: playlist.id, itemId }
-            : { playlistId: playlist.id, itemId, afterItemId },
-        );
-      } catch (cause) {
-        toastFailure(cause);
-        throw cause;
-      }
+      await move(
+        afterItemId === null
+          ? { playlistId: playlist.id, itemId }
+          : { playlistId: playlist.id, itemId, afterItemId },
+      );
     },
   );
 

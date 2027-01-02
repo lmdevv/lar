@@ -18,12 +18,6 @@ export type LibraryDetail = Result<Core["libraries"]["get"]>;
 /** A library's latest scan. */
 export type Scan = NonNullable<LibraryDetail["scan"]>;
 
-/** A movie or show with its match, files, and versions. */
-export type TitleDetail = Result<Movies["titles"]["get"]>;
-
-/** One version on disk of a movie or an episode. */
-export type MediaVersion = TitleDetail["versions"][number];
-
 /** One run of the Jellyfin or Plex importer. */
 export type ImportRun = Result<Movies["imports"]["get"]>;
 

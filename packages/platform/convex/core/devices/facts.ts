@@ -65,7 +65,7 @@ export const sharedDeviceById = async (
 
 /**
  * Everyone enrolled on shared devices, including suspended accounts. Keeping suspended kids in
- * this roster ensures `kidListed` never drops when a listed kid is suspended, and `listedSlotCount`
+ * this roster ensures `kidListed` never drops when a listed kid is suspended, and `setListed`
  * holds the index within `LISTED_MAX`. Callers showing a picker or opening a tile filter suspended
  * people separately.
  */
@@ -77,10 +77,6 @@ export const listedPeople = async (db: DatabaseReader): Promise<ReadonlyArray<Pe
 
   return rows.flatMap((row) => (row.kind === "person" ? [row] : []));
 };
-
-/** Counts every `by_shared_devices` slot, including suspended accounts. */
-export const listedSlotCount = async (db: DatabaseReader): Promise<number> =>
-  (await listedPeople(db)).length;
 
 /** The active kid who holds `device`: the person in its slot while they are an active listed kid. */
 export const holderOf = (

@@ -33,6 +33,7 @@ import {
   type GpuDomain,
   ImplId,
   implOf,
+  type Size,
   keepsUp,
   Op,
   type OpName,
@@ -174,12 +175,6 @@ type Checks = Data.TaggedEnum<{
 }>;
 
 const Checks = Data.taggedEnum<Checks>();
-
-/** Width and height. */
-interface Size {
-  readonly width: number;
-  readonly height: number;
-}
 
 /** What a decision wants from an encode; it names no backend. */
 export interface VideoIntent {
@@ -754,8 +749,8 @@ export const planVideo = (
 ): Result.Result<PlannedVideo, Rejection> => {
   const planned = planIn(source, intent, snapshot);
 
-  // Only libplacebo reads an RPU; where none is proven, a source that has another reading is
-  // planned in it, as main plans it.
+  // Only libplacebo reads an RPU; where none is proven, a source that has a fallback colour is
+  // planned in it instead.
   return Result.isFailure(planned) && source.withoutRpu !== undefined
     ? planIn({ ...source, colour: source.withoutRpu, withoutRpu: undefined }, intent, snapshot)
     : planned;

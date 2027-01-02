@@ -11,7 +11,7 @@
  */
 import { Effect, Exit, Option, Predicate, Redacted, Schema } from "effect";
 
-import { makeLimiter } from "./rate-limit.ts";
+import { makeLimiter, type Budget } from "./rate-limit.ts";
 
 /** Sessions remembered at most; past it, the one accepted longest ago is forgotten. */
 export const MAX_REMEMBERED = 10_000;
@@ -21,11 +21,6 @@ export const MAX_REMEMBERED = 10_000;
  * forgotten, so one person signing in again and again cannot push out anyone else's.
  */
 export const MAX_REMEMBERED_PER_PERSON = 32;
-
-interface Budget {
-  readonly burst: number;
-  readonly perSecond: number;
-}
 
 /** The person and session a token claims, before the core says whether it holds. */
 interface Claim {

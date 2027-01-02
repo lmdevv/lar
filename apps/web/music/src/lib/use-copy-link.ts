@@ -68,11 +68,10 @@ const writeToClipboard = async (pending: Promise<ResolvedLink>): Promise<void> =
 };
 
 /**
- * Copies a link to an album, artist, playlist, or song. The server checks that you can open it
- * and builds the path (a song opens its album with the song highlighted); the link uses this
- * page's address, so it works for anyone who reaches the server the same way. Browsers allow the
- * clipboard only on secure pages, so elsewhere (plain http on a home network) the toast shows the
- * link to copy by hand.
+ * Copies a link to an album, artist, playlist, or song, at this page's address, so it works for
+ * anyone who reaches the server the same way (the server checks access when resolving the target).
+ * Browsers allow the clipboard only on secure pages, so elsewhere (plain http on a home network)
+ * the toast shows the link to copy by hand.
  */
 export const useCopyLink = (): ((target: LinkTarget) => void) => {
   const music = useMusic();

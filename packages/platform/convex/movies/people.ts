@@ -11,7 +11,7 @@ import { inOrder } from "../core/lib/inOrder";
 import { serverMutation, serverQuery } from "../core/lib/serverFacing";
 import { reachOf } from "../core/permissions/grants";
 import { registerWithArtworkTickets } from "./artwork";
-import { boundedPersonDetails } from "./bounds";
+import { idsWithin } from "./bounds";
 import { budgetedViewer } from "./access";
 import type { BudgetedViewer, Seen } from "./access";
 import { CREDIT_LIMIT, mergeIds, mergedPersonKey } from "./credits";
@@ -41,7 +41,7 @@ export const applyPerson = serverMutation({
   returns: leaseAnswer(v.null()),
   handler: (ctx, { lease: held, personId, details: sent }) =>
     withJobLease(ctx, ["movies.person", "movies.metadata"], held, async (job) => {
-      const details = boundedPersonDetails(sent);
+      const details = idsWithin(sent);
 
       if (job.payload.kind === "movies.person" && job.payload.personId !== personId) {
         fail("invalid_args", "This job is for another person");

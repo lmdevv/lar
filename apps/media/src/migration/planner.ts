@@ -107,12 +107,6 @@ export interface MigrationPlan<Person extends string> {
   readonly overrides: ReadonlyArray<OverrideImport>;
 }
 
-const libraryKindOf = (kind: SourceLibrary["kind"]): LibraryKind | null => {
-  if (kind === "other") return null;
-
-  return kind;
-};
-
 const plannedAccess = (
   access: SourceLibraryAccess,
   imported: ReadonlySet<string>,
@@ -138,9 +132,9 @@ const planLibraries = (
   addable: (folder: string) => boolean,
 ): ReadonlyArray<PlannedLibrary> =>
   libraries.flatMap((library) => {
-    const kind = libraryKindOf(library.kind);
+    const { kind } = library;
 
-    if (kind === null) return [];
+    if (kind === "other") return [];
 
     const folders = library.paths.map((path) => ({
       path,
@@ -215,11 +209,7 @@ interface ImportValues {
   readonly favorite: boolean;
 }
 
-/**
- * How many items import a watched mark, a position, a play count or last-played date, and a
- * favorite. The dry run's summary and the job's counts both use it, so the Done screen reports
- * what the Review screen promised.
- */
+/** How many of the items import a watched mark, a position, a play count or date, and a favorite. */
 const countImports = (items: ReadonlyArray<ImportValues>) => ({
   watched: items.filter((values) => values.watched).length,
   inProgress: items.filter((values) => values.positionMs > 0).length,
@@ -235,16 +225,16 @@ const countImports = (items: ReadonlyArray<ImportValues>) => ({
 export const planMigration = <Person extends string>(
   input: PlanInput<Person>,
 ): MigrationPlan<Person> => {
+  const imported = input.users.flatMap((user) =>
+    user.action === "import" && user.person !== null ? [{ ...user, person: user.person }] : [],
+  );
+
   const libraries = planLibraries(
     input.libraries,
     input.mappings,
     input.roots,
     input.existingLibraries,
-    new Set(
-      input.users.flatMap((user) =>
-        user.action === "import" && user.person !== null ? [user.sourceUserId] : [],
-      ),
-    ),
+    new Set(imported.map((user) => user.sourceUserId)),
     input.addable,
   );
 
@@ -330,10 +320,6 @@ export const planMigration = <Person extends string>(
 
     return match !== undefined && !ItemMatch.$is("Unmatched")(match);
   };
-
-  const imported = input.users.flatMap((user) =>
-    user.action === "import" && user.person !== null ? [{ ...user, person: user.person }] : [],
-  );
 
   const watchState = imported
     .toSorted((left, right) => left.sourceUserId.localeCompare(right.sourceUserId))

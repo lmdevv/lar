@@ -8,16 +8,18 @@ import { register } from "../../commands/movies/imports";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { importOfJob, startImport } from "../core/imports";
+import { errorOf } from "../core/jobs/admin";
 import { leaseAnswer, withJobLease } from "../core/jobs/held";
 import type { LeaseAnswer } from "../core/jobs/held";
 import { importSource } from "../core/jobs/kinds";
 import type { ImportKind, PayloadOf } from "../core/jobs/kinds";
+import { progressOf } from "../core/jobs/machine";
 import { lease } from "../core/jobs/model";
 import { cancel as cancelJob } from "../core/jobs/queue";
 import type { Lease } from "../core/jobs/model";
 import type { JobCtx } from "../core/jobs/store";
 import type { Caller } from "../core/auth/caller";
-import { FOLDERS_MAX, folderOrNull, isInside, overlapping } from "../core/folders";
+import { FOLDERS_MAX, folderOrNull, foldersOf, isInside, overlapping } from "../core/folders";
 import { makeLibrary } from "../core/libraries";
 import { inOrder } from "../core/lib/inOrder";
 import { GIVEN_NAME_MAX, printableName, printableWithin } from "../core/lib/names";
@@ -26,6 +28,7 @@ import { fail } from "../core/lib/errors";
 import { paginate, paginateAtMost } from "../core/lib/paginate";
 import { serverMutation, serverQuery } from "../core/lib/serverFacing";
 import { SERVER, can, isSuspended, principalOf } from "../core/permissions/policy";
+import { MOVIE_AGE_MAX } from "../core/restrictions";
 import { registerWithArtworkTickets } from "./artwork";
 import { BOUNDS, IMPORT_BOUNDS, idsWithin } from "./bounds";
 import { budgetFor, work } from "./budget";
@@ -320,12 +323,7 @@ export const libraries = serverQuery({
     const found = await Promise.all(
       page.page.map(async (library) => ({
         libraryId: library._id,
-        folders: (
-          await ctx.db
-            .query("libraryFolders")
-            .withIndex("by_library_path", (q) => q.eq("libraryId", library._id))
-            .take(FOLDERS_MAX)
-        ).map((folder) => folder.path),
+        folders: [...(await foldersOf(ctx.db, library._id))],
       })),
     );
 
@@ -681,12 +679,9 @@ const outermostOf = (roots: ReadonlyArray<string>): ReadonlyArray<string> => {
  * folder another library has, holds, or lies in is covered by it, whose sharing stays as it is. The
  * rest become new libraries of up to 16 folders each, named after the source library ("<name>",
  * "<name> 2", and on), each made through `makeLibrary` with the requester its manager and its first
- * scan queued. Each is shared through ordinary grants as
- * `sharesOf` decides: with the household when every source user saw the source library;
- * otherwise `view` for the core users of the source users it named and for every current owner
- * and admin, who alone get it when the source did not say. Moves the checkpoint to the next
- * planned library and answers the counts; a call whose `at` is not the stored checkpoint answers
- * the stored one.
+ * scan queued, and shared through ordinary `view` grants as `sharesOf` decides (owners and admins
+ * alone when the source did not say). Moves the checkpoint to the next planned library and answers
+ * the counts; a call whose `at` is not the stored checkpoint answers the stored one.
  */
 export const ensureLibrary = serverMutation({
   args: { lease, at: importCheckpoint },
@@ -1279,9 +1274,6 @@ type OverrideImport = Infer<typeof overrideImport>;
 
 type Overrides = Infer<typeof metadataOverrides>;
 
-/** The oldest minimum viewer age a rating may ask for (ADR 0005). */
-const AGE_RATING_MAX = 21;
-
 const keptOverrides = (overrides: Overrides): Overrides => {
   const { name, sortName, year, ageRating, ...rest } = overrides;
   const kept: Overrides = rest;
@@ -1296,7 +1288,7 @@ const keptOverrides = (overrides: Overrides): Overrides => {
     ageRating !== undefined &&
     Number.isInteger(ageRating) &&
     ageRating >= 0 &&
-    ageRating <= AGE_RATING_MAX
+    ageRating <= MOVIE_AGE_MAX
   ) {
     kept.ageRating = ageRating;
   }
@@ -1432,27 +1424,16 @@ export const writeEdits = serverMutation({
     }),
 });
 
-/** A job's error: a failed job's, or the one a queued retry keeps from its last attempt. */
-const errorOf = (job: Doc<"jobs">): string | null => {
-  if (job.status === "failed") return job.error;
-
-  return job.status === "queued" ? job.lastError : null;
-};
-
 const jobView = (job: Doc<"jobs">) => ({
   jobId: job._id,
   status: job.status,
-  done: job.work.done,
-  total: job.work.mode === "reported" ? job.work.total : job.work.sealed ? job.work.appended : null,
+  ...progressOf(job.work),
   message: job.status === "running" ? job.message : null,
   error: errorOf(job),
   startedAt: job.status === "running" ? job.claimedAt : null,
   attempt: job.attempts,
   canceling: job.status === "running" && job.cancelRequestedAt !== null,
-  finishedAt:
-    job.status === "succeeded" || job.status === "failed" || job.status === "canceled"
-      ? job.finishedAt
-      : null,
+  finishedAt: job.status === "queued" || job.status === "running" ? null : job.finishedAt,
 });
 
 /** The run an import row names, or null when its job or plan is gone. */

@@ -127,11 +127,6 @@ const listenRow = (
   };
 };
 
-const milliseconds = (value: number, what: string): number =>
-  Number.isSafeInteger(value) && value >= 0
-    ? value
-    : fail("invalid_args", `${what} are whole milliseconds, 0 or more`);
-
 export const { start, report, reportOffline, end } = register({
   start: async (ctx, { trackId }, caller) => {
     const reach = await reachOf(ctx.db, caller);
@@ -202,7 +197,9 @@ export const { start, report, reportOffline, end } = register({
     const now = Date.now();
     const skew = deviceSkew(clock, now);
 
-    for (const play of plays) milliseconds(play.playedAt, "Play times");
+    if (plays.some((play) => !wholeMs(play.playedAt))) {
+      return fail("invalid_args", "Play times are whole milliseconds, 0 or more");
+    }
 
     const reach = await reachOf(ctx.db, caller);
     const store = musicStore(ctx.db, personMeter(reach));
@@ -215,12 +212,7 @@ export const { start, report, reportOffline, end } = register({
       store,
       playDecider(ctx.db, reach, store.meter),
       unique.map((play) => play.trackId),
-      cost(
-        unique.length * OFFLINE_PLAY_COST.work.ranges,
-        unique.length,
-        unique.length * OFFLINE_PLAY_COST.readBytes,
-        unique.length * OFFLINE_PLAY_COST.writeBytes,
-      ),
+      repeated(OFFLINE_PLAY_COST, unique.length),
     );
 
     const playable = new Map<Id<"tracks">, Doc<"tracks">>(

@@ -27,9 +27,3 @@ export const lastScanLabel = (scan: Scan | null, now: number): string => {
     ? "never"
     : formatAgo(scan.finishedAt, now);
 };
-
-/** How far a running scan has come, from 0 to 1; null while its total is unknown. */
-export const scanFraction = (scan: Scan): number | null =>
-  scan.done === null || scan.total === null || scan.total <= 0
-    ? null
-    : Math.min(1, scan.done / scan.total);

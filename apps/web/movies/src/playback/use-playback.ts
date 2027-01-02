@@ -139,7 +139,9 @@ const mediaStateStore = (element: HTMLVideoElement | null, player: MediaElementP
   };
 
   const subscribe = (onChange: () => void): (() => void) =>
-    element === null || player === null ? () => undefined : followMedia(element, player, onChange);
+    element === null || player === null
+      ? () => undefined
+      : followMedia(element, player, onChange, onChange);
 
   return { read, subscribe };
 };

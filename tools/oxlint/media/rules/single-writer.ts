@@ -30,13 +30,14 @@ export interface SingleWriter {
 }
 
 /** A member's name: an identifier, a string in brackets, or null for any other computed key. */
-const nameOf = (key: ESTree.Node, computed: boolean): string | null => {
+export const nameOf = (key: ESTree.Node, computed: boolean): string | null => {
   if (!computed && key.type === "Identifier") return key.name;
 
   return key.type === "Literal" && typeof key.value === "string" ? key.value : null;
 };
 
-const unwrapped = (node: ESTree.Node): ESTree.Node =>
+/** Unwraps TypeScript assertions, non-null assertions, and parentheses around `node`. */
+export const unwrapped = (node: ESTree.Node): ESTree.Node =>
   node.type === "TSNonNullExpression" ||
   node.type === "TSAsExpression" ||
   node.type === "ParenthesizedExpression"
@@ -191,12 +192,7 @@ export const singleWriterRule = (domain: SingleWriter) =>
               const name =
                 property.type === "Property" ? nameOf(property.key, property.computed) : null;
 
-              if (
-                property.type === "RestElement" ||
-                name === null ||
-                name === "table" ||
-                domain.writes.has(name)
-              ) {
+              if (name === null || name === "table" || domain.writes.has(name)) {
                 context.report({ node: property, messageId: "hidden" });
               }
             }

@@ -8,14 +8,7 @@ import { idsOrNull } from "../core/catalog-records.ts";
 import * as MetadataPlugin from "../metadata/metadata-plugin.ts";
 import type { ProviderPerson } from "../metadata/metadata-plugin.ts";
 import { JobFailed } from "../core/core-jobs.ts";
-
-const providerFailure = Match.type<MetadataPlugin.MetadataError>().pipe(
-  Match.tagsExhaustive({
-    MetadataProviderUnavailable: (error) => new JobFailed({ message: error.message, retry: false }),
-    MetadataRequestFailed: (error) => new JobFailed({ message: error.message, retry: true }),
-    PluginPermissionDenied: (error) => new JobFailed({ message: error.message, retry: false }),
-  }),
-);
+import { providerFailure } from "./metadata-job.ts";
 
 const isFinal = Match.type<MetadataPlugin.MetadataError>().pipe(
   Match.tagsExhaustive({

@@ -136,114 +136,62 @@ const titleIdentity = <Fields extends TitleFields>(fields: Fields): Fields =>
 
 type TitleFields = Omit<WithoutSystemFields<Doc<"titles">>, "tie">;
 
+const textOf = <
+  Fields extends { readonly [K in Key]?: string | null | undefined },
+  Key extends string,
+>(
+  key: Key,
+): Shrinker<Fields> => ({
+  spare: (f) => spare(f[key]),
+  shrink: (f) => {
+    const current: string | null | undefined = f[key];
+
+    return current === undefined || current === null ? f : { ...f, [key]: halved(current) };
+  },
+});
+
+const overrideText = <Fields extends TitleFields>(
+  key: "overview" | "name" | "sortName" | "certification",
+): Shrinker<Fields> => ({
+  spare: (f) => spare(f.overrides?.[key]),
+  shrink: (f) => {
+    const current = f.overrides?.[key];
+
+    return f.overrides === undefined || current === undefined
+      ? f
+      : { ...f, overrides: { ...f.overrides, [key]: halved(current) } };
+  },
+});
+
+const artworkText = <Fields extends TitleFields>(
+  key: "poster" | "backdrop" | "logo",
+): Shrinker<Fields> => ({
+  spare: (f) => spare(f.artwork[key]),
+  shrink: (f) => {
+    const current = f.artwork[key];
+
+    return current === null ? f : { ...f, artwork: { ...f.artwork, [key]: halved(current) } };
+  },
+});
+
 const titleTexts = <Fields extends TitleFields>(): ReadonlyArray<Shrinker<Fields>> => [
-  {
-    spare: (f) => spare(f.overview),
-    shrink: (f) => ({ ...f, overview: f.overview === null ? null : halved(f.overview) }),
-  },
-  {
-    spare: (f) => spare(f.tagline),
-    shrink: (f) => ({ ...f, tagline: f.tagline === null ? null : halved(f.tagline) }),
-  },
-  { spare: (f) => spare(f.name), shrink: (f) => ({ ...f, name: halved(f.name) }) },
-  { spare: (f) => spare(f.sortName), shrink: (f) => ({ ...f, sortName: halved(f.sortName) }) },
-  { spare: (f) => spare(f.sortKey), shrink: (f) => ({ ...f, sortKey: halved(f.sortKey) }) },
-  {
-    spare: (f) => spare(f.searchText),
-    shrink: (f) => ({ ...f, searchText: halved(f.searchText) }),
-  },
-  {
-    spare: (f) => spare(f.certification),
-    shrink: (f) => ({
-      ...f,
-      certification: f.certification === null ? null : halved(f.certification),
-    }),
-  },
-  {
-    spare: (f) => spare(f.originalName),
-    shrink: (f) => ({
-      ...f,
-      originalName:
-        f.originalName === undefined || f.originalName === null
-          ? f.originalName
-          : halved(f.originalName),
-    }),
-  },
-  {
-    spare: (f) => spare(f.releaseDate),
-    shrink: (f) => ({
-      ...f,
-      releaseDate:
-        f.releaseDate === undefined || f.releaseDate === null
-          ? f.releaseDate
-          : halved(f.releaseDate),
-    }),
-  },
-  {
-    spare: (f) => spare(f.originalLanguage),
-    shrink: (f) => ({
-      ...f,
-      originalLanguage:
-        f.originalLanguage === undefined || f.originalLanguage === null
-          ? f.originalLanguage
-          : halved(f.originalLanguage),
-    }),
-  },
-  {
-    spare: (f) => spare(f.overrides?.overview),
-    shrink: (f) =>
-      f.overrides?.overview === undefined
-        ? f
-        : { ...f, overrides: { ...f.overrides, overview: halved(f.overrides.overview) } },
-  },
-  {
-    spare: (f) => spare(f.overrides?.name),
-    shrink: (f) =>
-      f.overrides?.name === undefined
-        ? f
-        : { ...f, overrides: { ...f.overrides, name: halved(f.overrides.name) } },
-  },
-  {
-    spare: (f) => spare(f.overrides?.sortName),
-    shrink: (f) =>
-      f.overrides?.sortName === undefined
-        ? f
-        : { ...f, overrides: { ...f.overrides, sortName: halved(f.overrides.sortName) } },
-  },
-  {
-    spare: (f) => spare(f.overrides?.certification),
-    shrink: (f) =>
-      f.overrides?.certification === undefined
-        ? f
-        : { ...f, overrides: { ...f.overrides, certification: halved(f.overrides.certification) } },
-  },
-  {
-    spare: (f) => spare(f.artwork.poster),
-    shrink: (f) => ({
-      ...f,
-      artwork: {
-        ...f.artwork,
-        poster: f.artwork.poster === null ? null : halved(f.artwork.poster),
-      },
-    }),
-  },
-  {
-    spare: (f) => spare(f.artwork.backdrop),
-    shrink: (f) => ({
-      ...f,
-      artwork: {
-        ...f.artwork,
-        backdrop: f.artwork.backdrop === null ? null : halved(f.artwork.backdrop),
-      },
-    }),
-  },
-  {
-    spare: (f) => spare(f.artwork.logo),
-    shrink: (f) => ({
-      ...f,
-      artwork: { ...f.artwork, logo: f.artwork.logo === null ? null : halved(f.artwork.logo) },
-    }),
-  },
+  textOf("overview"),
+  textOf("tagline"),
+  textOf("name"),
+  textOf("sortName"),
+  textOf("sortKey"),
+  textOf("searchText"),
+  textOf("certification"),
+  textOf("originalName"),
+  textOf("releaseDate"),
+  textOf("originalLanguage"),
+  overrideText("overview"),
+  overrideText("name"),
+  overrideText("sortName"),
+  overrideText("certification"),
+  artworkText("poster"),
+  artworkText("backdrop"),
+  artworkText("logo"),
   {
     spare: (f) => spare(f.trailer?.name),
     shrink: (f) =>
@@ -302,21 +250,7 @@ export const fitEpisode = <Fields extends EpisodeFields>(fields: Fields): Fields
   fitWith(
     creditsHashWithin(idsWithin(fields)),
     DOCUMENT_BYTES.episodes,
-    [
-      {
-        spare: (f) => spare(f.overview),
-        shrink: (f) => ({ ...f, overview: f.overview === null ? null : halved(f.overview) }),
-      },
-      { spare: (f) => spare(f.name), shrink: (f) => ({ ...f, name: halved(f.name) }) },
-      {
-        spare: (f) => spare(f.airDate),
-        shrink: (f) => ({ ...f, airDate: f.airDate === null ? null : halved(f.airDate) }),
-      },
-      {
-        spare: (f) => spare(f.still),
-        shrink: (f) => ({ ...f, still: f.still === null ? null : halved(f.still) }),
-      },
-    ],
+    [textOf("overview"), textOf("name"), textOf("airDate"), textOf("still")],
     [],
   );
 
@@ -328,32 +262,14 @@ export const fitPerson = <Fields extends PersonFields>(fields: Fields): Fields =
     personKeyWithin(idsWithin(fields)),
     DOCUMENT_BYTES.people,
     [
-      {
-        spare: (f) => spare(f.biography),
-        shrink: (f) => ({ ...f, biography: f.biography === null ? null : halved(f.biography) }),
-      },
-      {
-        spare: (f) => spare(f.knownFor),
-        shrink: (f) => ({ ...f, knownFor: f.knownFor === null ? null : halved(f.knownFor) }),
-      },
-      {
-        spare: (f) => spare(f.birthPlace),
-        shrink: (f) => ({ ...f, birthPlace: f.birthPlace === null ? null : halved(f.birthPlace) }),
-      },
-      { spare: (f) => spare(f.name), shrink: (f) => ({ ...f, name: halved(f.name) }) },
-      { spare: (f) => spare(f.sortKey), shrink: (f) => ({ ...f, sortKey: halved(f.sortKey) }) },
-      {
-        spare: (f) => spare(f.profile),
-        shrink: (f) => ({ ...f, profile: f.profile === null ? null : halved(f.profile) }),
-      },
-      {
-        spare: (f) => spare(f.birthDate),
-        shrink: (f) => ({ ...f, birthDate: f.birthDate === null ? null : halved(f.birthDate) }),
-      },
-      {
-        spare: (f) => spare(f.deathDate),
-        shrink: (f) => ({ ...f, deathDate: f.deathDate === null ? null : halved(f.deathDate) }),
-      },
+      textOf("biography"),
+      textOf("knownFor"),
+      textOf("birthPlace"),
+      textOf("name"),
+      textOf("sortKey"),
+      textOf("profile"),
+      textOf("birthDate"),
+      textOf("deathDate"),
     ],
     [],
   );
@@ -362,17 +278,7 @@ type CreditFields = Omit<WithoutSystemFields<Doc<"credits">>, "tie">;
 
 /** A credit's fields kept within `DOCUMENT_BYTES.credits`: its role. */
 export const fitCredit = <Fields extends CreditFields>(fields: Fields): Fields =>
-  fitWith(
-    fields,
-    DOCUMENT_BYTES.credits,
-    [
-      {
-        spare: (f) => spare(f.role),
-        shrink: (f) => ({ ...f, role: f.role === null ? null : halved(f.role) }),
-      },
-    ],
-    [],
-  );
+  fitWith(fields, DOCUMENT_BYTES.credits, [textOf("role")], []);
 
 type CollectionFields = Omit<WithoutSystemFields<Doc<"collections">>, "tie">;
 
@@ -381,22 +287,7 @@ export const fitCollection = <Fields extends CollectionFields>(fields: Fields): 
   fitWith(
     sourceKeyWithin(fields),
     DOCUMENT_BYTES.collections,
-    [
-      {
-        spare: (f) => spare(f.overview),
-        shrink: (f) => ({ ...f, overview: f.overview === null ? null : halved(f.overview) }),
-      },
-      { spare: (f) => spare(f.name), shrink: (f) => ({ ...f, name: halved(f.name) }) },
-      { spare: (f) => spare(f.sortKey), shrink: (f) => ({ ...f, sortKey: halved(f.sortKey) }) },
-      {
-        spare: (f) => spare(f.poster),
-        shrink: (f) => ({ ...f, poster: f.poster === null ? null : halved(f.poster) }),
-      },
-      {
-        spare: (f) => spare(f.backdrop),
-        shrink: (f) => ({ ...f, backdrop: f.backdrop === null ? null : halved(f.backdrop) }),
-      },
-    ],
+    [textOf("overview"), textOf("name"), textOf("sortKey"), textOf("poster"), textOf("backdrop")],
     [],
   );
 
@@ -422,18 +313,7 @@ type SeasonFields = WithoutSystemFields<Doc<"seasons">>;
 
 /** A season's fields kept within `DOCUMENT_BYTES.seasons`: its name, then its poster key. */
 export const fitSeason = <Fields extends SeasonFields>(fields: Fields): Fields =>
-  fitWith(
-    idsWithin(fields),
-    DOCUMENT_BYTES.seasons,
-    [
-      { spare: (f) => spare(f.name), shrink: (f) => ({ ...f, name: halved(f.name) }) },
-      {
-        spare: (f) => spare(f.poster),
-        shrink: (f) => ({ ...f, poster: f.poster === null ? null : halved(f.poster) }),
-      },
-    ],
-    [],
-  );
+  fitWith(idsWithin(fields), DOCUMENT_BYTES.seasons, [textOf("name"), textOf("poster")], []);
 
 type FileFields = WithoutSystemFields<Doc<"mediaFiles">>;
 

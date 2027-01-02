@@ -6,7 +6,7 @@ import type {
 } from "@lar-media/contracts/media-commands";
 import { type CommandError, InvalidArgs, Unauthenticated } from "@lar-media/contracts/errors";
 import type { CallError } from "@lar-media/sdk/effect";
-import { Effect, Match, Redacted, Schema, type SchemaAST, SchemaIssue } from "effect";
+import { Effect, Match, Option, Redacted, Schema, type SchemaAST, SchemaIssue } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as CoreCallers from "../core/core-callers.ts";
@@ -76,6 +76,28 @@ export const bearerOf = (request: HttpServerRequest.HttpServerRequest) => {
         new Unauthenticated({ message: "Send the session's Convex auth token as a bearer token" }),
       )
     : Effect.succeed(Redacted.make(token));
+};
+
+const refuseBody = (status: 411 | 413, message: string) =>
+  Option.some(
+    HttpServerResponse.jsonUnsafe(
+      { code: status === 411 ? "length_required" : "too_large", message },
+      { status, headers: { "cache-control": "no-store" } },
+    ),
+  );
+
+/** Why `request`'s body is refused before it is read, or none when its declared length fits `maxBytes`. */
+export const bodyRefusal = (
+  request: HttpServerRequest.HttpServerRequest,
+  maxBytes: number,
+): Option.Option<HttpServerResponse.HttpServerResponse> => {
+  if (request.headers["transfer-encoding"] !== undefined) {
+    return refuseBody(411, "Send the batch with a Content-Length");
+  }
+
+  return Number(request.headers["content-length"] ?? "0") <= maxBytes
+    ? Option.none()
+    : refuseBody(413, "The batch is too large");
 };
 
 const issueText = (issue: SchemaIssue.Issue): string =>

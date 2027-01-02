@@ -21,8 +21,9 @@ export interface ReleaseRead {
   /** Runs `version` in the background; a run reads it once, so a later start does nothing. */
   readonly start: (version: Effect.Effect<string, CallError>) => Effect.Effect<void>;
   /**
-   * Prints the run's warning now instead of when the command ends, for a command that runs until
-   * it is stopped (`ReleaseCheck.warn`).
+   * Prints the warning on stderr, one line in `format`, when the read finished within a second of
+   * now and named a release that doesn't work with this CLI's. A failed read, or none, prints
+   * nothing, and a run prints it at most once. Commands that run until stopped call it early.
    */
   readonly warn: (format: Format) => Effect.Effect<void, never, Output>;
 }
@@ -59,19 +60,8 @@ const releaseWarning = (server: string): Option.Option<Warning> =>
     );
   });
 
-/** One run's read of the server's release, and its warning once the command ends. */
-export interface ReleaseCheck {
-  readonly read: ReleaseRead;
-  /**
-   * Prints the warning on stderr, one line in `format`, when the read finished within a second of
-   * now and named a release that doesn't work with this CLI's. A failed read, or none, prints
-   * nothing, and a run prints it at most once.
-   */
-  readonly warn: (format: Format) => Effect.Effect<void, never, Output>;
-}
-
 /** A release check for one run, whose read lives until the current scope closes. */
-export const releaseCheck: Effect.Effect<ReleaseCheck, never, Scope.Scope> = Effect.gen(
+export const releaseCheck: Effect.Effect<ReleaseRead, never, Scope.Scope> = Effect.gen(
   function* () {
     const scope = yield* Effect.scope;
     const started = yield* Ref.make(Option.none<Fiber.Fiber<string, CallError>>());
@@ -106,6 +96,6 @@ export const releaseCheck: Effect.Effect<ReleaseCheck, never, Scope.Scope> = Eff
         );
       });
 
-    return { read: { start, warn }, warn };
+    return { start, warn };
   },
 );

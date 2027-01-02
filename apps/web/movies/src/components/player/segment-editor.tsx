@@ -121,10 +121,7 @@ export const trimRangeForDraft = (
 ): TrimRange => {
   const maxMs = Math.max(0, Math.round(durationMs));
 
-  const startMs = Math.min(
-    maxMs,
-    Math.max(0, parseDraftMs(draft.start, maxMs) ?? fallback.startMs),
-  );
+  const startMs = Math.min(maxMs, parseDraftMs(draft.start, maxMs) ?? fallback.startMs);
 
   if (draft.kind === "credits" && draft.final) return { startMs, endMs: maxMs };
 
@@ -521,7 +518,6 @@ export function useSegmentEditor({
 
   const [session, setSession] = useState<EditorSession | null>(null);
   const [pendingSelect, setPendingSelect] = useState<PendingSelect | null>(null);
-  const [localError, setLocalError] = useState<string | undefined>(undefined);
 
   const active = open && file !== null && file.canEdit;
 
@@ -554,14 +550,11 @@ export function useSegmentEditor({
     if (session !== null) setSession(null);
 
     if (pendingSelect !== null) setPendingSelect(null);
-
-    if (localError !== undefined) setLocalError(undefined);
   } else if (session === null || session.snapshot.fileId !== file.fileId) {
     const playheadMs = position.get() * 1000;
 
     setSession(buildSession(file, pickInitialSegment(file.segments, playheadMs), playheadMs));
     setPendingSelect(null);
-    setLocalError(undefined);
   } else if (
     !edit.pending &&
     file.revision !== session.snapshot.revision &&
@@ -578,7 +571,6 @@ export function useSegmentEditor({
 
     setSession(buildSession(file, nextOriginal, playheadMs));
     setPendingSelect(null);
-    setLocalError(undefined);
   }
 
   if (file === null || !file.canEdit) return EMPTY_EDITOR;
@@ -607,8 +599,6 @@ export function useSegmentEditor({
   const trimRange = trimRangeForDraft(draft, snapshot.durationMs, fallbackRange);
 
   const updateDraft = (next: SegmentDraft, nextFallback?: TrimRange): void => {
-    if (busy) return;
-    setLocalError(undefined);
     edit.reset();
     setPendingSelect(null);
     setSession((current) =>
@@ -624,15 +614,12 @@ export function useSegmentEditor({
   };
 
   const resetTo = (nextOriginal: MediaSegment | null, source = file): void => {
-    setLocalError(undefined);
     edit.reset();
     setPendingSelect(null);
     setSession(buildSession(source, nextOriginal, position.get() * 1000));
   };
 
   const setEdgeHere = (edge: "start" | "end"): void => {
-    if (busy) return;
-
     const nextRange = applyEdgeMs(edge, position.get() * 1000, trimRange, snapshot.durationMs);
 
     updateDraft(
@@ -649,7 +636,6 @@ export function useSegmentEditor({
     payload: Parameters<typeof edit.run>[0],
     select: PendingSelect,
   ): Promise<void> => {
-    setLocalError(undefined);
     setPendingSelect(select);
 
     if ((await edit.run(payload)) === undefined) setPendingSelect(null);
@@ -658,25 +644,15 @@ export function useSegmentEditor({
   const saveSegment = (): void => {
     if (locked || "error" in plan) return;
 
-    if (
-      original !== null &&
-      isUnchangedManualEdit(original, draft, snapshot.durationMs, snapshot.seed)
-    ) {
+    if (isUnchangedManualEdit(original, draft, snapshot.durationMs, snapshot.seed)) {
       resetTo(original, snapshot);
 
       return;
     }
 
-    const startMs = parseDraftMs(draft.start, snapshot.durationMs);
-
-    const endMs =
-      draft.kind === "credits" && draft.final
-        ? snapshot.durationMs
-        : parseDraftMs(draft.end, snapshot.durationMs);
-
     void submitEdit(
       { fileId: snapshot.fileId, revision: snapshot.revision, ...plan.changes },
-      startMs !== null && endMs !== null ? { kind: draft.kind, startMs, endMs } : "pick",
+      plan.changes.segments.at(-1) ?? "pick",
     );
   };
 
@@ -685,12 +661,10 @@ export function useSegmentEditor({
       | { readonly action: "remove"; readonly original: MediaSegment }
       | { readonly action: "restore"; readonly original: SegmentFile["suppressed"][number] },
   ): void => {
-    if (locked) return;
-
     const directPlan = planSegmentEdit(snapshot, action);
 
     if ("error" in directPlan) {
-      setLocalError(directPlan.error);
+      edit.reset();
 
       return;
     }
@@ -734,7 +708,6 @@ export function useSegmentEditor({
       preDragRef.current = null;
 
       if (prior === null) return;
-      setLocalError(undefined);
       edit.reset();
       setSession((current) =>
         current === null
@@ -751,11 +724,7 @@ export function useSegmentEditor({
 
   const alertMessage = stale
     ? "Segments changed. Reload to continue."
-    : (localError ??
-      edit.error ??
-      ("error" in plan && (dirty || draft.end !== "" || (draft.kind === "credits" && draft.final))
-        ? plan.error
-        : null));
+    : (edit.error ?? ("error" in plan ? plan.error : null));
 
   const desktopStatus = (
     <span className="hidden items-center gap-1.5 rounded-pill bg-text/10 px-2.5 py-1 text-caption/caption font-medium text-text/90 backdrop-blur-sm md:inline-flex">

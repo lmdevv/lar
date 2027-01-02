@@ -61,7 +61,6 @@ interface PendingLink {
   readonly held: HeldLink | null;
   /** Keeps `link` to open once its server shows Sign in. */
   readonly hold: (link: EntryLink) => void;
-  readonly drop: () => void;
   /** Drops `held` if it is still the waiting link, and leaves one that replaced it. */
   readonly forget: (held: HeldLink) => void;
   /**
@@ -230,9 +229,6 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
     () => ({
       held,
       hold: setLink,
-      drop: () => {
-        setHeld(null);
-      },
       forget: (gone: HeldLink) => {
         setHeld((current) => (current === gone ? null : current));
       },
@@ -310,7 +306,7 @@ const ask = (
  * answering, with Forget as the way to give the link up; a new link replaces it.
  */
 export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }) {
-  const { held, drop, forget, agreed, agree } = usePendingLink();
+  const { held, forget, agreed, agree } = usePendingLink();
   const { mediaUrl } = useConnection();
   const platform = usePlatform();
   const signOut = useSignOut();
@@ -353,7 +349,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
     const { link } = held;
 
     if (!linkIsFor(link, mediaUrl)) {
-      drop();
+      forget(held);
 
       return;
     }
@@ -362,7 +358,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
       case "open": {
         if (!onEntry) return;
 
-        drop();
+        forget(held);
         router.push(entryPath(link));
 
         return;
@@ -370,7 +366,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
 
       case "signedIn":
         if (link.kind === "reset") {
-          drop();
+          forget(held);
           Alert.alert("Already signed in", "Sign out first, then open the reset link again.");
 
           return;
@@ -397,7 +393,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
 
         return;
       case "drop":
-        drop();
+        forget(held);
 
         return;
       case "tell":
@@ -421,7 +417,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
       case null:
         return;
     }
-  }, [held, wait, step, me, choice, mediaUrl, drop, forget, agree, signOut, onEntry]);
+  }, [held, wait, step, me, choice, mediaUrl, forget, agree, signOut, onEntry]);
 
   return null;
 }

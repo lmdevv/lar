@@ -399,7 +399,6 @@ const colourOf = (stream: FfprobeStream, frame: FfprobeFrame | undefined): Video
     ? "full"
     : RANGES.get(stated(frame?.color_range) ?? stated(stream.color_range) ?? "");
 
-  // The picture states its own colour; the container's tags speak only where it states none.
   const transfer = stated(frame?.color_transfer) ?? stated(stream.color_transfer);
   const primaries = stated(frame?.color_primaries) ?? stated(stream.color_primaries);
   const matrix = stated(frame?.color_space) ?? stated(stream.color_space);

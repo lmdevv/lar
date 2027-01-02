@@ -15,7 +15,6 @@ import { DateTime, Effect, Option, Redacted, Schema } from "effect";
 import { marker } from "./markers.ts";
 import { allPages, makeSourceHttp, type SourceHttp } from "./source-http.ts";
 import type {
-  MigrationSourcePlugin,
   SourceCollection,
   SourceItem,
   SourceItemState,
@@ -292,7 +291,8 @@ const itemPages = (
       .pipe(Effect.map((page) => ({ items: page.items, total: page.totalRecordCount ?? null }))),
   );
 
-const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
+/** Opens a Jellyfin source session with connect-time DNS validation. */
+export const open = Effect.fn("Jellyfin.open")(function* (target: SourceTarget) {
   const url = yield* validateSourceUrl("jellyfin", target.url, target.blockedOrigins);
   const manifest = manifestFor(url);
 
@@ -514,10 +514,4 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
   };
 
   return session;
-});
-
-/** The Jellyfin plugin with connect-time DNS validation. */
-export const make: Effect.Effect<MigrationSourcePlugin> = Effect.succeed({
-  source: "jellyfin",
-  open: (target) => openSession(target).pipe(Effect.withSpan("Jellyfin.open")),
 });

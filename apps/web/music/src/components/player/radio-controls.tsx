@@ -18,18 +18,15 @@ interface RadioStatusDisplay {
   readonly tone: "live" | "paused" | "connecting" | "error";
 }
 
-const STATUS_DISPLAY: Readonly<Record<RadioBroadcast["status"], RadioStatusDisplay>> = {
-  playing: { label: "Live", detail: "Live broadcast", tone: "live" },
-  paused: { label: "Paused", detail: "Live stream paused", tone: "paused" },
-  loading: { label: "Connecting…", detail: "Connecting to stream…", tone: "connecting" },
-  buffering: { label: "Connecting…", detail: "Connecting to stream…", tone: "connecting" },
-  error: { label: "Offline", detail: "Stream unavailable", tone: "error" },
-};
-
 /** Maps live radio transport status to readable status copy and visual tone. */
-export function radioStatusDisplay(status: RadioBroadcast["status"]): RadioStatusDisplay {
-  return STATUS_DISPLAY[status];
-}
+export const RADIO_STATUS_DISPLAY: Readonly<Record<RadioBroadcast["status"], RadioStatusDisplay>> =
+  {
+    playing: { label: "Live", detail: "Live broadcast", tone: "live" },
+    paused: { label: "Paused", detail: "Live stream paused", tone: "paused" },
+    loading: { label: "Connecting…", detail: "Connecting to stream…", tone: "connecting" },
+    buffering: { label: "Connecting…", detail: "Connecting to stream…", tone: "connecting" },
+    error: { label: "Offline", detail: "Stream unavailable", tone: "error" },
+  };
 
 const DOT_CLASS: Readonly<Record<RadioStatusDisplay["tone"], string>> = {
   live: "bg-accent",
@@ -53,7 +50,7 @@ export function RadioStatusBadge({
   readonly status: RadioBroadcast["status"];
   readonly preview: boolean;
 }) {
-  const display = radioStatusDisplay(status);
+  const display = RADIO_STATUS_DISPLAY[status];
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">

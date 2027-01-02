@@ -1,7 +1,7 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Sheet, useSheetExit } from "@/components/title/sheet";
 import { Button } from "@/components/ui/button";
@@ -33,8 +33,13 @@ export function ConfirmSheet({
   const exit = useSheetExit();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const running = useRef(false);
 
   const confirm = async () => {
+    // A second tap can land before the button draws as busy.
+    if (running.current) return;
+
+    running.current = true;
     setBusy(true);
     setError(null);
 
@@ -46,6 +51,7 @@ export function ConfirmSheet({
     } catch (cause) {
       setError(describeFailure(cause));
       setBusy(false);
+      running.current = false;
     }
   };
 

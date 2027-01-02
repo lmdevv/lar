@@ -1,4 +1,5 @@
-import { Cache, Context, Duration, Effect, Exit, Layer, Match, Predicate, Schema } from "effect";
+import { CreditKind, ShowStatus, TitleKind } from "@lar-media/contracts/models/catalog";
+import { Cache, Context, Duration, Effect, Exit, Layer, Predicate, Schema } from "effect";
 
 import type { Artwork } from "../library/artwork.ts";
 import type { MediaName } from "../library/media-naming.ts";
@@ -7,13 +8,10 @@ import {
   type LocalMetadata,
   type NfoActor,
   Score,
-  ShowStatus,
   SiteRatings,
 } from "../library/nfo.ts";
 import * as MetadataPlugin from "./metadata-plugin.ts";
 import {
-  CreditKind,
-  TitleKind,
   type ProviderCollection,
   type ProviderCredit,
   type ProviderEpisode,
@@ -143,29 +141,22 @@ interface EpisodeInput {
   readonly actorImages: (name: string) => string | undefined;
 }
 
-/** Outcome of looking up a title at the active metadata provider. */
-type TitleLookupOutcome =
-  | { readonly status: "matched"; readonly providerId: string }
-  | { readonly status: "notFound" }
-  | { readonly status: "failed"; readonly error: MetadataPlugin.MetadataError };
+/** Outcome of looking up a title or season at the active metadata provider. */
+interface LookupOutcome {
+  readonly status: "matched" | "notFound" | "failed";
+}
 
 /** Merged title metadata with the provider match outcome. */
 interface ResolvedTitle {
   readonly metadata: TitleMetadata;
   readonly providerId: string | undefined;
-  readonly outcome: TitleLookupOutcome;
+  readonly outcome: LookupOutcome;
 }
-
-/** Outcome of looking up an episode's season at the active metadata provider. */
-type EpisodeLookupOutcome =
-  | { readonly status: "matched" }
-  | { readonly status: "notFound" }
-  | { readonly status: "failed"; readonly error: MetadataPlugin.MetadataError };
 
 /** Merged episode metadata with the provider season lookup outcome. */
 interface ResolvedEpisode {
   readonly metadata: EpisodeMetadata;
-  readonly outcome: EpisodeLookupOutcome;
+  readonly outcome: LookupOutcome;
 }
 
 /** Resolves merged metadata. Never fails. */
@@ -558,19 +549,6 @@ const make = Effect.gen(function* () {
 
     const provider = titleLookup.status === "matched" ? titleLookup.value : undefined;
 
-    const outcome: TitleLookupOutcome = Match.value(titleLookup).pipe(
-      Match.when({ status: "matched" }, ({ value }): TitleLookupOutcome => ({
-        status: "matched",
-        providerId: value.providerId,
-      })),
-      Match.when({ status: "failed" }, ({ error }): TitleLookupOutcome => ({
-        status: "failed",
-        error,
-      })),
-      Match.when({ status: "notFound" }, (): TitleLookupOutcome => ({ status: "notFound" })),
-      Match.exhaustive,
-    );
-
     const collectionId = provider?.collection?.providerId;
 
     const imdb = input.local?.ids.imdb ?? input.nameIds.imdb ?? provider?.ids.imdb;
@@ -590,7 +568,7 @@ const make = Effect.gen(function* () {
     return {
       metadata: mergeTitle(input, provider, scores, collection),
       providerId: provider?.providerId,
-      outcome,
+      outcome: { status: titleLookup.status },
     } satisfies ResolvedTitle;
   });
 
@@ -605,16 +583,6 @@ const make = Effect.gen(function* () {
 
     const season = seasonLookup.status === "matched" ? seasonLookup.value : undefined;
 
-    const outcome: EpisodeLookupOutcome = Match.value(seasonLookup).pipe(
-      Match.when({ status: "matched" }, (): EpisodeLookupOutcome => ({ status: "matched" })),
-      Match.when({ status: "failed" }, ({ error }): EpisodeLookupOutcome => ({
-        status: "failed",
-        error,
-      })),
-      Match.when({ status: "notFound" }, (): EpisodeLookupOutcome => ({ status: "notFound" })),
-      Match.exhaustive,
-    );
-
     const providerEpisode = season?.episodes.find(
       (candidate) => candidate.episode === input.name.episodes[0],
     );
@@ -624,7 +592,7 @@ const make = Effect.gen(function* () {
         poster: season?.images.poster,
         ids: season?.ids ?? {},
       }),
-      outcome,
+      outcome: { status: seasonLookup.status },
     } satisfies ResolvedEpisode;
   });
 

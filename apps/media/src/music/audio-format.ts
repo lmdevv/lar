@@ -1,19 +1,3 @@
-/** The extensions, lowercase and without the dot, of the files a music scan reads as songs. */
-export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
-  "flac",
-  "mp3",
-  "m4a",
-  "aac",
-  "alac",
-  "ogg",
-  "oga",
-  "opus",
-  "wav",
-  "aif",
-  "aiff",
-  "wma",
-]);
-
 const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
   ["flac", "audio/flac"],
   ["mp3", "audio/mpeg"],
@@ -28,6 +12,9 @@ const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
   ["aiff", "audio/aiff"],
   ["wma", "audio/x-ms-wma"],
 ]);
+
+/** The extensions, lowercase and without the dot, of the files a music scan reads as songs. */
+export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set(CONTENT_TYPES.keys());
 
 const BROWSER_CODECS: ReadonlySet<string> = new Set([
   "mp3",

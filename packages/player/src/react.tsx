@@ -37,9 +37,9 @@ import { DeviceSettingsSaves } from "./device-settings";
 import type { EngineKind } from "./engine";
 import { messageOf } from "./failure";
 import { browserEngines } from "./browser-engine";
+import { browserNowPlaying } from "./browser-now-playing";
 import { browserReports, flushOnPageHide } from "./browser-reports";
 import { JamTrail } from "./jam-trail";
-import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import { PlaybackController } from "./playback-controller";
 import type {
   ControllerEnvironment,
@@ -262,10 +262,7 @@ const useReaders = (): PlayerReaders => {
   return readers;
 };
 
-/**
- * The player state and actions. Must be inside `PlayerProvider`. Actions never reject: failures
- * show up in `error`.
- */
+/** The player state and actions. Must be inside `PlayerProvider`. */
 export const usePlayer = (): Player => {
   const player = useContext(PlayerContext);
 
@@ -424,23 +421,7 @@ const createController = ({
         saveBrowserVolume(storage, volume);
         saves.volume(volume);
       },
-      nowPlaying: {
-        setHandlers: setMediaSessionHandlers,
-        show: (track, playing, positionMs) => {
-          showNowPlaying(
-            track === null
-              ? null
-              : {
-                  ...track,
-                  artUrl: track.artUrl === null ? null : `${mediaBaseUrl}${track.artUrl}`,
-                },
-            playing,
-            positionMs,
-          );
-        },
-        // Media Session handlers run on the page's own thread, in order with its other commands.
-        commanded: () => {},
-      },
+      nowPlaying: browserNowPlaying(mediaBaseUrl),
       resume: browserResume(storage),
       listens: lazyBrowserListens(storage, person),
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),

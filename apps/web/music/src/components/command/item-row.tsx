@@ -1,6 +1,5 @@
 import { useStationArtwork } from "@lar-media/player/radio";
 import { AudioLinesIcon, PauseIcon, StarIcon } from "lucide-react";
-import { memo } from "react";
 import type { PointerEvent } from "react";
 
 import { ArtistAvatar } from "@/components/library/artist-avatar";
@@ -92,7 +91,7 @@ function Thumb({ item, live }: { readonly item: Item; readonly live: boolean }) 
 }
 
 /** An option identified by the search field's active descendant and scrolled into view by index. */
-export const ItemRow = memo(function ItemRow({
+export function ItemRow({
   item,
   index,
   active,
@@ -168,4 +167,4 @@ export const ItemRow = memo(function ItemRow({
       </div>
     </>
   );
-});
+}

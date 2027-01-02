@@ -1,7 +1,9 @@
 import type { ParseArgsOptionDescriptor, ParseArgsOptionsConfig } from "node:util";
 import { parseArgs } from "node:util";
 
-import { Data, Effect, Predicate, Result, Schema, SchemaAST, SchemaIssue } from "effect";
+import { issueFormatter, issueKeyText } from "@lar-media/tools/tools";
+import { Data, Effect, Predicate, Result, Schema, SchemaAST } from "effect";
+import type { SchemaIssue } from "effect";
 
 import { UsageError } from "./cli-errors";
 
@@ -137,39 +139,30 @@ export const withoutFields = (set: FlagSet, keys: ReadonlySet<string>): FlagSet 
 
 const isIdField = (key: string): boolean => /Ids?$/u.test(key);
 
-/** How a flag reads in help: `--limit <int>`, `--room-id <id>`. */
-export const flagUsage = (spec: FlagSpec): string =>
-  FlagType.$match(spec.type, {
-    Text: () => `--${spec.flag} <${isIdField(spec.key) ? "id" : "text"}>`,
-    Number: ({ integer }) => `--${spec.flag} <${integer ? "int" : "number"}>`,
-    Boolean: () => `--${spec.flag} | --no-${spec.flag}`,
-    Choice: ({ choices }) => `--${spec.flag} <${choices.join("|")}>`,
-    List: ({ item }) =>
-      `--${spec.flag} <${isIdField(spec.key) && FlagType.$is("Text")(item) ? "id" : itemLabel(item)},...>`,
-    Json: () => `--${spec.flag} <json>`,
-  });
-
-const itemLabel = (item: FlagType): string =>
-  FlagType.$match(item, {
-    Text: () => "text",
+/** Short label for the value a flag accepts. */
+const valueLabel = (key: string, type: FlagType): string =>
+  FlagType.$match(type, {
+    Text: () => (isIdField(key) ? "id" : "text"),
     Number: ({ integer }) => (integer ? "int" : "number"),
-    Boolean: () => "bool",
+    Boolean: () => "boolean",
     Choice: ({ choices }) => choices.join("|"),
-    List: () => "list",
+    List: ({ item }) => `${valueLabel(key, item)},...`,
     Json: () => "json",
   });
+
+/** How a flag reads in help: `--limit <int>`, `--room-id <id>`. */
+export const flagUsage = (spec: FlagSpec): string =>
+  FlagType.$is("Boolean")(spec.type)
+    ? `--${spec.flag} | --no-${spec.flag}`
+    : `--${spec.flag} <${valueLabel(spec.key, spec.type)}>`;
 
 /** A short type label for `lar commands`. */
 export const flagTypeLabel = (spec: FlagSpec): string =>
-  FlagType.$match(spec.type, {
-    Text: () => (isIdField(spec.key) ? "id" : "text"),
-    Number: ({ integer }) => (integer ? "int" : "number"),
-    Boolean: () => "boolean",
-    Choice: ({ choices }) => choices.join(" | "),
-    List: ({ item }) =>
-      `list of ${isIdField(spec.key) && FlagType.$is("Text")(item) ? "id" : itemLabel(item)}`,
-    Json: () => "json",
-  });
+  FlagType.$is("List")(spec.type)
+    ? `list of ${valueLabel(spec.key, spec.type.item)}`
+    : FlagType.$is("Choice")(spec.type)
+      ? spec.type.choices.join(" | ")
+      : valueLabel(spec.key, spec.type);
 
 type ParsedValues = ReturnType<typeof parseArgs>["values"];
 
@@ -496,22 +489,14 @@ export const buildArgs = (
     return args;
   });
 
-const formatter = SchemaIssue.makeFormatterStandardSchemaV1();
-
-const keyText = (segment: PropertyKey | { readonly key: PropertyKey }): string => {
-  const key = Predicate.isObject(segment) ? segment.key : segment;
-
-  return Predicate.isSymbol(key) ? (key.description ?? "symbol") : key.toString();
-};
-
 /**
  * Renders a schema failure with flag names instead of field paths:
  * `--name: Expected a value with a length of at least 1`.
  */
 export const describeIssue = (set: FlagSet, issue: SchemaIssue.Issue): string =>
-  formatter(issue)
+  issueFormatter(issue)
     .issues.map(({ path, message }) => {
-      const segments = (path ?? []).map(keyText);
+      const segments = (path ?? []).map(issueKeyText);
       const [first, ...rest] = segments;
       const spec = set.flags.find((candidate) => candidate.key === first);
 

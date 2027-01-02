@@ -1,8 +1,7 @@
 /**
  * What a Connect device decided about each request, as lines for its device reports
- * (`device-reports.ts`). `ConnectPlayer` tells it each decision as it makes it; nothing here is
- * read back by a decision. Every public note is a `tap`: it returns nothing, and whatever it
- * throws is lost, so no edit here can change, delay, or stop a decision. It remembers when the
+ * (`device-reports.ts`). `ConnectPlayer` tells it each decision as it makes it, through a `tap`;
+ * nothing here is read back by a decision. It remembers when the
  * device first saw each request, how late the request was then, and which requests it already
  * told of, so each request gets one line for what finally happened to it. A tab that sees requests
  * while another tab speaks for the device tells only the first of them, once each time it stops

@@ -50,8 +50,7 @@ const fail = (message) => {
 
 // ------------------------------------------------------------------------------- side effects
 
-const docker = (args, options = {}) =>
-  spawnSync("docker", args, { encoding: "utf8", maxBuffer: 1 << 28, timeout: 300_000, ...options });
+const docker = (args, options) => tool("docker", args, options);
 
 const inContainer = (args, options) => docker(["exec", flags.container, ...args], options);
 
@@ -398,7 +397,6 @@ const streamPackets = (where, file, stream, interval) => {
 };
 
 const here = (args) => tool(args[0], args.slice(1));
-const inSide = (args) => inContainer(args);
 
 // ffprobe's and ffmpeg's view of a fetched span: the video stream, its frames, decode errors, when
 // its sound starts, and whose fingerprint the bytes carry.
@@ -526,40 +524,25 @@ const RGB_FRAME = "scale=1920:1080:flags=bicubic,zscale=p=bt709:t=bt709:m=gbr:r=
 /** A 1920x1080 picture in 10-bit Y'CbCr, as it is: no colour conversion. */
 const YUV_FRAME = "scale=1920:1080:flags=bicubic,format=yuv420p10le";
 
-const YUV_FRAME_BYTES = 1920 * 1080 * 3;
-
-// The patches of the seek fetch's picture at `params.at` and of the source's own picture at that
-// time, both read as 10-bit Y'CbCr the same way, for a row that keeps HDR.
-const analyseHdrColour = (fetch, found, params, dir) => {
-  const patches = Matrix.patchesOf(params.reference);
-  const output = tool("ffmpeg", ["-v", "error", "-nostdin", "-copyts", "-i", fetch.file, "-map", "0:v:0", "-vf", `select='gte(t\\,${params.at})',${YUV_FRAME}`, "-frames:v", "1", "-f", "rawvideo", "-"], { encoding: "buffer" });
-  frameAt(fetch.file, params.at, join(dir, `output-${params.at}.png`));
-  if (output.status !== 0 || output.stdout.length < YUV_FRAME_BYTES) return { error: `the output picture at ${params.at} s: ${output.stderr.toString().trim().split("\n").at(-1) ?? "none"}` };
-  const source = inContainer(["ffmpeg", "-v", "error", "-nostdin", "-ss", String(params.at), "-i", found.path, "-map", "0:v:0", "-vf", YUV_FRAME, "-frames:v", "1", "-f", "rawvideo", "-"], { encoding: "buffer" });
-  if (source.status !== 0 || source.stdout.length < YUV_FRAME_BYTES) return { error: `the source picture at ${params.at} s: ${source.stderr.toString().trim().split("\n").at(-1) ?? "none"}` };
-  const measured = readYuvPatches(output.stdout, 1920, 1080, patches.length);
-  const expected = readYuvPatches(source.stdout, 1920, 1080, patches.length);
-  const lines = patches.map((patch, index) => `${patch.name}\t${measured[index].map((value) => value.toFixed(1)).join("/")}\t${expected[index].map((value) => value.toFixed(1)).join("/")}`);
-  writeFileSync(join(dir, "patches.tsv"), `patch\toutput Y'CbCr\tsource Y'CbCr\n${lines.join("\n")}\n`);
-  return { measured, expected, patches };
-};
-
 // The patches of the seek fetch's picture at `params.at`, and what they should be: the reference
-// tone map's, or the source's own picture at that time, read in the side.
+// tone map's, or the source's own picture at that time, read in the side. A row that keeps HDR
+// (`source-hdr`) is read as 10-bit Y'CbCr without colour conversion.
 const analyseColour = (obs, found, params, dir) => {
   const fetch = obs.fetches.seek;
   if (!fetch?.ok) return undefined;
-  if (params.reference === "source-hdr") return analyseHdrColour(fetch, found, params, dir);
+  const hdr = params.reference === "source-hdr";
+  const filter = hdr ? YUV_FRAME : RGB_FRAME;
+  const read = (buffer, count) => (hdr ? readYuvPatches(buffer, 1920, 1080, count) : readPatches(buffer, 1920, count));
   const patches = Matrix.patchesOf(params.reference);
-  const output = tool("ffmpeg", ["-v", "error", "-nostdin", "-copyts", "-i", fetch.file, "-map", "0:v:0", "-vf", `select='gte(t\\,${params.at})',${RGB_FRAME}`, "-frames:v", "1", "-f", "rawvideo", "-"], { encoding: "buffer" });
+  const output = tool("ffmpeg", ["-v", "error", "-nostdin", "-copyts", "-i", fetch.file, "-map", "0:v:0", "-vf", `select='gte(t\\,${params.at})',${filter}`, "-frames:v", "1", "-f", "rawvideo", "-"], { encoding: "buffer" });
   frameAt(fetch.file, params.at, join(dir, `output-${params.at}.png`));
   if (output.status !== 0 || output.stdout.length < 1920 * 1080 * 3) return { error: `the output picture at ${params.at} s: ${output.stderr.toString().trim().split("\n").at(-1) ?? "none"}` };
-  const measured = readPatches(output.stdout, 1920, patches.length);
+  const measured = read(output.stdout, patches.length);
   let expected = Matrix.referencePatches(params.reference);
-  if (params.reference === "source") {
-    const source = inContainer(["ffmpeg", "-v", "error", "-nostdin", "-ss", String(params.at), "-i", found.path, "-map", "0:v:0", "-vf", RGB_FRAME, "-frames:v", "1", "-f", "rawvideo", "-"], { encoding: "buffer" });
+  if (params.reference === "source" || hdr) {
+    const source = inContainer(["ffmpeg", "-v", "error", "-nostdin", "-ss", String(params.at), "-i", found.path, "-map", "0:v:0", "-vf", filter, "-frames:v", "1", "-f", "rawvideo", "-"], { encoding: "buffer" });
     if (source.status !== 0 || source.stdout.length < 1920 * 1080 * 3) return { error: `the source picture at ${params.at} s: ${source.stderr.toString().trim().split("\n").at(-1) ?? "none"}` };
-    expected = readPatches(source.stdout, 1920, patches.length);
+    expected = read(source.stdout, patches.length);
   }
   const lines = patches.map((patch, index) => `${patch.name}\t${measured[index].map((value) => value.toFixed(1)).join("/")}\t${expected[index].map((value) => value.toFixed(1)).join("/")}`);
   writeFileSync(join(dir, "patches.tsv"), `patch\toutput\texpected (${params.reference})\n${lines.join("\n")}\n`);
@@ -638,7 +621,7 @@ const analyseSourceAudio = (obs, found) => {
   for (const fetch of [obs.fetches.start, obs.fetches.seek]) {
     if (!fetch?.ok || fetch.frames?.[0] === undefined) continue;
     const from = Math.max(0, Math.min(fetch.firstDecoded ?? fetch.frames[0].pts, fetch.frames[0].pts) - 2);
-    fetch.sourceAudio = streamPackets(inSide, found.path, String(index), `${from}%${fetch.frames[0].pts + 2}`);
+    fetch.sourceAudio = streamPackets(inContainer, found.path, String(index), `${from}%${fetch.frames[0].pts + 2}`);
   }
 };
 

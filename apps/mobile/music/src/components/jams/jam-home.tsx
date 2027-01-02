@@ -1,4 +1,3 @@
-import { describeFailure } from "@lar-media/mobile-core/failure";
 import { QrCode } from "@lar-media/mobile-core/qr-code";
 import { MUSIC, hostName, shownName, useMusicSession } from "@lar-media/player/session-react";
 import type { JoinedSession } from "@lar-media/player/session-react";
@@ -10,6 +9,8 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { copyText, shareLink } from "@/components/settings/clipboard";
+import { Failure } from "@/components/settings/failure";
+import { useAction } from "@/components/settings/use-action";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
@@ -33,40 +34,6 @@ const backToMyMusic = (): void => {
   router.dismissAll();
 };
 
-interface Running {
-  readonly pending: boolean;
-  readonly failure: string | null;
-  readonly run: (action: () => Promise<void>) => Promise<void>;
-}
-
-const useRunning = (): Running => {
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  const run = async (action: () => Promise<void>): Promise<void> => {
-    setPending(true);
-    setFailure(null);
-
-    try {
-      await action();
-    } catch (cause) {
-      setFailure(describeFailure(cause));
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return { pending, failure, run };
-};
-
-function Failure({ failure }: { readonly failure: string | null }) {
-  return failure === null ? null : (
-    <Text variant="calloutMedium" tone="danger" className="pt-2 text-center">
-      {failure}
-    </Text>
-  );
-}
-
 function JamState({
   title,
   icon,
@@ -88,7 +55,7 @@ function JamState({
   readonly action: () => Promise<void>;
   readonly secondary?: { readonly label: string; readonly onPress: () => void };
 }) {
-  const { pending, failure, run } = useRunning();
+  const { pending, failure, run } = useAction();
 
   return (
     <Page title={title} bottom="plain" trailing={jamNavGlyph}>
@@ -103,7 +70,7 @@ function JamState({
             variant={variant}
             pending={pending}
             {...(pendingLabel === undefined ? {} : { pendingLabel })}
-            onPress={() => void run(action)}
+            onPress={() => run(action)}
           />
         }
         secondary={
@@ -112,7 +79,7 @@ function JamState({
           )
         }
       />
-      <Failure failure={failure} />
+      <Failure message={failure} className="text-center" />
     </Page>
   );
 }
@@ -129,7 +96,7 @@ const useLeave = (): (() => Promise<void>) => {
 function HostJam({ jam }: { readonly jam: JoinedSession }) {
   const { mediaUrl } = useServer();
   const leave = useLeave();
-  const { pending, failure, run } = useRunning();
+  const { pending, failure, run } = useAction();
   const [copied, setCopied] = useState(false);
   const ink = useThemeColor("--color-text");
   const paper = useThemeColor("--color-bg");
@@ -208,17 +175,17 @@ function HostJam({ jam }: { readonly jam: JoinedSession }) {
           variant="destructive"
           pending={pending}
           pendingLabel="Ending…"
-          onPress={() => void run(leave)}
+          onPress={() => run(leave)}
         />
       </View>
-      <Failure failure={failure} />
+      <Failure message={failure} className="text-center" />
     </Page>
   );
 }
 
 function MemberJam({ jam }: { readonly jam: JoinedSession }) {
   const leave = useLeave();
-  const { pending, failure, run } = useRunning();
+  const { pending, failure, run } = useAction();
   const others = jam.members.filter((member) => member.role === "guest");
 
   const can = [
@@ -254,10 +221,10 @@ function MemberJam({ jam }: { readonly jam: JoinedSession }) {
           variant="destructive"
           pending={pending}
           pendingLabel="Leaving…"
-          onPress={() => void run(leave)}
+          onPress={() => run(leave)}
         />
       </View>
-      <Failure failure={failure} />
+      <Failure message={failure} className="text-center" />
     </Page>
   );
 }

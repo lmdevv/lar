@@ -39,15 +39,11 @@ export const followLead = (
   onChange: (role: TabRole) => void,
 ): TabLead => {
   if (locks === undefined) {
-    let left = false;
-
     onChange("leading");
 
     return {
       take: async () => undefined,
       stop: () => {
-        if (left) return;
-        left = true;
         onChange("out");
       },
     };

@@ -5,8 +5,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { messageOf } from "./failure";
 import { GuestQueue } from "./guest-queue";
 import { browserEngines } from "./browser-engine";
+import { browserNowPlaying } from "./browser-now-playing";
 import { browserReports, flushOnPageHide } from "./browser-reports";
-import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import type { ControllerSnapshot, QueueState } from "./playback-controller";
 import { memoryListens } from "./listen-store";
 import { PlaybackController } from "./playback-controller";
@@ -92,21 +92,7 @@ const createGuestPlayer = (
       describe: messageOf,
       // A guest's ticket carries its reports, as a listener's does.
       reports,
-      nowPlaying: {
-        setHandlers: setMediaSessionHandlers,
-        commanded: () => {},
-        show: (track, playing, position) =>
-          showNowPlaying(
-            track === null
-              ? null
-              : {
-                  ...track,
-                  artUrl: track.artUrl === null ? null : `${baseUrl}${track.artUrl}`,
-                },
-            playing,
-            position,
-          ),
-      },
+      nowPlaying: browserNowPlaying(baseUrl),
     },
   );
 

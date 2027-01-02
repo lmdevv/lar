@@ -7,7 +7,7 @@ export type StartWith = "nothing" | "selection" | "queue" | "liked";
 
 /**
  * What the new playlist will start with, for the New playlist dialog's live region: it changes as
- * a "Start with" option is picked, so screen readers hear the choice (ADS-108).
+ * a "Start with" option is picked, so screen readers hear the choice.
  */
 export const startsWith = (startWith: StartWith, selected: number, queued: number): string =>
   Match.value(startWith).pipe(

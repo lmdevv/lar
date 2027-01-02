@@ -10,7 +10,6 @@ import { Navigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
 import type { ReactNode } from "react";
 
-import { musicAccess } from "./access";
 import { UnreachableScreen } from "@/guest/unreachable";
 
 /** Where a signed-out browser signs in: the account client at the origin's root (ADR 0020). */
@@ -69,11 +68,11 @@ function Household({ children }: { readonly children: ReactNode }) {
     if (access === "signedOut") leaveToSignIn();
   }, [access]);
 
-  if (musicAccess(access) === "guest") return <Navigate to="/guest" replace />;
+  if (access === "guest") return <Navigate to="/guest" replace />;
 
   if (access === "failed" && me.status === "error") return <UnreachableScreen retry={me.retry} />;
 
-  return musicAccess(access) === "render" ? children : <BlankPage />;
+  return access === "household" ? children : <BlankPage />;
 }
 
 /**

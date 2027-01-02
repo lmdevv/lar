@@ -3,7 +3,7 @@
  * device picker, whichever this browser offers) and what the player shows while a TV plays.
  */
 import { Popover } from "@base-ui/react/popover";
-import { KeyHint } from "@lar-media/ui/components/key-hint";
+import { OptionalKeyHint } from "@lar-media/ui/components/key-hint";
 import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { AirplayIcon, CastIcon, MaximizeIcon, MonitorSmartphoneIcon } from "lucide-react";
@@ -141,13 +141,9 @@ export function CastMenu({
 
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
-      {hint === undefined ? (
-        popoverTrigger
-      ) : (
-        <KeyHint {...hint} container={container} disabled={open}>
-          {popoverTrigger}
-        </KeyHint>
-      )}
+      <OptionalKeyHint hint={hint} container={container} disabled={open}>
+        {popoverTrigger}
+      </OptionalKeyHint>
       <Popover.Portal container={container}>
         <Popover.Positioner
           side="bottom"

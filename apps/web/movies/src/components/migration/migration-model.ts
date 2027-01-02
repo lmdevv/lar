@@ -57,9 +57,9 @@ export interface UserRow {
 const toUserId = Schema.decodeUnknownSync(UserId);
 
 /**
- * The Review screen's user rows. Each row offers every user here but guests, the user connect
- * suggested when the list does not hold it yet, and skipping, labeled `skipLabel`. The current
- * choice is the dry run's.
+ * The Review screen's user rows. Each row offers every active user here except guests and
+ * suspended users, the user connect suggested when the list does not hold it yet, and skipping,
+ * labeled `skipLabel`. The current choice is the dry run's.
  */
 export const userRows = (
   connection: ImportConnection,
@@ -101,10 +101,6 @@ export const mappingsFor = (
 
     return { sourceUserId: row.sourceUserId, userId: next === SKIP ? null : next };
   });
-
-/** Whether an import is still queued or running. */
-export const isRunning = (run: ImportRun): boolean =>
-  run.job.status === "queued" || run.job.status === "running";
 
 const PHASE_WEIGHTS: ReadonlyArray<readonly [ImportPhase, number]> = [
   ["libraries", 0.05],

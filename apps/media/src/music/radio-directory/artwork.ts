@@ -405,13 +405,7 @@ export const make = Effect.gen(function* () {
   });
 
   const load = Effect.fnUntraced(
-    function* (key: string) {
-      const separator = key.indexOf("\u0000");
-      const rawFavicon = separator === -1 ? key : key.slice(0, separator);
-      const rawHomepage = separator === -1 ? "" : key.slice(separator + 1);
-      const faviconUrl = rawFavicon === "" ? null : rawFavicon;
-      const homepageUrl = rawHomepage === "" ? null : rawHomepage;
-
+    function* ({ faviconUrl, homepageUrl }: ArtworkLookup) {
       let best = faviconUrl === null ? null : yield* downloadImage(faviconUrl);
 
       if ((best === null || largestEdge(best) < MIN_CRISP_EDGE) && homepageUrl !== null) {
@@ -458,8 +452,8 @@ export const make = Effect.gen(function* () {
     timeToLive: (exit) => (Exit.isFailure(exit) ? 0 : exit.value === null ? "5 minutes" : "1 day"),
   });
 
-  return ({ faviconUrl, homepageUrl }: ArtworkLookup) =>
-    faviconUrl === null && homepageUrl === null
+  return (lookup: ArtworkLookup) =>
+    lookup.faviconUrl === null && lookup.homepageUrl === null
       ? Effect.succeed(null)
-      : Cache.get(images, `${faviconUrl ?? ""}\u0000${homepageUrl ?? ""}`);
+      : Cache.get(images, lookup);
 });

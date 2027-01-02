@@ -26,7 +26,7 @@ tools opened, instead of making one; `ios down` then leaves that simulator alone
 stops once the dev client is installed and Metro runs, and prints the dev client's link to open,
 for a lane whose driver opens the app and signs in itself, such as agent-device through T3's device
 tools (`open dev.lmdevv.lar.music --url <link>`). Both apps share one dev client cache per native
-inputs; the music app's include its local native modules (`modules/`).
+inputs.
 
 `--source DIR` has Metro serve another checkout's JavaScript, such as a PR's worktree, against
 this side's server, so one stack verifies several app branches with this checkout's tooling.
@@ -38,8 +38,9 @@ less than 3 GB free, or 10 GB when it must build the dev client. It does these s
 2. It starts Metro.
 3. It creates and boots the simulator `media-verify-<run>-<side>`, in dark mode unless `--light`.
 4. It installs the dev client. The build is named for the app's native inputs (`app.json`, its
-   `package.json`, the lockfile, the asset names, and the music app's `modules/`, their code
-   included, so a Swift change builds a new one) and lives at
+   `package.json`, the lockfile, the asset names, the app's `modules/`, and the native code of
+   workspace packages such as `packages/mobile-core`, so a Swift change builds a new one) and lives
+   at
    `~/media-ios/dev-client-<hash>`
    on the Mac, so every run and worktree with the same inputs installs the same build. When none
    matches, it syncs this checkout to `~/media-ios/verify-<run>`, runs `expo prebuild` there,

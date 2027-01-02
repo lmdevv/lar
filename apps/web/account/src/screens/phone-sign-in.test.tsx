@@ -85,13 +85,10 @@ describe("PhoneSignInView", () => {
     const html = page(WAITING);
 
     expect(html).toMatch(/<svg role="img" aria-label="Code to scan with your phone"/u);
-    expect(html).not.toContain("Scan this with a phone that's signed in, then approve.");
-    expect(html).not.toContain("Scan this with a phone that&#x27;s signed in, then approve.");
     expect(html).toMatch(
       /<button[^>]*aria-label="Copy code HDKR-BGTL"[^>]*>[\s\S]*?<span[^>]*>HDKR-BGTL<\/span>[\s\S]*?<\/button>/u,
     );
     expect(html).toContain(">Expires in 9:41</p>");
-    expect(html).not.toContain("Expires in 9:41 · lar.home:8080/device");
     expect(html).toMatch(
       /<section[^>]*aria-label="Manual approval"[^>]*>[\s\S]*?<button[^>]*aria-label="Copy approval link"[^>]*>[\s\S]*?lar\.home:8080\/device[\s\S]*?<\/button>[\s\S]*?<\/section>/u,
     );

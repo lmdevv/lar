@@ -16,10 +16,8 @@ const LOOK_EVERY = Duration.seconds(15);
 const HEARTBEAT = Duration.minutes(5);
 
 const same = (left: ServerReport, right: ServerReport): boolean =>
-  left.version === right.version &&
   left.activeStreams === right.activeStreams &&
   left.runsAwaitingExit === right.runsAwaitingExit &&
-  left.startedAt === right.startedAt &&
   JSON.stringify(left.transcoding) === JSON.stringify(right.transcoding);
 
 /**

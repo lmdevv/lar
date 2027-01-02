@@ -1,4 +1,5 @@
 import { readdir, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { AstroIntegration } from "astro";
@@ -30,18 +31,12 @@ export const renderImmutableHeaders = (assetPaths: ReadonlyArray<string>): strin
   return `${immutable.map((assetPath) => `${assetPath}\n  ${IMMUTABLE_CACHE}`).join("\n\n")}\n`;
 };
 
-const listPaths = async (directory: string, prefix = ""): Promise<ReadonlyArray<string>> => {
-  const entries = await readdir(directory, { withFileTypes: true });
+const listPaths = async (directory: string): Promise<ReadonlyArray<string>> => {
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
 
-  const nested = await Promise.all(
-    entries.map(async (entry) => {
-      const next = `${prefix}/${entry.name}`;
-
-      return entry.isDirectory() ? listPaths(`${directory}/${entry.name}`, next) : [next];
-    }),
+  return entries.flatMap((entry) =>
+    entry.isDirectory() ? [] : [`/${relative(directory, join(entry.parentPath, entry.name))}`],
   );
-
-  return nested.flat();
 };
 
 /**

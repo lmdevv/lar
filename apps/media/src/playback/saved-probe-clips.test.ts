@@ -60,7 +60,7 @@ const PLACEBO_HLG = capabilityKey(ImplId("tonemap.qsv.placebo"), "hlg");
 
 const CPU_PQ = capabilityKey(ImplId("tonemap.cpu"), "pq");
 
-/** The PQ clip as main and 0cdeeb79 made it: testsrc2, not the colour patches. */
+/** A legacy PQ clip layout: testsrc2 instead of the colour patches. */
 const OLD_PQ_ARGS = [
   "-f",
   "lavfi",
@@ -171,9 +171,10 @@ describe.skipIf(!hasFfmpeg)("saved probe clips", () => {
           const run = yield* MediaTools.Service;
           const { dataDir, clips } = yield* scratch;
 
-          // What main left: its PQ clip, a test pattern, under the clip's name alone, its probe's
-          // read-back picture beside it, and libplacebo's shader cache under no build's name.
-          const leaveMainsFiles = Effect.gen(function* () {
+          // What an earlier version left: its PQ clip, a test pattern, under the clip's name alone,
+          // its probe's read-back picture beside it, and libplacebo's shader cache under no build's
+          // name.
+          const leaveLegacyFiles = Effect.gen(function* () {
             yield* run.ffmpeg([
               "-hide_banner",
               "-v",
@@ -202,7 +203,7 @@ describe.skipIf(!hasFfmpeg)("saved probe clips", () => {
             ];
           });
 
-          yield* leaveMainsFiles;
+          yield* leaveLegacyFiles;
 
           const onGpu = Context.get(
             yield* Layer.build(service(withPlacebo, dataDir)),
@@ -210,12 +211,12 @@ describe.skipIf(!hasFfmpeg)("saved probe clips", () => {
           );
 
           assert.deepStrictEqual(yield* resolvedStatuses(onGpu, HDR, [PLACEBO_PQ]), ["verified"]);
-          assert.deepStrictEqual(yield* leftOver, [], "main's files are gone");
+          assert.deepStrictEqual(yield* leftOver, [], "legacy files are gone");
           assert.include(yield* fs.readDirectory(clips), clipFileName("hevc-pq", yield* versionOf));
 
           // A CPU-only start reads no clip (the listing settles the CPU's rows) and tidies the
           // folder all the same.
-          yield* leaveMainsFiles;
+          yield* leaveLegacyFiles;
 
           const cpuOnly = Context.get(
             yield* Layer.build(service(realFfmpeg, dataDir, "none")),
@@ -223,7 +224,7 @@ describe.skipIf(!hasFfmpeg)("saved probe clips", () => {
           );
 
           assert.deepStrictEqual(yield* resolvedStatuses(cpuOnly, HDR, [CPU_PQ]), ["verified"]);
-          assert.deepStrictEqual(yield* leftOver, [], "main's files are gone");
+          assert.deepStrictEqual(yield* leftOver, [], "legacy files are gone");
         }).pipe(Effect.scoped),
       120_000,
     );

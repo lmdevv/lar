@@ -6,7 +6,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { MOST_PLAYED_MS } from "../core/lib/deviceClock";
-import { deletePlaybackStart, insertPlaybackStart, insertViewing, patchViewing } from "./write";
+import { insertPlaybackStart, insertViewing, patchViewing } from "./write";
 
 /**
  * Which start a viewing is: a streamed one by its `movies.play.start` playback id, which
@@ -80,7 +80,7 @@ export const sweepPlaybackStarts = internalMutation({
       .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
       .take(batchSize);
 
-    await Promise.all(expired.map((start) => deletePlaybackStart(ctx.db, start._id)));
+    await Promise.all(expired.map((start) => ctx.db.delete(start._id)));
 
     if (expired.length === batchSize) {
       await ctx.scheduler.runAfter(1_000, internal.movies.viewings.sweepPlaybackStarts, {});

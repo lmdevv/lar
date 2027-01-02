@@ -171,8 +171,6 @@ export const jsonSchemaType = (document: JsonSchemaDocument): string => {
         : typeOf(definition, new Set([...seen, name]));
     }
 
-    if ("const" in schema) return JSON.stringify(schema["const"]);
-
     if (Array.isArray(schema["enum"])) {
       return union(schema["enum"].map((value) => JSON.stringify(value)));
     }
@@ -181,19 +179,13 @@ export const jsonSchemaType = (document: JsonSchemaDocument): string => {
 
     if (members.length > 0) return union(members.map((member) => typeOf(member, seen)));
 
-    const types = Array.isArray(schema["type"]) ? schema["type"] : [schema["type"]];
+    const type = schema["type"];
 
-    const named = types.flatMap((type): ReadonlyArray<string> => {
-      if (type === "array") return [arrayType(schema, seen)];
+    if (type === "array") return arrayType(schema, seen);
 
-      if (type === "object") return [objectType(schema, seen)];
+    if (type === "object") return objectType(schema, seen);
 
-      const simple = SIMPLE_TYPES.get(type);
-
-      return simple === undefined ? [] : [simple];
-    });
-
-    return named.length === 0 ? "Json" : union(named);
+    return SIMPLE_TYPES.get(type) ?? "Json";
   };
 
   const arrayType = (schema: JsonSchema.JsonSchema, seen: ReadonlySet<string>): string => {

@@ -121,3 +121,24 @@ export function KeyHint({
     </Tooltip.Root>
   );
 }
+
+/** Wraps `children` in a {@link KeyHint} when `hint` is provided, or returns `children` as is. */
+export function OptionalKeyHint({
+  hint,
+  container,
+  disabled,
+  children,
+}: {
+  readonly hint?: KeyHintSpec | undefined;
+  readonly container?: HTMLElement | null | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly children: ReactElement;
+}) {
+  if (hint === undefined) return children;
+
+  return (
+    <KeyHint {...hint} container={container} disabled={disabled}>
+      {children}
+    </KeyHint>
+  );
+}

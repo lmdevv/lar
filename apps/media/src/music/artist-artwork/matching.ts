@@ -22,10 +22,8 @@ const GENERIC_ALBUMS: ReadonlySet<string> = new Set([
 ]);
 
 /** Library catalog context used to corroborate remote artist candidates. */
-export interface ArtistLibraryCatalog {
+export interface ArtistLibraryCatalog extends ArtistCandidateCatalog {
   readonly artistName: string;
-  readonly albums: ReadonlyArray<string>;
-  readonly tracks: ReadonlyArray<string>;
 }
 
 /** The album and track titles a provider lists for one candidate artist. */
@@ -107,7 +105,7 @@ const albumsOf = (titles: ReadonlyArray<string>): ReadonlySet<string> =>
  * album counts 3 and a track 2. A library with no titles to compare takes an only candidate.
  */
 export const pickDisambiguatedCandidate = <Candidate extends ArtistCandidateCatalog>(
-  library: ArtistLibraryCatalog,
+  library: ArtistCandidateCatalog,
   candidates: ReadonlyArray<Candidate>,
 ): Candidate | null => {
   const albums = albumsOf(library.albums);

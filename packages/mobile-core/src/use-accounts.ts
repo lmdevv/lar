@@ -222,7 +222,8 @@ export type Memberships =
 
 const LOADING: Memberships = { status: "loading" };
 
-const failure = <Row>(list: Paged<Row>): (() => void) | null => {
+/** The retry callback of a failed paged list or failed next page, or null. */
+export const retryOf = <Row>(list: Paged<Row>): (() => void) | null => {
   if (list.status === "failed") return list.retry;
 
   return list.status === "ready" && list.next.kind === "failed" ? list.next.retry : null;
@@ -245,7 +246,7 @@ export const useMemberships = (userId: UserId): Memberships => {
   }));
 
   return useMemo((): Memberships => {
-    const retry = failure(joined);
+    const retry = retryOf(joined);
 
     if (retry !== null) return { status: "failed", retry };
 

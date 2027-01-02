@@ -2,7 +2,7 @@ import type { PlayerStatus } from "@lar-media/player/react";
 
 /**
  * What the right side of the desktop player bar shows: the stream error, nothing while the media
- * service is unreachable, "Buffering…", or its tools (quality, queue, Play on, volume).
+ * service is unreachable, "Buffering…", or its tools (remote-device badge, queue, volume).
  */
 export type BarTools = "error" | "offline" | "buffering" | "tools";
 

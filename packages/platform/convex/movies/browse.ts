@@ -55,248 +55,23 @@ interface Scope {
 
 type Page<Row> = Promise<PaginationResult<Row>>;
 
-const ofLibrary = (
-  ctx: PageContext,
-  libraryId: Id<"libraries">,
-  sort: TitleSort,
-  options: PaginationOptions,
-  rows: number,
-): Page<Doc<"titles">> => {
-  if (sort === "name") {
-    return paginateAtMost(
-      ctx,
-      { table: "titles", index: "by_library_sort", where: [["libraryId", libraryId]] },
-      options,
-      rows,
-    );
-  }
+const TITLE_INDEXES = {
+  library: { name: "by_library_sort", added: "by_library_added", year: "by_library_year" },
+  kind: { name: "by_kind_sort", added: "by_kind_added", year: "by_kind_year" },
+  every: { name: "by_sort", added: "by_added", year: "by_year" },
+} as const;
 
-  return sort === "added"
-    ? paginateAtMost(
-        ctx,
-        {
-          table: "titles",
-          index: "by_library_added",
-          where: [["libraryId", libraryId]],
-          order: "desc",
-        },
-        options,
-        rows,
-      )
-    : paginateAtMost(
-        ctx,
-        {
-          table: "titles",
-          index: "by_library_year",
-          where: [["libraryId", libraryId]],
-          order: "desc",
-        },
-        options,
-        rows,
-      );
-};
+const GENRE_INDEXES = {
+  library: {
+    name: "by_library_genre_sort",
+    added: "by_library_genre_added",
+    year: "by_library_genre_year",
+  },
+  kind: { name: "by_kind_genre_sort", added: "by_kind_genre_added", year: "by_kind_genre_year" },
+  every: { name: "by_genre_sort", added: "by_genre_added", year: "by_genre_year" },
+} as const;
 
-const ofKind = (
-  ctx: PageContext,
-  kind: Kind,
-  sort: TitleSort,
-  options: PaginationOptions,
-  rows: number,
-): Page<Doc<"titles">> => {
-  if (sort === "name") {
-    return paginateAtMost(
-      ctx,
-      { table: "titles", index: "by_kind_sort", where: [["kind", kind]] },
-      options,
-      rows,
-    );
-  }
-
-  return sort === "added"
-    ? paginateAtMost(
-        ctx,
-        {
-          table: "titles",
-          index: "by_kind_added",
-          where: [["kind", kind]],
-          order: "desc",
-        },
-        options,
-        rows,
-      )
-    : paginateAtMost(
-        ctx,
-        { table: "titles", index: "by_kind_year", where: [["kind", kind]], order: "desc" },
-        options,
-        rows,
-      );
-};
-
-const ofEvery = (
-  ctx: PageContext,
-  sort: TitleSort,
-  options: PaginationOptions,
-  rows: number,
-): Page<Doc<"titles">> => {
-  if (sort === "name") {
-    return paginateAtMost(ctx, { table: "titles", index: "by_sort" }, options, rows);
-  }
-
-  return sort === "added"
-    ? paginateAtMost(ctx, { table: "titles", index: "by_added", order: "desc" }, options, rows)
-    : paginateAtMost(ctx, { table: "titles", index: "by_year", order: "desc" }, options, rows);
-};
-
-const genreOfLibrary = (
-  ctx: PageContext,
-  libraryId: Id<"libraries">,
-  genre: string,
-  sort: TitleSort,
-  options: PaginationOptions,
-  rows: number,
-): Page<Doc<"titleGenres">> => {
-  if (sort === "name") {
-    return paginateAtMost(
-      ctx,
-      {
-        table: "titleGenres",
-        index: "by_library_genre_sort",
-        where: [
-          ["libraryId", libraryId],
-          ["genre", genre],
-        ],
-      },
-      options,
-      rows,
-    );
-  }
-
-  return sort === "added"
-    ? paginateAtMost(
-        ctx,
-        {
-          table: "titleGenres",
-          index: "by_library_genre_added",
-          where: [
-            ["libraryId", libraryId],
-            ["genre", genre],
-          ],
-          order: "desc",
-        },
-        options,
-        rows,
-      )
-    : paginateAtMost(
-        ctx,
-        {
-          table: "titleGenres",
-          index: "by_library_genre_year",
-          where: [
-            ["libraryId", libraryId],
-            ["genre", genre],
-          ],
-          order: "desc",
-        },
-        options,
-        rows,
-      );
-};
-
-const genreOfKind = (
-  ctx: PageContext,
-  kind: Kind,
-  genre: string,
-  sort: TitleSort,
-  options: PaginationOptions,
-  rows: number,
-): Page<Doc<"titleGenres">> => {
-  if (sort === "name") {
-    return paginateAtMost(
-      ctx,
-      {
-        table: "titleGenres",
-        index: "by_kind_genre_sort",
-        where: [
-          ["kind", kind],
-          ["genre", genre],
-        ],
-      },
-      options,
-      rows,
-    );
-  }
-
-  return sort === "added"
-    ? paginateAtMost(
-        ctx,
-        {
-          table: "titleGenres",
-          index: "by_kind_genre_added",
-          where: [
-            ["kind", kind],
-            ["genre", genre],
-          ],
-          order: "desc",
-        },
-        options,
-        rows,
-      )
-    : paginateAtMost(
-        ctx,
-        {
-          table: "titleGenres",
-          index: "by_kind_genre_year",
-          where: [
-            ["kind", kind],
-            ["genre", genre],
-          ],
-          order: "desc",
-        },
-        options,
-        rows,
-      );
-};
-
-const genreOfEvery = (
-  ctx: PageContext,
-  genre: string,
-  sort: TitleSort,
-  options: PaginationOptions,
-  rows: number,
-): Page<Doc<"titleGenres">> => {
-  if (sort === "name") {
-    return paginateAtMost(
-      ctx,
-      { table: "titleGenres", index: "by_genre_sort", where: [["genre", genre]] },
-      options,
-      rows,
-    );
-  }
-
-  return sort === "added"
-    ? paginateAtMost(
-        ctx,
-        {
-          table: "titleGenres",
-          index: "by_genre_added",
-          where: [["genre", genre]],
-          order: "desc",
-        },
-        options,
-        rows,
-      )
-    : paginateAtMost(
-        ctx,
-        {
-          table: "titleGenres",
-          index: "by_genre_year",
-          where: [["genre", genre]],
-          order: "desc",
-        },
-        options,
-        rows,
-      );
-};
+const sortOrder = (sort: TitleSort): "asc" | "desc" => (sort === "name" ? "asc" : "desc");
 
 const titleRows = async (
   ctx: PageContext,
@@ -306,12 +81,35 @@ const titleRows = async (
   rows: number,
 ): Page<Doc<"titles">> => {
   const { libraryId, kind } = scope;
+  const order = sortOrder(sort);
 
-  if (libraryId !== undefined) return ofLibrary(ctx, libraryId, sort, options, rows);
+  if (libraryId !== undefined) {
+    return paginateAtMost(
+      ctx,
+      {
+        table: "titles",
+        index: TITLE_INDEXES.library[sort],
+        where: [["libraryId", libraryId]],
+        order,
+      },
+      options,
+      rows,
+    );
+  }
 
   return kind === undefined
-    ? ofEvery(ctx, sort, options, rows)
-    : ofKind(ctx, kind, sort, options, rows);
+    ? paginateAtMost(
+        ctx,
+        { table: "titles", index: TITLE_INDEXES.every[sort], order },
+        options,
+        rows,
+      )
+    : paginateAtMost(
+        ctx,
+        { table: "titles", index: TITLE_INDEXES.kind[sort], where: [["kind", kind]], order },
+        options,
+        rows,
+      );
 };
 
 const genreRows = async (
@@ -324,13 +122,50 @@ const genreRows = async (
 ): Page<Doc<"titles"> | null> => {
   const { libraryId, kind } = scope;
   const key = folded(genre);
+  const order = sortOrder(sort);
 
   const found =
     libraryId !== undefined
-      ? await genreOfLibrary(ctx, libraryId, key, sort, options, rows)
+      ? await paginateAtMost(
+          ctx,
+          {
+            table: "titleGenres",
+            index: GENRE_INDEXES.library[sort],
+            where: [
+              ["libraryId", libraryId],
+              ["genre", key],
+            ],
+            order,
+          },
+          options,
+          rows,
+        )
       : kind === undefined
-        ? await genreOfEvery(ctx, key, sort, options, rows)
-        : await genreOfKind(ctx, kind, key, sort, options, rows);
+        ? await paginateAtMost(
+            ctx,
+            {
+              table: "titleGenres",
+              index: GENRE_INDEXES.every[sort],
+              where: [["genre", key]],
+              order,
+            },
+            options,
+            rows,
+          )
+        : await paginateAtMost(
+            ctx,
+            {
+              table: "titleGenres",
+              index: GENRE_INDEXES.kind[sort],
+              where: [
+                ["kind", kind],
+                ["genre", key],
+              ],
+              order,
+            },
+            options,
+            rows,
+          );
 
   return {
     ...found,

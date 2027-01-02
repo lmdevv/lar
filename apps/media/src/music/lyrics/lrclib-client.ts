@@ -128,26 +128,17 @@ const readBounded = async (
   limit: number,
 ): Promise<string | null> => {
   if (body === null) return "";
-  const reader = body.getReader();
   const chunks: Array<Uint8Array> = [];
+  let size = 0;
 
-  const read = async (size: number): Promise<boolean> => {
-    const chunk = await reader.read();
+  for await (const chunk of body) {
+    size += chunk.byteLength;
 
-    if (chunk.done) return true;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
 
-    if (size + chunk.value.byteLength > limit) {
-      await reader.cancel();
-
-      return false;
-    }
-
-    chunks.push(chunk.value);
-
-    return read(size + chunk.value.byteLength);
-  };
-
-  return (await read(0)) ? new TextDecoder().decode(Buffer.concat(chunks)) : null;
+  return new TextDecoder().decode(Buffer.concat(chunks));
 };
 
 const fetchOnce = (options: Options, path: string, urlParams: Record<string, string>) =>

@@ -1,6 +1,6 @@
 import type { GenericDocument, WithoutSystemFields } from "convex/server";
 
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
   fitCollection,
@@ -18,18 +18,15 @@ import {
 import { countMissing, countUnmatched } from "./totals";
 
 /**
- * The only writer of the movies tables: every insert, patch, and replace of a title, title genre,
- * season, episode, person, credit, media file, collection, collection item, progress row, list
- * entry, watch mark, or import plan goes through here (a test fails on any other). Titles,
- * episodes, people, credits, and collections are fitted within their bounds as whole documents
- * (ADR 0024), so the reads may reserve those bounds (ADR 0005); the other tables hold ids, numbers,
- * literals, and fields bounded where the server functions parse them. Each write of a title or a
- * file moves its library's unmatched-title or missing-file total in the same mutation.
+ * The only writer of the movies tables: the `media/movies-writer` lint rule refuses an insert,
+ * patch, or replace anywhere else. Rows with free text are fitted within their bounds as whole
+ * documents (ADR 0024), so the reads may reserve those bounds (ADR 0005). Each write of a title or
+ * a file moves its library's unmatched-title or missing-file total in the same mutation.
  */
 
 type Db = MutationCtx["db"];
 
-type Fields<T extends keyof Rows> = WithoutSystemFields<Rows[T]>;
+type Fields<T extends TableNames> = WithoutSystemFields<Doc<T>>;
 
 /** A row's fields as its writer's callers give them: the writer sets its tie. */
 type Untied<T extends "titles" | "credits" | "collections"> = Omit<Fields<T>, "tie">;
@@ -43,16 +40,6 @@ type Patch<Row extends GenericDocument> = {
     ? WithoutSystemFields<Row>[K] | undefined
     : WithoutSystemFields<Row>[K];
 };
-
-interface Rows {
-  readonly titles: Doc<"titles">;
-  readonly seasons: Doc<"seasons">;
-  readonly mediaFiles: Doc<"mediaFiles">;
-  readonly episodes: Doc<"episodes">;
-  readonly people: Doc<"people">;
-  readonly credits: Doc<"credits">;
-  readonly collections: Doc<"collections">;
-}
 
 /** Inserts a title with a new tie and answers it as stored, but for its creation time. */
 export const insertTitle = async (
@@ -268,10 +255,6 @@ export const insertPlaybackStart = async (
   db: Db,
   fields: WithoutSystemFields<Doc<"moviePlaybackStarts">>,
 ): Promise<Id<"moviePlaybackStarts">> => db.insert("moviePlaybackStarts", fields);
-
-/** Removes a playback start after its reporting window. */
-export const deletePlaybackStart = (db: Db, id: Id<"moviePlaybackStarts">): Promise<void> =>
-  db.delete(id);
 
 export const insertViewing = async (
   db: Db,

@@ -3,20 +3,10 @@
 
 @theme {
   --color-dark-bg: #121212;
-  --color-dark-surface: #1f1f1f;
-  --color-dark-surface-raised: #282828;
-  --color-dark-border: #2a2a2a;
   --color-dark-text: #ffffff;
-  --color-dark-text-muted: #b3b3b3;
-  --color-dark-text-inverse: #000000;
   --color-dark-accent: #1ed760;
-  --color-dark-on-accent: #000000;
   --color-dark-danger: #ff6369;
-  --color-dark-art: #3a2a24;
-  --color-dark-glass: #1f1f1feb;
-  --color-dark-player: #211b16;
   --color-dark-canvas: #000000;
-  --color-player-light: #f3ece3;
   --color-scrim: #00000066;
   --color-glass-shadow: #00000014;
 
@@ -137,24 +127,24 @@
       --color-danger: #e5484d;
       --color-art: #7a5c4e;
       --color-glass: #ffffffe8;
-      --color-player: var(--color-player-light);
+      --color-player: #f3ece3;
       --color-canvas: var(--color-bg);
     }
 
     @variant dark {
       --color-bg: var(--color-dark-bg);
-      --color-surface: var(--color-dark-surface);
-      --color-surface-raised: var(--color-dark-surface-raised);
-      --color-border: var(--color-dark-border);
+      --color-surface: #1f1f1f;
+      --color-surface-raised: #282828;
+      --color-border: #2a2a2a;
       --color-text: var(--color-dark-text);
-      --color-text-muted: var(--color-dark-text-muted);
-      --color-text-inverse: var(--color-dark-text-inverse);
+      --color-text-muted: #b3b3b3;
+      --color-text-inverse: #000000;
       --color-accent: var(--color-dark-accent);
-      --color-on-accent: var(--color-dark-on-accent);
+      --color-on-accent: #000000;
       --color-danger: var(--color-dark-danger);
-      --color-art: var(--color-dark-art);
-      --color-glass: var(--color-dark-glass);
-      --color-player: var(--color-dark-player);
+      --color-art: #3a2a24;
+      --color-glass: #1f1f1feb;
+      --color-player: #211b16;
       --color-canvas: var(--color-dark-canvas);
     }
   }

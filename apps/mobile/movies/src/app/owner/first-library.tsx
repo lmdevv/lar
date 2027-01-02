@@ -3,23 +3,20 @@ import { router } from "expo-router";
 import { useEffect } from "react";
 
 import { LibraryForm } from "@/components/owner/library-form";
-import { useTask } from "@/components/owner/use-task";
 import { Button } from "@/components/ui/button";
 import { NEW_DRAFT, submission } from "@/lib/library-form";
-import { useFinishSetup } from "@/session/finish-setup";
 import { useFirstRun } from "@/session/first-run";
 import { useSessionPhase } from "@/session/session-phase";
 
 export default function AddYourFirstLibrary() {
   const platform = usePlatform();
   const firstRun = useFirstRun();
-  const finishSetup = useFinishSetup();
   const phase = useSessionPhase();
 
-  const later = useTask(async () => {
-    if (phase.kind === "setup") await finishSetup();
+  const later = () => {
+    if (phase.kind === "setup") firstRun.end();
     else router.back();
-  });
+  };
 
   const { start, startedImport } = firstRun;
 
@@ -47,14 +44,7 @@ export default function AddYourFirstLibrary() {
           params: { libraryId: created.libraryId },
         });
       }}
-      secondary={
-        <Button
-          label="Set Up Later"
-          variant="secondary"
-          busy={later.busy}
-          onPress={() => void later.run()}
-        />
-      }
+      secondary={<Button label="Set Up Later" variant="secondary" onPress={later} />}
     />
   );
 }

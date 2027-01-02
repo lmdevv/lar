@@ -10,14 +10,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { Match } from "effect";
 import { useEffect, useState } from "react";
 
-import { parseImportRunId } from "@/components/admin/route-params";
 import type { ImportRunId } from "@/components/admin/route-params";
 import type { ImportRun } from "@/components/admin/types";
+import { isActive } from "@/lib/scan-progress";
 
 import { Connect } from "./connect";
 import type { Preview } from "./connect";
 import { Done, Importing } from "./import-progress";
-import { EMPTY_FORM, isRunning } from "./migration-model";
+import { EMPTY_FORM } from "./migration-model";
 import type { SourceForm } from "./migration-model";
 import { Review } from "./review";
 
@@ -71,7 +71,10 @@ export function MigrationScreen({ importId }: { readonly importId: ImportRunId |
   const [form, setForm] = useState<SourceForm>(EMPTY_FORM);
   const [step, setStep] = useState<Step>({ kind: "connect", failure: null });
   const navigate = useNavigate();
-  const active = runs.status === "success" ? runs.data.page.find(isRunning) : undefined;
+
+  const active =
+    runs.status === "success" ? runs.data.page.find((run) => isActive(run.job)) : undefined;
+
   const activeId = active?.importId;
 
   useEffect(() => {
@@ -143,7 +146,7 @@ export function MigrationScreen({ importId }: { readonly importId: ImportRunId |
       onStarted={(started) =>
         void navigate({
           to: "/admin/migration",
-          search: { run: parseImportRunId(started.importId) },
+          search: { run: started.importId },
         })
       }
     />

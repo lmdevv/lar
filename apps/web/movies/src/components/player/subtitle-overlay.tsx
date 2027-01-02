@@ -108,8 +108,11 @@ export function SubtitleCueGroup({
 }) {
   if (cues.length === 0) return null;
 
-  const topCues = cues.filter((cue) => cue.region === "top");
-  const bottomCues = cues.filter((cue) => cue.region === "bottom");
+  const regions = (["top", "bottom"] as const).flatMap((region) => {
+    const regionCues = cues.filter((cue) => cue.region === region);
+
+    return regionCues.length > 0 ? [{ region, cues: regionCues }] : [];
+  });
 
   return (
     <div
@@ -118,18 +121,26 @@ export function SubtitleCueGroup({
       aria-live="off"
       className="pointer-events-none absolute inset-0 overflow-hidden select-none"
     >
-      {topCues.length > 0 ? (
+      {regions.map(({ region, cues: regionCues }) => (
         <div
+          key={region}
           data-slot="subtitle-region"
-          data-region="top"
+          data-region={region}
           className="absolute flex flex-col items-center gap-1.5 px-6"
           style={{
             left: `${String(insets.left)}px`,
             right: `${String(insets.right)}px`,
-            top: `calc(${String(insets.top)}px + var(--spacing-6))`,
+            ...(region === "top"
+              ? { top: `calc(${String(insets.top)}px + var(--spacing-6))` }
+              : {
+                  bottom:
+                    liftPx > 0
+                      ? `max(${String(liftPx)}px, calc(${String(insets.bottom)}px + var(--spacing-6)))`
+                      : `calc(${String(insets.bottom)}px + var(--spacing-6))`,
+                }),
           }}
         >
-          {topCues.map((cue) => (
+          {regionCues.map((cue) => (
             <div
               key={cue.key}
               dir="auto"
@@ -141,34 +152,7 @@ export function SubtitleCueGroup({
             </div>
           ))}
         </div>
-      ) : null}
-      {bottomCues.length > 0 ? (
-        <div
-          data-slot="subtitle-region"
-          data-region="bottom"
-          className="absolute flex flex-col items-center gap-1.5 px-6"
-          style={{
-            left: `${String(insets.left)}px`,
-            right: `${String(insets.right)}px`,
-            bottom:
-              liftPx > 0
-                ? `max(${String(liftPx)}px, calc(${String(insets.bottom)}px + var(--spacing-6)))`
-                : `calc(${String(insets.bottom)}px + var(--spacing-6))`,
-          }}
-        >
-          {bottomCues.map((cue) => (
-            <div
-              key={cue.key}
-              dir="auto"
-              data-slot="subtitle-cue"
-              data-testid="subtitle-cue"
-              className="max-w-full rounded-control px-2.5 py-1 text-center font-semibold whitespace-pre-line"
-            >
-              {renderInlineNodes(cue.nodes, cue.key)}
-            </div>
-          ))}
-        </div>
-      ) : null}
+      ))}
     </div>
   );
 }

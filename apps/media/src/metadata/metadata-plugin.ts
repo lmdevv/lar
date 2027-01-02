@@ -1,7 +1,8 @@
+import { CreditKind, ShowStatus, TitleKind } from "@lar-media/contracts/models/catalog";
 import { Context, Effect, Schema } from "effect";
 import { HttpClient, type HttpClientError } from "effect/http";
 
-import { ExternalIds, Score, ShowStatus } from "../library/nfo.ts";
+import { ExternalIds, Score } from "../library/nfo.ts";
 
 const PluginPermissions = Schema.Struct({
   hosts: Schema.Array(Schema.String),
@@ -28,12 +29,6 @@ export const PluginAvailability = Schema.TaggedUnion({
 
 /** Whether a plugin can serve requests right now. */
 export type PluginAvailability = typeof PluginAvailability.Type;
-
-/** Movie or show. */
-export const TitleKind = Schema.Literals(["movie", "show"]);
-
-/** Movie or show. */
-export type TitleKind = typeof TitleKind.Type;
 
 /** A title to look up: from local IDs when known, otherwise by name and year. */
 export const TitleQuery = Schema.Struct({
@@ -70,20 +65,6 @@ export const ProviderImages = Schema.Struct({
 
 /** Image URLs a provider knows. */
 export interface ProviderImages extends Schema.Schema.Type<typeof ProviderImages> {}
-
-/** What a person did on a title or episode; `CreditKind` in contracts. */
-export const CreditKind = Schema.Literals([
-  "actor",
-  "guest-star",
-  "director",
-  "writer",
-  "creator",
-  "producer",
-  "composer",
-]);
-
-/** What a person did on a title or episode. */
-export type CreditKind = typeof CreditKind.Type;
 
 /** One credit as a provider lists it. */
 export const ProviderCredit = Schema.Struct({

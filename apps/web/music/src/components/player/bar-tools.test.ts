@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { barTools } from "./bar-tools";
 
 describe("barTools", () => {
-  it("shows the tools, including Play on, while a song is ready or playing", () => {
+  it("shows the tools while a song is ready or playing", () => {
     expect(barTools({ status: "playing", mediaOnline: true, remote: false })).toBe("tools");
     expect(barTools({ status: "paused", mediaOnline: true, remote: false })).toBe("tools");
   });

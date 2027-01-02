@@ -2,7 +2,7 @@ import { SCAN_FAILURE_PREFIXES } from "@lar-media/contracts/scan-failure";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { isActive, isUnreachable, lastScanLabel, scanFraction } from "./scan";
+import { isActive, isUnreachable, lastScanLabel } from "./scan";
 import type { Scan } from "./types";
 
 const jobId = Brand.nominal<Scan["jobId"]>();
@@ -47,10 +47,5 @@ describe("scan", () => {
       "running 1m",
     );
     expect(lastScanLabel(scan({ finishedAt: NOW - 2 * 60_000 }), NOW)).toBe("2 min ago");
-  });
-
-  it("knows the share done only with a total", () => {
-    expect(scanFraction(scan({ done: 3, total: 12 }))).toBe(0.25);
-    expect(scanFraction(scan({ done: 3, total: null }))).toBeNull();
   });
 });

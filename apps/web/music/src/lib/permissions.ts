@@ -8,6 +8,14 @@ import type { Me } from "@/lib/platform";
  */
 type Capability = "user" | "share" | "admin";
 
+/** How each account role is labeled in settings and sharing lists. */
+export const ROLE_LABELS: Readonly<Record<Me["role"], string>> = {
+  owner: "Owner",
+  admin: "Admin",
+  member: "Member",
+  guest: "Guest",
+};
+
 const CAPABILITIES: Readonly<Record<Me["role"], ReadonlySet<Capability>>> = {
   owner: new Set(["user", "share", "admin"]),
   admin: new Set(["user", "share", "admin"]),

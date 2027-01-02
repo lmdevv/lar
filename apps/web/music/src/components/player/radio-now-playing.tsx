@@ -11,10 +11,10 @@ import { Volume } from "./controls";
 import { nowPlayingBackground } from "./now-playing-background";
 import { useArtColors } from "@/lib/use-art-colors";
 import {
+  RADIO_STATUS_DISPLAY,
   RadioReturnToQueue,
   RadioSavePreview,
   RadioTransportControl,
-  radioStatusDisplay,
   type RadioBroadcast,
 } from "./radio-controls";
 import { SleepTimerButton } from "./sleep-timer";
@@ -77,7 +77,7 @@ function RadioNowPlayingContent({
   const { station, title, error, status } = broadcast;
   const colors = useArtColors(station.artUrl, station.name);
   const background = nowPlayingBackground(colors);
-  const display = radioStatusDisplay(status);
+  const display = RADIO_STATUS_DISPLAY[status];
 
   return (
     <div

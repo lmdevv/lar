@@ -2,7 +2,6 @@ import { usePlatform } from "@lar-media/sdk/react";
 import { toastFailure } from "@lar-media/ui/lib/failure";
 import type { CommandItem } from "@lar-media/ui/lib/command-menu";
 import { LinkIcon, LogOutIcon, SquareXIcon, UsersIcon } from "lucide-react";
-import { useMemo } from "react";
 
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useCurrentSession } from "@/together/current-session";
@@ -65,57 +64,55 @@ export const useTogetherCommands = (context: CommandContext): CommandContributio
   const waiting = view?.state === "pending";
   const hosting = joined?.role === "host";
 
-  return useMemo((): CommandContribution => {
-    const link = parseSessionLink(query);
+  const link = parseSessionLink(query);
 
-    const join: ReadonlyArray<CommandItem> =
-      link === null
-        ? []
-        : [
-            {
-              kind: "action",
-              id: "session:join",
-              title: "Join session",
-              leading: { kind: "icon", icon: UsersIcon },
-              perform: () => navigate({ to: "/together", hash: link }),
-            },
-          ];
+  const join: ReadonlyArray<CommandItem> =
+    link === null
+      ? []
+      : [
+          {
+            kind: "action",
+            id: "session:join",
+            title: "Join session",
+            leading: { kind: "icon", icon: UsersIcon },
+            perform: () => navigate({ to: "/together", hash: link }),
+          },
+        ];
 
-    if (player !== null) {
-      return {
-        groups: [{ id: "session", label: "Watch together", items: inPlayer(player.together) }],
-        fallback: join,
-      };
-    }
-
-    const leave = (): void => {
-      void platform.core.together.leave({ domain: MOVIES }).catch(toastFailure);
-    };
-
-    const elsewhere: ReadonlyArray<CommandItem> =
-      joined === null && !waiting
-        ? []
-        : [
-            {
-              kind: "action",
-              id: "session:return",
-              title: waiting ? "Show the session you asked to join" : "Return to session",
-              leading: { kind: "icon", icon: UsersIcon },
-              perform: () => navigate({ to: "/together" }),
-            },
-            {
-              kind: "action",
-              id: hosting ? "session:end" : "session:leave",
-              title: hosting ? "End session" : "Leave session",
-              keywords: ["leave", "close", "stop"],
-              leading: { kind: "icon", icon: hosting ? SquareXIcon : LogOutIcon },
-              perform: leave,
-            },
-          ];
-
+  if (player !== null) {
     return {
-      groups: [{ id: "session", label: "Watch together", items: elsewhere }],
+      groups: [{ id: "session", label: "Watch together", items: inPlayer(player.together) }],
       fallback: join,
     };
-  }, [navigate, query, player, platform, joined, waiting, hosting]);
+  }
+
+  const leave = (): void => {
+    void platform.core.together.leave({ domain: MOVIES }).catch(toastFailure);
+  };
+
+  const elsewhere: ReadonlyArray<CommandItem> =
+    joined === null && !waiting
+      ? []
+      : [
+          {
+            kind: "action",
+            id: "session:return",
+            title: waiting ? "Show the session you asked to join" : "Return to session",
+            leading: { kind: "icon", icon: UsersIcon },
+            perform: () => navigate({ to: "/together" }),
+          },
+          {
+            kind: "action",
+            id: hosting ? "session:end" : "session:leave",
+            title: hosting ? "End session" : "Leave session",
+            keywords: ["leave", "close", "stop"],
+            leading: { kind: "icon", icon: hosting ? SquareXIcon : LogOutIcon },
+            perform: leave,
+          },
+        ];
+
+  return {
+    groups: [{ id: "session", label: "Watch together", items: elsewhere }],
+    fallback: join,
+  };
 };

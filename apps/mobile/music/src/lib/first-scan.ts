@@ -1,5 +1,7 @@
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 
+import { jobPercent } from "./jobs";
+
 export type LibraryView = Awaited<ReturnType<PlatformSdk["core"]["libraries"]["get"]>>;
 
 export type LibraryId = LibraryView["libraryId"];
@@ -47,12 +49,7 @@ export const firstScan = (library: ScanLibrary, now: number): FirstScan => {
 
   if (scan.status === "succeeded") return { kind: "done" };
 
-  const done = scan.done ?? 0;
-
-  const percent =
-    scan.total === null || scan.total === 0
-      ? null
-      : Math.min(100, Math.floor((done / scan.total) * 100));
+  const percent = jobPercent({ ...scan, done: scan.done ?? 0 });
 
   return { kind: "running", percent, left: timeLeft(scan, now) };
 };

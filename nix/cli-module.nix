@@ -4,7 +4,7 @@
 #
 #   programs.lar = {
 #     enable = true;
-#     convexUrl = "http://nas.tailnet.ts.net:3210";
+#     convexUrl = "http://nas.tailnet.ts.net:8080/convex";
 #     mediaUrl = "http://nas.tailnet.ts.net:8080";
 #   };
 #

@@ -22,7 +22,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@lar-media/ui/components/dropdown-menu";
-import { KeyHint } from "@lar-media/ui/components/key-hint";
+import { OptionalKeyHint } from "@lar-media/ui/components/key-hint";
 import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import { FieldError, TextField } from "@lar-media/ui/components/text-field";
 import { keepsShortcutsProps } from "@lar-media/ui/lib/focus-policy";
@@ -80,19 +80,9 @@ export function SleepTimerMenu({
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      {hint === undefined ? (
-        menuTrigger
-      ) : (
-        <KeyHint
-          {...hint}
-          side={hint.side ?? "bottom"}
-          container={container}
-          disabled={open}
-          className={hint.className ?? "dark"}
-        >
-          {menuTrigger}
-        </KeyHint>
-      )}
+      <OptionalKeyHint hint={hint} container={container} disabled={open}>
+        {menuTrigger}
+      </OptionalKeyHint>
       <DropdownMenuContent
         {...keepsShortcutsProps}
         container={container}

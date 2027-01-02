@@ -28,6 +28,7 @@ import { credentialScope } from "../../../commands/scopes";
 import { internal } from "../../_generated/api";
 import type { Doc } from "../../_generated/dataModel";
 import { internalMutation, internalQuery } from "../../_generated/server";
+import type { DatabaseReader } from "../../_generated/server";
 import { incrementCounter, readCounter } from "../lib/counters";
 import { fail } from "../lib/errors";
 import {
@@ -312,6 +313,32 @@ const grantedScopeString = (
 ): string =>
   requestedScopes.includes(OAUTH_MCP_SCOPE) ? OAUTH_MCP_SCOPE : approvedScopes.join(" ");
 
+const requestFor = async (
+  db: DatabaseReader,
+  requestId: string,
+): Promise<Doc<"oauthAuthRequests">> => {
+  const id = db.normalizeId("oauthAuthRequests", requestId);
+  const request = id === null ? null : await db.get(id);
+
+  return request ?? fail("not_found", NO_REQUEST);
+};
+
+const pendingRequest = async (
+  db: DatabaseReader,
+  requestId: string,
+  now: number,
+): Promise<Extract<Doc<"oauthAuthRequests">, { readonly state: "pending" }>> => {
+  const request = await requestFor(db, requestId);
+
+  if (liveRequestState(request, now) === "expired") {
+    return fail("expired", "This authorization request has expired; start again from the client");
+  }
+
+  return request.state === "pending"
+    ? request
+    : fail("conflict", "This authorization request was already answered");
+};
+
 /** Transitions a pending authorization request to `approved`, storing the user's explicit choices. */
 export const approveRequest = internalMutation({
   args: {
@@ -328,21 +355,8 @@ export const approveRequest = internalMutation({
   handler: async (ctx, { requestId, scopes, expiresInDays, codeHash }) => {
     const caller = refuseKeys(await requireCaller(ctx, "account"));
     const user = await callerUser(ctx, caller);
-    const id = ctx.db.normalizeId("oauthAuthRequests", requestId);
-    const request = id === null ? null : await ctx.db.get(id);
-
-    if (request === null) return fail("not_found", NO_REQUEST);
-
     const now = Date.now();
-    const state = liveRequestState(request, now);
-
-    if (state === "expired") {
-      return fail("expired", "This authorization request has expired; start again from the client");
-    }
-
-    if (request.state !== "pending") {
-      return fail("conflict", "This authorization request was already answered");
-    }
+    const request = await pendingRequest(ctx.db, requestId, now);
 
     const granted = [...new Set(scopes)];
 
@@ -398,10 +412,7 @@ export const approveRequest = internalMutation({
 
 export const { lookup, approve, deny } = register({
   lookup: async (ctx, { requestId }) => {
-    const id = ctx.db.normalizeId("oauthAuthRequests", requestId);
-    const request = id === null ? null : await ctx.db.get(id);
-
-    if (request === null) return fail("not_found", NO_REQUEST);
+    const request = await requestFor(ctx.db, requestId);
 
     const client = await ctx.db.get(request.clientId);
 
@@ -439,21 +450,7 @@ export const { lookup, approve, deny } = register({
     };
   },
   deny: async (ctx, { requestId }) => {
-    const id = ctx.db.normalizeId("oauthAuthRequests", requestId);
-    const request = id === null ? null : await ctx.db.get(id);
-
-    if (request === null) return fail("not_found", NO_REQUEST);
-
-    const now = Date.now();
-    const state = liveRequestState(request, now);
-
-    if (state === "expired") {
-      return fail("expired", "This authorization request has expired; start again from the client");
-    }
-
-    if (request.state !== "pending") {
-      return fail("conflict", "This authorization request was already answered");
-    }
+    const request = await pendingRequest(ctx.db, requestId, Date.now());
 
     await ctx.db.patch(request._id, { state: "denied" });
 
@@ -726,10 +723,6 @@ export const refreshGrant = serverMutation({
       now + OAUTH_REFRESH_TOKEN_LIFETIME_MS,
       key.expiresAt ?? Infinity,
     );
-
-    if (accessTokenExpiresAt <= now) {
-      return { outcome: "invalid_grant" as const, description: "Grant expired" };
-    }
 
     const usedRefreshTokenHashes = [...key.usedRefreshTokenHashes, key.refreshTokenHash].slice(
       -USED_REFRESH_HASHES_MAX,

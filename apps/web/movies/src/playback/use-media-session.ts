@@ -1,5 +1,7 @@
 import type { LiveValue } from "@lar-media/ui/lib/live-value";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect } from "react";
+
+import { useLatest } from "@/lib/use-latest";
 
 /** What the system shows and what its buttons do. */
 export interface MediaSessionInput {
@@ -29,11 +31,7 @@ const mediaSession = (): MediaSession | null =>
 
 /** Publishes `input` to the system's media controls while the player is open. */
 export const useMediaSession = (input: MediaSessionInput | null): void => {
-  const latest = useRef(input);
-
-  useLayoutEffect(() => {
-    latest.current = input;
-  });
+  const latest = useLatest(input);
 
   const title = input?.title;
   const artist = input?.artist;
@@ -102,7 +100,7 @@ export const useMediaSession = (input: MediaSessionInput | null): void => {
         } catch {}
       }
     };
-  }, [hasPrevious, hasNext]);
+  }, [hasPrevious, hasNext, latest]);
 
   const paused = input?.paused ?? true;
   const duration = input?.durationSeconds ?? 0;

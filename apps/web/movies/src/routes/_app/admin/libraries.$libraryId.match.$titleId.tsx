@@ -1,14 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { FixMatchScreen, FixMatchSkeleton, preloadFixMatch } from "@/components/admin/fix-match";
-import { parseLibraryId, parseTitleId } from "@/components/admin/route-params";
+import { asLibraryId } from "@/components/admin/route-params";
 import { ScopeGate } from "@/components/admin/scope-gate";
+import { asTitleId } from "@/lib/catalog";
 
 export const Route = createFileRoute("/_app/admin/libraries/$libraryId/match/$titleId")({
   params: {
     parse: (raw) => ({
-      libraryId: parseLibraryId(raw.libraryId),
-      titleId: parseTitleId(raw.titleId),
+      libraryId: asLibraryId(raw.libraryId),
+      titleId: asTitleId(raw.titleId),
     }),
     stringify: (params) => ({ libraryId: params.libraryId, titleId: params.titleId }),
   },

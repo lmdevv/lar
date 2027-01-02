@@ -278,16 +278,6 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
       );
     });
 
-  const completeCatalog = Effect.gen(function* () {
-    const refreshFiber = yield* Effect.forkIn(sync, scope);
-    const ready = yield* Fiber.join(refreshFiber).pipe(Effect.timeoutOption("1 second"));
-
-    if (Option.isSome(ready)) return ready.value.stations;
-    const stale = yield* Ref.get(latest);
-
-    return stale?.stations ?? (yield* Fiber.join(refreshFiber)).stations;
-  });
-
   return Service.of({
     search: Effect.fn("RadioDirectory.search")(function* (args) {
       const paginated = args.offset !== undefined || args.limit !== undefined;
@@ -304,7 +294,12 @@ export const make = Effect.fn("RadioBrowser.make")(function* (
       );
     }),
     facets: Effect.fn("RadioDirectory.facets")(function* (args) {
-      return Catalog.facets(yield* completeCatalog, args);
+      // Facets always read a complete snapshot, never partial rows.
+      return yield* readCatalog(
+        (stations) => Catalog.facets(stations, args),
+        () => Option.none(),
+        false,
+      );
     }),
     resolve: Effect.fn("RadioDirectory.resolve")(function* (stationuuid) {
       const id = stationuuid.toLowerCase();

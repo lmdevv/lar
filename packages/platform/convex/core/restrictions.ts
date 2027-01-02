@@ -5,7 +5,7 @@ import { requireAccount } from "./permissions/authorize";
 import { restrictionsOf } from "./permissions/policy";
 
 /** The highest minimum viewer age a rating carries: NC-17 is 18, and some countries go to 21. */
-const MOVIE_AGE_MAX = 21;
+export const MOVIE_AGE_MAX = 21;
 
 const LIBRARIES_MAX = 64;
 

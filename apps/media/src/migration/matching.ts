@@ -43,12 +43,6 @@ export interface PathContext {
   readonly pendingRoots: ReadonlyArray<string>;
 }
 
-const pathKey = (path: string): string => {
-  const normalized = normalizePath(path);
-
-  return /^[A-Za-z]:\//u.test(normalized) ? normalized.toLowerCase() : normalized;
-};
-
 const idKey = (provider: "tmdb" | "imdb" | "tvdb", id: string): string =>
   `${provider}:${id.trim().toLowerCase()}`;
 
@@ -71,7 +65,7 @@ export const indexCatalog = (files: ReadonlyArray<CatalogFile>): CatalogIndex =>
   const ordered = files.toSorted((left, right) => Number(left.missing) - Number(right.missing));
 
   for (const file of ordered) {
-    const key = pathKey(file.path);
+    const key = normalizePath(file.path);
 
     if (!byPath.has(key)) byPath.set(key, file);
 
@@ -89,9 +83,7 @@ export const indexCatalog = (files: ReadonlyArray<CatalogFile>): CatalogIndex =>
     for (const id of providers) if (!shows.has(id)) shows.set(id, file.titleId);
 
     for (const folder of ancestorsOf(file.path)) {
-      const folderKey = pathKey(folder);
-
-      if (!showFolders.has(folderKey)) showFolders.set(folderKey, file.titleId);
+      if (!showFolders.has(folder)) showFolders.set(folder, file.titleId);
     }
 
     if (file.seasonNumber !== null && file.episodeNumber !== null) {
@@ -160,7 +152,7 @@ export const matchItems = (
   const matches = new Map<string, ItemMatch>();
 
   const byPath = (paths: ReadonlyArray<string>) =>
-    paths.map((path) => index.byPath.get(pathKey(path))).find((file) => file !== undefined);
+    paths.map((path) => index.byPath.get(path)).find((file) => file !== undefined);
 
   for (const item of items) {
     if (item.kind === "series") continue;
@@ -210,15 +202,13 @@ export const matchItems = (
 
     const titleId =
       located.local
-        .map((path) => index.showFolders.get(pathKey(path)))
+        .map((path) => index.showFolders.get(path))
         .find((found) => found !== undefined) ??
       showByIds(index, item) ??
       seriesTitles.get(item.itemId);
 
     if (titleId !== undefined) {
-      const by = located.local.some((path) => index.showFolders.has(pathKey(path)))
-        ? "path"
-        : "providerId";
+      const by = located.local.some((path) => index.showFolders.has(path)) ? "path" : "providerId";
 
       matches.set(item.itemId, ItemMatch.Matched({ by, titleId, episodeId: null, fileId: null }));
       seriesTitles.set(item.itemId, titleId);

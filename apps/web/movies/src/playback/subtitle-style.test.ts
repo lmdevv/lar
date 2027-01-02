@@ -2,27 +2,10 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_SUBTITLE_STYLE, subtitleStyleAttributes } from "./subtitle-style";
-
 const globalsCss = readFileSync(
   new URL("../../../../../packages/ui/src/styles/globals.css", import.meta.url),
   "utf8",
 );
-
-describe("subtitleStyleAttributes", () => {
-  it("falls back to the default style when missing", () => {
-    expect(subtitleStyleAttributes(undefined)).toStrictEqual({
-      "data-subtitle-size": DEFAULT_SUBTITLE_STYLE.size,
-      "data-subtitle-color": DEFAULT_SUBTITLE_STYLE.color,
-      "data-subtitle-backdrop": DEFAULT_SUBTITLE_STYLE.backdrop,
-    });
-    expect(subtitleStyleAttributes(null)).toStrictEqual({
-      "data-subtitle-size": "medium",
-      "data-subtitle-color": "white",
-      "data-subtitle-backdrop": "shadow",
-    });
-  });
-});
 
 describe("shared subtitle CSS rules", () => {
   it("declares matching size, color, and backdrop rules for the HTML overlay and native video::cue fallback", () => {

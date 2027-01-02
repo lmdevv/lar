@@ -11,18 +11,11 @@ export interface OAuthLookup extends OAuthRequest {
 }
 
 /** What an approve or deny decision on the OAuth approval page is doing. */
-export type OAuthAnswer =
-  | Answer
-  | {
-      readonly kind: "returning";
-      readonly outcome: "approved" | "denied";
-      readonly clientName: string;
-      readonly redirectUrl: string;
-    };
+export type OAuthAnswer = Answer | Extract<OAuthApproveStep, { readonly kind: "returning" }>;
 
 /** Everything that decides the step of the OAuth approval page. */
 export interface OAuthApproveInputs {
-  readonly requestId: string | undefined;
+  readonly requestId: string;
   readonly lookup: Lookup<OAuthLookup>;
   readonly answer: OAuthAnswer;
   readonly username: string;
@@ -59,7 +52,7 @@ export const oauthApproveStep = (inputs: OAuthApproveInputs): OAuthApproveStep =
 
   if (answer.kind === "returning") return answer;
 
-  if (requestId === undefined || requestId.trim() === "") {
+  if (requestId === "") {
     return {
       kind: "invalid",
       title: "Missing authorization request.",

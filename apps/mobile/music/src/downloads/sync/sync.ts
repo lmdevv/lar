@@ -1,3 +1,4 @@
+import { delay } from "@lar-media/player/busy-retry";
 import type { Data } from "effect";
 import { Option } from "effect";
 
@@ -207,25 +208,6 @@ const sameQuestion = (left: LyricsQuestion, right: LyricsQuestion): boolean =>
     const other = right.held[index];
 
     return song.trackId === other?.trackId && song.rev === other.rev;
-  });
-
-const delay = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-
-      return;
-    }
-
-    const done = (): void => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-
-    const timer = setTimeout(done, ms);
-
-    signal.addEventListener("abort", done, { once: true });
   });
 
 const nextFailure = (
@@ -721,9 +703,8 @@ export class DownloadSync {
   }
 
   /**
-   * Whether the sync's own lyrics lookups may run now: it hasn't stopped, the server answers, and
-   * `transferGate` runs the work the sync starts. Read when each snapshot is published, so a
-   * change to any of them withdraws the questions at once, not when a running plan ends.
+   * Whether the sync's own lyrics lookups may run now. Read at each publish, so a change withdraws
+   * the questions at once, not when a running plan ends.
    */
   #mayAsk(): boolean {
     return !this.#stopped && this.#online && transferGate(this.#conditions, "sync") === "run";
@@ -841,11 +822,8 @@ export class DownloadSync {
   }
 
   /**
-   * The lyrics questions the sync's state asks now: from the downloads and manifests it holds, the
-   * vault's rows, the lyrics offered and not yet saved, the core's listed revisions, and the songs
-   * resting after a pending or failed lookup. `#publish` asks for them, so every snapshot's
-   * questions are those of the moment it is published. Returns the same array, and keeps each
-   * question that didn't change the same object, so a watcher keeps the lookups it has in flight.
+   * The questions the sync's state asks now. Returns the same array, and the same object for each
+   * question that didn't change, so a watcher keeps the lookups it has in flight.
    */
   #currentQuestions(): ReadonlyArray<LyricsQuestion> {
     const listed = Option.getOrElse(this.#listed, (): ListedLyrics => new Map());
@@ -1226,11 +1204,8 @@ export class DownloadSync {
   }
 
   #pinViews(): ReadonlyArray<PinView> {
-    const listed = Array.from(this.#view.pins.values(), (stored) => stored.pin);
-
-    return listed.flatMap((listedPin) => {
-      const manifest = this.#manifests.get(listedPin.id);
-      const stored = this.#view.pins.get(listedPin.id);
+    return Array.from(this.#view.pins.values(), (stored) => {
+      const manifest = this.#manifests.get(stored.pin.id);
 
       if (manifest !== undefined) {
         const members = manifest.entries.map((entry) => ({
@@ -1238,14 +1213,15 @@ export class DownloadSync {
           state: entry.state,
         }));
 
-        return [{ pin: manifest.pin, members }];
+        return { pin: manifest.pin, members };
       }
 
       // A pin saved here before its first manifest has no members yet: its songs are unknown, not
       // zero, so it reads queued rather than downloaded.
-      const members = stored === undefined || stored.members.length === 0 ? null : stored.members;
-
-      return [{ pin: stored?.pin ?? listedPin, members }];
+      return {
+        pin: stored.pin,
+        members: stored.members.length === 0 ? null : stored.members,
+      };
     });
   }
 

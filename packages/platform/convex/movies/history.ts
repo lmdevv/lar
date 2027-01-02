@@ -5,6 +5,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import type { Caller } from "../core/auth/caller";
 import { fail } from "../core/lib/errors";
 import { paginate, paginateAtMost } from "../core/lib/paginate";
 import { decidableRows, reachOf } from "../core/permissions/grants";
@@ -162,6 +163,26 @@ export const markRest = internalMutation({
   },
 });
 
+const markAs = async (
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
+  caller: Caller,
+  {
+    titleId,
+    episodeId,
+  }: { readonly titleId: Id<"titles">; readonly episodeId?: Id<"episodes"> | undefined },
+  watched: boolean,
+): Promise<null> => {
+  const { title } = await requireTitle(ctx.db, caller, "play", titleId);
+
+  const at = Date.now();
+  const whole = episodeId === undefined ? at : undefined;
+  const generation = await nextWatchGeneration(ctx, caller.userId, titleId, whole);
+
+  await markTarget(ctx, { userId: caller.userId, title, watched, at, generation }, episodeId);
+
+  return null;
+};
+
 export const { continueWatching, list, viewings, markWatched, markUnwatched } =
   registerWithArtworkTickets(register, {
     continueWatching: async (ctx, _args, caller) => {
@@ -223,34 +244,6 @@ export const { continueWatching, list, viewings, markWatched, markUnwatched } =
 
       return { ...page, page: page.page.map(presentViewing) };
     },
-    markWatched: async (ctx, { titleId, episodeId }, caller) => {
-      const { title } = await requireTitle(ctx.db, caller, "play", titleId);
-
-      const at = Date.now();
-      const whole = episodeId === undefined ? at : undefined;
-      const generation = await nextWatchGeneration(ctx, caller.userId, titleId, whole);
-
-      await markTarget(
-        ctx,
-        { userId: caller.userId, title, watched: true, at, generation },
-        episodeId,
-      );
-
-      return null;
-    },
-    markUnwatched: async (ctx, { titleId, episodeId }, caller) => {
-      const { title } = await requireTitle(ctx.db, caller, "play", titleId);
-
-      const at = Date.now();
-      const whole = episodeId === undefined ? at : undefined;
-      const generation = await nextWatchGeneration(ctx, caller.userId, titleId, whole);
-
-      await markTarget(
-        ctx,
-        { userId: caller.userId, title, watched: false, at, generation },
-        episodeId,
-      );
-
-      return null;
-    },
+    markWatched: (ctx, args, caller) => markAs(ctx, caller, args, true),
+    markUnwatched: (ctx, args, caller) => markAs(ctx, caller, args, false),
   });

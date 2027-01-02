@@ -23,8 +23,6 @@ const BUILDING = ".building-";
 
 const SWEEP_GRACE = Duration.hours(1);
 
-const SWEEP_BATCH = 100;
-
 const storageFailed = (cause: unknown) => new TrickplayStorageFailed({ cause });
 
 const isTrickplayVersion = Schema.is(TrickplayVersion);
@@ -53,8 +51,8 @@ export interface Interface {
     build: (folder: string) => Effect.Effect<TrickplayManifest, E, R>,
   ) => Effect.Effect<TrickplayManifest, E | TrickplayStorageFailed, R>;
   /**
-   * Removes the thumbnails `versions` no longer names: `versions` gets up to 100 stored file IDs
-   * and answers the version each still uses (null for none). Returns how many folders went.
+   * Removes the thumbnails `versions` no longer names: `versions` receives the stored file IDs and
+   * answers the version each still uses (null for none). Returns how many folders went.
    */
   readonly sweep: <E>(
     versions: (
@@ -157,36 +155,25 @@ const make = Effect.fn("TrickplayStore.make")(function* (root: string) {
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       const fileIds = (yield* listing(root)).filter((name) => FILE_ID.test(name));
+      const keep = yield* versions(fileIds);
 
-      const batches = Array.from({ length: Math.ceil(fileIds.length / SWEEP_BATCH) }, (_, index) =>
-        fileIds.slice(index * SWEEP_BATCH, (index + 1) * SWEEP_BATCH),
-      );
-
-      const removed = yield* Effect.forEach(batches, (batch) =>
+      const stale = yield* Effect.forEach(fileIds, (fileId) =>
         Effect.gen(function* () {
-          const keep = yield* versions(batch);
+          const parent = path.join(root, fileId);
+          const current = keep.get(fileId) ?? null;
 
-          const stale = yield* Effect.forEach(batch, (fileId) =>
-            Effect.gen(function* () {
-              const parent = path.join(root, fileId);
-              const current = keep.get(fileId) ?? null;
-
-              const candidates = (yield* listing(parent)).filter(
-                (name) => name !== current && (isVersion(name) || name.startsWith(BUILDING)),
-              );
-
-              return yield* Effect.filter(
-                candidates.map((name) => path.join(parent, name)),
-                (folder) => Effect.map(isRecent(folder, now), (recent) => !recent),
-              );
-            }),
+          const candidates = (yield* listing(parent)).filter(
+            (name) => name !== current && (isVersion(name) || name.startsWith(BUILDING)),
           );
 
-          return stale.flat();
+          return yield* Effect.filter(
+            candidates.map((name) => path.join(parent, name)),
+            (folder) => Effect.map(isRecent(folder, now), (recent) => !recent),
+          );
         }),
       );
 
-      const folders = removed.flat();
+      const folders = stale.flat();
 
       yield* Effect.forEach(folders, removeQuietly, { discard: true });
 

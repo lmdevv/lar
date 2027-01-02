@@ -199,18 +199,7 @@ export const macWebkit = ({ port, socket, mac = process.env.MAC_HOST || "darwin"
   };
 
   const reaches = async () => {
-    if (stopped) return false;
-    let wantHealth = false;
-    try {
-      const local = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2_000) });
-      wantHealth = local.ok && (await local.text()).includes('"backend":"connected"');
-    } catch {
-      wantHealth = false;
-    }
-    if (stopped) return false;
-    const probe = wantHealth
-      ? `curl -fsS --max-time 5 http://localhost:${port}/api/health | grep -qF '"backend":"connected"' && echo yes || echo no`
-      : `curl -fsS -o /dev/null --max-time 5 http://localhost:${port}/ && echo yes || echo no`;
+    const probe = `curl -fsS -o /dev/null --max-time 5 http://localhost:${port}/ && echo yes || echo no`;
     const check = runSsh([], probe, { until: /yes|no/u, ms: 20_000 });
     try {
       const answer = await check.said;

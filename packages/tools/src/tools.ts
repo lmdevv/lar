@@ -81,9 +81,11 @@ export interface Tool {
 /** A command's tool name: its name with its dots as underscores, as the generator checks it. */
 const toolName = (command: string): string => command.replaceAll(".", "_");
 
-const formatter = SchemaIssue.makeFormatterStandardSchemaV1();
+/** Standard Schema v1 formatter for decoding failures. */
+export const issueFormatter = SchemaIssue.makeFormatterStandardSchemaV1();
 
-const keyText = (segment: PropertyKey | { readonly key: PropertyKey }): string => {
+/** Text form of one path segment from a formatted schema issue. */
+export const issueKeyText = (segment: PropertyKey | { readonly key: PropertyKey }): string => {
   const key = Predicate.isObject(segment) ? segment.key : segment;
 
   return Predicate.isSymbol(key) ? (key.description ?? "symbol") : key.toString();
@@ -91,9 +93,9 @@ const keyText = (segment: PropertyKey | { readonly key: PropertyKey }): string =
 
 /** A schema failure as `field.path: message`, one issue after another. */
 const describeIssue = (issue: SchemaIssue.Issue): string =>
-  formatter(issue)
+  issueFormatter(issue)
     .issues.map(({ path, message }) => {
-      const segments = (path ?? []).map(keyText);
+      const segments = (path ?? []).map(issueKeyText);
 
       return `${segments.length === 0 ? "arguments" : segments.join(".")}: ${message}`;
     })

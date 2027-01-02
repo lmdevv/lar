@@ -12,7 +12,7 @@ import { asLibraryId, movedOnLine } from "@/lib/owner";
 import type { LibraryDetail, Scan } from "@/lib/owner";
 import { formatCount } from "@/lib/owner-format";
 import { folderTrouble, isActive, isStopped, scanCount, scanLine } from "@/lib/scans";
-import { useFinishSetup } from "@/session/finish-setup";
+import { useFirstRun } from "@/session/first-run";
 import { useSessionPhase } from "@/session/session-phase";
 
 const lineFor = (scan: Scan): string => {
@@ -38,7 +38,7 @@ const meterLabel = (scan: Scan): string => {
 function ScanView({ library, scan }: { readonly library: LibraryDetail; readonly scan: Scan }) {
   const platform = usePlatform();
   const phase = useSessionPhase();
-  const finishSetup = useFinishSetup();
+  const { end } = useFirstRun();
   const { libraryId } = library;
   const summary = usePlatformQuery(platform.movies.files.summary, { libraryId });
   const [movedOn, setMovedOn] = useState<string | null>(null);
@@ -47,7 +47,7 @@ function ScanView({ library, scan }: { readonly library: LibraryDetail; readonly
 
   const leave = () => {
     if (phase.kind === "setup") {
-      void finishSetup();
+      end();
 
       return;
     }

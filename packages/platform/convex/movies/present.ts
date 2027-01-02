@@ -326,13 +326,6 @@ const byQuality = (left: Doc<"mediaFiles">, right: Doc<"mediaFiles">): number =>
   right.sizeBytes - left.sizeBytes ||
   left._creationTime - right._creationTime;
 
-/** The files of `files` on disk that play `episodeId` (null for a movie), best quality first. */
-const onDiskBestFirst = (
-  files: ReadonlyArray<Doc<"mediaFiles">>,
-  episodeId: Id<"episodes"> | null,
-): ReadonlyArray<Doc<"mediaFiles">> =>
-  files.filter((file) => !file.missing && file.episodeId === episodeId).toSorted(byQuality);
-
 const FILES_PER_ITEM_MAX = 100;
 
 /** What {@link filesOnDisk} reads at most: one range of up to `FILES_PER_ITEM_MAX` files. */
@@ -365,7 +358,7 @@ export const filesOnDisk = async (
           .withIndex("by_episode", (q) => q.eq("episodeId", episode._id))
           .take(FILES_PER_ITEM_MAX);
 
-  return onDiskBestFirst(files, episode?._id ?? null);
+  return files.filter((file) => !file.missing).toSorted(byQuality);
 };
 
 const directPlayFile = (file: Doc<"mediaFiles">): DirectPlayFile => {

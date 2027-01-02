@@ -23,8 +23,8 @@ export type ConnectFailure =
   /** Nothing answered, or it answered but is not a Lar server. */
   | "unreachable"
   /**
-   * A Lar server that does not say where its account server is (no public Convex URL
-   * configured, or a version without `/api/client-config`); Connection Details still works.
+   * A Lar server whose config names no public Convex URL or cannot be read; Connection Details
+   * still works.
    */
   | "needsDetails"
   /** The media service answered and named its account server, but that address doesn't answer. */

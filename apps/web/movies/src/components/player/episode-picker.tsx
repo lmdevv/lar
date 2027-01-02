@@ -10,17 +10,11 @@ import { episodeRuntimeFacts, progressFraction } from "@/lib/format";
 
 import { useSeasonEpisodes } from "./use-season-episodes";
 
-const episodeDetail = (episode: SeasonEpisode): string | undefined => {
-  const parts = episodeRuntimeFacts(episode);
-
-  return parts === "" ? undefined : parts;
-};
-
 const episodeOption = (episode: SeasonEpisode): EpisodeOption<EpisodeId> => ({
   id: episode.id,
   episodeNumber: episode.episodeNumber,
   title: episode.name,
-  detail: episodeDetail(episode),
+  detail: episodeRuntimeFacts(episode) || undefined,
   image: artworkUrl(episode.still, "card"),
   progress: progressFraction(episode.progress) ?? undefined,
   available: episode.available,

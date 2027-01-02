@@ -22,12 +22,7 @@ export const SidecarSubtitle = Schema.Struct({
 /** A subtitle file beside a media file. */
 export interface SidecarSubtitle extends Schema.Schema.Type<typeof SidecarSubtitle> {}
 
-const FORMATS: ReadonlyMap<string, SidecarSubtitle["format"]> = new Map([
-  ["srt", "srt"],
-  ["vtt", "vtt"],
-  ["ass", "ass"],
-  ["ssa", "ssa"],
-]);
+const isSidecarFormat = Schema.is(SidecarFormat);
 
 /** ISO 639-1 codes, ISO 639-2/T variants, and English names mapped to ISO 639-2/B. */
 const LANGUAGES: ReadonlyMap<string, string> = new Map(
@@ -86,9 +81,8 @@ export const sidecarSubtitles = (
   return listing.names.flatMap((name) => {
     const lower = name.toLowerCase();
     const extension = lower.split(".").at(-1) ?? "";
-    const format = FORMATS.get(extension);
 
-    if (format === undefined || !lower.startsWith(`${stem}.`)) return [];
+    if (!isSidecarFormat(extension) || !lower.startsWith(`${stem}.`)) return [];
 
     const parts = name
       .slice(stem.length + 1, name.length - extension.length - 1)
@@ -120,7 +114,7 @@ export const sidecarSubtitles = (
     return [
       {
         path: listing.folder === "" ? name : `${listing.folder}/${name}`,
-        format,
+        format: extension,
         language,
         title: rest.length === 0 ? undefined : rest.join(" "),
         forced: [...FORCED].some((flag) => flags.has(flag)),

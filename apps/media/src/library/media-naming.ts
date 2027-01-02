@@ -1,12 +1,6 @@
 import { Schema } from "effect";
 
-const NameIds = Schema.Struct({
-  tmdb: Schema.optional(Schema.String),
-  imdb: Schema.optional(Schema.String),
-  tvdb: Schema.optional(Schema.String),
-});
-
-interface NameIds extends Schema.Schema.Type<typeof NameIds> {}
+import { ExternalIds } from "./nfo.ts";
 
 const ExtraKind = Schema.Literals([
   "trailer",
@@ -31,7 +25,7 @@ export const MediaName = Schema.TaggedUnion({
     edition: Schema.optional(Schema.String),
     /** Disc or part number of a movie split across files. */
     part: Schema.optional(Schema.Int),
-    ids: NameIds,
+    ids: ExternalIds,
   },
   Episode: {
     showTitle: Schema.String,
@@ -41,7 +35,7 @@ export const MediaName = Schema.TaggedUnion({
     /** One entry per episode in the file, ascending; several for multi-episode files. */
     episodes: Schema.NonEmptyArray(Schema.Int),
     episodeTitle: Schema.optional(Schema.String),
-    showIds: NameIds,
+    showIds: ExternalIds,
   },
   Extra: {
     kind: ExtraKind,
@@ -175,7 +169,7 @@ const isYear = (value: number): boolean => value >= 1900 && value <= 2099;
 
 const stemOf = (fileName: string): string => fileName.replace(/\.[^.]+$/, "");
 
-const idsOf = (text: string): NameIds => {
+const idsOf = (text: string): ExternalIds => {
   const found = new Map<string, string>();
 
   for (const match of text.matchAll(ID_TAG)) {
@@ -186,7 +180,7 @@ const idsOf = (text: string): NameIds => {
   return { tmdb: found.get("tmdb"), imdb: found.get("imdb"), tvdb: found.get("tvdb") };
 };
 
-const mergeIds = (preferred: NameIds, fallback: NameIds): NameIds => ({
+const mergeIds = (preferred: ExternalIds, fallback: ExternalIds): ExternalIds => ({
   tmdb: preferred.tmdb ?? fallback.tmdb,
   imdb: preferred.imdb ?? fallback.imdb,
   tvdb: preferred.tvdb ?? fallback.tvdb,

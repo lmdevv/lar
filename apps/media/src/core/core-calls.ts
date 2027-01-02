@@ -26,7 +26,7 @@
 import { Option, Schema } from "effect";
 import type { LogLevel } from "effect";
 
-import { makeLimiter } from "../http/rate-limit.ts";
+import { makeLimiter, type Budget } from "../http/rate-limit.ts";
 import { redactText } from "../observability.ts";
 
 /** The codes the core's `fail` refuses a call with (`packages/platform/convex/core/lib/errors.ts`). */
@@ -161,10 +161,7 @@ const SIGN_IN_MODULE = "auth:";
  * the scheduler, such as a client's WebSocket, the HTTP API, or a request to an HTTP action, or a
  * caller the backend names that this does not know. A call an action made runs with the action's
  * identity, and its chain began with the call that started the first action, so every call
- * `auth:signIn` makes is signed out and a call a scheduled action made is not. Whatever its outcome
- * and whatever the backend wrote, a signed-out call's line is written below `ERROR` (`levelOf`),
- * keeps no message and no `at` (`settled`), and draws on the signed-out budget alone
- * (`makeCallBudget`).
+ * `auth:signIn` makes is signed out and a call a scheduled action made is not.
  */
 const isSignedOut = (started: Caller, identity: Identity, startedWith: string): boolean =>
   startedWith.startsWith(SIGN_IN_MODULE) ||
@@ -281,19 +278,12 @@ const LEVELS: Readonly<Record<Outcome, LogLevel.Severity>> = {
   skipped: "Info",
 };
 
-const SIGNED_OUT_LEVELS: Readonly<Record<Outcome, LogLevel.Severity>> = {
-  failed: "Warn",
-  refused: "Info",
-  slow: "Warn",
-  skipped: "Info",
-};
-
 /** The level a line of `outcome` is written at: a signed-out caller's never `Error`. */
 export const levelOf = ({
   outcome,
   signedOut,
 }: Pick<CallLine, "outcome" | "signedOut">): LogLevel.Severity =>
-  (signedOut ? SIGNED_OUT_LEVELS : LEVELS)[outcome];
+  signedOut && outcome === "failed" ? "Warn" : LEVELS[outcome];
 
 /** The most characters of an error message a line keeps, after redaction. */
 export const MESSAGE_MAX = 300;
@@ -694,11 +684,6 @@ export const settle = (
     waiting: held.filter(keeps),
   };
 };
-
-interface Budget {
-  readonly burst: number;
-  readonly perSecond: number;
-}
 
 /** Lines of one function, outcome, and code: five at once, then one a minute. */
 const KEY_BUDGET: Budget = { burst: 5, perSecond: 1 / 60 };

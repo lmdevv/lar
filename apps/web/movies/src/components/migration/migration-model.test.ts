@@ -97,7 +97,7 @@ describe("userRows", () => {
     expect(rows.map((row) => row.choice)).toEqual(["u1", SKIP]);
   });
 
-  it("offers every user here but guests, a suggestion not listed, and skipping", () => {
+  it("offers active non-guest users, a suggestion not listed, and skipping", () => {
     expect(rows[0]?.options.map((option) => option.label)).toEqual(["lucia", "Don’t import"]);
     expect(rows[1]?.options.map((option) => option.label)).toEqual([
       "Suggested",

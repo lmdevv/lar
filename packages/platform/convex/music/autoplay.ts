@@ -2,7 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { visiblePage } from "../core/permissions/grants";
 import type { Reach } from "../core/permissions/grants";
-import { CALL_COST, addCost, cost } from "./budget";
+import { CALL_COST, addCost, cost, within } from "./budget";
 import type { Cost } from "./budget";
 import { DOCUMENT_BYTES, TABLE_BYTES } from "./fit";
 import type { Decider } from "./person";
@@ -61,9 +61,6 @@ const ALBUM_STEP = addCost(
   cost(2 * (1 + OTHER_LIBRARIES), 0, ALBUMS_PER_STEP * TABLE_BYTES.albums),
   tracksCost(ALBUMS_PER_STEP * SONGS_PER_ALBUM, ALBUMS_PER_STEP),
 );
-
-const within = (spent: Cost, limit: Cost): boolean =>
-  spent.work.ranges <= limit.work.ranges && spent.readBytes <= limit.readBytes;
 
 /** What autoplay reads besides the store's charged reads: the caller's first page of libraries. */
 const librariesCost = (reach: Reach): Cost => {

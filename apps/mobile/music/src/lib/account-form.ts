@@ -4,25 +4,12 @@ const MIN_PASSWORD_LENGTH = 8;
 
 const MAX_PASSWORD_LENGTH = 256;
 
-const codePoints = (text: string): number => {
-  let count = 0;
-
-  for (let index = 0; index < text.length; index += 1) {
-    const unit = text.charCodeAt(index);
-
-    // A high surrogate and the low one after it are one code point.
-    if (unit < 0xd800 || unit > 0xdbff) count += 1;
-  }
-
-  return count;
-};
-
 /**
  * Why a new password can't be used, or null when it can. The core counts a password's code points
  * in its NFKC form, 8 to 256 of them (ADR 0006).
  */
 export const passwordProblem = (password: string): string | null => {
-  const length = codePoints(password.normalize("NFKC"));
+  const length = Array.from(password.normalize("NFKC")).length;
 
   if (length < MIN_PASSWORD_LENGTH)
     return `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`;

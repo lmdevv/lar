@@ -6,7 +6,7 @@ import type { FollowerPlayer, ViewerMove } from "@lar-media/contracts/follower";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { toastFailure } from "@lar-media/ui/lib/failure";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { Episode } from "@/lib/catalog";
@@ -370,36 +370,20 @@ export const useSessionPlayer = (
     [latestSession, serverNow],
   );
 
-  const actions = useMemo(
-    (): SessionActions => ({
-      start,
-      confirmStart,
-      cancelStart,
-      copyLink,
-      leave,
-      goSolo,
-      configure,
-      admit,
-      turnAway,
-      playNow,
-      playQueued,
-      removeEntry,
-    }),
-    [
-      start,
-      confirmStart,
-      cancelStart,
-      copyLink,
-      leave,
-      goSolo,
-      configure,
-      admit,
-      turnAway,
-      playNow,
-      playQueued,
-      removeEntry,
-    ],
-  );
+  const actions: SessionActions = {
+    start,
+    confirmStart,
+    cancelStart,
+    copyLink,
+    leave,
+    goSolo,
+    configure,
+    admit,
+    turnAway,
+    playNow,
+    playQueued,
+    removeEntry,
+  };
 
   const host = session?.members.find((member) => member.role === "host");
 

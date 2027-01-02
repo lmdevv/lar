@@ -16,8 +16,8 @@ import { LinkIcon, PlusIcon } from "lucide-react";
 import { useAction } from "@/lib/action";
 import type { Playlist, PlaylistRole, PlaylistVisibility, UserId } from "@/lib/models";
 import { useAllRows } from "@/lib/pages";
+import { ROLE_LABELS as PERSON_ROLE_LABELS } from "@/lib/permissions";
 import { useRead } from "@/lib/platform";
-import type { Me } from "@/lib/platform";
 import { useCopyLink } from "@/lib/use-copy-link";
 
 const VISIBILITY_HINTS: Readonly<Record<PlaylistVisibility, string>> = {
@@ -31,13 +31,6 @@ const ROLE_LABELS: Readonly<Record<PlaylistRole, string>> = {
 };
 
 const ROLES: ReadonlyArray<PlaylistRole> = ["viewer", "collaborator"];
-
-const PERSON_ROLES: Readonly<Record<Me["role"], string>> = {
-  owner: "Owner",
-  admin: "Admin",
-  member: "Member",
-  guest: "Guest",
-};
 
 /**
  * Sharing a playlist you own: who has the link (private, or anyone on the server), the people it
@@ -221,7 +214,7 @@ function AddSomeone({
       <DropdownMenuContent>
         {candidates.map((person) => (
           <DropdownMenuItem key={person.userId} onClick={() => onAdd(person.userId)}>
-            {person.name} · {PERSON_ROLES[person.role]}
+            {person.name} · {PERSON_ROLE_LABELS[person.role]}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

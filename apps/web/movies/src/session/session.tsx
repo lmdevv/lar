@@ -1,25 +1,9 @@
-import { PlatformClientProvider, usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { useCallback, useMemo } from "react";
-import type { ReactNode } from "react";
 
 /** Where a signed-out browser signs in: the account client at the origin's root (ADR 0020). */
 const SIGN_IN_PATH = "/";
-
-/**
- * Provides the platform client on the browser's one session (D52). The movies client never signs
- * in itself: it reads the session the account client at `/` keeps, and follows sign-in, switching,
- * and sign-out in every tab through the shared store.
- */
-export function MoviesSession({
-  platform,
-  children,
-}: {
-  readonly platform: PlatformSdk;
-  readonly children: ReactNode;
-}) {
-  return <PlatformClientProvider platform={platform}>{children}</PlatformClientProvider>;
-}
 
 /** Leaves the movies client for the account client, which shows sign-in or the shared picker. */
 const leaveToSignIn = (): void => {

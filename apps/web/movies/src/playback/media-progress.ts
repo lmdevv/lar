@@ -45,20 +45,21 @@ export interface MediaProgress {
 export const NO_PROGRESS: MediaProgress = { position: fixedValue(0), bufferedAhead: fixedValue(0) };
 
 /**
- * Calls `onChange` after each of `element`'s media events and each of `player`'s own changes, such
- * as a seek it starts, until the returned function is called.
+ * Calls `onElementEvent` after each of `element`'s media events and `onPlayerChange` after each of
+ * `player`'s own changes, such as a seek it starts, until the returned function is called.
  */
 export const followMedia = (
   element: ProgressElement,
   player: ProgressPlayer,
-  onChange: () => void,
+  onElementEvent: (event: Event) => void,
+  onPlayerChange: () => void,
 ): (() => void) => {
-  for (const type of MEDIA_EVENTS) element.addEventListener(type, onChange);
+  for (const type of MEDIA_EVENTS) element.addEventListener(type, onElementEvent);
 
-  const unsubscribe = player.subscribe(onChange);
+  const unsubscribe = player.subscribe(onPlayerChange);
 
   return () => {
-    for (const type of MEDIA_EVENTS) element.removeEventListener(type, onChange);
+    for (const type of MEDIA_EVENTS) element.removeEventListener(type, onElementEvent);
     unsubscribe();
   };
 };
@@ -111,16 +112,7 @@ export const mediaProgress = (element: ProgressElement, player: ProgressPlayer):
   const subscribe = (onChange: () => void): (() => void) => {
     followers.add(onChange);
 
-    if (stopListening === null) {
-      for (const type of MEDIA_EVENTS) element.addEventListener(type, onElementEvent);
-
-      const unsubscribe = player.subscribe(onPlayerChange);
-
-      stopListening = () => {
-        for (const type of MEDIA_EVENTS) element.removeEventListener(type, onElementEvent);
-        unsubscribe();
-      };
-    }
+    stopListening ??= followMedia(element, player, onElementEvent, onPlayerChange);
 
     return () => {
       followers.delete(onChange);

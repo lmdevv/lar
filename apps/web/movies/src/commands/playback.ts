@@ -17,7 +17,6 @@ import {
   SkipForwardIcon,
   TimerResetIcon,
 } from "lucide-react";
-import { useMemo } from "react";
 
 import { HOTKEYS } from "@/lib/hotkeys";
 
@@ -259,4 +258,4 @@ export const playbackCommands = (player: PlayerCommands | null): CommandContribu
 
 /** The player's group of commands, when the player is open. */
 export const usePlaybackCommands = ({ player }: CommandContext): CommandContribution =>
-  useMemo(() => playbackCommands(player), [player]);
+  playbackCommands(player);

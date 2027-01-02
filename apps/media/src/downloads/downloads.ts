@@ -39,8 +39,9 @@ import { MediaToolFailed } from "../media/media-tools.ts";
 import * as FileResolver from "../playback/file-resolver.ts";
 import { type CheckedMediaFile, resolveInsideRoots } from "../playback/file-resolver.ts";
 import { sourceScope } from "../playback/capability-inventory.ts";
-import { AudioPlan, encodeIntent, VideoPlan } from "../playback/playback-decision.ts";
+import { AudioPlan, encodeIntent } from "../playback/playback-decision.ts";
 import * as TranscodeCapabilities from "../playback/transcode-capabilities.ts";
+import { deliveredVideo } from "../playback/transcode-diagnostics.ts";
 import { sourceOf } from "../playback/video-pipeline.ts";
 import { subtitleViews } from "../playback/playback-negotiator.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
@@ -584,15 +585,7 @@ const make = Effect.gen(function* () {
       ),
       sizeBytes: state.sizeBytes,
       container: "mp4",
-      video: VideoPlan.$match(job.plan.video, {
-        Copy: () => sourceVideo,
-        Encode: ({ output }) => ({
-          codec: output.codec,
-          width: output.width,
-          height: output.height,
-          dynamicRange: output.dynamicRange,
-        }),
-      }),
+      video: deliveredVideo(job.plan.video, video),
       audio: AudioPlan.$match(job.plan.audio, {
         None: () => undefined,
         Copy: ({ index }) => audioOf(index, false),

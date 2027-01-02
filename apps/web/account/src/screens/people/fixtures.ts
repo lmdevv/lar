@@ -1,10 +1,12 @@
 import { Brand } from "effect";
 
+import { isDisabled } from "@/screens/entry/render";
 import type { Approval, SharedPicker, SharedTile, UserId } from "@/session/platform-types";
 
 export const userId: (raw: string) => UserId = Brand.nominal<UserId>();
 
-const approvalId: (raw: string) => Approval["approvalId"] = Brand.nominal<Approval["approvalId"]>();
+export const anApprovalId: (raw: string) => Approval["approvalId"] =
+  Brand.nominal<Approval["approvalId"]>();
 
 const deviceId: (raw: string) => SharedPicker["deviceId"] =
   Brand.nominal<SharedPicker["deviceId"]>();
@@ -42,7 +44,7 @@ export const approval = (
   state: Approval["state"],
   fields: Partial<Pick<Approval, "intent" | "expiresAt" | "approvalId">> = {},
 ): Approval => ({
-  approvalId: approvalId("a1"),
+  approvalId: anApprovalId("a1"),
   intent: "open",
   userId: who,
   state,
@@ -50,25 +52,8 @@ export const approval = (
   ...fields,
 });
 
-export const anApprovalId = approvalId;
-
-/** The text of each button in `html`, and whether it is disabled. */
-const buttons = (
-  html: string,
-): ReadonlyArray<{ readonly text: string; readonly disabled: boolean }> =>
-  [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/gsu)].map((match) => ({
-    text: (match[2] ?? "").replaceAll(/<[^>]*>/gu, "").trim(),
-    disabled: /\sdisabled=""/u.test(match[1] ?? ""),
-  }));
-
 /** The button labelled `text` in `html`; fails the test when there is none. */
-export const button = (
-  html: string,
-  text: string,
-): { readonly text: string; readonly disabled: boolean } => {
-  const found = buttons(html).find((each) => each.text === text);
-
-  if (found === undefined) throw new Error(`No button "${text}" in ${html}`);
-
-  return found;
-};
+export const button = (html: string, text: string) => ({
+  text,
+  disabled: isDisabled(html, text),
+});

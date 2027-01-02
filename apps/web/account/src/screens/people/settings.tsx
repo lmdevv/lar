@@ -21,6 +21,9 @@ export type Settings = Awaited<ReturnType<PlatformSdk["core"]["settings"]["get"]
 /** Some settings to change; each goes to the person or to this device as the core marks it. */
 export type SettingsChange = Parameters<PlatformSdk["core"]["settings"]["set"]>[0];
 
+/** The current and replacement passwords submitted to change the account password. */
+export type PasswordChange = Parameters<PlatformSdk["core"]["accounts"]["me"]["changePassword"]>[0];
+
 type UserSettings = Settings["user"];
 
 type DeviceSettings = NonNullable<Settings["device"]>;
@@ -188,10 +191,7 @@ export function PasswordSection({
   onChange,
 }: {
   readonly status: ActionStatus;
-  readonly onChange: (change: {
-    readonly currentPassword: string;
-    readonly newPassword: string;
-  }) => void;
+  readonly onChange: (change: PasswordChange) => void;
 }) {
   const successes = useSuccessCount(status);
 
@@ -207,10 +207,7 @@ function PasswordForm({
   onChange,
 }: {
   readonly status: ActionStatus;
-  readonly onChange: (change: {
-    readonly currentPassword: string;
-    readonly newPassword: string;
-  }) => void;
+  readonly onChange: (change: PasswordChange) => void;
 }) {
   const [currentPassword, setCurrent] = useState("");
   const [newPassword, setNew] = useState("");

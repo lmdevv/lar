@@ -23,7 +23,7 @@ import {
   titlesAffordable,
   titlesOf,
 } from "./reads";
-import type { ReadBudget, Reads } from "./reads";
+import type { ReadBudget } from "./reads";
 import {
   EPISODE_PAGE_MAX,
   filesOnDisk,
@@ -76,36 +76,34 @@ const resultLimit = (wanted: number | undefined, fallback: number, max: number):
     ? fallback
     : Math.min(Math.max(Math.floor(wanted), 1), max);
 
-interface VisibleBudget {
-  readonly limit: number;
-  readonly scanLimit: number;
-}
-
 /**
- * The first titles of `items` that `seen` allows, read in batches with their titles found in
- * parallel. Every item read is charged to `budget` at `itemCost`, and each library `seen`
- * decides at its own cost; the read stops at `limit` titles, at `scanLimit` items, at the end of
- * `items`, or when the budget cannot pay for more, answering what it found by then.
+ * The first visible titles from `userId`'s list, read in batches with their titles found in
+ * parallel. Every entry read is charged to `budget`, and each library `seen` decides at its own
+ * cost; the read stops at `ROW_LIMIT` titles, at `ROW_SCAN` entries, at the end of the list, or
+ * when the budget cannot pay for more, answering what it found by then.
  */
-const firstSeen = async <Item>(
-  items: AsyncIterable<Item>,
-  titleOf: (item: Item) => Promise<Doc<"titles"> | null>,
+const myListTitles = async (
+  db: DatabaseReader,
+  userId: Id<"users">,
   seen: BudgetedViewer,
   budget: ReadBudget,
-  itemCost: Reads,
-  { limit, scanLimit }: VisibleBudget,
 ): Promise<ReadonlyArray<Doc<"titles">>> => {
   if (!budget.take(queryOf(0))) return [];
 
-  const iterator = items[Symbol.asyncIterator]();
+  const entries = db
+    .query("myList")
+    .withIndex("by_user_added", (q) => q.eq("userId", userId))
+    .order("desc");
+
+  const iterator = entries[Symbol.asyncIterator]();
 
   const fill = async (
-    batch: ReadonlyArray<Item>,
+    batch: ReadonlyArray<Doc<"myList">>,
     count: number,
-  ): Promise<{ readonly batch: ReadonlyArray<Item>; readonly ended: boolean }> => {
+  ): Promise<{ readonly batch: ReadonlyArray<Doc<"myList">>; readonly ended: boolean }> => {
     if (batch.length >= count) return { batch, ended: false };
 
-    if (!budget.take(itemCost)) return { batch, ended: true };
+    if (!budget.take(LIST_ENTRY_READS)) return { batch, ended: true };
 
     const step = await iterator.next();
 
@@ -117,13 +115,13 @@ const firstSeen = async <Item>(
     scan: number,
     size: number,
   ): Promise<ReadonlyArray<Doc<"titles">>> => {
-    if (found.length >= limit || scan <= 0) return found;
+    if (found.length >= ROW_LIMIT || scan <= 0) return found;
 
     const { batch, ended } = await fill([], Math.min(size, scan));
 
     const decided = await Promise.all(
-      batch.map(async (item) => {
-        const title = await titleOf(item);
+      batch.map(async (entry) => {
+        const title = await db.get(entry.titleId);
 
         settleRead(budget, TITLE_GET, [title]);
 
@@ -136,15 +134,15 @@ const firstSeen = async <Item>(
     const kept = [
       ...found,
       ...decided.flatMap((one) => (one.seen === "seen" ? [one.title] : [])),
-    ].slice(0, limit);
+    ].slice(0, ROW_LIMIT);
 
     const stop = ended || decided.some((one) => one.seen === "spent");
 
-    return stop ? kept : take(kept, scan - batch.length, Math.max(limit * 2, 50));
+    return stop ? kept : take(kept, scan - batch.length, Math.max(ROW_LIMIT * 2, 50));
   };
 
   try {
-    return await take([], scanLimit, limit);
+    return await take([], ROW_SCAN, ROW_LIMIT);
   } finally {
     await iterator.return?.();
   }
@@ -196,17 +194,7 @@ export const {
 
     const listBudget = budget.part(LIST_SHARE);
 
-    const myList = await firstSeen(
-      ctx.db
-        .query("myList")
-        .withIndex("by_user_added", (q) => q.eq("userId", caller.userId))
-        .order("desc"),
-      async (entry) => ctx.db.get(entry.titleId),
-      viewer(listBudget),
-      listBudget,
-      LIST_ENTRY_READS,
-      { limit: ROW_LIMIT, scanLimit: ROW_SCAN },
-    );
+    const myList = await myListTitles(ctx.db, caller.userId, viewer(listBudget), listBudget);
 
     const gates = await walkMovieLibraries(ctx.db, caller, reach, budget.part(WALK_SHARE));
 

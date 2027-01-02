@@ -54,7 +54,7 @@ final class ContentScrollView: ExpoView {
     var controller = owningController()
     while let current = controller, !(current is UITabBarController) {
       current.setContentScrollView(scrollView, for: Self.edges)
-      controllers.append(WeakController(current))
+      controllers.append(WeakController(controller: current))
       controller = current.parent
     }
   }
@@ -100,8 +100,4 @@ final class ContentScrollView: ExpoView {
 
 private struct WeakController {
   weak var controller: UIViewController?
-
-  init(_ controller: UIViewController) {
-    self.controller = controller
-  }
 }

@@ -11,6 +11,8 @@
  */
 import { Effect, Predicate, Schema, Stream } from "effect";
 
+import { Completion } from "./core-calls.ts";
+
 /** The most bytes a kept string other than `error` holds before it is cut. */
 export const FIELD_MAX = 512;
 
@@ -24,20 +26,7 @@ export const ERROR_TAIL = 8192;
 export const CUT = "…";
 
 /** The fields of an entry the follower reads (`Completion` in `core-calls.ts`). */
-const KEPT_FIELDS: ReadonlySet<string> = new Set([
-  "kind",
-  "udfType",
-  "identifier",
-  "caller",
-  "identityType",
-  "timestamp",
-  "executionTime",
-  "error",
-  "willRetry",
-  "requestId",
-  "executionId",
-  "parentExecutionId",
-]);
+const KEPT_FIELDS: ReadonlySet<string> = new Set(Object.keys(Completion.fields));
 
 /** What a kept field holds when the page gave it an object or an array, which no kept field is. */
 const NESTED: ReadonlyArray<never> = Object.freeze([]);

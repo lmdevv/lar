@@ -16,7 +16,7 @@ import {
   type TrickplayVersion,
   trickplayLayout,
 } from "@lar-media/contracts/trickplay";
-import { Duration, Effect, FileSystem, Option, Path, Schema } from "effect";
+import { Duration, Effect, FileSystem, Path, Schema } from "effect";
 
 import {
   type BackgroundDecodePlan,
@@ -25,6 +25,7 @@ import {
 } from "../media/background-video.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import type { ResolvedMediaFile } from "../playback/file-resolver.ts";
+import { filterValue } from "../playback/video-render.ts";
 
 const TrickplayFailure = Schema.Literals(["no-video", "unknown-duration", "no-output"]);
 
@@ -56,13 +57,6 @@ const SHEET = /^(\d+)\.jpg$/u;
 
 const FRAME_LOG = "frames.txt";
 
-/**
- * The frame log as a filter option value, or none when the folder's path holds characters
- * filtergraph quoting cannot carry; the layout's count stands in then.
- */
-const frameLogOption = (folder: string): string | null =>
-  /['\\]/u.test(folder) ? null : `'${folder}/${FRAME_LOG}'`;
-
 const SheetSize = Schema.Struct({
   streams: Schema.Tuple([Schema.Struct({ width: Schema.Int, height: Schema.Int })]),
 });
@@ -81,14 +75,9 @@ const thumbnailArgs = (
     // the next tick); the last, partial slot stays. ffmpeg 6 emits nothing for a clip shorter than
     // one interval unless the first slot is pinned to zero.
     `fps=fps=1000/${String(Duration.toMillis(interval))}:round=up:eof_action=pass:start_time=0`,
-    ...Option.match(Option.fromNullishOr(frameLogOption(folder)), {
-      onNone: () => [],
-      // `print` lists only frames that carry metadata, so each picked frame is tagged first.
-      onSome: (log) => [
-        "metadata=mode=add:key=movies.thumbnail:value=1",
-        `metadata=mode=print:key=movies.thumbnail:file=${log}`,
-      ],
-    }),
+    // `print` lists only frames that carry metadata, so each picked frame is tagged first.
+    "metadata=mode=add:key=movies.thumbnail:value=1",
+    `metadata=mode=print:key=movies.thumbnail:file=${filterValue(`${folder}/${FRAME_LOG}`)}`,
     ...plan.preScaleFilters,
     ...plan.scaleAndDownload(TRICKPLAY_TILE_WIDTH, null),
     `scale=${String(TRICKPLAY_TILE_WIDTH)}:trunc(ow/dar/2)*2:out_range=full`,

@@ -23,7 +23,7 @@ import { NavHeader } from "@/components/ui/nav-header";
 import { READABLE_COLUMN, Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { plural } from "@/lib/browse";
-import { nameOf, useMe } from "@/session/me";
+import { useMe } from "@/session/me";
 
 export default function You() {
   const me = useMe();
@@ -31,7 +31,7 @@ export default function You() {
   const list = useAllPages(platform.movies.myList.list, (paginationOpts) => ({ paginationOpts }));
   const accountSettings = me.scopes.includes("account");
   const admin = me.scopes.includes("admin");
-  const name = nameOf(me);
+  const name = me.displayName ?? me.username;
 
   return (
     <Screen

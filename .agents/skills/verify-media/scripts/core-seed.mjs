@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 //   core-seed.mjs wait --state <dir> --cli <lar.js> --container <name> --want <libraries>
 //   core-seed.mjs seed --state <dir> --server <core convex url> --cli <lar.js> --browser <browser.mjs>
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -158,34 +158,34 @@ const sorted = (names) => [...names].sort();
 const same = (actual, expected) => JSON.stringify(sorted(actual)) === JSON.stringify(sorted(expected));
 
 const runAsync = (cmd, args, { env, input, maxBuffer, timeout } = {}) =>
-  new Promise((resolve, reject) => {
-    if (input !== undefined) {
-      const child = spawn(cmd, args, { env, stdio: ["pipe", "pipe", "pipe"] });
-      let stdout = "";
-      let stderr = "";
-      child.stdout.setEncoding("utf8").on("data", (chunk) => {
-        stdout += chunk;
-      });
-      child.stderr.setEncoding("utf8").on("data", (chunk) => {
-        stderr += chunk;
-      });
-      child.on("error", reject);
-      child.on("close", (status) => resolve({ status: status ?? 1, stdout, stderr }));
-      child.stdin.end(input);
-      return;
-    }
-    execFile(cmd, args, { encoding: "utf8", env, maxBuffer, timeout }, (error, stdout, stderr) => {
+  new Promise((resolve) => {
+    const child = execFile(cmd, args, { encoding: "utf8", env, maxBuffer, timeout }, (error, stdout, stderr) => {
       if (!error) {
         resolve({ status: 0, stdout, stderr });
         return;
       }
       if (typeof error.code === "number") {
-        resolve({ status: error.code, stdout, stderr });
+        resolve({ status: error.code, stdout, stderr: stderr || error.message });
         return;
       }
       resolve({ status: 1, stdout, stderr: stderr || error.message });
     });
+    if (input !== undefined) child.stdin.end(input);
   });
+
+/** Builds per-person Lar CLI runners (`run`, `media`, `json`) against `cli` and `state`. */
+export const createCli = (cli, state) => {
+  const run = (handle, args, input) => runAsync("node", [cli, ...args], { env: cliEnv(state, handle), input });
+  const media = async (handle, ...args) => {
+    const result = await run(handle, args);
+    if (result.status !== 0) {
+      throw new CliError(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`, result.status);
+    }
+    return JSON.parse(result.stdout || "null");
+  };
+  const json = (handle, args, value) => media(handle, ...args, "--json", JSON.stringify(value));
+  return { run, media, json };
+};
 
 async function main() {
   const { values: flags, positionals } = parseArgs({
@@ -200,15 +200,7 @@ async function main() {
       want: { type: "string" },
     },
   });
-  const run = (handle, args, input) => runAsync("node", [flags.cli, ...args], { env: cliEnv(flags.state, handle), input });
-  const media = async (handle, ...args) => {
-    const result = await run(handle, args);
-    if (result.status !== 0) {
-      throw new CliError(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`, result.status);
-    }
-    return JSON.parse(result.stdout || "null");
-  };
-  const json = (handle, args, value) => media(handle, ...args, "--json", JSON.stringify(value));
+  const { run, media, json } = createCli(flags.cli, flags.state);
   const fail = (message) => {
     throw new Error(`seed check failed: ${message}`);
   };

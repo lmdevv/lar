@@ -13,12 +13,11 @@ import {
   type ClientPlatform,
   DeviceObservation,
   type DeviceEventsRequest,
-  MAX_DEVICE_EVENTS,
   MAX_EVENT_AGE_MS,
   MusicPlaybackId,
   type QueuedDeviceEvent,
 } from "@lar-media/contracts/diagnostics";
-import { Option, Predicate, Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { scheduleWithTimer } from "./playback-reports";
 
@@ -91,7 +90,8 @@ export interface DeviceReporterOptions {
 export const DEVICE_REPORT_LIMITS = {
   /**
    * Lines one page sends in any 60 s, the count of what it left out included: each tab of a
-   * browser keeps its own minute, as the iOS app does.
+   * browser keeps its own minute, as the iOS app does. Stays under `MAX_DEVICE_EVENTS` (50), so
+   * every flush fits in one batch.
    */
   perMinute: 30,
   /** How long an event waits for the batch it goes out with. */
@@ -103,8 +103,6 @@ export const DEVICE_REPORT_LIMITS = {
 const MINUTE_MS = 60_000;
 
 const decodePlaybackId = Schema.decodeUnknownOption(MusicPlaybackId);
-
-const isCount = Predicate.isTagged("EventsDropped");
 
 interface Pending {
   readonly event: DeviceObservation;
@@ -159,33 +157,17 @@ export const makeDeviceReporter = (options: DeviceReporterOptions): DeviceReport
     return sentAt.length + pending.length + kept < DEVICE_REPORT_LIMITS.perMinute;
   };
 
-  const sendBatches = (events: ReadonlyArray<QueuedDeviceEvent>): void => {
-    for (let from = 0; from < events.length; from += MAX_DEVICE_EVENTS) {
-      const [head, ...rest] = events.slice(from, from + MAX_DEVICE_EVENTS);
-
-      if (head === undefined) return;
-
-      try {
-        void options
-          .send({ platform: options.platform, app: "music", events: [head, ...rest] })
-          .catch(() => undefined);
-      } catch {
-        // A batch that fails to go out is lost, as one the media service refuses is.
-      }
-    }
-  };
-
   const flush = (): void => {
     cancelFlush?.();
     cancelFlush = null;
     const now = options.now();
     // An event older than the media service takes, as one queued while the device slept, goes out
-    // only in the count, and a count that old adds what it counted.
+    // only in the count.
     const fresh: Array<Pending> = [];
 
     for (const each of pending) {
       if (ageOf(each.at, now) <= DEVICE_REPORT_LIMITS.maxAgeMs) fresh.push(each);
-      else dropped += isCount(each.event) ? each.event.count : 1;
+      else dropped += 1;
     }
 
     pending = fresh;
@@ -203,12 +185,19 @@ export const makeDeviceReporter = (options: DeviceReporterOptions): DeviceReport
 
     pending = [];
     sentAt = [...sentAt, ...taken.map(() => now)];
-    sendBatches(taken.map((each) => queuedOf(each, now)));
 
     // A count that waits only for the minute to have room goes once it has, which no report may
     // come to start.
     if (dropped > 0 && !closed) {
       cancelFlush = schedule(flushSafely, DEVICE_REPORT_LIMITS.flushMs);
+    }
+
+    const [head, ...rest] = taken.map((each) => queuedOf(each, now));
+
+    if (head !== undefined) {
+      void options
+        .send({ platform: options.platform, app: "music", events: [head, ...rest] })
+        .catch(() => undefined);
     }
   };
 

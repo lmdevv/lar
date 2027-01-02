@@ -29,8 +29,8 @@ import { musicStore } from "./write";
 /**
  * The stack suite's seam into the music catalog, as `movies/probe.ts` is for movies: a seed of
  * tracks written through the catalog batch without a scan, `open` and `page`, which decide tracks
- * through `requireItems` as the music commands will, and reads of the rows and totals a test
- * checks. The server never calls it.
+ * through `requireItems`, and reads of the rows and totals a test checks. The server never calls
+ * it.
  */
 
 const SEED_MAX = 200;
