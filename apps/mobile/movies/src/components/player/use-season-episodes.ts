@@ -1,7 +1,7 @@
 import { useAllPages } from "@lar-media/mobile-core/pages";
 import { usePlatform } from "@lar-media/sdk/react";
 
-import type { SeasonEpisode, TitleId } from "@/lib/catalog";
+import type { SeasonEpisode, TitleId } from "@lar-media/movies-core/catalog";
 
 const NO_EPISODES: ReadonlyArray<SeasonEpisode> = [];
 

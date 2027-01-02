@@ -6,7 +6,7 @@ import { FileQuestion, FileWarning } from "lucide-react-native";
 import { OwnerScreen, PagedView, useNow } from "@/components/owner/parts";
 import { ListRow } from "@/components/ui/list-row";
 import { Text } from "@/components/ui/text";
-import { facts } from "@/lib/format";
+import { facts } from "@lar-media/movies-core/format";
 import { asLibraryId } from "@/lib/owner";
 import type { LibraryFile } from "@/lib/owner";
 import { formatWhen } from "@/lib/owner-format";

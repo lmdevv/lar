@@ -24,7 +24,7 @@ import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { recordDownloadViewing } from "@/components/downloads/download-viewing";
-import { asMediaFileId, asTitleId } from "@/lib/catalog";
+import { asMediaFileId, asTitleId } from "@lar-media/movies-core/catalog";
 import {
   DOWNLOADS_FOLDER,
   RECORD_FILE,
@@ -47,7 +47,7 @@ import {
   serializeStore,
   spaceToFree,
 } from "@/lib/downloads/model";
-import { sortedBy } from "@/lib/sorted-by";
+import { sortedBy } from "@lar-media/movies-core/sorted-by";
 import type {
   Delivery,
   DownloadStore,

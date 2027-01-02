@@ -2,14 +2,14 @@ import { usePlatform } from "@lar-media/sdk/react";
 import { Result } from "effect";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { startPlay } from "@/lib/player/play-session";
-import type { StartArgs, StartedPlay } from "@/lib/player/play-session";
+import { startPlay } from "@lar-media/movies-core/player/play-session";
+import type { StartArgs, StartedPlay } from "@lar-media/movies-core/player/play-session";
 import {
   PlaybackStep,
   PlaybackStop,
   STOPPED_MESSAGE,
   afterSessionFailure,
-} from "@/lib/player/policy";
+} from "@lar-media/movies-core/player/policy";
 import { useServer } from "@/session/connection";
 
 /** Where a start stands. */

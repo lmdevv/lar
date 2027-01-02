@@ -1,8 +1,8 @@
-import type { TitleCard } from "@/lib/catalog";
+import type { TitleCard } from "@lar-media/movies-core/catalog";
 import { Link } from "expo-router";
 import { Pressable, View } from "react-native";
 
-import { artworkUrl } from "@/lib/artwork";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
 import { useTitlePress } from "@/lib/title-press";
 import { watchHref } from "@/lib/routes";
 import { useServer } from "@/session/connection";

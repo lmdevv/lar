@@ -13,10 +13,15 @@ import { Image } from "@/components/ui/image";
 import { NavHeader } from "@/components/ui/nav-header";
 import { READABLE_COLUMN, Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
-import { artworkUrl } from "@/lib/artwork";
-import type { HistoryEntry } from "@/lib/catalog";
-import { progressLabel } from "@/lib/format";
-import { historyDetail, historyKey, historyName, historySections } from "@/lib/history";
+import { artworkUrl } from "@lar-media/movies-core/artwork";
+import type { HistoryEntry } from "@lar-media/movies-core/catalog";
+import { progressLabel } from "@lar-media/movies-core/format";
+import {
+  historyDetail,
+  historyKey,
+  historyName,
+  historySections,
+} from "@lar-media/movies-core/history";
 import { watchHref } from "@/lib/routes";
 import { useServer } from "@/session/connection";
 

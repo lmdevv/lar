@@ -2,7 +2,7 @@ import type { SessionClock } from "@lar-media/contracts/clock";
 import { Brand, Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { EpisodeId, TitleId } from "@/lib/catalog";
+import type { EpisodeId, TitleId } from "@lar-media/movies-core/catalog";
 
 import { NO_HOLD, holdsSession, itemKey, itemOf, parseSessionLink, sessionUrl } from "./session";
 import type { CarriedHold } from "./session";

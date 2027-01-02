@@ -1,4 +1,4 @@
-import type { TitleCard } from "@/lib/catalog";
+import type { TitleCard } from "@lar-media/movies-core/catalog";
 import type { Paged } from "@lar-media/mobile-core/pages";
 import type { ReactElement } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";

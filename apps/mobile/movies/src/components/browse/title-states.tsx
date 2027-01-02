@@ -8,7 +8,7 @@ import { AccessibilityInfo, Alert } from "react-native";
 
 import { watchStates } from "@/lib/browse";
 import type { WatchState } from "@/lib/browse";
-import type { EpisodeId, TitleCard, TitleId } from "@/lib/catalog";
+import type { EpisodeId, TitleCard, TitleId } from "@lar-media/movies-core/catalog";
 import type { Me } from "@/session/me";
 import { SessionPhaseContext } from "@/session/session-phase";
 

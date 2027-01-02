@@ -21,7 +21,7 @@ import { DownloadRow } from "@/components/title/download-row";
 import { defaultVersion, playAction, watchedMarks } from "@/components/title/title-model";
 import { useMyListToggle, useRunner } from "@/components/title/use-title-actions";
 import { ListRow } from "@/components/ui/list-row";
-import type { TitleDetail } from "@/lib/catalog";
+import type { TitleDetail } from "@lar-media/movies-core/catalog";
 import { watchHref } from "@/lib/routes";
 import { useServer } from "@/session/connection";
 

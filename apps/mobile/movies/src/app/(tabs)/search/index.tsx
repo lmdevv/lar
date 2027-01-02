@@ -17,7 +17,7 @@ import { CalmState } from "@/components/ui/calm-state";
 import { Text } from "@/components/ui/text";
 import { gridRows, kindFacts, popularTitles } from "@/lib/browse";
 import type { KindFilter } from "@/lib/browse";
-import type { PersonCard, TitleCard } from "@/lib/catalog";
+import type { PersonCard, TitleCard } from "@lar-media/movies-core/catalog";
 import { useGridLayout, useWidthClass } from "@/lib/use-width-class";
 import { useThemeColor } from "@/lib/theme-color";
 

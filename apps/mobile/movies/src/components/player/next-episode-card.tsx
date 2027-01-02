@@ -6,8 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import type { PlayerEpisode } from "@/lib/catalog";
-import { nextEpisodeFacts, secondsLeft } from "@/lib/player/next-episode";
+import type { PlayerEpisode } from "@lar-media/movies-core/catalog";
+import { nextEpisodeFacts, secondsLeft } from "@lar-media/movies-core/player/next-episode";
 
 /** Props for `NextEpisodeCard`. */
 export interface NextEpisodeCardProps {

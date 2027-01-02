@@ -17,8 +17,12 @@ import {
   serializeSynced,
   settingsChangeOf,
   syncedOf,
-} from "@/lib/preferences";
-import type { CoreSettings, PlaybackPreferences, SyncedPreferences } from "@/lib/preferences";
+} from "@lar-media/movies-core/preferences";
+import type {
+  CoreSettings,
+  PlaybackPreferences,
+  SyncedPreferences,
+} from "@lar-media/movies-core/preferences";
 import { readValue, writeValue } from "@/lib/secure-storage";
 
 import { usePerson } from "./me";

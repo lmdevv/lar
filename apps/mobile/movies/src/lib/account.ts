@@ -1,8 +1,8 @@
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Brand } from "effect";
 
-import { dayLabel } from "./dates";
-import { sortedBy } from "./sorted-by";
+import { dayLabel } from "@lar-media/movies-core/dates";
+import { sortedBy } from "@lar-media/movies-core/sorted-by";
 
 type Result<Method> = Method extends (...args: never) => Promise<infer A> ? A : never;
 

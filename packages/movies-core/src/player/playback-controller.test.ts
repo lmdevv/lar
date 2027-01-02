@@ -11,11 +11,11 @@ import { Brand, Result, Schema } from "effect";
 import type { SubtitleTrack, VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
-import { watchNativeSubtitle } from "@/lib/player/airplay-subtitles";
-import type { CoreStart } from "@/lib/player/play-session";
-import { startedPlay } from "@/lib/player/play-session";
-import { PlaybackStop } from "@/lib/player/policy";
-import type { QualityChoice } from "@/lib/player/quality";
+import { watchNativeSubtitle } from "./airplay-subtitles";
+import type { CoreStart } from "./play-session";
+import { startedPlay } from "./play-session";
+import { PlaybackStop } from "./policy";
+import type { QualityChoice } from "./quality";
 
 import { PlaySource, PlayerController, PlayerPhase } from "./playback-controller";
 import type { StreamVideo } from "./playback-controller";

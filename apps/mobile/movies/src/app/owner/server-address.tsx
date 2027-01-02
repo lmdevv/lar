@@ -5,7 +5,7 @@ import { OwnerScreen } from "@/components/owner/parts";
 import { Button } from "@/components/ui/button";
 import { ScanCode } from "@/components/ui/scan-code";
 import { Text } from "@/components/ui/text";
-import { displayHost } from "@/lib/local-network";
+import { displayHost } from "@lar-media/movies-core/local-network";
 import { useServer } from "@/session/connection";
 
 /** The server's address as a QR code, which a phone scans to connect. */

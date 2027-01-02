@@ -21,18 +21,18 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import type { AudioStream, PlayerEpisode } from "@/lib/catalog";
-import { formatRuntime } from "@/lib/format";
-import { formatClock } from "@/lib/player/clock";
-import { QUALITY_OPTIONS } from "@/lib/player/quality";
-import type { QualityChoice } from "@/lib/player/quality";
-import type { ChapterRow } from "@/lib/player/scrubbing";
-import { SUBTITLE_DELAY, formatSubtitleDelay } from "@/lib/player/subtitle-delay";
-import { audioTrackLabels, subtitleTrackLabels } from "@/lib/player/tracks";
+import type { AudioStream, PlayerEpisode } from "@lar-media/movies-core/catalog";
+import { formatRuntime } from "@lar-media/movies-core/format";
+import { formatClock } from "@lar-media/movies-core/player/clock";
+import { QUALITY_OPTIONS } from "@lar-media/movies-core/player/quality";
+import type { QualityChoice } from "@lar-media/movies-core/player/quality";
+import type { ChapterRow } from "@lar-media/movies-core/player/scrubbing";
+import { SUBTITLE_DELAY, formatSubtitleDelay } from "@lar-media/movies-core/player/subtitle-delay";
+import { audioTrackLabels, subtitleTrackLabels } from "@lar-media/movies-core/player/tracks";
 
 import { usePreferences, useUpdatePreferences } from "@/session/preferences";
 
-import type { PlayerSnapshot } from "./playback-controller";
+import type { PlayerSnapshot } from "@lar-media/movies-core/player/playback-controller";
 import { SidePanel } from "./side-panel";
 
 function ChoiceRow({

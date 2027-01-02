@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import type { Option } from "effect";
 
-import type { EpisodeId, MediaFileId, TitleId } from "./catalog";
+import type { EpisodeId, MediaFileId, TitleId } from "@lar-media/movies-core/catalog";
 
 /** What to play: a movie, or a show's episode, in a chosen version, and from where. */
 export interface WatchTarget {

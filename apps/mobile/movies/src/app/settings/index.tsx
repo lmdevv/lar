@@ -14,7 +14,7 @@ import {
   audioLabel,
   optionLabel,
   subtitlesLabel,
-} from "@/lib/preferences";
+} from "@lar-media/movies-core/preferences";
 import { APPEARANCE_OPTIONS } from "@/components/settings/appearance-options";
 import { usePreferences, useUpdatePreferences } from "@/session/preferences";
 

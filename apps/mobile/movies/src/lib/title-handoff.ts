@@ -1,7 +1,7 @@
 import { createHandoff } from "@lar-media/mobile-core/handoff";
 import type { Handoff } from "@lar-media/mobile-core/handoff";
 
-import type { TitleCard, TitleId } from "./catalog";
+import type { TitleCard, TitleId } from "@lar-media/movies-core/catalog";
 
 /**
  * What a press on a title hands that title's page (`@lar-media/mobile-core/handoff`): the row's card,

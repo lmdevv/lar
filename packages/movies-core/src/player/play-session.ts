@@ -15,7 +15,7 @@ import { ProtocolError, TransportError } from "@lar-media/sdk/effect";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Option, Result, Schema } from "effect";
 
-import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
+import type { EpisodeId, MediaFileId, TitleId } from "../catalog";
 
 /** The platform commands a playback calls: one start per ticket, and its progress reports. */
 export interface PlayCommands {

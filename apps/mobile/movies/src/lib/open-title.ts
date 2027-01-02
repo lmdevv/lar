@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 
-import type { TitleId } from "./catalog";
+import type { TitleId } from "@lar-media/movies-core/catalog";
 import { pressedOpen } from "./app-events";
 
 /**

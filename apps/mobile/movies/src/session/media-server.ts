@@ -1,7 +1,7 @@
 import type { MediaServer } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 
-import { mediaServerOf } from "@/lib/media-server";
+import { mediaServerOf } from "@lar-media/movies-core/media-server";
 
 import { useServer } from "./connection";
 
